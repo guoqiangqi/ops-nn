@@ -104,7 +104,8 @@ static bool CheckNotNull(const aclTensor *self, const aclTensor *indices) {
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16;
   } else {
     return DTYPE_DTYPE_SUPPORT_LIST;
@@ -161,6 +162,8 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef,
                                                  aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
+  printf("aclnnEmbeddingRenormGetWorkspaceSize start.\n");
+
   L2_DFX_PHASE_1(aclnnEmbeddingRenorm, DFX_IN(selfRef, indices, maxNorm, normType), DFX_OUT(selfRef));
 
   // 固定写法，参数检查
@@ -207,35 +210,45 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef,
       maxNorm = std::numeric_limits<float>::infinity();
   }
 
-  // 调用l0算子Renorm进行计算，mid_output-> embeddingRenormRenorm
-  auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
-                             static_cast<float>(maxNorm), uniqueExecutor.get());
-  CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+  // if (Ops::NN::AclnnUtil::IsRegbase()) {
+  //   firstGatherV2 = l0op::Cast(firstGatherV2, op::DataType::DT_FLOAT, uniqueExecutor.get());
+  //   CHECK_RET(firstGatherV2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // }
 
-  // 对第二次GatherV2的indices的数据进行处理
-  int64_t indicesDim0 = indicesReshape->GetViewShape().GetDim(0);
+  // // 调用l0算子Renorm进行计算，mid_output-> embeddingRenormRenorm
+  // auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
+  //                            static_cast<float>(maxNorm), uniqueExecutor.get());
+  // CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
-  // indices size转换为tensor
-  op::Shape indicesShape = {indicesDim0};
-  const aclTensor* index = (uniqueExecutor.get())->AllocTensor(indicesShape, op::DataType::DT_INT32);
-  CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  auto start = (uniqueExecutor.get())->AllocScalar(0);
-  auto end = (uniqueExecutor.get())->AllocScalar(indicesDim0);
-  auto step = (uniqueExecutor.get())->AllocScalar(1);
-  // 调用L0算子Arange
-  auto indicesTensor = l0op::Arange(start, end, step, index, false, uniqueExecutor.get());
-  CHECK_RET(indicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // // 对第二次GatherV2的indices的数据进行处理
+  // int64_t indicesDim0 = indicesReshape->GetViewShape().GetDim(0);
 
-  // 调用l0算子GatherV2进行计算
-  auto secondGatherV2 = l0op::GatherV2(renorm, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
-  CHECK_RET(secondGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+  // // indices size转换为tensor
+  // op::Shape indicesShape = {indicesDim0};
+  // const aclTensor* index = (uniqueExecutor.get())->AllocTensor(indicesShape, op::DataType::DT_INT32);
+  // CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // auto start = (uniqueExecutor.get())->AllocScalar(0);
+  // auto end = (uniqueExecutor.get())->AllocScalar(indicesDim0);
+  // auto step = (uniqueExecutor.get())->AllocScalar(1);
+  // // 调用L0算子Arange
+  // auto indicesTensor = l0op::Arange(start, end, step, index, false, uniqueExecutor.get());
+  // CHECK_RET(indicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 进行Mul计算
-  auto update = l0op::Mul(firstGatherV2, secondGatherV2, uniqueExecutor.get());
-  CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // // 调用l0算子GatherV2进行计算
+  // auto secondGatherV2 = l0op::GatherV2(renorm, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
+  // CHECK_RET(secondGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+  // // 进行Mul计算
+  // auto update = l0op::Mul(firstGatherV2, secondGatherV2, uniqueExecutor.get());
+  // CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  // if (Ops::NN::AclnnUtil::IsRegbase()) {
+  //   update = l0op::Cast(update, selfRef->GetDataType(), uniqueExecutor.get());
+  //   CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // }
 
   // 调用l0算子ScatterUpdate进行计算
-  auto embeddingRenormScatterUpdate = l0op::ScatterUpdate(selfRefContiguous, indicesReshape, update,
+  auto embeddingRenormScatterUpdate = l0op::ScatterUpdate(firstGatherV2, indicesReshape, update,
                                                           uniqueExecutor.get());
   CHECK_RET(embeddingRenormScatterUpdate != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
