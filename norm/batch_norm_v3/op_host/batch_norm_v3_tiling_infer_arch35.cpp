@@ -23,6 +23,7 @@ constexpr int64_t TILINGKEY_INFER = 910000;
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
 constexpr int64_t MIN_ND_DIM_NUM = 2;
+constexpr int64_t NUM_TWO = 2;
 constexpr int64_t WEIGHT_BIAS_NUM = 2;
 constexpr int64_t MEAN_VAR_NUM = 2;
 
@@ -230,7 +231,7 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
                             (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
-                           bytesPerElement_ / INPUT_OUTPUT_NUM;
+                           bytesPerElement_ / NUM_TWO;
 
     // 先按照B切分，再切A
     // UB可载入最大tile块数
