@@ -43,7 +43,7 @@ REG_OP(IndexPutWithSortV2)
     .INPUT(pos_idx, TensorType({DT_INT32}))
     .INPUT(values, TensorType::BasicType())
     .OUTPUT(self, TensorType::BasicType())
-    .ATTR(indexed_sizes, ListInt)
+    .ATTR(indexed_sizes, ListInt, {-1})
     .ATTR(accumulate, Bool, false)
     .OP_END_FACTORY_REG(IndexPutWithSortV2)
 } // namespace ge
