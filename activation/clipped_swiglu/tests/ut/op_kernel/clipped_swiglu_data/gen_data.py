@@ -12,8 +12,8 @@
 
 import sys
 import numpy as np
-import torch
 import tensorflow as tf
+import torch
 
 def do_clippedSwiglu(x, group_index, dim, alpha, limit, bias, interleaved):
     shape = x.shape
