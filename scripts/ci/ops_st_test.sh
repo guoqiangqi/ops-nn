@@ -731,9 +731,14 @@ if [[ -n "${ops_list}" && -z "${pr_filelist}" ]]; then
     print_msg "Using ops from --ops parameter: ${ops_list}"
 elif [[ -z "${ops_list}" && -n "${pr_filelist}" ]]; then
     print_msg "Extracting ops from pr_filelist..."
+    print_msg "pr_filelist content:"
+    cat "${pr_filelist}" | grep -v '^$' | grep -v '^#' >&2
     ops_list=$(parse_ops_from_filelist "${pr_filelist}")
 elif [[ -n "${ops_list}" && -n "${pr_filelist}" ]]; then
     print_msg "Merging ops from pr_filelist and --ops parameter..."
+    print_msg "--ops input: ${ops_list}"
+    print_msg "pr_filelist content:"
+    cat "${pr_filelist}" | grep -v '^$' | grep -v '^#' >&2
     ops_from_filelist=$(parse_ops_from_filelist "${pr_filelist}")
     ops_list=$(merge_ops_lists "${ops_from_filelist}" "${ops_list}")
 else
