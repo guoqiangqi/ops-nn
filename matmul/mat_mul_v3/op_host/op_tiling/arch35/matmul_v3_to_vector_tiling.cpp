@@ -50,9 +50,9 @@ ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
-    runInfo_.baseM = 64;
-    runInfo_.baseN = 64;
-    runInfo_.baseK = 64;
+    runInfo_.baseM = BASE;
+    runInfo_.baseN = BASE;
+    runInfo_.baseK = BASE;
     uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
     uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
     runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aivNum);
