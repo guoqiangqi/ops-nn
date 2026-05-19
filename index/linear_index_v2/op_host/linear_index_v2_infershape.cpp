@@ -43,7 +43,7 @@ static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* conte
     // Get the first indices tensor shape (indices_list is dynamic input, index 0)
     auto indicesShape = context->GetDynamicInputShape(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    Shape resultShape({indicesShape->GetShapeSize});
+    gert::Shape resultShape({indicesShape->GetShapeSize});
     // Output shape is same as first indices tensor shape
     *outShape = resultShape;
     
