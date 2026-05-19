@@ -36,13 +36,11 @@ static const std::map<NpuArch, std::vector<int32_t>> QuantBatchMatmulV3Prioritie
     {NpuArch::DAV_RESV, {strategy::ITER_BATCH, strategy::CUBE_ASW}},
 };
 
-inline std::vector<int32_t> GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
+inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
-    std::vector<int32_t> priorities = {};
-    if (QuantBatchMatmulV3PrioritiesMap.find(npuArch) != QuantBatchMatmulV3PrioritiesMap.end()) {
-        priorities = QuantBatchMatmulV3PrioritiesMap.at(npuArch);
-    }
-    return priorities;
+    static const std::vector<int32_t> emptyPriorities = {};
+    auto it = QuantBatchMatmulV3PrioritiesMap.find(npuArch);
+    return it == QuantBatchMatmulV3PrioritiesMap.end() ? emptyPriorities : it->second;
 }
 } // namespace strategy
 } // namespace optiling

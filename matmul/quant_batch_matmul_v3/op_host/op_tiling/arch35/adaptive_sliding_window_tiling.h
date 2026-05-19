@@ -52,6 +52,8 @@ public:
 
     // 1. Query platform information such as core count and memory sizes.
     ge::graphStatus GetPlatformInfo() override;
+    // 2. Parse input shapes, dtypes and attributes.
+    ge::graphStatus GetShapeAttrsInfo() override;
     // 3. Compute operator tiling data.
     ge::graphStatus DoOpTiling() override;
     // 4. Compute libapi tiling data for direct consumers such as MC2.
@@ -115,6 +117,5 @@ protected:
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;
-    bool isSupportS4S4_ = false;
 };
 } // namespace optiling

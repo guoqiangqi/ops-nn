@@ -31,7 +31,6 @@ constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_512 = 512UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_1024 = 1024UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16;
 
@@ -66,17 +65,15 @@ AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(
 void AdaptiveSlidingWindowTiling::Reset()
 {
     isBf16Opt_ = false;
-    isUbQuant_ = false;
-    isSupportS4S4_ = false;
 
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
-        OP_TILING_CHECK(
-            memset_s(
-                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
-                context_->GetRawTilingData()->GetCapacity()) != EOK,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
+}
+
+ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
+{
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
 void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
@@ -102,21 +99,11 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
 
 bool AdaptiveSlidingWindowTiling::AnalyzeInputs()
 {
-    if (!QuantBatchMatmulV3TilingBase::AnalyzeInputs()) {
-        return false;
-    }
-    isSupportS4S4_ =
-        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
-    if (isSupportS4S4_) {
-        inputParams_.aDtype = ge::DT_INT8;
-        inputParams_.bDtype = ge::DT_INT8;
-    }
-    return true;
+    return QuantBatchMatmulV3TilingBase::AnalyzeInputs();
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
         OP_LOGE(
             inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
@@ -210,13 +197,6 @@ uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
-    if (isSupportS4S4_) {
-        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
-        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
-        uint64_t convertWorkspaceSize =
-            ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
-        workspaceSize_ += convertWorkspaceSize;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -317,7 +297,8 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
     // FB uses a 2 KB tile here, and the remaining split is handled consistently with libapi/TBE tiling.
     uint64_t maxScaleBaseN = dbL0c == 1UL ? BASIC_BLOCK_SIZE_512 : BASIC_BLOCK_SIZE_256;
     bool isBiasInvalid = inputParams_.hasBias && inputParams_.biasDtype != ge::DT_BF16 && baseN > maxBiasBaseN;
-    bool isScaleInvalid = !isUbQuant_ && baseN > maxScaleBaseN;
+    bool isUbQuant = inputParams_.cDtype == ge::DT_BF16 || inputParams_.isPertoken;
+    bool isScaleInvalid = !isUbQuant && baseN > maxScaleBaseN;
     return !(isBiasInvalid || isScaleInvalid);
 }
 
@@ -522,12 +503,6 @@ uint64_t AdaptiveSlidingWindowTiling::CalculateCurrentPerf(
     uint64_t totalWindows = MathUtil::CeilDivision(nCnt * mCnt, aicoreParams_.aicNum);
     newTailMain = MathUtil::Align(
         MathUtil::CeilDivision((mergeLen * adaptiveWin_.baseN + nTail), mergeLen + 1UL), BASIC_BLOCK_SIZE_16);
-    OP_TILING_CHECK(
-        adaptiveWin_.baseN < newTailMain,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).",
-            adaptiveWin_.baseN, newTailMain),
-        return false);
     uint64_t newTailLast = mergeLen * (adaptiveWin_.baseN - newTailMain) + nTail;
     uint64_t newMainRound = 0UL;
     uint64_t newTailRound = 0UL;
@@ -537,23 +512,11 @@ uint64_t AdaptiveSlidingWindowTiling::CalculateCurrentPerf(
             (nCnt - 1UL - mergeLen) * mCnt + (mergeLen + 1UL) * mCnt % aicoreParams_.aicNum, aicoreParams_.aicNum);
     }
     if (mergeLen > 0UL) {
-        OP_TILING_CHECK(
-            totalWindows < newMainRound,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu).", totalWindows,
-                newMainRound),
-            return false);
         newTailRound = std::min(
             MathUtil::CeilDivision(mergeLen * mCnt + mCnt % aicoreParams_.aicNum, aicoreParams_.aicNum),
             totalWindows - newMainRound);
     }
 
-    OP_TILING_CHECK(
-        totalWindows < newMainRound + newTailRound,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu) - newTailRound(%lu).",
-            totalWindows, newMainRound, newTailRound),
-        return false);
     return newMainRound * adaptiveWin_.baseN + newTailRound * newTailMain +
            (totalWindows - newMainRound - newTailRound) * newTailLast;
 }

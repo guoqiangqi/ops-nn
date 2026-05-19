@@ -30,11 +30,13 @@ public:
 
 private:
     void Reset();
+    void UpdateSupportS4S4();
     void CalculateNBufferNum4Cube();
     void UpdateAFullLoadStatus();
 
 protected:
     bool IsCapable() override;
+    ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     bool CalcBasicBlock() override;
@@ -45,5 +47,6 @@ protected:
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+    bool isSupportS4S4_ = false;
 };
 } // namespace optiling
