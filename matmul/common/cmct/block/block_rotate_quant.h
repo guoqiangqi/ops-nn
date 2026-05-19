@@ -46,6 +46,8 @@ public:
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
+    uint64_t b_{1};
+    uint64_t orgKa_{1};
     uint64_t mL1_{1};
     uint64_t nL1_{1};
     uint64_t kL1_{1};
@@ -96,6 +98,8 @@ public:
         m_ = Get<MKN_M>(shape);
         n_ = Get<MKN_N>(shape);
         k_ = Get<MKN_K>(shape);
+        b_ = Get<MKN_B>(shape);
+        orgKa_ = b_ * k_;
         mL1_ = Get<MKN_M>(tileL1);
         nL1_ = Get<MKN_N>(tileL1);
         kL1_ = Get<MKN_K>(tileL1);
@@ -181,7 +185,7 @@ public:
     }
 
     __aicore__ inline void CopyOut(
-        const AscendC::LocalTensor<A_T>& dstLocal, const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        const AscendC::LocalTensor<C_T>& dstLocal, const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
         uint64_t baseN, uint64_t ubOffset)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
@@ -197,7 +201,7 @@ public:
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
-        AscendC::Fixpipe<A_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
     }
 
     template <typename T>
@@ -220,13 +224,18 @@ public:
         }
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         uint64_t al1Offset = (l0cPingPong_ & 0x1) * aL1OneBuffer_;
+        uint64_t bl1Offset = aL1OneBuffer_ * NUM_TWO;
+        if (b_ > 1) {
+            bL1OneBuffer_ = Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
+            bl1Offset += (l0cPingPong_ & 0x1) * bL1OneBuffer_;
+        }
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
 
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l0cPingPong_ & 0x1);
-        CopyInA1(aGlobal, l1Local_[al1Offset], curML1, curKL1, k_);
+        CopyInA1(aGlobal, l1Local_[al1Offset], curML1, curKL1, orgKa_);
 
-        if (isFirstRound) {
-            CopyInB1(rotGlobal, l1Local_[aL1OneBuffer_ * NUM_TWO], curNL1, curKL1);
+        if (isFirstRound || b_ > 1) {
+            CopyInB1(rotGlobal, l1Local_[bl1Offset], curNL1, curKL1);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l0cPingPong_ & 0x1);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l0cPingPong_ & 0x1);
@@ -241,7 +250,7 @@ public:
             uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
             CopyInA2(l0aLocal_[l0Offset], l1Local_[al1Offset], curML1, curBaseM, curKL1, baseMIdx * curML0);
-            CopyInB2(l0bLocal_[l0Offset], l1Local_[aL1OneBuffer_ * NUM_TWO], curKL1, curNL0, curKL1);
+            CopyInB2(l0bLocal_[l0Offset], l1Local_[bl1Offset], curKL1, curNL0, curKL1);
 
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
@@ -296,6 +305,7 @@ private:
     constexpr static uint16_t TWO_ALIGN = 2;
     constexpr static uint16_t NUM_TWO = 2;
     uint64_t aL1OneBuffer_ = 0;
+    uint64_t bL1OneBuffer_ = 0;
     AscendC::LocalTensor<A_T> l0aLocal_{AscendC::TPosition::A2, 0, L0A_SIZE};
     AscendC::LocalTensor<B_T> l0bLocal_{AscendC::TPosition::B2, 0, L0B_SIZE};
     AscendC::LocalTensor<L0cType> c1Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE};
