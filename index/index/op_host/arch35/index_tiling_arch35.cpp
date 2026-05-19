@@ -199,8 +199,12 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 
 uint64_t IndexSimtTiling::GetTilingKey() const
 {
-    auto isOverlength = isIndexPut_ ? (inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX) :
-        (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX);
+    uint32_t isOverlength = 0;
+    if (isIndexPut_) {  // IndexPutV2
+        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX;
+    } else {    // Index
+        isOverlength = inputLength_ > INT32_MAX || outputLength_ > INT32_MAX;
+    }
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength);
 }

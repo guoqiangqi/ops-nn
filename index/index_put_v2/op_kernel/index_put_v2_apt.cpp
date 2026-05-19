@@ -59,7 +59,8 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (!IS_NOCON && !IS_SIMD && IS_ACCUMULATE &&
-        !std::is_same<DTYPE_X, int8_t>::value && !std::is_same<DTYPE_X, uint8_t>::value) {
+        !std::is_same<DTYPE_X, int4>::value && !std::is_same<DTYPE_X, int8_t>::value &&
+        !std::is_same<DTYPE_X, uint8_t>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
@@ -68,7 +69,8 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     // ---------------- Non-contiguous ---------------
-    } else if constexpr (IS_NOCON && !IS_ACCUMULATE) {
+    } else if constexpr (IS_NOCON && !IS_ACCUMULATE &&
+        !std::is_same<DTYPE_X, int4>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == false",
             Index::IndexNonContinuousTilingData);
@@ -76,7 +78,9 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAssign<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
-    } else if constexpr (IS_NOCON && IS_ACCUMULATE) {
+    } else if constexpr (IS_NOCON && IS_ACCUMULATE &&
+        !std::is_same<DTYPE_X, int4>::value && !std::is_same<DTYPE_X, int8_t>::value &&
+        !std::is_same<DTYPE_X, uint8_t>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexNonContinuousTilingData);
@@ -93,7 +97,9 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         IndexPutV2Simd<DTYPE_X, DTYPE_INDICES, false> op;
         op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
         op.Process();
-    } else if constexpr (IS_SIMD && IS_ACCUMULATE) {
+    } else if constexpr (IS_SIMD && IS_ACCUMULATE &&
+        !std::is_same<DTYPE_X, uint8_t>::value && !std::is_same<DTYPE_X, int64_t>::value &&
+        !std::is_same<DTYPE_X, bool>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_SIMD == true && IS_NOCON == false && IS_ACCUMULATE == true",
             IndexPutV2SimdTilingData);

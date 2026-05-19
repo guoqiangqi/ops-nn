@@ -472,12 +472,16 @@ ge::graphStatus IndexNonContinuousTiling::DoOpTiling() {
 }
 
 uint64_t IndexNonContinuousTiling::GetTilingKey() const {
+    uint32_t isOverlength = 0;
     uint32_t isPerf = 0;
-    uint32_t isOverlength = isIndexPut_ ? (inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX) :
-        (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX);
-    if (isIndexPut_ == false) {
+    if (isIndexPut_) {          // IndexPutV2
+        isOverlength = 0;
+    } else {                    // Index
+        auto idxDtype = context_->GetInputDesc(paramIndicesIdx_)->GetDataType();
+        isOverlength = inputLength_ > INT32_MAX || outputLength_ > INT32_MAX || idxDtype == ge::DT_INT64;
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
     }
+
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     auto xDtype = isIndexPut_ ? 0 : GenXDtype();
     return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength);
