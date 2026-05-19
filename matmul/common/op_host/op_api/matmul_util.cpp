@@ -2642,6 +2642,7 @@ op::DataType DefaultMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDty
 
 const aclTensor* TransposeAndContiguousMat(const aclTensor* mat, aclOpExecutor* executor)
 {
+    CHECK_RET(mat != nullptr, nullptr);
     auto transpose = Ops::NN::IsTransposeLastTwoDims(mat);
     // 转置并转连续
     auto contiguousMat = mat;
@@ -2659,19 +2660,26 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclTensor* mat2,
                                            const aclScalar* alpha,
                                            const aclScalar* beta,
-                                           aclOpExecutor* executor)
+                                           aclOpExecutor* executor,
+                                           bool enable16In32Out)
 {
+    bool isNdNzInput = self->GetStorageFormat() == Format::FORMAT_ND &&
+                       mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
     // reformat, 转成ND
     auto reformatSelf = self;
-    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    if (!isNdNzInput) {
+        reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    }
     // 左输入非连续转连续
     auto contiguousSelf = TransposeAndContiguousMat(reformatSelf, executor);
     CHECK_RET(contiguousSelf != nullptr, nullptr);
     // reformat, 转成ND
     auto reformatMat2 = mat2;
-    reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+    if (!isNdNzInput) {
+        reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+    }
     // 右输入非连续转连续
     auto contiguousMat2 = TransposeAndContiguousMat(reformatMat2, executor);;
     CHECK_RET(contiguousMat2 != nullptr, nullptr);
@@ -2684,17 +2692,18 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
     contiguousBias = l0op::Contiguous(reformatBias, executor);
     CHECK_RET(contiguousBias != nullptr, nullptr);
 
-    // 执行GemmV3NdWithAlphaBeta l0接口
-    OP_LOGI("Entering l0op::GemmV3NdWithAlphaBeta.");
-    const aclTensor* gemmV3OpOut = l0op::GemmV3NdWithAlphaBeta(contiguousSelf,
-                                                               contiguousMat2,
-                                                               contiguousBias,
-                                                               alpha->ToFloat(),
-                                                               beta->ToFloat(),
-                                                               transposeSelf,
-                                                               transposeMat2,
-                                                               false,
-                                                               executor);
+    // 执行GemmV3WithAlphaBeta l0接口
+    OP_LOGI("Entering l0op::GemmV3NdNzWithAlphaBeta.");
+    const aclTensor* gemmV3OpOut = l0op::GemmV3NdNzWithAlphaBeta(contiguousSelf,
+                                                                 contiguousMat2,
+                                                                 contiguousBias,
+                                                                 alpha->ToFloat(),
+                                                                 beta->ToFloat(),
+                                                                 transposeSelf,
+                                                                 transposeMat2,
+                                                                 false,
+                                                                 executor,
+                                                                 enable16In32Out);
     return gemmV3OpOut;
 }
 } // namespace NN

@@ -81,6 +81,7 @@ bool GemmV3BaseTiling::IsCapable()
         hwInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910_93) {
         return false;
     }
+    ge::DataType dtypeA = context_->GetInputDesc(INDEX_A)->GetDataType();
     ge::DataType dtypeC = context_->GetInputDesc(INDEX_C)->GetDataType();
     ge::DataType dtypeY = context_->GetOutputDesc(INDEX_Y)->GetDataType();
     if (dtypeC != dtypeY) {
@@ -90,6 +91,9 @@ bool GemmV3BaseTiling::IsCapable()
                 Ops::Base::ToString(dtypeY).c_str());
         return false;
     }
+    bool isLowPrecInput = (dtypeA == ge::DT_FLOAT16 || dtypeA == ge::DT_BF16);
+    bool isValidOutput = (dtypeY == ge::DT_FLOAT16 || dtypeY == ge::DT_BF16 ||
+                          (dtypeY == ge::DT_FLOAT && isLowPrecInput));
     if (dtypeY != ge::DT_FLOAT16 && dtypeY != ge::DT_BF16) {
         OP_LOGW(params_.opName,
                 "invalid out dtype (%s), only support half or bfloat16 output.",
