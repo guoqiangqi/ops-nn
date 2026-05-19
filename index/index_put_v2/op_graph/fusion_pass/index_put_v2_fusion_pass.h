@@ -32,8 +32,8 @@ struct IndexPutV2InputInfo {
     
     DataType xDtype;
     DataType valueDtype;
-    std::vector<DataType> indexedSizeDtype;
-    std::vector<DataType> indexedStrideDtype;
+    DataType indexedSizeDtype;
+    DataType indexedStrideDtype;
     std::vector<DataType> indicesDtypes;
     
     Format xFmt;
