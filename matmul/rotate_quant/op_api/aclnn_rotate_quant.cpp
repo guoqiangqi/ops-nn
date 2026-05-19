@@ -41,6 +41,7 @@ static constexpr double TWELVE = 12.0;
 constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
+constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
@@ -159,7 +160,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
         }
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(yOut, xShape, return false);
         op::Shape expectScaleShape = xShape;
-        expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (nKRatio + MX_SCALE_LAST_SIZE - 1) / MX_SCALE_LAST_SIZE);
+        expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (N + MX_SCALE_CEIL_NUM - 1) / MX_SCALE_CEIL_NUM);
         expectScaleShape.AppendDim(2);
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(scaleOut, expectScaleShape, return false);
         return true;
