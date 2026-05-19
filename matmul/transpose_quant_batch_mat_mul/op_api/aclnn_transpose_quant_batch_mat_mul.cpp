@@ -333,7 +333,7 @@ inline static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* BuildTransposeQuantBatchMatMulImplGraph(
+static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, int32_t dtype,
     int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
     int32_t batchSplitFactor, aclOpExecutor* executor)
@@ -418,7 +418,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     }
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeQuantBatchMatMulImplGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
+    tbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
                                                       batchSplitFactor, unique_executor.get());
     CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 
@@ -475,7 +475,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
     }
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeQuantBatchMatMulImplGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
+    tbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
                                                       batchSplitFactor, unique_executor.get());
     CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 
