@@ -40,7 +40,6 @@ AdaptiveSlidingWindowPerblockBasicAPITiling::AdaptiveSlidingWindowPerblockBasicA
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 

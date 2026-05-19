@@ -111,6 +111,11 @@ QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase(gert::TilingContext *
 {
 }
 
+void ResetQuantBatchMatmulV3InputParams()
+{
+    g_quantBatchMatmulInfoFactory.Get()->Reset();
+}
+
 ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
 {
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "Set PlatformInfoFortiling fail");
