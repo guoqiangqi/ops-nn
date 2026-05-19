@@ -31,7 +31,7 @@ using namespace AscendC;
 
 namespace AdaptiveMaxPool3dGradOp {
 constexpr static uint32_t THREAD_DIM = 512;
-constexpr static uint32_t TILING_DATA_NUM = 9;
+constexpr static uint32_t TILING_DATA_NUM = 10;
 
 template <typename OFFSET_T>
 using SimtDivT = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
@@ -361,6 +361,8 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
     const DIV_T outH = static_cast<DIV_T>(simtTilingData(6));
     const DIV_T outW = static_cast<DIV_T>(simtTilingData(7));
     const int64_t isOverLap = simtTilingData(8);
+    const int64_t deterministicFlag = simtTilingData(9);
+    const bool useDetKernel = (deterministicFlag != 0) && (isOverLap != 0);
 
     DataSyncBarrier<MemDsbT::UB>();
 
@@ -374,7 +376,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
 
         auto gradData = (__gm__ float *)grad_.GetPhyAddr();
         auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
-        if (isOverLap) {
+        if (useDetKernel) {
             Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwDetSimt<float, OFFSET_T>>(
                 Simt::Dim3(THREAD_DIM), gradData, argmaxData,
                 nDims, cDims, inD, inH, inW, outD, outH, outW, xGradData);
@@ -390,7 +392,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
 
         auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
         auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
-        if (isOverLap) {
+        if (useDetKernel) {
             Simt::VF_CALL<GradAccumFloatDetSimt<VALUE_T, OFFSET_T>>(
                 Simt::Dim3(THREAD_DIM), gradData, argmaxData,
                 nDims, cDims, inD, inH, inW, outD, outH, outW, floatBufPtr);

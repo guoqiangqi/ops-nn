@@ -51,6 +51,7 @@ struct AdaptiveMaxPool3dGradTilingDataV35 {
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
     int64_t isOverLap = 0;
+    int64_t deterministicFlag = 0;
 };
 
 }  // namespace AdaptiveMaxPool3dGradOp
