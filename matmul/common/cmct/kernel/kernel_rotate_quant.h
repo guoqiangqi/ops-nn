@@ -169,6 +169,7 @@ public:
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             uint64_t roundIdx = tileIdx / blockNum;
             int64_t offset = bs.GetOffset(tileIdx);
+            int64_t rotOffset = bs.GetRotOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
@@ -179,9 +180,8 @@ public:
                     }
                 }
                 int64_t offsetA = offset * k_;
-                int64_t offsetB = (b_ > 1) ? offset * k_ * k_ : 0;
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
-                    ubLocal, aGlobal_[offsetA], rotGlobal_[offsetB], blockShape, tileIdx < blockNum);
+                    ubLocal, aGlobal_[offsetA], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
                 if ((roundIdx & 1) == 0) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
                 } else {
