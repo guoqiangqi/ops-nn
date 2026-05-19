@@ -10,20 +10,23 @@
 
 /*!
  * \file index_tiling_full_load.cpp
- * \brief index_tiling_full_load.cpp
+ * \brief Full load tiling implementation for Index operator
  */
 
 #include <vector>
+
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
-#include "op_common/atvoss/broadcast/broadcast_tiling.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_util.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
-#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace Index;
 namespace optiling {
+static constexpr int64_t MAX_DIM_NUM = 8;
 static constexpr size_t X_INPUT_IDX = 0;
 static constexpr size_t MASK_INPUT_IDX = 1;
 static constexpr size_t INDICES_IDX = 3;
@@ -32,27 +35,15 @@ static constexpr size_t DIM_THRESHOLD = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t INDEX_THRESHOLD = 16;
 static constexpr int64_t LAST_AXIS_THRESHOLD = 64;
-static constexpr uint64_t TILING_KEY_FULL_LOAD_BASE = 200;
-static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-static constexpr int64_t B8 = 1;
-static constexpr int64_t B16 = 2;
-static constexpr int64_t B32 = 4;
-static constexpr int64_t B64 = 8;
 static constexpr int64_t MAX_INT32_NUM = 2147483647;
 static constexpr int64_t MAX_UINT16_NUM = 65535;
-static constexpr int64_t TILING_KEY_MIDDLE_RATE = 10;
 static constexpr uint8_t MASK_MODE_0 = 0;
 static constexpr uint8_t MASK_MODE_1 = 1;
 static constexpr uint8_t MASK_MODE_INVALID = 127;
 
-static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
-                                                     ge::DT_BOOL,  ge::DT_BF16,    ge::DT_INT8,  ge::DT_UINT8};
-inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
-{
-    return (supportDtype.count(dtype) != 0);
-}
 ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 {
+    blockSize_ = Ops::Base::GetUbBlockSize(context_);
     // 获取 tiling 数据
     tilingData_ = context_->GetTilingData<IndexFullLoadTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
@@ -62,11 +53,11 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
-    inputShape_ = Ops::Base::EnsureNotScalar(xInputShape->GetStorageShape());
+    inputShape_ = Ops::NN::OpTiling::EnsureNotScalar(xInputShape->GetStorageShape());
 
     auto maskInputShape = context_->GetInputShape(MASK_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, maskInputShape);
-    maskShape_ = Ops::Base::EnsureNotScalar(maskInputShape->GetStorageShape());
+    maskShape_ = Ops::NN::OpTiling::EnsureNotScalar(maskInputShape->GetStorageShape());
 
     auto yOutputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputShape);
@@ -94,6 +85,7 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
             maskIndices_++;
         }
     }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -107,7 +99,7 @@ bool IndexFullLoadTiling::IsCapable()
     if (maskIndices_ != indicesTensorNum_) {
         return false;
     }
-    if ((inputDataTypeSize == B8 || inputDataTypeSize == B16) && inputShapeSize > MAX_UINT16_NUM) {
+    if ((inputDataTypeSize == DTYPE_SIZE_B8 || inputDataTypeSize == DTYPE_SIZE_B16) && inputShapeSize > MAX_UINT16_NUM) {
         return false;
     } else if (inputShapeSize > MAX_INT32_NUM) {
         return false;
@@ -143,11 +135,11 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
         }
     }
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
-    if (indicesDtypeSize == B64) {
+    if (indicesDtypeSize == DTYPE_SIZE_B64) {
         ubIndices_ =
             (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ - indicesTensorNum_ * blockSize_ * DOUBLE -
              blockSize_) /
-            (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + B32 * indicesTensorNum_ * DOUBLE + indicesDtypeSize);
+            (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + DTYPE_SIZE_B32 * indicesTensorNum_ * DOUBLE + indicesDtypeSize);
     } else {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
                       indicesTensorNum_ * blockSize_ * DOUBLE) /
@@ -159,27 +151,6 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexFullLoadTiling::GetPlatformInfo()
-{
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr = static_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-            return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->core_num;
-        ubSize_ = compileInfoPtr->ubSize;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum_ = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize_ = ubSizePlatform;
-    }
-    blockSize_ = Ops::Base::GetUbBlockSize(context_);
-    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
 ge::graphStatus IndexFullLoadTiling::DoOpTiling()
 {
     auto indicesTensorShapePtr = context_->GetDynamicInputShape(INDICES_IDX, 0);
@@ -230,8 +201,8 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
     int64_t indicesQueueSize = 0;
-    if (indicesDtypeSize == B64) {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * B32, blockSize_) * indicesTensorNum_;
+    if (indicesDtypeSize == DTYPE_SIZE_B64) {
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * static_cast<int64_t>(DTYPE_SIZE_B32), blockSize_) * indicesTensorNum_;
     } else {
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }
@@ -241,10 +212,7 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     tilingData_->outputQueSize = outputQueueSize;
     return ge::GRAPH_SUCCESS;
 }
-ge::graphStatus IndexFullLoadTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+
 ge::graphStatus IndexFullLoadTiling::SetMaskMode()
 {
     const gert::Tensor* maskTensor = context_->GetInputTensor(MASK_INPUT_IDX);
@@ -277,39 +245,27 @@ ge::graphStatus IndexFullLoadTiling::SetMaskMode()
     }
     return ge::GRAPH_SUCCESS;
 }
+
 uint64_t IndexFullLoadTiling::GetTilingKey() const
 {
-    // base + dim_num * 10 + maskMode
+    // TODO  remove comments here, base + dim_num * 10 + maskMode
     uint32_t fullLoadMode = 0;
     if (inputShape_.GetDimNum() == 1) {
-        fullLoadMode = FULL_LOAD_1D;
+        fullLoadMode = INDEX_FULL_LOAD_1D;
     } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_0) {
-        fullLoadMode = FULL_LOAD_2D_MASK_0;
+        fullLoadMode = INDEX_FULL_LOAD_2D_MASK_0;
     } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
-        fullLoadMode = FULL_LOAD_2D_MASK_1;
+        fullLoadMode = INDEX_FULL_LOAD_2D_MASK_1;
     }
-    // return GET_TPL_TILING_KEY(1, fullLoadMode, 0, 1, 0, 0, 0);
-    return GET_TPL_TILING_KEY(1, fullLoadMode, 0, 0, 0, 0);
-        
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);
 }
 
-ge::graphStatus IndexFullLoadTiling::GetWorkspaceSize()
-{
-    auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = DEFAULT_WORKSPACE_SIZE;
-    return ge::GRAPH_SUCCESS;
-}
 ge::graphStatus IndexFullLoadTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNum_);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    // if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-    //     return ge::GRAPH_FAILED;
-    // }
-    // tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    // context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
+
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexFullLoadTiling, 10);
 } // namespace optiling

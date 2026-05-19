@@ -13,12 +13,10 @@
  * \brief tiling data struct
  */
 
- #ifndef _INDEX_TILING_DATA_H_
- #define _INDEX_TILING_DATA_H_
+#ifndef _INDEX_TILING_DATA_H_
+#define _INDEX_TILING_DATA_H_
 
-struct IndexDefaultTilingData {
-    uint64_t inputLength = 0;
-};
+namespace Index {
 
 struct IndexSimtTilingData {
     uint64_t inputLength = 0;
@@ -94,6 +92,7 @@ struct IndexSimdTilingData {
     uint64_t indexSize = 0;
     int32_t isZeroOneZero = 0;
 };
+
+} // namespace Index
+
 #endif
-
-
