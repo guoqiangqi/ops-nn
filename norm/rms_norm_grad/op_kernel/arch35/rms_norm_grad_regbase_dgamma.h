@@ -236,12 +236,12 @@ public:
         LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
 
         CopyInputsToUB(dyLocal, xLocal, rstdLocal, inputOffset, currentCols, rowsPerUB_, 0);
+        dyQueue_.EnQue(dyLocal);
         xQueue_.EnQue(xLocal);
         rstdQueue_.EnQue(rstdLocal);
-        dyQueue_.EnQue(dyLocal);
 
-        dyLocal = dyQueue_.template DeQue<DY_TYPE>();
         xLocal = xQueue_.template DeQue<X_TYPE>();
+        dyLocal = dyQueue_.template DeQue<DY_TYPE>();
         rstdLocal = rstdQueue_.template DeQue<RSTD_TYPE>();
 
         __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dyLocal[0].GetPhyAddr();
@@ -273,24 +273,24 @@ public:
     __aicore__ inline void CalcLargeRowsDgamma(
         uint32_t inputOffset, uint32_t currentCols, uint32_t i, LocalTensor<float> binaryAddCacheLocal)
     {
-        LocalTensor<RSTD_TYPE> rstdLocal = rstdQueue_.template AllocTensor<RSTD_TYPE>();
         LocalTensor<DY_TYPE> dyLocal = dyQueue_.template AllocTensor<DY_TYPE>();
         LocalTensor<X_TYPE> xLocal = xQueue_.template AllocTensor<X_TYPE>();
+        LocalTensor<RSTD_TYPE> rstdLocal = rstdQueue_.template AllocTensor<RSTD_TYPE>();
         LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
         int64_t cacheID = GetCacheID(i);
         uint32_t rstdOffset = i * rowsPerUB_;
 
         CopyInputsToUB(dyLocal, xLocal, rstdLocal, inputOffset, currentCols, rowsPerUB_, rstdOffset);
+        dyQueue_.EnQue(dyLocal);
         xQueue_.EnQue(xLocal);
         rstdQueue_.EnQue(rstdLocal);
-        dyQueue_.EnQue(dyLocal);
 
         dyLocal = dyQueue_.template DeQue<DY_TYPE>();
         xLocal = xQueue_.template DeQue<X_TYPE>();
         rstdLocal = rstdQueue_.template DeQue<RSTD_TYPE>();
 
-        __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dyLocal[0].GetPhyAddr();
         __local_mem__ X_TYPE* xAddr = (__local_mem__ X_TYPE*)xLocal[0].GetPhyAddr();
+        __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dyLocal[0].GetPhyAddr();
         __local_mem__ RSTD_TYPE* rstdAddr = (__local_mem__ RSTD_TYPE*)rstdLocal[0].GetPhyAddr();
         __local_mem__ float* dgammaOutAddr = (__local_mem__ float*)dgammaOutLocal[0].GetPhyAddr();
 
