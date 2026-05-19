@@ -732,7 +732,7 @@ void ScatterNdUpdateTiling::DoOpTilingForSimdMask()
     int64_t ubBlock = Ops::Base::GetUbBlockSize(context_);
     int64_t alignNum = ubBlock / varTypeSize_;
     uint64_t maskSize = static_cast<uint64_t>(
-        Ops::Base::CeilAlign(static_cast<int64_t>(varInAxis_) * static_cast<int64_t>(sizeof(int8_t)), ubBlock));
+        Ops::Base::CeilAlign(static_cast<int64_t>(varStorageInAxis_) * static_cast<int64_t>(sizeof(int8_t)), ubBlock));
     /* split indices分核 */
     eachCoreIndexCount_ = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
     usedCoreNumBefore_ = Ops::Base::CeilDiv(indicesAxis_, eachCoreIndexCount_);
@@ -861,7 +861,7 @@ void ScatterNdUpdateTiling::CalculateMask()
     float ubBound = PARTIAL_UB * ubSize_;
     int64_t coreBound = MASK_CORE * usedCoreNumMask;
     int64_t varBound = MASK_VAR * varInAxis_;
-    if ((varInAxis_ < ubBound) && (indicesAxis_ > varBound) && (indicesAxis_ > coreBound) &&
+    if ((varStorageInAxis_ < ubBound) && (indicesAxis_ > varBound) && (indicesAxis_ > coreBound) &&
         (afterAxis_ > MASK_AFTER)) {
         isMask_ = 1;
     }
