@@ -35,9 +35,9 @@ constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
+constexpr uint32_t MIN_M = 16;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
-
 constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
 
 RoundModeList GetRoundMode(const std::string& roundMode)
@@ -371,29 +371,31 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
 
     tilingData_.kL1 = tilingData_.K;
     tilingData_.nL1 = tilingData_.K;
-    uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
-    if (tilingData_.B == 1) {
-        uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, totalCoreNum);
-        uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2) / (tilingData_.nL1 * 2 * 2);
-        tilingData_.mL1 = std::min(mL1PerCore, mL1InL1);
-        inputParams_.realCoreNum = std::min(Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, tilingData_.mL1), totalCoreNum);
-    } else {
-        uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2 * 2) / (tilingData_.nL1 * 2 * 2);
-        uint32_t mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, mL1InL1);
-        if (mL1LoopNum * tilingData_.B < compileInfo_.aicNum) {
-            mL1LoopNum = totalCoreNum / tilingData_.B;
-            mL1InL1 = Ops::Base::CeilDiv(tilingData_.M, mL1LoopNum);
-            mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, mL1InL1);
-        }
-        tilingData_.mL1 = mL1InL1;
-        inputParams_.realCoreNum = std::min(mL1LoopNum * tilingData_.B, totalCoreNum);
-    }
-
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
     uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / 2 / 2;
     uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / 2 / 4;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), static_cast<uint32_t>(1));
+
+    uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
+    if (tilingData_.B == 1) {
+        uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, totalCoreNum);
+        mL1PerCore = Ops::Base::CeilAlign(mL1PerCore, MIN_M);      // 16对齐
+        tilingData_.mL1 = std::min(mL1PerCore, tilingData_.baseM);
+        inputParams_.realCoreNum = std::min(Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, tilingData_.mL1), totalCoreNum);
+    } else {
+        tilingData_.mL1 = tilingData_.baseM;
+        uint32_t mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, tilingData_.mL1);
+        if (mL1LoopNum * tilingData_.B < totalCoreNum) {
+            // mL1 = baseM情况下如果核数未用满，调整mL1大小
+            mL1LoopNum = totalCoreNum / tilingData_.B;
+            tilingData_.mL1 = Ops::Base::CeilDiv(tilingData_.M, mL1LoopNum);
+            tilingData_.mL1 = Ops::Base::CeilAlign(tilingData_.mL1, MIN_M);      // 16对齐
+            mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, tilingData_.mL1);
+        }
+        inputParams_.realCoreNum = std::min(mL1LoopNum * tilingData_.B, totalCoreNum);
+    }
+
     // tilingData_.alpha = inputParams_.alpha;
     tilingData_.dstTypeMax = inputParams_.dstTypeMax;
     tilingData_.invDstTypeMax = 1.0f / tilingData_.dstTypeMax;
