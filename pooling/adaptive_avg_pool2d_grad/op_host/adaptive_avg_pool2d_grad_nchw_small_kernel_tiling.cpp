@@ -29,22 +29,6 @@ constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr int64_t LIMIT = 1;
 
-static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
-{
-    if (curInner <= LIMIT) {
-        return LIMIT;
-    }
-
-    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
-    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
-
-    if (nextInner >= curInner) {
-        nextInner = curInner - 1;
-    }
-
-    return std::max<int64_t>(LIMIT, nextInner);
-}
-
 void AdaptiveAvgPool2dGradTilingSmallKernel::InitializationVars()
 {
     gradInputN = inputData_.nGrad;
@@ -132,8 +116,8 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
     }
 
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = 1;
+    splitData.hOutputInner = LIMIT;
+    splitData.wOutputInner = LIMIT;
     DoBufferCalculate();
 
     return splitData.totalBufferSize <= baseData.availableUb;
@@ -164,41 +148,17 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::TrySplitNC()
     return IsMeetUBSize() && IsMeetTargetCoreNum();
 }
 
-void AdaptiveAvgPool2dGradTilingSmallKernel::DynamicAdjustmentAlignHW()
-{
-    if (splitData.hOutputInner > kernelH) {
-        splitData.hOutputInner -= kernelH;
-        return;
-    }
-    if (splitData.wOutputInner > kernelW) {
-        splitData.wOutputInner -= kernelW;
-        return;
-    }
-}
-
-void AdaptiveAvgPool2dGradTilingSmallKernel::SplitAlignHW()
-{
-    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    splitData.hOutputInner = gradOutputH;
-    splitData.wOutputInner = gradOutputW;
-
-    while (splitData.hOutputInner > kernelH || splitData.wOutputInner > kernelW) {
-        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-            DynamicAdjustmentAlignHW();
-        } else {
-            return;
-        }
-    }
-}
-
 void AdaptiveAvgPool2dGradTilingSmallKernel::DynamicAdjustmentHW()
 {
-    if (splitData.hOutputInner > LIMIT) {
-        splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
+    if (splitData.hOutputInner != LIMIT) {
+        splitData.hOutputOuter++;
+        splitData.hOutputInner = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputOuter);
         return;
     }
-    if (splitData.wOutputInner > LIMIT) {
-        splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
+
+    if (splitData.wOutputInner != LIMIT) {
+        splitData.wOutputOuter++;
+        splitData.wOutputInner = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputOuter);
         return;
     }
 }
@@ -206,29 +166,26 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DynamicAdjustmentHW()
 void AdaptiveAvgPool2dGradTilingSmallKernel::SplitUnalignHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    while (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-        const int64_t oldH = splitData.hOutputInner;
-        const int64_t oldW = splitData.wOutputInner;
+    splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
+    splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
 
-        DynamicAdjustmentHW();
-
-        if (oldH == splitData.hOutputInner && oldW == splitData.wOutputInner) {
-            break;
+    while (splitData.hOutputInner != LIMIT || splitData.wOutputInner != LIMIT) {
+        if (IsMeetTargetCoreNum() && IsMeetUBSize()) {
+            return;
         }
+        DynamicAdjustmentHW();
     }
+
+    DoBufferCalculate();
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
 {
     if (TrySplitNC()) {
-        return;
-    }
-
-    SplitAlignHW();
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         return;
     }
 
