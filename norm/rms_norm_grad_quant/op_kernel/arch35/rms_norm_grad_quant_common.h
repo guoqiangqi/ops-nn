@@ -47,6 +47,7 @@ constexpr uint32_t ONCE_VECTOR_SIZE = 256;
 constexpr uint32_t V_LENGTH = RmsNormGradRegbase::GetVRegSize() / sizeof(float);
 constexpr uint32_t FLOAT_NUM_BLOCK = 8;
 constexpr uint32_t HALF_NUM_BLOCK = 16;
+constexpr uint32_t HIFP8_NUM_BLOCK = 32;
 constexpr uint32_t FLOAT_NUM_2VL = 128;
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
