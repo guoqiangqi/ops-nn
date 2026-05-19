@@ -14,7 +14,7 @@ import sys
 
 params_conv3d_dx_17 = [
     1, 1, 1, 1, 1, 1, # batchDim, groupDim, mDim, kDim, nDim, dDim
-    1, # coreNum, unknown
+    1, 0,# coreNum, unknown
     # conv tiling as belows
     1, 512, 512, 32, 32, 1, 1, 16, 4, # batch, cin, cout, cout1, cin1, cout1G, cin1G, c0, c0Bits
     5, 32, 32, # dout, ho, wo
