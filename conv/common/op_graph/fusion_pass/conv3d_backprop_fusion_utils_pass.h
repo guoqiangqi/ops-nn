@@ -1,0 +1,160 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef CONV3D_BACKPROP_FUSION_UTILS_PASS_H
+#define CONV3D_BACKPROP_FUSION_UTILS_PASS_H
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <vector>
+#include <string>
+
+#include "ge/es_graph_builder.h"
+#include "ge/es_tensor_holder.h"
+#include "ge/ge_utils.h"
+#include "ge/compliant_node_builder.h"
+#include "platform/platform_info.h"
+#include "platform/soc_spec.h"
+
+namespace ops {
+namespace Conv3DBackpropFusionUtils {
+
+using ge::AscendString;
+using ge::DataType;
+using ge::Format;
+using ge::GNode;
+using ge::Shape;
+using ge::TensorDesc;
+using ge::es::EsGraphBuilder;
+using ge::es::EsTensorHolder;
+
+// Conv3D Backprop 公共常量定义
+constexpr int32_t CONV3D_DIM_LENGTH = 5;
+constexpr int32_t OUTPUT_INDEX = 0;
+constexpr int32_t OUT_BACKPROP_INDEX = 2;
+constexpr int64_t HF32_PRECISION_MODE_INT = 0x40;
+
+// NDHWC格式的维度索引
+constexpr int64_t N_DIM_NDHWC_INDEX = 0;
+constexpr int64_t D_DIM_NDHWC_INDEX = 1;
+constexpr int64_t H_DIM_NDHWC_INDEX = 2;
+constexpr int64_t W_DIM_NDHWC_INDEX = 3;
+constexpr int64_t C_DIM_NDHWC_INDEX = 4;
+
+// NCDHW格式的维度索引
+constexpr int64_t N_DIM_NCDHW_INDEX = 0;
+constexpr int64_t C_DIM_NCDHW_INDEX = 1;
+constexpr int64_t D_DIM_NCDHW_INDEX = 2;
+constexpr int64_t H_DIM_NCDHW_INDEX = 3;
+constexpr int64_t W_DIM_NCDHW_INDEX = 4;
+
+// DHWCN格式的维度索引
+constexpr int64_t D_DIM_DHWCN_INDEX = 0;
+constexpr int64_t H_DIM_DHWCN_INDEX = 1;
+constexpr int64_t W_DIM_DHWCN_INDEX = 2;
+constexpr int64_t C_DIM_DHWCN_INDEX = 3;
+constexpr int64_t N_DIM_DHWCN_INDEX = 4;
+
+// 支持的SOC列表
+const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
+    {"Ascend950", NpuArch::DAV_3510},
+    {"MC62CM12A", NpuArch::DAV_3510}
+};
+
+// 支持的数据类型
+const std::set<DataType> SUPPORTED_DTYPES = {
+    DataType::DT_BF16,
+    DataType::DT_FLOAT16,
+    DataType::DT_FLOAT
+};
+
+// Transpose排列常量
+const std::vector<int32_t> FILTER_TRANSPOSE_PERM = {4, 3, 0, 1, 2};  // DHWCN -> NCDHW
+const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};    // NDHWC -> NCDHW
+const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};  // NCDHW -> NDHWC
+
+// Conv3DBackpropInput算子类型
+const AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
+const AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
+
+// Conv3DBackprop属性结构体
+struct Conv3DBackpropAttrs {
+    std::vector<int64_t> strides;
+    std::vector<int64_t> pads;
+    std::vector<int64_t> dilations;
+    int64_t groups = 0;
+    std::string dataFormat;
+    int64_t opImplModeEnum = 0;
+    bool hf32 = false;
+
+    void Reset()
+    {
+        strides.clear();
+        pads.clear();
+        dilations.clear();
+        groups = 0;
+        dataFormat = "";
+        opImplModeEnum = 0;
+        hf32 = false;
+    }
+};
+
+// Conv3DBackprop描述信息结构体
+struct Conv3DBackpropDescInfo {
+    TensorDesc input0Desc;   // input_size (InputV2) 或 x (FilterV2)
+    TensorDesc input1Desc;   // filter (InputV2) 或 filter_size (FilterV2)
+    TensorDesc outBackpropDesc;
+    TensorDesc outputDesc;
+};
+
+class Conv3DBackpropFusionUtilsPass {
+public:
+
+    static std::vector<int64_t> CalcTransposeShape(
+        const std::vector<int64_t>& inputShape,
+        const std::vector<int32_t>& perm);
+
+    static std::vector<int64_t> NdHwcToNcdhw(const std::vector<int64_t>& ndhwc);
+
+    static void SetPlaceholderDesc(
+        EsTensorHolder& tensorHolder,
+        int64_t idx,
+        const TensorDesc& desc);
+
+    static bool InWhitelist(
+        const std::vector<int64_t>& shape,
+        const std::vector<std::vector<int64_t>>& whitelist);
+
+    static bool CheckSocAndIntrinsic(
+        const std::map<std::string, NpuArch>& supportSocList,
+        NpuArch& npuArch);
+
+    static bool IsSupportedDtype(
+        DataType dtype,
+        const std::set<DataType>& supportedDtypes);
+
+    static bool CreateTransposeNode(
+        EsGraphBuilder& builder,
+        const EsTensorHolder& input,
+        const std::vector<int32_t>& perm,
+        const std::string& name,
+        Format format,
+        EsTensorHolder& output,
+        TensorDesc& outDesc,
+        const AscendString& opType);
+
+    static std::string DtypeToShortString(DataType dtype);
+};
+
+} // namespace Conv3DBackpropFusionUtils
+} // namespace ops
+
+#endif // CONV3D_BACKPROP_FUSION_UTILS_PASS_H
