@@ -33,8 +33,8 @@
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
-#include "norm/sync_batch_norm_gather_stats_with_counts/op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_data.h"
-#include "norm/sync_batch_norm_gather_stats_with_counts/op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_key.h"
+#include "../../op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_data.h"
+#include "../../op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_key.h"
 
 namespace optiling {
 
