@@ -13,6 +13,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/sort.h"
+#include "level0/fill.h"
 #include "embedding_dense_grad.h"
 #include "level0/zero_op.h"
 #include "opdev/common_types.h"
@@ -294,6 +295,16 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
     return std::make_pair(sortIndice, posIdx);
 }
 
+static const aclTensor *GetOutTensorWithValueZero(aclTensor *outs, aclOpExecutor *executor)
+{
+    aclScalar *scalar = executor->AllocScalar(0);
+    auto valueTensor = executor->ConvertToTensor(scalar, outs->GetDataType());
+    auto outputDims = op::ToShapeVector(outs->GetViewShape());
+    aclIntArray *dimArray = executor->AllocIntArray(outputDims.data(), outputDims.size());
+    auto dimTensor = executor->ConvertToTensor(dimArray, op::DataType::DT_INT64);
+    return l0op::Fill(dimTensor, valueTensor, dimArray, executor);
+}
+
 aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
     const aclTensor* grad, const aclTensor* indices, uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
     const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -385,7 +396,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
+            auto outZero = GetOutTensorWithValueZero(outs, uniqueExecutor.get());
             CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
                 gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
