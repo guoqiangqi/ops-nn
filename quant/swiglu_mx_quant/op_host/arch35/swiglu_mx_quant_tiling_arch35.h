@@ -10,7 +10,20 @@
 
 /*!
  * \file swiglu_mx_quant_tiling_arch35.h
- * \brief Tiling data structure and parameters for SwiGLU + MX quantization
+ * \brief SwiGLU+MX量化算子的Tiling参数计算（Ascend 950/arch35架构）
+ *
+ * Tiling（分块）是Ascend算子编译过程中的关键步骤，
+ * 负责根据输入shape、NPU硬件参数（核数、UB大小）和算子属性，
+ * 计算运行时的数据分块策略和核间任务划分方案。
+ *
+ * 核心计算流程：
+ * 1. 获取编译信息（总核数、UB大小）
+ * 2. 解析算子属性（activate_dim, axis, dst_type, swiglu_mode等）
+ * 3. 3. 校验输入输出合法性
+ * 4. 合轴：将输入shape压缩为三维[1, dim1, dim2]
+ * 5. 计算UB容量：评估每次循环能处理的基本块数量
+ * 6. 负载均衡：将dim1维度的任务分摊到所有可用核上
+ * 7. 填充TilingData结构体，供kernel运行时使用
  */
 
 #ifndef QUANT_SWIGLU_MX_QUANT_TILING_ARCH35_H

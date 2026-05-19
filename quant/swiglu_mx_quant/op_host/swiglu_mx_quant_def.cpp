@@ -10,7 +10,13 @@
 
 /*!
  * \file swiglu_mx_quant_def.cpp
- * \brief SwiGLU activation combined with dynamic MX quantization operator definition
+ * \brief SwiGLU+MX量化融合算子的算子定义（OpDef）
+ *
+ * 本文件定义了该融合算子支持的输入/输出数据类型和format组合。
+ * 输入x支持FLOAT16和BFLOAT16，
+ * 量化输出y支持FP4_E2M1/FP4_E1M2/FP8_E4M3FN/FP8_E5M2四种格式，
+ * scale输出mxscale固定为FLOAT8_E8M0。
+ * 所有输入输出统一使用ND格式。
  */
 
 #include <register/op_def_registry.h>
@@ -21,18 +27,12 @@ class SwigluMxQuant : public OpDef {
 public:
     explicit SwigluMxQuant(const char* name) : OpDef(name)
     {
-        // 算子支持以下 dtype 和 format 组合（16种）：
-        // 输入 x: FLOAT16, BFLOAT16
-        // 输入 group: INT32, INT64（可选）
-        // 输出 y: FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2
-        // 输出 mxscale: FLOAT8_E8M0
-        // 所有输入输出支持 Format: ND
-        //
-        // 组合方式：
-        // x(FLOAT16) + group(INT32) → y的4种 = 4个
-        // x(FLOAT16) + group(INT64) → y的4种 = 4个
-        // x(BFLOAT16) + group(INT32) → y的4种 = 4个
-        // x(BFLOAT16) + group(INT64) → y的4种 = 4个
+        // 定义了16种数据类型组合（4种x输出类型 × 2种x dtype × 2种group dtype）：
+        // 输入x: FLOAT16(0) / BFLOAT16(1)
+        // 可选输入group_index: INT32(0) / INT64(1) INT64(1)
+        // 输出y: FP4_E2M1(0) / FP4_E1M2(1) / FP8_E4M3FN(2) / FP8_E5M2(3)
+        // 输出mxscale: FLOAT8_E8M0（固定）
+        // 所有tensor使用ND格式
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({

@@ -8,9 +8,42 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file swiglu_mx_quant_last_last.h
- * \brief Regbase implementation for Swiglu + MX quantization (activate_dim=-1, axis=-1)
+ * \brief SwiGLU+MX量化算子的核心kernel实现（activate_dim=-1, axis=-1）
+ *
+ * 本文件实现了SwigluMxQuantLastLast模板类，包含以下核心算法步骤：
+ *
+ * 1. 数据输入(CopyIn)：从Global Memory加载数据到Local Memory(UB)
+ *    支持两种模式：
+ *    - swigluMode=0：0时，输入x沿activate_dim分割为x1(左半)和x2(右半)分别加载
+ *    - swigluMode：1时，输入x以奇偶方式分割（每隔一个元素取一个）
+ *
+ * 2. SwiGLU计算(ComputeVfSwigluV1/V2)：
+ *    - V1：标准SwiGLU = Swish(x1) * x2，其中Swish(x) = x / (1 + exp(-x))
+ *    - V2：变体SwiGLU，带clampLimit/alpha/bias参数
+ *    计算时先将输入升到FP32精度，计算完后再降回原始精度
+ *
+ * 3. 动态块级MX量化：
+ *    a. 找最大指数(ComputeVfMaxExpVf)：对每32个元素组成的block，提取最大指数
+ *    b. 计算缩放因子(ComputeScale/ComputeScaleBLAS)：
+ *       - OCP算法(scaleAlg=0)：scale = 最大指数 - target_type_max_exp
+ *       - cuBLAS算法(scaleAlg=1)：基于absmax进行归一化
+ *    c. 量化数据(ComputeData/ComputeDataFP4/ComputeDataF8)：
+ *       将数据乘以scale的倒数，再cast到目标低精度格式
+ *
+ * 4. 数据输出(CopyOut)：将量化后的数据和scale写回Global Memory
+ *
+ * 数据类型支持：
+ * - 输入T：half(FLOAT16) 或 bfloat16_t(BFLOAT16)
+ * - 输出U：fp4x2_e2m1_t(FP4_E2M1), fp4x2_e1m2_t(FP4_E1M2),
+ *          fp8_e4m3fn_t(FP8_E4M3FN), fp8_e5m2_t(FP8_E5M2)
+ * - scale：uint16_t（以FP16格式存储，实际为FLOAT8_E8M0指数）
+ *
+ * 编译期分派：
+ * - isGroupIndex：是否使用group_index进行动态行数分配
+ * - T_IDX：group_index的元素类型(int32_t/int64_t)
+ * - 所有分支在编译期展开，无运行时开销
  */
 
 #ifndef SWIGLU_MX_QUANT_LAST_LAST_H
@@ -344,15 +377,19 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Init(GM
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Process()
 {
+    // 如果当前核的索引超出实际使用的核数，直接返回（空转）
     if (blockIdx_ > realCoreNum_) {
         return;
     }
+    // 预计算dim1方向的对齐大小（按32元素对齐，以便量化block处理）
     int64_t dim1Size = factorDim1Size_ * QUANT_ONCE_NUM;
     int64_t scaleNum = (tailDim1_ + CONST_32 - 1) / CONST_32;
     int64_t dim1AlignSize = scaleNum * CONST_32;
     if (scaleNum % CONST_2 != 0) {
         dim1AlignSize = dim1AlignSize + CONST_32;
     }
+    // 主循环：外层遍历dim0（行方向），内层遍历dim1（列方向）
+    // 采用"分块-流水"策略：CopyIn → Compute(SwiGLU+Quant) → CopyOut
     for (int64_t dim0LoopIdx = 0; dim0LoopIdx < loopTimesDim0_; dim0LoopIdx++) {
         int64_t dim0Size = dim0LoopIdx == loopTimesDim0_ - 1 ? tailDim0_ : factorDim0Size_;
         for (int64_t dim1LoopIdx = 0; dim1LoopIdx < loopTimesDim1_; dim1LoopIdx++) {
@@ -589,19 +626,29 @@ template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute(int64_t dim0OnceSize,
     int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1)
 {
+    // 从输入队列获取x数据
     LocalTensor<T> xlocal = inQuex_.DeQue<T>();
     auto x1UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
     auto x2UbAddr = (__ubuf__ T *)xlocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM].GetPhyAddr();
+
     LocalTensor<T> swigluUb = swigluBuffer_.Get<T>();
     auto swigluUbAddr = (__ubuf__ T *)swigluUb.GetPhyAddr();
+
+    // 根据swigluMode确定x1和x2的地址
+    // swigluMode=0: 输入x沿activate_dim分割为两半
+    //   activateLeft_=0: x1=左半(前半), x2=右半(后半，激活侧)
+    //   activateLeft_=1: x1=右半(后半, 激活侧), x2=左半(前半)
     if (swigluMode_ == 0 && activateLeft_ == 0) {
         x1UbAddr = (__ubuf__ T *)xlocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM].GetPhyAddr();
         x2UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
     }
+    // swigluMode=1: 奇偶分割，每隔一个元素取一个
+    // x1从开头取偶数索引, x2从偏移64处取奇数索引
     if (swigluMode_ == 1) {
         x1UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
         x2UbAddr = (__ubuf__ T *)xlocal[CONST_64].GetPhyAddr();
     }
+    // 执行SwiGLU计算
     if (swigluMode_ == 0) {
         ComputeVfSwigluV1(x1UbAddr, x2UbAddr, swigluUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize, isTailDim1);
     } else {

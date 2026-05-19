@@ -10,50 +10,62 @@
 
 /*!
  * \file swiglu_mx_quant_tiling_data.h
- * \brief Tiling data structure for SwiGLU + MX quantization
+ * \brief SwiGLU+MX量化算子的tiling数据结构
+ *
+ * Tiling数据是编译时计算、运行时传递给kernel的参数。
+ * 包含数据shape、UB内存分配方案、核间划分策略等信息。
+ *
+ * Tiling计算流程：
+ * 1. 获取输入shape和NPU信息（核数、UB大小）
+ * 2. 解析属性参数（activate_dim, axis, dst_type等）
+ * 3. 计算合轴后的三维shape（[1, dim1, dim2]）
+ * 4. 计算UB能容纳的基本块数量
+ * 5. 在dim1维度上对多核进行任务分割
  */
 
 #ifndef SWIGLU_MX_QUANT_TILING_DATA_H
 #define SWIGLU_MX_QUANT_TILING_DATA_H
 
 struct SwigluMxQuantTilingData {
-    // Basic parameters
-    int64_t usedCoreNum;          // Actual number of cores used
+    // 核调度参数
+    int64_t usedCoreNum;          // 实际使用的核数（由数据量和可用核数共同决定）
 
-    // Data shape information
-    int64_t inputDim1;            // Input x -2 axis dimension (after merge)      inputDimY
-    int64_t inputDim2;            // Input x -1 axis dimension (after merge)      inputDimX
-    int64_t outputDim2;           // Output y -1 axis dimension                   outputDimX
+    // 数据shape信息（合轴后为3维[1, dim1, dim2]）
+    int64_t inputDim1;            // 输入x的dim1维度大小（activate_dim之前的维度合并后）
+    int64_t inputDim2;            // 输入x的dim2维度大小（即activate_dim维度的原始大小）
+    int64_t outputDim2;           // 输出y的dim2维度大小（activate_dim维/2）
 
-    // Memory allocation parameters
-    int64_t basicDim2;               // Basic block -1 axis element count         basicX
-    int64_t basicDim1;               // Basic block -2 axis element count         basicY
-    int64_t maxBasicNumUbDim2;    // Number of basic blocks in -1 axis per UB iteration   maxBasicNumUbDimX
-    int64_t maxBasicNumUbDim1;    // Number of basic blocks in -2 axis per UB iteration   maxBasicNumUbDimY
-    int64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
-    int64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
+    // UB内存分配参数
+    int64_t basicDim2;            // 基本块dim2大小，axis=-1时为256
+    int64_t basicDim1;            // 基本块dim1大小，axis=-1时为1
+    int64_t maxBasicNumUbDim2;    // UB一次能容纳的基本块数量（dim2方向）
+    int64_t maxBasicNumUbDim1;    // UB一次能容纳的基本块数量（dim1方向）
+    int64_t ubLoopPerRow;         // 非全量加载场景下，每行的UB循环次数
+    int64_t ubTailPerRow;         // 每行最后一次循环的尾块剩余元素数
 
-    // Inter-core split parameters
-    int64_t frontCoreNum;               // Front cores: number of cores that process one extra block
-    int64_t frontCoreBasicNumDim1;      // Front cores: basic blocks in -2 axis           frontCoreBasicNumDimY
-    int64_t frontCoreLoopTimes;         // Front cores: loop times
-    int64_t frontCoreLastLoopBasicNum;  // Front cores: basic blocks in last loop
-    int64_t tailCoreBasicNumDim1;       // Tail core: basic blocks in -2 axis             tailCoreBasicNumDimY
-    int64_t tailCoreLoopTimes;          // Tail core: loop times
-    int64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
+    // 核间任务分割参数
+    // 分为"前核(front cores)"和"后核(tail cores)"两组，
+    // 前核多处理一行，后核少处理一行，实现负载均衡
+    int64_t frontCoreNum;               // 前核的数量
+    int64_t frontCoreBasicNumDim1;      // 前核在dim1方向的基本块数
+    int64_t frontCoreLoopTimes;         // 前核的循环次数
+    int64_t frontCoreLastLoopBasicNum;  // 前核最后一次循环的尾块基本块数
+    int64_t tailCoreBasicNumDim1;       // 后核在dim1方向
+    int64_t tailCoreLoopTimes;          // 后核的循环次数
+    int64_t tailCoreLastLoopBasicNum;   // 后核最后一次循环的尾块基本块数
 
-    // SwiGLU related parameters (reserved, using float type as per README)
-    int64_t activateLeft;         // SwiGLU left/right activation (reserved)
-    int64_t swigluMode;           // SwiGLU or variant mode (reserved)
+    // SwiGLU参数（部分为预留）
+    int64_t activateLeft;         // SwiGLU激活侧：0=右半, 1=左半（预留）
+    int64_t swigluMode;           // SwiGLU模式：0=标准, 1=变体（预留）
+    float clampLimit;              // SwiGLU变体钳位上限（预留）
+    float gluAlpha;                // SwiGLU变体alpha参数（预留）
+    float gluBias;                 // SwiGLU变体bias参数（预留）
 
-    // Quantization related parameters
-    int64_t roundMode;            // Rounding mode
-    int64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
-    int64_t groupMode;            // Group index mode (0=count, 1=cumsum)
-    int64_t groupIndexNum;        // Group index number, 0 if group_index not exists, else shape[0] of group_index
-    float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
-    float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
-    float gluBias;                 // Bias for SwiGLU variant (reserved, float)
-    float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
+    // 量化参数
+    int64_t roundMode;            // 舍入模式：1=rint, 2=floor, 4=round
+    int64_t scaleAlg;             // scale算法：0=OCP, 1=cuBLAS, 2=RNE
+    int64_t groupMode;            // group_index模式：0=count, 1=cumsum
+    int64_t groupIndexNum;        // group_index的大小，不存在时为0
+    float maxDtypeValue;           // 最大dtype值（预留）
 };
 #endif // SWIGLU_MX_QUANT_TILING_DATA_H

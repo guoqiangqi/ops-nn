@@ -8,9 +8,25 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file swiglu_mx_quant_tiling_arch35.cpp
- * \brief Tiling implementation for SwiGLU + MX quantization
+ * \brief SwiGLU+MX量化算子的Tiling计算实现（Ascend 950/arch35架构）
+ *
+ * 本文件实现了SwigluMxQuantRegbaseTiling类的所有方法，
+ * 负责在编译阶段（而非运行时）完成以下计算：
+ *
+ * 1. GetNpuInfo: 获取NPU硬件参数（总AIV核数、UB大小）
+ * 2. ParseAttrs: 解析算子属性参数并进行合法性校验
+ * 3. ValidateInput/ValidateOutput: 校验输入输出的数据类型和shape
+ * 4. PreProcess: 合轴计算，将任意维度输入压缩为三维
+ * 5. CalculateTiling: 核心算法，计算分块策略和核间任务划分
+ * 6. CalculateTilingKey: 根据属性组合生成唯一的TilingKey
+ * 7. FillTilingData: 将计算结果填充到TilingData结构体
+ *
+ * Tiling关键算法：
+ * - UB空间预算：评估输入buffer、输出buffer、中间buffer的总需求
+ * - 基本块大小：axis=-1时基本块为(1, 256)，即1行×256列
+ * - 核间负载均衡：前核多处理一行，后核少处理一行
  */
 
 #include "swiglu_mx_quant_tiling_arch35.h"

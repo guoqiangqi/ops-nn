@@ -9,8 +9,20 @@
  */
 
 /*!
- * \file swiglu_mx_quant.cpp
- * \brief Kernel entry point for SwiGLU + MX quantization operator
+ * \file swiglu_mx_quant.cpp (kernel entry)
+ * \brief SwiGLU+MX量化融合算子的kernel入口函数
+ *
+ * 本文件是Ascend NPU上运行的kernel入口点。
+ * 根据TilingKey分派到不同的kernel模板实例化分支：
+ *
+ * TilingKey = 1000 + groupIndexType*100 + activateDimIndex*10 + axisIndex
+ * - 1000: 无group_index, activate_dim=-1, axis=-1
+ * - 1100: group_index(int32), activate_dim=-1, axis=-1
+ * - 1200: group_index(int64), activate_dim=-1, axis=-1
+ *
+ * 每个分支实例化 SwigluMxQuantLastLast<T,U,T_IDX,isGroupIndex> 模板，
+ * 执行完整的数据流：
+ *   GiteIn → CopyIn → Compute(SwiGLU + Quant) → CopyOut → GlobalOut
  */
 
 #include "kernel_tiling/kernel_tiling.h"
@@ -24,7 +36,7 @@
 #define SWIGLU_MX_QUANT_LAST_LAST_GROUP_INDEX_INT64    1200
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_index,GM_ADDR y, GM_ADDR mxscale,
+extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -40,20 +52,19 @@ extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_i
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 #if TILING_KEY_VAR == SWIGLU_MX_QUANT_LAST_LAST_NO_GROUP_INDEX
-
-    // activate_dim=-1, axis=-1 group_index不存在
+    // 分支1: activate_dim=-1, axis=-1, 无group_index
     SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int32_t, false> op;
     op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
     op.Process();
 #elif TILING_KEY_VAR == SWIGLU_MX_QUANT_LAST_LAST_GROUP_INDEX_INT32
-    // activate_dim=-1, axis=-1 group_index存在且为int32
+    // 分支2: activate_dim=-1, axis=-1, group_index存在(int32)
     SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int32_t, true> op;
-    op.Init(x, group_index,y, mxscale, usrWorkspace, &tilingData, &pipe);
+    op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
     op.Process();
 #elif TILING_KEY_VAR == SWIGLU_MX_QUANT_LAST_LAST_GROUP_INDEX_INT64
-    // activate_dim=-1, axis=-1 group_index存在且为int64
+    // 分支3: activate_dim=-1, axis=-1, group_index存在(int64)
     SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int64_t, true> op;
-    op.Init(x, group_index,y, mxscale, usrWorkspace, &tilingData, &pipe);
+    op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
     op.Process();
 #endif
 #if (__NPU_ARCH__ == 3510)

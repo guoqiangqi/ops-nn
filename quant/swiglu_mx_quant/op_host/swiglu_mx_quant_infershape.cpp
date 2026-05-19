@@ -10,7 +10,12 @@
 
 /*!
  * \file swiglu_mx_quant_infershape.cpp
- * \brief Shape inference for SwiGLU + MX quantization operator
+ * \brief SwiGLU+MX量化融合算子的形状推导（Shape Inference）和数据类型推导
+ *
+ * 形状推导的核心逻辑：
+ * 1. 输出 y 的 shape 与输入 x 相同，但 activate_dim 维度减半（SwiGLU分割）
+ * 2. 输出 mxscale 的 shape 基于 y 的 shape，在 axis 维度上做 ceil division by 32
+ *    （每32个元素共享一个E8M0缩放因子），并且最后一维扩展为2（packed存储）
  */
 
 #include "graph/utils/type_utils.h"
@@ -35,10 +40,10 @@ constexpr size_t INDEX_ATTR_ACTIVATE_DIM = 0;
 constexpr size_t INDEX_ATTR_AXIS = 7;
 constexpr size_t INDEX_ATTR_DST_TYPE = 8;
 
-constexpr int64_t SPLIT_NUM = 2;
-constexpr int64_t BLOCK_SIZE = 32;
-constexpr int64_t ALIGN_NUM = 2;
-constexpr size_t MAX_DIM_NUM = 7;
+constexpr int64_t SPLIT_NUM = 2;       // SwiGLU需要将激活维均分为2份
+constexpr int64_t BLOCK_SIZE = 32;     // MX量化的block大小：每32个元素共享一个scale
+constexpr int64_t ALIGN_NUM = 2;       // scale输出的对齐数（packed存储用）
+constexpr size_t MAX_DIM_NUM = 7;      // 输入最大支持7维
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
@@ -54,7 +59,7 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     const int64_t* axis = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
     OP_CHECK_NULL_WITH_CONTEXT(context, axis);
 
-    // Normalize activate_dim
+    // 将负索引（如-1、-2）转换为正索引
     int64_t xRank = xShape->GetDimNum();
     OP_CHECK_IF(xRank <= 1,
         OP_LOGE(context->GetNodeName(),
@@ -62,7 +67,6 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
         return ge::GRAPH_FAILED);
     int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim)
                                                   : static_cast<int64_t>(*activateDim + xRank);
-    // Normalize axis (for y shape)
     int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis)
                                    : static_cast<int64_t>(*axis + xRank);
     OP_CHECK_IF(activateDimNorm >= xRank || axisNorm >= xRank,
@@ -70,7 +74,7 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
         "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
         activateDimNorm, axisNorm),
         return ge::GRAPH_FAILED);
-    // Validate activate_dim dimension is divisible by 2
+    // SwiGLU要求activate_dim维度必须为偶数，才能均分为两半
     if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE_ &&
         xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
         OP_LOGE(context->GetNodeName(), "The dimension [%zu] at activate_dim must be divisible by 2, but got [%ld].",
@@ -78,15 +82,17 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
         return ge::GRAPH_FAILED;
     }
 
-    // Step 1: Compute y shape (SwiGLU output)
+    // Step 1: 计算 y 的 shape —— SwiGLU输出
     // y 的 shape 与 x 的 shape 维度一致，在 activate_dim 维度上是 x 的一半
     *yShape = *xShape;
     if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE_) {
         yShape->SetDim(activateDimNorm, xShape->GetDim(activateDimNorm) / SPLIT_NUM);
     }
 
-    // Step 2: Compute mxscale shape
-    // 获取可选输入 group_index
+    // Step 2: 计算 mxscale 的 shape
+    // 每32个元素（BLOCK_SIZE）共享一个E8M0的缩放因子
+    // mxscale 的 shape 在 axis 维度上被压缩为 ceil(yDim / 32) 个scale
+    // 由于E8M0是8bit格式，为方便packed存储，缩放因子再除以2并扩展最后一维为2
     const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
     bool hasGroup = (groupIndexShape != nullptr);
     OP_CHECK_IF(
@@ -97,29 +103,33 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     if (hasGroup) {
         groupIndexNum = groupIndexShape->GetDim(0);
     }
-    // 校验：当前仅支持 axis 为尾轴
+    // 当前仅支持 axis=-1（尾轴量化）
     OP_CHECK_IF(axisNorm != xRank - 1,
         OP_LOGE(context->GetNodeName(), "Only axis=-1 (tail axis) is supported currently, but got axis=%ld (normalized=%ld).",
                 *axis, axisNorm),
         return ge::GRAPH_FAILED);
 
-    // 计算 mxscale 的倒数第二维
+    // 计算 axis 维度上的 scale 数量：ceil(yDim / (2 * 32))
+    // 除以2是因为E8M0以2字节packed存储，所以最终scale数量减半
     int64_t yAxisSize = 0;
     if (yShape->GetDim(axisNorm) == UNKNOWN_DIM_VALUE_) {
         yAxisSize = UNKNOWN_DIM_VALUE_;
     } else {
         int64_t yDim = yShape->GetDim(axisNorm);
         if (hasGroup && axisNorm == yShape->GetDimNum() - 2) {
+            // group_index模式下，axis=-2时处理方式（预留）
             if (groupIndexNum == UNKNOWN_DIM_VALUE_ || groupIndexNum == UNKNOWN_RANK_DIM) {
                 yAxisSize = UNKNOWN_DIM_VALUE_;
             } else {
                 yAxisSize = yDim / (ALIGN_NUM * BLOCK_SIZE) + groupIndexNum;
             }
         } else {
+            // 标准模式：ceil division，每64个（2*32）元素输出一个packed scale
             yAxisSize = Ops::Base::CeilDiv(yDim, ALIGN_NUM * BLOCK_SIZE);
         }
     }
 
+    // mxscale.shape = y.shape, 然后axis维度替换为scale数量，末尾追加维度2（packed存储）
     *mxscaleShape = *yShape;
     mxscaleShape->SetDim(axisNorm, yAxisSize);
     mxscaleShape->AppendDim(ALIGN_NUM);
