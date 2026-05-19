@@ -203,8 +203,9 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
         l1TilingData_.scaleFactorB_ = GetScaleFactorBAfullLoad(leftL1SizeAfterFullA - alignedBSize);
     } else {
         l1TilingData_.depthKb_ = GetDepthB1AfullLoad(leftL1SizeAfterFullA);
+        l1TilingData_.stepKb_ =
+            l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ : l1TilingData_.depthKb_ / DB_SIZE;
     }
-    l1TilingData_.stepKb_ = l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ : l1TilingData_.depthKb_ / DB_SIZE;
     return true;
 }
 

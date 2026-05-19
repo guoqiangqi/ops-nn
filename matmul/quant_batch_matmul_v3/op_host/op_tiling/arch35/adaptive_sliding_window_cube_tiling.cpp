@@ -42,17 +42,10 @@ constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_ASW;
 
 namespace optiling {
 
-const std::map<NpuArch, AdaptiveSlidingWindowCubeTiling::CalL1TilingFunc>
-    AdaptiveSlidingWindowCubeTiling::CalL1TilingFuncMap = {
-        {NpuArch::DAV_3510, &AdaptiveSlidingWindowCubeTiling::CalL1Tiling3510},
-        {NpuArch::DAV_RESV, &AdaptiveSlidingWindowCubeTiling::CalL1TilingMmadS8S4},
-    };
-
 AdaptiveSlidingWindowCubeTiling::AdaptiveSlidingWindowCubeTiling(gert::TilingContext* context)
     : AdaptiveSlidingWindowTiling(context)
 {
     Reset();
-    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 }
 
@@ -118,12 +111,15 @@ bool AdaptiveSlidingWindowCubeTiling::CalL1Tiling()
             DB_SIZE :
             1U;
 
-    auto it = CalL1TilingFuncMap.find(compileInfo_.npuArch);
-    if (it != CalL1TilingFuncMap.end()) {
-        return (this->*(it->second))();
+    switch (compileInfo_.npuArch) {
+        case NpuArch::DAV_3510:
+            return CalL1Tiling3510();
+        case NpuArch::DAV_RESV:
+            return CalL1TilingMmadS8S4();
+        default:
+            OP_LOGE(inputParams_.opName, "Failed to find the CalL1Tiling function for the current NPU architecture.");
+            return false;
     }
-    OP_LOGE(inputParams_.opName, "Failed to find the CalL1Tiling function for the current NPU architecture.");
-    return false;
 }
 
 bool AdaptiveSlidingWindowCubeTiling::CalL1Tiling3510()

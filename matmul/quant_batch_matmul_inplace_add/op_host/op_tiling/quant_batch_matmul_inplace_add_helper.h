@@ -61,7 +61,6 @@ protected:
 template <typename BaseT>
 ge::graphStatus QuantBatchMatmulInplaceAddHelper<BaseT>::GetShapeAttrsInfo()
 {
-    this->inputParams_.Reset();
     this->tilingDataSize_ = sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }

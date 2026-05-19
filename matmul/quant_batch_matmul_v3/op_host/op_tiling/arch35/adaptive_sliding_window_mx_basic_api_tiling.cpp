@@ -50,7 +50,6 @@ AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(ger
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
@@ -68,11 +67,6 @@ void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
-        OP_TILING_CHECK(
-            memset_s(
-                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
-                context_->GetRawTilingData()->GetCapacity()) != EOK,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
 }
 

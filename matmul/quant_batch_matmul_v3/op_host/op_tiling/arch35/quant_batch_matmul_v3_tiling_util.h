@@ -14,7 +14,6 @@
  */
 #pragma once
 
-#include <map>
 #include <vector>
 
 #include "tiling/platform/platform_ascendc.h"
@@ -63,11 +62,6 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_BMMAPI = 6,
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
-};
-
-static const std::map<NpuArch, uint32_t> CoreRatios = {
-    {NpuArch::DAV_3510, 2U},
-    {NpuArch::DAV_RESV, 2U},
 };
 
 class QuantBatchMatMulV3TilingUtil {

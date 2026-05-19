@@ -15,7 +15,6 @@
 #pragma once
 
 #include <cstdint>
-#include <map>
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 
@@ -46,10 +45,6 @@ public:
     const BaseBlockRes& GetOutput() const;
 
 private:
-    using AdjustBaseBlockFunc = bool (BaseBlockCalculator::*)(BaseBlockMode mode, uint64_t oriBlock);
-
-    static const std::map<NpuArch, AdjustBaseBlockFunc> AdjustBaseBlockFuncMap;
-
     bool ValidateInput() const;
     bool ValidateBaseBlock() const;
     void ComputeBaseBlockDefault();
@@ -59,7 +54,6 @@ private:
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
     bool AdjustBaseBlock(BaseBlockMode mode);
-    bool AdjustBaseBlock3510(BaseBlockMode mode, uint64_t oriBlock);
     bool AdjustBaseBlockDefault();
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
@@ -68,8 +62,8 @@ private:
         uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
 
-    QuantBatchMatmulInfo inputParams_;
-    QuantBatchMatmulV3CompileInfo compileInfo_;
+    const QuantBatchMatmulInfo& inputParams_;
+    const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
     BaseBlockRes baseBlockRes_;
 };

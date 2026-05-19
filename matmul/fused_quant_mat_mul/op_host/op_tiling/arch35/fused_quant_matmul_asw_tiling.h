@@ -25,7 +25,11 @@ using FusedQuantMatMulCompileInfo = QuantBatchMatmulV3CompileInfo;
 
 class FusedQuantMatMulASWTiling : public AdaptiveSlidingWindowCubeTiling {
 public:
-    explicit FusedQuantMatMulASWTiling(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context) {}
+    explicit FusedQuantMatMulASWTiling(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context)
+    {
+        inputParams_.Reset();
+        ResetAdaptiveSlidingWindowPlatformInfoCache();
+    }
     ~FusedQuantMatMulASWTiling() override = default;
 
     uint64_t GetTilingKey() const override;

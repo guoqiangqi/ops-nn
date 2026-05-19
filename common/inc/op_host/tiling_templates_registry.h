@@ -174,6 +174,34 @@ public:
         return ge::GRAPH_FAILED;
     }
 
+    ge::graphStatus DoTilingImpl(gert::TilingContext* context, const std::vector<int32_t>& priorities, int32_t arch)
+    {
+        const char* opType = context->GetNodeType();
+        if (opType == nullptr) {
+            opType = "Unknown op";
+        }
+        const auto& tilingTemplateRegistryMap = GetTilingTemplates(opType, arch);
+        for (auto priorityId : priorities) {
+            auto tilingCaseIter = tilingTemplateRegistryMap.find(priorityId);
+            if (tilingCaseIter != tilingTemplateRegistryMap.end()) {
+                auto templateFunc = tilingCaseIter->second(context);
+                if (templateFunc != nullptr) {
+                    ge::graphStatus status = templateFunc->DoTiling();
+                    if (status == ge::GRAPH_SUCCESS) {
+                        OP_LOGD(context, "Do general op tiling success priority=%d", priorityId);
+                        return status;
+                    }
+                    if (status != ge::GRAPH_PARAM_INVALID) {
+                        OP_LOGD(context, "Do op tiling failed");
+                        return status;
+                    }
+                    OP_LOGD(context, "Ignore general op tiling priority=%d", priorityId);
+                }
+            }
+        }
+        return ge::GRAPH_FAILED;
+    }
+
     const std::map<int32_t, TilingClassCase>& GetTilingTemplates(const std::string& opType, int32_t arch)
     {
         auto archIter = registryMap_.find(arch);

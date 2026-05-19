@@ -21,6 +21,8 @@
 
 namespace optiling {
 
+void ResetAdaptiveSlidingWindowPlatformInfoCache();
+
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0;             // Base M block size for the main window.
     uint64_t baseN = 0;             // Base N block size for the main window.
@@ -52,6 +54,8 @@ public:
 
     // 1. Query platform information such as core count and memory sizes.
     ge::graphStatus GetPlatformInfo() override;
+    // 2. Parse input shapes, dtypes and attributes.
+    ge::graphStatus GetShapeAttrsInfo() override;
     // 3. Compute operator tiling data.
     ge::graphStatus DoOpTiling() override;
     // 4. Compute libapi tiling data for direct consumers such as MC2.
@@ -69,6 +73,7 @@ protected:
     virtual uint64_t GetBatchCoreCnt() const;
     virtual const void* GetTilingData() const;
     bool CheckDtype() const override;
+    bool SetPlatformInfoForTiling() override;
     bool CheckShape(
         const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
         const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
@@ -101,10 +106,9 @@ protected:
 
     void LoadBalanceDataReset();
     bool OptimizeEdgeBasicBlock();
-    uint64_t CalculateCurrentPerf(
-        uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt, uint64_t& newTailMain);
-    bool GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
-    bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
+    void CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf);
+    void GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
+    void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
@@ -115,6 +119,5 @@ protected:
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;
-    bool isSupportS4S4_ = false;
 };
 } // namespace optiling

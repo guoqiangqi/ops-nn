@@ -14,8 +14,6 @@
  */
 #pragma once
 
-#include <map>
-
 #include "adaptive_sliding_window_tiling.h"
 
 namespace optiling {
@@ -42,10 +40,6 @@ protected:
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
 
 private:
-    using CalL1TilingFunc = bool (AdaptiveSlidingWindowCubeTiling::*)();
-
-    static const std::map<NpuArch, CalL1TilingFunc> CalL1TilingFuncMap;
-
     bool CalL1Tiling3510();
     bool CalL1TilingMmadS8S4();
     void CalcTailBasicBlockBfullLoad();

@@ -15,7 +15,6 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
-#include <map>
 #include "error_util.h"
 #include "util/math_util.h"
 
@@ -50,11 +49,6 @@ namespace optiling {
 
 using Ops::NN::MathUtil;
 
-const std::map<NpuArch, BaseBlockCalculator::AdjustBaseBlockFunc> BaseBlockCalculator::AdjustBaseBlockFuncMap = {
-    {NpuArch::DAV_3510, &BaseBlockCalculator::AdjustBaseBlock3510},
-    {NpuArch::DAV_RESV, &BaseBlockCalculator::AdjustBaseBlockMmadS8S4},
-};
-
 BaseBlockCalculator::BaseBlockCalculator(
     const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
     : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
@@ -77,9 +71,6 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         default:
             ComputeBaseBlockDefault();
             break;
-    }
-    if (!ValidateBaseBlock()) {
-        return false;
     }
     if (!AdjustBaseBlock(mode)) {
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
@@ -195,20 +186,15 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
     if (oriBlock >= compileInfo_.aicNum) {
         return true;
     }
-    auto it = AdjustBaseBlockFuncMap.find(compileInfo_.npuArch);
-    if (it != AdjustBaseBlockFuncMap.end()) {
-        return (this->*(it->second))(mode, oriBlock);
+    switch (compileInfo_.npuArch) {
+        case NpuArch::DAV_3510:
+            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
+        case NpuArch::DAV_RESV:
+            return AdjustBaseBlockMmadS8S4(mode, oriBlock);
+        default:
+            OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
+            return false;
     }
-    OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
-    return false;
-}
-
-bool BaseBlockCalculator::AdjustBaseBlock3510(BaseBlockMode mode, uint64_t)
-{
-    if (mode == BaseBlockMode::PERBLOCK) {
-        return AdjustBaseBlockPerblock();
-    }
-    return AdjustBaseBlockDefault();
 }
 
 bool BaseBlockCalculator::AdjustBaseBlockDefault()
@@ -216,7 +202,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseMAlignNum =
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
-        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
+        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
@@ -423,6 +409,7 @@ bool BaseBlockCalculator::CalculateOptimalSplit(
     uint64_t maxDiff = UINT64_MAX;
     uint64_t iterMSplite = std::min(mMaxtile, static_cast<uint64_t>(compileInfo_.aicNum));
     uint64_t iterNSplite = std::min(nMaxtile, static_cast<uint64_t>(compileInfo_.aicNum));
+    uint64_t l0aHalfShape = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype);
     bool optimalFound = false;
     for (uint64_t mFactor = 1UL; mFactor <= iterMSplite; ++mFactor) {
         for (uint64_t nFactor = 1UL; nFactor <= iterNSplite; ++nFactor) {
@@ -432,8 +419,7 @@ bool BaseBlockCalculator::CalculateOptimalSplit(
             uint64_t nCore = MathUtil::CeilDivision(inputParams_.nSize, tempNBase);
             uint64_t usedCore = mCore * nCore;
             uint64_t diff = (tempMBase >= tempNBase) ? tempMBase - tempNBase : tempNBase - tempMBase;
-            uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
-                                 std::max(tempMBase, tempNBase);
+            uint64_t kValueMax = l0aHalfShape / std::max(tempMBase, tempNBase);
             if (usedCore > compileInfo_.aicNum) {
                 continue;
             }

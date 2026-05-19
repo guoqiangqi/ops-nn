@@ -22,7 +22,9 @@
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 using Ops::NN::Optiling::TilingRegistryArch;
 
@@ -30,6 +32,8 @@ namespace optiling {
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
 constexpr int32_t CUBE_BASIC_API_TILING_PRIORITY = 1;
+const std::vector<int32_t> INPLACE_ADD_TILING_PRIORITIES = {
+    MX_BASIC_API_TILING_PRIORITY, CUBE_BASIC_API_TILING_PRIORITY};
 } // namespace
 
 static ge::graphStatus QuantBatchMatmulInplaceAddTilingFunc(gert::TilingContext* context)
@@ -46,9 +50,11 @@ static ge::graphStatus QuantBatchMatmulInplaceAddTilingFunc(gert::TilingContext*
         return ge::GRAPH_FAILED;
     }
 
-    std::vector<int32_t> registerList = {MX_BASIC_API_TILING_PRIORITY, CUBE_BASIC_API_TILING_PRIORITY};
     OP_LOGD("QuantBatchMatmulInplaceAddTilingFunc", "Using the basic api tiling strategy.");
-    return TilingRegistryArch::GetInstance().DoTilingImpl(context, registerList);
+    ResetQuantBatchMatmulV3InputParams();
+    ResetAdaptiveSlidingWindowPlatformInfoCache();
+    return TilingRegistryArch::GetInstance().DoTilingImpl(
+        context, INPLACE_ADD_TILING_PRIORITIES, static_cast<int32_t>(compileInfoPtr->npuArch));
 }
 
 static ge::graphStatus TilingPrepareForQuantBatchMatmulInplaceAdd(gert::TilingParseContext* context)

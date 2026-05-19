@@ -14,21 +14,13 @@
  */
 #include "quant_batch_matmul_v3_tiling_util.h"
 
-#include <map>
 #include <new>
-
 #include "error_util.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 
 namespace optiling {
 namespace {
-using CheckDtypeFunc = bool (*)(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams);
-using CheckShapeFunc = bool (*)(
-    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
-    const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
-    const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN);
-
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
 {
@@ -38,8 +30,7 @@ bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulI
         return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams.opName, "CheckDtype failed."), return false);
-    return true;
+    return res;
 }
 
 template <typename Checker>
@@ -54,19 +45,8 @@ bool CheckShapeWithChecker(
         return false);
     bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams.opName, "CheckShape failed."), return false);
-    return true;
+    return res;
 }
-
-const std::map<NpuArch, CheckDtypeFunc> CheckDtypeFuncMap = {
-    {NpuArch::DAV_3510, CheckDtypeWithChecker<QuantBatchMatmulV3Checker>},
-    {NpuArch::DAV_RESV, CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>},
-};
-
-const std::map<NpuArch, CheckShapeFunc> CheckShapeFuncMap = {
-    {NpuArch::DAV_3510, CheckShapeWithChecker<QuantBatchMatmulV3Checker>},
-    {NpuArch::DAV_RESV, CheckShapeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>},
-};
 } // namespace
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
@@ -113,12 +93,15 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(
     gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
     const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
-    const auto it = CheckDtypeFuncMap.find(compileInfo.npuArch);
-    OP_TILING_CHECK(
-        it == CheckDtypeFuncMap.end(),
-        CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckDtype function for current NPU architecture."),
-        return false);
-    return it->second(context, inputParams);
+    switch (compileInfo.npuArch) {
+        case NpuArch::DAV_3510:
+            return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
+        case NpuArch::DAV_RESV:
+            return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
+        default:
+            CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckDtype function for current NPU architecture.");
+            return false;
+    }
 }
 
 bool QuantBatchMatMulV3TilingUtil::CheckShape(
@@ -127,12 +110,17 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
     const std::vector<int64_t>& dimValueOfMKN)
 {
-    const auto it = CheckShapeFuncMap.find(compileInfo.npuArch);
-    OP_TILING_CHECK(
-        it == CheckShapeFuncMap.end(),
-        CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckShape function for current NPU architecture."),
-        return false);
-    return it->second(context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    switch (compileInfo.npuArch) {
+        case NpuArch::DAV_3510:
+            return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(
+                context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+        case NpuArch::DAV_RESV:
+            return CheckShapeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(
+                context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+        default:
+            CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckShape function for current NPU architecture.");
+            return false;
+    }
 }
 
 uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
