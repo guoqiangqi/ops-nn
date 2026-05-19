@@ -309,11 +309,13 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     inputParams_.nKRatio = inputParams_.N / inputParams_.K;
 
     if (rotShape.GetDimNum() == MIN_ROT_DIM_NUM) {
+        inputParams_.rotType = 1; // 单旋转，旋转矩阵为(K, K)
         OP_TILING_CHECK(
             rotShape.GetDim(0) != inputParams_.K,
             OP_LOGE(inputParams_.opName, "Input rotationMatrix shape should be (%ld, %ld), please check.", inputParams_.K, 
             inputParams_.K), return ge::GRAPH_FAILED);
     } else {
+        inputParams_.rotType = (inputParams_.nKRatio > 1) ? 0 : 1; // 多旋转，旋转矩阵为(N/K, K, K)
         OP_TILING_CHECK(
             rotShape.GetDim(0) != inputParams_.nKRatio || rotShape.GetDim(1) != inputParams_.K,
             OP_LOGE(inputParams_.opName, "Input rotationMatrix shape should be (%ld, %ld, %ld), please check.", 
@@ -364,13 +366,28 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     tilingData_.M = static_cast<uint32_t>(inputParams_.M);
     tilingData_.N = static_cast<uint32_t>(inputParams_.N);
     tilingData_.K = static_cast<uint32_t>(inputParams_.K);
+    tilingData_.B = (inputParams_.rotType == 0) ? static_cast<uint32_t>(inputParams_.nKRatio) : 1;
     tilingData_.nKRatio = static_cast<uint32_t>(inputParams_.nKRatio);
 
     tilingData_.kL1 = tilingData_.K;
     tilingData_.nL1 = tilingData_.K;
-    uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, static_cast<uint32_t>(compileInfo_.aicNum));
-    uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2) / (tilingData_.nL1 * 2 * 2);
-    tilingData_.mL1 = std::min(mL1PerCore,mL1InL1);
+    uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
+    if (tilingData_.B == 1) {
+        uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, totalCoreNum);
+        uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2) / (tilingData_.nL1 * 2 * 2);
+        tilingData_.mL1 = std::min(mL1PerCore, mL1InL1);
+        inputParams_.realCoreNum = std::min(Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, tilingData_.mL1), totalCoreNum);
+    } else {
+        uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2 * 2) / (tilingData_.nL1 * 2 * 2);
+        uint32_t mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, mL1InL1);
+        if (mL1LoopNum * tilingData_.B < compileInfo_.aicNum) {
+            mL1LoopNum = totalCoreNum / tilingData_.B;
+            mL1InL1 = Ops::Base::CeilDiv(tilingData_.M, mL1LoopNum);
+            mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, mL1InL1);
+        }
+        tilingData_.mL1 = mL1InL1;
+        inputParams_.realCoreNum = std::min(mL1LoopNum * tilingData_.B, totalCoreNum);
+    }
 
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
@@ -432,7 +449,7 @@ ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 
 ge::graphStatus RotateQuantAptTiling::PostTiling()
 {
-    context_->SetBlockDim(1);
+    context_->SetBlockDim(inputParams_.realCoreNum);
     context_->SetScheduleMode(1);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
