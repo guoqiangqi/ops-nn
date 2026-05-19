@@ -259,6 +259,7 @@ bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
     if (inputData.stride[D_DIM] != 1 || inputData.stride[H_DIM] != 1 || inputData.stride[W_DIM] != 1) {
         return false;
     }
+    // 未加dilation=1的拦截，走该模板比simt模板性能好
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }

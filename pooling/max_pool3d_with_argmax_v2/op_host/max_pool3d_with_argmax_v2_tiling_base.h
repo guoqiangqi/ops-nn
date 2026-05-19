@@ -347,9 +347,6 @@ REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_311112, MaxPool3DWithArgmaxV2Bi
 REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_300001, MaxPool3DWithArgmaxV2NoExpandIndicesTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_300002, MaxPool3DWithArgmaxV2NoExpandIndicesTilingData);
 
-// 500001 - ksize=1, stride=1, special template
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_500001, MaxPool3DWithArgmaxV2TilingData);
-
 struct InputInfo {
     uint64_t batches;
     array<uint64_t, DHW_DIMS> inputShape;
