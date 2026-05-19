@@ -54,7 +54,7 @@ extern "C" {
 
 constexpr int64_t DILATION_45 = 45;
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
-  DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
+    DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
 };
 static bool IsInputSupportFp32Local() {
   // 判断当前SOC版本是否支持Fp32输入
