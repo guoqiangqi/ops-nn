@@ -93,6 +93,7 @@ public:
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
+    uint64_t b_{0};
     bfloat16_t alpha_{0.0f};
 
     struct Arguments {
@@ -112,7 +113,7 @@ public:
 
     __aicore__ inline static TupleShape ToShapeTuple(const ProblemShape& shape)
     {
-        return {shape.m, shape.n, shape.k, 1};
+        return {shape.m, shape.n, shape.k, shape.b};
     }
 
     __aicore__ inline void Init(Params const& params)
@@ -122,6 +123,7 @@ public:
         m_ = Get<MNK_M>(problemShape_);
         n_ = Get<MNK_N>(problemShape_);
         k_ = Get<MNK_K>(problemShape_);
+        b_ = Get<MNK_B>(problemShape_);
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
         rotGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
         alphaGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.cGmAddr));
@@ -133,7 +135,7 @@ public:
         BlockMmadOp blockMmadOp;
         BlockEpilogue epilogueOp;
 
-        int64_t curBlockIdx = AscendC::GetBlockIdx();
+        int64_t curBlockIdx = GetCurrentBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         if (blockNum <= 0) {
             return;
@@ -177,9 +179,10 @@ public:
                     }
                 }
                 int64_t offsetA = offset * k_;
-                blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(
-                    ubLocal, aGlobal_[offsetA], rotGlobal_, blockShape, tileIdx < blockNum);
-                if (roundIdx % 2 == 0) {
+                int64_t offsetB = (b_ > 1) ? offset * k_ * k_ : 0;
+                blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
+                    ubLocal, aGlobal_[offsetA], rotGlobal_[offsetB], blockShape, tileIdx < blockNum);
+                if ((roundIdx & 1) == 0) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
                 } else {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);

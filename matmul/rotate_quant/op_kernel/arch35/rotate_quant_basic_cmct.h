@@ -36,8 +36,10 @@ __aicore__ inline void RotateQuantCmctKernel(
 
     using AType = X_TYPE;
     using BType = X_TYPE;
-    using BiasType = SCALE_TYPE;
+    using CType = bfloat16_t;
+    using BiasType = X_TYPE;
     using OutType = Y_TYPE;
+    using ScaleType = SCALE_TYPE;
 
     using LayoutA = C_LAYOUT;
     using LayoutB = C_LAYOUT;
@@ -47,19 +49,19 @@ __aicore__ inline void RotateQuantCmctKernel(
 
     using DispatchPolicy = MatmulRotateQuant<>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        AType, LayoutA, BType, LayoutB, CType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
-    using FusionOp = Block::DefaultFusion<OutType, OutType>;
+    using FusionOp = Block::DefaultFusion<OutType, CType>;
 
-    using BlockEpilogue = Block::BlockEpilogueRotateQuant<AType, OutType, BiasType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
 
     using ProblemShape = MatmulShape;
 
     using MatmulKernel = Kernel::KernelRotateQuant<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.M, tilingData.N, tilingData.K, 1}, {xGM, rotGM, alphaGM}, {yGM, scaleGM}, {&tilingData}};
+        {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, {xGM, rotGM, alphaGM}, {yGM, scaleGM}, {&tilingData}};
 
     MatmulKernel mm;
     mm(params);

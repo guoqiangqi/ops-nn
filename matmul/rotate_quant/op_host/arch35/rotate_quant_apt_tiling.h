@@ -53,6 +53,7 @@ public:
     int64_t N = 0;
     int64_t K = 0;
     int64_t nKRatio = 0;
+    uint64_t rotType = 0; // 旋转类型，1：单旋转，0：多旋转
     float alpha = 0.0;
     float dstTypeMax = 0.0;
     int32_t axis = 0;
@@ -64,6 +65,7 @@ public:
     ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
     const char *opName = "RotateQuantApt";
     bool hasAlpha = false;
+    uint32_t realCoreNum = 0;
 };
 
 class RotateQuantAptTiling : public TilingBaseClass {
