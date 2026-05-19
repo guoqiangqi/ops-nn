@@ -166,10 +166,10 @@ private:
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * VL_FP32;
                 pregLoop = UpdateMask<float>(sreg);
-                LoadTensorForDtypeTIn<T>(x1InUb, x1, pregLoop, offset);
-                LoadTensorForDtypeTIn<T>(x2InUb, x2, pregLoop, offset);
+                LoadRegForDtype<T>(x1InUb, x1, pregLoop, offset);
+                LoadRegForDtype<T>(x2InUb, x2, pregLoop, offset);
                 Add(xSum, x1, x2, pregLoop);
-                StoreTensorForDtypeTOut<T>(xOutInUb, xSum, pregLoop, offset);
+                StoreRegForDtype<T>(xOutInUb, xSum, pregLoop, offset);
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
             }
         }
@@ -208,15 +208,15 @@ private:
                     uint32_t offset1 = (2 * i) * numColAlign + r * VL_FP32;
                     uint32_t offset2 = (2 * i + 1) * numColAlign + r * VL_FP32;
                     MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
+                    LoadRegForDtype<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
+                    LoadRegForDtype<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
                     Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
                     Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
+                    LoadRegForDtype<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
                     Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
                     Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    StoreTensorForDtypeTOut<T>(yInUb, mul2Reg, regCurLoop, offset1);
-                    StoreTensorForDtypeTOut<T>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+                    StoreRegForDtype<T>(yInUb, mul2Reg, regCurLoop, offset1);
+                    StoreRegForDtype<T>(yInUb, mul2UnrollReg, regCurLoop, offset2);
                 }
             }
             for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
@@ -225,11 +225,11 @@ private:
                 for (uint16_t r = 0; r < loopCols; ++r) {
                     uint32_t offset = (2 * loopRowsFold) * numColAlign + r * VL_FP32;
                     MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
+                    LoadRegForDtype<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
                     Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
+                    LoadRegForDtype<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
                     Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    StoreTensorForDtypeTOut<T>(yInUb, mul2Reg, regCurLoop, offset);
+                    StoreRegForDtype<T>(yInUb, mul2Reg, regCurLoop, offset);
                 }
             }
         }

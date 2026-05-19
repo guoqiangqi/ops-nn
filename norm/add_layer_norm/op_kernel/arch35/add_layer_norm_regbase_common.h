@@ -27,8 +27,8 @@ using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
+using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
@@ -39,6 +39,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
+constexpr int64_t TWO = 2;
+
 constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::NO_SAT,
@@ -46,7 +48,6 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr int64_t TWO = 2;
 constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 
 #define IS_BIAS_ELEWISE ((TILING_KEY % 10) == 1)
@@ -189,8 +190,8 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(
         RegTensor<float> tmpVar;
         RegTensor<float> delta1;
         RegTensor<float> delta2;
-        RegTensor<float> delta3;
         RegTensor<float> delat4;
+        RegTensor<float> delta3;
         MaskReg pregLoop;
         uint32_t sreg0 = calLen;
         for (uint16_t i = 0; i < loopCount; i++) {

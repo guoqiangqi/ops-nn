@@ -24,9 +24,9 @@ using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::UpdateMask;
 
 constexpr static uint32_t BATCH_NORM_V3_ROW_TWO_OFFSET = 2;

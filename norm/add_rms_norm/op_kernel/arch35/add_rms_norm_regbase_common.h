@@ -27,6 +27,8 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
+using NormCommon::NormCommonRegbase::LoadRegForDtype;
+using NormCommon::NormCommonRegbase::StoreRegForDtype;
 using AscendC::MicroAPI::Add;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
@@ -46,32 +48,6 @@ using RmsNorm::DOUBLE_BUFFER_NUM;
 using RmsNorm::is_same;
 using RmsNorm::ONCE_VECTOR_SIZE;
 
-template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(
-    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T_IN, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
-    } else {
-        RegTensor<T_IN> xIn;
-        DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
-        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
-    }
-}
-
-template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(
-    __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T_OUT, float>::value) {
-        DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
-    } else {
-        RegTensor<T_OUT> xOut;
-        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
-        DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
-    }
-}
-
 template <typename T>
 __aicore__ inline void LoadForHandleRemainV1(
     __local_mem__ T* mainAddr, __local_mem__ T* tailAddr, uint16_t offset1, uint16_t offset2, RegTensor<float>& mainA,
@@ -84,12 +60,12 @@ __aicore__ inline void LoadForHandleRemainV1(
         RegTensor<half> xFp16MainA, xFp16MainB, xFp16TailA, xFp16TailB;
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + offset1);
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + offset2);
-        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + offset2);
+        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregLoop);
-        Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregLoop);
         Cast<float, half, castTraitB162B32>(tailB, xFp16TailB, pregLoop);
+        Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregLoop);
         // x2 load and cast
         RegTensor<half> xFp16MainA2, xFp16MainB2, xFp16TailA2, xFp16TailB2;
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + offset1);
@@ -107,24 +83,24 @@ __aicore__ inline void LoadForHandleRemainV1(
         Add(tailA, tailA, tailA2, pregLoop);
         Add(tailB, tailB, tailB2, pregLoop);
         DataCopy(xFp32MainAddr + offset1, mainA, pregLoop);
-        DataCopy(xFp32MainAddr + offset2, mainB, pregLoop);
         DataCopy(xFp32TailAddr + offset1, tailA, pregLoop);
+        DataCopy(xFp32MainAddr + offset2, mainB, pregLoop);
         DataCopy(xFp32TailAddr + offset2, tailB, pregLoop);
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
-        Mul(tailA, tailA, tailA, pregLoop);
         Mul(tailB, tailB, tailB, pregLoop);
+        Mul(tailA, tailA, tailA, pregLoop);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // x1 load and cast
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB, xBFp16TailA, xBFp16TailB;
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + offset1);
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + offset2);
-        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + offset2);
+        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregLoop);
-        Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB, xBFp16TailB, pregLoop);
+        Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregLoop);
         // x2 load and cast
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2, xBFp16TailA2, xBFp16TailB2;
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + offset1);
@@ -143,18 +119,18 @@ __aicore__ inline void LoadForHandleRemainV1(
         Add(tailA, tailA, tailA2, pregLoop);
         Add(tailB, tailB, tailB2, pregLoop);
         DataCopy(xFp32MainAddr + offset1, mainA, pregLoop);
-        DataCopy(xFp32MainAddr + offset2, mainB, pregLoop);
         DataCopy(xFp32TailAddr + offset1, tailA, pregLoop);
+        DataCopy(xFp32MainAddr + offset2, mainB, pregLoop);
         DataCopy(xFp32TailAddr + offset2, tailB, pregLoop);
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
-        Mul(tailA, tailA, tailA, pregLoop);
         Mul(tailB, tailB, tailB, pregLoop);
+        Mul(tailA, tailA, tailA, pregLoop);
     } else {
         DataCopy(mainA, mainAddr + offset1);
         DataCopy(mainB, mainAddr + offset2);
-        DataCopy(tailA, tailAddr + offset1);
         DataCopy(tailB, tailAddr + offset2);
+        DataCopy(tailA, tailAddr + offset1);
         // load x2
         RegTensor<float> mainA2, mainB2, tailA2, tailB2;
         DataCopy(mainA2, mainAddr2 + offset1);
@@ -199,8 +175,8 @@ __aicore__ inline void LoadForHandleMasterV1(
         // add x1 + x2
         Add(mainA, mainA, mainA2, pregLoop);
         Add(mainB, mainB, mainB2, pregLoop);
-        DataCopy(xFp32MasterAddr + offset1, mainA, pregLoop);
         DataCopy(xFp32MasterAddr + offset2, mainB, pregLoop);
+        DataCopy(xFp32MasterAddr + offset1, mainA, pregLoop);
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
@@ -219,8 +195,8 @@ __aicore__ inline void LoadForHandleMasterV1(
         // add x1 + x2
         Add(mainA, mainA, mainA2, pregLoop);
         Add(mainB, mainB, mainB2, pregLoop);
-        DataCopy(xFp32MasterAddr + offset1, mainA, pregLoop);
         DataCopy(xFp32MasterAddr + offset2, mainB, pregLoop);
+        DataCopy(xFp32MasterAddr + offset1, mainA, pregLoop);
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
     } else {
@@ -251,12 +227,12 @@ __aicore__ inline void LoadForHandleRemainV2(
         RegTensor<half> xFp16MainA, xFp16MainB, xFp16TailA, xFp16TailB;
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + offset1);
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + offset2);
-        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + offset2);
+        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregMask);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregMask);
-        Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregMask);
         Cast<float, half, castTraitB162B32>(tailB, xFp16TailB, pregMask);
+        Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregMask);
         RegTensor<half> xFp16MainA2, xFp16MainB2, xFp16TailA2, xFp16TailB2;
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + offset1);
         DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, mainAddr2 + offset2);
@@ -281,12 +257,12 @@ __aicore__ inline void LoadForHandleRemainV2(
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB, xBFp16TailA, xBFp16TailB;
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + offset1);
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + offset2);
-        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + offset2);
+        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregMask);
-        Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB, xBFp16TailB, pregMask);
+        Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregMask);
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2, xBFp16TailA2, xBFp16TailB2;
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + offset1);
         DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, mainAddr2 + offset2);
@@ -393,10 +369,9 @@ __aicore__ inline void ComputeFormerImplV2(
     uint32_t offset, uint32_t count, uint32_t powerSplit)
 {
     uint32_t remainTile = count - powerSplit;
+    uint32_t masterTile = powerSplit - remainTile;
     uint32_t remainSreg = remainTile;
     uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
     uint32_t masterSreg = masterTile;
     uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
 
@@ -414,8 +389,8 @@ __aicore__ inline void ComputeFormerImplV2(
     __local_mem__ T* tailAddr2 = (__ubuf__ T*)xLocal2.GetPhyAddr() + int64_t(powerSplit);
     __local_mem__ T* masterAddr2 = (__ubuf__ T*)xLocal2.GetPhyAddr() + int64_t(remainTile);
 
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
     __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -518,8 +493,8 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
         for (uint16_t row = 0; row < static_cast<uint16_t>(curRows / 2); row++) {
             uint32_t remainSreg = remainTile;
             uint32_t masterSreg = masterTile;
-            uint32_t mergeSreg = mergeTile;
             uint32_t meanSreg = meanTile;
+            uint32_t mergeSreg = mergeTile;
             RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregMask;
@@ -656,11 +631,11 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
         {
             uint32_t remainSreg1 = remainTile;
             uint32_t masterSreg1 = masterTile;
-            uint32_t mergeSreg1 = mergeTile;
             uint32_t meanSreg1 = meanTile;
+            uint32_t mergeSreg1 = mergeTile;
             RegTensor<float> mainA1, mainB1, tailA1, tailB1, vMean1, vDupReg1, rstdReg1;
-            MaskReg pregMain1 = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregMerge1 = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregMain1 = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregMask1;
 
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
@@ -774,8 +749,8 @@ __aicore__ inline void ComputeLatterY(
                 maskReg = UpdateMask<float>(sreg);
                 DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                 DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                DataCopy(gammaReg1, gammaAddr1 + i * V_LENGTH);
                 DataCopy(gammaReg2, gammaAddr2 + i * V_LENGTH);
+                DataCopy(gammaReg1, gammaAddr1 + i * V_LENGTH);
                 Mul(vRegTmp1, xReg1, rstdReg, maskReg);
                 Mul(vRegTmp2, xReg2, rstdReg, maskReg);
                 Mul(yReg1, vRegTmp1, gammaReg1, maskReg);

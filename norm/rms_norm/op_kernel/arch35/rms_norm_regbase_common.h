@@ -786,11 +786,10 @@ __aicore__ inline void ReduceSumImpl(
     uint32_t count, uint32_t powerSplit)
 {
     uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint32_t remainRepeats = remainTile / (2 * V_LENGTH);
-
     uint32_t masterTile = powerSplit - remainTile;
+    uint32_t remainSreg = remainTile;
     uint32_t masterSreg = masterTile;
+    uint32_t remainRepeats = remainTile / (2 * V_LENGTH);
     uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
 
     uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
@@ -1333,11 +1332,10 @@ __aicore__ inline void ComputeFormerImplV2(
     uint32_t count, uint32_t powerSplit)
 {
     uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
-
     uint32_t masterTile = powerSplit - remainTile;
+    uint32_t remainSreg = remainTile;
     uint32_t masterSreg = masterTile;
+    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
     uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
 
     uint32_t mergeTile = powerSplit / (2 * V_LENGTH);

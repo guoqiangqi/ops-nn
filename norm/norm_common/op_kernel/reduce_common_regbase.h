@@ -22,10 +22,10 @@ using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::UpdateMask;
+using AscendC::MicroAPI::StoreDist;
 
 namespace NormCommonRegbase {
 __aicore__ inline constexpr uint32_t GetVRegSize()
@@ -639,16 +639,31 @@ __aicore__ inline void ComputeMultiLevelRstd(
 
 namespace NormCommonRegbase {
 
-template <typename T>
-__aicore__ inline void LoadRmsNormReduceReg(
+template <typename T, LoadDist FLOAT_LOAD_DIST = LoadDist::DIST_NORM,
+    LoadDist NON_FLOAT_LOAD_DIST = LoadDist::DIST_UNPACK_B16>
+__aicore__ inline void LoadRegForDtype(
     __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+        DataCopy<float, FLOAT_LOAD_DIST>(dst, src + offset);
     } else {
         RegTensor<T> srcReg;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(srcReg, src + offset);
+        DataCopy<T, NON_FLOAT_LOAD_DIST>(srcReg, src + offset);
         Cast<float, T, castTraitB162B32>(dst, srcReg, preg);
+    }
+}
+
+template <typename T, StoreDist FLOAT_STORE_DIST = StoreDist::DIST_NORM,
+    StoreDist NON_FLOAT_STORE_DIST = StoreDist::DIST_PACK_B32>
+__aicore__ inline void StoreRegForDtype(
+    __local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<T, FLOAT_STORE_DIST>(dst + offset, src, preg);
+    } else {
+        RegTensor<T> dstReg;
+        Cast<T, float, castTraitB322B16>(dstReg, src, preg);
+        DataCopy<T, NON_FLOAT_STORE_DIST>(dst + offset, dstReg, preg);
     }
 }
 
@@ -663,7 +678,7 @@ __aicore__ inline void CalculateSquareReduceSumLessThanVL(
         MaskReg pregLoop = UpdateMask<float>(reduceNum);
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
         for (uint16_t i = 0; i < rows; ++i) {
-            LoadRmsNormReduceReg<T>(xPtr, xReg, pregLoop, static_cast<uint32_t>(i) * rowStride);
+            LoadRegForDtype<T>(xPtr, xReg, pregLoop, static_cast<uint32_t>(i) * rowStride);
             Mul(xReg, xReg, xReg, pregLoop);
             ReduceSum(sumReg, xReg, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, sumReg, pregOne);
@@ -687,8 +702,8 @@ __aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(
         MaskReg pregTail = UpdateMask<float>(tailLen);
         for (uint16_t i = 0; i < rows; ++i) {
             uint32_t baseOffset = static_cast<uint32_t>(i) * rowStride;
-            LoadRmsNormReduceReg<T>(xPtr, xReg, pregFull, baseOffset);
-            LoadRmsNormReduceReg<T>(xPtr + V_LENGTH, xFoldReg, pregTail, baseOffset);
+            LoadRegForDtype<T>(xPtr, xReg, pregFull, baseOffset);
+            LoadRegForDtype<T>(xPtr + V_LENGTH, xFoldReg, pregTail, baseOffset);
             Mul(xReg, xReg, xReg, pregFull);
             Mul(xFoldReg, xFoldReg, xFoldReg, pregTail);
             ShiftLefts(
@@ -726,8 +741,8 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
             uint32_t tmpOffset = static_cast<uint32_t>(i) * tmpStride;
             for (uint16_t r = 0; r < tailFullLoops; ++r) {
                 uint32_t offset = static_cast<uint32_t>(r) * V_LENGTH + baseOffset;
-                LoadRmsNormReduceReg<T>(xPtr, xReg, pregFull, offset);
-                LoadRmsNormReduceReg<T>(xPtr + foldPoint, xFoldReg, pregFull, offset);
+                LoadRegForDtype<T>(xPtr, xReg, pregFull, offset);
+                LoadRegForDtype<T>(xPtr + foldPoint, xFoldReg, pregFull, offset);
                 Mul(xReg, xReg, xReg, pregFull);
                 Mul(xFoldReg, xFoldReg, xFoldReg, pregFull);
                 Add(sumReg, xReg, xFoldReg, pregFull);
@@ -738,8 +753,8 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
             if (tailRemain != 0) {
                 pregLoop = UpdateMask<float>(tailRemain);
                 uint32_t offset = static_cast<uint32_t>(tailFullLoops) * V_LENGTH + baseOffset;
-                LoadRmsNormReduceReg<T>(xPtr, xReg, pregFull, offset);
-                LoadRmsNormReduceReg<T>(xPtr + foldPoint, xFoldReg, pregLoop, offset);
+                LoadRegForDtype<T>(xPtr, xReg, pregFull, offset);
+                LoadRegForDtype<T>(xPtr + foldPoint, xFoldReg, pregLoop, offset);
                 Mul(xReg, xReg, xReg, pregFull);
                 Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
                 ShiftLefts(
@@ -751,7 +766,7 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
             }
             for (uint16_t r = tailCeilLoops; r < foldLoops; ++r) {
                 uint32_t offset = static_cast<uint32_t>(r) * V_LENGTH + baseOffset;
-                LoadRmsNormReduceReg<T>(xPtr, xReg, pregFull, offset);
+                LoadRegForDtype<T>(xPtr, xReg, pregFull, offset);
                 Mul(xReg, xReg, xReg, pregFull);
                 ReduceSum(reduceReg, xReg, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + r, reduceReg, pregOne);

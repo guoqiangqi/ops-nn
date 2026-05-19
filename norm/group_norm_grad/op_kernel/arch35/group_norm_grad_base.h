@@ -1200,11 +1200,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(
         RegTensor<float> rem;
         RegTensor<float> remNextRow;
 
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
         RegTensor<float> zero;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         Duplicate(zero, 0.0, pregMain);
 
-        MaskReg pregLoop;
         uint32_t sreg0 = currentCNum;
         for (uint16_t k = 0; k < aLoopCount; k++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -1245,11 +1245,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(
         RegTensor<float> rem;
         RegTensor<float> remNextRow;
 
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
         RegTensor<float> zero;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         Duplicate(zero, 0.0, pregMain);
 
-        MaskReg pregLoop;
         uint32_t sreg0 = currentCNum;
         for (uint16_t k = 0; k < aLoopCount; k++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -1286,31 +1286,31 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
     uint16_t binaryAddInnerLoop = this->stage2BinaryAddQuotient_ / SCALE_COEF_EIGHT;
     uint32_t validNumInXUb = this->reduceNCnt_ * currentANumAlign;
 
-    uint16_t remainderTailCount =
-        (this->reduceNCnt_ - this->stage2BinaryAddQuotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
-    uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
-    uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
-    uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
-    uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderTailOffset + aLength;
-    uint32_t remainderTailOffset2 =
-        (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_TWO_OFFSET * aLength;
-    uint32_t remainderTailOffset3 =
-        (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_THREE_OFFSET * aLength;
-    uint32_t remainderTailOffset4 =
-        (ROW_FOUR > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_FOUR_OFFSET * aLength;
-    uint32_t remainderTailOffset5 =
-        (ROW_FIVE > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_FIVE_OFFSET * aLength;
-    uint32_t remainderTailOffset6 =
-        (ROW_SIX > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_SIX_OFFSET * aLength;
-    uint32_t remainderTailOffset7 =
-        (ROW_SEVEN > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
-
     uint32_t rowTwoOffset = ROW_TWO_OFFSET;
     uint32_t rowThreeOffset = ROW_THREE_OFFSET;
     uint32_t rowFourOffset = ROW_FOUR_OFFSET;
     uint32_t rowFiveOffset = ROW_FIVE_OFFSET;
     uint32_t rowSixOffset = ROW_SIX_OFFSET;
     uint32_t rowSevenOffset = ROW_SEVEN_OFFSET;
+
+    uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
+    uint16_t remainderTailCount =
+        (this->reduceNCnt_ - this->stage2BinaryAddQuotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
+    uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
+    uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
+    uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderTailOffset + aLength;
+    uint32_t remainderTailOffset2 =
+        (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowTwoOffset * aLength;
+    uint32_t remainderTailOffset3 =
+        (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowThreeOffset * aLength;
+    uint32_t remainderTailOffset4 =
+        (ROW_FOUR > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowFourOffset * aLength;
+    uint32_t remainderTailOffset5 =
+        (ROW_FIVE > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowFiveOffset * aLength;
+    uint32_t remainderTailOffset6 =
+        (ROW_SIX > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowSixOffset * aLength;
+    uint32_t remainderTailOffset7 =
+        (ROW_SEVEN > remainderTailCount) ? validNumInXUb : remainderTailOffset + rowSevenOffset * aLength;
 
     uint16_t aLoopCount = CeilDiv(currentCNum, VecLen_);
     __VEC_SCOPE__
@@ -1324,11 +1324,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
         RegTensor<float> rem;
         RegTensor<float> remNextRow;
 
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
         RegTensor<float> zero;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         Duplicate(zero, 0.0, pregMain);
 
-        MaskReg pregLoop;
         uint32_t sreg0 = currentCNum;
         for (uint16_t k = 0; k < aLoopCount; k++) {
             pregLoop = UpdateMask<float>(sreg0);

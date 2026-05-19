@@ -35,18 +35,18 @@ using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 using namespace LayerNormGradV3::Arith;
 
-constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
 constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::NO_SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
+};
+
+constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
 };
 
 constexpr static int64_t CONST_ZERO = 0;
@@ -768,8 +768,8 @@ __aicore__ inline void LayerNormGradV3Base::UpdateCache(
             __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
             __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
             __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
-            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::RegTensor<float> aReg, bReg;
+            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
@@ -785,8 +785,8 @@ __aicore__ inline void LayerNormGradV3Base::UpdateCache(
             __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
             __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
             __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
-            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::RegTensor<float> aReg, bReg;
+            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
@@ -804,8 +804,8 @@ __aicore__ inline void LayerNormGradV3Base::UpdateCache(
             __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
             __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
             __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
-            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::RegTensor<float> aReg, bReg;
+            uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);

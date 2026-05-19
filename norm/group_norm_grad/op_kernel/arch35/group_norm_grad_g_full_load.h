@@ -405,9 +405,9 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
     uint32_t sregvl = (uint32_t)this->VecLen_;
     uint16_t loopCnt = eleNumPerC / sregvl;
     uint32_t tailNum = eleNumPerC % sregvl;
-    __ubuf__ T* curUbDst;
     __ubuf__ T* curUbX;
     __ubuf__ T* curUbDy;
+    __ubuf__ T* curUbDst;
 
     __VEC_SCOPE__
     {
@@ -439,8 +439,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
             }
             {
-                uint32_t tail = tailNum;
-                preg = UpdateMask<float>(tail);
+                preg = UpdateMask<float>(tailNum);
                 DataCopyUnAlignPre(uSrcX, curUbX);
                 DataCopyUnAlignPre(uSrcDy, curUbDy);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
@@ -451,8 +450,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
                 Add(vregX, vregX, vregDy, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
+                DataCopyUnAlignPost(curUbDst, uValue, 0);
             }
-            DataCopyUnAlignPost(curUbDst, uValue, 0);
         }
     }
 }

@@ -138,8 +138,8 @@ __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1L
   uint16_t loopCount = CeilDiv(calLen, VL_FP32);
   __VEC_SCOPE__ {
     RegTensor<float> x1;
-    RegTensor<float> tmpMean;
     RegTensor<float> tmpVar;
+    RegTensor<float> tmpMean;
     RegTensor<float> delta1;
     RegTensor<float> delta2;
     RegTensor<float> delta3;
@@ -179,8 +179,8 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __
   uint16_t loopCount = CeilDiv(calLen, VL_FP32);
   __VEC_SCOPE__ {
     RegTensor<float> x1;
-    RegTensor<float> tmpMean;
     RegTensor<float> tmpVar;
+    RegTensor<float> tmpMean;
     RegTensor<float> delta1;
     RegTensor<float> delta2;
     RegTensor<float> delta3;

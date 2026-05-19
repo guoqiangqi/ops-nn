@@ -558,8 +558,8 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> dichotomyAddMeanL;
-            RegTensor<float> dichotomyAddVarL;
             RegTensor<float> dichotomyAddMeanR;
+            RegTensor<float> dichotomyAddVarL;
             RegTensor<float> dichotomyAddVarR;
             RegTensor<float> sumMean;
             RegTensor<float> sumVar;

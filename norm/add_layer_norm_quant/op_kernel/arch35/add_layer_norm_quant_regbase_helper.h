@@ -1105,8 +1105,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
     uint16_t dichotomyAddReminderLoopCount = CEIL_DIV(dichotomyAddReminder, VL_FP32);
     uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
     uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
-    uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
     uint32_t dichotomyAddReminderRoundUp = dichotomyAddReminderLoopCount * VL_FP32;
+    uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
 
     uint32_t welfordDiff = tailSize - dichotomyAddReminderRoundUp;
     uint16_t welfordDiffLoopCount = welfordDiff / VL_FP32;
