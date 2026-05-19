@@ -26,6 +26,46 @@ using namespace AscendC;
 constexpr uint8_t COPY_SPACE_MULTIPLE = 9;
 
 template <typename T>
+struct NeedCastCompute : std::false_type {};
+
+template <>
+struct NeedCastCompute<bfloat16_t> : std::true_type {};
+
+template <>
+struct NeedCastCompute<int16_t> : std::true_type {};
+
+template <>
+struct NeedCastCompute<int8_t> : std::true_type {};
+
+template <>
+struct NeedCastCompute<uint8_t> : std::true_type {};
+
+template <typename T>
+struct CastComputeType {
+    using type = T;
+};
+
+template <>
+struct CastComputeType<bfloat16_t> {
+    using type = float;
+};
+
+template <>
+struct CastComputeType<int16_t> {
+    using type = float;
+};
+
+template <>
+struct CastComputeType<int8_t> {
+    using type = half;
+};
+
+template <>
+struct CastComputeType<uint8_t> {
+    using type = half;
+};
+
+template <typename T>
 class KernelForeachBase
 {
 protected:
@@ -70,10 +110,10 @@ __aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData*
     ParseTilingData(tilingData);
 
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    if (std::is_same_v<T, bfloat16_t>) {
+    if constexpr (NeedCastCompute<T>::value) {
         totalTensorUbSize = inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         maxDataCount = totalTensorUbSize / sizeof(T);
-        maxCastDataCount = inputsTensorUbSize / sizeof(float);
+        maxCastDataCount = inputsTensorUbSize / sizeof(typename CastComputeType<T>::type);
     } else {
         maxDataCount = inputsTensorUbSize / sizeof(T);
     }
