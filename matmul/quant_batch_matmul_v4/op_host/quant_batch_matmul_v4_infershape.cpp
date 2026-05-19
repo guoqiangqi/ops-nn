@@ -29,8 +29,7 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV4(gert::InferShapeContext* 
         (dim_a < QUANT_BATCH_MATMUL_V4_MIN_SHAPE_SIZE || dim_a > QUANT_BATCH_MATMUL_V4_MAX_SHAPE_SIZE ||
          dim_b < QUANT_BATCH_MATMUL_V4_MIN_SHAPE_SIZE || dim_b > QUANT_BATCH_MATMUL_V4_MAX_SHAPE_SIZE)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context->GetNodeName(), "x1, x2",
-            (std::to_string(dim_a) + ", " + std::to_string(dim_b)).c_str(),
+            context->GetNodeName(), "x1, x2", (std::to_string(dim_a) + ", " + std::to_string(dim_b)).c_str(),
             "维度数量必须在区间[2, 6]内");
         return ge::GRAPH_FAILED;
     }
