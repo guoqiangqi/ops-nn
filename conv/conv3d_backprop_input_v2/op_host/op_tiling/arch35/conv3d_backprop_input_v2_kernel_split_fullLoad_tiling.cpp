@@ -47,6 +47,12 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         return false;
     }
 
+    // Cout>256时会导致baseM/N过小，性能劣化明显, 需要走正常Kernel Split模板和重置kSCoutFullLoad_标志
+    if (static_cast<uint32_t>(runInfo_.dedy_cout_g) > BASIC_BLOCK_SIZE_256) {
+        kSCoutFullLoad_ = 0;
+        return false;
+    }
+
     return true;
 }
 
@@ -109,7 +115,9 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
 
     l0Params.baseM = BASIC_BLOCK_SIZE_256;
     l0Params.baseN = BASIC_BLOCK_SIZE_256;
-    l0Params.baseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
+    // kernel加载要求baseK至少能容纳一个HkWk位置的全部Cout
+    uint32_t coutAligned = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.dedy_cout_g), tilingRunInfo_.k0);
+    l0Params.baseK = std::max(BASIC_BLOCK_SIZE_128 / dtypeByteL0b_, coutAligned);
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }
@@ -123,6 +131,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
+    uint32_t coutAligned = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.dedy_cout_g), tilingRunInfo_.k0);
 
     // K对齐约束大，优先做调整, 从最优基本块往下找到能满足搬运对齐的块
     baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
@@ -159,6 +168,24 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
             break;
         }
         maxBaseK = std::max(maxBaseK - tilingRunInfo_.k0, static_cast<uint32_t>(tilingRunInfo_.k0));
+    }
+
+    uint64_t coutAlignedClamped = std::min(static_cast<uint64_t>(coutAligned), tilingRunInfo.kValue);
+    baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
+
+    // 保证基本块大小不超过L0A/L0B/L0C的大小
+    uint32_t safeBaseK = std::max(baseK, ONE_U32);
+    uint32_t maxBaseMByL0a =
+        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
+    uint32_t maxBaseNByL0b =
+        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+    baseM = std::min(baseM, maxBaseMByL0a);
+    baseN = std::min(baseN, maxBaseNByL0b);
+
+    if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
+        uint32_t maxBaseNByL0c =
+            std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+        baseN = std::min(baseN, maxBaseNByL0c);
     }
 
     l0Params.baseK = baseK;
