@@ -50,6 +50,7 @@ constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
 constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
+thread_local const gert::TilingContext* g_lastAswInputParamsContext = nullptr;
 } // namespace
 
 namespace optiling {
@@ -77,6 +78,15 @@ void AdaptiveSlidingWindowTiling::Reset()
                 context_->GetRawTilingData()->GetCapacity()) != EOK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
+}
+
+ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
+{
+    if (g_lastAswInputParamsContext != context_ || !inputParams_.initFlag) {
+        inputParams_.Reset();
+        g_lastAswInputParamsContext = context_;
+    }
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
 void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
