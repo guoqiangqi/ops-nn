@@ -14,7 +14,7 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${OPS_NN_DIR}/common/act ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${OPS_NN_DIR}/matmul/common/matmul_act ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/common/matmul_act ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${OPS_NN_DIR}/common/inc/op_kernel ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             VERBATIM

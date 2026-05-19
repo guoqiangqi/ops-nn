@@ -21,7 +21,7 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
-#include "../common/matmul_act/matmul/kernel/kernel_matmul.h"
+#include "common/matmul_act/matmul/kernel/kernel_matmul.h"
 #include "glu_tiling_kernel.hpp"
 
 using namespace AscendC;
