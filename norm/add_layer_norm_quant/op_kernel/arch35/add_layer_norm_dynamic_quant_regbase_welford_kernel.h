@@ -58,28 +58,22 @@ public:
         // each core need 2 row * buffnum ws
         uint64_t wsOffset = coreIdx * BUFFER_NUM * outNums_ * COLS_;
 
-        if (coreIdx < GetBlockNum() - 1) {
-            // non-tail cores
-            rowsPerCore_ = tilingData->rowsPerCore;
-        } else {
-            // tail cores
-            rowsPerCore_ = tilingData->rowsPerTailCore;
-        }
+        rowsPerCore_ = (coreIdx < GetBlockNum() - 1) ? tilingData->rowsPerCore : tilingData->rowsPerTailCore;
 
-        x1Gm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x1) + gmOffset);
         x2Gm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x2) + gmOffset);
+        x1Gm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x1) + gmOffset);
         if constexpr (IS_BIAS_ELEWISE) {
             biasGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(bias) + gmOffset);
         } else if constexpr (IS_BIAS_BROADCAST) {
             biasGm_.SetGlobalBuffer((__gm__ X1_TYPE*)bias);
         }
-        gammaGm_.SetGlobalBuffer((__gm__ X1_TYPE*)gamma);
         betaGm_.SetGlobalBuffer((__gm__ X1_TYPE*)beta);
+        gammaGm_.SetGlobalBuffer((__gm__ X1_TYPE*)gamma);
         CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, smooth1Gm_.SetGlobalBuffer((__gm__ SCALE_TYPE*)smooth1));
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, smooth2Gm_.SetGlobalBuffer((__gm__ SCALE_TYPE*)smooth2));
 
-        y1Gm_.SetGlobalBuffer((__gm__ int8_t*)(y1) + gmOffset);
         xGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x) + gmOffset);
+        y1Gm_.SetGlobalBuffer((__gm__ int8_t*)(y1) + gmOffset);
         outScale1Gm_.SetGlobalBuffer((__gm__ float*)outScale1 + outScaleOffset);
         if constexpr (IS_SCALE2_EXIST) {
             y2Gm_.SetGlobalBuffer((__gm__ int8_t*)(y2) + gmOffset);
@@ -90,15 +84,15 @@ public:
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_ * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
 
-        pipe_->InitBuffer(x1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(x2Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+        pipe_->InitBuffer(x1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
             pipe_->InitBuffer(biasQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(y1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(int8_t)));
-        pipe_->InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+        pipe_->InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(outScale1Queue_, BUFFER_NUM, (blockSize_));
 
         CONST_CONDITIONAL_EXPR(
@@ -126,48 +120,37 @@ public:
         LocalTensor<X1_TYPE> x1Local, LocalTensor<X1_TYPE> x2Local, LocalTensor<X1_TYPE> biasLocal, int64_t inputOffset,
         int64_t biasOffset, int32_t copyLen)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(x1Local, x1Gm_[inputOffset], dataCopyParams, padParams);
-        x1Queue_.EnQue(x1Local);
-        DataCopyPad(x2Local, x2Gm_[inputOffset], dataCopyParams, padParams);
-        x2Queue_.EnQue(x2Local);
+        DataCopyPadExtParams<X1_TYPE> inputPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams inputCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+        DataCopyPadEnQue(x1Queue_, x1Local, x1Gm_, inputOffset, inputCopyParams, inputPadParams);
+        DataCopyPadEnQue(x2Queue_, x2Local, x2Gm_, inputOffset, inputCopyParams, inputPadParams);
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-            DataCopyPad(biasLocal, biasGm_[biasOffset], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
+            DataCopyPadEnQue(biasQueue_, biasLocal, biasGm_, biasOffset, inputCopyParams, inputPadParams);
         }
     }
 
     __aicore__ inline void CopyXToGm(LocalTensor<X1_TYPE> xLocal, int64_t xOffset, int32_t copyLen)
     {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
+        DataCopyExtParams xCopyParams;
+        xCopyParams.blockCount = 1;
+        xCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
+        xCopyParams.srcStride = 0;
+        xCopyParams.dstStride = 0;
 
-        DataCopyPad(xGm_[xOffset], xLocal, dataCopyParams);
+        DataCopyPad(xGm_[xOffset], xLocal, xCopyParams);
     }
 
     __aicore__ inline void CopyYToGm(
         LocalTensor<int8_t> y1Local, LocalTensor<int8_t> y2Local, int64_t yOffset, int32_t copyLen)
     {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(int8_t);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
+        DataCopyExtParams yCopyParams;
+        yCopyParams.blockCount = 1;
+        yCopyParams.blockLen = copyLen * sizeof(int8_t);
+        yCopyParams.srcStride = 0;
+        yCopyParams.dstStride = 0;
 
-        DataCopyPad(y1Gm_[yOffset], y1Local, dataCopyParams);
-        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, DataCopyPad(y2Gm_[yOffset], y2Local, dataCopyParams));
+        DataCopyPad(y1Gm_[yOffset], y1Local, yCopyParams);
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, DataCopyPad(y2Gm_[yOffset], y2Local, yCopyParams));
     }
 
     __aicore__ inline void CopyNormToWorkspace(
@@ -222,20 +205,10 @@ public:
     __aicore__ inline void CopyGammaAndBetaToUB(
         LocalTensor<X1_TYPE> gammaLocal, LocalTensor<X1_TYPE> betaLocal, int64_t offset, int32_t copyLen)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(betaLocal, betaGm_[offset], dataCopyParams, padParams);
-        betaQueue_.EnQue(betaLocal);
-        DataCopyPad(gammaLocal, gammaGm_[offset], dataCopyParams, padParams);
-        gammaQueue_.EnQue(gammaLocal);
+        DataCopyPadExtParams<X1_TYPE> gammaBetaPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams gammaBetaCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+        DataCopyPadEnQue(betaQueue_, betaLocal, betaGm_, offset, gammaBetaCopyParams, gammaBetaPadParams);
+        DataCopyPadEnQue(gammaQueue_, gammaLocal, gammaGm_, offset, gammaBetaCopyParams, gammaBetaPadParams);
     }
 
     __aicore__ inline void CopyQuantParams2UB(
@@ -549,10 +522,10 @@ public:
                 float scale = static_cast<float>(1.0) / static_cast<float>(count);
 
                 if (j == 0) {
-                    VFWelfordParallelUpdateWithInit<X1_TYPE, TILING_KEY>(
+                    VFWelfordParallelUpdateCommon<true, X1_TYPE, TILING_KEY>(
                         x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
                 } else {
-                    VFWelfordParallelUpdate<X1_TYPE, TILING_KEY>(
+                    VFWelfordParallelUpdateCommon<false, X1_TYPE, TILING_KEY>(
                         x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
                 }
 

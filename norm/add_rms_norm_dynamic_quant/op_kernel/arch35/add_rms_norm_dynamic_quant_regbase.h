@@ -33,16 +33,16 @@ public:
         pipe_ = pipe;
     }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1,
+        GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1,
+        GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
         InitTiling(numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_,
                    mPerCore_, mLastCore_, epsilon_, avgFactor_, tilingData);
 
+        oriOverflowMode_ = GetOverflowMode<T_Y>();
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
-        oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
         InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2);
@@ -65,26 +65,26 @@ public:
         GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2)
     {
         uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
-        uint64_t gmLen = mCore_ * numN_;
         uint64_t scalesGmOffset = blockIdx_ * mPerCore_;
+        uint64_t gmLen = mCore_ * numN_;
         x1Gm_.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
         x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
         y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
         scale1Gm_.SetGlobalBuffer((__gm__ float*)scale1 + scalesGmOffset, mCore_);
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
-        }
-        if constexpr (HAS_SMOOTH_SCALE2) {
-            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
+        if constexpr (HAS_BETA) {
+            betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
         }
         if constexpr (HAS_Y2_SCALE2) {
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
             scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
         }
-        if constexpr (HAS_BETA) {
-            betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
+        if constexpr (HAS_SMOOTH_SCALE1) {
+            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
+        }
+        if constexpr (HAS_SMOOTH_SCALE2) {
+            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
         }
 
         InitUBBuffer();
@@ -96,16 +96,16 @@ public:
         uint64_t ubFactorRstd = CeilAlign(baseM_, B32_BLOCK_NUM);
         pipe_->InitBuffer(inQueueX1_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueX2_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(T_Y));
-        pipe_->InitBuffer(outQueueScale1_, 1, ubFactorRstd * sizeof(float));
         if constexpr (HAS_SMOOTH_SCALE1) {
             pipe_->InitBuffer(inQueueSmoothScale1_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
         }
         if constexpr (HAS_SMOOTH_SCALE2) {
             pipe_->InitBuffer(inQueueSmoothScale2_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
         }
+        pipe_->InitBuffer(outQueueScale1_, 1, ubFactorRstd * sizeof(float));
         if constexpr (HAS_Y2_SCALE2) {
             pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(T_Y));
             pipe_->InitBuffer(outQueueScale2_, 1, ubFactorRstd * sizeof(float));
@@ -113,8 +113,8 @@ public:
         if constexpr (HAS_BETA) {
             pipe_->InitBuffer(inQueueBeta_, 1, baseNDtypeAlign_ * sizeof(T_X));
         }
-        pipe_->InitBuffer(xOutTmpBuf_, baseNReduceAlign_ * sizeof(float));
         pipe_->InitBuffer(y1TmpBuf_, baseNB32Align_ * sizeof(float));
+        pipe_->InitBuffer(xOutTmpBuf_, baseNReduceAlign_ * sizeof(float));
         if constexpr (HAS_Y2_SCALE2) {
             pipe_->InitBuffer(y2TmpBuf_, baseNB32Align_ * sizeof(float));
         }
@@ -132,7 +132,8 @@ public:
 
             CopyInX(inQueueX1_, x1Gm_, gmOffsetXY, numN_, 0, baseNDtypeAlign_ - numN_);
             CopyInX(inQueueX2_, x2Gm_, gmOffsetXY, numN_, 0, baseNDtypeAlign_ - numN_);
-            Compute(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, mInnerIdx, gmOffsetXY);
+            Compute(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal,
+                mInnerIdx, gmOffsetXY);
             CopyOutY(y1Gm_, outQueueY1_, gmOffsetXY, numN_);
             if constexpr (HAS_Y2_SCALE2) {
                 CopyOutY(y2Gm_, outQueueY2_, gmOffsetXY, numN_);
@@ -142,21 +143,21 @@ public:
 
     __aicore__ inline void Process()
     {
-        CopyInGamma();
         CopyInDynamicQuant();
+        CopyInGamma();
         LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+        LocalTensor<T_X> betaLocal;
         LocalTensor<T_SMOOTH_SCALE> smoothScale1Local;
         LocalTensor<T_SMOOTH_SCALE> smoothScale2Local;
-        LocalTensor<T_X> betaLocal;
+        if constexpr (HAS_BETA) {
+            CopyInBeta();
+            betaLocal = inQueueBeta_.DeQue<T_X>();
+        }
         if constexpr (HAS_SMOOTH_SCALE1) {
             smoothScale1Local = inQueueSmoothScale1_.DeQue<T_SMOOTH_SCALE>();
         }
         if constexpr (HAS_SMOOTH_SCALE2) {
             smoothScale2Local = inQueueSmoothScale2_.DeQue<T_SMOOTH_SCALE>();
-        }
-        if constexpr (HAS_BETA) {
-            CopyInBeta();
-            betaLocal = inQueueBeta_.DeQue<T_X>();
         }
 
         for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
@@ -168,36 +169,28 @@ public:
             if constexpr (HAS_Y2_SCALE2) {
                 scale2Local = outQueueScale2_.AllocTensor<float>();
             }
-            SubProcess(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, realM, mOuterOffset);
+            SubProcess(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, realM,
+                mOuterOffset);
             outQueueScale1_.EnQue<float>(scale1Local);
-            if constexpr (HAS_Y2_SCALE2) {
-                outQueueScale2_.EnQue<float>(scale2Local);
-            }
             CopyOutScale(scale1Gm_, outQueueScale1_, mOuterOffset, realM);
             if constexpr (HAS_Y2_SCALE2) {
+                outQueueScale2_.EnQue<float>(scale2Local);
                 CopyOutScale(scale2Gm_, outQueueScale2_, mOuterOffset, realM);
             }
         }
         inQueueGamma_.FreeTensor(gammaLocal);
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
+        if constexpr (HAS_BETA) {
+            inQueueBeta_.FreeTensor(betaLocal);
         }
         if constexpr (HAS_SMOOTH_SCALE2) {
             inQueueSmoothScale2_.FreeTensor(smoothScale2Local);
         }
-        if constexpr (HAS_BETA) {
-            inQueueBeta_.FreeTensor(betaLocal);
+        if constexpr (HAS_SMOOTH_SCALE1) {
+            inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
         }
     }
 
 private:
-    __aicore__ inline void CopyInGamma()
-    {
-        LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
-        RmsNorm::DataCopyImpl<T_X>(gammaLocal, gammaGm_, 1, numN_);
-        inQueueGamma_.EnQue(gammaLocal);
-    }
-
     __aicore__ inline void CopyInBeta()
     {
         LocalTensor<T_X> betaLocal = inQueueBeta_.AllocTensor<T_X>();
@@ -205,17 +198,24 @@ private:
         inQueueBeta_.EnQue(betaLocal);
     }
 
+    __aicore__ inline void CopyInGamma()
+    {
+        LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
+        RmsNorm::DataCopyImpl<T_X>(gammaLocal, gammaGm_, 1, numN_);
+        inQueueGamma_.EnQue(gammaLocal);
+    }
+
     __aicore__ inline void CopyInDynamicQuant()
     {
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            LocalTensor<T_SMOOTH_SCALE> smoothScale1Local = inQueueSmoothScale1_.AllocTensor<T_SMOOTH_SCALE>();
-            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale1Local, smoothScale1Gm_, 1, numN_);
-            inQueueSmoothScale1_.EnQue(smoothScale1Local);
-        }
         if constexpr (HAS_SMOOTH_SCALE2) {
             LocalTensor<T_SMOOTH_SCALE> smoothScale2Local = inQueueSmoothScale2_.AllocTensor<T_SMOOTH_SCALE>();
             RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale2Local, smoothScale2Gm_, 1, numN_);
             inQueueSmoothScale2_.EnQue(smoothScale2Local);
+        }
+        if constexpr (HAS_SMOOTH_SCALE1) {
+            LocalTensor<T_SMOOTH_SCALE> smoothScale1Local = inQueueSmoothScale1_.AllocTensor<T_SMOOTH_SCALE>();
+            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale1Local, smoothScale1Gm_, 1, numN_);
+            inQueueSmoothScale1_.EnQue(smoothScale1Local);
         }
     }
 
@@ -261,12 +261,12 @@ private:
 
         SetOverflowMode<T_Y>(0);
         ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, HAS_BETA, T_Y>(
-            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx,
-            baseNDtypeAlign_);
+            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal,
+            mInnerIdx, baseNDtypeAlign_);
         if constexpr (HAS_SMOOTH_SCALE2) {
             ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, HAS_BETA, T_Y>(
-                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx,
-                baseNDtypeAlign_);
+                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal,
+                mInnerIdx, baseNDtypeAlign_);
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -303,14 +303,14 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueScale1_;
     TQue<QuePosition::VECOUT, 1> outQueueScale2_;
     TBuf<TPosition::VECCALC> rstdBuf_;
+    TBuf<TPosition::VECCALC> xOutTmpBuf_;
     TBuf<TPosition::VECCALC> y1TmpBuf_;
     TBuf<TPosition::VECCALC> y2TmpBuf_;
-    TBuf<TPosition::VECCALC> xOutTmpBuf_;
     TBuf<TPosition::VECCALC> reduceSumBuf_;
 
     // Tiling data
-    uint64_t numN_{0};
     uint64_t numM_{0};
+    uint64_t numN_{0};
     uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseNDtypeAlign_{0};

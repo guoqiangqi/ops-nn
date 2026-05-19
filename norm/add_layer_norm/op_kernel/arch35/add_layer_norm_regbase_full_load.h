@@ -436,13 +436,13 @@ public:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> meanTemp;
             RegTensor<float> mean;
+            RegTensor<float> meanTemp;
 
             RegTensor<float> x1;
             RegTensor<float> y1;
-            RegTensor<float> y1Pow;
             RegTensor<float> varTemp;
+            RegTensor<float> y1Pow;
             RegTensor<float> var;
 
             RegTensor<float> binaryAddQ;
@@ -659,7 +659,7 @@ public:
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoopMean = binaryAddLoopMean;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoopMean = curBinaryAddLoopMean / 2;
+                    curBinaryAddLoopMean = curBinaryAddLoopMean / TWO;
                     for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
                         DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddAddr + j * vlFp32));
                         DataCopy(
@@ -756,7 +756,7 @@ public:
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoopVar = binaryAddLoopVar;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoopVar = curBinaryAddLoopVar / 2;
+                    curBinaryAddLoopVar = curBinaryAddLoopVar / TWO;
                     for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
                         DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddAddr + j * vlFp32));
                         DataCopy(
@@ -984,11 +984,11 @@ private:
     int64_t rowsPerLoop_;
     int64_t rowsTail_;
     int64_t rowsLoopCount_;
+    float eps_;
     int64_t binaryAddNum_;
     int64_t binaryAddK_;
     int64_t binaryAddLastNum_;
     int64_t powerOfTwo_;
-    float eps_;
 
     TPipe pipe_;
     const AddLayerNormRegbaseTilingData* tiling_;

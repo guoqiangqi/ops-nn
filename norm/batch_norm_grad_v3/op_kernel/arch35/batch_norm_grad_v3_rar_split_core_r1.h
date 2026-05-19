@@ -427,8 +427,8 @@ public:
         __VEC_SCOPE__
         {
             uint32_t sreg = static_cast<uint32_t>(count);
-            AscendC::MicroAPI::RegTensor<float> aReg, bReg;
             AscendC::MicroAPI::MaskReg pMask;
+            AscendC::MicroAPI::RegTensor<float> aReg, bReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
                 DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
