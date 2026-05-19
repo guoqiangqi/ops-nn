@@ -404,7 +404,7 @@ public:
             xQueue_.FreeTensor(xOutLocal);
 
             // // calc rstd
-            NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, eps_, 1.0f, vlFp32_);
+            VFCalcRstd(rstdLocal, rowsCount, vlFp32_, eps_);
 
             // copy in gamma, beta
             if (i == 0) {
