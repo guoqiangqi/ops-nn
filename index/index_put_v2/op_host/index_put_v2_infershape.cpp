@@ -18,6 +18,9 @@
 using namespace ge;
 namespace ops {
 [[maybe_unused]] static ge::graphStatus InferShapeForIndexPutV2(gert::InferShapeContext* context) {
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
@@ -26,5 +29,16 @@ namespace ops {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(IndexPutV2).InferShape(InferShapeForIndexPutV2);
+static graphStatus InferDataTypeForIndexPutV2(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+
+    const ge::DataType xDtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, xDtype);
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(IndexPutV2).InferShape(InferShapeForIndexPutV2).InferDataType(InferDataTypeForIndexPutV2);
 }  // namespace ops

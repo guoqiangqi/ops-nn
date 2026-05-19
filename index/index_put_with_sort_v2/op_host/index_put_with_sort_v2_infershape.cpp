@@ -37,6 +37,9 @@ namespace ops {
  */
 static ge::graphStatus InferShapeForIndexPutWithSortV2(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
     // Get input self shape
     auto inSelfShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inSelfShape);
@@ -51,6 +54,17 @@ static ge::graphStatus InferShapeForIndexPutWithSortV2(gert::InferShapeContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(IndexPutWithSortV2).InferShape(InferShapeForIndexPutWithSortV2);
+static graphStatus InferDataTypeForIndexPutWithSortV2(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+
+    const ge::DataType xDtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, xDtype);
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(IndexPutWithSortV2).InferShape(InferShapeForIndexPutWithSortV2).InferDataType(InferDataTypeForIndexPutWithSortV2);
 
 }  // namespace ops

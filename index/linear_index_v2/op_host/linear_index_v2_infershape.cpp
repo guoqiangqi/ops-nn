@@ -36,6 +36,9 @@ namespace ops {
  */
 static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
     // Get output shape
     auto outShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
@@ -50,6 +53,17 @@ static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LinearIndexV2).InferShape(InferShapeForLinearIndexV2);
+static graphStatus InferDataTypeForLinearIndexV2(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+
+    const ge::DataType xDtype = DT_INT32;
+    context->SetOutputDataType(0, xDtype);
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(LinearIndexV2).InferShape(InferShapeForLinearIndexV2).InferDataType(InferDataTypeForLinearIndexV2);
 
 }  // namespace ops

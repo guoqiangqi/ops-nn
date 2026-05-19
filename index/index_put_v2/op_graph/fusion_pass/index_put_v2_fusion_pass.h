@@ -26,14 +26,14 @@ using namespace ge;
 struct IndexPutV2InputInfo {
     std::vector<int64_t> xDims;
     std::vector<int64_t> valueDims;
-    std::vector<std::vector<int64_t>> indexedSizeDims;
-    std::vector<std::vector<int64_t>> indexedStridesDims;
+    std::vector<int64_t> indexedSizeDims;
+    std::vector<int64_t> indexedStridesDims;
     std::vector<std::vector<int64_t>> indicesDims;
     
     DataType xDtype;
     DataType valueDtype;
-    std::vector<DataType> indexedSizeDtypes;
-    std::vector<DataType> indexedStrideDtypes;
+    std::vector<DataType> indexedSizeDtype;
+    std::vector<DataType> indexedStrideDtype;
     std::vector<DataType> indicesDtypes;
     
     Format xFmt;
