@@ -10,7 +10,17 @@
 # ----------------------------------------------------------------------------
 
 logging() {
-  echo "[INFO] $@"
+  echo "[INFO] $@" >&2
+}
+
+get_lcov_major() {
+  lcov --version 2>/dev/null | grep -oE '[0-9]+' | head -n 1
+}
+
+run_lcov() {
+  unset LCOV_OPTS
+  unset GENINFO_OPTS
+  LCOV_CONFIG_FILE=/dev/null lcov "$@"
 }
 
 mk_dir() {
@@ -19,10 +29,55 @@ mk_dir() {
   logging "Created ${create_dir}"
 }
 
+get_lcov_version() {
+  local version
+  version=$(lcov --version 2>&1 | grep -oP 'version \K[0-9]+\.[0-9]+' | head -1)
+  echo "$version"
+}
+
+version_ge() {
+  local v1="$1"
+  local v2="$2"
+  
+  local v1_major v1_minor v2_major v2_minor
+  v1_major=$(echo "$v1" | cut -d. -f1)
+  v1_minor=$(echo "$v1" | cut -d. -f2)
+  v2_major=$(echo "$v2" | cut -d. -f1)
+  v2_minor=$(echo "$v2" | cut -d. -f2)
+  
+  logging "Comparing versions: v1=$v1 (major=$v1_major, minor=$v1_minor) vs v2=$v2 (major=$v2_major, minor=$v2_minor)"
+  
+  if [[ $v1_major -gt $v2_major ]]; then
+    logging "Result: v1 > v2 (major comparison)"
+    return 0
+  elif [[ $v1_major -eq $v2_major && $v1_minor -ge $v2_minor ]]; then
+    logging "Result: v1 >= v2 (minor comparison)"
+    return 0
+  else
+    logging "Result: v1 < v2"
+    return 1
+  fi
+}
+
+build_ignore_errors_remove() {
+  local base_errors="inconsistent"
+  local version
+  version=$(get_lcov_version)
+  
+  if [[ -n "$version" ]] && version_ge "$version" "2.0"; then
+    echo "empty,mismatch,unused,negative,source, $base_errors"
+  else
+    echo "$base_errors"
+  fi
+}
+
 # using lcov to generate coverage for cpp files
 generate_coverage() {
   local _source_dir="$1"
   local _coverage_file="$2"
+  local _lcov_major=""
+  local _capture_args=()
+  local _remove_args=()
 
   if [[ -z "${_source_dir}" ]]; then
     logging "directory required to find the .da files"
@@ -50,8 +105,14 @@ generate_coverage() {
     mk_dir "${_path_to_gen}"
   fi
 
-  lcov -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors inconsistent -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
+  _lcov_major="$(get_lcov_major)"
+  if [[ -n "${_lcov_major}" && "${_lcov_major}" -ge 2 ]]; then
+    _capture_args=(--ignore-errors mismatch --ignore-errors source)
+    _remove_args=(--ignore-errors unused)
+  fi
+
+  run_lcov -c -d "${_source_dir}" -o "${_coverage_file}" "${_capture_args[@]}"
+  run_lcov -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}" "${_remove_args[@]}"
   logging "generated coverage file ${_coverage_file}"
 }
 
@@ -59,6 +120,8 @@ generate_coverage() {
 filter_coverage() {
   local _coverage_file="$1"
   local _filtered_file="$2"
+  local _lcov_major=""
+  local _remove_args=()
 
   if [[ ! -f "${_coverage_file}" ]]; then
     logging "coverage data file required"
@@ -71,13 +134,18 @@ filter_coverage() {
     exit 1
   fi
 
-  lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
-                                    '/usr/include/*'          \
-                                    '*/third_party/*' \
-                                    '*/opensource/*' \
-                                    '*/common/*'    \
-                                    '*/ops-nn-dev/tests/*'  \
-                                    '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent
+  _lcov_major="$(get_lcov_major)"
+  if [[ -n "${_lcov_major}" && "${_lcov_major}" -ge 2 ]]; then
+    _remove_args=(--ignore-errors inconsistent)
+  fi
+
+  run_lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
+                                      '/usr/include/*'          \
+                                      '*/third_party/*' \
+                                      '*/opensource/*' \
+                                      '*/common/*'    \
+                                      '*/ops-nn-dev/tests/*'  \
+                                      '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" "${_remove_args[@]}"
 }
 
 # generate html report
