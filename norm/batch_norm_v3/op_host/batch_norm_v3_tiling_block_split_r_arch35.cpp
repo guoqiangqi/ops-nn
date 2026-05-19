@@ -240,6 +240,8 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] =
         WSP_RESERVED_SIZE + usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
+    uint32_t batch_mode = 1U;
+    auto ret = context_->SetScheduleMode(batch_mode);
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
         batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
@@ -249,8 +251,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
         return ge::GRAPH_FAILED);
     batchNormV3TilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormV3TilingData.GetDataSize());
-    uint32_t batch_mode = 1U;
-    auto ret = context_->SetScheduleMode(batch_mode);
+
 
     return ret;
 }
