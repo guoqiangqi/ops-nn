@@ -24,8 +24,6 @@
 #include "common/matmul_act/matmul/kernel/kernel_matmul.h"
 #include "glu_tiling_kernel.hpp"
 
-using namespace AscendC;
-
 namespace swiglu_gated_mlp_kernel {
 
 constexpr uint64_t WG_MLP_SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
@@ -97,7 +95,8 @@ public:
     __aicore__ SwigluGatedMlpCubeMatmulStage() = default;
     __aicore__ ~SwigluGatedMlpCubeMatmulStage() = default;
 
-    __aicore__ void Init(GM_ADDR xGm, GM_ADDR weightGm, GM_ADDR yGm, const SwigluGatedMlpTilingData &tilingData)
+    __aicore__ void Init(GM_ADDR xGm, GM_ADDR weightGm, GM_ADDR yGm,
+        const SwigluGatedMlpTilingData &tilingData)
     {
         tiling_.Parse(tilingData);
         xGm_ = xGm;
@@ -154,7 +153,7 @@ private:
             mmArgs,
             epilogueArgs};
         Params params = MatmulKernel::InitParams(args, nullptr);
-        TPipe pipe;
+        AscendC::TPipe pipe;
         MatmulKernel op;
         op(params);
     }
@@ -170,8 +169,8 @@ public:
     __aicore__ SwigluGatedMlpFusedFloatStage() = default;
     __aicore__ ~SwigluGatedMlpFusedFloatStage() = default;
 
-    __aicore__ void Init(GM_ADDR xGm, GM_ADDR gateUpWeightGm, GM_ADDR downWeightGm, GM_ADDR yGm,
-        GM_ADDR workspaceGm, const SwigluGatedMlpTilingData &tilingData)
+    __aicore__ void Init(GM_ADDR xGm, GM_ADDR gateUpWeightGm, GM_ADDR downWeightGm,
+        GM_ADDR yGm, GM_ADDR workspaceGm, const SwigluGatedMlpTilingData &tilingData)
     {
         tiling_.Parse(tilingData);
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(xGm), tiling_.totalRows * tiling_.hiddenSize);
@@ -222,10 +221,10 @@ private:
     }
 
     GluTilingInfo tiling_ {};
-    GlobalTensor<float> xGm_;
-    GlobalTensor<float> gateUpWeightGm_;
-    GlobalTensor<float> downWeightGm_;
-    GlobalTensor<float> yGm_;
+    AscendC::GlobalTensor<float> xGm_;
+    AscendC::GlobalTensor<float> gateUpWeightGm_;
+    AscendC::GlobalTensor<float> downWeightGm_;
+    AscendC::GlobalTensor<float> yGm_;
 };
 
 template <typename T>
@@ -234,7 +233,8 @@ public:
     __aicore__ SwigluGatedMlpScalarSwigluStage() = default;
     __aicore__ ~SwigluGatedMlpScalarSwigluStage() = default;
 
-    __aicore__ void Init(GM_ADDR gateUpGm, GM_ADDR hiddenGm, const SwigluGatedMlpTilingData &tilingData)
+    __aicore__ void Init(GM_ADDR gateUpGm, GM_ADDR hiddenGm,
+        const SwigluGatedMlpTilingData &tilingData)
     {
         tiling_.Parse(tilingData);
         gateUpGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(gateUpGm), tiling_.totalRows * tiling_.gateUpSize);
@@ -265,8 +265,8 @@ public:
 
 private:
     GluTilingInfo tiling_ {};
-    GlobalTensor<T> gateUpGm_;
-    GlobalTensor<T> hiddenGm_;
+    AscendC::GlobalTensor<T> gateUpGm_;
+    AscendC::GlobalTensor<T> hiddenGm_;
 };
 
 template <typename T, int BUFFER_NUM>
@@ -275,7 +275,8 @@ public:
     __aicore__ SwigluGatedMlpSwigluStage() = default;
     __aicore__ ~SwigluGatedMlpSwigluStage() = default;
 
-    __aicore__ void Init(GM_ADDR gateUpGm, GM_ADDR hiddenGm, const SwigluGatedMlpTilingData &tilingData)
+    __aicore__ void Init(GM_ADDR gateUpGm, GM_ADDR hiddenGm,
+        const SwigluGatedMlpTilingData &tilingData)
     {
         tiling_.Parse(tilingData);
         gateUpGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(gateUpGm), tiling_.totalRows * tiling_.gateUpSize);
@@ -302,6 +303,9 @@ public:
 
         const uint64_t rowTiles = DivCeil<uint64_t>(tiling_.totalRows, static_cast<uint64_t>(baseRows_));
         const uint64_t colTiles = DivCeil<uint64_t>(tiling_.intermediateSize, static_cast<uint64_t>(baseCols_));
+        if (rowTiles == 0 || colTiles == 0) {
+            return;
+        }
         const uint64_t totalTiles = rowTiles * colTiles;
         uint64_t blockNum = ScalarMax<uint64_t>(1U, static_cast<uint64_t>(GetBlockNum()));
         if ASCEND_IS_AIV {
@@ -330,19 +334,20 @@ private:
     __aicore__ void CopyIn(uint64_t rowStart, uint64_t colStart, uint32_t curRows, uint32_t curCols,
         uint32_t alignedCols)
     {
-        LocalTensor<T> gateLocal = gateQueue_.template AllocTensor<T>();
-        LocalTensor<T> upLocal = upQueue_.template AllocTensor<T>();
+        AscendC::LocalTensor<T> gateLocal = gateQueue_.template AllocTensor<T>();
+        AscendC::LocalTensor<T> upLocal = upQueue_.template AllocTensor<T>();
 
         const uint64_t gateOffset = rowStart * tiling_.gateUpSize + colStart;
         const uint64_t upOffset = gateOffset + tiling_.intermediateSize;
         const uint32_t rightPad = static_cast<uint32_t>(alignedCols - curCols);
-        DataCopyExtParams copyParams{
+        AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(curCols * sizeof(T)),
             static_cast<uint32_t>((tiling_.gateUpSize - curCols) * sizeof(T)),
             static_cast<uint32_t>(rightPad * sizeof(T)),
             0};
-        DataCopyPadExtParams<T> padParams{rightPad != 0U, 0, static_cast<uint8_t>(rightPad), ZeroValue<T>()};
+        AscendC::DataCopyPadExtParams<T> padParams{
+            rightPad != 0U, 0, static_cast<uint8_t>(rightPad), ZeroValue<T>()};
 
         DataCopyPad(gateLocal, gateUpGm_[gateOffset], copyParams, padParams);
         DataCopyPad(upLocal, gateUpGm_[upOffset], copyParams, padParams);
@@ -352,12 +357,12 @@ private:
 
     __aicore__ void Compute(uint64_t calcLen)
     {
-        LocalTensor<T> gateLocal = gateQueue_.template DeQue<T>();
-        LocalTensor<T> upLocal = upQueue_.template DeQue<T>();
-        LocalTensor<T> outLocal = outQueue_.template AllocTensor<T>();
+        AscendC::LocalTensor<T> gateLocal = gateQueue_.template DeQue<T>();
+        AscendC::LocalTensor<T> upLocal = upQueue_.template DeQue<T>();
+        AscendC::LocalTensor<T> outLocal = outQueue_.template AllocTensor<T>();
 
         if constexpr (std::is_same_v<T, float>) {
-            LocalTensor<float> tmp = calcBuf_.Get<float>();
+            AscendC::LocalTensor<float> tmp = calcBuf_.Get<float>();
             Sigmoid(tmp, gateLocal, calcLen);
             PipeBarrier<PIPE_V>();
             Mul(tmp, tmp, gateLocal, calcLen);
@@ -365,13 +370,13 @@ private:
             Mul(outLocal, tmp, upLocal, calcLen);
             PipeBarrier<PIPE_V>();
         } else {
-            LocalTensor<float> gateFp32 = calcBuf_.Get<float>();
-            LocalTensor<float> upFp32 = gateFp32[calcLen];
-            LocalTensor<float> tmp = upFp32[calcLen];
+            AscendC::LocalTensor<float> gateFp32 = calcBuf_.Get<float>();
+            AscendC::LocalTensor<float> upFp32 = gateFp32[calcLen];
+            AscendC::LocalTensor<float> tmp = upFp32[calcLen];
 
-            Cast(gateFp32, gateLocal, RoundMode::CAST_NONE, calcLen);
+            Cast(gateFp32, gateLocal, AscendC::RoundMode::CAST_NONE, calcLen);
             PipeBarrier<PIPE_V>();
-            Cast(upFp32, upLocal, RoundMode::CAST_NONE, calcLen);
+            Cast(upFp32, upLocal, AscendC::RoundMode::CAST_NONE, calcLen);
             PipeBarrier<PIPE_V>();
             Sigmoid(tmp, gateFp32, calcLen);
             PipeBarrier<PIPE_V>();
@@ -380,9 +385,9 @@ private:
             Mul(tmp, gateFp32, upFp32, calcLen);
             PipeBarrier<PIPE_V>();
             if constexpr (std::is_same_v<T, bfloat16_t>) {
-                Cast(outLocal, tmp, RoundMode::CAST_RINT, calcLen);
+                Cast(outLocal, tmp, AscendC::RoundMode::CAST_RINT, calcLen);
             } else {
-                Cast(outLocal, tmp, RoundMode::CAST_NONE, calcLen);
+                Cast(outLocal, tmp, AscendC::RoundMode::CAST_NONE, calcLen);
             }
             PipeBarrier<PIPE_V>();
         }
@@ -395,9 +400,9 @@ private:
     __aicore__ void CopyOut(uint64_t rowStart, uint64_t colStart, uint32_t curRows, uint32_t curCols,
         uint32_t alignedCols)
     {
-        LocalTensor<T> outLocal = outQueue_.template DeQue<T>();
+        AscendC::LocalTensor<T> outLocal = outQueue_.template DeQue<T>();
         const uint64_t outOffset = rowStart * tiling_.intermediateSize + colStart;
-        DataCopyExtParams copyParams{
+        AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(curCols * sizeof(T)),
             static_cast<uint32_t>((alignedCols - curCols) * sizeof(T)),
@@ -407,15 +412,15 @@ private:
         outQueue_.template FreeTensor<T>(outLocal);
     }
 
-    TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gateQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> upQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
-    TBuf<TPosition::VECCALC> calcBuf_;
+    AscendC::TPipe pipe_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> gateQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> upQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf_;
 
     GluTilingInfo tiling_ {};
-    GlobalTensor<T> gateUpGm_;
-    GlobalTensor<T> hiddenGm_;
+    AscendC::GlobalTensor<T> gateUpGm_;
+    AscendC::GlobalTensor<T> hiddenGm_;
 
     uint32_t alignElems_ = 1;
     uint32_t baseRows_ = 1;

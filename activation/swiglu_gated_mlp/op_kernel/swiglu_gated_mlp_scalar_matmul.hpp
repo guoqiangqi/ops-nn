@@ -20,7 +20,8 @@ public:
     __aicore__ SwigluGatedMlpScalarMatmulStage() = default;
     __aicore__ ~SwigluGatedMlpScalarMatmulStage() = default;
 
-    __aicore__ void Init(GM_ADDR xGm, GM_ADDR weightGm, GM_ADDR yGm, const SwigluGatedMlpTilingData &tilingData)
+    __aicore__ void Init(GM_ADDR xGm, GM_ADDR weightGm, GM_ADDR yGm,
+        const SwigluGatedMlpTilingData &tilingData)
     {
         tiling_.Parse(tilingData);
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(xGm), tiling_.totalRows * tiling_.hiddenSize);
@@ -38,6 +39,9 @@ public:
         constexpr uint64_t colBlock = 8U;
         const uint64_t rowTiles = DivCeil<uint64_t>(tiling_.totalRows, rowBlock);
         const uint64_t colTiles = DivCeil<uint64_t>(tiling_.outSize, colBlock);
+        if (rowTiles == 0 || colTiles == 0) {
+            return;
+        }
         const uint64_t total = rowTiles * colTiles;
         const uint64_t blockNum = ScalarMax<uint64_t>(1U, static_cast<uint64_t>(tiling_.usedCoreNum));
         const uint64_t blockIdx = static_cast<uint64_t>(GetBlockIdx());
@@ -50,6 +54,9 @@ public:
 private:
     __aicore__ void ProcessTile(uint64_t tileIdx, uint64_t colTiles, uint64_t rowBlock, uint64_t colBlock)
     {
+        if (colTiles == 0) {
+            return;
+        }
         const uint64_t rowTile = tileIdx / colTiles;
         const uint64_t rowStart = rowTile * rowBlock;
         const uint64_t colStart = (tileIdx - rowTile * colTiles) * colBlock;
@@ -150,9 +157,9 @@ private:
     }
 
     GluTilingInfo tiling_ {};
-    GlobalTensor<T> xGm_;
-    GlobalTensor<T> weightGm_;
-    GlobalTensor<T> yGm_;
+    AscendC::GlobalTensor<T> xGm_;
+    AscendC::GlobalTensor<T> weightGm_;
+    AscendC::GlobalTensor<T> yGm_;
 };
 
 }  // namespace swiglu_gated_mlp_kernel
