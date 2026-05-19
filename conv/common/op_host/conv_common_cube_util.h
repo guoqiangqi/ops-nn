@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file cube_util.h
+ * \file conv_common_cube_util.h
  * \brief
  */
 #ifndef OPS_CONV_OP_PROTO_CUBE_UTIL_H_
