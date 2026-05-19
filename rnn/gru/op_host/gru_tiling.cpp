@@ -54,11 +54,10 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
         gruParams.totalSteps = static_cast<int64_t>(xShape.GetDim(0));
         auto batchSizeShape = context->GetInputShape(5)->GetStorageShape();
         gruParams.timeStep = batchSizeShape.GetDim(0);
-
-        auto batchSizeTensor = context->GetInputTensor(5);
-        // todo  ******************
-        // gruParams.batch = batchSizeTensor->GetData<int64_t>()[0];
-        gruParams.batch = 4;
+        
+        auto yShape = context->GetOutputShape(0)->GetStorageShape();
+        gruParams.batch = static_cast<int64_t>(yShape.GetDim(0)) / gruParams.timeStep;
+        
     } else {
         OP_LOGE(context->GetNodeName(), "input_x only support 2D or 3D.");
         return ge::GRAPH_FAILED;
@@ -115,9 +114,9 @@ ge::graphStatus GetVectorTiling(GruTiling& gruParams) {
     uint32_t act_need = std::max(sigmoidMinSize, tanhMinSize);
     uint32_t multiple = (act_need + MIN_BASE_BUFFER - 1) / MIN_BASE_BUFFER;
 
-    auto ubSplit = 5 + multiple;
+    auto ubSplit = (gruParams.dataType == 2 ? 6 : 5) + multiple;
     auto BLOCK_SIZE = 32;
-    auto partUb = ((gruParams.ubSize / ubSplit) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE / gruParams.dataType;
+    auto partUb = ((gruParams.ubSize / ubSplit) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE / 4;
     gruParams.baseN = gruParams.singleCoreN < partUb ? gruParams.singleCoreN : partUb;
     gruParams.baseM = partUb / gruParams.baseN < gruParams.singleCoreM ? partUb / gruParams.baseN : gruParams.singleCoreM;
 

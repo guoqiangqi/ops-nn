@@ -154,7 +154,8 @@ private:
     TBuf<AscendC::TPosition::VECCALC> buf2;
     TBuf<AscendC::TPosition::VECCALC> buf3;
     TBuf<AscendC::TPosition::VECCALC> buf4;
-    TBuf<AscendC::TPosition::VECCALC> buf5; 
+    TBuf<AscendC::TPosition::VECCALC> buf5;
+    TBuf<AscendC::TPosition::VECCALC> buf6; 
 
     OutputGm outputGm;
     InputGm inputGm;
@@ -165,6 +166,7 @@ private:
     int64_t allCellSize;
     int64_t oneCellSize;
     int64_t calBlockSize;
+    int64_t floatCalBlockSize;
     tailSize hiddenTail;
     tailSize inputTail;
     TRnnOffsets oriHiddenOffsets;
@@ -214,7 +216,8 @@ private:
         this->CalcGMOffset(this->inputMMTiling, this->inputOffsets, this->inputTail, static_cast<int32_t>(this->tiling->inputSize));
         this->CalcGMOffset(this->hiddenMMTiling, this->hiddenOffsets, this->hiddenTail, static_cast<int32_t>(this->tiling->hiddenSize));
 
-        this->calBlockSize  = 32 / sizeof(float);
+        this->calBlockSize  = 32 / sizeof(T);
+        this->floatCalBlockSize  = 32 / sizeof(float);
         //  1个时刻的h状态大小
         this->oneCellSize = this->tiling->batch * this->tiling->hiddenSize;
         this->allCellSize = this->oneCellSize * GRU_GATE_SIZE;
@@ -283,7 +286,10 @@ private:
         this->ubLocal4 = buf4.Get<float>();
         this->ubLocal5 = buf5.Get<float>();
 
-        this->ubFp16 = buf2.Get<half>();
+        if constexpr (std::is_same_v<T, half>) {
+            this->pipe.InitBuffer(buf6, size / 2);
+            this->ubFp16 = buf6.Get<half>();
+        }
     }
 
     __aicore__ inline void ProcessInputMM() {
@@ -397,7 +403,7 @@ private:
         DataCopyPadParams padParams;
         padParams.isPad = true;
         padParams.leftPadding = 0;
-        padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
+        padParams.rightPadding = this->Ceil(calcN, this->floatCalBlockSize) * this->floatCalBlockSize - calcN;
         padParams.paddingValue = 0;
 
         DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
@@ -405,49 +411,110 @@ private:
 
     __aicore__ inline void CopyFormHGm(LocalTensor<float> &ub, GlobalTensor<T> &gm, int64_t offset, int64_t calcM,
                                         int64_t calcN, int64_t rowLen) {
-        DataCopyParams dataCopyParams;
-        dataCopyParams.blockCount = calcM;
-        dataCopyParams.blockLen = calcN * sizeof(T);
-        dataCopyParams.srcStride = (rowLen - calcN) * sizeof(T);
-        dataCopyParams.dstStride = 0;
+        if constexpr (std::is_same_v<T, half>) {
+            DataCopyParams dataCopyParams;
+            dataCopyParams.blockCount = calcM;
+            dataCopyParams.blockLen = calcN * sizeof(half);
+            dataCopyParams.srcStride = (rowLen - calcN) * sizeof(half);
+            dataCopyParams.dstStride = 0;
 
-        DataCopyPadParams padParams;
-        padParams.isPad = true;
-        padParams.leftPadding = 0;
-        padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
-        padParams.paddingValue = 0;
+            DataCopyPadParams padParams;
+            padParams.isPad = true;
+            padParams.leftPadding = 0;
+            padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
+            padParams.paddingValue = 0;
 
-        DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
+            auto ubH = this->ubFp16;
+            DataCopyPad(ubH, gm[offset], dataCopyParams, padParams);
+            PipeBarrier<PIPE_ALL>();
+            Cast(ub, ubH, RoundMode::CAST_NONE, calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize);
+            PipeBarrier<PIPE_V>();
+        } else {
+            DataCopyParams dataCopyParams;
+            dataCopyParams.blockCount = calcM;
+            dataCopyParams.blockLen = calcN * sizeof(float);
+            dataCopyParams.srcStride = (rowLen - calcN) * sizeof(float);
+            dataCopyParams.dstStride = 0;
+
+            DataCopyPadParams padParams;
+            padParams.isPad = true;
+            padParams.leftPadding = 0;
+            padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
+            padParams.paddingValue = 0;
+
+            DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
+        }
+        
     }
 
     __aicore__ inline void CopyToOutput(GlobalTensor<T> &gm, LocalTensor<float> &ub, int64_t offset,
                                         int64_t calcM, int64_t calcN, int64_t rowLen) {
-        DataCopyParams dataCopyParams;
-        dataCopyParams.blockCount = calcM;
-        dataCopyParams.blockLen = calcN * sizeof(T);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = (rowLen - calcN) * sizeof(T);
+        if constexpr (std::is_same_v<T, half>) {
+            auto ubH = this->ubFp16;
+            int64_t calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+            Cast(ubH, ub, RoundMode::CAST_RINT, calcSizeAlign);
+            PipeBarrier<PIPE_V>();
 
-        DataCopyPad(gm[offset], ub, dataCopyParams);
+            DataCopyParams dataCopyParams;
+            dataCopyParams.blockCount = calcM;
+            dataCopyParams.blockLen = calcN * sizeof(half);
+            dataCopyParams.srcStride = 0;
+            dataCopyParams.dstStride = (rowLen - calcN) * sizeof(half);
+
+            DataCopyPad(gm[offset], ubH, dataCopyParams);
+            PipeBarrier<PIPE_ALL>();
+        } else {
+            DataCopyParams dataCopyParams;
+            dataCopyParams.blockCount = calcM;
+            dataCopyParams.blockLen = calcN * sizeof(float);
+            dataCopyParams.srcStride = 0;
+            dataCopyParams.dstStride = (rowLen - calcN) * sizeof(float);
+
+            DataCopyPad(gm[offset], ub, dataCopyParams);
+        }    
     }
     
     __aicore__ inline void CopyBiasFromGM(LocalTensor<float> &ub, GlobalTensor<T> &gm, int64_t offset,
                                         int64_t calcM, int64_t calcN) {
         int64_t alignedCalcN = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
-        DataCopyParams dataCopyParams;
-        dataCopyParams.blockLen = calcN * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
+        int64_t calcSizeAlign = calcM * alignedCalcN;
 
-        DataCopyPadParams padParams;
-        padParams.isPad = true;
-        padParams.leftPadding = 0;
-        padParams.rightPadding = alignedCalcN - calcN;
-        padParams.paddingValue = 0;
-
-        for (int64_t i = 0; i < calcM; i++) {
+        if constexpr (std::is_same_v<T, half>) {
+            DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = 1;
-            DataCopyPad(ub[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
+            dataCopyParams.blockLen = calcN * sizeof(half);
+            dataCopyParams.srcStride = 0;
+            dataCopyParams.dstStride = 0;
+
+            DataCopyPadParams padParams;
+            padParams.isPad = true;
+            padParams.leftPadding = 0;
+            padParams.rightPadding = alignedCalcN - calcN;
+            padParams.paddingValue = 0;
+
+            auto ubH = this->ubFp16;
+            for (int64_t i = 0; i < calcM; i++) {
+                DataCopyPad(ubH[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
+            }
+            PipeBarrier<PIPE_ALL>();
+            Cast(ub, ubH, RoundMode::CAST_NONE, calcSizeAlign);
+            PipeBarrier<PIPE_V>();
+        } else {
+            DataCopyParams dataCopyParams;
+            dataCopyParams.blockCount = 1;
+            dataCopyParams.blockLen = calcN * sizeof(float);
+            dataCopyParams.srcStride = 0;
+            dataCopyParams.dstStride = 0;
+
+            DataCopyPadParams padParams;
+            padParams.isPad = true;
+            padParams.leftPadding = 0;
+            padParams.rightPadding = alignedCalcN - calcN;
+            padParams.paddingValue = 0;
+
+            for (int64_t i = 0; i < calcM; i++) {
+                DataCopyPad(ub[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
+            }
         }
     }
 
