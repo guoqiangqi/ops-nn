@@ -18,6 +18,7 @@
 #include <map>
 #include <numeric>
 
+#include "arch35/adaptive_sliding_window_tiling.h"
 #include "arch35/quant_batch_matmul_v3_tiling_strategy.h"
 #include "op_host/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/tiling_type.h"
@@ -1525,6 +1526,8 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
         compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        ResetQuantBatchMatmulV3InputParams();
+        ResetAdaptiveSlidingWindowPlatformInfoCache();
         std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities);
     } else if (IsSocVersionArch20Pertoken(context)) {

@@ -26,6 +26,7 @@
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
+constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint32_t CORE_RATIO = 2U;
@@ -40,7 +41,6 @@ AdaptiveSlidingWindowMixTiling::AdaptiveSlidingWindowMixTiling(gert::TilingConte
     : AdaptiveSlidingWindowTiling(context)
 {
     Reset();
-    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 }
 
@@ -56,11 +56,25 @@ AdaptiveSlidingWindowMixTiling::AdaptiveSlidingWindowMixTiling(
 
 bool AdaptiveSlidingWindowMixTiling::IsCapable()
 {
+    // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
+    isSupportS4S4_ =
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    const auto originADtype = inputParams_.aDtype;
+    const auto originBDtype = inputParams_.bDtype;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
     SetBf16Compat();
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    return (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isSupportS4S4_) &&
-           inputParams_.cDtype != ge::DT_INT32;
+    bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isSupportS4S4_) &&
+                   inputParams_.cDtype != ge::DT_INT32;
+    if (!capable && isSupportS4S4_) {
+        inputParams_.aDtype = originADtype;
+        inputParams_.bDtype = originBDtype;
+    }
+    return capable;
 }
 
 bool AdaptiveSlidingWindowMixTiling::CheckCoreNum() const
@@ -72,6 +86,18 @@ bool AdaptiveSlidingWindowMixTiling::CheckCoreNum() const
         return false;
     }
     return true;
+}
+
+ge::graphStatus AdaptiveSlidingWindowMixTiling::GetWorkspaceSize()
+{
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    if (isSupportS4S4_) {
+        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+        workspaceSize_ += ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) +
+                          ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()

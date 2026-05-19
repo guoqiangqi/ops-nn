@@ -29,6 +29,7 @@ constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
+constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 
@@ -42,7 +43,6 @@ AdaptiveSlidingWindowCubeBasicAPITiling::AdaptiveSlidingWindowCubeBasicAPITiling
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
@@ -60,16 +60,20 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
-        OP_TILING_CHECK(
-            memset_s(
-                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
-                context_->GetRawTilingData()->GetCapacity()) != EOK,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
 {
+    // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
+    isSupportS4S4_ =
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    const auto originADtype = inputParams_.aDtype;
+    const auto originBDtype = inputParams_.bDtype;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
     bool isCubePerTensor =
         inputParams_.isPerTensor &&
         ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.biasDtype == ge::DT_INT32 && !inputParams_.isPertoken) ||
@@ -79,8 +83,26 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
-    return ((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
-           inputParams_.bFormat == ge::FORMAT_ND;
+    bool capable =
+        ((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
+        inputParams_.bFormat == ge::FORMAT_ND;
+    if (!capable && isSupportS4S4_) {
+        inputParams_.aDtype = originADtype;
+        inputParams_.bDtype = originBDtype;
+    }
+    return capable;
+}
+
+ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
+{
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    if (isSupportS4S4_) {
+        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+        workspaceSize_ += ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) +
+                          ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const

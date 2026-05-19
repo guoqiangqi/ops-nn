@@ -23,7 +23,11 @@ constexpr uint64_t STEP_K_VALUE_4 = 4;
 
 class AdaptiveSlidingWindowTilingV4 : public AdaptiveSlidingWindowCubeTiling {
 public:
-    explicit AdaptiveSlidingWindowTilingV4(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context) {}
+    explicit AdaptiveSlidingWindowTilingV4(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context)
+    {
+        inputParams_.Reset();
+        ResetAdaptiveSlidingWindowPlatformInfoCache();
+    }
     ~AdaptiveSlidingWindowTilingV4() override = default;
     uint64_t GetTilingKey() const override;
 

@@ -16,7 +16,6 @@
 
 #include <map>
 #include <new>
-
 #include "error_util.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"

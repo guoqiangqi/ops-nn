@@ -22,27 +22,24 @@
 
 namespace optiling {
 namespace strategy {
-constexpr int32_t MX_BASIC_API_ASW = 1L;
-constexpr int32_t ITER_BATCH = 2L;
-constexpr int32_t CUBE_BASIC_API_ASW = 3L;
-constexpr int32_t CUBE_ASW = 4L;
+constexpr int32_t ITER_BATCH = 1L;
+constexpr int32_t CUBE_ASW = 2L;
+constexpr int32_t MX_BASIC_API_ASW = 3L;
+constexpr int32_t CUBE_BASIC_API_ASW = 4L;
 constexpr int32_t MIX_ASW = 5L;
 constexpr int32_t PERBLOCK_BASIC_API_ASW = 6L;
 
 static const std::map<NpuArch, std::vector<int32_t>> QuantBatchMatmulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
-     {strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW, strategy::MIX_ASW,
+     {strategy::CUBE_ASW, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW, strategy::MIX_ASW,
       strategy::PERBLOCK_BASIC_API_ASW}},
     {NpuArch::DAV_RESV, {strategy::ITER_BATCH, strategy::CUBE_ASW}},
 };
 
 inline std::vector<int32_t> GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
-    std::vector<int32_t> priorities = {};
-    if (QuantBatchMatmulV3PrioritiesMap.find(npuArch) != QuantBatchMatmulV3PrioritiesMap.end()) {
-        priorities = QuantBatchMatmulV3PrioritiesMap.at(npuArch);
-    }
-    return priorities;
+    auto it = QuantBatchMatmulV3PrioritiesMap.find(npuArch);
+    return it == QuantBatchMatmulV3PrioritiesMap.end() ? std::vector<int32_t>{} : it->second;
 }
 } // namespace strategy
 } // namespace optiling
