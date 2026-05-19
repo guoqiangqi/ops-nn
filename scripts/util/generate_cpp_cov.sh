@@ -10,7 +10,7 @@
 # ----------------------------------------------------------------------------
 
 logging() {
-  echo "[INFO] $@"
+  echo "[INFO] $@" >&2
 }
 
 get_lcov_major() {
@@ -27,6 +27,48 @@ mk_dir() {
   local create_dir="$1"
   mkdir -pv "${create_dir}"
   logging "Created ${create_dir}"
+}
+
+get_lcov_version() {
+  local version
+  version=$(lcov --version 2>&1 | grep -oP 'version \K[0-9]+\.[0-9]+' | head -1)
+  echo "$version"
+}
+
+version_ge() {
+  local v1="$1"
+  local v2="$2"
+  
+  local v1_major v1_minor v2_major v2_minor
+  v1_major=$(echo "$v1" | cut -d. -f1)
+  v1_minor=$(echo "$v1" | cut -d. -f2)
+  v2_major=$(echo "$v2" | cut -d. -f1)
+  v2_minor=$(echo "$v2" | cut -d. -f2)
+  
+  logging "Comparing versions: v1=$v1 (major=$v1_major, minor=$v1_minor) vs v2=$v2 (major=$v2_major, minor=$v2_minor)"
+  
+  if [[ $v1_major -gt $v2_major ]]; then
+    logging "Result: v1 > v2 (major comparison)"
+    return 0
+  elif [[ $v1_major -eq $v2_major && $v1_minor -ge $v2_minor ]]; then
+    logging "Result: v1 >= v2 (minor comparison)"
+    return 0
+  else
+    logging "Result: v1 < v2"
+    return 1
+  fi
+}
+
+build_ignore_errors_remove() {
+  local base_errors="inconsistent"
+  local version
+  version=$(get_lcov_version)
+  
+  if [[ -n "$version" ]] && version_ge "$version" "2.0"; then
+    echo "empty,mismatch,unused,negative,source, $base_errors"
+  else
+    echo "$base_errors"
+  fi
 }
 
 # using lcov to generate coverage for cpp files
