@@ -94,9 +94,9 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-            return false;
-        }
+        // if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+        //     return false;
+        // }
         auto shapeGroupIndex = context_->GetOptionalInputShape(6);
         if (shapeGroupIndex == nullptr) {
             return true;
