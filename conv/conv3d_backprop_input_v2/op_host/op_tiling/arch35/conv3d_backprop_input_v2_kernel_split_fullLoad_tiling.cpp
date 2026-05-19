@@ -174,7 +174,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
 
     // 保证基本块大小不超过L0A/L0B/L0C的大小
-    uint32_t safeBaseK = std::max(baseK, ONE_U32);
+    uint32_t safeBaseK = std::max(baseK, tilingRunInfo_.k0);
     uint32_t maxBaseMByL0a =
         std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
     uint32_t maxBaseNByL0b =
