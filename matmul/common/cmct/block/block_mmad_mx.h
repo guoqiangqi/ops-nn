@@ -275,9 +275,9 @@ public:
                                             const AscendC::LocalTensor<BType> &bl1Local,
                                             const TileL1L0Param &tileL1L0Param)
     {
-        AscendC::GlobalTensor<uint8_t> bGlobalUInt8;
-        bGlobalUInt8.SetGlobalBuffer((__gm__ uint8_t *)bGlobal.GetPhyAddr());
-        auto bl1LocalUint8 = bl1Local.template ReinterpretCast<uint8_t>();
+        // AscendC::GlobalTensor<uint8_t> bGlobalUInt8;
+        // bGlobalUInt8.SetGlobalBuffer((__gm__ uint8_t *)bGlobal.GetPhyAddr());
+        // auto bl1LocalUint8 = bl1Local.template ReinterpretCast<uint8_t>();
 
         AscendC::DataCopyExtParams dataCopyParams;
         AscendC::DataCopyPadExtParams<uint8_t> padParams;
@@ -306,7 +306,9 @@ public:
             }
             dataCopyParams.dstStride = tileL1L0Param.curPadBKL1 - curGmBKL1NZ;
         }
-        AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams);
+        AscendC::DataCopyPad(bl1Local.template ReinterpretCast<uint8_t>(), 
+                             bGlobal.template ReinterpretCast<uint8_t>(), 
+                             dataCopyParams, padParams);
     }
 
     __aicore__ inline void InitA1(const AscendC::LocalTensor<AType> &al1Local, TileL1L0Param &tileL1L0Param)

@@ -54,6 +54,7 @@ public:
     using BlockMmadParams = typename BlockMmad::Params;
     using L1Params = typename BlockMmad::L1Params;
     using AType = typename BlockMmad::AType;
+    static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
         ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA,
         transB, AType>::SchedulerOp;
@@ -118,6 +119,7 @@ private:
     }
     __aicore__ inline void AddBatchOffset(const Params &params);
     __aicore__ inline void SetL2Cache(const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN);
+    __aicore__ inline void SetScaleL2Cache(const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN);
 
 private:
     BlockMmad mmadOp_;
@@ -164,34 +166,62 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetScaleL2Cache(
+    const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN)
+{
+    const bool fullMTile = curBaseM >= problemShape.m;
+    if constexpr (transB) {
+        const int64_t scaleKRowBytes =
+            CeilDiv(static_cast<int64_t>(problemShape.k), static_cast<int64_t>(MXFP_DIVISOR_SIZE)) *
+            static_cast<int64_t>(MXFP_MULTI_BASE_SIZE);
+        // 0x7f: 128B cache line alignment for mxFP8 scale GM streaming
+        const bool scaleAlignForL2Stream = (scaleKRowBytes & 0x7f) == 0;
+        x2scaleGlobal_.SetL2CacheHint(fullMTile && scaleAlignForL2Stream ? AscendC::CacheMode::CACHE_MODE_DISABLE
+                                                                         : AscendC::CacheMode::CACHE_MODE_NORMAL);
+    } else {
+        const int64_t scaleNStrideBytes =
+            static_cast<int64_t>(problemShape.n) * static_cast<int64_t>(MXFP_MULTI_BASE_SIZE);
+        const int64_t scaleBaseNStrideBytes = static_cast<int64_t>(baseN) * static_cast<int64_t>(MXFP_MULTI_BASE_SIZE);
+        // 0x7f: 128B cache line alignment for mxFP8 scale GM streaming
+        const bool scaleAlignForL2Stream = (scaleNStrideBytes & 0x7f) == 0 && (scaleBaseNStrideBytes & 0x7f) == 0;
+        x2scaleGlobal_.SetL2CacheHint(fullMTile && scaleAlignForL2Stream ? AscendC::CacheMode::CACHE_MODE_DISABLE
+                                                                         : AscendC::CacheMode::CACHE_MODE_NORMAL);
+    }
+}
+
+QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache(const ProblemShape& problemShape,
                                                                                  uint64_t curBaseM, uint64_t baseN)
 {
+    SetScaleL2Cache(problemShape, curBaseM, baseN);
+
+    const bool fullMTile = curBaseM >= problemShape.m;
     if constexpr (FormatB != CubeFormat::ND) {
-        if (curBaseM >= problemShape.m) {
-            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-        } else {
-            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-        }
+        bGlobal_.SetL2CacheHint(fullMTile ? AscendC::CacheMode::CACHE_MODE_DISABLE
+                                          : AscendC::CacheMode::CACHE_MODE_NORMAL);
     } else {
-        if constexpr(transB) {
-            if (curBaseM >= problemShape.m && (problemShape.k & 0xff) == 0) {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        if constexpr (transB) {
+            bool bAlignForL2Stream = false;
+            if constexpr (IS_FP4) {
+                // 0xff: 256B cache line alignment for FP4 weight GM streaming
+                bAlignForL2Stream = (problemShape.k & 0xff) == 0;
             } else {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+                // 0x7f: 128B cache line alignment for FP8 weight GM streaming
+                bAlignForL2Stream = (problemShape.k & 0x7f) == 0;
             }
+            bGlobal_.SetL2CacheHint(fullMTile && bAlignForL2Stream ? AscendC::CacheMode::CACHE_MODE_DISABLE
+                                                                   : AscendC::CacheMode::CACHE_MODE_NORMAL);
         } else {
-            if (curBaseM >= problemShape.m && (problemShape.n & 0xff) == 0 && (baseN & 0xff) == 0) {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            bool bAlignForL2Stream = false;
+            if constexpr (IS_FP4) {
+                // 0xff: 256B cache line alignment for FP4 weight GM streaming
+                bAlignForL2Stream = (problemShape.n & 0xff) == 0 && (baseN & 0xff) == 0;
             } else {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+                // 0x7f: 128B cache line alignment for FP8 weight GM streaming
+                bAlignForL2Stream = (problemShape.n & 0x7f) == 0 && (baseN & 0x7f) == 0;
             }
+            bGlobal_.SetL2CacheHint(fullMTile && bAlignForL2Stream ? AscendC::CacheMode::CACHE_MODE_DISABLE
+                                                                   : AscendC::CacheMode::CACHE_MODE_NORMAL);
         }
     }
 }
