@@ -25,7 +25,13 @@ extern "C" __global__ __aicore__ void gru(GM_ADDR x, GM_ADDR wi, GM_ADDR wh, GM_
     const GruTilingData* __restrict tilingData = &tiling_data;
     const TCubeTiling* __restrict inputMMTiling = &(tilingData->inputMMParam);
     const TCubeTiling* __restrict hiddenMMTiling = &(tilingData->hiddenMMParam);
-    if (TILING_KEY_IS(10000002)) {
+    if (TILING_KEY_IS(10000001)) {
+        GruFP32<half> gruOp;
+        REGIST_MATMUL_OBJ(&gruOp.pipe, GetSysWorkSpacePtr(), gruOp.inputMM, inputMMTiling, gruOp.hiddenMM, hiddenMMTiling);
+
+        gruOp.Init(x, wi, wh, bi, bh, batch_sizes, init_h, y, output_h, r, z, n, n_h, &tiling_data, workspace);
+        gruOp.Process();
+    } else if (TILING_KEY_IS(10000002)) {
         GruFP32<float> gruOp;
         REGIST_MATMUL_OBJ(&gruOp.pipe, GetSysWorkSpacePtr(), gruOp.inputMM, inputMMTiling, gruOp.hiddenMM, hiddenMMTiling);
 
