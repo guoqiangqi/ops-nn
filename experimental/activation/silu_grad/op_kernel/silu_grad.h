@@ -25,7 +25,6 @@ namespace NsSiluGrad {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
-constexpr uint32_t COMPUTE_CHUNK = SILU_GRAD_COMPUTE_CHUNK;
 
 template <typename T>
 class KernelSiluGrad {
@@ -53,10 +52,9 @@ public:
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueDX_, BUFFER_NUM, tileLength_ * sizeof(T));
 
-        // 中间计算缓冲区 - 优化后仅需3个
+        // 中间计算缓冲区 - 2个，dxLocal 复用做常量 buffer
         pipe_.InitBuffer(tmpBuf1_, tileLength_ * sizeof(float));
         pipe_.InitBuffer(tmpBuf2_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(constBuf_, tileLength_ * sizeof(float));
 
         // 类型转换缓冲区 - 3个
         if constexpr (!std::is_same_v<T, float>) {
@@ -71,11 +69,21 @@ public:
         uint32_t loopCount = processLength_ / tileLength_;
         uint32_t lastLength = processLength_ % tileLength_;
 
+        // 预热：先搬运第0个tile
+        if (loopCount > 0) {
+            CopyIn(0, tileLength_);
+        }
+
+        // 主循环：Compute当前 + CopyOut当前 + CopyIn下一个，形成三级流水
         for (uint32_t i = 0; i < loopCount; ++i) {
-            CopyIn(i * tileLength_, tileLength_);
             Compute(tileLength_);
             CopyOut(i * tileLength_, tileLength_);
+            if (i < loopCount - 1) {
+                CopyIn((i + 1) * tileLength_, tileLength_);
+            }
         }
+
+        // 处理尾巴
         if (lastLength > 0U) {
             CopyIn(loopCount * tileLength_, lastLength);
             Compute(lastLength);
@@ -160,7 +168,6 @@ private:
 
         LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
         LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
-        LocalTensor<float> constBuf = constBuf_.Get<float>();
 
         // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
         // 步骤1: tmp1 = 1 + exp(-x)
@@ -168,14 +175,14 @@ private:
         Exp(tmp1, tmp1, length);
         Adds(tmp1, tmp1, 1.0f, length);
 
-        // 步骤2: tmp2 = sigmoid(x) = 1 / tmp1
-        Duplicate(constBuf, 1.0f, length);
-        Div(tmp2, constBuf, tmp1, length);
+        // 步骤2: tmp2 = sigmoid(x) = 1 / tmp1，dxLocal 暂存 1.0f
+        Duplicate(dxLocal, 1.0f, length);
+        Div(tmp2, dxLocal, tmp1, length);
 
         // 步骤3: tmp1 = 1 - sigmoid(x) → x * (1 - sigmoid(x)) → 1 + x * (1 - sigmoid(x)) → sigmoid * (1 + x * (1 - sigmoid(x)))
-        // 复用 tmp1: 1 - sigmoid
-        Duplicate(constBuf, 1.0f, length);
-        Sub(tmp1, constBuf, tmp2, length);
+        // 复用 tmp1: 1 - sigmoid，dxLocal 再次暂存 1.0f
+        Duplicate(dxLocal, 1.0f, length);
+        Sub(tmp1, dxLocal, tmp2, length);
         // tmp1 = x * (1 - sigmoid)
         Mul(tmp1, xLocal, tmp1, length);
         // tmp1 = 1 + x * (1 - sigmoid)
@@ -217,10 +224,9 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueDX_;
 
-    // 中间计算缓冲区 - 优化后仅需3个
+    // 中间计算缓冲区 - 2个（dxLocal 复用做常量 buffer）
     TBuf<QuePosition::VECCALC> tmpBuf1_;
     TBuf<QuePosition::VECCALC> tmpBuf2_;
-    TBuf<QuePosition::VECCALC> constBuf_;
 
     // 类型转换缓冲区 - 3个（仅非float32路径）
     TBuf<QuePosition::VECCALC> castDYBuf_;
