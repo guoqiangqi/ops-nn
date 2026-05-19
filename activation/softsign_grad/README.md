@@ -72,4 +72,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_softsign_grad.cpp](examples/test_aclnn_softsign_grad.cpp) | 通过[aclnnSoftsignBackward](docs/aclnnSoftsignBackward.md)接口方式调用SoftsignGrad算子。 |
+| 图模式  | [test_geir_softsign_grad.cpp](examples/test_geir_softsign_grad.cpp) | 通过图模式方式调用SoftsignGrad算子。 |
