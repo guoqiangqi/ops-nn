@@ -77,15 +77,9 @@ public:
         hasBias_ = hasBias;
     }
 
-    __aicore__ inline void SetTailM(int64_t tailM)
-    {
-        tailM_ = tailM;
-    }
+    __aicore__ inline void SetTailM(int64_t tailM) { tailM_ = tailM; }
 
-    __aicore__ inline void SetTailN(int64_t tailN)
-    {
-        tailN_ = tailN;
-    }
+    __aicore__ inline void SetTailN(int64_t tailN) { tailN_ = tailN; }
 
     __aicore__ inline void CopyIn(
         const AscendC::GlobalTensor<float>& srcGlobal, const AscendC::LocalTensor<float>& dstLocal, uint64_t blockCount)
@@ -96,12 +90,14 @@ public:
         uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
         uint32_t dstStride = static_cast<uint32_t>((baseK_ - alignK) / ALIGN_NUM);
         AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, dstStride, 0};
+            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, dstStride,
+            0};
         AscendC::DataCopyPad(dstLocal, srcGlobal, copyParams, copyPadParams);
     }
 
     static __simd_vf__ inline void MulsVf(
-        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint64_t mAub, uint64_t nBub, uint64_t baseK)
+        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint64_t mAub, uint64_t nBub,
+        uint64_t baseK)
     {
         AscendC::MicroAPI::RegTensor<float> vSrcAReg0;
         AscendC::MicroAPI::RegTensor<float> vSrcBReg0;
@@ -118,7 +114,8 @@ public:
             // B矩阵baseN行去乘A矩阵同一行
             for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(nBub); ++nIdx) {
                 auto addrReg1 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx, baseK);
-                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg0, bubPtr, addrReg1);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                    vSrcBReg0, bubPtr, addrReg1);
                 AscendC::MicroAPI::Mul(vDstReg0, vSrcAReg0, vSrcBReg0, maskReg0);
                 // 乘出来的64个数直接做reduce成1个数
                 AscendC::MicroAPI::Reduce<AscendC::MicroAPI::ReduceType::SUM>(vDstReg1, vDstReg0, maskReg0);
@@ -207,8 +204,8 @@ public:
         }
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::Add(
-                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetDPing], ubLocal_[ubOffsetDPong],
-                static_cast<int32_t>(baseM_ * baseN_));
+            ubLocal_[ubOffsetOut], ubLocal_[ubOffsetDPing], ubLocal_[ubOffsetDPong],
+            static_cast<int32_t>(baseM_ * baseN_));
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
         CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
