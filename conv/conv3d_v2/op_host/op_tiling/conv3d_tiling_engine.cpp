@@ -321,7 +321,7 @@ void Conv3dTilingEngine::SetHF32(bool enable)
     attrInfo_.hf32Enable = static_cast<uint8_t>(enable);
 }
 
-bool Conv3dTilingEngine::GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData)
+bool Conv3dTilingEngine::GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData)
 {
     if (!IsInitialized()) {
         OP_LOGE(logTag_.c_str(), "GetConv3DV2TilingData failed: engine not properly initialized. Call Init() first.");
@@ -373,54 +373,35 @@ void Conv3dTilingEngine::GetNumBlocksDetail(uint32_t &batchDim, uint32_t &mDim, 
     groupDim = numBlocksRes_.groupDim;
 }
 
-// Map internal engine state (shapeInfo_/attrInfo_/numBlocksRes_/flagInfo_) into Conv3DV2TilingData::convRunInfo.
+// Map internal engine state (shapeInfo_/attrInfo_/numBlocksRes_/flagInfo_) into Conv3DV2TilingDataV2.
 // Precondition: CheckAllParams() has passed and numBlocksRes_ has been computed.
-void Conv3dTilingEngine::GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata)
+void Conv3dTilingEngine::GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata)
 {
     OP_LOGD(logTag_.c_str(), "Filling Conv3DRunInfo from engine state.");
 
-    auto &runInfo = tilingdata.convRunInfo;
-
-    runInfo.batch = shapeInfo_.batch;
-    runInfo.cin = shapeInfo_.cIn;
-    runInfo.din = shapeInfo_.di;
-    runInfo.hin = shapeInfo_.hi;
-    runInfo.win = shapeInfo_.wi;
-    runInfo.cout = shapeInfo_.cOut;
-    runInfo.kd = shapeInfo_.kd;
-    runInfo.kh = shapeInfo_.kh;
-    runInfo.kw = shapeInfo_.kw;
-    runInfo.dout = shapeInfo_.dOut;
-    runInfo.hout = shapeInfo_.ho;
-    runInfo.wout = shapeInfo_.wo;
+    tilingdata.batch = shapeInfo_.batch;
+    tilingdata.cin = shapeInfo_.cIn;
+    tilingdata.din = shapeInfo_.di;
+    tilingdata.hin = shapeInfo_.hi;
+    tilingdata.win = shapeInfo_.wi;
+    tilingdata.cout = shapeInfo_.cOut;
+    tilingdata.kd = shapeInfo_.kd;
+    tilingdata.kh = shapeInfo_.kh;
+    tilingdata.kw = shapeInfo_.kw;
+    tilingdata.dout = shapeInfo_.dOut;
+    tilingdata.hout = shapeInfo_.ho;
+    tilingdata.wout = shapeInfo_.wo;
 
     // 使用优化后的分核，更负载均衡
-    runInfo.batchDim = numBlocksResOpt_.batchDim;
-    runInfo.mDim = numBlocksResOpt_.mDim;
-    runInfo.nDim = numBlocksResOpt_.nDim;
-    runInfo.doDim = numBlocksResOpt_.doDim;
-    runInfo.groupDim = numBlocksResOpt_.groupDim;
-
-    runInfo.strideH = static_cast<uint32_t>(attrInfo_.strideH);
-    runInfo.strideW = static_cast<uint32_t>(attrInfo_.strideW);
-    runInfo.strideD = static_cast<uint32_t>(attrInfo_.strideD);
-    runInfo.dilationH = static_cast<uint32_t>(attrInfo_.dilationH);
-    runInfo.dilationW = static_cast<uint32_t>(attrInfo_.dilationW);
-    runInfo.dilationD = static_cast<uint32_t>(attrInfo_.dilationD);
-
-    runInfo.padHead = static_cast<uint32_t>(attrInfo_.padHead);
-    runInfo.padTail = static_cast<uint32_t>(attrInfo_.padTail);
-    runInfo.padTop = static_cast<uint32_t>(attrInfo_.padTop);
-    runInfo.padBottom = static_cast<uint32_t>(attrInfo_.padBottom);
-    runInfo.padLeft = static_cast<uint32_t>(attrInfo_.padLeft);
-    runInfo.padRight = static_cast<uint32_t>(attrInfo_.padRight);
-
-    runInfo.hasBias = flagInfo_.hasBias ? 1U : 0U;
+    tilingdata.batchDim = numBlocksResOpt_.batchDim;
+    tilingdata.mDim = numBlocksResOpt_.mDim;
+    tilingdata.nDim = numBlocksResOpt_.nDim;
+    tilingdata.doDim = numBlocksResOpt_.doDim;
+    tilingdata.groupDim = numBlocksResOpt_.groupDim;
 }
 
-void Conv3dTilingEngine::PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const
+void Conv3dTilingEngine::PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const
 {
-    const auto &runInfo = tilingData.convRunInfo;
     uint32_t k0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_K_IDX);
 
     OP_LOGD(logTag_.c_str(),
@@ -429,137 +410,134 @@ void Conv3dTilingEngine::PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2Tili
         "mDim: %u, nDim: %u, groupDim: %u, strideH: %u, strideW: %u, strideD: %u, dilationH: %u,"\
         "dilationW: %u, dilationD: %u, padHead: %u, padTail: %u, padTop: %u, padBottom: %u,"\
         "padLeft: %u, padRight: %u, hasBias: %u, k0: %u",
-        runInfo.batch,
-        runInfo.cin,
-        runInfo.din,
-        runInfo.hin,
-        runInfo.win,
-        runInfo.cout,
-        runInfo.kd,
-        runInfo.kh,
-        runInfo.kw,
-        runInfo.dout,
-        runInfo.hout,
-        runInfo.wout,
-        runInfo.batchDim,
-        runInfo.doDim,
-        runInfo.mDim,
-        runInfo.nDim,
-        runInfo.groupDim,
-        runInfo.strideH,
-        runInfo.strideW,
-        runInfo.strideD,
-        runInfo.dilationH,
-        runInfo.dilationW,
-        runInfo.dilationD,
-        runInfo.padHead,
-        runInfo.padTail,
-        runInfo.padTop,
-        runInfo.padBottom,
-        runInfo.padLeft,
-        runInfo.padRight,
-        runInfo.hasBias,
+        tilingData.batch,
+        tilingData.cin,
+        tilingData.din,
+        tilingData.hin,
+        tilingData.win,
+        tilingData.cout,
+        tilingData.kd,
+        tilingData.kh,
+        tilingData.kw,
+        tilingData.dout,
+        tilingData.hout,
+        tilingData.wout,
+        tilingData.batchDim,
+        tilingData.doDim,
+        tilingData.mDim,
+        tilingData.nDim,
+        tilingData.groupDim,
+        tilingData.strideH,
+        tilingData.strideW,
+        tilingData.strideD,
+        tilingData.dilationH,
+        tilingData.dilationW,
+        tilingData.dilationD,
+        tilingData.padHead,
+        tilingData.padTail,
+        tilingData.padTop,
+        tilingData.padBottom,
+        tilingData.padLeft,
+        tilingData.padRight,
+        tilingData.hasBias,
         k0);
 }
 
-void Conv3dTilingEngine::PrintApiTilingDataShapeInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const
+void Conv3dTilingEngine::PrintApiTilingDataShapeInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const
 {
-    const auto &api = tilingData.convApiTiling;
     OP_LOGD(logTag_.c_str(),
         "Conv3D AscendC: api tilingdata shapeInfo: groups: %u, orgDo: %lu, orgCo: %u, "\
         "orgHo: %lu, orgWo: %lu, orgDi: %lu, orgCi: %u, orgHi: %lu, orgWi: %lu, kernelD: %u, "\
         "kernelH: %u, kernelW: %u, groupOpt: %u, cinOpt: %u, coutOpt: %u, strideH: %u, "\
         "strideW: %u, strideD: %u, dilationH: %u, dilationW: %u, dilationD: %u, "\
         "padHead: %u, padTail: %u, padTop: %u, padBottom: %u, padLeft: %u, padRight: %u",
-        api.groups,
-        api.orgDo,
-        api.orgCo,
-        api.orgHo,
-        api.orgWo,
-        api.orgDi,
-        api.orgCi,
-        api.orgHi,
-        api.orgWi,
-        api.kernelD,
-        api.kernelH,
-        api.kernelW,
-        api.groupOpt,
-        api.cinOpt,
-        api.coutOpt,
-        api.strideH,
-        api.strideW,
-        api.strideD,
-        api.dilationH,
-        api.dilationW,
-        api.dilationD,
-        api.padHead,
-        api.padTail,
-        api.padTop,
-        api.padBottom,
-        api.padLeft,
-        api.padRight);
+        tilingData.groups,
+        tilingData.orgDo,
+        tilingData.orgCo,
+        tilingData.orgHo,
+        tilingData.orgWo,
+        tilingData.orgDi,
+        tilingData.orgCi,
+        tilingData.orgHi,
+        tilingData.orgWi,
+        tilingData.kernelD,
+        tilingData.kernelH,
+        tilingData.kernelW,
+        tilingData.groupOpt,
+        tilingData.cinOpt,
+        tilingData.coutOpt,
+        tilingData.strideH,
+        tilingData.strideW,
+        tilingData.strideD,
+        tilingData.dilationH,
+        tilingData.dilationW,
+        tilingData.dilationD,
+        tilingData.padHead,
+        tilingData.padTail,
+        tilingData.padTop,
+        tilingData.padBottom,
+        tilingData.padLeft,
+        tilingData.padRight);
 }
 
-void Conv3dTilingEngine::PrintApiTilingDataDecisionInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const
+void Conv3dTilingEngine::PrintApiTilingDataDecisionInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const
 {
-    const auto &api = tilingData.convApiTiling;
     OP_LOGD(logTag_.c_str(),
         "Conv3D AscendC: api tilingdata shapeInfo: singleCoreCo: %u, singleCoreDo: %lu, "\
         "singleCoreM: %lu, singleCoreGroupOpt: %u, mL0: %u, kL0: %u, nL0: %u, kAL1: %u, kBL1: %u, "\
         "nBL1: %u, mAL1: %u, pBufferFlag: %u, offsetx: %d, bl1FullLoad: %u, al1FullLoad: %u, "\
         "bl1BypassFlag: %u, iterateMNOrder: %u, biasFullLoadFlag: %u, fixpParamsFullLoadFlag: %u,"\
         "hf32Enable: %u, hf32TransMode: %u, mUB: %u, nUB: %u, quantType: %u, scaleAndBiasLoadType: %u",
-        api.singleCoreCo,
-        api.singleCoreDo,
-        api.singleCoreM,
-        api.singleCoreGroupOpt,
-        api.mL0,
-        api.kL0,
-        api.nL0,
-        api.kAL1,
-        api.kBL1,
-        api.nBL1,
-        api.mAL1,
-        api.pBufferFlag,
-        api.offsetx,
-        api.bl1FullLoad,
-        api.al1FullLoad,
-        api.bl1BypassFlag,
-        api.iterateMNOrder,
-        api.biasFullLoadFlag,
-        api.fixpParamsFullLoadFlag,
-        api.hf32Enable,
-        api.hf32TransMode,
-        api.mUB,
-        api.nUB,
-        api.quantType,
-        api.scaleAndBiasLoadType);
+        tilingData.singleCoreCo,
+        tilingData.singleCoreDo,
+        tilingData.singleCoreM,
+        tilingData.singleCoreGroupOpt,
+        tilingData.mL0,
+        tilingData.kL0,
+        tilingData.nL0,
+        tilingData.kAL1,
+        tilingData.kBL1,
+        tilingData.nBL1,
+        tilingData.mAL1,
+        tilingData.pBufferFlag,
+        tilingData.offsetx,
+        tilingData.bl1FullLoad,
+        tilingData.al1FullLoad,
+        tilingData.bl1BypassFlag,
+        tilingData.iterateMNOrder,
+        tilingData.biasFullLoadFlag,
+        tilingData.fixpParamsFullLoadFlag,
+        tilingData.hf32Enable,
+        tilingData.hf32TransMode,
+        tilingData.mUB,
+        tilingData.nUB,
+        tilingData.quantType,
+        tilingData.scaleAndBiasLoadType);
 }
 
-void Conv3dTilingEngine::PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const
+void Conv3dTilingEngine::PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const
 {
-    const auto &api = tilingData.convApiTiling;
     OP_LOGD(logTag_.c_str(),
         "Conv3D AscendC: api tilingdata scalarInfo: kernelHxkernelW: %lu, cin1xOriHixOriWixk0: %lu, "\
         "oriHixOriWixk0: %lu, oriWixk0: %lu, orgHixWi: %lu, orgHoxWo: %lu, mAL1DivmL0: %u, "\
         "nBL1DivnL0: %u, cin1InAL1: %u, kAL1Tail: %u, "\
         "cin1InAL1Tail: %u, KBL1Divk0: %u, kBL1Tail: %u, KBL1TailDivk0: %u, nL0xk0: %u, kL0xorgCoAlignN0: %lu",
-        api.kernelHxkernelW,
-        api.cin1xOriHixOriWixk0,
-        api.oriHixOriWixk0,
-        api.oriWixk0,
-        api.orgHixWi,
-        api.orgHoxWo,
-        api.mAL1DivmL0,
-        api.nBL1DivnL0,
-        api.cin1InAL1,
-        api.kAL1Tail,
-        api.cin1InAL1Tail,
-        api.KBL1Divk0,
-        api.kBL1Tail,
-        api.KBL1TailDivk0,
-        api.nL0xk0,
-        api.kL0xorgCoAlignN0);
+        tilingData.kernelHxkernelW,
+        tilingData.cin1xOriHixOriWixk0,
+        tilingData.oriHixOriWixk0,
+        tilingData.oriWixk0,
+        tilingData.orgHixWi,
+        tilingData.orgHoxWo,
+        tilingData.mAL1DivmL0,
+        tilingData.nBL1DivnL0,
+        tilingData.cin1InAL1,
+        tilingData.kAL1Tail,
+        tilingData.cin1InAL1Tail,
+        tilingData.KBL1Divk0,
+        tilingData.kBL1Tail,
+        tilingData.KBL1TailDivk0,
+        tilingData.nL0xk0,
+        tilingData.kL0xorgCoAlignN0);
 }
 
 bool Conv3dTilingEngine::CheckDims(const std::vector<int64_t>& shape) const
@@ -1329,7 +1307,7 @@ bool Conv3dTilingEngine::ComputeNumBlocks()
     return true;
 }
 
-bool Conv3dTilingEngine::ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata)
+bool Conv3dTilingEngine::ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata)
 {
     OP_LOGD(logTag_.c_str(), "Computing API tiling data");
 
@@ -1561,7 +1539,7 @@ uint64_t Conv3dTilingEngine::CalcTotalCost(uint32_t batchDim, uint32_t mDim, uin
     return static_cast<uint64_t>(loadFeatureMapCost + loadWeightCost + loadOutputCost + cubeCalcCost);
 }
 
-bool Conv3dTilingEngine::GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata)
+bool Conv3dTilingEngine::GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata)
 {
     OP_LOGD(logTag_.c_str(), "Getting Conv3D API tiling");
 
@@ -1602,8 +1580,9 @@ bool Conv3dTilingEngine::GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDat
         conv3dApiTiling_.SetHF32(isHF32, false);
     }
 
-    // Get the actual tiling data
-    if (conv3dApiTiling_.GetTiling(tilingdata.convApiTiling) == Conv3dApiTiling::INVALID_VALUE) {
+    // Get the actual tiling data via temp TConv3DTiling, then copy to new struct
+    Ops::NN::Conv3dV2::TConv3DTiling tmpApiTiling;
+    if (conv3dApiTiling_.GetTiling(tmpApiTiling) == Conv3dApiTiling::INVALID_VALUE) {
         OP_LOGE(logTag_.c_str(), "Conv3D AscendC: get api tiling wrong");
         return false;
     }
@@ -1612,7 +1591,107 @@ bool Conv3dTilingEngine::GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDat
         conv3dApiTiling_.hasBias = true;
     }
 
-    tilingdata.convApiTiling.outputOrder = outputOrder_;
+    // Copy TConv3DTiling fields to the flat Conv3DV2TilingDataV2 struct
+    tilingdata.orgDo = tmpApiTiling.orgDo;
+    tilingdata.orgHo = tmpApiTiling.orgHo;
+    tilingdata.orgWo = tmpApiTiling.orgWo;
+    tilingdata.orgDi = tmpApiTiling.orgDi;
+    tilingdata.orgHi = tmpApiTiling.orgHi;
+    tilingdata.orgWi = tmpApiTiling.orgWi;
+    tilingdata.singleCoreBatch = tmpApiTiling.singleCoreBatch;
+    tilingdata.singleCoreDo = tmpApiTiling.singleCoreDo;
+    tilingdata.singleCoreM = tmpApiTiling.singleCoreM;
+    tilingdata.singleCoreWo = tmpApiTiling.singleCoreWo;
+    tilingdata.singleCoreHo = tmpApiTiling.singleCoreHo;
+    tilingdata.kL0xorgCoAlignN0 = tmpApiTiling.kL0xorgCoAlignN0;
+    tilingdata.kernelHxkernelW = tmpApiTiling.kernelHxkernelW;
+    tilingdata.cin1xOriHixOriWixk0 = tmpApiTiling.cin1xOriHixOriWixk0;
+    tilingdata.oriHixOriWixk0 = tmpApiTiling.oriHixOriWixk0;
+    tilingdata.unionDataXt = tmpApiTiling.unionDataXt;
+    tilingdata.oriWixk0 = tmpApiTiling.oriWixk0;
+    tilingdata.orgHixWi = tmpApiTiling.orgHixWi;
+    tilingdata.orgHoxWo = tmpApiTiling.orgHoxWo;
+    tilingdata.orgCi = tmpApiTiling.orgCi;
+    tilingdata.kernelD = tmpApiTiling.kernelD;
+    tilingdata.kernelH = tmpApiTiling.kernelH;
+    tilingdata.kernelW = tmpApiTiling.kernelW;
+    tilingdata.singleCoreCo = tmpApiTiling.singleCoreCo;
+    tilingdata.orgCo = tmpApiTiling.orgCo;
+    tilingdata.singleCoreCi = tmpApiTiling.singleCoreCi;
+    tilingdata.singleCoreGroups = tmpApiTiling.singleCoreGroups;
+    tilingdata.singleCoreGroupOpt = tmpApiTiling.singleCoreGroupOpt;
+    tilingdata.groups = tmpApiTiling.groups;
+    tilingdata.enlarge = tmpApiTiling.enlarge;
+    tilingdata.strideH = tmpApiTiling.strideH;
+    tilingdata.strideW = tmpApiTiling.strideW;
+    tilingdata.strideD = tmpApiTiling.strideD;
+    tilingdata.dilationH = tmpApiTiling.dilationH;
+    tilingdata.dilationW = tmpApiTiling.dilationW;
+    tilingdata.dilationD = tmpApiTiling.dilationD;
+    tilingdata.padHead = tmpApiTiling.padHead;
+    tilingdata.padTail = tmpApiTiling.padTail;
+    tilingdata.padTop = tmpApiTiling.padTop;
+    tilingdata.padBottom = tmpApiTiling.padBottom;
+    tilingdata.padLeft = tmpApiTiling.padLeft;
+    tilingdata.padRight = tmpApiTiling.padRight;
+    tilingdata.mL0 = tmpApiTiling.mL0;
+    tilingdata.woL0 = tmpApiTiling.woL0;
+    tilingdata.kL0 = tmpApiTiling.kL0;
+    tilingdata.nL0 = tmpApiTiling.nL0;
+    tilingdata.kAL1 = tmpApiTiling.kAL1;
+    tilingdata.kAL1Tail = tmpApiTiling.kAL1Tail;
+    tilingdata.kBL1 = tmpApiTiling.kBL1;
+    tilingdata.kBL1Tail = tmpApiTiling.kBL1Tail;
+    tilingdata.nBL1 = tmpApiTiling.nBL1;
+    tilingdata.mAL1 = tmpApiTiling.mAL1;
+    tilingdata.woL1 = tmpApiTiling.woL1;
+    tilingdata.hoL0 = tmpApiTiling.hoL0;
+    tilingdata.hoL1 = tmpApiTiling.hoL1;
+    tilingdata.KBL1Divk0 = tmpApiTiling.KBL1Divk0;
+    tilingdata.KBL1TailDivk0 = tmpApiTiling.KBL1TailDivk0;
+    tilingdata.nBL1DivnL0 = tmpApiTiling.nBL1DivnL0;
+    tilingdata.mAL1DivmL0 = tmpApiTiling.mAL1DivmL0;
+    tilingdata.fmapKStride = tmpApiTiling.fmapKStride;
+    tilingdata.weightKStride = tmpApiTiling.weightKStride;
+    tilingdata.cinOffsetBlockInGM = tmpApiTiling.cinOffsetBlockInGM;
+    tilingdata.coutOffsetBlock = tmpApiTiling.coutOffsetBlock;
+    tilingdata.nL1DivBlockSize = tmpApiTiling.nL1DivBlockSize;
+    tilingdata.cin1InAL1 = tmpApiTiling.cin1InAL1;
+    tilingdata.cin1InAL1Tail = tmpApiTiling.cin1InAL1Tail;
+    tilingdata.cinBInCore = tmpApiTiling.cinBInCore;
+    tilingdata.cinBTailInCore = tmpApiTiling.cinBTailInCore;
+    tilingdata.cinAInCore = tmpApiTiling.cinAInCore;
+    tilingdata.cinATailInCore = tmpApiTiling.cinATailInCore;
+    tilingdata.nL0xk0 = tmpApiTiling.nL0xk0;
+    tilingdata.mStep = tmpApiTiling.mStep;
+    tilingdata.kStep = tmpApiTiling.kStep;
+    tilingdata.nStep = tmpApiTiling.nStep;
+    tilingdata.aL1SpaceSize = tmpApiTiling.aL1SpaceSize;
+    tilingdata.multiNBL1 = tmpApiTiling.multiNBL1;
+    tilingdata.pBufferFlag = tmpApiTiling.pBufferFlag;
+    tilingdata.groupOpt = tmpApiTiling.groupOpt;
+    tilingdata.cinOpt = tmpApiTiling.cinOpt;
+    tilingdata.coutOpt = tmpApiTiling.coutOpt;
+    tilingdata.mUB = tmpApiTiling.mUB;
+    tilingdata.nUB = tmpApiTiling.nUB;
+    tilingdata.scaleAndBiasLoadType = tmpApiTiling.scaleAndBiasLoadType;
+    tilingdata.workspaceSize = tmpApiTiling.workspaceSize;
+    tilingdata.kernelHxkernelWxkernelD = tmpApiTiling.kernelHxkernelWxkernelD;
+    tilingdata.offsetx = tmpApiTiling.offsetx;
+    tilingdata.roundMode = tmpApiTiling.roundMode;
+    tilingdata.hasBias = tmpApiTiling.hasBias;
+    tilingdata.hasScale = tmpApiTiling.hasScale;
+    tilingdata.bl1FullLoad = tmpApiTiling.bl1FullLoad;
+    tilingdata.al1FullLoad = tmpApiTiling.al1FullLoad;
+    tilingdata.bl1BypassFlag = tmpApiTiling.bl1BypassFlag;
+    tilingdata.iterateMNOrder = tmpApiTiling.iterateMNOrder;
+    tilingdata.biasFullLoadFlag = tmpApiTiling.biasFullLoadFlag;
+    tilingdata.fixpParamsFullLoadFlag = tmpApiTiling.fixpParamsFullLoadFlag;
+    tilingdata.hf32Enable = tmpApiTiling.hf32Enable;
+    tilingdata.hf32TransMode = tmpApiTiling.hf32TransMode;
+    tilingdata.quantType = tmpApiTiling.quantType;
+
+    tilingdata.outputOrder = outputOrder_;
 
     OP_LOGD(logTag_.c_str(), "API tiling retrieved successfully");
     return true;
