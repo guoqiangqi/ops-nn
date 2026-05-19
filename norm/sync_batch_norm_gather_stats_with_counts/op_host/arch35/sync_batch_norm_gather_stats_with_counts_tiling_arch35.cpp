@@ -61,6 +61,31 @@ template <typename T>
 inline T FloorAlign(T v, T align) { return (v / align) * align; }
 template <typename T>
 inline T CeilDiv(T v, T d) { return (v + d - 1) / d; }
+
+// 子函数间传递中间结果，避免主函数大量临时变量
+struct GscTilingPlan {
+    // pattern
+    int32_t  axisNum          = 0;
+    int64_t  axisShape[3]     = {1, 1, 1};
+    int64_t  axisStride[3]    = {0, 0, 0};
+    bool     isTailR          = false;
+
+    // UB / 多核切分
+    int32_t  aBlkSplitAxisIdx = 0;
+    int32_t  aSplitAxisIdx    = 0;
+    int32_t  rSplitAxisIdx    = 1;
+    int64_t  aUbFactor        = 0;
+    int64_t  aUbFactorAlign   = 0;
+    int64_t  rUbFactor        = 0;
+    int64_t  aBlkFactor       = 0;
+    int64_t  usedCoreNum      = 0;
+    int64_t  rLoopCntTotal    = 0;
+
+    // UB buffer 字节数
+    int64_t  preReduceUbSize  = 0;
+    int64_t  postReduceUbSize = 0;
+    int64_t  tmpBufUbSize     = 0;
+};
 }  // namespace
 
 // ─────────────────────────── 平台信息 ───────────────────────────
@@ -80,7 +105,18 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-// ─────────────────────────── shape / dtype 校验 ───────────────────────────
+// ─────────────────────────── dtype → byte size ───────────────────────────
+static int64_t DtypeBytes(ge::DataType dt)
+{
+    switch (dt) {
+        case ge::DT_FLOAT:   return 4;
+        case ge::DT_FLOAT16: return 2;
+        case ge::DT_BF16:    return 2;
+        default:             return 4;
+    }
+}
+
+// ─────────────────────────── shape / dtype / attrs 校验 ───────────────────────────
 //
 // 把 (K, C[, 1...]) 与 (1, C[, 1...]) / (C,) 都规范成 (K, C)。
 // 校验：
@@ -88,12 +124,10 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
 //  - 4 路 preIn shape 必须一致：(K, C)
 //  - count_sum / running_var 末维必须 == C
 //
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
-                                         int64_t& K, int64_t& C,
-                                         ge::DataType& dataType,
-                                         float& momentum, float& epsilon)
+
+// 由 mean_all 推 (K, C)
+static ge::graphStatus DeriveKC(gert::TilingContext* context, int64_t& K, int64_t& C)
 {
-    // 4 路 preIn shape：mean_all 是首个，按其推 K, C
     auto meanAllShape = context->GetInputShape(kInputMeanAll);
     OP_CHECK_NULL_WITH_CONTEXT(context, meanAllShape);
     const gert::Shape& s0 = meanAllShape->GetStorageShape();
@@ -106,10 +140,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
         C *= s0.GetDim(i);
     }
     OP_CHECK_IF(K < 1 || C < 1,
-                OP_LOGE(context, "invalid K=%ld, C=%ld", static_cast<long>(K), static_cast<long>(C)),
+                OP_LOGE(context, "invalid K=%ld, C=%ld",
+                        static_cast<long>(K), static_cast<long>(C)),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 同 shape 校验
+// 4 路 preIn shape 必须与 mean_all 一致
+static ge::graphStatus ValidatePreInShapes(gert::TilingContext* context,
+                                            int64_t K, int64_t C)
+{
     for (size_t idx : {kInputInvertStdAll, kInputCountAll, kInputMeanBroadcast}) {
         auto sh = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, sh);
@@ -125,8 +165,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
                             static_cast<long>(K), static_cast<long>(C)),
                     return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // count_sum / running_var：末维 == C
+// count_sum / running_var 总元素数 == C
+static ge::graphStatus ValidateCountSumAndRunningVar(gert::TilingContext* context, int64_t C)
+{
     for (size_t idx : {kInputCountSum, kInputRunningVar}) {
         auto sh = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, sh);
@@ -140,8 +184,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
                             static_cast<long>(total), static_cast<long>(C)),
                     return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // dtype 校验（fp16/bf16/fp32）
+// dtype + attrs
+static ge::graphStatus GetDtypeAndAttrs(gert::TilingContext* context,
+                                         ge::DataType& dataType,
+                                         float& momentum, float& epsilon)
+{
     auto desc = context->GetInputDesc(kInputMeanAll);
     OP_CHECK_NULL_WITH_CONTEXT(context, desc);
     dataType = desc->GetDataType();
@@ -150,26 +200,30 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
                 OP_LOGE(context, "unsupported dtype %d", static_cast<int>(dataType)),
                 return ge::GRAPH_FAILED);
 
-    // attrs
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* momentumPtr = attrs->GetAttrPointer<float>(kAttrMomentum);
     const float* epsilonPtr  = attrs->GetAttrPointer<float>(kAttrEpsilon);
     momentum = momentumPtr ? *momentumPtr : 0.01f;
     epsilon  = epsilonPtr  ? *epsilonPtr  : 0.00001f;
-
     return ge::GRAPH_SUCCESS;
 }
 
-// ─────────────────────────── dtype → byte size ───────────────────────────
-static int64_t DtypeBytes(ge::DataType dt)
+// 整合入口
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
+                                          int64_t& K, int64_t& C,
+                                          ge::DataType& dataType,
+                                          float& momentum, float& epsilon)
 {
-    switch (dt) {
-        case ge::DT_FLOAT:   return 4;
-        case ge::DT_FLOAT16: return 2;
-        case ge::DT_BF16:    return 2;
-        default:             return 4;
-    }
+    OP_CHECK_IF(DeriveKC(context, K, C) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "DeriveKC failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidatePreInShapes(context, K, C) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ValidatePreInShapes failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateCountSumAndRunningVar(context, C) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ValidateCountSumAndRunningVar failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetDtypeAndAttrs(context, dataType, momentum, epsilon) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetDtypeAndAttrs failed"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 // ─────────────────────────── UB 切分（ARA 路径） ───────────────────────────
@@ -256,142 +310,158 @@ static ge::graphStatus ComputeUbSplitAR(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
+// ─────────────────────────── Pattern 选择 ───────────────────────────
+// §1.1 四步预处理（去 1 → 合轴 → 补 leading A → 补 ARA）针对 SBN (K, C) 2 维输入的闭式映射：
+//   - (K≥2, C=1)：去 1 删 C → [R=K] → 补 leading A → [A=1, R=K]               → AR
+//   - 其余三种：统一收敛到 ARA
+//       (K≥2, C≥2)：去 1 不动 → 补 leading A → [A=1, R=K, A=C]
+//       (K=1, C≥2)：去 1 删 K → [A=C] → 补 ARA 前置 [A=1, R=1] → [A=1, R=1, A=C]
+//       (K=1, C=1)：去 1 全删 → 非空保留 [A=1] → 补 ARA → [A=1, R=1, A=1]
+static void DecidePattern(int64_t K, int64_t C, GscTilingPlan& plan)
+{
+    if (C == 1 && K >= 2) {
+        // AR
+        plan.axisNum       = 2;
+        plan.axisShape[0]  = 1;  plan.axisShape[1]  = K;  plan.axisShape[2]  = 1;
+        plan.axisStride[0] = K;  plan.axisStride[1] = 1;  plan.axisStride[2] = 0;
+    } else {
+        // ARA（含 K=1 / (1,1) 全 1 情形）
+        plan.axisNum       = 3;
+        plan.axisShape[0]  = 1;       plan.axisShape[1]  = K;  plan.axisShape[2]  = C;
+        plan.axisStride[0] = K * C;   plan.axisStride[1] = C;  plan.axisStride[2] = 1;
+    }
+    plan.isTailR = (plan.axisNum % 2 == 0);
+}
+
+// ─────────────────────────── UB / 多核切分 + UB 字节 ───────────────────────────
+static ge::graphStatus ComputeBlockAndUbSplit(gert::TilingContext* context,
+                                                int64_t K, int64_t dtBytes,
+                                                int64_t ubSize, int64_t coreNum,
+                                                GscTilingPlan& plan)
+{
+    plan.rSplitAxisIdx = 1;
+    if (!plan.isTailR) {
+        // ARA：aSplit=2 (LastA, 即 C 维), rSplit=1 (R 维)
+        plan.aBlkSplitAxisIdx = 2;
+        plan.aSplitAxisIdx    = 2;
+        ComputeUbSplitARA(plan.axisShape[1], plan.axisShape[2], dtBytes, ubSize,
+                           plan.aUbFactor, plan.aUbFactorAlign, plan.rUbFactor);
+        // 多核切分：aBlkSplit == aSplit，每核至少装一次 UB
+        plan.aBlkFactor  = std::max<int64_t>(
+            CeilDiv<int64_t>(plan.axisShape[2], coreNum), plan.aUbFactor);
+        plan.usedCoreNum = CeilDiv<int64_t>(plan.axisShape[2], plan.aBlkFactor);
+    } else {
+        // AR
+        plan.aBlkSplitAxisIdx = 0;
+        plan.aSplitAxisIdx    = 0;
+        OP_CHECK_IF(ComputeUbSplitAR(context, plan.axisShape[1], dtBytes, ubSize,
+                                      plan.aUbFactor, plan.aUbFactorAlign, plan.rUbFactor)
+                    != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "ComputeUbSplitAR failed"), return ge::GRAPH_FAILED);
+        plan.aBlkFactor  = 1;
+        plan.usedCoreNum = 1;
+    }
+    if (plan.usedCoreNum < 1) plan.usedCoreNum = 1;
+
+    plan.rLoopCntTotal    = CeilDiv<int64_t>(K, plan.rUbFactor);
+    plan.preReduceUbSize  = CeilAlign<int64_t>(
+        plan.rUbFactor * plan.aUbFactorAlign * dtBytes, kBlockSize);
+    plan.postReduceUbSize = CeilAlign<int64_t>(plan.aUbFactorAlign * dtBytes, kBlockSize);
+    plan.tmpBufUbSize     = CeilAlign<int64_t>(
+        plan.rUbFactor * plan.aUbFactorAlign * static_cast<int64_t>(sizeof(float)), kBlockSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────── 填 TilingData + LOG ───────────────────────────
+static ge::graphStatus FillTilingData(gert::TilingContext* context,
+                                        const GscTilingPlan& plan,
+                                        float momentum, float epsilon)
+{
+    auto tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+                OP_LOGE(context, "memset tiling failed"), return ge::GRAPH_FAILED);
+
+    tiling->axisNum          = plan.axisNum;
+    tiling->axisShape[0]     = plan.axisShape[0];
+    tiling->axisShape[1]     = plan.axisShape[1];
+    tiling->axisShape[2]     = plan.axisShape[2];
+    tiling->axisStride[0]    = plan.axisStride[0];
+    tiling->axisStride[1]    = plan.axisStride[1];
+    tiling->axisStride[2]    = plan.axisStride[2];
+    tiling->aBlkSplitAxisIdx = plan.aBlkSplitAxisIdx;
+    tiling->aBlkFactor       = plan.aBlkFactor;
+    tiling->usedCoreNum      = static_cast<int32_t>(plan.usedCoreNum);
+    tiling->aSplitAxisIdx    = plan.aSplitAxisIdx;
+    tiling->rSplitAxisIdx    = plan.rSplitAxisIdx;
+    tiling->aUbFactor        = plan.aUbFactor;
+    tiling->aUbFactorAlign   = plan.aUbFactorAlign;
+    tiling->rUbFactor        = plan.rUbFactor;
+    tiling->innerAProd       = 1;
+    tiling->innerAProdAlign  = 1;
+    tiling->innerRProd       = 1;
+    tiling->innerRProdAlign  = 1;
+    tiling->rLoopCntTotal    = plan.rLoopCntTotal;
+    tiling->preReduceUbSize  = plan.preReduceUbSize;
+    tiling->postReduceUbSize = plan.postReduceUbSize;
+    tiling->tmpBufUbSize     = plan.tmpBufUbSize;
+    tiling->cacheBufUbSize   = kCacheBufBytes;
+    tiling->epsilon          = epsilon;
+    tiling->momentum         = momentum;
+
+    OP_LOGI(context, "tilingdata: axisNum:%d axisShape0:%ld axisShape1:%ld axisShape2:%ld "
+        "axisStride0:%ld axisStride1:%ld axisStride2:%ld "
+        "aBlkSplitAxisIdx:%d aBlkFactor:%ld usedCoreNum:%ld aSplitAxisIdx:%d rSplitAxisIdx:%d "
+        "aUbFactor:%ld aUbFactorAlign:%ld rUbFactor:%ld rLoopCntTotal:%ld "
+        "preReduceUbSize:%ld postReduceUbSize:%ld tmpBufUbSize:%ld cacheBufUbSize:%ld "
+        "epsilon:%f momentum:%f isTailR:%d",
+        plan.axisNum, plan.axisShape[0], plan.axisShape[1], plan.axisShape[2],
+        plan.axisStride[0], plan.axisStride[1], plan.axisStride[2],
+        plan.aBlkSplitAxisIdx, plan.aBlkFactor, plan.usedCoreNum,
+        plan.aSplitAxisIdx, plan.rSplitAxisIdx,
+        plan.aUbFactor, plan.aUbFactorAlign, plan.rUbFactor, plan.rLoopCntTotal,
+        plan.preReduceUbSize, plan.postReduceUbSize, plan.tmpBufUbSize, kCacheBufBytes,
+        epsilon, momentum, static_cast<int>(plan.isTailR));
+
+    return ge::GRAPH_SUCCESS;
+}
+
 // ─────────────────────────── 主 tiling 函数 ───────────────────────────
 static ge::graphStatus SyncBatchNormGscTilingFunc(gert::TilingContext* context)
 {
-    // 1) 平台信息
+    // 1) 平台 + shape / dtype / attrs
     int64_t coreNum = 0;
     uint64_t ubSize = 0;
     OP_CHECK_IF(GetPlatformInfo(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
-    // 2) shape / dtype / attrs
     int64_t K = 0, C = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     float momentum = 0.0f, epsilon = 0.0f;
     OP_CHECK_IF(GetShapeAttrsInfo(context, K, C, dataType, momentum, epsilon) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
-    // 3) §1.1 四步预处理（去 1 → 合轴 → 补 leading A → 补 ARA）
-    //   针对 SBN (K, C) 2 维输入，闭式映射只有 2 个分支：
-    //     - (K≥2, C=1)：去 1 删 C → [R=K] → 补 leading A → [A=1, R=K]               → AR  (axisNum=2)
-    //     - 其余三种   ：统一收敛到 ARA (axisNum=3)
-    //         (K≥2, C≥2)：去 1 不动 → 补 leading A → [A=1, R=K, A=C]
-    //         (K=1, C≥2)：去 1 删 K → [A=C] → 补 ARA 前置 [A=1, R=1] → [A=1, R=1, A=C]
-    //         (K=1, C=1)：去 1 全删 → §1.1 非空保留 [A=1] → 补 ARA → [A=1, R=1, A=1]
-    int32_t axisNum = 0;
-    int64_t axisShape0 = 1, axisShape1 = 1, axisShape2 = 1;
-    int64_t axisStride0 = 0, axisStride1 = 0, axisStride2 = 0;
-    if (C == 1 && K >= 2) {
-        // AR
-        axisNum     = 2;
-        axisShape0  = 1;  axisShape1  = K;  axisShape2  = 1;        // axisShape[2] 占位未用
-        axisStride0 = K;  axisStride1 = 1;  axisStride2 = 0;
-    } else {
-        // ARA (含 K=1 / (1,1) 全 1 情形)
-        axisNum     = 3;
-        axisShape0  = 1;       axisShape1  = K;  axisShape2  = C;
-        axisStride0 = K * C;   axisStride1 = C;  axisStride2 = 1;
-    }
+    // 2) Pattern 预处理（§1.1 四步映射闭式结果）
+    GscTilingPlan plan{};
+    DecidePattern(K, C, plan);
 
-    // 4) 由 axisNum 推 isTailR（[[reduce-normal-pattern-design]] §1.2）
-    const bool isTailR = (axisNum % 2 == 0);
+    // 3) UB / 多核切分 + UB 字节
+    OP_CHECK_IF(ComputeBlockAndUbSplit(context, K, DtypeBytes(dataType),
+                                        static_cast<int64_t>(ubSize), coreNum, plan)
+                != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeBlockAndUbSplit failed"), return ge::GRAPH_FAILED);
 
-    // 5) 路径分发：分支体不再赋 axisNum/axisShape/axisStride
-    const int64_t dtBytes = DtypeBytes(dataType);
-    const int64_t bsElem  = kBlockSize / dtBytes;
+    // 4) 填 TilingData + LOG
+    OP_CHECK_IF(FillTilingData(context, plan, momentum, epsilon) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "FillTilingData failed"), return ge::GRAPH_FAILED);
 
-    int64_t aUbFactor = 0, aUbFactorAlign = 0, rUbFactor = 0;
-    int64_t aBlkFactor = 0, usedCoreNum = 0;
-    int32_t aBlkSplitAxisIdx = 0;
-    int32_t aSplitAxisIdx = 0;
-    int32_t rSplitAxisIdx = 1;
-
-    if (!isTailR) {
-        // ARA：aSplit=2 (LastA, 即 C 维)，rSplit=1 (R 维)
-        aBlkSplitAxisIdx = 2;
-        aSplitAxisIdx    = 2;
-        ComputeUbSplitARA(axisShape1, axisShape2, dtBytes, static_cast<int64_t>(ubSize),
-                           aUbFactor, aUbFactorAlign, rUbFactor);
-
-        // 多核切分（§7）：aBlkSplit == aSplit，每核至少装一次 UB
-        aBlkFactor   = std::max<int64_t>(CeilDiv<int64_t>(axisShape2, coreNum), aUbFactor);
-        usedCoreNum  = CeilDiv<int64_t>(axisShape2, aBlkFactor);
-    } else {
-        // AR
-        aBlkSplitAxisIdx = 0;
-        aSplitAxisIdx    = 0;
-        OP_CHECK_IF(ComputeUbSplitAR(context, axisShape1, dtBytes, static_cast<int64_t>(ubSize),
-                                       aUbFactor, aUbFactorAlign, rUbFactor) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "ComputeUbSplitAR failed"), return ge::GRAPH_FAILED);
-        aBlkFactor  = 1;
-        usedCoreNum = 1;
-    }
-    if (usedCoreNum < 1) usedCoreNum = 1;
-    (void)bsElem;
-
-    // 5) 二分用：rLoopCntTotal
-    const int64_t rLoopCntTotal = CeilDiv<int64_t>(K, rUbFactor);
-
-    // 6) UB sizes（详见 §九）
-    const int64_t preReduceUbSize  = CeilAlign<int64_t>(rUbFactor * aUbFactorAlign * dtBytes, kBlockSize);
-    const int64_t postReduceUbSize = CeilAlign<int64_t>(aUbFactorAlign * dtBytes, kBlockSize);
-    const int64_t tmpBufUbSize     = CeilAlign<int64_t>(
-        rUbFactor * aUbFactorAlign * static_cast<int64_t>(sizeof(float)), kBlockSize);
-
-    // 7) 写 TilingData
-    auto tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE(context, "memset tiling failed"), return ge::GRAPH_FAILED);
-
-    tiling->axisNum         = axisNum;
-    tiling->axisShape[0]    = axisShape0;
-    tiling->axisShape[1]    = axisShape1;
-    tiling->axisShape[2]    = axisShape2;
-    tiling->axisStride[0]   = axisStride0;
-    tiling->axisStride[1]   = axisStride1;
-    tiling->axisStride[2]   = axisStride2;
-
-    tiling->aBlkSplitAxisIdx = aBlkSplitAxisIdx;
-    tiling->aBlkFactor       = aBlkFactor;
-    tiling->usedCoreNum      = static_cast<int32_t>(usedCoreNum);
-
-    tiling->aSplitAxisIdx    = aSplitAxisIdx;
-    tiling->rSplitAxisIdx    = rSplitAxisIdx;
-    tiling->aUbFactor        = aUbFactor;
-    tiling->aUbFactorAlign   = aUbFactorAlign;
-    tiling->rUbFactor        = rUbFactor;
-    tiling->innerAProd       = 1;
-    tiling->innerAProdAlign  = 1;
-    tiling->innerRProd       = 1;
-    tiling->innerRProdAlign  = 1;
-
-    tiling->rLoopCntTotal    = rLoopCntTotal;
-    tiling->preReduceUbSize  = preReduceUbSize;
-    tiling->postReduceUbSize = postReduceUbSize;
-    tiling->tmpBufUbSize     = tmpBufUbSize;
-    tiling->cacheBufUbSize   = kCacheBufBytes;
-
-    tiling->epsilon          = epsilon;
-    tiling->momentum         = momentum;
-
-    OP_LOGI(context, "tilingdata: axisNum:%d axisShape0:%ld axisShape1:%ld axisShape2:%ld axisStride0:%ld axisStride1:%ld axisStride2:%ld "
-        "aBlkSplitAxisIdx:%d aBlkFactor:%ld usedCoreNum:%ld aSplitAxisIdx:%ld rSplitAxisIdx:%ld aUbFactor:%ld aUbFactorAlign:%ld "
-        "rUbFactor:%ld rLoopCntTotal:%ld preReduceUbSize:%ld postReduceUbSize:%ld tmpBufUbSize:%ld kCacheBufBytes:%ld epsilon:%f momentum:%f"
-        "isTailR:%d",
-        axisNum, axisShape0, axisShape1, axisShape2, axisStride0, axisStride1, axisStride2,
-        aBlkSplitAxisIdx, aBlkFactor, usedCoreNum, aSplitAxisIdx, rSplitAxisIdx, aUbFactor, aUbFactorAlign,
-        rUbFactor, rLoopCntTotal, preReduceUbSize, postReduceUbSize, tmpBufUbSize, kCacheBufBytes, epsilon, momentum, isTailR);
-
-    // 8) workspace
+    // 5) workspace + blockDim + tilingKey
     size_t* workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     workspace[0] = kWorkspaceSize;
 
-    // 9) block dim + tiling key
-    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    const uint64_t tilingKey = isTailR
+    context->SetBlockDim(static_cast<uint32_t>(plan.usedCoreNum));
+    const uint64_t tilingKey = plan.isTailR
         ? GET_TPL_TILING_KEY(SYNC_BN_GSC_TPL_IS_TAIL_R_1)
         : GET_TPL_TILING_KEY(SYNC_BN_GSC_TPL_IS_TAIL_R_0);
     context->SetTilingKey(tilingKey);
