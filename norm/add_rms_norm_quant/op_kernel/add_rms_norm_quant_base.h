@@ -30,7 +30,7 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 #endif
 }
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ != 220 && __CCE_AICORE__ != 310 && __CCE_AICORE__ != 220
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ != 220 && __CCE_AICORE__ != 310
 #define bfloat16_t int16_t
 #endif
 constexpr int32_t NUM_PER_BLK_FP32 = 8;
@@ -92,7 +92,7 @@ __aicore__ inline void ReduceSumFP32(
         PipeBarrier<PIPE_V>();
     }
     AscendCUtils::SetMask<float>(NUM_PER_REP_FP32);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (g_coreType == AIV) {
         WholeReduceSum<float, false>(dst_local, work_local, NUM_PER_REP_FP32, 1, 0, 1, 0);
     }
@@ -184,7 +184,7 @@ __aicore__ inline void doZeroPoints(
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, const uint32_t count)
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams copyParams;
     copyParams.blockLen = count * sizeof(T);
     copyParams.blockCount = 1;
