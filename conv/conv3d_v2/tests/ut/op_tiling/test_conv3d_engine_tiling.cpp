@@ -97,7 +97,7 @@ TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_ReturnsTrueOnValidConfig)
     // Initialize platform info for test environment
     FillPlatformInfoForTest(engine);
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
     EXPECT_TRUE(ok);
 }
@@ -111,7 +111,7 @@ TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_ReturnsFalseOnInvalidStride)
 
     engine.SetStride({1, 0, 1});
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
     EXPECT_FALSE(ok);
 }
@@ -237,7 +237,7 @@ TEST(TestConv3dTilingEngine, CheckLoad3DLimitsWithReason_PositivePath)
                      Conv3dApiTiling::ConvFormat::NDC1HWC0);
 
     // This should pass all LOAD3D checks
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     EXPECT_TRUE(engine.GetConv3DV2TilingData(tilingData));
 }
 
@@ -656,11 +656,11 @@ TEST(TestConv3dTilingEngine, GetConv3dApiTiling_HF32)
     ASSERT_TRUE(engine.InitOutputOrder());
     ASSERT_TRUE(engine.ComputeNumBlocks());
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3dApiTiling(tilingData);
 
     EXPECT_TRUE(ok);
-    EXPECT_EQ(tilingData.convApiTiling.hf32Enable, 1); // Should be enabled
+    EXPECT_EQ(tilingData.hf32Enable, 1); // Should be enabled
 }
 
 TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_Load3DViolation)
@@ -672,7 +672,7 @@ TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_Load3DViolation)
     std::vector<int64_t> largePad = {0, 0, 256, 0, 0, 0}; // padTop = 256 exceeds LOAD3D_MAX_PAD
     engine.SetPadding(largePad);
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
 
     EXPECT_FALSE(ok); // Should fail due to LOAD3D limit violation
@@ -855,7 +855,7 @@ TEST(TestConv3dTilingEngine, CheckAllParams_CompletePath)
     InitConv3dEngineWithPlatform(engine);
 
     // Test with fully valid configuration
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     EXPECT_TRUE(engine.GetConv3DV2TilingData(tilingData));
 
     // Now test each validation point individually
@@ -1140,29 +1140,29 @@ TEST(TestConv3dTilingEngine, IntegrationTest_FullPipelineSuccess)
     FillPlatformInfoExtended(engine);
 
     // Test complete successful pipeline
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     EXPECT_TRUE(engine.GetConv3DV2TilingData(tilingData));
 
     // Verify all major fields are populated
     // Verify input shape is set
-    EXPECT_GT(tilingData.convApiTiling.orgDi, 0);
-    EXPECT_GT(tilingData.convApiTiling.orgHi, 0);
-    EXPECT_GT(tilingData.convApiTiling.orgWi, 0);
+    EXPECT_GT(tilingData.orgDi, 0);
+    EXPECT_GT(tilingData.orgHi, 0);
+    EXPECT_GT(tilingData.orgWi, 0);
 
     // Verify output shape is set
-    EXPECT_GT(tilingData.convApiTiling.orgDo, 0);
-    EXPECT_GT(tilingData.convApiTiling.orgHo, 0);
-    EXPECT_GT(tilingData.convApiTiling.orgWo, 0);
+    EXPECT_GT(tilingData.orgDo, 0);
+    EXPECT_GT(tilingData.orgHo, 0);
+    EXPECT_GT(tilingData.orgWo, 0);
 
     // Verify kernel shape is set
-    EXPECT_GT(tilingData.convApiTiling.kernelD, 0);
-    EXPECT_GT(tilingData.convApiTiling.kernelH, 0);
-    EXPECT_GT(tilingData.convApiTiling.kernelW, 0);
+    EXPECT_GT(tilingData.kernelD, 0);
+    EXPECT_GT(tilingData.kernelH, 0);
+    EXPECT_GT(tilingData.kernelW, 0);
 
     // Verify block dimension related fields are set
-    EXPECT_GT(tilingData.convRunInfo.batchDim, 0);
-    EXPECT_GT(tilingData.convRunInfo.mDim, 0);
-    EXPECT_GT(tilingData.convRunInfo.nDim, 0);
+    EXPECT_GT(tilingData.batchDim, 0);
+    EXPECT_GT(tilingData.mDim, 0);
+    EXPECT_GT(tilingData.nDim, 0);
 }
 
 TEST(TestConv3dTilingEngine, IntegrationTest_MultiGroupComplexShape)
@@ -1196,7 +1196,7 @@ TEST(TestConv3dTilingEngine, IntegrationTest_MultiGroupComplexShape)
 
     FillPlatformInfoExtended(engine, 2097152); // 2MB L1
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     EXPECT_TRUE(engine.GetConv3DV2TilingData(tilingData));
 
     // Verify group optimization was applied
@@ -1526,7 +1526,7 @@ TEST(TestConv3dTilingEngine, CheckInputFormat_GetConv3DV2TilingData_FormatValida
     // Setup regular convolution with invalid formats
     engine.SetFormat(ConvFormat::NCDHW, ConvFormat::NCDHW, ConvFormat::NCDHW); // Invalid for regular
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
 
     // Should fail due to format validation
@@ -1691,7 +1691,7 @@ TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_FailsWithoutInit)
     // Engine should not be initialized
     EXPECT_FALSE(engine.IsInitialized());
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
 
     // Should fail because engine is not initialized
@@ -1707,7 +1707,7 @@ TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_SucceedsAfterInit)
     FillPlatformInfoForTest(engine);
     EXPECT_TRUE(engine.IsInitialized());
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
 
     // Should succeed after initialization
@@ -1726,7 +1726,7 @@ TEST(TestConv3dTilingEngine, ManualPlatformInfoInjection_WorksWithoutInit)
     // Engine should be initialized after FillPlatformInfoForTest
     EXPECT_TRUE(engine.IsInitialized());
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
     bool ok = engine.GetConv3DV2TilingData(tilingData);
 
     EXPECT_TRUE(ok);

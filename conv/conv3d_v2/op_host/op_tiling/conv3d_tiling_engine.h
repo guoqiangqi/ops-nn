@@ -117,15 +117,15 @@ public:
     void SetScaleShape(const std::vector<int64_t> &scaleShape);
     void SetHF32(bool enable);
 
-    bool GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData);
+    bool GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData);
     uint32_t GetNumBlocks() const;
     void GetNumBlocksDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
                            uint32_t &doDim, uint32_t &groupDim) const;
 
-    void PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
-    void PrintApiTilingDataShapeInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
-    void PrintApiTilingDataDecisionInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
-    void PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
+    void PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const;
+    void PrintApiTilingDataShapeInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const;
+    void PrintApiTilingDataDecisionInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const;
+    void PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingData) const;
 
     // Decision pipeline pieces
     void GetNumBlocksRange();
@@ -143,13 +143,13 @@ public:
                            const std::vector<uint32_t> &mixRange);
     void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
     void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
-    void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
+    void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata);
 
     // Checks and computations (return bool for success/failure)
     bool GetGroupConvOpt();
     bool ComputeNumBlocks();
-    bool ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
-    bool GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
+    bool ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata);
+    bool GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 &tilingdata);
     void SetSingleOutputShapeByMode();
     void SetSingleOutputShapeByModeOpt();
     void GetConv3dApiTilingPartSetAttrAndShape();
