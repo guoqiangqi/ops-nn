@@ -24,7 +24,7 @@
 namespace ScatterNdCommon {
 using namespace AscendC;
 
-template <typename INDICES_T, typename PARAMS_T, typename TYPE_T>
+template <typename INDICES_T, typename PARAMS_T, typename TYPE_T, uint8_t Mode>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtOut(__gm__ PARAMS_T* varGmAddr,
     __ubuf__ INDICES_T* indiceLocalAddr, __ubuf__ PARAMS_T* updateLocalAddr, int64_t colLen, uint32_t uniqueIdNum,
     int64_t updateOfset, int64_t afterAxisFactor, int64_t afterAxis, int64_t varInAxis, TYPE_T magic, TYPE_T shift)
@@ -46,7 +46,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtOut
                         varGmAddr[varOfset] = value;
                     }
                 } else {
-                    Simt::AtomicAdd(varGmAddr + varOfset, updateLocalAddr[index]);
+                    if constexpr (Mode == MODE_MAX) {
+                        Simt::AtomicMax(varGmAddr + varOfset, updateLocalAddr[index]);
+                    } else {
+                        Simt::AtomicMin(varGmAddr + varOfset, updateLocalAddr[index]);
+                    }
                 }
             }
         }
@@ -139,7 +143,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
 
-        AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T>>(
+        AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T, Mode>>(
             Simt::Dim3(THREAD_NUM),
             (__gm__ PARAMS_T*)(this->yGm_.GetPhyAddr()),
             (__ubuf__ INDICES_T*)updateSumIdxLocal.GetPhyAddr(),
@@ -151,7 +155,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
     } else {
         LocalTensor<PARAMS_T> updateSumLocal = this->updateSumQue_.template DeQue<PARAMS_T>();
 
-        AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T>>(
+        AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T, Mode>>(
             Simt::Dim3(THREAD_NUM),
             (__gm__ PARAMS_T*)(this->yGm_.GetPhyAddr()),
             (__ubuf__ INDICES_T*)updateSumIdxLocal.GetPhyAddr(),
@@ -186,7 +190,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
 
     GetUintDivMagicAndShift(magic, shift, static_cast<TYPE_T>(afterAxisFactor));
 
-    AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T>>(
+    AscendC::Simt::VF_CALL<SimtOut<INDICES_T, PARAMS_T, TYPE_T, Mode>>(
         Simt::Dim3(THREAD_NUM), (__gm__ PARAMS_T*)(this->yGm_.GetPhyAddr()),
         (__ubuf__ INDICES_T*)outOfstLocal.GetPhyAddr(), (__ubuf__ PARAMS_T*)updatesLocal.GetPhyAddr(), colLen,
         uniqueIdNum, updateOfset, afterAxisFactor, afterAxis, varInAxis, magic, shift);
