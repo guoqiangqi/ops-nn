@@ -1525,6 +1525,8 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
         compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        inputParams_.Reset();
+        // ResetQuantBatchMatmulV3InputParams();
         std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities);
     } else if (IsSocVersionArch20Pertoken(context)) {

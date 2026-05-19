@@ -79,6 +79,11 @@ void AdaptiveSlidingWindowTiling::Reset()
     }
 }
 
+ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
+{
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+}
+
 void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
 {
     adaptiveWin_.mBaseTailSplitCnt = 1UL;
@@ -116,7 +121,6 @@ bool AdaptiveSlidingWindowTiling::AnalyzeInputs()
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
         OP_LOGE(
             inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
