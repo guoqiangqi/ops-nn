@@ -169,7 +169,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
             context_->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, floor, round}",
             roundModeStr.c_str()),
         return ge::GRAPH_FAILED);
-    inputParams_.roundMode = static_cast<int64_t>(roundMode);
+    inputParams_.roundMode = static_cast<int32_t>(roundMode);
     
     const int64_t* scaleAlgPtr = attrs->GetAttrPointer<int64_t>(3);
     if (scaleAlgPtr != nullptr) {
@@ -233,7 +233,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
             return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(
-            inputParams_.roundMode != 0,
+            inputParams_.roundMode != static_cast<int32_t>(RoundModeList::MODE_RINT),
             OP_LOGE(inputParams_.opName, "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."), 
             return ge::GRAPH_FAILED);
 

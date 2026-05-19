@@ -29,6 +29,7 @@ public:
     uint32_t k_{0};
     uint32_t m_{0};
     uint32_t n_{0};
+    uint32_t b_{0};
     uint32_t mL1_{0};
     uint32_t kL1_{0};
     uint32_t nL1_{0};
@@ -39,6 +40,7 @@ public:
     uint32_t nKRatio_{0};
 
     uint32_t blockNum_{1};
+    uint32_t mNum_{0};
     uint32_t totalM_{0};
 
     float alpha_{0.0};
@@ -53,6 +55,7 @@ public:
 
     uint32_t loopM_{0};
     uint32_t tailM_{0};
+    uint32_t tailBlockNum_{0};
     uint32_t tailMainCoreM_{0};
     uint32_t tailTailCoreM_{0};
     uint32_t tailMainCoreNum_{0};
@@ -74,6 +77,7 @@ public:
         m_ = shape.m;
         n_ = shape.n; // x :(m_,n_)
         k_ = shape.k; // rot: (k_,k_)
+        b_ = shape.b;
         mL1_ = params.tilingData->mL1; // m_line * nKRatio 
         kL1_ = params.tilingData->kL1;// K
         nL1_ = params.tilingData->nL1;// K
@@ -92,16 +96,31 @@ public:
         trans_ = params.tilingData->trans;
 
         blockNum_ = blockNum;
+        if (b_ > 1) {
+            mNum_ = (m_ + mL1_ - 1) / mL1_;
+            totalM_ = mNum_ * b_;
+            loopM_ = (totalM_ + blockNum - 1) / blockNum;
+            tailM_ = totalM_ % blockNum;
+            return;
+        } 
         totalM_ = m_ * nKRatio_;
-        loopM_ = (totalM_ + mL1_ * blockNum -1) / (mL1_ * blockNum);
-        tailM_ = totalM_ % (mL1_ * blockNum);// 最后一轮处理的M数量
-        tailMainCoreM_ = (tailM_ + blockNum -1)/blockNum;
-        tailTailCoreM_ = tailM_ / blockNum;
-        tailMainCoreNum_ = tailM_ % blockNum;
-
+        loopM_ = (totalM_ + mL1_ * blockNum - 1) / (mL1_ * blockNum);
+        tailM_ = totalM_ % (mL1_ * blockNum);
+        if (tailM_ == 0) {
+            totalM_ = loopM_ * blockNum;
+        } else {
+            tailMainCoreM_ = (tailM_ + blockNum - 1) / blockNum;
+            tailTailCoreM_ = tailM_ / blockNum;
+            tailMainCoreNum_ = tailM_ % blockNum;
+            tailBlockNum_ = (tailTailCoreM_ == 0) ? tailMainCoreNum_ : blockNum;
+            totalM_ = (loopM_ - 1) * blockNum + tailBlockNum_;
+        }
     }
 
-    __aicore__ inline int64_t GetTileNum() { return loopM_ * blockNum_; }
+    __aicore__ inline int64_t GetTileNum() 
+    {
+        return totalM_;
+    }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {mL1_, nL1_, kL1_, 1}; }
 
@@ -152,7 +171,12 @@ public:
         const int64_t curLoopIdx = tileIdx / blockNum_;
         const int64_t coreIdx = tileIdx % blockNum_;
 
-        if (curLoopIdx == loopM_ - 1 && tailM_ > 0) {
+        if (b_ > 1) {
+            int64_t mIdx = tileIdx / b_;
+            if (mIdx == mNum_ - 1) {
+                blkM = m_ - (mNum_ - 1) * mL1_;
+            }
+        } else if (curLoopIdx == loopM_ - 1 && tailM_ > 0) {
             if (coreIdx < tailMainCoreNum_) {
                 blkM = tailMainCoreM_;
             } else {
@@ -165,6 +189,11 @@ public:
 
     __aicore__ inline int64_t GetOffset(int64_t tileIdx)
     {
+        if (b_ > 1) {
+            int64_t mIdx = tileIdx / b_;
+            int64_t bIdx = tileIdx % b_;
+            return mIdx * mL1_ * b_ + bIdx;
+        }
         const int64_t curLoopIdx = tileIdx / blockNum_;
         const int64_t coreIdx = tileIdx % blockNum_;
 
@@ -179,6 +208,15 @@ public:
             offset += tailMainCoreNum_ * tailMainCoreM_ + (coreIdx - tailMainCoreNum_) * tailTailCoreM_;
         }
         return offset;
+    }
+
+    __aicore__ inline int64_t GetRotOffset(int64_t tileIdx)
+    {
+        if (b_ == 1) {
+            return 0;
+        }
+        int64_t bIdx = tileIdx % b_;
+        return bIdx * k_ * k_;
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int tileIdx) { return {0, 0, 0, 0}; }
