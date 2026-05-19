@@ -108,7 +108,7 @@ private:
     static constexpr int32_t CEIL_SIZE = 16;
     static constexpr int32_t GROUP_SIZE = 32;
     static constexpr int32_t VEC_N_LEN = 64;
-    static constexpr int32_t MN_SIZE = 64 * 1024;
+    static constexpr int32_t MN_SIZE = 16 * 1024;
     static constexpr int32_t OUT_SIZE = 32 * 1024;
     static constexpr int32_t EMAX_SIZE = 2 * 1024;
     static constexpr int32_t MXFP_DIVISOR_SIZE = 64;
