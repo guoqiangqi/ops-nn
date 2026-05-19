@@ -89,86 +89,70 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InitTilingData(gert::TilingContext* context, FastGeluV2TilingData*& tiling)
+{
+    tiling = context->GetTilingData<FastGeluV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(FastGeluV2TilingData), 0, sizeof(FastGeluV2TilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CalcTilingParams(gert::TilingContext* context, FastGeluV2TilingData* tiling,
+    int64_t totalIdx, ge::DataType dataType, int64_t coreNum, uint64_t ubSize)
+{
+    int64_t ubBlockSize = GetUbBlockSize(context);
+    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+
+    tiling->totalNum = totalIdx;
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+
+    int64_t bytesPerElement;
+    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
+        bytesPerElement = (useDoubleBuffer ? 4 : 2) * 2 + 5 * 4;
+    } else {
+        bytesPerElement = (useDoubleBuffer ? 7 : 5) * 4;
+    }
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
+
+    OP_CHECK_IF(tiling->ubFactor <= 0,
+        OP_LOGE(context, "FastGeluV2: ubFactor is 0 (ubSize=%lu, bytesPerElement=%ld)", ubSize, bytesPerElement),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling->blockFactor <= 0,
+        OP_LOGE(context, "FastGeluV2: blockFactor is 0"), return ge::GRAPH_FAILED);
+
+    context->SetBlockDim(CeilDiv(totalIdx, tiling->blockFactor));
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), static_cast<uint32_t>(useDoubleBuffer));
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx;
     ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    FastGeluV2TilingData* tiling = nullptr;
+    OP_CHECK_IF(InitTilingData(context, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "InitTilingData error"), return ge::GRAPH_FAILED);
 
     if (totalIdx == 0) {
-        FastGeluV2TilingData* emptyTiling = context->GetTilingData<FastGeluV2TilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, emptyTiling);
-        OP_CHECK_IF(
-            memset_s(emptyTiling, sizeof(FastGeluV2TilingData), 0, sizeof(FastGeluV2TilingData)) != EOK,
-            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-        emptyTiling->totalNum = 0;
-        emptyTiling->blockFactor = 1;
-        emptyTiling->ubFactor = 1;
+        tiling->blockFactor = 1;
+        tiling->ubFactor = 1;
         context->SetBlockDim(1);
         return ge::GRAPH_SUCCESS;
     }
 
-    FastGeluV2TilingData* tiling = context->GetTilingData<FastGeluV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(FastGeluV2TilingData), 0, sizeof(FastGeluV2TilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    int64_t typeSize = 4;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        typeSize = 2;
-    }
-
-    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
-
-    tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-
-    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-
-    int64_t bytesPerElement;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        int64_t ioBufCount = useDoubleBuffer ? 4 : 2;
-        bytesPerElement = ioBufCount * 2 + 5 * 4;
-    } else {
-        int64_t bufferNum = useDoubleBuffer ? 7 : 5;
-        bytesPerElement = bufferNum * typeSize;
-    }
-    tiling->ubFactor = FloorAlign(
-        FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
-
-    if (tiling->ubFactor <= 0) {
-        OP_LOGE(context, "FastGeluV2: ubFactor is 0; UB too small for even one block "
-                "(ubSize=%lu, bytesPerElement=%ld)", ubSize, bytesPerElement);
-        return ge::GRAPH_FAILED;
-    }
-
-    if (tiling->blockFactor <= 0) {
-        OP_LOGE(context, "FastGeluV2: blockFactor is 0; unexpected tiling calculation error");
-        return ge::GRAPH_FAILED;
-    }
-
-    context->SetBlockDim(usedCoreNum);
-
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, static_cast<uint32_t>(useDoubleBuffer));
-    return ge::GRAPH_SUCCESS;
+    return CalcTilingParams(context, tiling, totalIdx, dataType, coreNum, ubSize);
 }
 
 static ge::graphStatus TilingParseForFastGeluV2([[maybe_unused]] gert::TilingParseContext* context)
