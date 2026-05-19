@@ -1518,6 +1518,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/index_check/README.md">index_check</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>检查索引是否越界。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/index_fill_d/README.md">index_fill_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3346,6 +3356,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于输入数据计算2维最大池化操作。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/max_pool_grad_with_argmax/README.md">max_pool_grad_with_argmax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>正向最大池化MaxPoolWithArgmax的反向梯度计算。</td>
   </tr>
   <tr>
     <td>pooling</td>
