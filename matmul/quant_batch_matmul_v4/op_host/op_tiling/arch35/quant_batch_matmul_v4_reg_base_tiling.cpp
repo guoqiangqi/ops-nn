@@ -81,7 +81,19 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
     if (a8w4Flag) {
         return CheckA8W4Params();
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1, x2, y", "unsupported combination", "dtype combination not supported"); return false;
+        std::string incorrectVals = std::string("x1:") +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2:" +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) + ", y:" +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype) + ", groupSize:" +
+            std::to_string(inputParams_.groupSize) + ", transA:" +
+            (inputParams_.transA ? "true" : "false") + ", transB:" +
+            (inputParams_.transB ? "true" : "false");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "x1, x2, y, groupSize, transposeX1, transposeX2",
+            incorrectVals.c_str(),
+            "Only A8W4 config supported: x1 in [DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN], "
+            "x2 in [DT_FLOAT4_E2M1, DT_FLOAT], y in [DT_BF16, DT_FLOAT16]");
+        return false;
     }
     return true;
 }
@@ -100,8 +112,7 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CustomCheck(), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "customCheck", "failed", "custom validation check failed"),
-             return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CustomCheck(), OP_LOGE(inputParams_.opName, "Custom check failed."), return ge::GRAPH_FAILED);
 
     if (!CheckCoreNum()) {
         OP_LOGE(inputParams_.opName, "Check CoreNum fail.");

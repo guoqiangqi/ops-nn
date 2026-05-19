@@ -141,7 +141,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     inputParams_.supportL0c2Out = compileInfoPtr->supportL0c2Out;
     inputParams_.supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(inputParams_.opName, "context", "context", "tiling_context", "invalid context check failed"),
+    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid context"),
         return ge::GRAPH_FAILED);
     inputParams_.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()));
     if (IsFormatNZ(inputParams_.bFormat)) {
@@ -149,23 +149,32 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     }
     inputParams_.weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
     OP_TILING_CHECK(!AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
-        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(inputParams_.opName, "context", "context_info", "tiling_context", "context analysis failed"), return ge::GRAPH_FAILED);
+        OP_LOGE(inputParams_.opName, "Fail to analyze context info"), return ge::GRAPH_FAILED);
     bool maxDimCheck = inputParams_.kSize > MAX_SHAPE_DIM || inputParams_.nSize > MAX_SHAPE_DIM;
     if (inputParams_.transA) {
         maxDimCheck |= inputParams_.mSize > MAX_SHAPE_DIM;
     }
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && maxDimCheck,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "mSize, kSize, nSize", "actual MKN values exceed range", "must be in range [1, MAX_SHAPE_DIM]"),
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && maxDimCheck,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            inputParams_.opName, "mSize, kSize, nSize", "actual MKN values exceed range",
+            "must be in range [1, MAX_SHAPE_DIM]"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", inputParams_.groupSize, "must be >= MIN_GROUP_SIZE, < K, and aligned to MIN_GROUP_SIZE"),
+    OP_TILING_CHECK(
+        inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams_.opName, "groupSize", inputParams_.groupSize,
+            "must be >= MIN_GROUP_SIZE, < K, and aligned to MIN_GROUP_SIZE"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
-                        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
-                        (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
-                            inputParams_.cDtype == ge::DT_INT8),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(), "weight NZ requires INT8 per-channel without quant scale"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
+            inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+            (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
+             inputParams_.cDtype == ge::DT_INT8),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+            "weight NZ requires INT8 per-channel without quant scale"),
+        return ge::GRAPH_FAILED);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
@@ -201,13 +210,15 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckContext() const
     size_t weigthDimNum = x2Shape->GetStorageShape().GetDimNum();
     ge::Format weightFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(weightDesc->GetStorageFormat()));
 
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && xDimNum != VALID_INPUT_DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", xDimNum, "dim num must be VALID_INPUT_DIM_NUM"),
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && xDimNum != VALID_INPUT_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", xDimNum, "dim num must be 2"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.supportL0c2Out &&
-            ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
-             (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", weigthDimNum, "ND format requires dim=VALID_INPUT_DIM_NUM, NZ format requires dim=VALID_WEIGHT_NZ_DIM_NUM"),
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
+                                        (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            inputParams_.opName, "x2", weigthDimNum, "ND format requires dim = 2, NZ format requires dim = 4"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -374,16 +385,19 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeAttrs()
     return AnalyzeTranspose();;
 }
 
-bool QuantBatchMatmulV4TilingBase::AnalyzeX2InputDim(const gert::StorageShape *x2Shape)
+bool QuantBatchMatmulV4TilingBase::AnalyzeX2InputDim(const gert::StorageShape* x2Shape)
 {
     auto x2ShapeDimSize = x2Shape->GetStorageShape().GetDimNum();
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && x2ShapeDimSize != VALID_INPUT_DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", x2ShapeDimSize, "ND format requires shape dim = VALID_INPUT_DIM_NUM"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            inputParams_.opName, "x2", x2ShapeDimSize, "ND format requires shape dim = 2"),
         return false);
-    OP_TILING_CHECK(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && x2ShapeDimSize != VALID_WEIGHT_NZ_DIM_NUM,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", x2ShapeDimSize, "FRACTAL_NZ format requires shape dim = VALID_WEIGHT_NZ_DIM_NUM"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && x2ShapeDimSize != VALID_WEIGHT_NZ_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            inputParams_.opName, "x2", x2ShapeDimSize, "FRACTAL_NZ format requires shape dim = 4"),
+        return false);
     return true;
 }
 
@@ -397,10 +411,18 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeInputs()
     auto yScaleShape = context_->GetOptionalInputShape(Y_SCALE_INDEX);
     auto yOffsetShape = context_->GetOptionalInputShape(Y_OFFSET_INDEX);
     auto yShape = context_->GetOutputShape(Y_OUTPUT_INDEX)->GetStorageShape();
-    OP_TILING_CHECK(x1Shape->GetStorageShape().GetShapeSize() == 0, OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-        inputParams_.opName, "x1", Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(), "shape size must be > 0"), return false);
-    OP_TILING_CHECK(x2Shape->GetStorageShape().GetShapeSize() == 0, OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-        inputParams_.opName, "x2", Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "shape size must be > 0"), return false);
+    OP_TILING_CHECK(
+        x1Shape->GetStorageShape().GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x1", Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(),
+            "shape size must be > 0"),
+        return false);
+    OP_TILING_CHECK(
+        x2Shape->GetStorageShape().GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x2", Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(),
+            "shape size must be > 0"),
+        return false);
     uint64_t shapeBatch = 1;
     auto outShapeDim = yShape.GetDimNum();
     uint64_t idx = 0;

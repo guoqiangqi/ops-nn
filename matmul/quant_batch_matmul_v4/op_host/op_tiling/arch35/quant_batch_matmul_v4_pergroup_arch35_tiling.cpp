@@ -73,10 +73,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     isUbQuant_ = true;
     InitCompileInfo();
     SetTransAttr(trans_);
-    if (!SetPlatformInfoForTiling()) {
-        OP_LOGE(inputParams_.opName, "SetPlatformInfoForTiling fail");
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
 
     auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -87,10 +84,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     inputParams_.aDtype = ge::DT_INT8;
     inputParams_.bDtype = ge::DT_INT8;
 
-    if (!DoBasicTiling()) {
-        OP_LOGE(inputParams_.opName, "DoBasicTiling failed.");
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
 
     constexpr uint32_t BASE_M = 128;
     constexpr uint32_t BASE_N = 256;
@@ -291,15 +285,9 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::SetPlatformInfoForTiling()
     if (!compileInfoInit_) {
         InitCompileInfo();
     }
-    if (compileInfo_.aicNum <= 0) {
-        OP_LOGE(inputParams_.opName, "coreNum <= 0");
-        return false;
-    }
+    OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
     aicoreParams_.aicNum = compileInfo_.aicNum;
-    if (compileInfo_.l2Size <= 0) {
-        OP_LOGE(inputParams_.opName, "l2Size <= 0");
-        return false;
-    }
+    OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
     compileInfo_.l2Size = compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
     inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
     aicoreParams_.ubSize = compileInfo_.ubSize;
