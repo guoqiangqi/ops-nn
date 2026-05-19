@@ -107,6 +107,9 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
+
     auto ret = CheckInputParams(self, vec, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -120,6 +123,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     // mv (n x m, m) -> n 。n不为0时，返回全为0的tensor
     if (self->IsEmpty()) {
         auto output = uniqueExecutor.get()->AllocTensor(out->GetViewShape(), out->GetDataType());
+        OP_CHECK_NULL(output, return ACLNN_ERR_PARAM_NULLPTR);
         auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
         CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
@@ -135,6 +139,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     FVector<int64_t> dimData{-1};
     auto dims = uniqueExecutor.get()->AllocIntArray(dimData.data(), dimData.size());
+    OP_CHECK_NULL(dims, return ACLNN_ERR_PARAM_NULLPTR);
     vecContiguous = l0op::UnsqueezeNd(vecContiguous, dims, uniqueExecutor.get());
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
