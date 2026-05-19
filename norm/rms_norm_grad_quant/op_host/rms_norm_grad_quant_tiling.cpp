@@ -93,8 +93,7 @@ inline ge::graphStatus GenSimplifiedKey4RmsNormGradQuant(gert::TilingContext* co
         .append("/")
         .append(std::to_string(gammaDtype)) // gamma
         .append("/")
-        .append(std::to_string(scales1Dtype)) // scales1
-        .append("/");
+        .append(std::to_string(scales1Dtype)); // scales1
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
     OP_CHECK_IF(
