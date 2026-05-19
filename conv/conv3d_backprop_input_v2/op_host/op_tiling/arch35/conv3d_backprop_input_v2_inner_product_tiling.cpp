@@ -131,7 +131,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     // 拦截c04场景和group场景
-    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1))) {
+    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1)) ||
+        static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_HIFLOAT8) ||
+        static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT8_E4M3FN)) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
         return ge::GRAPH_FAILED;
