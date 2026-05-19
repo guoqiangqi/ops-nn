@@ -15,10 +15,10 @@
 #ifndef BATCH_MAT_MUL_ASW_BROADCAST_TENSORAPI_H
 #define BATCH_MAT_MUL_ASW_BROADCAST_TENSORAPI_H
 
-#include "blaze/kernel/kernel_batch_mat_mul_basic.h"
+#include "blaze/kernel/kernel_batchmatmul_basic.h"
 #include "blaze/block/block_mmad.h"
-#include "blaze/block/block_mmad_pingpong_basic.h"
-#include "blaze/block/block_scheduler_aswt.h"
+#include "blaze/block/block_mmad_basic.h"
+#include "blaze/block/block_scheduler_matmul_basic.h"
 #include "blaze/policy/dispatch_policy.h"
 
 namespace BatchMatMulV3Advanced {
@@ -45,10 +45,10 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 

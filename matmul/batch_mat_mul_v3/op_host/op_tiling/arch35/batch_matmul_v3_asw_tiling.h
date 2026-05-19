@@ -18,9 +18,6 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_v3_tiling_key_public.h"
 
-// #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_tiling.h"
-// #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
-
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
