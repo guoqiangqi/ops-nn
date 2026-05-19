@@ -37,8 +37,8 @@ using namespace std;
 using namespace op;
 using namespace Ops::NN;
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 
 namespace {
 static const int64_t SPLIT_K_MULTI = 8;
@@ -310,7 +310,8 @@ static aclnnStatus SetMatmulOpSupportInfo(
         }
     }
 
-    if (CheckSupportSingleSplitKFp16Bf16(self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
+    if (CheckSupportSingleSplitKFp16Bf16(
+            self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
         OP_LOGI("Hit mat_mul_v3 ND fp16/bf16 single core splitK case channel.");
         mmOpInfo.support_info.output_format = Format::FORMAT_ND;
         mmOpInfo.support_info.self_format = Format::FORMAT_ND;
@@ -339,8 +340,8 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     // 获取m、k、n轴的大小
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
-    int64_t mDim = (transSelf != 0LL)  ? selfShape.GetDim(1) : selfShape.GetDim(0);
-    int64_t kDim = (transSelf != 0LL)  ? selfShape.GetDim(0) : selfShape.GetDim(1);
+    int64_t mDim = (transSelf != 0LL) ? selfShape.GetDim(1) : selfShape.GetDim(0);
+    int64_t kDim = (transSelf != 0LL) ? selfShape.GetDim(0) : selfShape.GetDim(1);
     int64_t nDim = (transMat2 != 0LL) ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
 
     // Dtype和Format初始化
@@ -374,16 +375,18 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     return mmOpInfo;
 }
 
-static inline bool IsSplitKThenForbiddenNd2Nz(const uint64_t mDim, const uint64_t kDim, const uint64_t nDim,
-                                              const bool transposeX1, const bool transposeX2) {
-  constexpr uint64_t align128 = 128;
-  constexpr uint64_t numTwo = 2;
-  constexpr uint64_t smallMNsplitKThres = 15000;
-  bool kIsEnoughMultiCore = kDim >= smallMNsplitKThres;
-  bool mnIsNotEnoughCore = (std::ceil(mDim / align128) * std::ceil(nDim / align128) <
-                            static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum() / numTwo));
-  // M/N轴在内轴的场景切m/n不影响MTE2搬运效率，M/N可以切小保证多核能开启，属于cube_bound场景
-  return kIsEnoughMultiCore && mnIsNotEnoughCore && !(!transposeX1 && transposeX2);
+static inline bool IsSplitKThenForbiddenNd2Nz(
+    const uint64_t mDim, const uint64_t kDim, const uint64_t nDim, const bool transposeX1, const bool transposeX2)
+{
+    constexpr uint64_t align128 = 128;
+    constexpr uint64_t numTwo = 2;
+    constexpr uint64_t smallMNsplitKThres = 15000;
+    bool kIsEnoughMultiCore = kDim >= smallMNsplitKThres;
+    bool mnIsNotEnoughCore =
+        (std::ceil(mDim / align128) * std::ceil(nDim / align128) <
+         static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum() / numTwo));
+    // M/N轴在内轴的场景切m/n不影响MTE2搬运效率，M/N可以切小保证多核能开启，属于cube_bound场景
+    return kIsEnoughMultiCore && mnIsNotEnoughCore && !(!transposeX1 && transposeX2);
 }
 
 static bool CheckAscendCScenario(
@@ -397,8 +400,11 @@ static bool CheckAscendCScenario(
         return false;
     }
     bool alwaysUseV3 = (npuArch == NpuArch::DAV_3510);
-    return (alwaysUseV3 || Ops::NN::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
-                                                      mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
+    return (
+        alwaysUseV3 ||
+        Ops::NN::MmCheckHitV3Shape(
+            x1, x2, bias, transposeX1, transposeX2, mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
+
 }
 
 static bool CheckAscendCScenario2(
@@ -443,11 +449,10 @@ static bool CheckMatmulV3Support(
 {
     bool enableForceGrpAccForFp32 =
         opImplModeEnum == 0x4 && mmOpInfo.shapeInfo.kDim >= 2048 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
-    bool isFP32Wnz = 
-        mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
+    bool isFP32Wnz = mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
+                     mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
     return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
-           isFP32Wnz;
+           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 || isFP32Wnz;
 }
 
 static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
@@ -458,9 +463,8 @@ static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 }
 
 static const aclTensor* GetMatMulOp(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo,
-    const bool transposeX1, const bool transposeX2, const bool offsetX,
-    const int64_t opImplModeEnum, aclOpExecutor* executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
+    const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
     bool enableFp32Output = NeedEnable3510Fp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
@@ -469,11 +473,12 @@ static const aclTensor* GetMatMulOp(
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
-        if (enableFp32Output){
+        if (enableFp32Output) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
-        } else if (mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
+        } else if (
+            mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
             ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
               mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
              (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
@@ -583,8 +588,7 @@ static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
     }
     // 判断k轴是否大于8192 / DtypeSize_, 小于就不走stream-k-sk
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
-    uint64_t kThreshold =
-        std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_K_256_BYTE) / dtypeASize;
+    uint64_t kThreshold = std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_K_256_BYTE) / dtypeASize;
     if (kAlign < kThreshold) {
         return false;
     }
@@ -642,7 +646,8 @@ static bool CheckShapeSupport(MmOpInfo& mmOpInfo)
     return true;
 }
 
-static const aclTensor* HandleEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor, int8_t cubeMathType)
+static const aclTensor* HandleEmptyTensor(
+    const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor, int8_t cubeMathType)
 {
     auto emptyOut = ProcessEmptyTensor(self, mat2, executor);
     CHECK_RET(emptyOut != nullptr, nullptr);
@@ -736,8 +741,7 @@ static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
     return formatTensor;
 }
 
-static aclnnStatus SetMatmulOpSupportFormat(
-    const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo)
+static aclnnStatus SetMatmulOpSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo)
 {
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
@@ -756,7 +760,8 @@ static aclnnStatus SetMatmulOpSupportFormat(
         }
     }
 
-    if (CheckSupportSingleSplitKFp16Bf16(self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
+    if (CheckSupportSingleSplitKFp16Bf16(
+            self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
         OP_LOGI("Hit mat_mul_v3 ND fp16/bf16 single core splitK case channel.");
         mmOpInfo.support_info.output_format = Format::FORMAT_ND;
         mmOpInfo.support_info.self_format = Format::FORMAT_ND;
@@ -784,9 +789,8 @@ bool NeedEnable3510Fp32Output(
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
-    bool isSameLowPrecisionInput =
-        (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
-        (selfDtype == DataType::DT_BF16 && mat2Dtype == DataType::DT_BF16);
+    bool isSameLowPrecisionInput = (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
+                                   (selfDtype == DataType::DT_BF16 && mat2Dtype == DataType::DT_BF16);
     if (!isSameLowPrecisionInput) {
         return false;
     }
@@ -821,10 +825,7 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
     return true;
 }
 
-bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
-                              const aclTensor* self,
-                              const aclTensor* mat2,
-                              int8_t cubeMathType)
+bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
     // cubeMathType需要为USE_FP32_ADD
     if (cubeMathType != USE_FP32_ADD) {
@@ -1017,8 +1018,7 @@ MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
     op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
     if (FP16FP32_KEEP_DTYPE == cubeMathType ||
-        NeedEnable3510Fp32Output(
-            self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias, isFusion)) {
+        NeedEnable3510Fp32Output(self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias, isFusion)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -1051,8 +1051,8 @@ MmOpInfo GetMatmulOpInfo(
         cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d", mmOpInfo.opImplModeEnum,
-        mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag);
+        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
+        mmOpInfo.opImplModeEnum, mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag);
     // Log mm info
     GetMmInfo(mmOpInfo);
     return mmOpInfo;
@@ -1102,7 +1102,7 @@ aclnnStatus CreateMatmulOpInfo(
 
     // 解析当前规格matmulop支持的dtype能力
     std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
-    aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo, isFusion);
+    aclnnStatus status = archRule->PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo, isFusion);
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
     // 不同芯片能力不同
@@ -1122,8 +1122,8 @@ aclnnStatus CreateMatmulOpInfo(
         cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d", mmOpInfo.opImplModeEnum,
-        mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag);
+        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
+        mmOpInfo.opImplModeEnum, mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag);
     // Log mm info
     GetMmInfo(mmOpInfo);
     return ACLNN_SUCCESS;
@@ -1152,8 +1152,7 @@ bool ContiguousAndCast(
 }
 
 bool ContiguousAndCastBias(
-    const aclTensor*& contiguousInput, const aclTensor*& castOut, op::DataType dtype,
-    aclOpExecutor* executor)
+    const aclTensor*& contiguousInput, const aclTensor*& castOut, op::DataType dtype, aclOpExecutor* executor)
 {
     auto contiguousOut = contiguousInput;
 
@@ -1359,9 +1358,9 @@ const aclTensor* ExecMmOpWithBias(
     return castOut;
 }
 
-const aclTensor* MatmulCommonProcess (
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, const int8_t cubeMathType,
-    MmOpInfo& mmOpInfo, aclOpExecutor* executor, bool transposeX2, bool isFusion)
+const aclTensor* MatmulCommonProcess(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out,
+    const int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor, bool transposeX2, bool isFusion)
 {
     /*
                   self            mat2
@@ -1638,7 +1637,9 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
     return CheckShapeSupport(mmOpInfo);
 }
 
-bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& mmOpInfo, int8_t cubeMathType)
+bool CheckGemmV3Support(
+    const aclTensor* mat1, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& mmOpInfo,
+    int8_t cubeMathType)
 {
     CHECK_RET(CheckShapeValid(mat1, mat2), false);
 
@@ -1726,15 +1727,17 @@ const aclTensor* ExecGemmV3Op(
     return castOut;
 }
 
-bool IsInputSupportFp32() {
-  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-  if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
-    return false;
-  }
-  return true;
+bool IsInputSupportFp32()
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+        return false;
+    }
+    return true;
 }
 
-bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::Shape& batch1, const op::Shape& batch2) {
+bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::Shape& batch1, const op::Shape& batch2)
+{
     size_t batchIndex = MM_DIM;
     while (batch1DimNum > batchIndex && batch2DimNum > batchIndex) {
         if (batch1[batch1DimNum - batchIndex - 1] != 1 && batch2[batch1DimNum - batchIndex - 1] != 1 &&
@@ -1747,132 +1750,142 @@ bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::
 }
 
 // bmm 相对于 mm 取坐标需偏移
-int64_t GetOffSet(int64_t DimNum) {
-  int64_t rightMove = 0;
-  // bmm DimNum 为 3, mm DimNum 为 2 ，bmm需要相对于mm向后偏移一位取行列值，默认rightMove为 0
-  rightMove = DimNum == 3 ? 1 : 0;
-  return rightMove;
+int64_t GetOffSet(int64_t DimNum)
+{
+    int64_t rightMove = 0;
+    // bmm DimNum 为 3, mm DimNum 为 2 ，bmm需要相对于mm向后偏移一位取行列值，默认rightMove为 0
+    rightMove = DimNum == 3 ? 1 : 0;
+    return rightMove;
 }
 
 // 检查单Tensor是否为支持带bias的mm的dtype
-static inline bool CheckDtypeSupport(const aclTensor *tensor) {
-  if (!IsInputSupportFp32()) {
-    auto iter = std::find(V100_DTYPE_SUPPORT.begin(), V100_DTYPE_SUPPORT.end(), tensor->GetDataType());
-    return iter != V100_DTYPE_SUPPORT.end();
-  }
-  auto iter = std::find(DTYPE_SUPPORT_LIST.begin(), DTYPE_SUPPORT_LIST.end(), tensor->GetDataType());
-  return iter != DTYPE_SUPPORT_LIST.end();
+static inline bool CheckDtypeSupport(const aclTensor* tensor)
+{
+    if (!IsInputSupportFp32()) {
+        auto iter = std::find(V100_DTYPE_SUPPORT.begin(), V100_DTYPE_SUPPORT.end(), tensor->GetDataType());
+        return iter != V100_DTYPE_SUPPORT.end();
+    }
+    auto iter = std::find(DTYPE_SUPPORT_LIST.begin(), DTYPE_SUPPORT_LIST.end(), tensor->GetDataType());
+    return iter != DTYPE_SUPPORT_LIST.end();
 }
 
 // 检查是否为支持带bias的mm的dtype
-static inline bool CheckDtypeSupportBias(const aclTensor *self, const aclTensor *mat1, const aclTensor *mat2) {
-  bool matMulDtypeCorrect = CheckDtypeSupport(mat1) && CheckDtypeSupport(mat2);
-  if (mat1->GetDataType() == DataType::DT_BF16) {
-    return matMulDtypeCorrect &&
-           (self->GetDataType() == DataType::DT_BF16 || self->GetDataType() == DataType::DT_FLOAT);
-  }
-  return CheckDtypeSupport(self) && matMulDtypeCorrect;
+static inline bool CheckDtypeSupportBias(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
+{
+    bool matMulDtypeCorrect = CheckDtypeSupport(mat1) && CheckDtypeSupport(mat2);
+    if (mat1->GetDataType() == DataType::DT_BF16) {
+        return matMulDtypeCorrect &&
+               (self->GetDataType() == DataType::DT_BF16 || self->GetDataType() == DataType::DT_FLOAT);
+    }
+    return CheckDtypeSupport(self) && matMulDtypeCorrect;
 }
 
 // 如果beta==1 && alpha == 1 && self.shape[0] == mat2.shape[1] && 不属于切k，直接走matmul的bias模式
-bool NeedToConvertBias(const aclTensor *self, const aclTensor *mat1, const aclTensor *mat2,
-                       const aclScalar *beta, const aclScalar *alpha) {
-  int64_t mat1DimNum = static_cast<int64_t>(mat1->GetViewShape().GetDimNum());
-  // rightMove to distinguish different shape of mm and bmm
-  int64_t rightMove = 0;
-  rightMove = GetOffSet(mat1DimNum);
+bool NeedToConvertBias(
+    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha)
+{
+    int64_t mat1DimNum = static_cast<int64_t>(mat1->GetViewShape().GetDimNum());
+    // rightMove to distinguish different shape of mm and bmm
+    int64_t rightMove = 0;
+    rightMove = GetOffSet(mat1DimNum);
 
-  TensorInfo Tensor_matl = {mat1, mat1->GetDataType(), Format::FORMAT_ND};
-  TensorInfo Tensor_mat2 = {mat2, mat2->GetDataType(), Format::FORMAT_ND};
+    TensorInfo Tensor_matl = {mat1, mat1->GetDataType(), Format::FORMAT_ND};
+    TensorInfo Tensor_mat2 = {mat2, mat2->GetDataType(), Format::FORMAT_ND};
 
-  bool isSplitK = false;
-  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-  if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
-    isSplitK = IsSplitk(&Tensor_matl, &Tensor_mat2);;
-  }
-  op::Shape selfShape = self->GetViewShape();
-  op::Shape mat2Shape = mat2->GetViewShape();
-  int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
-  bool canBeBiasFlag = false;
-  // bmm (DimNum==3) only apply the case of batch == 1
-  bool batchIsOne = !(mat1DimNum == 3 && mat1->GetViewShape().GetDim(0) != 1);
+    bool isSplitK = false;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+        isSplitK = IsSplitk(&Tensor_matl, &Tensor_mat2);
+        ;
+    }
+    op::Shape selfShape = self->GetViewShape();
+    op::Shape mat2Shape = mat2->GetViewShape();
+    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    bool canBeBiasFlag = false;
+    // bmm (DimNum==3) only apply the case of batch == 1
+    bool batchIsOne = !(mat1DimNum == 3 && mat1->GetViewShape().GetDim(0) != 1);
 
-  if (selfDimNum == 1) {
-    canBeBiasFlag = (mat2->GetViewShape().GetDim(1 + rightMove) == self->GetViewShape().GetDim(0)) &&
-                     CheckDtypeSupportBias(self, mat1, mat2) && batchIsOne;
-    // When input tensor is a 2 dimentional tensor
-  } else if (selfDimNum == 2) {
-    canBeBiasFlag = (selfShape.GetDim(0) == 1) && (selfShape.GetDim(1) == mat2Shape.GetDim(1 + rightMove)) &&
-                     CheckDtypeSupportBias(self, mat1, mat2) && batchIsOne;
-  }
-  OP_LOGI("Current Shape's canBeBiasFlag = %ld", static_cast<int64_t>(canBeBiasFlag));
-  return (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) &&
-         (std::abs(beta->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) &&
-         !isSplitK && canBeBiasFlag;
+    if (selfDimNum == 1) {
+        canBeBiasFlag = (mat2->GetViewShape().GetDim(1 + rightMove) == self->GetViewShape().GetDim(0)) &&
+                        CheckDtypeSupportBias(self, mat1, mat2) && batchIsOne;
+        // When input tensor is a 2 dimentional tensor
+    } else if (selfDimNum == 2) {
+        canBeBiasFlag = (selfShape.GetDim(0) == 1) && (selfShape.GetDim(1) == mat2Shape.GetDim(1 + rightMove)) &&
+                        CheckDtypeSupportBias(self, mat1, mat2) && batchIsOne;
+    }
+    OP_LOGI("Current Shape's canBeBiasFlag = %ld", static_cast<int64_t>(canBeBiasFlag));
+    return (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) &&
+           (std::abs(beta->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) && !isSplitK && canBeBiasFlag;
 }
 
 // Nz fp16 in fp32 out experimental rules
-bool GetNzSplitKFlag(const aclTensor *self, const aclTensor *mat2, const Format selfSuppFormat, const Format outSuppFormat) {
-  if ((selfSuppFormat == Format::FORMAT_ND) && (outSuppFormat == Format::FORMAT_ND)) {
-    return true;
-  }
-  op::Shape selfShape = self->GetViewShape();
-  op::Shape mat2Shape = mat2->GetViewShape();
-  int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
-  // rightMove to distinguish different shape of mm and bmm
-  int64_t rightMove = 0;
-  rightMove = GetOffSet(selfDimNum);
-
-  int64_t m = selfShape.GetDim(rightMove);
-  int64_t k = selfShape.GetDim(rightMove + 1);
-  int64_t n = mat2Shape.GetDim(rightMove + 1);
-  bool mn_multi = m > n ? m < (MN_MULTI * n) : n < (MN_MULTI * m);
-  return (m * n * k < MKN_MAX) && mn_multi;
-}
-
-bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2) {
-  op::Shape selfShape = self->tensor->GetViewShape();
-  op::Shape mat2Shape = mat2->tensor->GetViewShape();
-  int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
-  // rightMove to distinguish different shape of mm and bmm
-  int64_t rightMove = 0;
-  rightMove = GetOffSet(selfDimNum);
-  bool NzSplitKFlag = true;
-  // only apply on mm now
-  if (!rightMove) {
-    NzSplitKFlag = GetNzSplitKFlag(self->tensor, mat2->tensor, self->format, mat2->format);
-  }
-
-  int64_t k_dim = selfShape.GetDim(1 + rightMove);
-  bool dtype_correct = (self->dataType == DataType::DT_FLOAT16) && (mat2->dataType == DataType::DT_FLOAT16);
-  return dtype_correct && k_dim >= SPLIT_K_MULTI * std::max(selfShape.GetDim(rightMove), mat2Shape.GetDim(1 + rightMove)) && NzSplitKFlag;
-}
-
-bool IsFormatSupportNd(const aclTensor *self, const aclTensor *mat2) {
-  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-  if (npuArch == NpuArch::DAV_3510) {
-    return true;
-  }
-  if (npuArch != NpuArch::DAV_2201) {
+bool GetNzSplitKFlag(
+    const aclTensor* self, const aclTensor* mat2, const Format selfSuppFormat, const Format outSuppFormat)
+{
+    if ((selfSuppFormat == Format::FORMAT_ND) && (outSuppFormat == Format::FORMAT_ND)) {
+        return true;
+    }
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
-    int64_t dimNum = selfShape.GetDimNum();
-    auto isAligin = [selfShape, mat2Shape, dimNum]() {
-      return (!(static_cast<uint64_t>(selfShape.GetDim(dimNum - 2)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(selfShape.GetDim(dimNum - 1)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 2)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 1)) & 0x0000000F));
-    };
-    if (isAligin() && self->GetDataType() == op::DataType::DT_FLOAT16) {
-      return true;
+    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    // rightMove to distinguish different shape of mm and bmm
+    int64_t rightMove = 0;
+    rightMove = GetOffSet(selfDimNum);
+
+    int64_t m = selfShape.GetDim(rightMove);
+    int64_t k = selfShape.GetDim(rightMove + 1);
+    int64_t n = mat2Shape.GetDim(rightMove + 1);
+    bool mn_multi = m > n ? m < (MN_MULTI * n) : n < (MN_MULTI * m);
+    return (m * n * k < MKN_MAX) && mn_multi;
+}
+
+bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2)
+{
+    op::Shape selfShape = self->tensor->GetViewShape();
+    op::Shape mat2Shape = mat2->tensor->GetViewShape();
+    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    // rightMove to distinguish different shape of mm and bmm
+    int64_t rightMove = 0;
+    rightMove = GetOffSet(selfDimNum);
+    bool NzSplitKFlag = true;
+    // only apply on mm now
+    if (!rightMove) {
+        NzSplitKFlag = GetNzSplitKFlag(self->tensor, mat2->tensor, self->format, mat2->format);
     }
-    return false;
-  }
-  if ((self->GetDataType() == DataType::DT_FLOAT16 && mat2->GetDataType() == DataType::DT_FLOAT16) ||
-      (self->GetDataType() == DataType::DT_BF16 && mat2->GetDataType() == DataType::DT_BF16)) {
-    return IsNdToNzOnTheFly(self, mat2);
-  }
-  return true;
+
+    int64_t k_dim = selfShape.GetDim(1 + rightMove);
+    bool dtype_correct = (self->dataType == DataType::DT_FLOAT16) && (mat2->dataType == DataType::DT_FLOAT16);
+    return dtype_correct &&
+           k_dim >= SPLIT_K_MULTI * std::max(selfShape.GetDim(rightMove), mat2Shape.GetDim(1 + rightMove)) &&
+           NzSplitKFlag;
+}
+
+bool IsFormatSupportNd(const aclTensor* self, const aclTensor* mat2)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510) {
+        return true;
+    }
+    if (npuArch != NpuArch::DAV_2201) {
+        op::Shape selfShape = self->GetViewShape();
+        op::Shape mat2Shape = mat2->GetViewShape();
+        int64_t dimNum = selfShape.GetDimNum();
+        auto isAligin = [selfShape, mat2Shape, dimNum]() {
+            return (!(static_cast<uint64_t>(selfShape.GetDim(dimNum - 2)) & 0x0000000F)) &&
+                   (!(static_cast<uint64_t>(selfShape.GetDim(dimNum - 1)) & 0x0000000F)) &&
+                   (!(static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 2)) & 0x0000000F)) &&
+                   (!(static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 1)) & 0x0000000F));
+        };
+        if (isAligin() && self->GetDataType() == op::DataType::DT_FLOAT16) {
+            return true;
+        }
+        return false;
+    }
+    if ((self->GetDataType() == DataType::DT_FLOAT16 && mat2->GetDataType() == DataType::DT_FLOAT16) ||
+        (self->GetDataType() == DataType::DT_BF16 && mat2->GetDataType() == DataType::DT_BF16)) {
+        return IsNdToNzOnTheFly(self, mat2);
+    }
+    return true;
 }
 
 bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2) {
