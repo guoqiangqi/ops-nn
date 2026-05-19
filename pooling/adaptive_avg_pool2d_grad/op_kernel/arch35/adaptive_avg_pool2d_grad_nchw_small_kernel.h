@@ -361,8 +361,11 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyIn()
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = highAxisActual_;
+    loopModeParams.loop2Size = 1;
     loopModeParams.loop1SrcStride = gradInputPlaneSize_ * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
     loopModeParams.loop1DstStride = hGradInputActual_ * wGradInputAligned_ * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
 
     SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
     DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
@@ -842,8 +845,11 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyOut()
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = highAxisActual_;
+    loopModeParams.loop2Size = 1;
     loopModeParams.loop1SrcStride = hwInStride * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
     loopModeParams.loop1DstStride = outputPlaneSize_ * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
 
     SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
