@@ -34,8 +34,8 @@ using RmsNorm::GetOverflowMode;
 using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
-using RmsNorm::CopyInX;
 using RmsNorm::CopyOutX;
+using RmsNorm::CopyInX;
 using RmsNorm::CopyOutY;
 using RmsNorm::YCopyOutImpl;
 
@@ -126,14 +126,14 @@ __aicore__ inline void ComputeYScale(
     __VEC_SCOPE__
     {
         // VF0. Calc scale
-        RegTensor<float> rstdReg, scaleReg;
         RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
+        RegTensor<float> rstdReg, scaleReg;
         MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
         MaskReg maskReg;
+        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
 
-        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
+        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
@@ -226,11 +226,11 @@ __aicore__ inline void ComputeReduceMax(
 
     __VEC_SCOPE__
     {
-        RegTensor<float> rstdReg, scaleReg, scaleLastReg;
         RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
+        RegTensor<float> rstdReg, scaleReg, scaleLastReg;
         MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
         MaskReg maskReg;
+        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
 
         Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
@@ -239,11 +239,11 @@ __aicore__ inline void ComputeReduceMax(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
-            }
             if constexpr (HAS_SMOOTH_SCALE) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+            }
+            if constexpr (HAS_BETA) {
+                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
