@@ -38,6 +38,9 @@ const size_t VALID_BATCH_SPLIT_FACTOR = 1;
 constexpr static int64_t UNKNOWN_DIM_NUM = static_cast<int64_t>(-2);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
+const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16};
+constexpr size_t ATTR_INDEX_DST_TYPE = 0;
+constexpr int64_t Y_INDEX = 0;
 
 static bool TransposeShape(const Shape& src, const TypedContinuousVector<int64_t>& perm, Shape& dst)
 {
@@ -124,12 +127,10 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to transpose shape of x2"), return ge::GRAPH_FAILED);
 
     // Check x1 and x2 shape
-    CHECK(
-        (shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
-        CUBE_INNER_ERR_REPORT(
-            nameOp, "The dims of the two inputs should be 3, now x1 dims: %zu and x2 dims: %zu.", shapeX1Transposed.GetDimNum(),
-            shapeX2Transposed.GetDimNum()),
-        return ge::GRAPH_FAILED);
+    CHECK((shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
+          CUBE_INNER_ERR_REPORT(nameOp, "The dims of the two inputs should be 3, now x1 dims: %zu and x2 dims: %zu.",
+                                shapeX1Transposed.GetDimNum(), shapeX2Transposed.GetDimNum()),
+          return ge::GRAPH_FAILED);
     // check x1 and x2 k-axis
     CHECK(
         shapeX1Transposed.GetDim(DIM_2) != shapeX2Transposed.GetDim(DIM_1),
@@ -165,6 +166,32 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
 
 } // namespace
 
+static ge::graphStatus TransposeQuantBatchMatMulInferDataType(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(context, "TransposeQuantBatchMatMulInferDataType begin");
+    auto nameOp = context->GetNodeName();
+    auto* attrs = context->GetAttrs();
+    CHECK(attrs == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] attr is nullptr."), return ge::GRAPH_FAILED);
+    const int32_t* dtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_DST_TYPE);
+    CHECK(dtype == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] dtype is nullptr."), return ge::GRAPH_FAILED);
+    int32_t dstDtype = *dtype;
+    ge::DataType yDtype = static_cast<ge::DataType>(dstDtype);
+
+    OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
+                OP_LOGE(context, "attr dtype only support float16, bfloat16"), return ge::GRAPH_FAILED);
+
+    context->SetOutputDataType(Y_INDEX, yDtype);
+
+    OP_LOGD(context, "TransposeQuantBatchMatMulInferDataType end");
+    return ge::GRAPH_SUCCESS;
+}
+
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(TransposeQuantBatchMatMul).InferShape(InferShapeForTransposeQuantBatchMatMul);
+IMPL_OP_INFERSHAPE(TransposeQuantBatchMatMul)
+    .InferShape(InferShapeForTransposeQuantBatchMatMul)
+    .InferDataType(TransposeQuantBatchMatMulInferDataType);
 }
