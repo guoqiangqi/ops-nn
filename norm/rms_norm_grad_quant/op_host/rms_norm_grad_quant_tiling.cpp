@@ -25,6 +25,7 @@ constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 static constexpr uint64_t DY_INDEX = 0;
 static constexpr uint64_t GAMMA_INDEX = 3;
 static constexpr uint64_t SCALES1_INDEX = 4;
+constexpr size_t DEST_MAX = 100;
 
 struct RmsNormGradQuantCompileInfo {
     uint32_t totalCoreNum;
