@@ -58,10 +58,17 @@ static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t NUM_TWO = 2;
 static const int64_t NUM_THREE = 3;
 
-inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
+inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
+                                const aclTensor* x1Scale, const aclTensor* x2Scale, const aclIntArray* permX1,
+                                const aclIntArray* permX2, const aclIntArray* permY)
 {
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
+    OP_CHECK_NULL(x1Scale, return false);
+    OP_CHECK_NULL(x2Scale, return false);
+    OP_CHECK_NULL(permX1, return false);
+    OP_CHECK_NULL(permX2, return false);
+    OP_CHECK_NULL(permY, return false);
     OP_CHECK_NULL(out, return false);
     return true;
 }
@@ -177,6 +184,12 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
 
 static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, bool isMxFp)
 {
+    if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dims of the perm intArray should be 3, now permX1 dim: %ld , permX2 dim: %ld,  permY dim: %ld",
+                permX1->Size(), permX2->Size(), permY->Size());
+        return false;
+    }
     // 当前支持转置场景
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
@@ -207,6 +220,11 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
+    if ((x1Shape.GetDimNum() != EXPECTED_DIM) || (x2Shape.GetDimNum() != EXPECTED_DIM)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
+                op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
+        return false;
+    }
     int64_t x1KDim = x1->GetViewShape().GetDim((*permX1)[2]);
     int64_t x2KDim = x2->GetViewShape().GetDim((*permX2)[1]);
     int64_t batch = x1->GetViewShape().GetDim((*permX1)[0]);
@@ -235,10 +253,13 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp);
 }
 
-static inline bool CheckNzStorageShape(const aclTensor* x2)
+static inline bool CheckWeightNz(const aclTensor* x2, bool isMxFp)
 {
-    auto storageShape = x2->GetStorageShape();
-    auto storageShapeDim = storageShape.GetDimNum();
+    if(!isMxFp){
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
+        return false;
+    }
+    auto storageShapeDim = x2->GetStorageShape().GetDimNum();
     OP_CHECK(
         storageShapeDim == EXPECTED_NZ_DIM,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support x2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
@@ -279,57 +300,25 @@ inline static aclnnStatus CheckParams(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support DAV_3510");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
     // Check null
-    CHECK_RET(CheckNotNull(x1, x2, out), ACLNN_ERR_PARAM_NULLPTR);
-
-    // Check permX1, permX2, permY
-    OP_CHECK(
-        permX1 != nullptr && permX2 != nullptr && permY != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "PermX1 and permX2 and permY should not be nullptr."),
-        return ACLNN_ERR_PARAM_INVALID);
-
-    // Only support Scale not null
-    OP_CHECK(
-        x1Scale != nullptr && x2Scale != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "X1Scale and x2Scale cannot not be nullptr currently."),
-        return ACLNN_ERR_PARAM_INVALID);
-
-    op::Shape x1Shape = x1->GetViewShape();
-    op::Shape x2Shape = x2->GetViewShape();
-    if ((x1Shape.GetDimNum() != EXPECTED_DIM) || (x2Shape.GetDimNum() != EXPECTED_DIM)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
-                op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
-        return ACLNN_ERR_PARAM_INVALID;
+    CHECK_RET(CheckNotNull(x1, x2, out, x1Scale, x2Scale, permX1, permX2, permY), ACLNN_ERR_PARAM_NULLPTR);
+    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
+    // check perm
+    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp), ACLNN_ERR_PARAM_INVALID);
+    // check shape
+    CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
+    // check dtype
+    CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
+    // check nz
+    if (ge::GetPrimaryFormat(x2->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
+        CHECK_RET(CheckWeightNz(x2, isMxFp), ACLNN_ERR_PARAM_INVALID);
     }
-    if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The dims of the perm intArray should be 3, now permX1 dim: %ld , permX2 dim: %ld,  permY dim: %ld",
-                permX1->Size(), permX2->Size(), permY->Size());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    // MxFp8场景groupSize判断
+    CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
     if (batch_split_factor != 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Batch_split_factor should be 1 currently.", batch_split_factor);
         return ACLNN_ERR_PARAM_INVALID;
     }
-    CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
-
-    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
-    bool isNzWeight = ge::GetPrimaryFormat(x2->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ;
-    if (isNzWeight && !isMxFp) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (isNzWeight) {
-        CHECK_RET(CheckNzStorageShape(x2), ACLNN_ERR_PARAM_INVALID);
-    }
-    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp), ACLNN_ERR_PARAM_INVALID);
-
-    // check shape
-    CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
-
-    // MxFp8场景groupSize判断
-    CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -417,14 +406,14 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 构建matmul计算图
-    const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
-                                                      batchSplitFactor, unique_executor.get());
-    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    const aclTensor* tqbmmOut = nullptr;
+    tqbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
+                                                   batchSplitFactor, unique_executor.get());
+    CHECK_RET(tqbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 
-    tbmmOut = l0op::Cast(tbmmOut, out->GetDataType(), unique_executor.get());
-    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
-    auto viewCopyResult = l0op::ViewCopy(tbmmOut, out, unique_executor.get());
+    tqbmmOut = l0op::Cast(tqbmmOut, out->GetDataType(), unique_executor.get());
+    CHECK_RET(tqbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    auto viewCopyResult = l0op::ViewCopy(tqbmmOut, out, unique_executor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_PARAM_INVALID);
 
     *workspaceSize = unique_executor->GetWorkspaceSize();
@@ -474,14 +463,14 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 构建matmul计算图
-    const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
-                                                      batchSplitFactor, unique_executor.get());
-    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    const aclTensor* tqbmmOut = nullptr;
+    tqbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
+                                                   batchSplitFactor, unique_executor.get());
+    CHECK_RET(tqbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 
-    tbmmOut = l0op::Cast(tbmmOut, out->GetDataType(), unique_executor.get());
-    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
-    auto viewCopyResult = l0op::ViewCopy(tbmmOut, out, unique_executor.get());
+    tqbmmOut = l0op::Cast(tqbmmOut, out->GetDataType(), unique_executor.get());
+    CHECK_RET(tqbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    auto viewCopyResult = l0op::ViewCopy(tqbmmOut, out, unique_executor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_PARAM_INVALID);
 
     *workspaceSize = unique_executor->GetWorkspaceSize();
