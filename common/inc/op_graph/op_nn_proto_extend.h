@@ -2288,7 +2288,6 @@ REG_OP(Resize)
 * @par Attributes:
 *
 * @li indices_mask: A list int. Indicates which dimensions of input needs to be indexed.
-
 * @par Outputs:
 * @li y: The indexed output tensor. Has the same type and format as input "x".
 */
