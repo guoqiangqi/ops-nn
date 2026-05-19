@@ -110,5 +110,4 @@ IMPL_OP_OPTILING(RmsNormGradQuant)
     .TilingParse<RmsNormGradQuantCompileInfo>(TilingPrepare4RmsNormGradQuant)
     .GenSimplifiedKey(GenSimplifiedKey4RmsNormGradQuant);
     
-
 } // namespace optiling
