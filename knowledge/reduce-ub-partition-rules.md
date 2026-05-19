@@ -11,7 +11,7 @@ type: reference
 
 - 数据流是 `CopyIn(pre) → 前置 elewise → ReduceSum → 后置 elewise → CopyOut`
 - 沿 R 轴规约、保留 A 轴（即 RA 模式）；A=1 时退化为纯 R 场景
-- 配合二分累加（dichotomy + 缓存树）做高精度累加，详见 [[reduce-bisection-algorithm]]
+- 累加器形态由 `needs_bisection` 控制：true 时配合二分累加（dichotomy + 缓存树）做高精度累加，详见 [[reduce-bisection-algorithm]]；false 时 cacheBuf 退化为临时累加器
 
 ---
 
@@ -49,13 +49,13 @@ UB 空间分配有几条不可违反的硬约束，所有后续切分公式都�
 
 把 UB 上需要的内存抽象为 **五类**，每一类有固定的生命周期和复用约束。设计时先列清单，再决定是否复用、是否开 DB。
 
-| 类别 | 用途 | 个数 | dtype | 是否 DB |
-|------|------|------|-------|---------|
-| preInBuf | reduce 前 elewise 的输入（从 GM 搬入） | N\_pre 路 | D\_T | 关键路径上的开 DB，其余不开 |
-| postInBuf | reduce 后 elewise 的输入（从 GM 搬入） | N\_post 路 | D\_T | 一般不开 |
-| tmpBuf | 前置 elewise 的中间结果 + ReduceSum 的源/目的 | 2 份（主+尾） | ComputeT(fp32) | 不开 DB（已用主/尾配对替代） |
-| cacheBuf | 二分累加缓存树 | 1 份 | ComputeT(fp32) | 不开 DB |
-| outBuf | reduce 后 elewise 的结果，供 MTE3 拷出 | N\_out 路 | D\_T | 不开 DB |
+| 类别 | buffer 管理 | 用途 | 个数 | dtype | 是否 DB |
+|------|------|------|------|-------|---------|
+| preInBuf | TQue (VECIN) | reduce 前 elewise 的输入（从 GM 搬入） | N\_pre 路 | D\_T | 关键路径上的开 DB，其余不开 |
+| postInBuf | TQue (VECIN)，可复用 preInBuf 物理槽 | reduce 后 elewise 的输入（从 GM 搬入） | N\_post 路 | D\_T | 一般不开 |
+| tmpBuf | TBuf (VECCALC) | 前置 elewise 的中间结果 + ReduceSum 的源/目的 | 2 份（主+尾） | ComputeT(fp32) | 不开 DB（已用主/尾配对替代） |
+| cacheBuf | TBuf (VECCALC) | needs_bisection=true 做二分累加缓存树；false 做临时累加器（仅前 aTotal lane） | 1 份 | ComputeT(fp32) | 不开 DB |
+| outBuf | TQue (VECOUT) | reduce 后 elewise 的结果，供 MTE3 拷出 | N\_out 路 | D\_T | 不开 DB |
 
 设计要点：
 
@@ -89,7 +89,11 @@ reduce 后阶段的输入 shape 通常退化为 `(1, A)`，远小于 reduce 前�
 
 ### 3.3 tmpBuf 的"主+尾"两份
 
-二分累加 Phase A 需要主块与尾块同时驻留再做 vadd，因此 tmpBuf 至少 2 份，按 fp32 大小分配。
+tmpBuf 至少 2 份，按 fp32 大小分配。两路 needs_bisection 都要 2 份，但理由不同：
+
+- **needs_bisection=true**：二分累加 Phase A 需要主块与尾块同时驻留再做 vadd 配对
+- **needs_bisection=false**：slot 0 是 Reduce src（CopyIn 数据），slot 1 是 Reduce dst（每次循环被 Reduce 覆写）；两块物理分离是 AscendC ReduceXxx 通用约束（src/dst 不可重叠）；slot 1 后续在 VF 内 Load 出来与 cacheBuf 前 aTotal lane combine
+
 两份合并成一个 `Tbuf`，使用时按偏移取用：
 
 ```cpp
@@ -100,7 +104,17 @@ auto buf1 = tmpBuf_.Get<float>()[tmpBufUbSize / sizeof(float)];
 
 ### 3.4 cacheBuf 大小
 
-二分累加缓存树固定大小（建议 16KB），与 R 大小无关。
+cacheBuf 物理上**固定 16 KB**（与 R 大小无关），**两路 needs_bisection 都分配**。语义随 `needs_bisection` 变化：
+
+- **needs_bisection=true**：做二分累加缓存树（cacheCount 层 × aTotal lane）——本节后续硬约束、容量推导、rLoopCnt 上限表均针对此路径
+- **needs_bisection=false**：做单层临时累加器（仅前 `aTotal` lane 实际用，剩余 lane 闲置），等价 cacheCount=1；本节硬约束 `cacheCount × aUbFactorAlign × sizeof(float) ≤ cacheBufUbSize` 自动 vacuous（cacheCount=1 时只占 4 KB 等价，远不到 16 KB）
+
+**为什么 false 路径仍固定分配 16 KB**：让 §四预算公式、§六 checklist、TilingData layout 在两路完全一致；与 reduce_sum 同 UB 分配，新增 reduce 算子无需调整 host tiling。
+
+---
+
+以下内容（设计推导 / 硬约束 / rLoopCnt 上限表）**针对 needs_bisection=true 路径**：
+
 设计上把 cacheBuf 看作 `MAX_INNER_A_INIT × maxCacheCount` 的乘积：
 
 ```
