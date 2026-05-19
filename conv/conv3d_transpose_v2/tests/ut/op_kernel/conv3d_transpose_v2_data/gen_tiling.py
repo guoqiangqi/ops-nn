@@ -39,7 +39,7 @@ params_conv3d_dx_17_hf32 = [
     5, 32, 32, # di, hi, wi
     1, 1, 1, # dk, hk, wk
     1, 1, 1, 1, # group strideD, strideH, strideW
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, # pads & bp_pads
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,# pads & bp_pads
     1, 1, 1, # dilations
     2, 2, 1, 1, 1, # al0pb, bl0pb, cl0pb, al1pb, bl1pb
     1, 512, 32, 16, 5, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
@@ -57,7 +57,7 @@ params_case_group_1 = [
     1, 8, 8, # di, hi, wi
     1, 2, 2, # dk, hk, wk
     16, 1, 2, 2, # group strideD, strideH, strideW
-    0, 0, 0, 0, 0, 0, 1, 0, 1, 1, # pads & bp_pads
+    0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, # pads & bp_pads
     1, 1, 1, # dilations
     2, 2, 1, 1, 1, # al0pb, bl0pb, cl0pb, al1pb, bl1pb
     16, 256, 1, 1, 1, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
