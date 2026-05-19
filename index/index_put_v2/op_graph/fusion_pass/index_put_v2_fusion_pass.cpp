@@ -1,196 +1,435 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/*!
+ * \file index_put_v2_fusion_pass.cpp
+ * \brief IndexPutV2 fusion pass: IndexPutV2 -> LinearIndexV2 + Sort + IndexPutWithSortV2
+ */
+
+#include <vector>
+#include <string>
+#include <memory>
+#include <algorithm>
 #include "common/inc/error_util.h"
 #include "index_put_v2_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
-#include "index_put_v2_utils.h"
 #include "ge/ge_utils.h"
+#include "ge/fusion/graph_rewriter.h"
+#include "log/log.h"
+
+namespace ge::fusion {
 
 using namespace ge;
 using namespace fe;
-using namespace fusion;
 
-namespace ops {
+namespace {
+const std::string kPassName = "IndexPutV2FusionPass";
 
-const std::string patternName = "IndexPutV2Patterns";
-const std::string replacementName = "IndexPutV2PatternsReplacement";
-const int64_t kIndexPutWithSortV2CaptureIdx = 0l;
-const int64_t kIdxIndices = 4;
+constexpr size_t kIdxX = 0;
+constexpr size_t kIdxValue = 1;
+constexpr size_t kIdxIndexedSizes = 2;
+constexpr size_t kIdxIndexedStrides = 3;
+constexpr size_t kFixedInputNum = 4;
 
-PatternUniqPtr CreatePatter (int32_t indicesN) 
+constexpr int32_t kMaxDimBound = 8;
+
+bool CheckDtype(DataType dtype, const std::vector<DataType>& validTypes)
 {
-    string passname = patternName + "indices Num" + to_string(indicesN);
-    auto graphBuilder = es::EsGraphBuilder(passname.c_str());
-    auto [x, value, indexedSizes, indexedStrides] = graphBuilder.CreateInputs<4>();
-    std::vector<es::EsTensorHolder> indices;
-    for (int i = 0; i <= indicesN; i++) {
-        indices.emplace_back(graphBuilder.CreateInput(kIdxIndices + i));
+    return std::find(validTypes.begin(), validTypes.end(), dtype) != validTypes.end();
+}
+
+std::vector<int64_t> GetDimsFromShape(const Shape& shape)
+{
+    std::vector<int64_t> dims;
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        dims.push_back(shape.GetDim(i));
     }
-
-    auto indexPutOpOut = es::IndexPutV2(x, value, indexedSizes, indexedStrides, indices);
-    std::vector<es::EsTensorHolder> outPuts;
-    outPuts.emplace_back(indexPutOpOut);
-    auto graph = graphBuilder.BuildAndReset(outPuts);
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*indexPutOpOut.GetProducer(), 0});
-
-    return pattern;
+    return dims;
 }
 
-std::vector<PatternUniqPtr> IndexPutV2FusionPass::Patterns()
+std::vector<int32_t> CalculateStride(const std::vector<int64_t>& xDims)
 {
-    OPS_LOG_D(patternName.c_str(), "Enter Patterns for IndexPutV2FusionPass");
-    std::vector<PatternUniqPtr> patternGraphs;
-
-    for (int32_t i = 0; i < 8; i++) {
-        auto pattern = CreatePatter(i);
-        patternGraphs.emplace_back(std::move(pattern));
+    std::vector<int32_t> stride;
+    for (size_t i = 0; i < xDims.size(); ++i) {
+        int32_t s = 1;
+        for (size_t j = i + 1; j < xDims.size(); ++j) {
+            s *= static_cast<int32_t>(xDims[j]);
+        }
+        stride.push_back(s);
     }
-
-    return patternGraphs;
+    return stride;
 }
 
-static bool IsDeterministic() 
+std::vector<int32_t> GetXShapeSize(const std::vector<int64_t>& xDims)
 {
-    return true;
+    std::vector<int32_t> xShapeSize;
+    for (auto dim : xDims) {
+        xShapeSize.push_back(static_cast<int32_t>(dim));
+    }
+    return xShapeSize;
 }
 
-static bool IsTargetPlatform()
+/**
+ * @brief Update tensor descriptions for operator nodes only
+ * 
+ * 注意：Data/Const 节点的 TensorDesc 在 CreateReplacement 中已经设置，
+ * 此函数只更新算子节点的输入输出描述（补充 AddEdgeAndUpdatePeerDesc 推导的内容）
+ */
+void UpdateTensorDescs(const IndexPutV2InputInfo &info,
+                       const es::EsTensorHolder &xStride,
+                       const es::EsTensorHolder &xShapeSize,
+                       const es::EsTensorHolder &linearIndex,
+                       const es::EsTensorHolder &sortIndex,
+                       const es::EsTensorHolder &posIdx,
+                       const es::EsTensorHolder &posIdxCast,
+                       const es::EsTensorHolder &indexPutWithSort)
+{
+    // 计算相关 shape
+    std::vector<int32_t> strideVec = CalculateStride(info.xDims);
+    TensorDesc strideDesc(Shape({static_cast<int64_t>(strideVec.size())}), FORMAT_ND, DT_INT32);
+    std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
+    TensorDesc xShapeSizeDesc(Shape({static_cast<int64_t>(xShapeSizeVec.size())}), FORMAT_ND, DT_INT32);
+    std::vector<int64_t> linearIndexDims = info.indicesDims.empty() ? std::vector<int64_t>{1} : info.indicesDims[0];
+    
+    // LinearIndexV2 输入输出描述
+    TensorDesc linearIndexOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    linearIndex.GetProducer()->UpdateOutputDesc(0, linearIndexOutputDesc);
+
+    for (int64_t i = 0; i < info.indicesNum; ++i) {
+        TensorDesc indicesDesc(Shape(info.indicesDims[i]), info.indicesFmt, info.indicesDtypes[i]);
+        linearIndex.GetProducer()->UpdateInputDesc(static_cast<uint32_t>(i), indicesDesc);
+    }
+    linearIndex.GetProducer()->UpdateInputDesc(static_cast<uint32_t>(info.indicesNum), strideDesc);
+    linearIndex.GetProducer()->UpdateInputDesc(static_cast<uint32_t>(info.indicesNum + 1), xShapeSizeDesc);
+    
+    // Sort 输入输出描述
+    TensorDesc sortInputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    sortIndex.GetProducer()->UpdateInputDesc(0, sortInputDesc);
+    TensorDesc sortOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    sortIndex.GetProducer()->UpdateOutputDesc(0, sortOutputDesc);
+    TensorDesc posIdxOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    posIdx.GetProducer()->UpdateOutputDesc(1, posIdxOutputDesc);
+    
+    // Cast 输入输出描述
+    TensorDesc castInputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    posIdxCast.GetProducer()->UpdateInputDesc(0, castInputDesc);
+    TensorDesc castOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    posIdxCast.GetProducer()->UpdateOutputDesc(0, castOutputDesc);
+    
+    // IndexPutWithSortV2 输入输出描述
+    TensorDesc indexPutInputXDesc(Shape(info.xDims), info.xFmt, info.xDtype);
+    indexPutWithSort.GetProducer()->UpdateInputDesc(0, indexPutInputXDesc);
+    TensorDesc indexPutInputSortIdxDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    indexPutWithSort.GetProducer()->UpdateInputDesc(1, indexPutInputSortIdxDesc);
+    TensorDesc indexPutInputPosDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    indexPutWithSort.GetProducer()->UpdateInputDesc(2, indexPutInputPosDesc);
+    TensorDesc indexPutInputValueDesc(Shape(info.valueDims), info.valueFmt, info.valueDtype);
+    indexPutWithSort.GetProducer()->UpdateInputDesc(3, indexPutInputValueDesc);
+    TensorDesc indexPutOutputDesc(Shape(info.xDims), info.xFmt, info.xDtype);
+    indexPutWithSort.GetProducer()->UpdateOutputDesc(0, indexPutOutputDesc);
+}
+}
+
+bool IndexPutV2FusionPass::CheckPlatform() const
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        false, patternName.c_str(), "Get platform_info failed.");
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "Get platform_info failed.");
+        return false;
+    }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    bool isPlatform950 = (soc == "Ascend950");
-    OPS_LOG_D(patternName.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!isPlatform950) {
-        OPS_LOG_D(patternName.c_str(), "Platform is not support, only work on Ascend950 or Ascend910_93.");
+    if (soc != "Ascend950") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950", soc.c_str());
         return false;
     }
     return true;
 }
 
-static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
-    std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
+bool IndexPutV2FusionPass::CheckDeterministic() const
 {
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        AscendString nodeType;
-        matchNode.node.GetType(nodeType);
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-        inputDtypes.emplace_back(tensorDesc.GetDataType());
-        inputFormats.emplace_back(tensorDesc.GetFormat());
-    }
-}
-
-bool IndexPutV2FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
-{
-    OPS_LOG_D(patternName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
-
-    if (!IsTargetPlatform()) {
-        OPS_LOG_D(patternName.c_str(), "Check platform fail");
-        return false;
-    }
-
-    if (!IsDeterministic()) {
-        OPS_LOG_D(patternName.c_str(), "No Determinitic");
-        return false;
-    }
-
     return true;
 }
 
-static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) const
 {
-    OPS_LOG_D(patternName.c_str(), "Begin infershape for replacements.");
-    std::vector<Shape> input_shapes;
-    for (const auto& subgraph_input : subgraph_inputs) {
-        auto match_node = subgraph_input.GetAllInputs().at(0);
-        TensorDesc tensor_desc;
-        match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
+    TensorDesc xDesc;
+    if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "GetInputDesc for x failed");
+        return false;
     }
-    return GeUtils::InferShape(*replace_graph, input_shapes);
-}
-
-GraphUniqPtr IndexPutV2FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
-{
-    std::vector<SubgraphInput> subgraphInputs;
-    match_result->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-    std::vector<Shape> inputShapes;
-    std::vector<DataType> inputDtypes;
-    std::vector<Format> inputFormats;
-    GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
-
-    int inputSize = inputShapes.size();
-    auto replacementGraphBuilder = es::EsGraphBuilder(replacementName.c_str());
-    NodeIo indexPutWithSortV2node;
-    if (match_result->GetCapturedTensor(kIndexPutWithSortV2CaptureIdx, indexPutWithSortV2node) != SUCCESS) {
-        OPS_LOG_E(patternName.c_str(), "get indexputwithsortv2 node failed.");
+    DataType xDtype = xDesc.GetDataType();
+    if (!CheckDtype(xDtype, {DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8})) {
+        OP_LOGE(kPassName.c_str(), "x dtype only support float/float16/bf16/int8, actual: %d", static_cast<int>(xDtype));
+        return false;
     }
-    bool attrAccumulate;
-    indexPutWithSortV2node.node.GetAttr("accumulate", attrAccumulate);
-
-    std::vector<int64_t> stride(inputShapes[0].GetDimNum(), 1);
-    std::vector<int64_t> valueSize(inputShapes[0].GetDimNum(), 0);
-    auto selfShape = inputShapes[0];
-    valueSize[valueSize.size() -  1] = selfShape.GetDim(valueSize.size() -  1);
-    for (int32_t i = valueSize.size() -  2; i >= 0; --i) {
-        valueSize[i] = selfShape.GetDim(i);
-        stride[i] = stride[i + 1] * valueSize[i + 1];
+    
+    TensorDesc valueDesc;
+    if (node.GetInputDesc(kIdxValue, valueDesc) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "GetInputDesc for value failed");
+        return false;
     }
-
-    auto xStride = replacementGraphBuilder.CreateConst(stride, {inputShapes[0].GetDimNum()});
-    auto xShapeSize = replacementGraphBuilder.CreateConst(valueSize, {inputShapes[0].GetDimNum()});
-    std::vector<es::EsTensorHolder> rIndices;
-    std::vector<int64_t> rIndexedSizes(inputShapes[0].GetDimNum(), 0);
-
-    auto rX = replacementGraphBuilder.CreateInput(
-        0, "x", inputDtypes[0], inputFormats[0], inputShapes[0].GetDims());
-    auto rValue = replacementGraphBuilder.CreateInput(
-        1, "value", inputDtypes[1], inputFormats[1], inputShapes[1].GetDims());
-    auto rIndexedSizest = replacementGraphBuilder.CreateInput(
-        2, "indexed_sizes", inputDtypes[2], inputFormats[2], valueSize);
-    auto rIndexedStrides = replacementGraphBuilder.CreateInput(
-        3, "indexed_strides", inputDtypes[3], inputFormats[3], stride);
-
-    for(int i = 4; i < inputSize; i++) {
-        std::string indicesName = "indices" + to_string(i - 4);
-        rIndices.emplace_back(replacementGraphBuilder.CreateInput(
-        i, indicesName.c_str(), inputDtypes[i], inputFormats[i], inputShapes[i].GetDims()));
-        if (inputShapes[i].GetShapeSize() > 0) {
-            rIndexedSizes[i - 4] = 1;
+    DataType valueDtype = valueDesc.GetDataType();
+    if (!CheckDtype(valueDtype, {DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8})) {
+        OP_LOGE(kPassName.c_str(), "value dtype only support float/float16/bf16/int8, actual: %d", static_cast<int>(valueDtype));
+        return false;
+    }
+    
+    if (xDtype != valueDtype) {
+        OP_LOGE(kPassName.c_str(), "x dtype should same with value dtype, x: %d, value: %d",
+                static_cast<int>(xDtype), static_cast<int>(valueDtype));
+        return false;
+    }
+    
+    TensorDesc yDesc;
+    if (node.GetOutputDesc(0, yDesc) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "GetOutputDesc for y failed");
+        return false;
+    }
+    DataType yDtype = yDesc.GetDataType();
+    if (!CheckDtype(yDtype, {DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8})) {
+        OP_LOGE(kPassName.c_str(), "y dtype only support float/float16/bf16/int8, actual: %d", static_cast<int>(yDtype));
+        return false;
+    }
+    
+    if (xDtype != yDtype) {
+        OP_LOGE(kPassName.c_str(), "x dtype should same with y dtype, x: %d, y: %d",
+                static_cast<int>(xDtype), static_cast<int>(yDtype));
+        return false;
+    }
+    
+    for (int64_t i = 0; i < indicesNum; ++i) {
+        TensorDesc indicesDesc;
+        if (node.GetInputDesc(kFixedInputNum + i, indicesDesc) != SUCCESS) {
+            OP_LOGE(kPassName.c_str(), "GetInputDesc for indices[%ld] failed", i);
+            return false;
+        }
+        DataType indicesDtype = indicesDesc.GetDataType();
+        if (!CheckDtype(indicesDtype, {DT_INT32, DT_INT64})) {
+            OP_LOGE(kPassName.c_str(), "indices[%ld] dtype only support int32/int64, actual: %d",
+                    i, static_cast<int>(indicesDtype));
+            return false;
         }
     }
+    
+    return true;
+}
 
+bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
+{
+    AscendString nodeType;
+    if (node.GetType(nodeType) != SUCCESS) {
+        return false;
+    }
+    if (std::string(nodeType.GetString()) != "IndexPutV2") {
+        return false;
+    }
+    
+    size_t inputSize = node.GetInputsSize();
+    if (inputSize < kFixedInputNum) {
+        OP_LOGE(kPassName.c_str(), "IndexPutV2 input size < %zu, actual: %zu", kFixedInputNum, inputSize);
+        return false;
+    }
+    
+    int64_t indicesNum = static_cast<int64_t>(inputSize) - kFixedInputNum;
+    
+    if (!CheckDtypes(node, indicesNum)) {
+        return false;
+    }
+    
+    TensorDesc xDesc;
+    if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
+        return false;
+    }
+    auto xDimNum = static_cast<int32_t>(xDesc.GetShape().GetDimNum());
+    if (xDimNum > kMaxDimBound || xDimNum < 0) {
+        OP_LOGE(kPassName.c_str(), "x dim should be [0~8], actual: %d", xDimNum);
+        return false;
+    }
+    
+    return true;
+}
+
+IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
+{
+    IndexPutV2InputInfo info;
+    
+    TensorDesc xDesc;
+    node.GetInputDesc(kIdxX, xDesc);
+    info.xDims = GetDimsFromShape(xDesc.GetShape());
+    info.xDtype = xDesc.GetDataType();
+    info.xFmt = xDesc.GetFormat();
+    
+    TensorDesc valueDesc;
+    node.GetInputDesc(kIdxValue, valueDesc);
+    info.valueDims = GetDimsFromShape(valueDesc.GetShape());
+    info.valueDtype = valueDesc.GetDataType();
+    info.valueFmt = valueDesc.GetFormat();
+
+    TensorDesc indexedSizeDesc;
+    node.GetInputDesc(kIdxIndexedSizes, indexedSizeDesc);
+    info.indexedSizeDims = GetDimsFromShape(indexedSizeDesc.GetShape());
+    info.indexedSizeDtype = indexedSizeDesc.GetDataType();
+    info.indexedSizeFmt = indexedSizeDesc.GetFormat();
+
+    TensorDesc indexedStridesDesc;
+    node.GetInputDesc(kIdxIndexedStrides, indexedStridesDesc);
+    info.indexedStridesDims = GetDimsFromShape(indexedStridesDesc.GetShape());
+    info.indexedStridesDtype = indexedStridesDesc.GetDataType();
+    info.indexedStridesFmt = indexedStridesDesc.GetFormat();
+
+    info.indicesNum = static_cast<int64_t>(node.GetInputsSize()) - kFixedInputNum;
+    for (int64_t i = 0; i < info.indicesNum; ++i) {
+        TensorDesc indicesDesc;
+        node.GetInputDesc(kFixedInputNum + i, indicesDesc);
+        info.indicesDims.push_back(GetDimsFromShape(indicesDesc.GetShape()));
+        info.indicesDtypes.push_back(indicesDesc.GetDataType());
+        info.indicesFmt = indicesDesc.GetFormat();
+        info.indicesShape.push_back(indicesDesc.GetShape());
+    }
+    
+    info.attrAccumulate = false;
+    node.GetAttr("accumulate", info.attrAccumulate);
+    
+    return info;
+}
+
+GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
+{
+    IndexPutV2InputInfo info = GetInputInfo(node);
+    auto builder = es::EsGraphBuilder("replacement");
+    
+    size_t newIdx = 0;
+    std::vector<int64_t> indexedSizes(info.indicesNum, 0);
+    auto rX = builder.CreateInput(newIdx++, "x", info.xDtype, info.xFmt, info.xDims);
+    auto rValue = builder.CreateInput(newIdx++, "value", info.valueDtype, info.valueFmt, info.valueDims);
+    auto rIndexedSizes = builder.CreateInput(newIdx++, "indexed_sizes", info.indexedSizeDtype, info.indexedSizeFmt, info.indexedSizeDims);
+    auto rIndexedStrides = builder.CreateInput(newIdx++, "indexed_strides", info.indexedStridesDtype, info.indexedStridesFmt, info.indexedStridesDims);
+    
+    std::vector<es::EsTensorHolder> rIndices;
+    for (int64_t i = 0; i < info.indicesNum; ++i) {
+        std::string name = "indices" + std::to_string(i);
+        rIndices.emplace_back(builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
+        if (info.indicesShape[i].GetShapeSize() > 0) {
+            indexedSizes[i] = 1;
+        }
+    }
+    
+    // 创建常量张量
+    std::vector<int32_t> strideVec = CalculateStride(info.xDims);
+    auto xStride = builder.CreateConst(strideVec, {static_cast<int64_t>(strideVec.size())}, DT_INT32, FORMAT_ND);
+    
+    std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
+    auto xShapeSize = builder.CreateConst(xShapeSizeVec, {static_cast<int64_t>(xShapeSizeVec.size())}, DT_INT32, FORMAT_ND);
+    
+    // === 现在调用 es 算子，AddEdgeAndUpdatePeerDesc 会使用正确的输入 TensorDesc ===
     auto linearIndex = es::LinearIndexV2(rIndices, xStride, xShapeSize);
     auto [sortIndex, posIdx] = es::Sort(linearIndex, -1, false, true, DT_INT32);
     auto posIdxCast = es::Cast(posIdx, DT_INT32);
-    auto indexPutOpOut = es::IndexPutWithSortV2(rX, linearIndex, posIdxCast, rValue, rIndexedSizes, attrAccumulate);
-    std::vector<es::EsTensorHolder> outPuts;
-    outPuts.emplace_back(indexPutOpOut);
-    GraphUniqPtr replaceGraph = replacementGraphBuilder.BuildAndReset(outPuts);
-    if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(patternName.c_str(), "Infershape for replacement failed.");
+    
+    auto indexPutWithSort = es::IndexPutWithSortV2(rX, linearIndex, posIdxCast, rValue, indexedSizes, info.attrAccumulate);
+    
+    // 补充更新算子节点的输入输出描述（Data/Const 已在上面设置）
+    UpdateTensorDescs(info, xStride, xShapeSize,
+                      linearIndex, sortIndex, posIdx, posIdxCast, indexPutWithSort);
+    
+    std::vector<es::EsTensorHolder> outputs;
+    outputs.emplace_back(indexPutWithSort);
+    return builder.BuildAndReset(outputs);
+}
+
+std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const GNode &node) const
+{
+    auto boundary = std::make_unique<SubgraphBoundary>();
+
+    for (size_t i = 0; i < node.GetInputsSize(); i++) {
+        SubgraphInput subgraphInput;
+        subgraphInput.AddInput({node, static_cast<int64_t>(i)});
+        if (boundary->AddInput(i, std::move(subgraphInput)) != SUCCESS) {
+            OP_LOGE(kPassName.c_str(), "AddInput failed for idx %zu", i);
+            return nullptr;
+        }
+    }
+    
+    SubgraphOutput output({node, 0});
+    if (boundary->AddOutput(0, std::move(output)) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "AddOutput failed");
         return nullptr;
     }
-
-    return std::move(replaceGraph);
+    
+    return boundary;
 }
 
-REG_FUSION_PASS(IndexPutV2FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+Status IndexPutV2FusionPass::Run(GraphPtr &graph, [[maybe_unused]] CustomPassContext &passContext)
+{
+    OP_LOGI(kPassName.c_str(), "Enter IndexPutV2FusionPass");
+    
+    if (!CheckPlatform()) {
+        return GRAPH_NOT_CHANGED;
+    }
+    
+    if (!CheckDeterministic()) {
+        OP_LOGI(kPassName.c_str(), "Deterministic check failed, skip fusion");
+        return GRAPH_NOT_CHANGED;
+    }
+    
+    std::vector<GNode> indexPutNodes;
+    for (auto &node : graph->GetDirectNode()) {
+        if (CheckNode(node)) {
+            indexPutNodes.emplace_back(node);
+        }
+    }
+    
+    if (indexPutNodes.empty()) {
+        OP_LOGI(kPassName.c_str(), "No IndexPutV2 nodes to fuse");
+        return GRAPH_NOT_CHANGED;
+    }
+    
+    Graph originGraph = *graph;
+    
+    for (auto &node : indexPutNodes) {
+        auto replacement = CreateReplacement(node);
+        if (!replacement) {
+            AscendString nodeName;
+            node.GetName(nodeName);
+            OP_LOGE(kPassName.c_str(), "CreateReplacement failed for %s", nodeName.GetString());
+            *graph = originGraph;
+            return FAILED;
+        }
+        
+        auto boundary = ConstructBoundary(node);
+        if (!boundary) {
+            AscendString nodeName;
+            node.GetName(nodeName);
+            OP_LOGE(kPassName.c_str(), "ConstructBoundary failed for %s", nodeName.GetString());
+            *graph = originGraph;
+            return FAILED;
+        }
+        
+        Status replaceStatus = SubgraphRewriter::Replace(*boundary, *replacement);
+        if (replaceStatus != SUCCESS) {
+            AscendString nodeName;
+            node.GetName(nodeName);
+            OP_LOGE(kPassName.c_str(), "Replace failed for %s, status=%d",
+                    nodeName.GetString(), static_cast<int>(replaceStatus));
+            *graph = originGraph;
+            return FAILED;
+        }
+    }
+    
+    OP_LOGI(kPassName.c_str(), "Fusion completed, %zu nodes fused", indexPutNodes.size());
+    return SUCCESS;
 }
+
+REG_FUSION_PASS(IndexPutV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
+
+} // namespace ge::fusion
