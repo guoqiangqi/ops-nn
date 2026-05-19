@@ -32,7 +32,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
         CalL1Tiling();
-    } else if (IsTCQuant(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
+    } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
         CalL1Tiling();
     } else {
