@@ -41,9 +41,9 @@ uint32_t GetTypeSize(ge::DataType dt)
 
 uint32_t GetUbBufferCount(uint32_t typeSize)
 {
-    // FP32:  3个队列(各2buf×4B) + 3个计算buf(×4B) = 24+12 = 36字节 → 36/4 = 9
-    // FP16/BF16: 3个队列(各2buf×2B) + 3个计算buf(×4B) + 3个castbuf(×4B) = 12+12+12 = 36字节 → 36/2 = 18
-    return 36U / typeSize;
+    // FP32:  3个队列(各2buf×4B) + 2个计算buf(×4B) = 24+8 = 32字节 → 32/4 = 8
+    // FP16/BF16: 3个队列(各2buf×2B) + 2个计算buf(×4B) + 3个castbuf(×4B) = 12+8+12 = 32字节 → 32/2 = 16
+    return 32U / typeSize;
 }
 
 uint32_t AlignDown(uint32_t value, uint32_t factor)
@@ -102,7 +102,6 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
         usedCoreNum = std::min(coreNum, totalLength / (blockSize / typeSize));
         usedCoreNum = std::max(usedCoreNum, 1U);
         coreSize = (totalLength / usedCoreNum / (blockSize / typeSize)) * (blockSize / typeSize);
-        coreSize = AlignDown(coreSize, alignNum);
         coreRemain = totalLength - usedCoreNum * coreSize;
     }
 
