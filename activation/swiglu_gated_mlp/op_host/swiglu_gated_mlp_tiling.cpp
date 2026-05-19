@@ -40,6 +40,32 @@ constexpr size_t INPUT_GATE_UP_WEIGHT = 1;
 constexpr size_t INPUT_DOWN_WEIGHT = 2;
 constexpr size_t ATTR_CUBE_MATH_TYPE = 0;
 
+struct TilingInputs {
+    const gert::StorageShape *xShape = nullptr;
+    const gert::StorageShape *gateUpWeightShape = nullptr;
+    const gert::StorageShape *downWeightShape = nullptr;
+    ge::DataType dtype = ge::DT_UNDEFINED;
+};
+
+struct PlatformResource {
+    platform_ascendc::PlatformAscendC ascendcPlatform;
+    uint32_t aicCoreNum = 0;
+    uint32_t aivCoreNum = 0;
+    uint64_t ubSize = 0;
+
+    explicit PlatformResource(fe::PlatFormInfos *platformInfo) : ascendcPlatform(platformInfo)
+    {
+    }
+};
+
+struct StageDims {
+    uint64_t totalRows = 0;
+    uint64_t hiddenSize = 0;
+    uint64_t gateUpSize = 0;
+    uint64_t intermediateSize = 0;
+    uint64_t outSize = 0;
+};
+
 template <typename T>
 inline T AlignDown(T value, T align)
 {
@@ -279,6 +305,221 @@ inline void FillVectorTiling(SwigluGatedMlpTilingData &tilingData, uint64_t rows
     tilingData.set_swiBaseCols(baseCols);
 }
 
+inline bool IsMatmulStage(int64_t stage)
+{
+    return stage == WG_MLP_STAGE_MM1 || stage == WG_MLP_STAGE_MM2;
+}
+
+ge::graphStatus GetTilingInputs(gert::TilingContext *context, TilingInputs &inputs)
+{
+    inputs.xShape = context->GetInputShape(INPUT_X);
+    inputs.gateUpWeightShape = context->GetInputShape(INPUT_GATE_UP_WEIGHT);
+    inputs.downWeightShape = context->GetInputShape(INPUT_DOWN_WEIGHT);
+    auto *xDesc = context->GetInputDesc(INPUT_X);
+
+    OPS_CHECK_NULL_WITH_CONTEXT(context, inputs.xShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, inputs.gateUpWeightShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, inputs.downWeightShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    inputs.dtype = xDesc->GetDataType();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GetPlatformResource(gert::TilingContext *context, PlatformResource &resource)
+{
+    resource.aicCoreNum = resource.ascendcPlatform.GetCoreNumAic();
+    resource.aivCoreNum = resource.ascendcPlatform.GetCoreNumAiv();
+    resource.ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, resource.ubSize);
+
+    OP_TILING_CHECK((resource.aicCoreNum == 0) || (resource.aivCoreNum == 0) ||
+                        (resource.ubSize <= UB_RESERVED_BUFF),
+        OP_LOGE(context->GetNodeName(), "Invalid platform resource, aicCoreNum:%u aivCoreNum:%u ubSize:%lu",
+            resource.aicCoreNum, resource.aivCoreNum, resource.ubSize),
+        return ge::GRAPH_FAILED);
+
+    resource.ubSize -= UB_RESERVED_BUFF;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InitBasicTiling(gert::TilingContext *context, const TilingInputs &inputs, int64_t stage,
+    const PlatformResource &resource, StageDims &dims, SwigluGatedMlpTilingData &tilingData)
+{
+    OP_TILING_CHECK(!GetFlattenRowsAndHidden(inputs.xShape->GetStorageShape(), dims.totalRows, dims.hiddenSize),
+        OP_LOGE(context->GetNodeName(), "Invalid x shape."),
+        return ge::GRAPH_FAILED);
+
+    ge::DataType dtype = inputs.dtype;
+    const uint32_t dtypeSize = GetDataTypeSize(dtype);
+    OP_TILING_CHECK(dtypeSize == 0,
+        OP_LOGE(context->GetNodeName(), "Unsupported dtype:%d", static_cast<int32_t>(dtype)),
+        return ge::GRAPH_FAILED);
+
+    const bool isDynamicShape = HasUnknownDim(inputs.xShape->GetOriginShape()) ||
+        HasUnknownDim(inputs.gateUpWeightShape->GetOriginShape()) ||
+        HasUnknownDim(inputs.downWeightShape->GetOriginShape());
+    tilingData.set_dtypeTag(static_cast<uint32_t>(SelectTilingKey(dtype, stage, isDynamicShape)));
+    tilingData.set_stage(static_cast<uint32_t>(stage));
+    tilingData.set_isDynamicShape(isDynamicShape ? 1U : 0U);
+    tilingData.set_dtypeSize(dtypeSize);
+    tilingData.set_isDoubleBuffer((resource.ubSize >= (256UL * 1024UL)) ? 1U : 0U);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FillSwigluStageDims(gert::TilingContext *context, uint64_t ubSize, StageDims &dims,
+    SwigluGatedMlpTilingData &tilingData)
+{
+    OP_TILING_CHECK(dims.hiddenSize == 0 || (dims.hiddenSize % 2 != 0),
+        OP_LOGE(context->GetNodeName(), "stage swiglu input last dim must be even, got %lu", dims.hiddenSize),
+        return ge::GRAPH_FAILED);
+    dims.gateUpSize = dims.hiddenSize;
+    dims.intermediateSize = dims.hiddenSize / 2U;
+    dims.outSize = dims.intermediateSize;
+    FillVectorTiling(tilingData, dims.totalRows, dims.intermediateSize, tilingData.get_dtypeSize(), ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FillFusedStageDims(gert::TilingContext *context, const TilingInputs &inputs, StageDims &dims)
+{
+    uint64_t gateUpIn = 0;
+    uint64_t gateUpOut = 0;
+    uint64_t downIn = 0;
+    OP_TILING_CHECK(!GetMatrixShape(inputs.gateUpWeightShape->GetStorageShape(), gateUpIn, gateUpOut),
+        OP_LOGE(context->GetNodeName(), "Invalid fused gate_up_weight shape."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!GetMatrixShape(inputs.downWeightShape->GetStorageShape(), downIn, dims.outSize),
+        OP_LOGE(context->GetNodeName(), "Invalid fused down_weight shape."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gateUpIn != dims.hiddenSize,
+        OP_LOGE(context->GetNodeName(), "fused hidden mismatch, x:%lu gate_up_weight:%lu", dims.hiddenSize, gateUpIn),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gateUpOut == 0 || (gateUpOut % 2 != 0),
+        OP_LOGE(context->GetNodeName(), "fused gate_up_weight output dim must be even, got %lu", gateUpOut),
+        return ge::GRAPH_FAILED);
+    dims.gateUpSize = gateUpOut;
+    dims.intermediateSize = gateUpOut / 2U;
+    OP_TILING_CHECK(downIn != dims.intermediateSize,
+        OP_LOGE(context->GetNodeName(), "fused down_weight input mismatch, down:%lu intermediate:%lu",
+            downIn, dims.intermediateSize),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FillMatmulStageDims(gert::TilingContext *context, const TilingInputs &inputs, int64_t stage,
+    const PlatformResource &resource, StageDims &dims, SwigluGatedMlpTilingData &tilingData)
+{
+    uint64_t weightIn = 0;
+    uint64_t weightOut = 0;
+    OP_TILING_CHECK(!GetMatrixShape(inputs.gateUpWeightShape->GetStorageShape(), weightIn, weightOut),
+        OP_LOGE(context->GetNodeName(), "Invalid matmul weight shape."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(weightIn != dims.hiddenSize,
+        OP_LOGE(context->GetNodeName(), "matmul hidden mismatch, x:%lu weight:%lu", dims.hiddenSize, weightIn),
+        return ge::GRAPH_FAILED);
+
+    dims.outSize = weightOut;
+    dims.gateUpSize = (stage == WG_MLP_STAGE_MM1) ? weightOut : 0U;
+    dims.intermediateSize = (stage == WG_MLP_STAGE_MM1) ? (weightOut / 2U) : dims.hiddenSize;
+    OP_TILING_CHECK(stage == WG_MLP_STAGE_MM1 && (weightOut == 0 || (weightOut % 2 != 0)),
+        OP_LOGE(context->GetNodeName(), "stage mm1 output dim must be even, got %lu", weightOut),
+        return ge::GRAPH_FAILED);
+
+    ge::DataType dtype = inputs.dtype;
+    OP_TILING_CHECK(FillMatmulTiling(tilingData, resource.ascendcPlatform, resource.aicCoreNum, dtype,
+                         dims.totalRows, dims.outSize, dims.hiddenSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "Fill matmul tiling failed."),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FillStageDims(gert::TilingContext *context, const TilingInputs &inputs, int64_t stage,
+    const PlatformResource &resource, StageDims &dims, SwigluGatedMlpTilingData &tilingData)
+{
+    if (stage == WG_MLP_STAGE_SWIGLU) {
+        return FillSwigluStageDims(context, resource.ubSize, dims, tilingData);
+    }
+    if (stage == WG_MLP_STAGE_FUSED) {
+        return FillFusedStageDims(context, inputs, dims);
+    }
+    return FillMatmulStageDims(context, inputs, stage, resource, dims, tilingData);
+}
+
+uint32_t SelectUsedCoreNum(int64_t stage, const PlatformResource &resource, const StageDims &dims,
+    SwigluGatedMlpTilingData &tilingData)
+{
+    uint32_t usedCoreNum = static_cast<uint32_t>(
+        std::min<uint64_t>(std::max<uint64_t>(1UL, dims.totalRows), static_cast<uint64_t>(resource.aicCoreNum)));
+    if (stage == WG_MLP_STAGE_SWIGLU) {
+        return std::min<uint32_t>(resource.aivCoreNum,
+            static_cast<uint32_t>(std::max<uint64_t>(
+                1UL, dims.totalRows * std::max<uint64_t>(1UL, dims.intermediateSize))));
+    }
+    if (IsMatmulStage(stage)) {
+        return std::max<uint32_t>(DEFAULT_BLOCK_DIM, tilingData.matmulTiling.get_usedCoreNum());
+    }
+    return (dims.totalRows == 0) ? DEFAULT_BLOCK_DIM : usedCoreNum;
+}
+
+void FillCommonTiling(int64_t stage, uint32_t usedCoreNum, const StageDims &dims,
+    SwigluGatedMlpTilingData &tilingData)
+{
+    const uint32_t baseRowsPerCore =
+        static_cast<uint32_t>(dims.totalRows / static_cast<uint64_t>(usedCoreNum));
+    const uint32_t tailRows =
+        static_cast<uint32_t>(dims.totalRows % static_cast<uint64_t>(usedCoreNum));
+    const uint32_t tileRows =
+        std::max<uint32_t>(1U, baseRowsPerCore + ((tailRows > 0U) ? 1U : 0U));
+
+    tilingData.set_is32BAligned(
+        ((dims.hiddenSize * tilingData.get_dtypeSize()) % 32U == 0U &&
+         (std::max<uint64_t>(1UL, dims.gateUpSize) * tilingData.get_dtypeSize()) % 32U == 0U &&
+         (std::max<uint64_t>(1UL, dims.intermediateSize) * tilingData.get_dtypeSize()) % 32U == 0U &&
+         (std::max<uint64_t>(1UL, dims.outSize) * tilingData.get_dtypeSize()) % 32U == 0U) ? 1U : 0U);
+
+    tilingData.set_usedCoreNum(usedCoreNum);
+    tilingData.set_totalRows(dims.totalRows);
+    tilingData.set_hiddenSize(dims.hiddenSize);
+    tilingData.set_gateUpSize(dims.gateUpSize);
+    tilingData.set_intermediateSize(dims.intermediateSize);
+    tilingData.set_outSize(dims.outSize);
+    tilingData.set_baseRowsPerCore(baseRowsPerCore);
+    tilingData.set_tailRows(tailRows);
+    tilingData.set_tileRows(tileRows);
+
+    tilingData.set_mm1BaseM(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
+    tilingData.set_mm1BaseN(SelectTileSize(dims.gateUpSize, MM_MAX_BASE_N, TILE_ALIGN));
+    tilingData.set_mm1BaseK(SelectTileSize(dims.hiddenSize, MM_MAX_BASE_K, TILE_ALIGN));
+    if (stage != WG_MLP_STAGE_SWIGLU) {
+        tilingData.set_swiBaseRows(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
+        tilingData.set_swiBaseCols(SelectTileSize(dims.intermediateSize, SWI_MAX_BASE_COLS, TILE_ALIGN));
+    }
+    tilingData.set_mm2BaseM(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
+    tilingData.set_mm2BaseN(SelectTileSize(dims.outSize, MM_MAX_BASE_N, TILE_ALIGN));
+    tilingData.set_mm2BaseK(SelectTileSize(dims.intermediateSize, MM_MAX_BASE_K, TILE_ALIGN));
+}
+
+ge::graphStatus SaveTilingAndWorkspace(gert::TilingContext *context, int64_t stage, uint32_t usedCoreNum,
+    const StageDims &dims, SwigluGatedMlpTilingData &tilingData)
+{
+    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    context->SetBlockDim(usedCoreNum);
+    context->SetTilingKey(tilingData.get_dtypeTag());
+
+    size_t *userWorkspaceSize = context->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
+    if (stage == WG_MLP_STAGE_SWIGLU) {
+        userWorkspaceSize[0] = 0UL;
+    } else if (stage == WG_MLP_STAGE_FUSED) {
+        userWorkspaceSize[0] = static_cast<size_t>(
+            SYS_WORKSPACE_SIZE +
+            std::max<uint64_t>(1UL, static_cast<uint64_t>(usedCoreNum)) *
+                dims.intermediateSize * tilingData.get_dtypeSize());
+    } else {
+        userWorkspaceSize[0] = static_cast<size_t>(SYS_WORKSPACE_SIZE);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 struct SwigluGatedMlpCompileInfo {
 };
 
@@ -302,185 +543,31 @@ static ge::graphStatus TilingForSwigluGatedMlp(gert::TilingContext *context)
         CUBE_INNER_ERR_REPORT("SwigluGatedMlp", "context is null"),
         return ge::GRAPH_FAILED);
 
-    auto *xShape = context->GetInputShape(INPUT_X);
-    auto *gateUpWeightShape = context->GetInputShape(INPUT_GATE_UP_WEIGHT);
-    auto *downWeightShape = context->GetInputShape(INPUT_DOWN_WEIGHT);
-    auto *xDesc = context->GetInputDesc(INPUT_X);
-
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, gateUpWeightShape);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, downWeightShape);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    TilingInputs inputs;
+    if (GetTilingInputs(context, inputs) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
     OP_TILING_CHECK(platformInfo == nullptr,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfo is null"),
         return ge::GRAPH_FAILED);
 
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    uint32_t aicCoreNum = ascendcPlatform.GetCoreNumAic();
-    uint32_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-
-    OP_TILING_CHECK((aicCoreNum == 0) || (aivCoreNum == 0) || (ubSize <= UB_RESERVED_BUFF),
-        OP_LOGE(context->GetNodeName(), "Invalid platform resource, aicCoreNum:%u aivCoreNum:%u ubSize:%lu",
-            aicCoreNum, aivCoreNum, ubSize),
-        return ge::GRAPH_FAILED);
-
-    ubSize -= UB_RESERVED_BUFF;
-
-    const gert::Shape &xStorageShape = xShape->GetStorageShape();
-    const gert::Shape &gateUpStorageShape = gateUpWeightShape->GetStorageShape();
+    PlatformResource resource(platformInfo);
+    if (GetPlatformResource(context, resource) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     const int64_t stage = GetStage(context);
-
-    bool isDynamicShape = HasUnknownDim(xShape->GetOriginShape()) ||
-                          HasUnknownDim(gateUpWeightShape->GetOriginShape()) ||
-                          HasUnknownDim(downWeightShape->GetOriginShape());
-
-    uint64_t totalRows = 0;
-    uint64_t hiddenSize = 0;
-    uint64_t weightIn = 0;
-    uint64_t weightOut = 0;
-    uint64_t gateUpSize = 0;
-    uint64_t intermediateSize = 0;
-    uint64_t outSize = 0;
-
-    OP_TILING_CHECK(!GetFlattenRowsAndHidden(xStorageShape, totalRows, hiddenSize),
-        OP_LOGE(context->GetNodeName(), "Invalid x shape."),
-        return ge::GRAPH_FAILED);
-
-    ge::DataType dtype = xDesc->GetDataType();
-    const uint32_t dtypeSize = GetDataTypeSize(dtype);
-    OP_TILING_CHECK(dtypeSize == 0,
-        OP_LOGE(context->GetNodeName(), "Unsupported dtype:%d", static_cast<int32_t>(dtype)),
-        return ge::GRAPH_FAILED);
-
+    StageDims dims;
     SwigluGatedMlpTilingData tilingData;
-    tilingData.set_dtypeTag(static_cast<uint32_t>(SelectTilingKey(dtype, stage, isDynamicShape)));
-    tilingData.set_stage(static_cast<uint32_t>(stage));
-    tilingData.set_isDynamicShape(isDynamicShape ? 1U : 0U);
-    tilingData.set_dtypeSize(dtypeSize);
-    tilingData.set_isDoubleBuffer((ubSize >= (256UL * 1024UL)) ? 1U : 0U);
-
-    if (stage == WG_MLP_STAGE_SWIGLU) {
-        OP_TILING_CHECK(hiddenSize == 0 || (hiddenSize % 2 != 0),
-            OP_LOGE(context->GetNodeName(), "stage swiglu input last dim must be even, got %lu", hiddenSize),
-            return ge::GRAPH_FAILED);
-        gateUpSize = hiddenSize;
-        intermediateSize = hiddenSize / 2U;
-        outSize = intermediateSize;
-        FillVectorTiling(tilingData, totalRows, intermediateSize, dtypeSize, ubSize);
-    } else if (stage == WG_MLP_STAGE_FUSED) {
-        uint64_t gateUpIn = 0;
-        uint64_t gateUpOut = 0;
-        uint64_t downIn = 0;
-        const gert::Shape &downWeightStorageShape = downWeightShape->GetStorageShape();
-        OP_TILING_CHECK(!GetMatrixShape(gateUpStorageShape, gateUpIn, gateUpOut),
-            OP_LOGE(context->GetNodeName(), "Invalid fused gate_up_weight shape."),
-            return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(!GetMatrixShape(downWeightStorageShape, downIn, outSize),
-            OP_LOGE(context->GetNodeName(), "Invalid fused down_weight shape."),
-            return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(gateUpIn != hiddenSize,
-            OP_LOGE(context->GetNodeName(), "fused hidden mismatch, x:%lu gate_up_weight:%lu", hiddenSize, gateUpIn),
-            return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(gateUpOut == 0 || (gateUpOut % 2 != 0),
-            OP_LOGE(context->GetNodeName(), "fused gate_up_weight output dim must be even, got %lu", gateUpOut),
-            return ge::GRAPH_FAILED);
-        gateUpSize = gateUpOut;
-        intermediateSize = gateUpOut / 2U;
-        OP_TILING_CHECK(downIn != intermediateSize,
-            OP_LOGE(context->GetNodeName(), "fused down_weight input mismatch, down:%lu intermediate:%lu",
-                downIn, intermediateSize),
-            return ge::GRAPH_FAILED);
-    } else {
-        const gert::Shape &weightShape = (stage == WG_MLP_STAGE_MM2) ? gateUpStorageShape : gateUpStorageShape;
-        OP_TILING_CHECK(!GetMatrixShape(weightShape, weightIn, weightOut),
-            OP_LOGE(context->GetNodeName(), "Invalid matmul weight shape."),
-            return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(weightIn != hiddenSize,
-            OP_LOGE(context->GetNodeName(), "matmul hidden mismatch, x:%lu weight:%lu", hiddenSize, weightIn),
-            return ge::GRAPH_FAILED);
-        outSize = weightOut;
-        gateUpSize = (stage == WG_MLP_STAGE_MM1) ? weightOut : 0U;
-        intermediateSize = (stage == WG_MLP_STAGE_MM1) ? (weightOut / 2U) : hiddenSize;
-        OP_TILING_CHECK(stage == WG_MLP_STAGE_MM1 && (weightOut == 0 || (weightOut % 2 != 0)),
-            OP_LOGE(context->GetNodeName(), "stage mm1 output dim must be even, got %lu", weightOut),
-            return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(FillMatmulTiling(tilingData, ascendcPlatform, aicCoreNum, dtype,
-                             totalRows, outSize, hiddenSize) != ge::GRAPH_SUCCESS,
-            OP_LOGE(context->GetNodeName(), "Fill matmul tiling failed."),
-            return ge::GRAPH_FAILED);
+    if (InitBasicTiling(context, inputs, stage, resource, dims, tilingData) != ge::GRAPH_SUCCESS ||
+        FillStageDims(context, inputs, stage, resource, dims, tilingData) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
-    tilingData.set_is32BAligned(
-        ((hiddenSize * dtypeSize) % 32U == 0U &&
-         (std::max<uint64_t>(1UL, gateUpSize) * dtypeSize) % 32U == 0U &&
-         (std::max<uint64_t>(1UL, intermediateSize) * dtypeSize) % 32U == 0U &&
-         (std::max<uint64_t>(1UL, outSize) * dtypeSize) % 32U == 0U) ? 1U : 0U);
-
-    uint32_t usedCoreNum = static_cast<uint32_t>(
-        std::min<uint64_t>(std::max<uint64_t>(1UL, totalRows), static_cast<uint64_t>(aicCoreNum)));
-    if (stage == WG_MLP_STAGE_SWIGLU) {
-        usedCoreNum = std::min<uint32_t>(aivCoreNum,
-            static_cast<uint32_t>(std::max<uint64_t>(1UL, totalRows * std::max<uint64_t>(1UL, intermediateSize))));
-    } else if (stage == WG_MLP_STAGE_MM1 || stage == WG_MLP_STAGE_MM2) {
-        usedCoreNum = std::max<uint32_t>(DEFAULT_BLOCK_DIM, tilingData.matmulTiling.get_usedCoreNum());
-    }
-    if (totalRows == 0) {
-        usedCoreNum = DEFAULT_BLOCK_DIM;
-    }
-
-    const uint32_t baseRowsPerCore =
-        static_cast<uint32_t>(totalRows / static_cast<uint64_t>(usedCoreNum));
-    const uint32_t tailRows =
-        static_cast<uint32_t>(totalRows % static_cast<uint64_t>(usedCoreNum));
-    const uint32_t tileRows =
-        std::max<uint32_t>(1U, baseRowsPerCore + ((tailRows > 0U) ? 1U : 0U));
-
-    tilingData.set_usedCoreNum(usedCoreNum);
-    tilingData.set_totalRows(totalRows);
-    tilingData.set_hiddenSize(hiddenSize);
-    tilingData.set_gateUpSize(gateUpSize);
-    tilingData.set_intermediateSize(intermediateSize);
-    tilingData.set_outSize(outSize);
-
-    tilingData.set_baseRowsPerCore(baseRowsPerCore);
-    tilingData.set_tailRows(tailRows);
-    tilingData.set_tileRows(tileRows);
-
-    tilingData.set_mm1BaseM(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
-    tilingData.set_mm1BaseN(SelectTileSize(gateUpSize, MM_MAX_BASE_N, TILE_ALIGN));
-    tilingData.set_mm1BaseK(SelectTileSize(hiddenSize, MM_MAX_BASE_K, TILE_ALIGN));
-
-    if (stage != WG_MLP_STAGE_SWIGLU) {
-        tilingData.set_swiBaseRows(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
-        tilingData.set_swiBaseCols(SelectTileSize(intermediateSize, SWI_MAX_BASE_COLS, TILE_ALIGN));
-    }
-
-    tilingData.set_mm2BaseM(SelectTileSize(tileRows, MM_MAX_BASE_M, 1));
-    tilingData.set_mm2BaseN(SelectTileSize(outSize, MM_MAX_BASE_N, TILE_ALIGN));
-    tilingData.set_mm2BaseK(SelectTileSize(intermediateSize, MM_MAX_BASE_K, TILE_ALIGN));
-
-    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(),
-                            context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-    context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(tilingData.get_dtypeTag());
-
-    size_t *userWorkspaceSize = context->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
-    if (stage == WG_MLP_STAGE_SWIGLU) {
-        userWorkspaceSize[0] = 0UL;
-    } else if (stage == WG_MLP_STAGE_FUSED) {
-        userWorkspaceSize[0] = static_cast<size_t>(
-            SYS_WORKSPACE_SIZE +
-            std::max<uint64_t>(1UL, static_cast<uint64_t>(usedCoreNum)) * intermediateSize * dtypeSize);
-    } else {
-        userWorkspaceSize[0] = static_cast<size_t>(SYS_WORKSPACE_SIZE);
-    }
-    return ge::GRAPH_SUCCESS;
+    const uint32_t usedCoreNum = SelectUsedCoreNum(stage, resource, dims, tilingData);
+    FillCommonTiling(stage, usedCoreNum, dims, tilingData);
+    return SaveTilingAndWorkspace(context, stage, usedCoreNum, dims, tilingData);
 }
 
 }  // namespace

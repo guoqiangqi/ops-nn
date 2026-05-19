@@ -86,10 +86,7 @@ static bool CheckDtypeValid(
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* x,
-    const aclTensor* gateUpWeight,
-    const aclTensor* downWeight,
+static bool CheckShapeRank(const aclTensor* x, const aclTensor* gateUpWeight, const aclTensor* downWeight,
     const aclTensor* y)
 {
     OP_CHECK_MAX_DIM(x, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -101,7 +98,6 @@ static bool CheckShape(
     const auto& gateUpShape = gateUpWeight->GetViewShape();
     const auto& downShape = downWeight->GetViewShape();
     const auto& yShape = y->GetViewShape();
-
     const int64_t xDimNum = static_cast<int64_t>(xShape.GetDimNum());
     const int64_t yDimNum = static_cast<int64_t>(yShape.GetDimNum());
 
@@ -126,6 +122,15 @@ static bool CheckShape(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y dim num[%ld] must equal x dim num[%ld].", yDimNum, xDimNum);
         return false;
     }
+    return true;
+}
+
+static bool CheckPositiveDims(const aclTensor* x, const aclTensor* gateUpWeight, const aclTensor* downWeight)
+{
+    const auto& xShape = x->GetViewShape();
+    const auto& gateUpShape = gateUpWeight->GetViewShape();
+    const auto& downShape = downWeight->GetViewShape();
+    const int64_t xDimNum = static_cast<int64_t>(xShape.GetDimNum());
 
     const int64_t hiddenSize = xShape.GetDim(xDimNum - 1);
     const int64_t gateUpIn = gateUpShape.GetDim(0);
@@ -139,6 +144,19 @@ static bool CheckShape(
                 hiddenSize, gateUpIn, gateUpSize, downIn, outSize);
         return false;
     }
+    return true;
+}
+
+static bool CheckWeightShapeRelation(const aclTensor* x, const aclTensor* gateUpWeight, const aclTensor* downWeight)
+{
+    const auto& xShape = x->GetViewShape();
+    const auto& gateUpShape = gateUpWeight->GetViewShape();
+    const auto& downShape = downWeight->GetViewShape();
+    const int64_t xDimNum = static_cast<int64_t>(xShape.GetDimNum());
+    const int64_t hiddenSize = xShape.GetDim(xDimNum - 1);
+    const int64_t gateUpIn = gateUpShape.GetDim(0);
+    const int64_t gateUpSize = gateUpShape.GetDim(1);
+    const int64_t downIn = downShape.GetDim(0);
 
     if (gateUpIn != hiddenSize) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -158,6 +176,17 @@ static bool CheckShape(
                 "down_weight dim0:%ld must equal intermediate size:%ld.", downIn, intermediateSize);
         return false;
     }
+    return true;
+}
+
+static bool CheckOutputShape(const aclTensor* x, const aclTensor* downWeight, const aclTensor* y)
+{
+    const auto& xShape = x->GetViewShape();
+    const auto& downShape = downWeight->GetViewShape();
+    const auto& yShape = y->GetViewShape();
+    const int64_t xDimNum = static_cast<int64_t>(xShape.GetDimNum());
+    const int64_t yDimNum = static_cast<int64_t>(yShape.GetDimNum());
+    const int64_t outSize = downShape.GetDim(1);
 
     for (int64_t i = 0; i + 1 < xDimNum; ++i) {
         if (yShape.GetDim(i) != xShape.GetDim(i)) {
@@ -176,6 +205,15 @@ static bool CheckShape(
     }
 
     return true;
+}
+
+static bool CheckShape(const aclTensor* x, const aclTensor* gateUpWeight, const aclTensor* downWeight,
+    const aclTensor* y)
+{
+    return CheckShapeRank(x, gateUpWeight, downWeight, y) &&
+        CheckPositiveDims(x, gateUpWeight, downWeight) &&
+        CheckWeightShapeRelation(x, gateUpWeight, downWeight) &&
+        CheckOutputShape(x, downWeight, y);
 }
 
 static bool CheckCubeMathType(int64_t cubeMathType)

@@ -62,6 +62,107 @@ int64_t GetStage(gert::InferShapeContext* context)
     }
     return normalized_stage;
 }
+
+ge::graphStatus ValidateInputRanks(const gert::Shape& x_shape, const gert::Shape& gate_up_weight_shape,
+    const gert::Shape& down_weight_shape)
+{
+    if (x_shape.GetDimNum() < MIN_X_RANK) {
+        OP_LOGE("SwigluGatedMlp",
+                "The rank of input x must be at least %ld, but got %zu.",
+                MIN_X_RANK, x_shape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!IsUnknownDimNum(gate_up_weight_shape) && gate_up_weight_shape.GetDimNum() != WEIGHT_RANK) {
+        OP_LOGE("SwigluGatedMlp",
+                "The rank of input gate_up_weight must be %ld, but got %zu.",
+                WEIGHT_RANK, gate_up_weight_shape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!IsUnknownDimNum(down_weight_shape) && down_weight_shape.GetDimNum() != WEIGHT_RANK) {
+        OP_LOGE("SwigluGatedMlp",
+                "The rank of input down_weight must be %ld, but got %zu.",
+                WEIGHT_RANK, down_weight_shape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InferMatmulStageShape(const gert::Shape& x_shape, const gert::Shape& gate_up_weight_shape,
+    gert::Shape* y_shape)
+{
+    if (gate_up_weight_shape.GetDimNum() != WEIGHT_RANK) {
+        return ge::GRAPH_FAILED;
+    }
+    *y_shape = x_shape;
+    y_shape->SetDim(x_shape.GetDimNum() - 1, gate_up_weight_shape.GetDim(1));
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InferSwigluStageShape(const gert::Shape& x_shape, gert::Shape* y_shape)
+{
+    *y_shape = x_shape;
+    const int64_t last_dim = x_shape.GetDim(x_shape.GetDimNum() - 1);
+    if (!IsKnownDim(last_dim)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (last_dim <= 0 || last_dim % SPLIT_NUM != 0) {
+        OP_LOGE("SwigluGatedMlp",
+                "The stage swiglu input last dimension [%ld] must be positive and divisible by %ld.",
+                last_dim, SPLIT_NUM);
+        return ge::GRAPH_FAILED;
+    }
+    y_shape->SetDim(x_shape.GetDimNum() - 1, last_dim / SPLIT_NUM);
+    return ge::GRAPH_SUCCESS;
+}
+
+struct WeightDims {
+    int64_t gate_up_hidden = ge::UNKNOWN_DIM;
+    int64_t gate_up_out = ge::UNKNOWN_DIM;
+    int64_t down_in = ge::UNKNOWN_DIM;
+    int64_t down_out = ge::UNKNOWN_DIM;
+};
+
+WeightDims GetWeightDims(const gert::Shape& gate_up_weight_shape, const gert::Shape& down_weight_shape)
+{
+    WeightDims dims;
+    if (!IsUnknownDimNum(gate_up_weight_shape)) {
+        dims.gate_up_hidden = gate_up_weight_shape.GetDim(0);
+        dims.gate_up_out = gate_up_weight_shape.GetDim(1);
+    }
+    if (!IsUnknownDimNum(down_weight_shape)) {
+        dims.down_in = down_weight_shape.GetDim(0);
+        dims.down_out = down_weight_shape.GetDim(1);
+    }
+    return dims;
+}
+
+ge::graphStatus ValidateWeightDims(int64_t x_hidden, const WeightDims& dims)
+{
+    if (IsKnownDim(dims.gate_up_hidden) && IsKnownDim(x_hidden) && dims.gate_up_hidden != x_hidden) {
+        OP_LOGE("SwigluGatedMlp",
+                "The hidden dimension of x [%ld] and gate_up_weight [%ld] must be the same.",
+                x_hidden, dims.gate_up_hidden);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (IsKnownDim(dims.gate_up_out) && (dims.gate_up_out <= 0 || dims.gate_up_out % SPLIT_NUM != 0)) {
+        OP_LOGE("SwigluGatedMlp",
+                "The second dimension of gate_up_weight [%ld] must be positive and divisible by %ld.",
+                dims.gate_up_out, SPLIT_NUM);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (IsKnownDim(dims.gate_up_out) && IsKnownDim(dims.down_in) &&
+        (dims.gate_up_out / SPLIT_NUM) != dims.down_in) {
+        OP_LOGE("SwigluGatedMlp",
+                "The down_weight input dimension [%ld] must equal gate_up_weight second dimension / %ld [%ld].",
+                dims.down_in, SPLIT_NUM, dims.gate_up_out / SPLIT_NUM);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 }  // namespace
 
 namespace ops {
@@ -86,94 +187,27 @@ static ge::graphStatus InferShapeForSwigluGatedMlp(gert::InferShapeContext* cont
         return ge::GRAPH_SUCCESS;
     }
 
-    if (x_shape->GetDimNum() < MIN_X_RANK) {
-        OP_LOGE("SwigluGatedMlp",
-                "The rank of input x must be at least %ld, but got %zu.",
-                MIN_X_RANK, x_shape->GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
-
-    if (!IsUnknownDimNum(*gate_up_weight_shape) && gate_up_weight_shape->GetDimNum() != WEIGHT_RANK) {
-        OP_LOGE("SwigluGatedMlp",
-                "The rank of input gate_up_weight must be %ld, but got %zu.",
-                WEIGHT_RANK, gate_up_weight_shape->GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
-
-    if (!IsUnknownDimNum(*down_weight_shape) && down_weight_shape->GetDimNum() != WEIGHT_RANK) {
-        OP_LOGE("SwigluGatedMlp",
-                "The rank of input down_weight must be %ld, but got %zu.",
-                WEIGHT_RANK, down_weight_shape->GetDimNum());
+    if (ValidateInputRanks(*x_shape, *gate_up_weight_shape, *down_weight_shape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     const int64_t stage = GetStage(context);
     if (stage == WG_MLP_STAGE_MM1 || stage == WG_MLP_STAGE_MM2) {
-        if (gate_up_weight_shape->GetDimNum() != WEIGHT_RANK) {
-            return ge::GRAPH_FAILED;
-        }
-        *y_shape = *x_shape;
-        y_shape->SetDim(x_shape->GetDimNum() - 1, gate_up_weight_shape->GetDim(1));
-        return ge::GRAPH_SUCCESS;
+        return InferMatmulStageShape(*x_shape, *gate_up_weight_shape, y_shape);
     }
 
     if (stage == WG_MLP_STAGE_SWIGLU) {
-        *y_shape = *x_shape;
-        const int64_t last_dim = x_shape->GetDim(x_shape->GetDimNum() - 1);
-        if (IsKnownDim(last_dim)) {
-            if (last_dim <= 0 || last_dim % SPLIT_NUM != 0) {
-                OP_LOGE("SwigluGatedMlp",
-                        "The stage swiglu input last dimension [%ld] must be positive and divisible by %ld.",
-                        last_dim, SPLIT_NUM);
-                return ge::GRAPH_FAILED;
-            }
-            y_shape->SetDim(x_shape->GetDimNum() - 1, last_dim / SPLIT_NUM);
-        }
-        return ge::GRAPH_SUCCESS;
+        return InferSwigluStageShape(*x_shape, y_shape);
     }
 
     *y_shape = *x_shape;
-
     const int64_t x_hidden = x_shape->GetDim(x_shape->GetDimNum() - 1);
-
-    int64_t gate_up_hidden = ge::UNKNOWN_DIM;
-    int64_t gate_up_out = ge::UNKNOWN_DIM;
-    if (!IsUnknownDimNum(*gate_up_weight_shape)) {
-        gate_up_hidden = gate_up_weight_shape->GetDim(0);
-        gate_up_out = gate_up_weight_shape->GetDim(1);
-    }
-
-    int64_t down_in = ge::UNKNOWN_DIM;
-    int64_t down_out = ge::UNKNOWN_DIM;
-    if (!IsUnknownDimNum(*down_weight_shape)) {
-        down_in = down_weight_shape->GetDim(0);
-        down_out = down_weight_shape->GetDim(1);
-    }
-
-    if (IsKnownDim(gate_up_hidden) && IsKnownDim(x_hidden) && gate_up_hidden != x_hidden) {
-        OP_LOGE("SwigluGatedMlp",
-                "The hidden dimension of x [%ld] and gate_up_weight [%ld] must be the same.",
-                x_hidden, gate_up_hidden);
+    const WeightDims dims = GetWeightDims(*gate_up_weight_shape, *down_weight_shape);
+    if (ValidateWeightDims(x_hidden, dims) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    if (IsKnownDim(gate_up_out)) {
-        if (gate_up_out <= 0 || gate_up_out % SPLIT_NUM != 0) {
-            OP_LOGE("SwigluGatedMlp",
-                    "The second dimension of gate_up_weight [%ld] must be positive and divisible by %ld.",
-                    gate_up_out, SPLIT_NUM);
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    if (IsKnownDim(gate_up_out) && IsKnownDim(down_in) && (gate_up_out / SPLIT_NUM) != down_in) {
-        OP_LOGE("SwigluGatedMlp",
-                "The down_weight input dimension [%ld] must equal gate_up_weight second dimension / %ld [%ld].",
-                down_in, SPLIT_NUM, gate_up_out / SPLIT_NUM);
-        return ge::GRAPH_FAILED;
-    }
-
-    y_shape->SetDim(x_shape->GetDimNum() - 1, down_out);
+    y_shape->SetDim(x_shape->GetDimNum() - 1, dims.down_out);
     return ge::GRAPH_SUCCESS;
 }
 
