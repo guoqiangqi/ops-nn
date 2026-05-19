@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS", BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -128,9 +128,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
-    TBuf<QuePosition::VECCALC> computeSrcBuf_;
-    TBuf<QuePosition::VECCALC> computeAccumBuf_;
-
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
 
@@ -166,9 +163,6 @@ private:
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
-
-    int64_t computeSrcBufferSize_ = 0;
-    int64_t computeAccumBufferSize_ = 0;
 
     int64_t highAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
@@ -234,16 +228,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ParseTili
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
-
-    if constexpr (std::is_same_v<T, float>) {
-        computeSrcBufferSize_ = 0;
-        computeAccumBufferSize_ = 0;
-    } else {
-        computeSrcBufferSize_ =
-            (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-        computeAccumBufferSize_ =
-            (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    }
 }
 
 template <typename T, typename INDEX>
@@ -276,11 +260,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
-    }
 }
 
 template <typename T, typename INDEX>
@@ -636,34 +615,42 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
-    LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
 
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
     if constexpr (std::is_same_v<T, float>) {
+        LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
         LocalTensor<COMPUTE_TYPE> srcLocal = srcLocalT;
         LocalTensor<COMPUTE_TYPE> dstLocal = dstLocalT;
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
-    } else {
-        LocalTensor<COMPUTE_TYPE> srcLocal = computeSrcBuf_.Get<COMPUTE_TYPE>();
-        LocalTensor<COMPUTE_TYPE> dstLocal = computeAccumBuf_.Get<COMPUTE_TYPE>();
 
-        Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
-        __VEC_SCOPE__
-        {
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        PIPE_V_S();
+
+        transQue_.FreeTensor(srcLocalT);
+        transOutQue_.EnQue(dstLocalT);
+    } else {
+        LocalTensor<COMPUTE_TYPE> srcLocal = srcLocalT.template ReinterpretCast<COMPUTE_TYPE>();
+        LocalTensor<COMPUTE_TYPE> dstLocal = transOutQue_.AllocTensor<COMPUTE_TYPE>();
+
+        uint32_t castOffset = srcElemCount;
+        while (castOffset > 0) {
+            const uint32_t curCount =
+                castOffset > static_cast<uint32_t>(COMPUTE_VF_LEN) ? static_cast<uint32_t>(COMPUTE_VF_LEN) : castOffset;
+            castOffset -= curCount;
+            Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
         }
+        PipeBarrier<PIPE_ALL>();
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
-        Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
+        Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
+        PipeBarrier<PIPE_ALL>();
+        PIPE_V_S();
+
+        transQue_.FreeTensor(srcLocalT);
+        transOutQue_.EnQue(dstLocal.template ReinterpretCast<T>());
     }
-
-    PIPE_V_S();
-
-    transQue_.FreeTensor(srcLocalT);
-    transOutQue_.EnQue(dstLocalT);
 }
 
 template <typename T, typename INDEX>
