@@ -28,7 +28,7 @@ constexpr char LIMIT_PASS_NAME[] = "QuantBatchMatmulV3TransposeLimitFusionPass";
 constexpr char OP_TYPE_QUANTBMMV3[] = "QuantBatchMatmulV3";
 constexpr char OP_TYPE_TRANSPOSE[] = "Transpose";
 constexpr char OP_TYPE_TRANSPOSED[] = "TransposeD";
-constexpr char OP_TYPE_RESHAPE[] = "Reshape";
+// constexpr char OP_TYPE_RESHAPE[] = "Reshape";
 constexpr char OP_TYPE_BITCAST[] = "Bitcast";
 
 constexpr int X1_INDEX = 0;
@@ -140,39 +140,40 @@ bool CheckNodeShape(const GNode& nodeQuantBmmv3)
            x2Desc.GetOriginShape().GetDimNum() >= MINI_SHAPE_LEN;
 }
 
-bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
-{
-    if (!IsType(nodePerInput, OP_TYPE_RESHAPE)) {
-        return false;
-    }
+// bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
+// {
+//     if (!IsType(nodePerInput, OP_TYPE_RESHAPE)) {
+//         return false;
+//     }
 
-    auto shape = inputDesc.GetShape();
-    if (shape.GetDimNum() < MINI_SHAPE_LEN) {
-        return false;
-    }
+//     auto shape = inputDesc.GetShape();
+//     if (shape.GetDimNum() < MINI_SHAPE_LEN) {
+//         return false;
+//     }
 
-    TensorDesc reshapeInputDesc;
-    TensorDesc reshapeOutputDesc;
-    if (nodePerInput->GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
-        nodePerInput->GetOutputDesc(0, reshapeOutputDesc) != GRAPH_SUCCESS) {
-        return false;
-    }
-    auto shapeInput = reshapeInputDesc.GetShape();
-    auto shapeOut = reshapeOutputDesc.GetShape();
-    if (inputDesc.GetDataType() == DT_FLOAT8_E8M0 && shapeInput.GetDimNum() == MX_SCALE_LEN &&
-        shapeOut.GetDimNum() == MX_SCALE_LEN && shapeInput.GetDim(0) == shapeOut.GetDim(1) &&
-        shapeInput.GetDim(1) == shapeOut.GetDim(0) &&
-        (shapeInput.GetDim(0) == 1 || shapeInput.GetDim(1) == 1)) {
-        return true;
-    }
+//     TensorDesc reshapeInputDesc;
+//     TensorDesc reshapeOutputDesc;
+//     if (nodePerInput->GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
+//         nodePerInput->GetOutputDesc(0, reshapeOutputDesc) != GRAPH_SUCCESS) {
+//         return false;
+//     }
+//     auto shapeInput = reshapeInputDesc.GetShape();
+//     auto shapeOut = reshapeOutputDesc.GetShape();
+//     if (inputDesc.GetDataType() == DT_FLOAT8_E8M0 && shapeInput.GetDimNum() == MX_SCALE_LEN &&
+//         shapeOut.GetDimNum() == MX_SCALE_LEN && shapeInput.GetDim(0) == shapeOut.GetDim(1) &&
+//         shapeInput.GetDim(1) == shapeOut.GetDim(0) &&
+//         (shapeInput.GetDim(0) == 1 || shapeInput.GetDim(1) == 1)) {
+//         return true;
+//     }
 
-    return shape.GetDim(shape.GetDimNum() - LAST_FIRST_DIM_INDEX) == 1 ||
-           shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
-}
+//     return shape.GetDim(shape.GetDimNum() - LAST_FIRST_DIM_INDEX) == 1 ||
+//            shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
+// }
 
 bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
 {
-    return IsTransposeType(nodePerInput) || IsReshapeTrans(inputDesc, nodePerInput);
+    return IsTransposeType(nodePerInput);
+    // return IsTransposeType(nodePerInput) || IsReshapeTrans(inputDesc, nodePerInput);
 }
 
 GNodePtr GetInputBeforeBitcast(const GNode& node, int64_t inputIndex, bool isBitcastPattern)
