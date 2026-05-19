@@ -22,7 +22,7 @@ class KernelAddRmsNormCastRegBaseSpiltReduce {
 public:
     __aicore__ inline KernelAddRmsNormCastRegBaseSpiltReduce(TPipe* pipe)
     {
-        pipe_ = pipe;
+        this->pipe_ = pipe;
     }
 
     __aicore__ inline void Init(
@@ -31,8 +31,8 @@ public:
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
+        baseM_ = tilingData->baseM;
         baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
         powerSplit_ = tilingData->powerSplit;
@@ -316,9 +316,9 @@ private:
     GlobalTensor<T_X> gammaGm_;
     GlobalTensor<float> y1Gm_;
     GlobalTensor<T_X> y2Gm_;
-    GlobalTensor<float> rstdGm_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<float> xOutTmpGm_;
+    GlobalTensor<float> rstdGm_;
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_;
     TQue<QuePosition::VECIN, 1> inQueueX2_;
@@ -327,15 +327,15 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueY2_;
     TQue<QuePosition::VECOUT, 1> outQueueRstd_;
     TQue<QuePosition::VECOUT, 1> outQueueX_;
+    TBuf<TPosition::VECCALC> tempBuf_;
     TBuf<TPosition::VECCALC> reduceSumBuf_;
     TBuf<TPosition::VECCALC> level1Buf_;
     TBuf<TPosition::VECCALC> level2Buf_;
     TBuf<TPosition::VECCALC> level3Buf_;
-    TBuf<TPosition::VECCALC> tempBuf_;
     TBuf<TPosition::VECCALC> xOutTmpBuf_;
     // Tiling data
-    uint64_t numN_{0};
     uint64_t numM_{0};
+    uint64_t numN_{0};
     uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseNDtypeAlign_{0};
