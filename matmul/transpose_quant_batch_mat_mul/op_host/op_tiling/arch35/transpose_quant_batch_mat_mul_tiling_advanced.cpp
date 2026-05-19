@@ -95,7 +95,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     OP_TILING_CHECK(!yPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport yPerm value"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((TQBMMGetShapeMKN(
-                        aShape, bShape, aPermList, bPermList, args, isMxfp8, isTCQuant) != ge::GRAPH_SUCCESS),
+                    aShape, bShape, aPermList, bPermList, args, isMxfp8, isTCQuant) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
     if (attrs->GetAttrNum() >= ATTR_NUM) {
