@@ -16,10 +16,6 @@
 
 #include <cstdint>
 
-constexpr uint32_t SILU_GRAD_COMPUTE_CHUNK = 1024U;
-constexpr uint32_t SILU_GRAD_LARGE_SHAPE_THRESHOLD = 131072U;
-constexpr uint32_t UB_BUFFER_COUNT_LARGE = 10U;
-
 struct SiluGradTilingData {
     uint32_t totalLength = 0;
     uint32_t alignNum = 0;
