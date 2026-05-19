@@ -39,7 +39,10 @@ static constexpr uint64_t MIN_TILING_SIZE = 128;
 
 bool ScatterNdCommonSimtSortTiling::IsSimtSortSupportType(ge::DataType updateDtype)
 {
-    if (updateDtype == ge::DT_FLOAT || updateDtype == ge::DT_FLOAT16 || updateDtype == ge::DT_INT32 || updateDtype == ge::DT_BOOL) {
+    if (updateDtype == ge::DT_FLOAT || updateDtype == ge::DT_FLOAT16
+        || updateDtype == ge::DT_INT32 || updateDtype == ge::DT_UINT32
+        || updateDtype == ge::DT_INT64 || updateDtype == ge::DT_UINT64
+        || updateDtype == ge::DT_BF16 || updateDtype == ge::DT_BOOL) {
         return true;
     }
     return false;
