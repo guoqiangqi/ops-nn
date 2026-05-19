@@ -46,7 +46,11 @@ const int64_t kCaptureInput = 0L;
 const int64_t kCapturePool = 1L;
 const size_t kShapeAttrSize = 4U;
 
-bool IsTargetPlatform()
+/**
+ * 检查当前芯片架构是否为RegBase
+ * RegBase平台包括：Ascend950 (DAV_3510) 和 MC62CM12A (DAV_5102)
+ */
+inline static bool IsRegBaseMaxPoolV3()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -54,11 +58,9 @@ bool IsTargetPlatform()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950") {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported.", soc.c_str());
-        return false;
-    }
-    return true;
+    bool isRegbase = (soc == "Ascend950" || soc == "MC62CM12A");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", soc.c_str(), isRegbase);
+    return isRegbase;
 }
 
 bool IsSupportedDtype(const DataType dtype)
@@ -118,9 +120,7 @@ std::vector<PatternUniqPtr> MaxPoolFusionPass::Patterns()
 
 bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    if (!IsTargetPlatform()) {
-        return false;
-    }
+    OP_LOGE_IF(!IsRegBaseMaxPoolV3(), false, kPassName.c_str(), "MaxPoolFusionPass can only support regbase arch, do nothing.");
 
     NodeIo inputIo;
     OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
@@ -163,6 +163,8 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
 
 GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
+    OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolFusionPass");
+
     NodeIo inputIo;
     OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured input failed.");
@@ -205,6 +207,6 @@ GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& 
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(MaxPoolFusionPass).Stage(CustomPassStage::kAfterInferShape);
 
 } // namespace ops
