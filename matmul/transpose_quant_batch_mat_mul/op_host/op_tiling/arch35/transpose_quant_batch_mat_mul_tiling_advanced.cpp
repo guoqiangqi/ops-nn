@@ -36,7 +36,7 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
 
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
-                                 MatMulV3Args& args, bool isMxfp8, bool isTCQuant)
+                                 MatMulV3Args& args, bool isMxfp8, bool isHIFP8)
 {
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
@@ -56,7 +56,7 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
         OP_LOGE(args.opName, "K must be a multiple of 64, now K are %ld", kA);
         return ge::GRAPH_FAILED;
     }
-    if (!isMxfp8 && !isTCQuant && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
+    if (!isMxfp8 && !isHIFP8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE(args.opName, "The shape of the x2 is not supported, now K are %ld and N are %ld", kA, n);
         return ge::GRAPH_FAILED;
     }
@@ -72,7 +72,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
 {
     bool isMxfp8 =
         IsMicroScaling(context.GetOptionalInputDesc(SCALE_X1_IDX), context.GetOptionalInputDesc(SCALE_X2_IDX));
-    bool isTCQuant = IsTCQuant(context.GetInputDesc(0), context.GetInputDesc(1));
+    bool isHIFP8 = IsHIFP8(context.GetInputDesc(0), context.GetInputDesc(1));
     const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
     const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
     auto attrs = context.GetAttrs();
@@ -86,7 +86,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     OP_TILING_CHECK(!aPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport aPerm value"), return ge::GRAPH_FAILED);
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)); // bPerm is [0,1,2]
-    if (isMxfp8 || isTCQuant) {
+    if (isMxfp8 || isHIFP8) {
         bPermCheck = bPermCheck || ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L));
     }
     OP_TILING_CHECK(!bPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport bPerm value"), return ge::GRAPH_FAILED);
@@ -95,7 +95,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     OP_TILING_CHECK(!yPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport yPerm value"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((TQBMMGetShapeMKN(
-                    aShape, bShape, aPermList, bPermList, args, isMxfp8, isTCQuant) != ge::GRAPH_SUCCESS),
+                    aShape, bShape, aPermList, bPermList, args, isMxfp8, isHIFP8) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
     if (attrs->GetAttrNum() >= ATTR_NUM) {
@@ -156,7 +156,6 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
         return ge::GRAPH_FAILED;
     }
     return IsValidDtype(*context_, args_);
-    return ge::GRAPH_SUCCESS;
 }
 
 
@@ -190,9 +189,9 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
             return ge::GRAPH_FAILED;
         }
     } else {
-        if (IsTCQuant(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
+        if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
             OP_TILING_CHECK(scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != 1,
-                    CUBE_INNER_ERR_REPORT(args_.opName, "In TCQuant mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1"),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "In HIFP8 mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1"),
                     return ge::GRAPH_FAILED);
         } else {
             OP_TILING_CHECK(scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m,

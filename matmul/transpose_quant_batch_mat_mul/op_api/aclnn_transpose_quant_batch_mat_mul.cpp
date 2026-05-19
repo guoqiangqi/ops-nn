@@ -73,12 +73,12 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
 }
 
 static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
-    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 ||
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-static inline bool IsTCQuant(const aclTensor *x1, const aclTensor *x2) {
-    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 || x2->GetDataType() == op::DataType::DT_HIFLOAT8;
+static inline bool IsHIFP8(const aclTensor *x1, const aclTensor *x2) {
+    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
 inline static bool CheckDtypeValid(
@@ -86,7 +86,7 @@ inline static bool CheckDtypeValid(
     int32_t dtype)
 {
     if (!IsMicroScaling(x1Scale, x2Scale)) {
-        if (IsTCQuant(x1, x2)) {
+        if (IsHIFP8(x1, x2)) {
             if (x1Scale->GetDataType() == op::DataType::DT_INT64 &&
                 x2Scale->GetDataType() == op::DataType::DT_INT64) {
                 (void)const_cast<aclTensor *>(x1Scale)->SetDataType(op::DataType::DT_UINT64);
@@ -108,12 +108,12 @@ inline static bool CheckDtypeValid(
         OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_MXFP8, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_MXFP8, return false);
     }
-    // Only support FP16 and BF16 output, and HIFLOAT8 is supported in TCQuant Mode 
-    if (IsTCQuant(x1, x2)) {
+    // Only support FP16 and BF16 output, and HIFLOAT8 is supported in HIFP8 Mode
+    if (IsHIFP8(x1, x2)) {
         // OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFP8, return false);
         if (find(OUT_DTYPE_SUPPORT_LIST_HIFP8.begin(), OUT_DTYPE_SUPPORT_LIST_HIFP8.end(),
                 dtype) == OUT_DTYPE_SUPPORT_LIST_HIFP8.end()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dtype %d is not supported in TCQuant Mode", dtype);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dtype %d is not supported in HIFP8 Mode", dtype);
             return false;
         }
     } else {
@@ -128,7 +128,7 @@ inline static bool CheckDtypeValid(
 }
 
 inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m,
-                                    int64_t numGroup, bool isMxFp, bool isTCQuant)
+                                    int64_t numGroup, bool isMxFp, bool isHIFP8)
 {
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
@@ -146,9 +146,9 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
                     x1Scale->GetViewShape().GetDim(NUM_TWO), x1Scale->GetViewShape().GetDim(NUM_THREE));
             return false;
         }
-    } else if (isTCQuant) {
+    } else if (isHIFP8) {
         if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In TCQuant mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In HIFP8 mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1");
             return false;
         }
     } else {
@@ -193,11 +193,11 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
 }
 
 inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
-                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isTCQuant)
+                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isHIFP8)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // 对x1Scale的维度和shape信息进行校验
-    if (!CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isTCQuant)) {
+    if (!CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isHIFP8)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
     }
@@ -210,7 +210,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
 }
 
 static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
-                           bool isMxFp, bool isTCQuant)
+                           bool isMxFp, bool isHIFP8)
 {
     if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
         OP_LOGE(
@@ -225,7 +225,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
     std::string permX2ErrorInfo ="[0, 1, 2].";
-    if (isMxFp || isTCQuant) {
+    if (isMxFp || isHIFP8) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
     } 
@@ -261,8 +261,8 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                 "The k-axis of the two inputs are different, now x1KDim are %ld, and x2KDim are %ld", x1KDim, x2KDim);
         return false;
     }
-    bool isTCQuant = IsTCQuant(x1, x2);
-    if (!isMxFp && !isTCQuant) {
+    bool isHIFP8 = IsHIFP8(x1, x2);
+    if (!isMxFp && !isHIFP8) {
         // Check shape k n
         if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld",
@@ -275,7 +275,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             return false;
         }
     }
-    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp, isTCQuant);
+    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp, isHIFP8);
 }
 
 static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint64_t groupSizeK)
@@ -341,8 +341,8 @@ inline static aclnnStatus CheckParams(
     CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
 
     bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
-    bool isTCQuant = IsTCQuant(x1, x2);
-    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp, isTCQuant), ACLNN_ERR_PARAM_INVALID);
+    bool isHIFP8 = IsHIFP8(x1, x2);
+    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp, isHIFP8), ACLNN_ERR_PARAM_INVALID);
 
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
