@@ -27,8 +27,8 @@ using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
+using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
@@ -39,6 +39,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
+constexpr int64_t TWO = 2;
+
 constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::NO_SAT,
@@ -46,7 +48,6 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr int64_t TWO = 2;
 constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 
 #define IS_BIAS_ELEWISE ((TILING_KEY % 10) == 1)
@@ -64,40 +65,6 @@ __aicore__ inline uint32_t BLOCK_ALIGN(uint32_t x, uint32_t blockSize)
 
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
 __aicore__ inline void LoadInputsToRegWithBiasElewise(
-    __local_mem__ X1_TYPE* x1Addr, __local_mem__ X2_TYPE* x2Addr, __local_mem__ BIAS_TYPE* biasAddr,
-    RegTensor<float>& dst, MaskReg& preg, uint32_t offset0, uint32_t offset1, uint32_t offset2)
-{
-    RegTensor<float> x1Fp32, x2Fp32, biasFp32;
-
-    if constexpr (IsSameType<X2_TYPE, float>::value) {
-        DataCopy(x2Fp32, (__local_mem__ X2_TYPE*)x2Addr + offset1);
-    } else {
-        RegTensor<X2_TYPE> x2;
-        DataCopy<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__local_mem__ X2_TYPE*)x2Addr + offset1);
-        Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
-    }
-
-    if constexpr (IsSameType<BIAS_TYPE, float>::value) {
-        DataCopy(biasFp32, (__local_mem__ BIAS_TYPE*)biasAddr + offset2);
-    } else {
-        RegTensor<BIAS_TYPE> bias;
-        DataCopy<BIAS_TYPE, LoadDist::DIST_UNPACK_B16>(bias, (__local_mem__ BIAS_TYPE*)biasAddr + offset2);
-        Cast<float, BIAS_TYPE, castTraitB162B32>(biasFp32, bias, preg);
-    }
-    Add<float>(dst, x2Fp32, biasFp32, preg);
-
-    if constexpr (IsSameType<X1_TYPE, float>::value) {
-        DataCopy(x1Fp32, (__local_mem__ X1_TYPE*)x1Addr + offset0);
-    } else {
-        RegTensor<X1_TYPE> x1;
-        DataCopy<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__local_mem__ X1_TYPE*)x1Addr + offset0);
-        Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
-    }
-    Add<float>(dst, dst, x1Fp32, preg);
-}
-
-template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
-__aicore__ inline void LoadInputsToRegWithBiasBroadcast(
     __local_mem__ X1_TYPE* x1Addr, __local_mem__ X2_TYPE* x2Addr, __local_mem__ BIAS_TYPE* biasAddr,
     RegTensor<float>& dst, MaskReg& preg, uint32_t offset0, uint32_t offset1, uint32_t offset2)
 {
@@ -163,7 +130,7 @@ __aicore__ inline void LoadInputsToReg(
     if constexpr (IS_BIAS_ELEWISE) {
         LoadInputsToRegWithBiasElewise(x1Addr, x2Addr, biasAddr, dst, preg, offset0, offset1, offset2);
     } else if constexpr (IS_BIAS_BROADCAST) {
-        LoadInputsToRegWithBiasBroadcast(x1Addr, x2Addr, biasAddr, dst, preg, offset0, offset1, offset2);
+        LoadInputsToRegWithBiasElewise(x1Addr, x2Addr, biasAddr, dst, preg, offset0, offset1, offset2);
     } else {
         LoadInputsToRegWithBiasNone(x1Addr, x2Addr, dst, preg, offset0, offset1);
     }
@@ -207,6 +174,51 @@ __aicore__ inline void StoreRegToOutput(__local_mem__ T* dstAddr, RegTensor<floa
         DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>((__local_mem__ bfloat16_t*)dstAddr + offset, dst, preg);
     } else {
         DataCopy((__local_mem__ float*)dstAddr + offset, src, preg);
+    }
+}
+
+template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
+__aicore__ inline void VFWelfordParallelUpdateCommon(
+    __local_mem__ X1_TYPE* x1Local, __local_mem__ X2_TYPE* x2Local, __local_mem__ BIAS_TYPE* biasLocal,
+    __local_mem__ BIAS_TYPE* xOutLocal, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+    uint64_t calLen, uint16_t loopCount, float scale)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> x1;
+        RegTensor<float> tmpMean;
+        RegTensor<float> tmpVar;
+        RegTensor<float> delta1;
+        RegTensor<float> delta2;
+        RegTensor<float> delat4;
+        RegTensor<float> delta3;
+        MaskReg pregLoop;
+        uint32_t sreg0 = calLen;
+        for (uint16_t i = 0; i < loopCount; i++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+                x1Local, x2Local, biasLocal, x1, pregLoop, i * VL_FP32, i * VL_FP32, i * VL_FP32);
+            StoreRegToOutput(xOutLocal, x1, pregLoop, i * VL_FP32);
+            if constexpr (INIT) {
+                Duplicate(tmpMean, 0.0, pregLoop);
+            } else {
+                DataCopy(tmpMean, tmpMeanLocal + i * VL_FP32);
+            }
+            Sub(delta1, x1, tmpMean, pregLoop);
+            Muls(delta2, delta1, scale, pregLoop);
+            Add(tmpMean, tmpMean, delta2, pregLoop);
+            DataCopy(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+
+            if constexpr (INIT) {
+                Duplicate(tmpVar, 0.0, pregLoop);
+            } else {
+                DataCopy(tmpVar, tmpVarLocal + i * VL_FP32);
+            }
+            Sub(delta3, x1, tmpMean, pregLoop);
+            Mul(delat4, delta1, delta3, pregLoop);
+            Add(tmpVar, tmpVar, delat4, pregLoop);
+            DataCopy(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        }
     }
 }
 
