@@ -167,18 +167,21 @@ void QuantBatchMatmulV4BasicBlockTiling::SetDtypeBits(const int64_t aDtypeBits, 
 
 bool QuantBatchMatmulV4BasicBlockTiling::ValidateInputParam() const
 {
-    OP_TILING_CHECK(basicBlockParam_.mSize <= 0 || basicBlockParam_.nSize <= 0 || basicBlockParam_.kSize <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "mSize, nSize, kSize", "shape values", "all must be > 0"),
-                    return false);
+    OP_TILING_CHECK(
+        basicBlockParam_.mSize <= 0 || basicBlockParam_.nSize <= 0 || basicBlockParam_.kSize <= 0,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "mSize, nSize, kSize", "shape values", "all must be > 0"),
+        return false);
 
     OP_TILING_CHECK(
         aDtypeBits_ <= 0 || bDtypeBits_ <= 0 || (hasBias_ && biasDtypeBits_ <= 0),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "aDtype/bDtype/biasDtype", "dtypeBits", "dtype bits must be > 0"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            opName_, "aDtype/bDtype/biasDtype", "dtypeBits", "dtype bits must be > 0"),
         return false);
 
-    OP_TILING_CHECK(basicBlockParam_.groupSize < 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", basicBlockParam_.groupSize, "must be >= 0"),
-                    return false);
+    OP_TILING_CHECK(
+        basicBlockParam_.groupSize < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", basicBlockParam_.groupSize, "must be >= 0"),
+        return false);
 
     return true;
 }
@@ -642,20 +645,20 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
     const int64_t alignSize =
         isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE) : NZ_BASIC_BLOCK_ALIGN_SIZE;
     const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
-    
+
     // M轴切分
     basicBlockParam_.basicBlock.baseM = ops::CeilAlign(min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
-    basicBlockParam_.mDim = min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM), 
+    basicBlockParam_.mDim = min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM),
                                 platformParam_.blockNum);
     basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
-    
+
     // N轴切分
-    basicBlockParam_.basicBlock.baseN = min(BASE_BLOCK_MAX, 
+    basicBlockParam_.basicBlock.baseN = min(BASE_BLOCK_MAX,
                                             (maxMNSize / basicBlockParam_.basicBlock.baseM) / BLOCK_CUBE * BLOCK_CUBE);
     basicBlockParam_.nDim = min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.basicBlock.baseN),
                                 platformParam_.blockNum / basicBlockParam_.mDim);
     basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
-    
+
     // 修正分核和baseN大小
     basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
     basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
@@ -685,8 +688,8 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 */
 bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
 {
-    OP_TILING_CHECK(!ValidateInputParam(), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "inputParams", "validation", "input parameter validation failed"),
-                    return false);
+    OP_TILING_CHECK(
+        !ValidateInputParam(), OP_LOGE(opName_, "Invalid input param"), return false);
 
     Reset();
     int64_t mDimMax = min(CeilDiv(basicBlockParam_.mSize, BLOCK_CUBE), platformParam_.blockNum);

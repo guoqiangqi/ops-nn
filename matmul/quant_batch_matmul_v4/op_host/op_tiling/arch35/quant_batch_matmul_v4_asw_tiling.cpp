@@ -49,7 +49,7 @@ bool AdaptiveSlidingWindowTilingV4::CheckDtype() const
         return false);
 
     OP_TILING_CHECK(!checker->CheckDtype(),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "dtype", "dtype", "dtype check failed"),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"),
         return false);
 
     return true;
@@ -80,7 +80,7 @@ bool AdaptiveSlidingWindowTilingV4::CheckShape(const std::vector<gert::Shape *> 
         OP_LOGE(inputParams_.opName, "failed to instantiate checker"),
         return false);
     OP_TILING_CHECK(!checker->CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "input", "shape", "shape check failed"),
+        OP_LOGE(inputParams_.opName, "CheckShape fail"),
         return false);
 
     return true;
@@ -139,7 +139,7 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeDtype()
     isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || pertokenScaleDesc != nullptr;
     SetFormat();
 
-    OP_TILING_CHECK(!CheckDtype(), OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "dtype", "dtype", "dtype check failed"), return false);
+    OP_TILING_CHECK(!CheckDtype(), OP_LOGE(inputParams_.opName, "CheckDtype failed!"), return false);
     return true;
 }
 
@@ -156,12 +156,14 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     auto x2TableShape = context_->GetOptionalInputShape(GetX2TableIdx());
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
-    OP_TILING_CHECK(x1ShapeLen != 2,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", x1ShapeLen, "must be 2 dimensions"),
-                    return false);
-    OP_TILING_CHECK(x2ShapeLen != 2,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", x2ShapeLen, "must be 2 dimensions"),
-                    return false);
+    OP_TILING_CHECK(
+        x1ShapeLen != 2,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", x1ShapeLen, "must be 2 dimensions"),
+        return false);
+    OP_TILING_CHECK(
+        x2ShapeLen != 2,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", x2ShapeLen, "must be 2 dimensions"),
+        return false);
 
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
@@ -179,7 +181,8 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     AnalyzeBatchInfo(x1Shape, x2Shape);
     OP_TILING_CHECK(
         !InferOutBatchDim(x1Shape, x2Shape),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, x2, y", "batch dims", "batch dims cannot be broadcasted"),
+        OP_LOGE(inputParams_.opName,
+            "batch dim can not be broadcasted or the batch dims of output do not match with input."),
         return false);
     if (scaleShape != nullptr && !SetQuantMode(scaleShape->GetStorageShape(), pertokenShape)) {
         return false;
@@ -187,9 +190,11 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     if (!CheckShape(mandtoryShape, biasShape, pertokenShape, x2TableShape, dimValueOfMKN)) {
         return false;
     }
-    OP_TILING_CHECK(!CheckOutputShapeAvailable(),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "y", "output shape product", "must be <= INT64_MAX"),
-                    return false);
+    OP_TILING_CHECK(
+        !CheckOutputShapeAvailable(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            inputParams_.opName, "y", "output shape product", "must be <= INT64_MAX"),
+        return false);
 
     auto isPerTensorStr = inputParams_.isPerTensor ? "true" : "false";
     auto isPertokenStr = inputParams_.isPertoken ? "true" : "false";
@@ -236,10 +241,7 @@ bool AdaptiveSlidingWindowTilingV4::SetPlatformInfoForTiling()
             return false;
         }
     }
-    if (compileInfoPtr_->aicNum <= 0) {
-        OP_LOGE(inputParams_.opName, "aicNum <= 0");
-        return false;
-    }
+    OP_LOGE_IF(compileInfoPtr_->aicNum <= 0, false, inputParams_.opName, "aicNum <= 0");
     aicoreParams_.aicNum = compileInfoPtr_->aicNum;
     inputParams_.libApiWorkSpaceSize = compileInfoPtr_->workspaceNum;
     aicoreParams_.ubSize = compileInfoPtr_->ubSize;
