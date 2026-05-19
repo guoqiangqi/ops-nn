@@ -74,16 +74,6 @@ bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
     return std::find(legalDtypes.begin(), legalDtypes.end(), dtype) != legalDtypes.end();
 }
 
-bool HasDynamicDim(const ge::Shape& shape)
-{
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        if (shape.GetDim(i) < 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 PlatformSupport GetPlatformSupport()
 {
     PlatformSupport platformSupport;
@@ -150,13 +140,10 @@ bool CheckNodeShape(const GNode& nodeQuantBmmv3)
            x2Desc.GetOriginShape().GetDimNum() >= MINI_SHAPE_LEN;
 }
 
-bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, bool isDynamic)
+bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
 {
     if (!IsType(nodePerInput, OP_TYPE_RESHAPE)) {
         return false;
-    }
-    if (isDynamic) {
-        return true;
     }
 
     auto shape = inputDesc.GetShape();
@@ -183,9 +170,9 @@ bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, b
            shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
 }
 
-bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, bool isDynamic)
+bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
 {
-    return IsTransposeType(nodePerInput) || IsReshapeTrans(inputDesc, nodePerInput, isDynamic);
+    return IsTransposeType(nodePerInput) || IsReshapeTrans(inputDesc, nodePerInput);
 }
 
 GNodePtr GetInputBeforeBitcast(const GNode& node, int64_t inputIndex, bool isBitcastPattern)
@@ -197,7 +184,7 @@ GNodePtr GetInputBeforeBitcast(const GNode& node, int64_t inputIndex, bool isBit
     return nodeBeforeInput;
 }
 
-bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
+bool IsBitcastPattern(const GNode& nodeQuantBmmv3)
 {
     static const std::array<int64_t, 4> indicesToCheck = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
     for (auto index : indicesToCheck) {
@@ -209,7 +196,7 @@ bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
         if (index == X1_SCALE_INDEX || index == X2_SCALE_INDEX) {
             TensorDesc inputDesc;
             if (nodeQuantBmmv3.GetInputDesc(index, inputDesc) == GRAPH_SUCCESS &&
-                IsNodeEqualTrans(inputDesc, nodeBefore, isDynamic)) {
+                IsNodeEqualTrans(inputDesc, nodeBefore)) {
                 return true;
             }
         } else if (IsTransposeType(nodeBefore)) {
@@ -223,17 +210,6 @@ bool CheckQuantBatchMatmulV3(const GNode& nodeQuantBmmv3)
 {
     AscendString nodeType;
     return nodeQuantBmmv3.GetType(nodeType) == GRAPH_SUCCESS && nodeType == OP_TYPE_QUANTBMMV3;
-}
-
-bool IsDynamicNode(const GNode& nodeQuantBmmv3)
-{
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    if (nodeQuantBmmv3.GetInputDesc(X1_INDEX, x1Desc) != GRAPH_SUCCESS ||
-        nodeQuantBmmv3.GetInputDesc(X2_INDEX, x2Desc) != GRAPH_SUCCESS) {
-        return false;
-    }
-    return HasDynamicDim(x1Desc.GetShape()) || HasDynamicDim(x2Desc.GetShape());
 }
 
 bool CheckTranspose(const GNode& nodeQuantBmmv3, bool isBitcastPattern)
@@ -294,7 +270,7 @@ void GetTransposeNode(const GNode& nodeQuantBmmv3, bool isBitcastPattern, bool i
 }
 
 bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1, const GNodePtr& nodeTransX2,
-    bool isBitcastPattern, bool isDynamic, GNodePtr& nodeTransX1Scale, GNodePtr& nodeTransX2Scale)
+    bool isBitcastPattern, GNodePtr& nodeTransX1Scale, GNodePtr& nodeTransX2Scale)
 {
     if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
         return true;
@@ -306,14 +282,14 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
     TensorDesc x1ScaleDesc;
     if (nodeTransX1 != nullptr && nodeX1Scale != nullptr &&
         nodeQuantBmmv3.GetInputDesc(X1_SCALE_INDEX, x1ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale, isDynamic)) {
+        IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale)) {
         nodeTransX1Scale = nodeX1Scale;
     }
 
     TensorDesc x2ScaleDesc;
     if (nodeTransX2 != nullptr && nodeX2Scale != nullptr &&
         nodeQuantBmmv3.GetInputDesc(X2_SCALE_INDEX, x2ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x2ScaleDesc, nodeX2Scale, isDynamic)) {
+        IsNodeEqualTrans(x2ScaleDesc, nodeX2Scale)) {
         nodeTransX2Scale = nodeX2Scale;
     }
     return true;
@@ -420,8 +396,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         return SUCCESS;
     }
 
-    const bool isDynamic = IsDynamicNode(nodeQuantBmmv3);
-    const bool isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
+    const bool isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3);
     if (platformSupport.supportMmadS8S4 && isBitcastPattern) {
         OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
         return SUCCESS;
@@ -447,7 +422,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
         return SUCCESS;
     }
-    if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, isDynamic, nodeTransX1Scale,
+    if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, nodeTransX1Scale,
             nodeTransX2Scale)) {
         return FAILED;
     }
