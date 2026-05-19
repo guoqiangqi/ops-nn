@@ -30,6 +30,7 @@
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
 #include "platform_util.h"
 #include "quant_batch_matmul_v3_tiling_arch20.h"
+#include "arch35/quant_batch_matmul_v3_tiling_session.h"
 
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
@@ -1526,6 +1527,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
         std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
+        QuantBatchMatmulV3TilingSession::Guard tilingSessionGuard;
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities);
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();

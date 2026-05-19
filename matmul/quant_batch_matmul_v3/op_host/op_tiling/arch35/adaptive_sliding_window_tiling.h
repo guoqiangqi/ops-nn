@@ -52,6 +52,8 @@ public:
 
     // 1. Query platform information such as core count and memory sizes.
     ge::graphStatus GetPlatformInfo() override;
+    // 2. Parse input shapes, dtypes and attributes.
+    ge::graphStatus GetShapeAttrsInfo() override;
     // 3. Compute operator tiling data.
     ge::graphStatus DoOpTiling() override;
     // 4. Compute libapi tiling data for direct consumers such as MC2.

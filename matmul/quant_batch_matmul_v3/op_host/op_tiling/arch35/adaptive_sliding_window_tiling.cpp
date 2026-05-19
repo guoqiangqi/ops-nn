@@ -15,6 +15,7 @@
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
 #include "error_util.h"
+#include "quant_batch_matmul_v3_tiling_session.h"
 #include "adaptive_sliding_window_tiling.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
@@ -50,6 +51,7 @@ constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
 constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
+thread_local uint64_t g_lastAswInputParamsSessionId = 0ULL;
 } // namespace
 
 namespace optiling {
@@ -77,6 +79,16 @@ void AdaptiveSlidingWindowTiling::Reset()
                 context_->GetRawTilingData()->GetCapacity()) != EOK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
+}
+
+ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
+{
+    const uint64_t sessionId = QuantBatchMatmulV3TilingSession::GetCurrentId();
+    if (sessionId == 0ULL || sessionId != g_lastAswInputParamsSessionId || !inputParams_.initFlag) {
+        inputParams_.Reset();
+        g_lastAswInputParamsSessionId = sessionId;
+    }
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
 void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
