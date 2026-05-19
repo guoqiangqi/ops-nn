@@ -54,6 +54,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
+    using MatMulOutType = float;
     using OutType = C_TYPE;
 
     using LayoutA = A_LAYOUT;
@@ -66,14 +67,14 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     // 定义MMAD类型
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        AType, LayoutA, BType, LayoutB, MatMulOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
     // 定义Fusion类型
-    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
+    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, MatMulOutType>::type;// ?
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MatMulOutType, FusionOp>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
