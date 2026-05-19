@@ -771,9 +771,17 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    bool enable16In32Out = NeedEnableFp32Output(
+        mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
+    bool addmmNeedBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
+
     const aclTensor* castOut = nullptr;
     if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
         castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
+    } else if (enable16In32Out && !addmmNeedBroadcast) {
+        OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3NdNzWithAlphaBetaOp branch");
+        // 16in32out场景优先走gemmV3通路
+        castOut = ExecGemmV3NdNzWithAlphaBetaOp(self, mat1, mat2, beta, alpha, uniqueExecutor.get(), enable16In32Out);
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
         auto biasMmOut = ExecMmOpWithBias(

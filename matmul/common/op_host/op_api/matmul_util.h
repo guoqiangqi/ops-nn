@@ -128,6 +128,14 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclScalar* beta,
                                            aclOpExecutor* executor);
 
+const aclTensor* ExecGemmV3NdNzWithAlphaBetaOp(const aclTensor* bias,
+                                               const aclTensor* self,
+                                               const aclTensor* mat2,
+                                               const aclScalar* alpha,
+                                               const aclScalar* beta,
+                                               aclOpExecutor* executor,
+                                               bool enable16In32Out = false);
+
 const aclTensor* ExecMmOp(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
     bool isFusion = false);
