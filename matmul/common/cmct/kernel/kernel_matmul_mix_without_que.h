@@ -54,6 +54,8 @@ public:
     const static int16_t FLAG_ID_MAX = 16;
     const static int16_t COUNT_ID_MAX = 15;
     const static int16_t COUNT_FLAG = 3;
+    const static int64_t GM_WORKSPACE_SMALL_N_LIMIT = 16;
+    const static int64_t GM_WORKSPACE_BASE_M_LIMIT = 1024;
     __aicore__ inline KernelMatmulMixWithoutQue()
     {}
     __aicore__ inline ~KernelMatmulMixWithoutQue()
@@ -91,6 +93,7 @@ public:
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
+    AscendC::GlobalTensor<CType> workspaceGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
     // shape
     TupleShape problemShape_{};
@@ -108,6 +111,7 @@ public:
         BlockMmadParams mmadParams;
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
+        GM_ADDR workspaceGmAddr{nullptr};
         Params() = default;
     };
 
@@ -127,6 +131,9 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType *>(blockMmadParams_.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType *>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(blockMmadParams_.cGmAddr));
+        if (params.workspaceGmAddr != nullptr) {
+            workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(params.workspaceGmAddr));
+        }
         // Support bias
         if (blockMmadParams_.biasGmAddr != nullptr) {
             isBias_ = true;
@@ -188,6 +195,11 @@ public:
         uint64_t cvIndex = 0;
         bool enableCVSync = false;
         int64_t n = Get<MNK_N>(problemShape_);
+        bool useGmWorkspace = false;
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+            useGmWorkspace =
+                Get<MNK_M>(problemShape_) >= GM_WORKSPACE_BASE_M_LIMIT && n < GM_WORKSPACE_SMALL_N_LIMIT;
+        }
         int64_t count = 0;
         int64_t countId = 0;
         // Process tiles in ping-pong mode
@@ -226,11 +238,25 @@ public:
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
                                 AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                         }
-                        // get ub tensor
-                        auto cLocal = epilogueOp.GetTensor();
-                        blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
-                            cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset,
-                            nOffset, false, true);
+                        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+                            if (useGmWorkspace) {
+                                blockMmadOp.template operator()<AscendC::GlobalTensor<CType>,
+                                    BlockMmadBuilder::formatB>(
+                                    workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
+                                    biasGlobal_[offsetBias], blockShape, mOffset, nOffset, false, true);
+                            } else {
+                                auto cLocal = epilogueOp.GetTensor();
+                                blockMmadOp.template operator()<AscendC::LocalTensor<CType>,
+                                    BlockMmadBuilder::formatB>(
+                                    cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
+                                    mOffset, nOffset, false, true);
+                            }
+                        } else {
+                            auto cLocal = epilogueOp.GetTensor();
+                            blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
+                                cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
+                                mOffset, nOffset, false, true);
+                        }
 
                         enableCVSync = true;
                         count++;
@@ -248,8 +274,21 @@ public:
                         // Synchronize with aic
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
-                        epilogueOp(
-                            {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC, (AIV_SYNC_AIC_FLAG + countId));
+                        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+                            if (useGmWorkspace) {
+                                epilogueOp.RunFromWorkspace(
+                                    {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC, workspaceGlobal_, offsetC,
+                                    (AIV_SYNC_AIC_FLAG + countId));
+                            } else {
+                                epilogueOp(
+                                    {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC,
+                                    (AIV_SYNC_AIC_FLAG + countId));
+                            }
+                        } else {
+                            epilogueOp(
+                                {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC,
+                                (AIV_SYNC_AIC_FLAG + countId));
+                        }
                     }
                 }
             }
@@ -270,4 +309,3 @@ public:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-

@@ -41,8 +41,8 @@ struct GeluFusionOpSelector<OP_TYPE_GELU_TANH, OutType> {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t GELU_OP_TYPE>
 __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, const MatMulV3BasicTilingData& tilingData,
-    int64_t batch = 0)
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
+    const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
     static_assert(
         GELU_OP_TYPE == OP_TYPE_GELU_ERF || GELU_OP_TYPE == OP_TYPE_GELU_TANH, "unsupported gelu op type");
@@ -63,7 +63,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
         BlockScheduler, DispatchPolicy>;
     using FusionOp = typename GeluFusionOpSelector<GELU_OP_TYPE, MmadOutType>::type;
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp, true>;
     using ProblemShape = MatmulShape;
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
@@ -71,7 +71,8 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         {tilingData.m, tilingData.n, tilingData.k, batch},
         {aGM, bGM, yGM, biasGM},
         {yGM, {nullptr}},
-        {&tilingData}};
+        {&tilingData},
+        workspaceGM};
     MatmulKernel mm;
     mm(params);
 }
