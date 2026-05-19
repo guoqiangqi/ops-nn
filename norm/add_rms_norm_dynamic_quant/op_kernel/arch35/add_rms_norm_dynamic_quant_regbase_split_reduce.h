@@ -363,8 +363,8 @@ private:
                 static_cast<uint8_t>(0), // rightPadding
                 static_cast<float>(0.0)  // paddingValue
             };
-            event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
             event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
             SetFlag<HardEvent::V_MTE2>(eventVMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
             RmsNorm::DataCopyImpl<float>(xOutTmpLocal, xOutTmpGm_[gmOffsetYTmp], 1, realN, 0, 0, padParams);
@@ -383,14 +383,14 @@ private:
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
             inQueueGamma_.FreeTensor(gammaLocal);
+            if constexpr (HAS_BETA) {
+                inQueueBeta_.FreeTensor(betaLocal);
+            }
             if constexpr (HAS_SMOOTH_SCALE1) {
                 inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
             }
             if constexpr (HAS_SMOOTH_SCALE2) {
                 inQueueSmoothScale2_.FreeTensor(smoothScale2Local);
-            }
-            if constexpr (HAS_BETA) {
-                inQueueBeta_.FreeTensor(betaLocal);
             }
 
             // Copy (rmsOut * smooth) to workspace
@@ -474,17 +474,17 @@ private:
     GlobalTensor<T_X> x1Gm_;
     GlobalTensor<T_X> x2Gm_;
     GlobalTensor<T_X> gammaGm_;
-    GlobalTensor<T_X> betaGm_;
     GlobalTensor<T_X> xGm_;
+    GlobalTensor<T_X> betaGm_;
     GlobalTensor<T_SMOOTH_SCALE> smoothScale1Gm_;
     GlobalTensor<T_SMOOTH_SCALE> smoothScale2Gm_;
     GlobalTensor<T_Y> y1Gm_;
     GlobalTensor<T_Y> y2Gm_;
+    GlobalTensor<float> xOutTmpGm_;
     GlobalTensor<float> scale1Gm_;
     GlobalTensor<float> scale2Gm_;
     GlobalTensor<float> y1TmpGm_;
     GlobalTensor<float> y2TmpGm_;
-    GlobalTensor<float> xOutTmpGm_;
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_;
     TQue<QuePosition::VECIN, 1> inQueueX2_;
@@ -492,9 +492,9 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueBeta_;
     TQue<QuePosition::VECIN, 1> inQueueSmoothScale1_;
     TQue<QuePosition::VECIN, 1> inQueueSmoothScale2_;
+    TQue<QuePosition::VECOUT, 1> outQueueX_;
     TQue<QuePosition::VECOUT, 1> outQueueY1_;
     TQue<QuePosition::VECOUT, 1> outQueueY2_;
-    TQue<QuePosition::VECOUT, 1> outQueueX_;
     TQue<QuePosition::VECOUT, 1> outQueueScale1_;
     TQue<QuePosition::VECOUT, 1> outQueueScale2_;
     TBuf<TPosition::VECCALC> rstdBuf_;
