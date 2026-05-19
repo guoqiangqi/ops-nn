@@ -461,6 +461,14 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
+                - ops/ops-nn/CMakeLists.txt
+                - ops/ops-nn/conv/common/tests/ut/op_graph/test_conv_fusion_pass_framework.h
+                - ops/ops-nn/conv/extend_conv2d/op_graph/fusion_pass/conv2d_postcube_to_extendconv2d_fusion_pass.h
+                - ops/ops-nn/norm/batch_norm/CMakeLists.txt
+                - ops/ops-nn/norm/layer_norm/CMakeLists.txt
+                - ops/ops-nn/norm/layer_norm_v3/CMakeLists.txt
+                - ops/ops-nn/norm/lp_norm_v2/CMakeLists.txt
+                - ops/ops-nn/pooling/max_pool3_d/CMakeLists.txt
             opensource_style: null
             kernel_style: null
         unrelease:
