@@ -49,7 +49,7 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 
     // Cout>256时会导致baseM/N过小，性能劣化明显, 需要走正常Kernel Split模板和重置kSCoutFullLoad_标志
     if (static_cast<uint32_t>(runInfo_.dedy_cout_g) > BASIC_BLOCK_SIZE_256) {
-        kSCoutFullLoad_ = 0;
+        kSCoutFullLoad_ = false;
         return false;
     }
 
