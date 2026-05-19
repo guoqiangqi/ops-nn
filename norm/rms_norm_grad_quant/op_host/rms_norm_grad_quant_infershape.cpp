@@ -42,7 +42,11 @@ static ge::graphStatus InferShape4RmsNormGradQuant(gert::InferShapeContext* cont
 static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormGradQuant");
-    context->SetOutputDataType(0, context->GetInputDataType(0));
+    if (context->GetInputShape(4) != nullptr) {
+        context->SetOutputDataType(0, ge::DT_HIFLOAT8);
+    } else {
+        context->SetOutputDataType(0, context->GetInputDataType(0));
+    }
     context->SetOutputDataType(1, DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormGradQuant");
     return GRAPH_SUCCESS;
