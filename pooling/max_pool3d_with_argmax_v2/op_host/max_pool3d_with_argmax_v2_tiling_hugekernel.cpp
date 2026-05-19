@@ -31,9 +31,7 @@ bool MaxPool3DWithArgmaxV2HugeKernelTiling::IsCapable()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
-        return false;
-    } 
+
     array<uint64_t, DHW_DIMS> parts{
         inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM]};
     LargeKernelCalcParts(parts, parts.size(), bufSizes, D_DIM);

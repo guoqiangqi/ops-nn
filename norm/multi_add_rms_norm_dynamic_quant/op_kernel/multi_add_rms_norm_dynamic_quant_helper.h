@@ -17,7 +17,7 @@
 #define __multi_add_rms_norm_dynamic_quant_HELPER_H_
 
 #include "reduce_common.h"
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #endif
 
@@ -99,7 +99,7 @@ __aicore__ inline void DataCopyEx(
 __aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& src_local, int32_t count)
 {
     float value = 0.0;
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (g_coreType == AIV) {
         ReduceMax(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -142,7 +142,7 @@ __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& srcLocal, int3
 __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32_t count)
 {
     float value = 0.0;
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (g_coreType == AIV) {
         ReduceSum(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
