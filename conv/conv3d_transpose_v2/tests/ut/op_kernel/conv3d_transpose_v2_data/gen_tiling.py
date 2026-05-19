@@ -14,14 +14,14 @@ import sys
 
 params_conv3d_dx_17 = [
     1, 1, 1, 1, 1, 1, # batchDim, groupDim, mDim, kDim, nDim, dDim
-    1, 0, # coreNum, unknown
+    1, # coreNum, unknown
     # conv tiling as belows
     1, 512, 512, 32, 32, 1, 1, 16, 4, # batch, cin, cout, cout1, cin1, cout1G, cin1G, c0, c0Bits
     5, 32, 32, # dout, ho, wo
     5, 32, 32, # di, hi, wi
     1, 1, 1, # dk, hk, wk
     1, 1, 1, 1, # group strideD, strideH, strideW
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, # pads & bp_pads
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, # pads & bp_pads
     1, 1, 1, # dilations
     2, 2, 1, 1, 1, # al0pb, bl0pb, cl0pb, al1pb, bl1pb
     1, 512, 32, 16, 5, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
