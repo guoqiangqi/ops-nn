@@ -1083,7 +1083,7 @@ if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_
         if constexpr (IsSame<T, float>::value) {
             LocalTensor<bfloat16_t> bf16Scratch = bf16ScratchBuffer_.Get<bfloat16_t>();
             uint32_t totalElems = static_cast<uint32_t>(maxUbBlockNum_ * blockSize_);
-            Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_RINT, totalElems);
+            Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_TRUNC, totalElems);
             PipeBarrier<PIPE_V>();
             auto bf16Addr = reinterpret_cast<__ubuf__ bfloat16_t*>(bf16Scratch.GetPhyAddr());
             ComputeMaxExpBf16(bf16Addr, maxExpLocalAddr, LoopNum2VF);
@@ -1118,7 +1118,7 @@ if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_
             if constexpr (IsSame<T, float>::value) {
                 LocalTensor<bfloat16_t> bf16Scratch = bf16ScratchBuffer_.Get<bfloat16_t>();
                 uint32_t totalElems = static_cast<uint32_t>(maxUbBlockNum_ * blockSize_);
-                Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_RINT, totalElems);
+                Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_TRUNC, totalElems);
                 PipeBarrier<PIPE_V>();
                 auto bf16Addr = reinterpret_cast<__ubuf__ bfloat16_t*>(bf16Scratch.GetPhyAddr());
                 ComputeMaxExpDynamicDtypeRangeBf16(bf16Addr, maxExpLocalAddr, LoopNum2VF);
@@ -1152,7 +1152,7 @@ if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_
             if constexpr (IsSame<T, float>::value) {
                 LocalTensor<bfloat16_t> bf16Scratch = bf16ScratchBuffer_.Get<bfloat16_t>();
                 uint32_t totalElems = static_cast<uint32_t>(maxUbBlockNum_ * blockSize_);
-                Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_RINT, totalElems);
+                Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_TRUNC, totalElems);
                 PipeBarrier<PIPE_V>();
                 auto bf16Addr = reinterpret_cast<__ubuf__ bfloat16_t*>(bf16Scratch.GetPhyAddr());
                 ComputeMaxExpcuBLASBf16(bf16Addr, maxExpLocalAddr, LoopNum2VF);

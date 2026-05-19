@@ -532,7 +532,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
     __ubuf__ DTYPE_X* rhsXAddr)
 {
-    if constexpr (IsSame<DTYPE_X, float) {
+    if constexpr (IsSame<DTYPE_X, float>::value) {
         AscendC::MicroAPI::MaskReg pregAll16 =
             AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg pregAll32 =
@@ -544,8 +544,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
 
         DataCopy(lhsRegs.fp32RegTensor0, lhsXAddr);
         DataCopy(lhsRegs.fp32RegTensor1, lhsXAddr + alignedPostAxisSize_ / 2);
-        AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(lhsRegs.bf16RegTensor0, lhsRegs.fp32RegTensor0, pregAll32);
-        AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(lhsRegs.bf16RegTensor1, lhsRegs.fp32RegTensor1, pregAll32);
+        AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16Zero>(lhsRegs.bf16RegTensor0, lhsRegs.fp32RegTensor0, pregAll32);
+        AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16One>(lhsRegs.bf16RegTensor1, lhsRegs.fp32RegTensor1, pregAll32);
 
         AscendC::MicroAPI::Add(
             (AscendC::MicroAPI::RegTensor<uint16_t>&)lhsRegs.xRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)lhsRegs.bf16RegTensor0, 
@@ -553,8 +553,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
         if constexpr (initRHS == 1) {
             DataCopy(rhsRegs.fp32RegTensor0, rhsXAddr);
             DataCopy(rhsRegs.fp32RegTensor1, rhsXAddr + alignedPostAxisSize_ / 2);
-            AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(rhsRegs.bf16RegTensor0, rhsRegs.fp32RegTensor0, pregAll32);
-            AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(rhsRegs.bf16RegTensor1, rhsRegs.fp32RegTensor1, pregAll32);
+            AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16Zero>(rhsRegs.bf16RegTensor0, rhsRegs.fp32RegTensor0, pregAll32);
+            AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16One>(rhsRegs.bf16RegTensor1, rhsRegs.fp32RegTensor1, pregAll32);
 
             AscendC::MicroAPI::Add(
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)rhsRegs.xRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)rhsRegs.bf16RegTensor0, 
