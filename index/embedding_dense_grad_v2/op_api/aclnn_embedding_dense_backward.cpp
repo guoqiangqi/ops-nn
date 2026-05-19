@@ -13,6 +13,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/sort.h"
+#include "level0/fill.h"
 #include "embedding_dense_grad.h"
 #include "level0/zero_op.h"
 #include "opdev/common_types.h"
