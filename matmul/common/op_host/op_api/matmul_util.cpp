@@ -445,9 +445,10 @@ static bool CheckMatmulV3Support(
         opImplModeEnum == 0x4 && mmOpInfo.shapeInfo.kDim >= 2048 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     bool isFP32Wnz = 
         mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
-    return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
-           isFP32Wnz;
+    bool originReturnValue = CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
+                             CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
+                             isFP32Wnz;
+    return true;
 }
 
 static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
@@ -488,7 +489,10 @@ static const aclTensor* GetMatMulOp(
                     x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
                 return mmOut;
             }
-
+            x1 = l0op::ReFormat(x1, mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ ? 
+                                op::Format::FORMAT_FRACTAL_NZ : op::Format::FORMAT_ND);
+            x2 = l0op::ReFormat(x2, mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ ? 
+                                op::Format::FORMAT_FRACTAL_NZ : op::Format::FORMAT_ND);
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
@@ -503,7 +507,10 @@ static const aclTensor* GetMatMulOp(
                 l0op::MatMulV3NzNzNd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
         }
-
+        x1 = l0op::ReFormat(x1, mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ ? 
+                            op::Format::FORMAT_FRACTAL_NZ : op::Format::FORMAT_ND);
+        x2 = l0op::ReFormat(x2, mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ ? 
+                            op::Format::FORMAT_FRACTAL_NZ : op::Format::FORMAT_ND);
         const aclTensor* mmOut =
             l0op::MatMulV3Nd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         return mmOut;
@@ -1875,6 +1882,15 @@ bool IsFormatSupportNd(const aclTensor *self, const aclTensor *mat2) {
   return true;
 }
 
+bool IsFormatSupportNdNz(const aclTensor *self, const aclTensor *mat2) {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_2201) {
+        bool isNdNzIn = self->GetStorageFormat() == Format::FORMAT_ND && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;        
+        return isNdNzIn;
+    }
+    return false;
+  }
+
 bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2) {
   op::Shape selfShape = self->GetViewShape();
   op::Shape mat2Shape = mat2->GetViewShape();
@@ -1998,6 +2014,10 @@ aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmO
     mmOpInfo.support_info.output_format = Format::FORMAT_ND;
     mmOpInfo.support_info.self_format = Format::FORMAT_ND;
     mmOpInfo.support_info.mat2_format = Format::FORMAT_ND;
+  } else if (IsFormatSupportNdNz(self, mat2)) {
+    mmOpInfo.support_info.output_format = Format::FORMAT_ND;
+    mmOpInfo.support_info.self_format = Format::FORMAT_ND;
+    mmOpInfo.support_info.mat2_format = Format::FORMAT_FRACTAL_NZ;
   } else {
     OP_LOGD("Matmul do not support NDNDND");
     // if Dav2002 and n%16==0
