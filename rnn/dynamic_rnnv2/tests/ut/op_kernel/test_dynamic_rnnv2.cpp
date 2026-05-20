@@ -16,6 +16,8 @@
 #include <iostream>
 #include <string>
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 #include "dynamic_rnnv2_tiling_def.h"
 #include "string.h"
 #endif
@@ -40,6 +42,7 @@ class dynamic_r_n_n_v2_test : public testing::Test {
     }
     static void TearDownTestCase() {
         std::cout << "dynamic_r_n_n_v2_test TearDown\n" << std::endl;
+        kernel_ut::CleanGeneratedBinFiles("./rnnv2_data");
     }
 };
 
@@ -51,12 +54,10 @@ TEST_F(dynamic_r_n_n_v2_test, test_case_1) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnnv2/tests/ut/op_kernel/rnnv2_data", "rnnv2_data");
+    kernel_ut::RunGenData("./rnnv2_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnnv2/tests/ut/op_kernel/rnnv2_data ./");
-    system("chmod -R 755 ./rnnv2_data/");
-    system("cd ./rnnv2_data/ && rm -rf ./*bin");
-    system("cd ./rnnv2_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t b1GMByteSize = input_size * 4 * hidden_size * sizeof(float);
@@ -249,12 +250,10 @@ TEST_F(dynamic_r_n_n_v2_test, test_case_2) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnnv2/tests/ut/op_kernel/rnnv2_data", "rnnv2_data");
+    kernel_ut::RunGenData("./rnnv2_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnnv2/tests/ut/op_kernel/rnnv2_data ./");
-    system("chmod -R 755 ./rnnv2_data/");
-    system("cd ./rnnv2_data/ && rm -rf ./*bin");
-    system("cd ./rnnv2_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t b1GMByteSize = input_size * 4 * hidden_size * sizeof(float);
