@@ -63,10 +63,6 @@ __aicore__ inline int64_t ComputePerCoreLength(const HardSigmoidGradTilingData* 
     return (remainder > tilingData->blockFactor) ? tilingData->blockFactor : remainder;
 }
 
-// Run the standard CopyIn → Compute → CopyOut tile loop. KernelT must expose:
-//     void CopyIn(int64_t progress, int64_t currentNum);
-//     void Compute(int64_t currentNum);
-//     void CopyOut(int64_t progress, int64_t currentNum);
 template <typename KernelT>
 __aicore__ inline void RunTileLoop(KernelT& op, int64_t blockLength, int64_t ubLength)
 {
