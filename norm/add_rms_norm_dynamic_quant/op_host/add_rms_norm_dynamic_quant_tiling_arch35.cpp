@@ -31,8 +31,6 @@ constexpr uint64_t X_INDEX = 2;
 constexpr uint64_t SCALE1_INDEX = 3;
 constexpr uint64_t SCALE2_INDEX = 4;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
-constexpr uint64_t DST_TYPE__ATTR_INDEX = 2;
-
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t MAX_DIM_CNT = 8;
