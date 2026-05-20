@@ -66,8 +66,8 @@ inline static bool IsRegbaseArch()
     PlatformInfo platInfo;
     OptionalInfo optInfo;
     OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platInfo, optInfo) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platInfo, optInfo) != SUCCESS, false,
+        kPassName.c_str(), "Get platform_info failed.");
     const std::string shortSoc = platInfo.str_info.short_soc_version;
     bool isRegbaseArch = (shortSoc == "Ascend950" || shortSoc == "MC62CM12A");
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", shortSoc.c_str(), isRegbaseArch);
@@ -266,7 +266,9 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OP_LOGE_IF(!IsRegbaseArch(), false, kPassName.c_str(), "MaxPoolWithArgmaxV3FusionPass can only support regbase arch, do nothing.");
+    if (!IsRegbaseArch()) {
+        return false;
+    }
 
     NodeIo inputIo;
     OP_LOGE_IF(
@@ -314,12 +316,18 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolWithArgmaxV3FusionPass");
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kInputIdx, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kInputIdx, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured input failed.");
     TensorDesc inputDesc;
-    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get input desc failed.");
+    OP_LOGE_IF(
+        inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get input desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kPoolIdx, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kPoolIdx, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
     AscendString sourceType;
@@ -333,7 +341,9 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     std::vector<int64_t> dilation;
     AscendString dataFormat;
     bool hasDilation = false;
-    if (!ConvertToV3Attrs(sourceNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(), ksize, strides, pads, dilation, dataFormat, hasDilation)) {
+    if (!ConvertToV3Attrs(
+            sourceNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(), ksize, strides, pads,
+            dilation, dataFormat, hasDilation)) {
         return nullptr;
     }
 
@@ -348,13 +358,19 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     int64_t dtype = static_cast<int64_t>(dtypeI32);
 
     auto graphBuilder = es::EsGraphBuilder("replacement");
-    auto repX = graphBuilder.CreateInput(0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(), inputDesc.GetShape().GetDims());
-    auto outputs = es::MaxPoolWithArgmaxV3(repX, ksize, strides, pads, dtype, hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+    auto repX = graphBuilder.CreateInput(
+        0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(), inputDesc.GetShape().GetDims());
+    auto outputs = es::MaxPoolWithArgmaxV3(
+        repX, ksize, strides, pads, dtype, hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode,
+        dataFormat.GetString());
 
     TensorDesc yOutputDesc;
-    OP_LOGE_IF(sourceNode.GetOutputDesc(0, yOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get y output desc failed.");
+    OP_LOGE_IF(
+        sourceNode.GetOutputDesc(0, yOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get y output desc failed.");
     TensorDesc argmaxOutputDesc;
-    OP_LOGE_IF(sourceNode.GetOutputDesc(1, argmaxOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get argmax output desc failed.");
+    OP_LOGE_IF(
+        sourceNode.GetOutputDesc(1, argmaxOutputDesc) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get argmax output desc failed.");
     auto outNode = outputs.y.GetProducer();
     outNode->UpdateOutputDesc(0, yOutputDesc);
     outNode->UpdateOutputDesc(1, argmaxOutputDesc);

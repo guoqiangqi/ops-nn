@@ -278,7 +278,9 @@ std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
 
 bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OP_LOGE_IF(!IsRegbaseSoc(), false, kPassName.c_str(), "MaxPoolGradWithArgmaxV3FusionPass can only support regbase arch, do nothing.");
+    if (!IsRegbaseSoc()) {
+        return false;
+    }
 
     NodeIo inputIo;
     OP_LOGE_IF(
@@ -326,17 +328,27 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolGradWithArgmaxV3FusionPass");
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured input failed.");
     TensorDesc inputDesc;
-    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get input desc failed.");
+    OP_LOGE_IF(
+        inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get input desc failed.");
 
     NodeIo gradIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured grad failed.");
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured grad failed.");
     TensorDesc gradDesc;
-    OP_LOGE_IF(gradIo.node.GetOutputDesc(gradIo.index, gradDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get grad desc failed.");
+    OP_LOGE_IF(
+        gradIo.node.GetOutputDesc(gradIo.index, gradDesc) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get grad desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
     AscendString sourceType;
@@ -350,7 +362,9 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
     std::vector<int64_t> dilation;
     AscendString dataFormat;
     bool hasDilation = false;
-    if (!ConvertAttrsToV3(sourceNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(), ksize, strides, pads, dilation, dataFormat, hasDilation)) {
+    if (!ConvertAttrsToV3(
+            sourceNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(), ksize, strides, pads,
+            dilation, dataFormat, hasDilation)) {
         return nullptr;
     }
 
@@ -363,13 +377,19 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
     int64_t dtype = static_cast<int64_t>(dtypeI32);
 
     auto graphBuilder = es::EsGraphBuilder("replacement");
-    auto repX = graphBuilder.CreateInput(0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(), inputDesc.GetShape().GetDims());
-    auto repGrad = graphBuilder.CreateInput(1, "grad", gradDesc.GetDataType(), gradDesc.GetFormat(), gradDesc.GetShape().GetDims());
-    auto repArgmax = graphBuilder.CreateInput(2, "argmax", DT_INT32, gradDesc.GetFormat(), gradDesc.GetShape().GetDims());
-    auto repY = es::MaxPoolGradWithArgmaxV3(repX, repGrad, repArgmax, ksize, strides, pads, dtype, hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+    auto repX = graphBuilder.CreateInput(
+        0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(), inputDesc.GetShape().GetDims());
+    auto repGrad = graphBuilder.CreateInput(
+        1, "grad", gradDesc.GetDataType(), gradDesc.GetFormat(), gradDesc.GetShape().GetDims());
+    auto repArgmax =
+        graphBuilder.CreateInput(2, "argmax", DT_INT32, gradDesc.GetFormat(), gradDesc.GetShape().GetDims());
+    auto repY = es::MaxPoolGradWithArgmaxV3(
+        repX, repGrad, repArgmax, ksize, strides, pads, dtype, hasDilation ? dilation : std::vector<int64_t>{1, 1},
+        ceilMode, dataFormat.GetString());
 
     TensorDesc outputDesc;
-    OP_LOGE_IF(sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
+    OP_LOGE_IF(
+        sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
     TensorDesc argmaxInputDesc;
     repArgmax.GetProducer()->GetOutputDesc(0, argmaxInputDesc);
     auto outNode = repY.GetProducer();
