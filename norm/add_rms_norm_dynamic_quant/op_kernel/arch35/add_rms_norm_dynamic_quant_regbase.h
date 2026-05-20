@@ -260,13 +260,31 @@ private:
         }
 
         SetOverflowMode<T_Y>(0);
-        ComputeYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
-            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx,
-            baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
+        if (hasSmoothScale1_) {
+            if (hasBeta_) {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            } else {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            }
+        } else {
+            if (hasBeta_) {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, false, true, T_Y>(
+                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            } else {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, false, false, T_Y>(
+                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            }
+        }
         if (hasSmoothScale2_) {
-            ComputeYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
-                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx,
-                baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
+            if (hasBeta_) {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                    y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            } else {
+                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                    y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_);
+            }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -335,7 +353,6 @@ private:
     uint64_t tailMOuter_;
     uint64_t baseNB8Align_;
     // Other
-    uint32_t vfLength_{0};
     int64_t oriOverflowMode_{0};
 };
 } // namespace AddRmsNormDynamicQuant

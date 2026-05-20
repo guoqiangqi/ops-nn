@@ -372,13 +372,31 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
             SetOverflowMode<T_Y>(0);
-            ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
-                scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0,
-                baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
+            if (hasSmoothScale1_) {
+                if (hasBeta_) {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
+                } else {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
+                }
+            } else {
+                if (hasBeta_) {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, false, true, T_Y>(
+                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
+                } else {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, false, false, T_Y>(
+                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
+                }
+            }
             if (hasY2Scale2_) {
-                ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
-                    scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0,
-                    baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
+                if (hasBeta_) {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                        scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_);
+                } else {
+                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                        scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_);
+                }
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -536,7 +554,6 @@ private:
     uint64_t baseNB8Align_;
     uint64_t baseNB32Align_;
     // Other
-    uint32_t vfLength_{0};
     int64_t oriOverflowMode_{0};
 };
 } // namespace AddRmsNormDynamicQuant

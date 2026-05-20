@@ -72,11 +72,11 @@ BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantEmptyTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numM);
 TILING_DATA_FIELD_DEF(uint64_t, hasSmoothScale1);
 TILING_DATA_FIELD_DEF(uint64_t, hasSmoothScale2);
-TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum)
+TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(uint64_t, mPerCore);
 TILING_DATA_FIELD_DEF(uint64_t, mLastCore);
 TILING_DATA_FIELD_DEF(uint64_t, ubSize);
-TILING_DATA_FIELD_DEF(uint64_t, mPerUB)
+TILING_DATA_FIELD_DEF(uint64_t, mPerUB);
 TILING_DATA_FIELD_DEF(uint64_t, coreUbBlockCount);
 TILING_DATA_FIELD_DEF(uint64_t, lastCoreBlockCount);
 TILING_DATA_FIELD_DEF(uint64_t, mTailUb);

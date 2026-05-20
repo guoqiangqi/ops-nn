@@ -173,13 +173,33 @@ public:
                 y2Local = outQueueY2_.AllocTensor<T_Y>();
             }
             SetOverflowMode<T_Y>(0);
-            ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
-                scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale1_);
+            if (hasSmoothScale1_) {
+                if (hasBeta_) {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                        scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                } else {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                        scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                }
+            } else {
+                if (hasBeta_) {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, false, true, T_Y>(
+                        scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                } else {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, false, false, T_Y>(
+                        scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                }
+            }
             PipeBarrier<PIPE_V>();
             ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
             if (hasSmoothScale2_) {
-                ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
-                    scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale2_);
+                if (hasBeta_) {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
+                        scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                } else {
+                    ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
+                        scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                }
                 PipeBarrier<PIPE_V>();
                 ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
             }
@@ -518,12 +538,12 @@ private:
     }
 
     template <
-        typename T_XPF32, typename T_GAMMA, typename T_SMOOTHSCALE = float, typename T_YB8>
+        typename T_XPF32, typename T_GAMMA, typename T_SMOOTHSCALE = float, bool HAS_SMOOTH_SCALE = true,
+        bool HAS_BETA = false, typename T_YB8>
     __aicore__ inline void ComputeMutlScale(
         LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal, LocalTensor<float>& rstdLocal,
         LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
-        LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM, uint64_t baseN, uint64_t baseNDtypeAlign,
-        bool hasSmoothScale)
+        LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
     {
         uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
         uint16_t curAloops = static_cast<uint16_t>(realM);
@@ -531,11 +551,11 @@ private:
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* betaAddr;
-        if (hasBeta_) {
+        if constexpr (HAS_BETA) {
             betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
         __local_mem__ T_SMOOTHSCALE* smoothScaleAddr;
-        if (hasSmoothScale) {
+        if constexpr (HAS_SMOOTH_SCALE) {
             smoothScaleAddr = (__ubuf__ T_SMOOTHSCALE*)smoothScaleLocal.GetPhyAddr();
         }
         __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
@@ -558,18 +578,18 @@ private:
                     maskReg = UpdateMask<float>(sregElewiseNum);
                     NormCommon::LoadCastRegVF(xRegFp32, xAddr + curA * baseNDtypeAlign, idx, maskReg);
                     NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-                    if (hasBeta_) {
+                    if constexpr (HAS_BETA) {
                         NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
                     }
-                    if (hasSmoothScale) {
+                    if constexpr (HAS_SMOOTH_SCALE) {
                         NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
                     Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    if (hasBeta_) {
+                    if constexpr (HAS_BETA) {
                         Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                     }
-                    if (hasSmoothScale) {
+                    if constexpr (HAS_SMOOTH_SCALE) {
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                         DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
                         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
@@ -696,7 +716,6 @@ private:
     uint64_t tailMOuter_;
     uint64_t baseNB8Align_;
     // Other
-    uint32_t vfLength_{0};
 };
 } // namespace AddRmsNormDynamicQuant
-#endif // _ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_H_
+#endif // ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_PERF_H_
