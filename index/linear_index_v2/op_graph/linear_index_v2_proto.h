@@ -38,10 +38,10 @@ namespace ge {
 * Warning:THIS FUNCTION IS EXPERIMENTAL. Please do not use.
 */
 REG_OP(LinearIndexV2)
-    .DYNAMIC_INPUT(indices, TensorType({DT_INT64, DT_INT32}))
+    .DYNAMIC_INPUT(indices, TensorType({DT_INT32, DT_INT64}))
     .INPUT(stride, TensorType({DT_INT32}))
     .INPUT(value_size, TensorType({DT_INT32}))
-    .OUTPUT(index, TensorType({DT_INT32}))
+    .OUTPUT(index, TensorType({DT_INT32, DT_INT64}))
     .OP_END_FACTORY_REG(LinearIndexV2)
 } // namespace ge
 #endif
