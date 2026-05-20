@@ -455,7 +455,7 @@ __aicore__ inline void InitTque(Intf *self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (hasBias) {
+        if (unlikely(hasBias)) {
             InitBiasTque(self);
         }
         InitScaleTque(self);
@@ -539,7 +539,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 template <class Intf, bool hasBias>
 static __aicore__ inline void NoNeedComputeHandle(Intf *self)
 {
-    if (!hasBias) {
+    if (likely(!hasBias)) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
