@@ -41,11 +41,46 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "hard_sigmoid_grad_tiling_data.h"
 #include "hard_sigmoid_grad_tiling_key.h"
-#include "hard_sigmoid_grad_common.h"
 
 namespace NsHardSigmoidGrad {
 
 using namespace AscendC;
+
+// ─── Per-core slice + tile loop helpers ──────────────────────────────────────
+// Used to live in hard_sigmoid_grad_common.h to dedup between the (now-unified)
+// fp32 and cast kernel classes. After the fp32/half/bf16 paths merged into a
+// single template HardSigmoidGrad<T>, only one caller remains, so the helpers
+// were folded back here for locality.
+//
+// Precondition: tilingData != nullptr. Caller passes the address of a local
+// HardSigmoidGradTilingData populated by GET_TILING_DATA_WITH_STRUCT (kernel-side
+// macro that copies the host-prepared tilingData from GM to a stack object), so
+// the pointer is always valid. No runtime null check is performed here to keep
+// the __aicore__ helper branch-free.
+__aicore__ inline int64_t ComputePerCoreLength(const HardSigmoidGradTilingData* tilingData)
+{
+    int64_t remainder = tilingData->totalLength - tilingData->blockFactor * AscendC::GetBlockIdx();
+    return (remainder > tilingData->blockFactor) ? tilingData->blockFactor : remainder;
+}
+
+// Run the standard CopyIn → Compute → CopyOut tile loop. KernelT must expose:
+//     void CopyIn(int64_t progress, int64_t currentNum);
+//     void Compute(int64_t currentNum);
+//     void CopyOut(int64_t progress, int64_t currentNum);
+template <typename KernelT>
+__aicore__ inline void RunTileLoop(KernelT& op, int64_t blockLength, int64_t ubLength)
+{
+    if (blockLength <= 0) {
+        return;
+    }
+    int64_t loopCount = (blockLength + ubLength - 1) / ubLength;
+    for (int64_t i = 0; i < loopCount; i++) {
+        int64_t currentNum = (i == (loopCount - 1)) ? (blockLength - ubLength * i) : ubLength;
+        op.CopyIn(i, currentNum);
+        op.Compute(currentNum);
+        op.CopyOut(i, currentNum);
+    }
+}
 
 // Down-cast RoundMode trait for the cast path.
 // half  → CAST_RINT  (nearest, banker's rounding)
