@@ -94,4 +94,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp](examples/arch35/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过[aclnnBinaryCrossEntropyWithLogitsBackward](docs/aclnnBinaryCrossEntropyWithLogitsBackward.md)接口方式调用SigmoidCrossEntropyWithLogitsGradV2算子。 |
+| aclnn接口  | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp](examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过[aclnnBinaryCrossEntropyWithLogitsBackward](docs/aclnnBinaryCrossEntropyWithLogitsBackward.md)接口方式调用SigmoidCrossEntropyWithLogitsGradV2算子。 |
