@@ -287,6 +287,8 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_900000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_900001, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_900002, BatchNormV3InferLastChannelTilingData);
 
 struct ParamsBatchNormV3 {
     uint64_t coreNum = 0;
