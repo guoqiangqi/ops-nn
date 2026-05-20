@@ -27,6 +27,9 @@
 
 namespace optiling {
 
+struct SwigluGatedMlpCompileInfo {
+};
+
 constexpr uint64_t WG_MLP_STATIC_FLOAT16 = 1;
 constexpr uint64_t WG_MLP_STATIC_FLOAT32 = 2;
 constexpr uint64_t WG_MLP_STATIC_BF16 = 3;
