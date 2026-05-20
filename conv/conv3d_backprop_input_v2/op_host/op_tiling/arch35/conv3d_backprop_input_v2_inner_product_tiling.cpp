@@ -1000,7 +1000,7 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
 void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
 {
     if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
-        l0Params.cl0Pbuffer = DB_ON;
+        l0Params.cl0Pbuffer = DB_OFF;
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
     }

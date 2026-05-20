@@ -147,7 +147,7 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
         // 下方的判定条件为经验值，k很小同时n也很小时，可能混有MTE2、MTE1、scalar bound，此时c0 DB不一定有收益
         if (tilingRunInfo_.nValue >= tilingRunInfo_.kValue * TWO ||
             tilingRunInfo_.nValue >= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128)) {
-            l0Params.cl0Pbuffer = DB_ON;
+            l0Params.cl0Pbuffer = DB_OFF;
         }
         bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByteL0b_;
     }
