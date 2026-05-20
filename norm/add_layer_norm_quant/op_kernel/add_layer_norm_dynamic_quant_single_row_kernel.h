@@ -51,6 +51,7 @@ public:
               + Count(bias) * alignedCol * sizeof(T)
               + 512Btyes(256 + reduceOut)
         */
+        Ppipe->InitBuffer(tensor_buf, 32);
 
         Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * ROUND_UP32(this->numLastDimAligned * sizeof(T))); // 2 * D * 2
         Ppipe->InitBuffer(yQue, BUFFER_NUM, ROUND_UP32(this->numLastDimRoundUp32 * sizeof(T)));        // D * 2
@@ -66,8 +67,9 @@ public:
     __aicore__ inline void Process()
     {
         LocalTensor<T> biasLocal = biasBuf.template Get<T>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
         if constexpr (IS_BIAS_BROADCAST) {
-            DataCopyEx(biasLocal, this->biasGm, this->numLastDim);
+            DataCopyEx(biasLocal, this->biasGm, tensor_local, this->numLastDim);
         }
 
         int32_t outLoopCount = this->rowWork / ROW_FACTOR;
@@ -111,10 +113,11 @@ private:
     __aicore__ inline void CopyInX1X2(uint64_t gmOffset, LocalTensor<T>& biasLocal)
     {
         LocalTensor<T> x1x2LocalIn = inRowsQue.template AllocTensor<T>();
-        DataCopyEx(x1x2LocalIn[0], this->x1Gm[gmOffset], this->numLastDim);
-        DataCopyEx(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset], this->numLastDim);
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
+        DataCopyEx(x1x2LocalIn[0], this->x1Gm[gmOffset], tensor_local, this->numLastDim);
+        DataCopyEx(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset], tensor_local, this->numLastDim);
         if constexpr (IS_BIAS_ELEWISE) {
-            DataCopyEx(biasLocal, this->biasGm[gmOffset], this->numLastDim);
+            DataCopyEx(biasLocal, this->biasGm[gmOffset], tensor_local, this->numLastDim);
         }
         inRowsQue.EnQue(x1x2LocalIn);
     }
@@ -123,6 +126,7 @@ private:
     {
         auto addBufLocal = xBufFp32.Get<float>();
         auto yBufLocal = yBufFp32.Get<float>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
         auto x1x2Local = inRowsQue.template DeQue<T>();
         auto x1Local = x1x2Local[0];
@@ -163,7 +167,7 @@ private:
             PipeBarrier<PIPE_V>();
             yQue.template EnQue<T>(xLocal);
             auto x = yQue.template DeQue<T>();
-            DataCopyEx(this->xGm[gmOffset], x, size);
+            DataCopyEx(this->xGm[gmOffset], x, tensor_local, size);
             yQue.FreeTensor(x);
         }
     }
@@ -171,8 +175,9 @@ private:
     __aicore__ inline void ComputeLayerNorm(uint64_t gmOffset)
     {
         LocalTensor<T> gammaBetaIn = inRowsQue.template AllocTensor<T>();
-        DataCopyEx(gammaBetaIn[0], this->gammaGm, this->numLastDim);
-        DataCopyEx(gammaBetaIn[this->numLastDimAligned], this->betaGm, this->numLastDim);
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
+        DataCopyEx(gammaBetaIn[0], this->gammaGm, tensor_local, this->numLastDim);
+        DataCopyEx(gammaBetaIn[this->numLastDimAligned], this->betaGm, tensor_local, this->numLastDim);
 
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -221,6 +226,7 @@ private:
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
         if (!smooth1Exist) {
             Abs(yLocalFp32, xLocalFp32, this->numLastDim);
@@ -239,7 +245,7 @@ private:
             yQue.EnQue(yLocal);
         } else if (!smooth2Exist) {
             LocalTensor<T> smooth1In = inRowsQue.template AllocTensor<T>();
-            DataCopyEx(smooth1In[0], smooth1Gm, this->numLastDim);
+            DataCopyEx(smooth1In[0], smooth1Gm, tensor_local, this->numLastDim);
             inRowsQue.EnQue(smooth1In);
             auto smooth1Local = inRowsQue.template DeQue<T>();
 
@@ -261,8 +267,8 @@ private:
             yQue.EnQue(yLocal);
         } else {
             LocalTensor<T> smooth12In = inRowsQue.template AllocTensor<T>();
-            DataCopyEx(smooth12In[0], smooth1Gm, this->numLastDim);
-            DataCopyEx(smooth12In[this->numLastDimAligned], smooth2Gm, this->numLastDim);
+            DataCopyEx(smooth12In[0], smooth1Gm, tensor_local, this->numLastDim);
+            DataCopyEx(smooth12In[this->numLastDimAligned], smooth2Gm, tensor_local, this->numLastDim);
             inRowsQue.EnQue(smooth12In);
             auto smooth12Local = inRowsQue.template DeQue<T>();
             auto smooth1Local = smooth12Local[0];
@@ -335,11 +341,12 @@ private:
     __aicore__ inline void CopyOut(uint64_t gmOffset)
     {
         LocalTensor<int8_t> res12 = yQue.template DeQue<int8_t>();
+        LocalTensor<int8_t> tensor_local = tensor_buf.Get<int8_t>();
         auto res1 = res12[0];
         auto res2 = res12[this->numLastDimRoundUp32];
-        DataCopyEx(this->y1Gm[gmOffset], res1, this->numLastDim);
+        DataCopyEx(this->y1Gm[gmOffset], res1, tensor_local, this->numLastDim);
         if (smooth2Exist) {
-            DataCopyEx(this->y2Gm[gmOffset], res2, this->numLastDim);
+            DataCopyEx(this->y2Gm[gmOffset], res2, tensor_local, this->numLastDim);
         }
         yQue.FreeTensor(res12);
     }
@@ -349,9 +356,10 @@ private:
         LocalTensor<float> outScalesLocal = scalesQue.template DeQue<float>();
         LocalTensor<float> outScales1Local = outScalesLocal[0];
         LocalTensor<float> outScales2Local = outScalesLocal[ROW_FACTOR];
-        DataCopyEx(outScale1Gm[gmOffset], outScales1Local, copyInNums);
+        LocalTensor<float> tensor_local = tensor_buf.Get<float>();
+        DataCopyEx(outScale1Gm[gmOffset], outScales1Local, tensor_local, copyInNums);
         if (smooth2Exist) {
-            DataCopyEx(outScale2Gm[gmOffset], outScales2Local, copyInNums);
+            DataCopyEx(outScale2Gm[gmOffset], outScales2Local, tensor_local, copyInNums);
         }
         scalesQue.FreeTensor(outScalesLocal);
     }
@@ -367,6 +375,7 @@ private:
 
     TBuf<TPosition::VECCALC> biasBuf;
     TBuf<TPosition::VECCALC> divisorBuf;
+    TBuf<TPosition::VECCALC> tensor_buf;
 
     GlobalTensor<T> smooth1Gm;
     GlobalTensor<T> smooth2Gm;
