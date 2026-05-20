@@ -15,6 +15,8 @@
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -36,6 +38,7 @@ class multi_scale_deformable_attn_function_test : public testing::Test {
     }
     static void TearDownTestCase() {
         cout << "multi_scale_deformable_attn_function_test TearDown\n" << endl;
+        kernel_ut::CleanGeneratedBinFiles("./multi_scale_deformable_attn_function_data");
     }
 };
 
@@ -69,15 +72,11 @@ TEST_F(multi_scale_deformable_attn_function_test, msda_test_high_perf) {
     uint32_t blockDim = 48;
 
     memset(workspace, 0, 16 * 1024 * 1024);
-    system("cp -rf ../../../../vfusion/multi_scale_deformable_attn_function/tests/ut/op_kernel/multi_scale_deformable_attn_function_data/ ./");
-    system("chmod -R 755 ./multi_scale_deformable_attn_function_data/");
-    system("cd ./multi_scale_deformable_attn_function_data/ && rm -rf ./*bin");
-    // bs, num_heads, channels, num_levels, num_points, num_queries
-    system("cd ./multi_scale_deformable_attn_function_data/ && python3 gen_data.py 1 8 64 1 2 100");
-    system("cd ./multi_scale_deformable_attn_function_data/ && python3 gen_tiling.py 1 8 64 1 2 100");
+    kernel_ut::SetupTestEnvironment("vfusion/multi_scale_deformable_attn_function/tests/ut/op_kernel/multi_scale_deformable_attn_function_data", "multi_scale_deformable_attn_function_data");
+    kernel_ut::RunGenData("./multi_scale_deformable_attn_function_data", {"1", "8", "64", "1", "2", "100"});
+    kernel_ut::RunGenTiling("./multi_scale_deformable_attn_function_data", "1 8 64 1 2 100");
 
-    char * path_ = get_current_dir_name();
-    string path(path_);
+    string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/multi_scale_deformable_attn_function_data/value.bin", value_size, value, value_size);
     ReadFile(path + "/multi_scale_deformable_attn_function_data/value_spatial_shape.bin", value_spatial_shape_size, value_spatial_shape, value_spatial_shape_size);
     ReadFile(path + "/multi_scale_deformable_attn_function_data/level_start_index.bin", level_start_index_size, level_start_index, level_start_index_size);
@@ -102,6 +101,4 @@ TEST_F(multi_scale_deformable_attn_function_test, msda_test_high_perf) {
     AscendC::GmFree(output);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-
-    free(path_);
 }

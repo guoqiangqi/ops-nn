@@ -17,6 +17,8 @@
 #include "tikicpulib.h"
 #include "test_apply_fused_ema_adam_tiling_def.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 #include <cstdint>
 
@@ -36,16 +38,14 @@ protected:
     static void TearDownTestCase()
     {
         std::cout << "apply_fused_ema_adam_test TearDown\n" << std::endl;
+        kernel_ut::CleanGeneratedBinFiles("./apply_fused_ema_adam_data");
     }
 };
 
 TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'f32'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(float);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
@@ -111,11 +111,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'f32'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(float);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
@@ -181,11 +178,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'f16'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(half);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
@@ -251,11 +245,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'f16'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(half);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
@@ -321,11 +312,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'bf16'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(DT_BF16);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
@@ -391,11 +379,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
-    system("chmod -R 755 ./apply_fused_ema_adam_data/");
-    system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
+    kernel_ut::SetupTestEnvironment("optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data", "apply_fused_ema_adam_data");
+    kernel_ut::RunGenData("./apply_fused_ema_adam_data", {"'bf16'", "'[32, 64280]'", "'[1, 8]'", "'[-5, 5]'"});
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 32 * 64280 * sizeof(DT_BF16);
     size_t inputStepSize = 1 * 8 * sizeof(int64_t);
