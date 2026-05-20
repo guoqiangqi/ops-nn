@@ -455,7 +455,7 @@ __aicore__ inline void InitTque(Intf *self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (hasBias) {
+        if (unlikely(hasBias)) {
             InitBiasTque(self);
         }
         InitScaleTque(self);
@@ -497,7 +497,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf, hasBias>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if (hasBias) {
+    if (unlikely(hasBias)) {
         if (!self->ctx.computeBiasOnce_) {
             ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
         }
@@ -539,7 +539,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 template <class Intf, bool hasBias>
 static __aicore__ inline void NoNeedComputeHandle(Intf *self)
 {
-    if (!hasBias) {
+    if (likely(!hasBias)) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -766,15 +766,15 @@ static __aicore__ inline void SetDequantScale(Intf *self)
     }
 }
 
-template <class Intf, bool sync, bool hasBias>
-static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output)
+template <class Intf, bool sync>
+static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output, bool hasBias)
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
 
-    if (hasBias) {
+    if (unlikely(hasBias)) {
         self->ctx.computeBiasOnce_ = false;
     }    
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
@@ -786,7 +786,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         while (self->template Iterate<sync>(false, hasBias)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if (hasBias && computeBiasTimes > 0) {
+            if (unlikely(hasBias) && computeBiasTimes > 0) {
                 self->ctx.computeBiasOnce_ = false;
                 computeBiasTimes -= 1;
             }
@@ -986,7 +986,7 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
             if (unlikely(self->ctx.tiling_->hk == 1)) {
                 return true;
             }
-            if (hasBias) {
+            if (unlikely(hasBias)) {
                 Compute<Intf, true>(self);
             } else {
                 Compute<Intf, false>(self);
@@ -1039,7 +1039,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (hasBias && !self->ctx.enableSplitK_) {
+        if (unlikely(hasBias) && !self->ctx.enableSplitK_) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
@@ -1054,7 +1054,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        if (hasBias) {
+        if (unlikely(hasBias)) {
             Compute<Intf, true>(self);
         } else {
             Compute<Intf, false>(self);
@@ -1069,7 +1069,7 @@ struct IterateAll {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
         bool hasBias = self->ctx.hasBias_;
-        if (hasBias && self->ctx.tiling_->isBiasFullLoad) {
+        if (unlikely(hasBias) && self->ctx.tiling_->isBiasFullLoad) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
@@ -1083,11 +1083,7 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                if (hasBias) {
-                    CalcSplitK_<Intf, sync, true>(self, enAtomic, output);
-                } else {
-                    CalcSplitK_<Intf, sync, false>(self, enAtomic, output);
-                }
+                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
