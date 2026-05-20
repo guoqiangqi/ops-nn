@@ -24,6 +24,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/platform.h"
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
@@ -388,6 +389,8 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
             OP_CHECK_DTYPE_NOT_SUPPORT(bias, Y_SUPPORT_LIST, return false);
             // 检查2：bias dtype 必须与 out dtype 一致
             if (bias->GetDataType() != out->GetDataType()) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("opName", "bias",
+ 	                     "xxx1", "xxx2");
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                          "In MxA8W4 mode, bias dtype must be consistent with output dtype. ");
                 return false;
