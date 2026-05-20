@@ -123,14 +123,13 @@ __aicore__ inline void SoftsignGrad<T, BUFFER_MODE>::CopyIn(int64_t progress, in
     AscendC::LocalTensor<T> gradLocal = inputQueueGrad.template AllocTensor<T>();
     AscendC::LocalTensor<T> featLocal = inputQueueFeat.template AllocTensor<T>();
 
-    AscendC::DataCopyParams copyParams;
+    AscendC::DataCopyExtParams copyParams;
+    AscendC::DataCopyPadExtParams<T> padParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
 
-    AscendC::DataCopyPad(gradLocal, gradientsGm[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    AscendC::DataCopyPad(featLocal, featuresGm[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(gradLocal, gradientsGm[progress * ubLength_], copyParams, padParams);
+    AscendC::DataCopyPad(featLocal, featuresGm[progress * ubLength_], copyParams, padParams);
 
     inputQueueGrad.EnQue(gradLocal);
     inputQueueFeat.EnQue(featLocal);
@@ -188,11 +187,9 @@ __aicore__ inline void SoftsignGrad<T, BUFFER_MODE>::CopyOut(int64_t progress, i
 {
     AscendC::LocalTensor<T> outLocal = outputQueue.template DeQue<T>();
 
-    AscendC::DataCopyParams copyParams;
+    AscendC::DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
 
     AscendC::DataCopyPad(outputGm[progress * ubLength_], outLocal, copyParams);
     outputQueue.FreeTensor(outLocal);
