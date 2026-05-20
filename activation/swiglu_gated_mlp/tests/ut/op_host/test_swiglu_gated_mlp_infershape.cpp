@@ -36,15 +36,17 @@ TEST_F(SwigluGatedMlpInferShape, full_mlp_infershape)
     op.UpdateInputDesc("x", create_desc({2, 3}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gate_up_weight", create_desc({3, 8}, ge::DT_FLOAT16));
     op.UpdateInputDesc("down_weight", create_desc({4, 2}, ge::DT_FLOAT16));
-    op.SetAttr("cubeMathType", 1);
+    op.SetAttr("cubeMathType", static_cast<int64_t>(1));
 
     Runtime2TestParam param{{"cubeMathType"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
 
     auto yDesc = op.GetOutputDesc(0);
     std::vector<int64_t> expectedShape = {2, 2};
     EXPECT_EQ(yDesc.GetShape().GetDims(), expectedShape);
+
+    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
+    yDesc = op.GetOutputDesc(0);
     EXPECT_EQ(yDesc.GetDataType(), ge::DT_FLOAT16);
 }
 
@@ -54,15 +56,17 @@ TEST_F(SwigluGatedMlpInferShape, swiglu_stage_infershape)
     op.UpdateInputDesc("x", create_desc({2, 8}, ge::DT_FLOAT));
     op.UpdateInputDesc("gate_up_weight", create_desc({3, 8}, ge::DT_FLOAT));
     op.UpdateInputDesc("down_weight", create_desc({4, 2}, ge::DT_FLOAT));
-    op.SetAttr("cubeMathType", 102);
+    op.SetAttr("cubeMathType", static_cast<int64_t>(102));
 
     Runtime2TestParam param{{"cubeMathType"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
 
     auto yDesc = op.GetOutputDesc(0);
     std::vector<int64_t> expectedShape = {2, 4};
     EXPECT_EQ(yDesc.GetShape().GetDims(), expectedShape);
+
+    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
+    yDesc = op.GetOutputDesc(0);
     EXPECT_EQ(yDesc.GetDataType(), ge::DT_FLOAT);
 }
 
@@ -72,7 +76,7 @@ TEST_F(SwigluGatedMlpInferShape, illegal_gate_up_shape)
     op.UpdateInputDesc("x", create_desc({2, 3}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gate_up_weight", create_desc({3, 7}, ge::DT_FLOAT16));
     op.UpdateInputDesc("down_weight", create_desc({4, 2}, ge::DT_FLOAT16));
-    op.SetAttr("cubeMathType", 1);
+    op.SetAttr("cubeMathType", static_cast<int64_t>(1));
 
     Runtime2TestParam param{{"cubeMathType"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);

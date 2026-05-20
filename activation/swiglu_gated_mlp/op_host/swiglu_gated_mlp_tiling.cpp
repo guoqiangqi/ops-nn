@@ -525,9 +525,6 @@ ge::graphStatus SaveTilingAndWorkspace(gert::TilingContext *context, int64_t sta
     return ge::GRAPH_SUCCESS;
 }
 
-struct SwigluGatedMlpCompileInfo {
-};
-
 static ge::graphStatus TilingPrepareForSwigluGatedMlp(gert::TilingParseContext *context)
 {
     OP_TILING_CHECK(context == nullptr,
