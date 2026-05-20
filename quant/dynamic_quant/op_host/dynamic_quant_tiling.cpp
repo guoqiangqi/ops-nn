@@ -728,6 +728,7 @@ static ge::graphStatus TilingForDynamicQuant(gert::TilingContext* context)
         case NpuArch::DAV_2201:
         case NpuArch::DAV_3003:
         case NpuArch::DAV_3113:
+        case NpuArch::DAV_3510:
             static thread_local DynamicQuantTiling tiling;
             ret = tiling.RunFusionKernelTiling(context);
             return ret;
