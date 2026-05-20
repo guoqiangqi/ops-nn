@@ -19,10 +19,12 @@
 #include "platform/platform_info.h"
 
 using namespace ge;
+
 namespace {
 constexpr size_t Y_GRAD_INDEX = 0;
 constexpr size_t OUTPUT_INDEX = 0;
-}
+} // namespace
+
 namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext* context)
 {
@@ -34,39 +36,71 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
     gert::Shape* xGradShape = context->GetOutputShape(OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xGradShape);
 
-    auto attr_ptr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attr_ptr);
-    auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(0);
-    size_t output_size_len = output_size_ptr->GetSize();
-    auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
+    auto attrPtr = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrPtr);
+    auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputSizePtr);
+
+    size_t outputSizeLen = outputSizePtr->GetSize();
+    auto outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputSize);
+
+    OP_CHECK_IF(
+        outputSizeLen == 0,
+        OP_LOGE(context->GetNodeName(), "orig_input_shape is empty."),
+        return GRAPH_FAILED);
+
+    gert::Shape outputSizeShape;
+    outputSizeShape.SetDimNum(outputSizeLen);
+    for (size_t i = 0; i < outputSizeLen; ++i) {
+        outputSizeShape.SetDim(i, outputSize[i]);
+    }
+
+    // -2：unknown rank，直接设置输出 unknown rank
+    if (Ops::Base::IsUnknownRank(outputSizeShape) || Ops::Base::IsUnknownRank(*gradShape)) {
+        Ops::Base::SetUnknownRank(*xGradShape);
+        return GRAPH_SUCCESS;
+    }
+
+    // -1：unknown shape，直接设置输出 unknown shape
+    if (Ops::Base::IsUnknownShape(outputSizeShape) || Ops::Base::IsUnknownShape(*gradShape)) {
+        Ops::Base::SetUnknownShape(outputSizeLen, *xGradShape);
+        return GRAPH_SUCCESS;
+    }
+
     size_t inputDimNum = gradShape->GetDimNum();
 
     OP_CHECK_IF(
-        inputDimNum != output_size_len,
+        inputDimNum != outputSizeLen,
         OP_LOGE(
-            context->GetNodeName(), "Dim number mismatch: grad dim number (%d) != input dim number(%d)", inputDimNum,
-            output_size_len),
+            context->GetNodeName(),
+            "Dim number mismatch: grad dim number (%lu) != input dim number(%lu)",
+            static_cast<unsigned long>(inputDimNum),
+            static_cast<unsigned long>(outputSizeLen)),
         return GRAPH_FAILED);
 
-    for (int64_t i = 0; i < output_size_len; i++) {
+    for (int64_t i = 0; i < static_cast<int64_t>(outputSizeLen); i++) {
         OP_CHECK_IF(
-            output_size[i] <= 0,
-            OP_LOGE(context->GetNodeName(), "the value(%ld) is invalid for orig_input_shape", output_size[i]),
+            outputSize[i] <= 0,
+            OP_LOGE(context->GetNodeName(), "the value(%ld) is invalid for orig_input_shape", outputSize[i]),
             return GRAPH_FAILED);
     }
 
-    // 维度数赋值    
-    xGradShape->SetDimNum(output_size_len);
+    // 维度数赋值
+    xGradShape->SetDimNum(outputSizeLen);
+
     // 输出shape赋值+0维度校验
-    for (size_t i = 0; i < output_size_len; ++i) {
-        xGradShape->SetDim(i, output_size[i]);
+    for (size_t i = 0; i < outputSizeLen; ++i) {
+        xGradShape->SetDim(i, outputSize[i]);
     }
 
     return GRAPH_SUCCESS;
 }
+
 static graphStatus InferDtype4AdaptiveAvgPool2dGrad(gert::InferDataTypeContext* context)
 {
     auto gradDataType = context->GetInputDataType(Y_GRAD_INDEX);
+
     // 校验数据类型合法性
     OP_CHECK_IF(
         (gradDataType != ge::DT_FLOAT) && (gradDataType != ge::DT_FLOAT16) && (gradDataType != ge::DT_BF16),
@@ -76,6 +110,7 @@ static graphStatus InferDtype4AdaptiveAvgPool2dGrad(gert::InferDataTypeContext* 
     context->SetOutputDataType(OUTPUT_INDEX, gradDataType);
     return GRAPH_SUCCESS;
 }
+
 IMPL_OP_INFERSHAPE(AdaptiveAvgPool2dGrad)
     .InferShape(InferShape4AdaptiveAvgPool2dGrad)
     .InferDataType(InferDtype4AdaptiveAvgPool2dGrad);
