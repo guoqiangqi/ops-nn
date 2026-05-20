@@ -50,24 +50,16 @@ print_warning() {
 }
 
 get_op_categories() {
+    local cmake_file="${framework_path}/cmake/variables.cmake"
     local categories=""
-    local exclude_dirs="build cmake docs examples scripts .git .gitcode st tests"
     
-    for dir in "${framework_path}"/*; do
-        if [[ -d "${dir}" ]]; then
-            local dir_name=$(basename "${dir}")
-            local is_exclude=0
-            for exclude in ${exclude_dirs}; do
-                if [[ "${dir_name}" == "${exclude}" ]]; then
-                    is_exclude=1
-                    break
-                fi
-            done
-            if [[ ${is_exclude} -eq 0 ]]; then
-                categories="${categories} ${dir_name}"
-            fi
-        fi
-    done
+    if [[ -f "${cmake_file}" ]]; then
+        categories=$(grep "OP_CATEGORY_LIST" "${cmake_file}" | \
+            sed -n 's/set(OP_CATEGORY_LIST "\(.*\)")/\1/p' | \
+            tr -d '"')
+    else
+        categories="matmul conv activation foreach hash vfusion index loss norm optim pooling quant rnn control"
+    fi
     
     categories="${categories} common"
     echo "${categories}"
