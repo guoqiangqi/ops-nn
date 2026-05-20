@@ -1171,8 +1171,9 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
 bool AdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
 {
     OP_TILING_CHECK(inputParams_.mSize == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "Input size of the M-axis is zero."),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "mSize", std::to_string(inputParams_.mSize).c_str(),
+                        "Input size of the M-axis is zero."),
                     return false);
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, adaptiveWin_.baseM);
     uint64_t mTailSize = inputParams_.mSize % adaptiveWin_.baseM;
