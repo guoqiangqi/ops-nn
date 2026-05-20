@@ -372,31 +372,11 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
             SetOverflowMode<T_Y>(0);
-            if (hasSmoothScale1_) {
-                if (hasBeta_) {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
-                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
-                } else {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
-                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
-                }
-            } else {
-                if (hasBeta_) {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, false, true, T_Y>(
-                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
-                } else {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, false, false, T_Y>(
-                        scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
-                }
-            }
+            DispatchReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
+                scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
             if (hasY2Scale2_) {
-                if (hasBeta_) {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
-                        scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_);
-                } else {
-                    ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
-                        scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_);
-                }
+                DispatchReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
+                    scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -482,6 +462,32 @@ private:
             CopyOutY(y1Gm_, outQueueY1_, gmOffsetXY, realN);
             if (hasY2Scale2_) {
                 CopyOutY(y2Gm_, outQueueY2_, gmOffsetXY, realN);
+            }
+        }
+    }
+
+    template <typename T_SCALE, typename T_XPF32, typename T_SMOOTH, typename T_YB8>
+    __aicore__ inline void DispatchReduceMax(
+        LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<T_XPF32>& xLocal,
+        LocalTensor<float>& rstdLocal, LocalTensor<T_XPF32>& gammaLocal, LocalTensor<T_XPF32>& betaLocal,
+        LocalTensor<T_SMOOTH>& smoothScaleLocal, uint32_t rstdScaleOffset, uint32_t calCount,
+        bool hasSmoothScale, bool hasBeta)
+    {
+        if (hasSmoothScale) {
+            if (hasBeta) {
+                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, true, true, T_YB8>(
+                    scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
+            } else {
+                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, true, false, T_YB8>(
+                    scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
+            }
+        } else {
+            if (hasBeta) {
+                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, false, true, T_YB8>(
+                    scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
+            } else {
+                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, false, false, T_YB8>(
+                    scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
             }
         }
     }

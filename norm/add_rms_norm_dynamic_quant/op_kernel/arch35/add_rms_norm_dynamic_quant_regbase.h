@@ -190,6 +190,31 @@ public:
         }
     }
 
+    template <typename T_SCALE, typename T_XPF32, typename T_SMOOTH, typename T_YB8>
+    __aicore__ inline void DispatchYScale(
+        LocalTensor<T_YB8>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal, LocalTensor<float>& rstdLocal,
+        LocalTensor<T_XPF32>& gammaLocal, LocalTensor<T_XPF32>& betaLocal, LocalTensor<T_SMOOTH>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
+        uint32_t rstdScaleOffset, uint32_t calCount, bool hasSmoothScale, bool hasBeta)
+    {
+        if (hasSmoothScale) {
+            if (hasBeta) {
+                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, true, true, T_YB8>(
+                    yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
+            } else {
+                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, true, false, T_YB8>(
+                    yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
+            }
+        } else {
+            if (hasBeta) {
+                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, false, true, T_YB8>(
+                    yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
+            } else {
+                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, false, false, T_YB8>(
+                    yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
+            }
+        }
+    }
+
 private:
     __aicore__ inline void CopyInGamma()
     {
@@ -260,31 +285,11 @@ private:
         }
 
         SetOverflowMode<T_Y>(0);
-        if (hasSmoothScale1_) {
-            if (hasBeta_) {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
-                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            } else {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
-                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            }
-        } else {
-            if (hasBeta_) {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, false, true, T_Y>(
-                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            } else {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, false, false, T_Y>(
-                    y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            }
-        }
+        DispatchYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
         if (hasSmoothScale2_) {
-            if (hasBeta_) {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, true, T_Y>(
-                    y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            } else {
-                ComputeYScale<float, T_X, T_SMOOTH_SCALE, true, false, T_Y>(
-                    y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_);
-            }
+            DispatchYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -335,11 +340,11 @@ private:
     uint64_t baseNReduceAlign_{0};
     uint64_t baseNB32Align_{0};
     uint64_t reduceSumBufAlign_{0};
+    float epsilon_{0};
+    float avgFactor_{0};
     uint64_t powerSplit_{0};
     uint64_t mPerCore_{0};
     uint64_t mLastCore_{0};
-    float epsilon_{0};
-    float avgFactor_{0};
     bool hasSmoothScale1_{false};
     bool hasSmoothScale2_{false};
     bool hasBeta_{false};
