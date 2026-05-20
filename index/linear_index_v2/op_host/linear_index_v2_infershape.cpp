@@ -48,13 +48,13 @@ static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* conte
 
     if (IsUnknownRank(*indicesShape)) {
         SetUnknownRank(*outShape);
-        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN RANK)");
+        OP_LOGI(context->GetNodeName(), "End InferShapeForLinearIndexV2 (UNKNOWN RANK)");
         return ge::GRAPH_SUCCESS;
     }
     if (IsUnknownShape(*indicesShape)) {
         auto rankNum = indicesShape->GetDimNum();
         SetUnknownShape(rankNum, *outShape);
-        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN SHAPE)");
+        OP_LOGI(context->GetNodeName(), "End InferShapeForLinearIndexV2 (UNKNOWN SHAPE)");
         return ge::GRAPH_SUCCESS;
     }  
     gert::Shape resultShape({indicesShape->GetShapeSize()});
