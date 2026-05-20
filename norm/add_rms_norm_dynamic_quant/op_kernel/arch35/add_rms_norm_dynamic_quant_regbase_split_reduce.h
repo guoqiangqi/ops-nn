@@ -372,10 +372,10 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
             SetOverflowMode<T_Y>(0);
-            DispatchReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
+            DispatchReduceMax<T_X, T_SMOOTH_SCALE, T_Y>(
                 scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, 0, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
             if (hasY2Scale2_) {
-                DispatchReduceMax<float, T_X, T_SMOOTH_SCALE, T_Y>(
+                DispatchReduceMax<T_X, T_SMOOTH_SCALE, T_Y>(
                     scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, 0, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
@@ -466,27 +466,27 @@ private:
         }
     }
 
-    template <typename T_SCALE, typename T_XPF32, typename T_SMOOTH, typename T_YB8>
+    template <typename T_GAMMA, typename T_SMOOTH, typename T_YB8>
     __aicore__ inline void DispatchReduceMax(
-        LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<T_XPF32>& xLocal,
-        LocalTensor<float>& rstdLocal, LocalTensor<T_XPF32>& gammaLocal, LocalTensor<T_XPF32>& betaLocal,
+        LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<float>& xLocal,
+        LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,
         LocalTensor<T_SMOOTH>& smoothScaleLocal, uint32_t rstdScaleOffset, uint32_t calCount,
         bool hasSmoothScale, bool hasBeta)
     {
         if (hasSmoothScale) {
             if (hasBeta) {
-                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, true, true, T_YB8>(
+                ComputeReduceMax<float, T_GAMMA, T_SMOOTH, true, true, T_YB8>(
                     scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
             } else {
-                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, true, false, T_YB8>(
+                ComputeReduceMax<float, T_GAMMA, T_SMOOTH, true, false, T_YB8>(
                     scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
             }
         } else {
             if (hasBeta) {
-                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, false, true, T_YB8>(
+                ComputeReduceMax<float, T_GAMMA, T_SMOOTH, false, true, T_YB8>(
                     scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
             } else {
-                ComputeReduceMax<T_SCALE, T_XPF32, T_SMOOTH, false, false, T_YB8>(
+                ComputeReduceMax<float, T_GAMMA, T_SMOOTH, false, false, T_YB8>(
                     scaleLocal, yTmpLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, rstdScaleOffset, calCount);
             }
         }

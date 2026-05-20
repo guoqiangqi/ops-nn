@@ -190,26 +190,26 @@ public:
         }
     }
 
-    template <typename T_SCALE, typename T_XPF32, typename T_SMOOTH, typename T_YB8>
+    template <typename T_GAMMA, typename T_SMOOTH, typename T_YB8>
     __aicore__ inline void DispatchYScale(
-        LocalTensor<T_YB8>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal, LocalTensor<float>& rstdLocal,
-        LocalTensor<T_XPF32>& gammaLocal, LocalTensor<T_XPF32>& betaLocal, LocalTensor<T_SMOOTH>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
+        LocalTensor<T_YB8>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<float>& xLocal, LocalTensor<float>& rstdLocal,
+        LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTH>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
         uint32_t rstdScaleOffset, uint32_t calCount, bool hasSmoothScale, bool hasBeta)
     {
         if (hasSmoothScale) {
             if (hasBeta) {
-                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, true, true, T_YB8>(
+                ComputeYScale<float, T_GAMMA, T_SMOOTH, true, true, T_YB8>(
                     yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
             } else {
-                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, true, false, T_YB8>(
+                ComputeYScale<float, T_GAMMA, T_SMOOTH, true, false, T_YB8>(
                     yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
             }
         } else {
             if (hasBeta) {
-                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, false, true, T_YB8>(
+                ComputeYScale<float, T_GAMMA, T_SMOOTH, false, true, T_YB8>(
                     yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
             } else {
-                ComputeYScale<T_SCALE, T_XPF32, T_SMOOTH, false, false, T_YB8>(
+                ComputeYScale<float, T_GAMMA, T_SMOOTH, false, false, T_YB8>(
                     yLocal, scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, rstdScaleOffset, calCount);
             }
         }
@@ -285,10 +285,10 @@ private:
         }
 
         SetOverflowMode<T_Y>(0);
-        DispatchYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+        DispatchYScale<T_X, T_SMOOTH_SCALE, T_Y>(
             y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
         if (hasSmoothScale2_) {
-            DispatchYScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+            DispatchYScale<T_X, T_SMOOTH_SCALE, T_Y>(
                 y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);

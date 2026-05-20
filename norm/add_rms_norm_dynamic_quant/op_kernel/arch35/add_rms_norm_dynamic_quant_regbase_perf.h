@@ -173,12 +173,12 @@ public:
                 y2Local = outQueueY2_.AllocTensor<T_Y>();
             }
             SetOverflowMode<T_Y>(0);
-            DispatchMutlScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+            DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(
                 scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
             PipeBarrier<PIPE_V>();
             ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
             if (hasSmoothScale2_) {
-                DispatchMutlScale<float, T_X, T_SMOOTH_SCALE, T_Y>(
+                DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(
                     scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
                 PipeBarrier<PIPE_V>();
                 ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
@@ -638,27 +638,27 @@ private:
         }
     }
 
-    template <typename T_SCALE, typename T_XPF32, typename T_SMOOTHSCALE, typename T_YB8>
+    template <typename T_GAMMA, typename T_SMOOTHSCALE, typename T_YB8>
     __aicore__ inline void DispatchMutlScale(
-        LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal, LocalTensor<float>& rstdLocal,
-        LocalTensor<T_XPF32>& gammaLocal, LocalTensor<T_XPF32>& betaLocal, LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
+        LocalTensor<float>& scaleLocal, LocalTensor<float>& xLocal, LocalTensor<float>& rstdLocal,
+        LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
         LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM, uint64_t baseN, uint64_t baseNDtypeAlign,
         bool hasSmoothScale, bool hasBeta)
     {
         if (hasSmoothScale) {
             if (hasBeta) {
-                ComputeMutlScale<T_SCALE, T_XPF32, T_SMOOTHSCALE, true, true, T_YB8>(
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, true, true, T_YB8>(
                     scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
             } else {
-                ComputeMutlScale<T_SCALE, T_XPF32, T_SMOOTHSCALE, true, false, T_YB8>(
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, true, false, T_YB8>(
                     scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
             }
         } else {
             if (hasBeta) {
-                ComputeMutlScale<T_SCALE, T_XPF32, T_SMOOTHSCALE, false, true, T_YB8>(
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, false, true, T_YB8>(
                     scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
             } else {
-                ComputeMutlScale<T_SCALE, T_XPF32, T_SMOOTHSCALE, false, false, T_YB8>(
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, false, false, T_YB8>(
                     scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
             }
         }
