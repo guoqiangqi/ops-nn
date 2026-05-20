@@ -169,8 +169,8 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
         if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
-                "relu only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, x2 batch dim[%zu] is %ld, "
-                "y batch dim[%zu] is %ld.",
+                "relu or empty op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
+                "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
                 i, xShape[i], i, x2Shape[i], i, yShape[i]);
             return false;
         }
@@ -181,8 +181,9 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
 static inline bool CheckShape(
     const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
-    bool isRelu = fusedOpType != nullptr && strcmp(fusedOpType, "relu") == 0;
-    size_t dimLenMax = isRelu ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
+    bool isReluOrEmpty =
+        fusedOpType != nullptr && (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
@@ -209,7 +210,7 @@ static inline bool CheckShape(
         return false;
     }
 
-    if (isRelu) {
+    if (isReluOrEmpty) {
         CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y), false);
     }
 
@@ -280,8 +281,9 @@ static const aclTensor* BuildFusedMatMulGraph(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y,
     const char* fusedOpType, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    // 空tensor 处理
-    if ((fusedOpType == nullptr || strcmp(fusedOpType, "relu") != 0) && (x->IsEmpty() || x2->IsEmpty())) {
+    // 空tensor 处理，对于relu或者空的场景放开空tensor，其余不支持
+    bool allowEmptyTensor = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
         return nullptr;
     }

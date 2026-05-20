@@ -27,13 +27,13 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTili
 
 bool FusedMatMulBatchAswBL1FullLoadBasicTiling::IsCapable()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         return BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable();
     }
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu") {
+    if (opType != "relu" && !opType.empty()) {
         return false;
     }
     return BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable();

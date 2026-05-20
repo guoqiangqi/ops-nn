@@ -28,7 +28,7 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu") {
+    if (opType != "relu" && !opType.empty()) {
         return false;
     }
     return BatchMatMulV3KEqZeroTiling::IsCapable();

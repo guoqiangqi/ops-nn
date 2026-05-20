@@ -31,8 +31,8 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu") {
-        OP_LOGD(args_.opName, "MergeBatch model only supports relu in FusedMatMul");
+    if (opType != "relu" && !opType.empty()) {
+        OP_LOGD(args_.opName, "MergeBatch model only supports relu or empty op type in FusedMatMul");
         return false;
     }
     bool status = BatchMatMulV3MergeBatchBasicApiTiling::IsCapable();
@@ -60,4 +60,3 @@ uint64_t FusedMatMulMergeBatchBasicApiTiling::GetTilingKey() const
 
 } // namespace fused_matmul
 } // namespace optiling
-
