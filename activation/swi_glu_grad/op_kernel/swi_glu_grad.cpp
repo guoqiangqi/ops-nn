@@ -33,7 +33,7 @@ extern "C" __global__ __aicore__ void swi_glu_grad(GM_ADDR gradout_gm, GM_ADDR i
         op.Init(gradout_gm, input_gm, output_gm, tiling);
         op.Process();
       }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
       else if (TILING_KEY_IS(27)) {
         SwiGluGradSingle <SwiGluGradBF16<bfloat16_t, float, bfloat16_t, 2>, bfloat16_t, bfloat16_t> op;
         op.Init(gradout_gm, input_gm, output_gm, tiling);
@@ -50,7 +50,7 @@ extern "C" __global__ __aicore__ void swi_glu_grad(GM_ADDR gradout_gm, GM_ADDR i
         op.Init(gradout_gm, input_gm, output_gm, tiling);
         op.Process();
       }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
       else if (TILING_KEY_IS(27)) {
         SwiGluGradSingle <SwiGluGradBF16<bfloat16_t, float, bfloat16_t, 1>, bfloat16_t, bfloat16_t> op;
         op.Init(gradout_gm, input_gm, output_gm, tiling);

@@ -53,7 +53,7 @@ __global__ __aicore__ void conv3d_backprop_filter_v2(
     REGISTER_TILING_DEFAULT(Conv3DBackpropFilterV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(Conv3DBackpropFilterV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_0);
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if constexpr (FORMAT_X == FORMAT_NCDHW) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     }
