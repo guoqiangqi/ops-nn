@@ -34,7 +34,10 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 // ─── UB buffer plan (after P0/P1 fixes; counts measured in fp32-equivalent slots
 //     because all CompareScalar / arithmetic work happens on fp32 buffers) ───
 //
-// fp32 path → HardSigmoidGrad<float> in hard_sigmoid_grad.h
+// Single unified kernel HardSigmoidGrad<T> in hard_sigmoid_grad.h; two pipelines
+// selected via `if constexpr (std::is_same_v<T, float>)`:
+//
+// fp32 path → HardSigmoidGrad<float>
 //   gradOutputQueue (T=float, BUFFER_NUM=2)  =>  2 × ubFactor × 4B
 //   selfQueue       (T=float, BUFFER_NUM=2)  =>  2 × ubFactor × 4B
 //   gradInputQueue  (T=float, BUFFER_NUM=2)  =>  2 × ubFactor × 4B
@@ -43,11 +46,11 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 //   Total ≈ 7 fp32 slots × ubFactor; bufferNum=8 keeps a 1-slot safety margin
 //   to absorb the mask buffer plus any future tail-pad and avoid OOM at edge sizes.
 //
-// fp16 / bf16 path → HardSigmoidGradCastFp32<T> in hard_sigmoid_grad_bf16.h
+// fp16 / bf16 path → HardSigmoidGrad<half> / HardSigmoidGrad<bfloat16_t>
 //   gradOutputQueue (T=half/bf16, BUFFER_NUM=2)  =>  2 × ubFactor × 2B ≡ 1 fp32 slot
 //   selfQueue       (T=half/bf16, BUFFER_NUM=2)  =>  2 × ubFactor × 2B ≡ 1 fp32 slot
 //   gradInputQueue  (T=half/bf16, BUFFER_NUM=2)  =>  2 × ubFactor × 2B ≡ 1 fp32 slot
-//   gradFp32, selfFp32, tmpFp32   (fp32, single) =>  3 × ubFactor × 4B
+//   gradFp32, selfFp32, tmpBuf    (fp32, single) =>  3 × ubFactor × 4B
 //   maskBuf         (uint8_t, very small)    =>  negligible
 //   Total ≈ 6 fp32 slots × ubFactor; bufferNum=7 keeps a 1-slot safety margin
 //   for mask + tail-pad in the same spirit as the fp32 path.

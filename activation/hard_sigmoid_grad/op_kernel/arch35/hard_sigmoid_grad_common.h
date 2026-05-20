@@ -14,10 +14,11 @@
  * \file hard_sigmoid_grad_common.h
  * \brief Shared helpers for HardSigmoidGrad fp32 / fp16 / bf16 paths.
  *
- * Codecheck dedup: the per-core split arithmetic in Init() and the tile-driven
- * loop in Process() are identical across HardSigmoidGrad<T> and
- * HardSigmoidGradCastFp32<T>. They are factored out here so both kernels can
- * share the same code path.
+ * The per-core slice arithmetic and the tile-driven loop driver are common to
+ * any kernel that follows the CopyIn → Compute → CopyOut tile pattern. They are
+ * factored out here so the unified HardSigmoidGrad<T> template can reuse them
+ * regardless of T (fp32 native vs fp16/bf16 Cast→fp32 paths inside the unified
+ * class are selected via `if constexpr`).
  */
 #ifndef HARD_SIGMOID_GRAD_COMMON_H
 #define HARD_SIGMOID_GRAD_COMMON_H

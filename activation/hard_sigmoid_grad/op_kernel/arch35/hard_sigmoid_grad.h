@@ -12,26 +12,27 @@
 
 /*!
  * \file hard_sigmoid_grad.h
- * \brief HardSigmoidGrad fp32-native kernel class definition (arch35)
+ * \brief HardSigmoidGrad unified kernel template (arch35).
  *
- * Computes: grad_input = grad_output * alpha  if 0 < alpha*x + beta < 1
- *                        0                    otherwise
+ * Single template class covering all three dtypes:
+ *   - HardSigmoidGrad<float>       → fp32 native compute (no Cast)
+ *   - HardSigmoidGrad<half>        → Cast→fp32 compute → Cast back (CAST_RINT)
+ *   - HardSigmoidGrad<bfloat16_t>  → Cast→fp32 compute → Cast back (CAST_ROUND)
  *
- * This file implements the fp32 native compute path (T=float). The half/bf16 paths
- * are implemented in hard_sigmoid_grad_bf16.h via HardSigmoidGradCastFp32<T> which
- * Cast-widens to fp32 to avoid fp16's ε≈9.77e-4 boundary precision risk at x≈±3.
+ * The Cast widening for half/bf16 avoids fp16 ε≈9.77e-4 boundary precision risk
+ * at x≈±3 (HardSigmoid拐点); the fp32 specialization skips the Cast and operates
+ * directly on the input queue buffers, avoiding 2 extra fp32 UB slots.
  *
- * Implementation uses two-pass CompareScalar+Select approach:
- * 1. Compute tmp = alpha * x + beta
- * 2. CompareScalar(mask, tmp, 0, GT) => bitmask where tmp > 0
- * 3. result = grad_output * alpha
- * 4. Select(result, mask, result, 0.0) => zero where tmp <= 0
- * 5. CompareScalar(mask, tmp, 1, LT) => bitmask where tmp < 1
- * 6. Select(result, mask, result, 0.0) => zero where tmp >= 1
+ * Two paths are unified via `if constexpr (std::is_same_v<T, float>)`:
+ *   - InitBuffer: cast buffers (gradFp32Buf / selfFp32Buf) only allocated when T ≠ float
+ *   - Compute: select between fp32-native arithmetic and Cast→fp32→Cast pipeline
+ *
+ * Common per-core split (ComputePerCoreLength) and tile loop (RunTileLoop<>)
+ * live in hard_sigmoid_grad_common.h.
  *
  * NOTE: Host ubFactor is aligned on max(ubBlockSize, 256B/sizeof(fp32))=64 fp32
- * elements, so CompareScalar's 256B-rounded read window always stays inside the
- * fp32 tmpBuf (alignedCount<=ubLength_ holds for any currentNum<=ubLength_).
+ * elements, so CompareScalar's 256B-rounded read window stays inside tmpBuf for
+ * any currentNum ≤ ubLength_.
  */
 #ifndef HARD_SIGMOID_GRAD_H
 #define HARD_SIGMOID_GRAD_H
@@ -46,9 +47,27 @@ namespace NsHardSigmoidGrad {
 
 using namespace AscendC;
 
+// Down-cast RoundMode trait for the cast path.
+// half  → CAST_RINT  (nearest, banker's rounding)
+// bf16  → CAST_ROUND (truncate to nearest)
+// fp32 specialization unused (fp32 path skips Cast); declared for completeness only.
+template <typename T>
+struct CastDownRound;
+
+template <>
+struct CastDownRound<half> {
+    static constexpr RoundMode value = RoundMode::CAST_RINT;
+};
+
+template <>
+struct CastDownRound<bfloat16_t> {
+    static constexpr RoundMode value = RoundMode::CAST_ROUND;
+};
+
 template <typename T>
 class HardSigmoidGrad {
-    static constexpr int32_t BUFFER_NUM = 2; // double buffer
+    static constexpr int32_t BUFFER_NUM = 2;                       // double buffer
+    static constexpr bool kCastNeeded = !std::is_same<T, float>::value;
 
 public:
     __aicore__ inline HardSigmoidGrad() {};
@@ -57,8 +76,8 @@ public:
                                  const HardSigmoidGradTilingData* tilingData);
     __aicore__ inline void Process();
 
-    // Public so the shared RunTileLoop<KernelT>() helper in hard_sigmoid_grad_common.h
-    // can drive the CopyIn → Compute → CopyOut sequence without friending it.
+    // Public so RunTileLoop<KernelT>() in hard_sigmoid_grad_common.h can drive
+    // the CopyIn → Compute → CopyOut sequence without friending.
     __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
     __aicore__ inline void Compute(int64_t currentNum);
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
@@ -68,9 +87,14 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> gradOutputQueue;
     TQue<QuePosition::VECIN, BUFFER_NUM> selfQueue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
-    // Temp buffers for computation
-    TBuf<QuePosition::VECCALC> tmpBuf;       // for alpha*x+beta intermediate
-    TBuf<QuePosition::VECCALC> maskBuf;      // for compare bitmask results
+    // Always allocated: tmp buffer for alpha*x+beta (fp32 for cast path, T=float for fp32 path).
+    TBuf<QuePosition::VECCALC> tmpBuf;
+    // Mask buffer for CompareScalar bitmask.
+    TBuf<QuePosition::VECCALC> maskBuf;
+    // Cast-path scratch (only InitBuffer'd when kCastNeeded; declared unconditionally
+    // because TBuf is a thin handle and unused declarations have no UB footprint).
+    TBuf<QuePosition::VECCALC> gradFp32Buf;
+    TBuf<QuePosition::VECCALC> selfFp32Buf;
 
     GlobalTensor<T> gmGradOutput;
     GlobalTensor<T> gmSelf;
@@ -102,9 +126,17 @@ __aicore__ inline void HardSigmoidGrad<T>::Init(
     pipe.InitBuffer(gradOutputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(selfQueue, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(gradInputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
-    // tmp buffer for intermediate computation (alpha*x+beta)
-    pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(T));
-    // mask buffer for compare bitmask: N float32 elements => N/8 uint8 bytes, 32-byte aligned
+    // tmp buffer: fp32 element size for the cast path (CompareScalar/Muls/Adds
+    // happen in fp32), T-sized for the fp32 native path. Both branches produce
+    // a buffer large enough for ubLength_ elements of the compute precision.
+    if constexpr (kCastNeeded) {
+        pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(float));
+        pipe.InitBuffer(gradFp32Buf, ubLength_ * sizeof(float));
+        pipe.InitBuffer(selfFp32Buf, ubLength_ * sizeof(float));
+    } else {
+        pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(T));
+    }
+    // Mask buffer: N fp32 elements → N/8 uint8 bytes, 32-byte aligned.
     int64_t maskBufSize = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
     if (maskBufSize < 32) maskBufSize = 32;
     pipe.InitBuffer(maskBuf, maskBufSize);
@@ -135,40 +167,70 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
     LocalTensor<T> gradLocal = gradOutputQueue.template DeQue<T>();
     LocalTensor<T> selfLocal = selfQueue.template DeQue<T>();
     LocalTensor<T> resultLocal = gradInputQueue.template AllocTensor<T>();
-    LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
     LocalTensor<uint8_t> maskLocal = maskBuf.Get<uint8_t>();
 
-    // Align count to 256-byte boundary for CompareScalar
-    // For float32: 256 bytes / 4 = 64 elements
-    // For float16: 256 bytes / 2 = 128 elements
-    constexpr int64_t COMPARE_ALIGN = static_cast<int64_t>(256 / sizeof(T));
+    // Align count to 256-byte boundary for CompareScalar.
+    // CompareScalar always works in fp32 for the cast path → 256/4 = 64 elements.
+    // For fp32 native path → 256/sizeof(T) = 64 (T=float).
+    constexpr int64_t COMPARE_ALIGN =
+        kCastNeeded ? static_cast<int64_t>(64) : static_cast<int64_t>(256 / sizeof(T));
     int64_t alignedCount = (currentNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
 
-    // API-1 fix: pre-fill the FULL alignedCount window with -1.0 (outside (0,1)) BEFORE
-    // the actual Muls/Adds. This guarantees CompareScalar tail bits at indices
-    // [currentNum, alignedCount) are deterministic without requiring a 32B-aligned
-    // partial-tensor write (LocalTensor[currentNum] is generally NOT 32B-aligned when
-    // currentNum is small, which would trigger 'UB address is not aligned' on aiv).
-    // Subsequent Muls/Adds overwrite the first currentNum elements with valid data.
-    // Host-side ubFactor is 256B-aligned, so alignedCount<=ubLength_ — write stays in tmpBuf.
-    Duplicate(tmpLocal, static_cast<T>(-1.0f), alignedCount);
+    if constexpr (kCastNeeded) {
+        // ── Cast→fp32→Cast back pipeline (half / bf16) ──
+        LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
+        LocalTensor<float> selfFp32 = selfFp32Buf.Get<float>();
+        LocalTensor<float> tmp = tmpBuf.Get<float>();
 
-    // Step 1: tmp = alpha * self + beta
-    Muls(tmpLocal, selfLocal, static_cast<T>(alpha_), currentNum);
-    Adds(tmpLocal, tmpLocal, static_cast<T>(beta_), currentNum);
+        // API-1 fix: pre-fill the FULL alignedCount window with -1.0 (outside (0,1))
+        // BEFORE compute. Guarantees CompareScalar tail bits at [currentNum, alignedCount)
+        // are deterministic. Host-side ubFactor is 256B-aligned ⇒ alignedCount ≤ ubLength_.
+        Duplicate(tmp, -1.0f, alignedCount);
 
-    // Step 2: result = grad_output * alpha
-    Muls(resultLocal, gradLocal, static_cast<T>(alpha_), currentNum);
+        // Step 1: Cast T → fp32 (lossless widening for both half and bf16).
+        Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, currentNum);
+        Cast(selfFp32, selfLocal, RoundMode::CAST_NONE, currentNum);
 
-    // Step 3: mask = (tmp > 0), select result where mask=1, else 0
-    CompareScalar(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
-    Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0),
-           SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+        // Step 2: tmp = alpha * selfFp32 + beta  (in fp32).
+        Muls(tmp, selfFp32, alpha_, currentNum);
+        Adds(tmp, tmp, beta_, currentNum);
 
-    // Step 4: mask = (tmp < 1), select result where mask=1, else 0
-    CompareScalar(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
-    Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0),
-           SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+        // Step 3: result-in-fp32 = gradOutputFp32 * alpha  (reuse selfFp32 buffer).
+        Muls(selfFp32, gradFp32, alpha_, currentNum);
+
+        // Step 4: mask = (tmp > 0), select.
+        CompareScalar(maskLocal, tmp, 0.0f, CMPMODE::GT, alignedCount);
+        Select(selfFp32, maskLocal, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+
+        // Step 5: mask = (tmp < 1), select.
+        CompareScalar(maskLocal, tmp, 1.0f, CMPMODE::LT, alignedCount);
+        Select(selfFp32, maskLocal, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+
+        // Step 6: Cast fp32 result → T (per-T RoundMode trait).
+        Cast(resultLocal, selfFp32, CastDownRound<T>::value, currentNum);
+    } else {
+        // ── fp32 native pipeline (T = float) ──
+        LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
+
+        Duplicate(tmpLocal, static_cast<T>(-1.0f), alignedCount);
+
+        // Step 1: tmp = alpha * self + beta.
+        Muls(tmpLocal, selfLocal, static_cast<T>(alpha_), currentNum);
+        Adds(tmpLocal, tmpLocal, static_cast<T>(beta_), currentNum);
+
+        // Step 2: result = grad_output * alpha.
+        Muls(resultLocal, gradLocal, static_cast<T>(alpha_), currentNum);
+
+        // Step 3: mask = (tmp > 0), select.
+        CompareScalar(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
+        Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0),
+               SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+
+        // Step 4: mask = (tmp < 1), select.
+        CompareScalar(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
+        Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0),
+               SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+    }
 
     gradInputQueue.template EnQue<T>(resultLocal);
     gradOutputQueue.FreeTensor(gradLocal);
