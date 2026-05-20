@@ -32,6 +32,7 @@ constexpr size_t SCALE_X2_IDX = 4;
 constexpr size_t PERM_X1_IDX = 2;
 constexpr size_t PERM_X2_IDX = 3;
 constexpr size_t PERM_Y_IDX = 4;
+constexpr size_t GROUP_SIZE_IDX = 1;
 constexpr size_t ATTR_NUM = 6;
 constexpr size_t ALLOW_DIM = 3;
 constexpr size_t EXPECTED_SCALE_DIM = 1;
@@ -63,6 +64,10 @@ constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint64_t MX_GROUP_SIZE = 32;
 constexpr uint64_t K_ALIGNMENT64 = 64UL;
+static const uint64_t GROUP_M_OFFSET = 32;
+static const uint64_t GROUP_N_OFFSET = 16;
+static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
+static constexpr size_t EXPECTED_NZ_DIM = 5;
 
 bool inline IsMicroScaling(const gert::CompileTimeTensorDesc* x1Scale, const gert::CompileTimeTensorDesc* x2Scale)
 {

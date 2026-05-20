@@ -44,6 +44,35 @@ static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Ar
     args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
 }
 
+static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, MatMulV3Args& args, bool isMxFp)
+{
+    if(!isMxFp){
+        OP_LOGE(args.opName, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
+        return ge::GRAPH_FAILED;
+    }
+    auto bShape = context.GetInputShape(1)->GetOriginShape();
+    size_t bDims = bShape.GetDimNum();
+    OP_TILING_CHECK(
+        bDims == EXPECTED_NZ_DIM,
+        CUBE_INNER_ERR_REPORT(args.opName, "Only support x2 storageShapeDim is 5, which are [%zu].", bDims),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static inline ge::graphStatus IsValidGroupSize(const int64_t groupSize, bool isMxFp, MatMulV3Args& args)
+{
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    if (isMxFp && !((groupSizeM == 0 || groupSizeM == 1) && (groupSizeN == 0 || groupSizeN == 1) &&
+        groupSizeK == SUPPORTED_GROUP_SIZE)) {
+        OP_LOGE(args.opName, "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.",
+                groupSizeM, groupSizeN);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
                                  MatMulV3Args& args, bool isMxfp8)
@@ -233,6 +262,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X1_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X2_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
     const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_Y_IDX);
@@ -261,8 +291,21 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     int64_t n = bShape[bPerm[N_IDX]];
     int64_t k = aShape[aPerm[KA_IDX]];
     //scale
-    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS), CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
+    // check group_size
+    bool isMxfp8 =
+        IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    const int64_t* groupSize = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, groupSize);
+    OP_TILING_CHECK(
+        (IsValidGroupSize(*groupSize, isMxfp8, args_) != ge::GRAPH_SUCCESS),
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
+    // check format
+    if (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
+        OP_TILING_CHECK((CheckWeightNz(*context_, args_, isMxfp8) != ge::GRAPH_SUCCESS),
+                        CUBE_INNER_ERR_REPORT(args_.opName, "invalid weightNz"), return ge::GRAPH_FAILED);
+    }
     // bias
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
         OP_LOGE(args_.opName, "bias is not supported");
@@ -271,7 +314,6 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
     }
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     return ge::GRAPH_SUCCESS;
 }
 
