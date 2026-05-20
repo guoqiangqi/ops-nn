@@ -1,0 +1,4450 @@
+diff --git a/activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py b/activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py
+index 3a25c22a6f36836e3000c8729fb186b4976e8b80..8b474d8afd229cfc40e4ed70faad4ec2b318a784 100644
+--- a/activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py
++++ b/activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py
+@@ -12,8 +12,8 @@
+ 
+ import sys
+ import numpy as np
+-import torch
+ import tensorflow as tf
++import torch
+ 
+ def do_clippedSwiglu(x, group_index, dim, alpha, limit, bias, interleaved):
+     shape = x.shape
+diff --git a/activation/clipped_swiglu/tests/ut/op_kernel/test_clipped_swiglu.cpp b/activation/clipped_swiglu/tests/ut/op_kernel/test_clipped_swiglu.cpp
+index 1aa2681f5e049adec4dcf0a3520337fcf28a5b7e..fc7be09aa8e3a4f56325a1fb42792f1fe28c7eff 100644
+--- a/activation/clipped_swiglu/tests/ut/op_kernel/test_clipped_swiglu.cpp
++++ b/activation/clipped_swiglu/tests/ut/op_kernel/test_clipped_swiglu.cpp
+@@ -17,6 +17,8 @@
+ #include "tikicpulib.h"
+ #include "clipped_swiglu_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ #include <cstdint>
+ 
+ using namespace std;
+@@ -26,16 +28,20 @@ extern "C" __global__ __aicore__ void clipped_swiglu(
+ 
+ class clipped_swiglu_test : public testing::Test {
+ protected:
++
+     static void SetUpTestCase()
+     {
+         cout << "clipped_swiglu_test SetUp\n" << endl;
+     }
++
+     static void TearDownTestCase()
+     {
+         cout << "clipped_swiglu_test TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./clipped_swiglu_data");
+     }
+ };
+ 
++
+ TEST_F(clipped_swiglu_test, test_case_bf16_half_ungrouped_shortH)
+ {
+     size_t inputByteSize = 3200 * 2880 * 2 * sizeof(half);
+@@ -52,33 +58,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_half_ungrouped_shortH)
+@@ -97,33 +99,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_half_ungrouped_shortH)
+@@ -142,33 +140,29 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_ungrouped_shortH)
+@@ -187,33 +181,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_ungrouped_shortH)
+@@ -232,33 +222,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_ungrouped_shortH)
+@@ -277,33 +263,29 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_ungrouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_ungrouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, nullptr, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, nullptr, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_shortH)
+@@ -322,33 +304,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_shortH)
+@@ -367,33 +345,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_shortH)
+@@ -412,33 +386,29 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_shortH)
+@@ -457,33 +427,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_shortH)
+@@ -502,33 +468,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_shortH)
+@@ -547,33 +509,29 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_shortH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_shortH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_shortH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_shortH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_longH)
+@@ -592,33 +550,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_longH)
+@@ -637,33 +591,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_longH)
+@@ -682,33 +632,29 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_half_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_half_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_longH)
+@@ -727,33 +673,29 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_bf16_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_bf16_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_longH)
+@@ -772,33 +714,29 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp16_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp16_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+ 
+ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_longH)
+@@ -817,31 +755,27 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_longH)
+     size_t workspaceFileSize = 16 * 1024 * 1024;
+     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
+ 
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+-    system("cp -r ../../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data ./");
+-    system("chmod -R 755 ./clipped_swiglu_data/");
+-    system("cd ./clipped_swiglu_data/ && rm -rf ./*bin");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_data.py test_case_fp32_longH");
+-    system("cd ./clipped_swiglu_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
++    kernel_ut::SetupTestEnvironment(
++        "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data", "clipped_swiglu_data");
++    kernel_ut::RunGenData("./clipped_swiglu_data", {"test_case_fp32_longH"});
++    kernel_ut::RunGenTiling("./clipped_swiglu_data", "case_interleaved_grouped_longH");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReadFile(path + "/clipped_swiglu_data/input_x.bin", inputByteSize, x, inputByteSize);
+     ReadFile(path + "/clipped_swiglu_data/input_group_index.bin", groupIndexByteSize, groupIndex, groupIndexByteSize);
+     ReadFile(path + "/clipped_swiglu_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+-    
++
+     ICPU_SET_TILING_KEY(tilingKey);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+-                x, groupIndex, y, workspace, tiling);
++    ICPU_RUN_KF(clipped_swiglu, blockDim, x, groupIndex, y, workspace, tiling);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)groupIndex);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    free(path_);
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)groupIndex);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
+ }
+\ No newline at end of file
+diff --git a/activation/elu/tests/ut/op_kernel/test_elu_apt.cpp b/activation/elu/tests/ut/op_kernel/test_elu_apt.cpp
+index 45148f874b9ba045819964ebd03f7f05cd643341..f8d9d387c5458cb2d86826eaa2436f446cd125dd 100644
+--- a/activation/elu/tests/ut/op_kernel/test_elu_apt.cpp
++++ b/activation/elu/tests/ut/op_kernel/test_elu_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+@@ -39,8 +41,7 @@ struct EluTilingData {
+     float inputScale;
+ };
+ 
+-class elu_test : public testing::Test
+-{
++class elu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -48,10 +49,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "elu_test TearDown\n" << endl;
++        cout << "elu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./elu_data");
+     }
+ };
+ 
++
+ TEST_F(elu_test, test_case_fp32_1)
+ {
+     size_t inputByteSize = 10 * sizeof(float);
+@@ -63,13 +66,10 @@ TEST_F(elu_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/elu/tests/ut/op_kernel/elu_data ./");
+-    system("chmod -R 755 ./elu_data/");
+-    system("cd ./elu_data/ && rm -rf ./*bin");
+-    system("cd ./elu_data/ && python3 gen_data.py '(10)' 1.0 1.0 float32");
++    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
++    kernel_ut::RunGenData("./elu_data", {"'(10)'", "1.0", "1.0", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
+ 
+@@ -99,7 +99,6 @@ TEST_F(elu_test, test_case_fp32_1)
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+     //system("cd ./elu_data/ && python3 compare_data.py 'float32'");
+-    free(path_);
+ }
+ 
+ TEST_F(elu_test, test_case_fp32_2)
+@@ -113,13 +112,10 @@ TEST_F(elu_test, test_case_fp32_2)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/elu/tests/ut/op_kernel/elu_data ./");
+-    system("chmod -R 755 ./elu_data/");
+-    system("cd ./elu_data/ && rm -rf ./*bin");
+-    system("cd ./elu_data/ && python3 gen_data.py '(12, 4)' 1.0 1.0 float32");
++    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
++    kernel_ut::RunGenData("./elu_data", {"'(12, 4)'", "1.0", "1.0", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
+ 
+@@ -149,7 +145,6 @@ TEST_F(elu_test, test_case_fp32_2)
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+     //system("cd ./elu_data/ && python3 compare_data.py 'float32'");
+-    free(path_);
+ }
+ 
+ TEST_F(elu_test, test_case_fp16_1)
+@@ -163,13 +158,10 @@ TEST_F(elu_test, test_case_fp16_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/elu/tests/ut/op_kernel/elu_data ./");
+-    system("chmod -R 755 ./elu_data/");
+-    system("cd ./elu_data/ && rm -rf ./*bin");
+-    system("cd ./elu_data/ && python3 gen_data.py '(2, 32)' 1.0 1.0 float16");
++    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
++    kernel_ut::RunGenData("./elu_data", {"'(2, 32)'", "1.0", "1.0", "float16"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
+ 
+@@ -199,5 +191,4 @@ TEST_F(elu_test, test_case_fp16_1)
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+     //system("cd ./elu_data/ && python3 compare_data.py 'float16'");
+-    free(path_);
+ }
+diff --git a/activation/elu_grad/tests/ut/op_kernel/test_elu_grad_apt.cpp b/activation/elu_grad/tests/ut/op_kernel/test_elu_grad_apt.cpp
+index 647d99c26958bcde9a0f5203a9b9133673deff49..b6902d263d005885dc404d0646e8d0d0ec7b0bb3 100644
+--- a/activation/elu_grad/tests/ut/op_kernel/test_elu_grad_apt.cpp
++++ b/activation/elu_grad/tests/ut/op_kernel/test_elu_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/elu_grad_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void elu_grad(GM_ADDR grads, GM_ADDR activations, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class elu_grad_test : public testing::Test
+-{
++class elu_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "elu_grad_test TearDown\n" << endl;
++        cout << "elu_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./elu_grad_data");
+     }
+ };
+ 
++
+ TEST_F(elu_grad_test, test_case_fp32_1)
+ {
+     size_t gradsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(elu_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/elu_grad/tests/ut/op_kernel/elu_grad_data ./");
+-    system("chmod -R 755 ./elu_grad_data/");
+-    system("cd ./elu_grad_data/ && rm -rf ./*bin");
+-    system("cd ./elu_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/elu_grad/tests/ut/op_kernel/elu_grad_data", "elu_grad_data");
++    kernel_ut::RunGenData("./elu_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -85,5 +85,4 @@ TEST_F(elu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/elu_grad_v2/tests/ut/op_kernel/test_elu_grad_v2_apt.cpp b/activation/elu_grad_v2/tests/ut/op_kernel/test_elu_grad_v2_apt.cpp
+index ae51e3f56c15b025b9ff0d811071d4ff910465fa..62035a851047c091de6ea0e7489c1ed91c902453 100644
+--- a/activation/elu_grad_v2/tests/ut/op_kernel/test_elu_grad_v2_apt.cpp
++++ b/activation/elu_grad_v2/tests/ut/op_kernel/test_elu_grad_v2_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/elu_grad_v2_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void elu_grad_v2(GM_ADDR grads, GM_ADDR activations, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class elu_grad_v2_test : public testing::Test
+-{
++class elu_grad_v2_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "elu_grad_v2_test TearDown\n" << endl;
++        cout << "elu_grad_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./elu_grad_v2_data");
+     }
+ };
+ 
++
+ TEST_F(elu_grad_v2_test, test_case_fp32_is_result_true)
+ {
+     size_t gradsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(elu_grad_v2_test, test_case_fp32_is_result_true)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/elu_grad_v2/tests/ut/op_kernel/elu_grad_v2_data ./");
+-    system("chmod -R 755 ./elu_grad_v2_data/");
+-    system("cd ./elu_grad_v2_data/ && rm -rf ./*bin");
+-    system("cd ./elu_grad_v2_data/ && python3 gen_data.py '(256)' float32 1.0 1.0 1.0 True");
++    kernel_ut::SetupTestEnvironment("activation/elu_grad_v2/tests/ut/op_kernel/elu_grad_v2_data", "elu_grad_v2_data");
++    kernel_ut::RunGenData("./elu_grad_v2_data", {"'(256)'", "float32", "1.0", "1.0", "1.0", "True"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EluGradV2Ns::EluGradV2TilingData* tilingDatafromBin = reinterpret_cast<EluGradV2Ns::EluGradV2TilingData*>(tiling);
+ 
+@@ -90,5 +90,4 @@ TEST_F(elu_grad_v2_test, test_case_fp32_is_result_true)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/erfinv/tests/ut/op_kernel/test_erfinv_apt.cpp b/activation/erfinv/tests/ut/op_kernel/test_erfinv_apt.cpp
+index efa07450c50eaa9ced0f37d88da7b3df5606639f..f44cccd781b8b575fbda11d7e71cfeba563d024a 100644
+--- a/activation/erfinv/tests/ut/op_kernel/test_erfinv_apt.cpp
++++ b/activation/erfinv/tests/ut/op_kernel/test_erfinv_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/erfinv_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void erfinv(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class erfinv_test : public testing::Test
+-{
++class erfinv_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "erfinv_test TearDown\n" << endl;
++        cout << "erfinv TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./erfinv_data");
+     }
+ };
+ 
++
+ TEST_F(erfinv_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(erfinv_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/erfinv/tests/ut/op_kernel/erfinv_data ./");
+-    system("chmod -R 755 ./erfinv_data/");
+-    system("cd ./erfinv_data/ && rm -rf ./*bin");
+-    system("cd ./erfinv_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/erfinv/tests/ut/op_kernel/erfinv_data", "erfinv_data");
++    kernel_ut::RunGenData("./erfinv_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -81,5 +81,4 @@ TEST_F(erfinv_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/fast_gelu/tests/ut/op_kernel/test_fast_gelu_apt.cpp b/activation/fast_gelu/tests/ut/op_kernel/test_fast_gelu_apt.cpp
+index da8882bcbf9e6c7ea3ef4a005f7b89dafcad6dbb..0db2ec2249233f25f8d9aaf020144c7c6c8012a7 100644
+--- a/activation/fast_gelu/tests/ut/op_kernel/test_fast_gelu_apt.cpp
++++ b/activation/fast_gelu/tests/ut/op_kernel/test_fast_gelu_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/fast_gelu_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void fast_gelu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class fast_gelu_test : public testing::Test
+-{
++class fast_gelu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "fast_gelu_test TearDown\n" << endl;
++        cout << "fast_gelu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./fast_gelu_data");
+     }
+ };
+ 
++
+ TEST_F(fast_gelu_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(fast_gelu_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/fast_gelu/tests/ut/op_kernel/fast_gelu_data ./");
+-    system("chmod -R 755 ./fast_gelu_data/");
+-    system("cd ./fast_gelu_data/ && rm -rf ./*bin");
+-    system("cd ./fast_gelu_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/fast_gelu/tests/ut/op_kernel/fast_gelu_data", "fast_gelu_data");
++    kernel_ut::RunGenData("./fast_gelu_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -81,5 +81,4 @@ TEST_F(fast_gelu_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/fast_gelu_grad/tests/ut/op_kernel/test_fast_gelu_grad_apt.cpp b/activation/fast_gelu_grad/tests/ut/op_kernel/test_fast_gelu_grad_apt.cpp
+index 41d5da00ce02f3507ff0bb2dfd520cf796784f63..aa70b875430ce6775eefb6bff5ac2e89691b7b3e 100644
+--- a/activation/fast_gelu_grad/tests/ut/op_kernel/test_fast_gelu_grad_apt.cpp
++++ b/activation/fast_gelu_grad/tests/ut/op_kernel/test_fast_gelu_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/fast_gelu_grad_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void fast_gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class fast_gelu_grad_test : public testing::Test
+-{
++class fast_gelu_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "fast_gelu_grad_test TearDown\n" << endl;
++        cout << "fast_gelu_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./fast_gelu_grad_data");
+     }
+ };
+ 
++
+ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
+ {
+     size_t dyByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/fast_gelu_grad/tests/ut/op_kernel/fast_gelu_grad_data ./");
+-    system("chmod -R 755 ./fast_gelu_grad_data/");
+-    system("cd ./fast_gelu_grad_data/ && rm -rf ./*bin");
+-    system("cd ./fast_gelu_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/fast_gelu_grad/tests/ut/op_kernel/fast_gelu_grad_data", "fast_gelu_grad_data");
++    kernel_ut::RunGenData("./fast_gelu_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -85,5 +85,4 @@ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/gen_data.py b/activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/gen_data.py
+index c1465f51a517f049ffe4bcd7ab5c3cd3b45a8c3e..df2182d3adb831a8a986fd2c848743349ccc94a6 100644
+--- a/activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/gen_data.py
++++ b/activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/gen_data.py
+@@ -13,8 +13,8 @@ import sys
+ import os
+ import numpy as np
+ import re
+-import torch
+ import tensorflow as tf
++import torch
+ 
+ 
+ def parse_str_to_shape_list(shape_str):
+diff --git a/activation/fatrelu_mul/tests/ut/op_kernel/test_fatrelu_mul.cpp b/activation/fatrelu_mul/tests/ut/op_kernel/test_fatrelu_mul.cpp
+index 9321c9f0aebf4f0841ae7315d662258dff914f65..c5f724d48bb7e98c3a69d839e0434460c75a0ff8 100644
+--- a/activation/fatrelu_mul/tests/ut/op_kernel/test_fatrelu_mul.cpp
++++ b/activation/fatrelu_mul/tests/ut/op_kernel/test_fatrelu_mul.cpp
+@@ -16,6 +16,8 @@
+ #include "tikicpulib.h"
+ #include "fatrelu_mul_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+@@ -23,26 +25,26 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void fatrelu_mul(
+     GM_ADDR input, GM_ADDR scalar, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
+-class fatrelu_mul_test : public testing::Test
+-{
++class fatrelu_mul_test : public testing::Test {
+ protected:
++
+     static void SetUpTestCase()
+     {
+         cout << "fatrelu_mul SetUp\n" << endl;
+     }
++
+     static void TearDownTestCase()
+     {
+         cout << "fatrelu_mul TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./fatrelu_mul_data");
+     }
+ };
+ 
++
+ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+-    system("chmod -R 755 ./fatrelu_mul_data/");
+-    system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
++    kernel_ut::SetupTestEnvironment("activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data", "fatrelu_mul_data");
++    kernel_ut::RunGenData("./fatrelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float32'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -83,16 +85,13 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
+     AscendC::GmFree((void*)threshold);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./fatrelu_mul_data/ && python3 compare_data.py 'float32'");
++    kernel_ut::RunCompareData("./fatrelu_mul_data", {"'float32'"});
+ }
+ 
+ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+-    system("chmod -R 755 ./fatrelu_mul_data/");
+-    system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
++    kernel_ut::SetupTestEnvironment("activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data", "fatrelu_mul_data");
++    kernel_ut::RunGenData("./fatrelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float16'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -133,16 +132,13 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
+     AscendC::GmFree((void*)threshold);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./fatrelu_mul_data/ && python3 compare_data.py 'float16'");
++    kernel_ut::RunCompareData("./fatrelu_mul_data", {"'float16'"});
+ }
+ 
+ TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+-    system("chmod -R 755 ./fatrelu_mul_data/");
+-    system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
++    kernel_ut::SetupTestEnvironment("activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data", "fatrelu_mul_data");
++    kernel_ut::RunGenData("./fatrelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'bfloat16_t'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -183,5 +179,5 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
+     AscendC::GmFree((void*)threshold);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./fatrelu_mul_data/ && python3 compare_data.py 'bfloat16_t'");
++    kernel_ut::RunCompareData("./fatrelu_mul_data", {"'bfloat16_t'"});
+ }
+\ No newline at end of file
+diff --git a/activation/ge_glu_grad_v2/tests/ut/op_kernel/test_ge_glu_grad_v2.cpp b/activation/ge_glu_grad_v2/tests/ut/op_kernel/test_ge_glu_grad_v2.cpp
+index c672878e7b32982f5933886d6b61984d25d52712..b5379e4857fbeff8c0e1d175b5dca8edb3ef27e7 100644
+--- a/activation/ge_glu_grad_v2/tests/ut/op_kernel/test_ge_glu_grad_v2.cpp
++++ b/activation/ge_glu_grad_v2/tests/ut/op_kernel/test_ge_glu_grad_v2.cpp
+@@ -16,6 +16,8 @@
+ #include "tikicpulib.h"
+ #include "tiling_function_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ extern "C" __global__ __aicore__ void ge_glu_grad_v2(
+     GM_ADDR dy, GM_ADDR x, GM_ADDR g_gelu, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling);
+@@ -51,18 +53,11 @@ int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const s
+     return shapeSize;
+ }
+ 
+-class ge_glu_grad_v2_test : public testing::Test
+-{
++class ge_glu_grad_v2_test : public testing::Test {
+ protected:
+-    static void SetUpTestSuite()
+-    {
+-        std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl;
+-    }
++    static void SetUpTestSuite() { std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl; }
+ 
+-    static void TearDownTestSuite()
+-    {
+-        std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl;
+-    }
++    static void TearDownTestSuite() { std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl; }
+ 
+     template <typename T>
+     void SingleCallOperator(
+@@ -74,11 +69,11 @@ protected:
+         tilingObject.RunTiling4GeGluGradV2();
+         int32_t tilingKey = tilingObject.GetTilingKey();
+ 
+-        system("cp -r ../../../../activation/ge_glu_grad_v2/tests/ut/op_kernel/ge_glu_grad_v2_data ./");
+-        system("chmod -R 755 ./ge_glu_grad_v2_data/ && rm -rf ./ge_glu_grad_v2_data/*bin");
+-        std::string genCMD = "cd ./ge_glu_grad_v2_data/ && python3 gen_data.py '" + GetShapesString(shapeInfos) +
+-                             "' '" + GetShapesString(attrInfos) + "' " + std::to_string(tilingKey);
+-        EXPECT_EQ(system(genCMD.c_str()), 0);
++        kernel_ut::SetupTestEnvironment(
++            "activation/ge_glu_grad_v2/tests/ut/op_kernel/ge_glu_grad_v2_data", "ge_glu_grad_v2_data");
++        kernel_ut::RunGenData(
++            "./ge_glu_grad_v2_data", {"'" + GetShapesString(shapeInfos) + "'", "'" + GetShapesString(attrInfos) + "'",
++                                      std::to_string(tilingKey)});
+         size_t usrWorkspaceSize = 4096;
+         uint8_t* usrWorkSpace = (uint8_t*)AscendC::GmAlloc(usrWorkspaceSize);
+         size_t tilingSize = sizeof(GeGluGradV2TilingData);
+@@ -112,8 +107,7 @@ protected:
+         AscendC::GmFree((void*)tiling);
+         AscendC::GmFree((void*)usrWorkSpace);
+         if (needCompare) {
+-            std::string cmpCMD = "cd ./ge_glu_grad_v2_data/ && python3 compare_data.py " + std::to_string(tilingKey);
+-            EXPECT_EQ(system(cmpCMD.c_str()), 0);
++            kernel_ut::RunCompareData("./ge_glu_grad_v2_data", {std::to_string(tilingKey)});
+         }
+     }
+ };
+diff --git a/activation/ge_glu_v2/tests/ut/op_kernel/test_ge_glu_v2.cpp b/activation/ge_glu_v2/tests/ut/op_kernel/test_ge_glu_v2.cpp
+index c84947971685a2e4761bb9dadf503215ba47e178..3b27dbbfc7ccc411ddf6643d290489462a0c0dd5 100644
+--- a/activation/ge_glu_v2/tests/ut/op_kernel/test_ge_glu_v2.cpp
++++ b/activation/ge_glu_v2/tests/ut/op_kernel/test_ge_glu_v2.cpp
+@@ -16,6 +16,8 @@
+ #include "tikicpulib.h"
+ #include "ge_glu_v2_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+diff --git a/activation/gelu/tests/ut/op_kernel/test_gelu_apt.cpp b/activation/gelu/tests/ut/op_kernel/test_gelu_apt.cpp
+index f660ee9893d81c1b21fe52a5268cbf4bd2a9e4df..27211b90a28c7fa0d89d60e3d91f807ed15a1dc1 100644
+--- a/activation/gelu/tests/ut/op_kernel/test_gelu_apt.cpp
++++ b/activation/gelu/tests/ut/op_kernel/test_gelu_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/gelu_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void gelu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class gelu_test : public testing::Test
+-{
++class gelu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "gelu_test TearDown\n" << endl;
++        cout << "gelu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./gelu_data");
+     }
+ };
+ 
++
+ TEST_F(gelu_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(gelu_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/gelu/tests/ut/op_kernel/gelu_data ./");
+-    system("chmod -R 755 ./gelu_data/");
+-    system("cd ./gelu_data/ && rm -rf ./*bin");
+-    system("cd ./gelu_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/gelu/tests/ut/op_kernel/gelu_data", "gelu_data");
++    kernel_ut::RunGenData("./gelu_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
+ 
+@@ -72,5 +72,4 @@ TEST_F(gelu_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/gelu_grad/tests/ut/op_kernel/test_gelu_grad_apt.cpp b/activation/gelu_grad/tests/ut/op_kernel/test_gelu_grad_apt.cpp
+index ea221b22c0b969ea9666a6fedc689250b6823426..310094fb40310f93a2c66a83ef9092f765020ce0 100644
+--- a/activation/gelu_grad/tests/ut/op_kernel/test_gelu_grad_apt.cpp
++++ b/activation/gelu_grad/tests/ut/op_kernel/test_gelu_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/gelu_grad_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class gelu_grad_test : public testing::Test
+-{
++class gelu_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "gelu_grad_test TearDown\n" << endl;
++        cout << "gelu_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./gelu_grad_data");
+     }
+ };
+ 
++
+ TEST_F(gelu_grad_test, test_case_fp32_1)
+ {
+     size_t dyByteSize = 256 * sizeof(float);
+@@ -51,13 +54,10 @@ TEST_F(gelu_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/gelu_grad/tests/ut/op_kernel/gelu_grad_data ./");
+-    system("chmod -R 755 ./gelu_grad_data/");
+-    system("cd ./gelu_grad_data/ && rm -rf ./*bin");
+-    system("cd ./gelu_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/gelu_grad/tests/ut/op_kernel/gelu_grad_data", "gelu_grad_data");
++    kernel_ut::RunGenData("./gelu_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+ 
+@@ -81,5 +81,4 @@ TEST_F(gelu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/gelu_grad_v2/tests/ut/op_kernel/test_gelu_grad_v2_apt.cpp b/activation/gelu_grad_v2/tests/ut/op_kernel/test_gelu_grad_v2_apt.cpp
+index 755fcc92749ee9020e59cbb403497343dadeb63e..343ccd8d294961e8570465c480f127a242a28a25 100644
+--- a/activation/gelu_grad_v2/tests/ut/op_kernel/test_gelu_grad_v2_apt.cpp
++++ b/activation/gelu_grad_v2/tests/ut/op_kernel/test_gelu_grad_v2_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/gelu_grad_v2_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void gelu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class gelu_grad_v2_test : public testing::Test
+-{
++class gelu_grad_v2_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "gelu_grad_v2_test TearDown\n" << endl;
++        cout << "gelu_grad_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./gelu_grad_v2_data");
+     }
+ };
+ 
++
+ TEST_F(gelu_grad_v2_test, test_case_fp32_tanh)
+ {
+     size_t dyByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(gelu_grad_v2_test, test_case_fp32_tanh)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/gelu_grad_v2/tests/ut/op_kernel/gelu_grad_v2_data ./");
+-    system("chmod -R 755 ./gelu_grad_v2_data/");
+-    system("cd ./gelu_grad_v2_data/ && rm -rf ./*bin");
+-    system("cd ./gelu_grad_v2_data/ && python3 gen_data.py '(256)' float32 tanh");
++    kernel_ut::SetupTestEnvironment("activation/gelu_grad_v2/tests/ut/op_kernel/gelu_grad_v2_data", "gelu_grad_v2_data");
++    kernel_ut::RunGenData("./gelu_grad_v2_data", {"'(256)'", "float32", "tanh"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+ 
+@@ -78,5 +78,4 @@ TEST_F(gelu_grad_v2_test, test_case_fp32_tanh)
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data/gen_data.py b/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data/gen_data.py
+index 3d2e2e7b3566df328852bafd6930fe89223591a2..f9172446476232d732fb4765c3179f3ef946bda2 100644
+--- a/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data/gen_data.py
++++ b/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data/gen_data.py
+@@ -14,8 +14,8 @@ import sys
+ import os
+ import numpy as np
+ import re
+-import torch
+ import tensorflow as tf
++import torch
+ 
+ 
+ def parse_str_to_shape_list(shape_str):
+diff --git a/activation/gelu_mul/tests/ut/op_kernel/test_gelu_mul.cpp b/activation/gelu_mul/tests/ut/op_kernel/test_gelu_mul.cpp
+index 89fed0e59804b158b860cf8d235ccdfc3844630c..420ab4c49e845f6ce5368506cd9c93b48de81ec6 100644
+--- a/activation/gelu_mul/tests/ut/op_kernel/test_gelu_mul.cpp
++++ b/activation/gelu_mul/tests/ut/op_kernel/test_gelu_mul.cpp
+@@ -16,31 +16,34 @@
+ #include "tikicpulib.h"
+ #include "gelu_mul_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+ using namespace std;
+ 
+-
+-extern "C" __global__ __aicore__ void gelu_mul(GM_ADDR input, GM_ADDR output,
+-                                                      GM_ADDR workspace, GM_ADDR tiling);
++extern "C" __global__ __aicore__ void gelu_mul(GM_ADDR input, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
+ class gelu_mul_test : public testing::Test {
+- protected:
+-  static void SetUpTestCase() {
+-    cout << "gelu_mul SetUp\n" << endl;
+-  }
+-  static void TearDownTestCase() {
+-    cout << "gelu_mul TearDown\n" << endl;
+-  }
++protected:
++
++    static void SetUpTestCase()
++    {
++        cout << "gelu_mul SetUp\n" << endl;
++    }
++
++    static void TearDownTestCase()
++    {
++        cout << "gelu_mul TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./gelu_mul_data");
++    }
+ };
+ 
++
+ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+-    system("chmod -R 755 ./gelu_mul_data/");
+-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
++    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
++    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float32'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -49,16 +52,16 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
+ 
+     size_t yFileSize = M * D * sizeof(float);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 2;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(GeluMulTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./gelu_mul_data/float32_input_gelu_mul.bin";
+ 
+@@ -73,20 +76,17 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
+     fileName = "./gelu_mul_data/float32_output_gelu_mul.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'float32'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./gelu_mul_data", {"'float32'"});
+ }
+ 
+ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+-    system("chmod -R 755 ./gelu_mul_data/");
+-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
++    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
++    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float16'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -95,16 +95,16 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
+ 
+     size_t yFileSize = M * D * sizeof(half);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 1;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(GeluMulTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./gelu_mul_data/float16_input_gelu_mul.bin";
+ 
+@@ -119,20 +119,17 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
+     fileName = "./gelu_mul_data/float16_output_gelu_mul.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'float16'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./gelu_mul_data", {"'float16'"});
+ }
+ 
+ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+-    system("chmod -R 755 ./gelu_mul_data/");
+-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
++    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
++    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'bfloat16_t'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t D = N / 2;
+@@ -141,16 +138,16 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
+ 
+     size_t yFileSize = M * D * sizeof(bfloat16_t);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 3;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(GeluMulTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./gelu_mul_data/bfloat16_t_input_gelu_mul.bin";
+ 
+@@ -165,10 +162,9 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
+     fileName = "./gelu_mul_data/bfloat16_t_output_gelu_mul.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'bfloat16_t'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./gelu_mul_data", {"'bfloat16_t'"});
+ }
+\ No newline at end of file
+diff --git a/activation/gelu_v2/tests/ut/op_kernel/test_gelu_v2_apt.cpp b/activation/gelu_v2/tests/ut/op_kernel/test_gelu_v2_apt.cpp
+index f657651693d55a17ca9349de133fcd9cfcc51183..f7f7b30f2d4d6d642f09a821155f2457555b3633 100644
+--- a/activation/gelu_v2/tests/ut/op_kernel/test_gelu_v2_apt.cpp
++++ b/activation/gelu_v2/tests/ut/op_kernel/test_gelu_v2_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/gelu_v2_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void gelu_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class gelu_v2_test : public testing::Test
+-{
++class gelu_v2_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "gelu_v2_test TearDown\n" << endl;
++        cout << "gelu_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./gelu_v2_data");
+     }
+ };
+ 
++
+ TEST_F(gelu_v2_test, test_case_fp32_tanh)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(gelu_v2_test, test_case_fp32_tanh)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/gelu_v2/tests/ut/op_kernel/gelu_v2_data ./");
+-    system("chmod -R 755 ./gelu_v2_data/");
+-    system("cd ./gelu_v2_data/ && rm -rf ./*bin");
+-    system("cd ./gelu_v2_data/ && python3 gen_data.py '(256)' float32 tanh");
++    kernel_ut::SetupTestEnvironment("activation/gelu_v2/tests/ut/op_kernel/gelu_v2_data", "gelu_v2_data");
++    kernel_ut::RunGenData("./gelu_v2_data", {"'(256)'", "float32", "tanh"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
+ 
+@@ -73,5 +73,4 @@ TEST_F(gelu_v2_test, test_case_fp32_tanh)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/glu/tests/ut/op_kernel/test_glu.cpp b/activation/glu/tests/ut/op_kernel/test_glu.cpp
+index 648e879269201b7382149bbb678dbe2368c51780..4a429360226dbbac11f48e331a5b8fe2ba4da6a3 100644
+--- a/activation/glu/tests/ut/op_kernel/test_glu.cpp
++++ b/activation/glu/tests/ut/op_kernel/test_glu.cpp
+@@ -28,9 +28,14 @@ extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspac
+ class glu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase() { cout << "glu_test SetUp\n" << endl; }
+-    static void TearDownTestCase() { cout << "glu_test TearDown\n" << endl; }
++    static void TearDownTestCase()
++    {
++        cout << "glu TearDown" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./glu_data");
++    }
+ };
+ 
++
+ TEST_F(glu_test, test_case_1)
+ {
+ #undef DTYPE_INPUT
+diff --git a/activation/glu/tests/ut/op_kernel/test_glu_apt.cpp b/activation/glu/tests/ut/op_kernel/test_glu_apt.cpp
+index ee0129a2b9bdcae291f0ec04f43805e9c61fbc8e..1bf10d8aba0cf58577ab86f56d6f41348544cba5 100644
+--- a/activation/glu/tests/ut/op_kernel/test_glu_apt.cpp
++++ b/activation/glu/tests/ut/op_kernel/test_glu_apt.cpp
+@@ -28,9 +28,14 @@ extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspac
+ class glu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase() { cout << "glu_test SetUp\n" << endl; }
+-    static void TearDownTestCase() { cout << "glu_test TearDown\n" << endl; }
++    static void TearDownTestCase()
++    {
++        cout << "glu TearDown" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./glu_data");
++    }
+ };
+ 
++
+ TEST_F(glu_test, test_glu_case_1)
+ {
+ #undef DTYPE_INPUT
+diff --git a/activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data/gen_data.py b/activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data/gen_data.py
+index 25ec42587f0995a8b7b15a9da9b4ca2759969d61..a802fa7fa07839fd571d841c88cbdc778fa37c37 100644
+--- a/activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data/gen_data.py
++++ b/activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data/gen_data.py
+@@ -13,8 +13,8 @@ import sys
+ import os
+ import numpy as np
+ import re
+-import torch
+ import tensorflow as tf
++import torch
+ import torch.nn.functional as F
+ 
+ 
+diff --git a/activation/hard_swish_grad_v2/tests/ut/op_kernel/test_hard_swish_grad_v2.cpp b/activation/hard_swish_grad_v2/tests/ut/op_kernel/test_hard_swish_grad_v2.cpp
+index 07f3ad34dbce412b3ec0b5159b86764496490106..e9c42422af20f4a94456c30804e93ad90ddad74b 100644
+--- a/activation/hard_swish_grad_v2/tests/ut/op_kernel/test_hard_swish_grad_v2.cpp
++++ b/activation/hard_swish_grad_v2/tests/ut/op_kernel/test_hard_swish_grad_v2.cpp
+@@ -16,48 +16,51 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+ using namespace std;
+ 
+-extern "C" __global__ __aicore__ void hard_swish_grad_v2(GM_ADDR grad,
+-                                            GM_ADDR self,
+-                                            GM_ADDR out,
+-                                            GM_ADDR workspace,
+-                                            GM_ADDR tiling);
++extern "C" __global__ __aicore__ void hard_swish_grad_v2(
++    GM_ADDR grad, GM_ADDR self, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling);
+ 
+ class hard_swish_grad_v2_test : public testing::Test {
+- protected:
+-  static void SetUpTestCase() {
+-    cout << "hard_swish_grad_v2 SetUp\n" << endl;
+-  }
+-  static void TearDownTestCase() {
+-    cout << "hard_swish_grad_v2 TearDown\n" << endl;
+-  }
++protected:
++
++    static void SetUpTestCase()
++    {
++        cout << "hard_swish_grad_v2 SetUp\n" << endl;
++    }
++
++    static void TearDownTestCase()
++    {
++        cout << "hard_swish_grad_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./hard_swish_grad_v2_data");
++    }
+ };
+ 
++
+ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
+-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
+-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'float32'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
++    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float32'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t inputShapeSize = M * N * sizeof(float);
+ 
+-    uint8_t *gradOutput = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *self = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* gradOutput = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* self = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* out = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
+ 
+     uint64_t tilingKey = 0;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string gradOutputFileName = "./hard_swish_grad_v2_data/float32_grad_output.bin";
+     std::string selfFileName = "./hard_swish_grad_v2_data/float32_self.bin";
+@@ -66,7 +69,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
+     ReadFile(selfFileName, inputShapeSize, self, inputShapeSize);
+ 
+     HardSwishGradV2TilingData* tilingDatafromBin = reinterpret_cast<HardSwishGradV2TilingData*>(tiling);
+-    tilingDatafromBin->elementNum = M * N ;
++    tilingDatafromBin->elementNum = M * N;
+     tilingDatafromBin->needCoreNum = 1;
+     tilingDatafromBin->ubSize = 192 * 1024;
+     tilingDatafromBin->elementNumEachCore = 8 * 1024;
+@@ -76,35 +79,33 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
+     std::string outFileName = "./hard_swish_grad_v2_data/float32_npuout.bin";
+     WriteFile(outFileName, out, inputShapeSize);
+ 
+-    AscendC::GmFree((void *)gradOutput);
+-    AscendC::GmFree((void *)self);
+-    AscendC::GmFree((void *)out);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'float32'");
++    AscendC::GmFree((void*)gradOutput);
++    AscendC::GmFree((void*)self);
++    AscendC::GmFree((void*)out);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"});
+ }
+ 
+ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
+-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
+-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'float16'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
++    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float16'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t inputShapeSize = M * N * sizeof(float);
+ 
+-    uint8_t *gradOutput = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *self = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* gradOutput = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* self = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* out = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
+ 
+     uint64_t tilingKey = 0;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string gradOutputFileName = "./hard_swish_grad_v2_data/float16_grad_output.bin";
+     std::string selfFileName = "./hard_swish_grad_v2_data/float16_self.bin";
+@@ -113,7 +114,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
+     ReadFile(selfFileName, inputShapeSize, self, inputShapeSize);
+ 
+     HardSwishGradV2TilingData* tilingDatafromBin = reinterpret_cast<HardSwishGradV2TilingData*>(tiling);
+-    tilingDatafromBin->elementNum = M * N ;
++    tilingDatafromBin->elementNum = M * N;
+     tilingDatafromBin->needCoreNum = 1;
+     tilingDatafromBin->ubSize = 192 * 1024;
+     tilingDatafromBin->elementNumEachCore = 8 * 1024;
+@@ -123,35 +124,33 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
+     std::string outFileName = "./hard_swish_grad_v2_data/float16_npuout.bin";
+     WriteFile(outFileName, out, inputShapeSize);
+ 
+-    AscendC::GmFree((void *)gradOutput);
+-    AscendC::GmFree((void *)self);
+-    AscendC::GmFree((void *)out);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'float16'");
++    AscendC::GmFree((void*)gradOutput);
++    AscendC::GmFree((void*)self);
++    AscendC::GmFree((void*)out);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"});
+ }
+ 
+ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
+-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
+-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'bfloat16_t'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
++    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'bfloat16_t'"});
+     size_t M = 2;
+     size_t N = 4;
+     size_t inputShapeSize = M * N * sizeof(float);
+ 
+-    uint8_t *gradOutput = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *self = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
+-    uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* gradOutput = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* self = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
++    uint8_t* out = (uint8_t*)AscendC::GmAlloc(inputShapeSize);
+ 
+     uint64_t tilingKey = 0;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string gradOutputFileName = "./hard_swish_grad_v2_data/bfloat16_t_grad_output.bin";
+     std::string selfFileName = "./hard_swish_grad_v2_data/bfloat16_t_self.bin";
+@@ -160,7 +159,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
+     ReadFile(selfFileName, inputShapeSize, self, inputShapeSize);
+ 
+     HardSwishGradV2TilingData* tilingDatafromBin = reinterpret_cast<HardSwishGradV2TilingData*>(tiling);
+-    tilingDatafromBin->elementNum = M * N ;
++    tilingDatafromBin->elementNum = M * N;
+     tilingDatafromBin->needCoreNum = 1;
+     tilingDatafromBin->ubSize = 192 * 1024;
+     tilingDatafromBin->elementNumEachCore = 8 * 1024;
+@@ -170,10 +169,10 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
+     std::string outFileName = "./hard_swish_grad_v2_data/bfloat16_t_npuout.bin";
+     WriteFile(outFileName, out, inputShapeSize);
+ 
+-    AscendC::GmFree((void *)gradOutput);
+-    AscendC::GmFree((void *)self);
+-    AscendC::GmFree((void *)out);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'bfloat16_t'");
++    AscendC::GmFree((void*)gradOutput);
++    AscendC::GmFree((void*)self);
++    AscendC::GmFree((void*)out);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"});
+ }
+\ No newline at end of file
+diff --git a/activation/hardtanh_grad/tests/ut/op_kernel/test_hardtanh_grad_apt.cpp b/activation/hardtanh_grad/tests/ut/op_kernel/test_hardtanh_grad_apt.cpp
+index f28f6efa68820d8307cd095f10a690a5e4daefe7..3e5e542601d100c18f6b44029ee4e5acb39591cd 100644
+--- a/activation/hardtanh_grad/tests/ut/op_kernel/test_hardtanh_grad_apt.cpp
++++ b/activation/hardtanh_grad/tests/ut/op_kernel/test_hardtanh_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/hardtanh_grad_apt.cpp"
+ #include <cstdint>
+@@ -24,8 +26,7 @@ using namespace std;
+ extern "C" __global__ __aicore__ void hardtanh_grad(
+     GM_ADDR result, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class hardtanh_grad_test : public testing::Test
+-{
++class hardtanh_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -33,10 +34,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "hardtanh_grad_test TearDown\n" << endl;
++        cout << "hardtanh_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./hardtanh_grad_data");
+     }
+ };
+ 
++
+ TEST_F(hardtanh_grad_test, test_case_fp32_1)
+ {
+     size_t resultByteSize = 256 * sizeof(float);
+@@ -50,13 +53,10 @@ TEST_F(hardtanh_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/hardtanh_grad/tests/ut/op_kernel/hardtanh_grad_data ./");
+-    system("chmod -R 755 ./hardtanh_grad_data/");
+-    system("cd ./hardtanh_grad_data/ && rm -rf ./*bin");
+-    system("cd ./hardtanh_grad_data/ && python3 gen_data.py '(256)' float32 -1.0 1.0");
++    kernel_ut::SetupTestEnvironment("activation/hardtanh_grad/tests/ut/op_kernel/hardtanh_grad_data", "hardtanh_grad_data");
++    kernel_ut::RunGenData("./hardtanh_grad_data", {"'(256)'", "float32", "-1.0", "1.0"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     HardtanhGradTilingData* tilingDatafromBin = reinterpret_cast<HardtanhGradTilingData*>(tiling);
+ 
+@@ -89,5 +89,4 @@ TEST_F(hardtanh_grad_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/heaviside/tests/ut/op_kernel/heaviside_data/gen_data.py b/activation/heaviside/tests/ut/op_kernel/heaviside_data/gen_data.py
+index 8a4acf111b968d4303172c5bde0790146de7c3e7..7a5012d03304fffa163b09ebfde43e63d0bc7d15 100644
+--- a/activation/heaviside/tests/ut/op_kernel/heaviside_data/gen_data.py
++++ b/activation/heaviside/tests/ut/op_kernel/heaviside_data/gen_data.py
+@@ -13,8 +13,8 @@ import sys
+ import os
+ import numpy as np
+ import re
+-import torch
+ import tensorflow as tf
++import torch
+ 
+ 
+ def parse_str_to_shape_list(shape_str):
+diff --git a/activation/heaviside/tests/ut/op_kernel/test_heaviside.cpp b/activation/heaviside/tests/ut/op_kernel/test_heaviside.cpp
+index c1ddba2c9dc0063a4358f718add50fa329decc5c..c77d36931f86a935e13f3b6272810a3838719dd8 100644
+--- a/activation/heaviside/tests/ut/op_kernel/test_heaviside.cpp
++++ b/activation/heaviside/tests/ut/op_kernel/test_heaviside.cpp
+@@ -16,6 +16,8 @@
+ #include "tikicpulib.h"
+ #include "heaviside_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+@@ -23,29 +25,29 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void heaviside(
+     GM_ADDR input, GM_ADDR values, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
+-class heaviside_test : public testing::Test
+-{
++class heaviside_test : public testing::Test {
+ protected:
++
+     static void SetUpTestCase()
+     {
+         cout << "heaviside SetUp\n" << endl;
+     }
++
+     static void TearDownTestCase()
+     {
+         cout << "heaviside TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./heaviside_data");
+     }
+ };
+ 
++
+ TEST_F(heaviside_test, test_heaviside_float_0)
+ {
+ #undef DTYPE_INPUT
+ #define DTYPE_INPUT DT_FP32
+ 
+-    system(
+-        "cp -rf "
+-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./ ");
+-    system("chmod -R 755 ./heaviside_data/");
+-    system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
++    kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
++    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -85,7 +87,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
+     AscendC::GmFree((void*)y);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./heaviside_data/ && python3 compare_data.py 'float32'");
++    kernel_ut::RunCompareData("./heaviside_data", {"'float32'"});
+ }
+ 
+ TEST_F(heaviside_test, test_heaviside_float16_1)
+@@ -93,11 +95,8 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
+ #undef DTYPE_INPUT
+ #define DTYPE_INPUT DT_FP16
+ 
+-    system(
+-        "cp -rf "
+-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
+-    system("chmod -R 755 ./heaviside_data/");
+-    system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
++    kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
++    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -137,7 +136,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
+     AscendC::GmFree((void*)y);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./heaviside_data/ && python3 compare_data.py 'float16'");
++    kernel_ut::RunCompareData("./heaviside_data", {"'float16'"});
+ }
+ 
+ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
+@@ -145,11 +144,8 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
+ #undef DTYPE_INPUT
+ #define DTYPE_INPUT DT_BF16
+ 
+-    system(
+-        "cp -rf "
+-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
+-    system("chmod -R 755 ./heaviside_data/");
+-    system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
++    kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
++    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -189,5 +185,5 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
+     AscendC::GmFree((void*)y);
+     AscendC::GmFree((void*)workspace);
+     AscendC::GmFree((void*)tiling);
+-    system("cd ./heaviside_data/ && python3 compare_data.py 'bfloat16_t'");
++    kernel_ut::RunCompareData("./heaviside_data", {"'bfloat16_t'"});
+ }
+\ No newline at end of file
+diff --git a/activation/leaky_relu/tests/ut/op_kernel/test_leaky_relu_apt.cpp b/activation/leaky_relu/tests/ut/op_kernel/test_leaky_relu_apt.cpp
+index b1bf799abbdd9a25da19e2523d7439a822ee0c0a..7cd52a9a60fae3fb6beb984d5ab295b24c258ac7 100644
+--- a/activation/leaky_relu/tests/ut/op_kernel/test_leaky_relu_apt.cpp
++++ b/activation/leaky_relu/tests/ut/op_kernel/test_leaky_relu_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/leaky_relu_apt.cpp"
+ #include "../../../op_kernel/arch35/leaky_relu_tilingdata.h"
+@@ -26,8 +28,7 @@ using namespace LeakyReluOp;
+ 
+ extern "C" __global__ __aicore__ void leaky_relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class leaky_relu_test : public testing::Test
+-{
++class leaky_relu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -35,10 +36,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "leaky_relu_test TearDown\n" << endl;
++        cout << "leaky_relu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./leaky_relu_data");
+     }
+ };
+ 
++
+ TEST_F(leaky_relu_test, test_case_fp32_1)
+ {
+     size_t inputNum = 256;
+@@ -52,13 +55,10 @@ TEST_F(leaky_relu_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    system("cp -r ../../../../activation/leaky_relu/tests/ut/op_kernel/leaky_relu_data ./");
+-    system("chmod -R 755 ./leaky_relu_data/");
+-    system("cd ./leaky_relu_data/ && rm -rf ./*bin");
+-    system("cd ./leaky_relu_data/ && python3 gen_data.py '(256)' float32 0.01");
++    kernel_ut::SetupTestEnvironment("activation/leaky_relu/tests/ut/op_kernel/leaky_relu_data", "leaky_relu_data");
++    kernel_ut::RunGenData("./leaky_relu_data", {"'(256)'", "float32", "0.01"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     LeakyReluTilingData* tilingDatafromBin = reinterpret_cast<LeakyReluTilingData*>(tiling);
+     
+@@ -90,5 +90,4 @@ TEST_F(leaky_relu_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/leaky_relu_grad/tests/ut/op_kernel/test_leaky_relu_grad_apt.cpp b/activation/leaky_relu_grad/tests/ut/op_kernel/test_leaky_relu_grad_apt.cpp
+index bad720a9d58a00b28e88170fb1f60eca922efd2e..9966ea24af0a35f7a7c2b8c8e4774b1534114385 100644
+--- a/activation/leaky_relu_grad/tests/ut/op_kernel/test_leaky_relu_grad_apt.cpp
++++ b/activation/leaky_relu_grad/tests/ut/op_kernel/test_leaky_relu_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/leaky_relu_grad_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void leaky_relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class leaky_relu_grad_test : public testing::Test
+-{
++class leaky_relu_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "leaky_relu_grad_test TearDown\n" << endl;
++        cout << "leaky_relu_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./leaky_relu_grad_data");
+     }
+ };
+ 
++
+ TEST_F(leaky_relu_grad_test, test_case_fp32_1)
+ {
+     size_t gradientsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(leaky_relu_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/leaky_relu_grad/tests/ut/op_kernel/leaky_relu_grad_data ./");
+-    system("chmod -R 755 ./leaky_relu_grad_data/");
+-    system("cd ./leaky_relu_grad_data/ && rm -rf ./*bin");
+-    system("cd ./leaky_relu_grad_data/ && python3 gen_data.py '(256)' float32 0.01");
++    kernel_ut::SetupTestEnvironment("activation/leaky_relu_grad/tests/ut/op_kernel/leaky_relu_grad_data", "leaky_relu_grad_data");
++    kernel_ut::RunGenData("./leaky_relu_grad_data", {"'(256)'", "float32", "0.01"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingData* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingData*>(tiling);
+ 
+@@ -83,5 +83,4 @@ TEST_F(leaky_relu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(backprops);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/log_sigmoid/tests/ut/op_kernel/test_log_sigmoid_apt.cpp b/activation/log_sigmoid/tests/ut/op_kernel/test_log_sigmoid_apt.cpp
+index 2906017ea4683d5ac1042613f4f9d8d218c9b23d..b90ff8e15f15a34b30738243a030726b4888d6d6 100644
+--- a/activation/log_sigmoid/tests/ut/op_kernel/test_log_sigmoid_apt.cpp
++++ b/activation/log_sigmoid/tests/ut/op_kernel/test_log_sigmoid_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/log_sigmoid_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void log_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class log_sigmoid_test : public testing::Test
+-{
++class log_sigmoid_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "log_sigmoid_test TearDown\n" << endl;
++        cout << "log_sigmoid TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./log_sigmoid_data");
+     }
+ };
+ 
++
+ TEST_F(log_sigmoid_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(log_sigmoid_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/log_sigmoid/tests/ut/op_kernel/log_sigmoid_data ./");
+-    system("chmod -R 755 ./log_sigmoid_data/");
+-    system("cd ./log_sigmoid_data/ && rm -rf ./*bin");
+-    system("cd ./log_sigmoid_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/log_sigmoid/tests/ut/op_kernel/log_sigmoid_data", "log_sigmoid_data");
++    kernel_ut::RunGenData("./log_sigmoid_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -81,5 +81,4 @@ TEST_F(log_sigmoid_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/logsigmoid_grad/tests/ut/op_kernel/test_logsigmoid_grad_apt.cpp b/activation/logsigmoid_grad/tests/ut/op_kernel/test_logsigmoid_grad_apt.cpp
+index 8d19dcca47dfc75ef071b6b52b5dbaecdc4c8645..730ef56d7c2c3853c20ad5c5fff81ae9bc0d22ef 100644
+--- a/activation/logsigmoid_grad/tests/ut/op_kernel/test_logsigmoid_grad_apt.cpp
++++ b/activation/logsigmoid_grad/tests/ut/op_kernel/test_logsigmoid_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/logsigmoid_grad.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void log_sigmoid_grad(GM_ADDR grads, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class logsigmoid_grad_test : public testing::Test
+-{
++class logsigmoid_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "logsigmoid_grad_test TearDown\n" << endl;
++        cout << "logsigmoid_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./logsigmoid_grad_data");
+     }
+ };
+ 
++
+ TEST_F(logsigmoid_grad_test, test_case_fp32_1)
+ {
+     size_t gradsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(logsigmoid_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/logsigmoid_grad/tests/ut/op_kernel/logsigmoid_grad_data ./");
+-    system("chmod -R 755 ./logsigmoid_grad_data/");
+-    system("cd ./logsigmoid_grad_data/ && rm -rf ./*bin");
+-    system("cd ./logsigmoid_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/logsigmoid_grad/tests/ut/op_kernel/logsigmoid_grad_data", "logsigmoid_grad_data");
++    kernel_ut::RunGenData("./logsigmoid_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+ 
+@@ -78,5 +78,4 @@ TEST_F(logsigmoid_grad_test, test_case_fp32_1)
+     AscendC::GmFree(backprops);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/mish/tests/ut/op_kernel/test_mish_apt.cpp b/activation/mish/tests/ut/op_kernel/test_mish_apt.cpp
+index fe8c6a82242327b399e2ee19cf8276bd5e0a4271..6466fd2c17c30eb74935c441f1b7a1b96c5bce0a 100644
+--- a/activation/mish/tests/ut/op_kernel/test_mish_apt.cpp
++++ b/activation/mish/tests/ut/op_kernel/test_mish_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/mish_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void mish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class mish_test : public testing::Test
+-{
++class mish_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "mish_test TearDown\n" << endl;
++        cout << "mish TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./mish_data");
+     }
+ };
+ 
++
+ TEST_F(mish_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(mish_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/mish/tests/ut/op_kernel/mish_data ./");
+-    system("chmod -R 755 ./mish_data/");
+-    system("cd ./mish_data/ && rm -rf ./*bin");
+-    system("cd ./mish_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/mish/tests/ut/op_kernel/mish_data", "mish_data");
++    kernel_ut::RunGenData("./mish_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
+ 
+@@ -74,5 +74,4 @@ TEST_F(mish_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/mish_grad/tests/ut/op_kernel/test_mish_grad_apt.cpp b/activation/mish_grad/tests/ut/op_kernel/test_mish_grad_apt.cpp
+index d0b40725b60f40e3845a58fd04a00f4c2d96a8e6..2a88fdc86734fbc0f4733403f6710d402d82f58c 100644
+--- a/activation/mish_grad/tests/ut/op_kernel/test_mish_grad_apt.cpp
++++ b/activation/mish_grad/tests/ut/op_kernel/test_mish_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/mish_grad_apt.cpp"
+ #include <cstdint>
+@@ -24,8 +26,7 @@ using namespace std;
+ extern "C" __global__ __aicore__ void mish_grad(
+     GM_ADDR grad, GM_ADDR x, GM_ADDR tanhx, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class mish_grad_test : public testing::Test
+-{
++class mish_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -33,10 +34,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "mish_grad_test TearDown\n" << endl;
++        cout << "mish_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./mish_grad_data");
+     }
+ };
+ 
++
+ TEST_F(mish_grad_test, test_case_fp32_1)
+ {
+     size_t gradByteSize = 256 * sizeof(float);
+@@ -51,13 +54,10 @@ TEST_F(mish_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/mish_grad/tests/ut/op_kernel/mish_grad_data ./");
+-    system("chmod -R 755 ./mish_grad_data/");
+-    system("cd ./mish_grad_data/ && rm -rf ./*bin");
+-    system("cd ./mish_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/mish_grad/tests/ut/op_kernel/mish_grad_data", "mish_grad_data");
++    kernel_ut::RunGenData("./mish_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
+ 
+@@ -80,5 +80,4 @@ TEST_F(mish_grad_test, test_case_fp32_1)
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/p_relu_grad_reduce/tests/ut/op_kernel/test_p_relu_grad_reduce_apt.cpp b/activation/p_relu_grad_reduce/tests/ut/op_kernel/test_p_relu_grad_reduce_apt.cpp
+index 45fd42e6f0a6264a2c5d0ecae55298a156ce3771..2a294ed63ddcf71d5a00499844e0e8d01720c318 100644
+--- a/activation/p_relu_grad_reduce/tests/ut/op_kernel/test_p_relu_grad_reduce_apt.cpp
++++ b/activation/p_relu_grad_reduce/tests/ut/op_kernel/test_p_relu_grad_reduce_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/p_relu_grad_reduce_apt.cpp"
+ #include <cstdint>
+@@ -24,8 +26,7 @@ using namespace std;
+ extern "C" __global__ __aicore__ void prelu_grad_reduce(GM_ADDR grads, GM_ADDR features, GM_ADDR weights,
+                                                         GM_ADDR updates, GM_ADDR da, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class p_relu_grad_reduce_test : public testing::Test
+-{
++class p_relu_grad_reduce_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -33,10 +34,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "p_relu_grad_reduce_test TearDown\n" << endl;
++        cout << "p_relu_grad_reduce TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./p_relu_grad_reduce_data");
+     }
+ };
+ 
++
+ TEST_F(p_relu_grad_reduce_test, test_case_fp32_1)
+ {
+     size_t gradsByteSize = 256 * sizeof(float);
+@@ -55,13 +58,10 @@ TEST_F(p_relu_grad_reduce_test, test_case_fp32_1)
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+     
+-    system("cp -r ../../../../activation/p_relu_grad_reduce/tests/ut/op_kernel/p_relu_grad_reduce_data ./");
+-    system("chmod -R 755 ./p_relu_grad_reduce_data/");
+-    system("cd ./p_relu_grad_reduce_data/ && rm -rf ./*bin");
+-    system("cd ./p_relu_grad_reduce_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/p_relu_grad_reduce/tests/ut/op_kernel/p_relu_grad_reduce_data", "p_relu_grad_reduce_data");
++    kernel_ut::RunGenData("./p_relu_grad_reduce_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     Ops::Base::ReduceOpTilingData* tilingDatafromBin = reinterpret_cast<Ops::Base::ReduceOpTilingData*>(tiling);
+ 
+@@ -106,5 +106,4 @@ TEST_F(p_relu_grad_reduce_test, test_case_fp32_1)
+     AscendC::GmFree(da);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/p_relu_grad_update/tests/ut/op_kernel/test_p_relu_grad_update_apt.cpp b/activation/p_relu_grad_update/tests/ut/op_kernel/test_p_relu_grad_update_apt.cpp
+index e097ca6c4444718cafce8b991865c2596afc13e8..8913596a2069536b5e896150c6e48735d1718eba 100644
+--- a/activation/p_relu_grad_update/tests/ut/op_kernel/test_p_relu_grad_update_apt.cpp
++++ b/activation/p_relu_grad_update/tests/ut/op_kernel/test_p_relu_grad_update_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/p_relu_grad_update_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void prelu_grad_update(GM_ADDR grads, GM_ADDR features, GM_ADDR weights, GM_ADDR dx, GM_ADDR update, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class p_relu_grad_update_test : public testing::Test
+-{
++class p_relu_grad_update_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "p_relu_grad_update_test TearDown\n" << endl;
++        cout << "p_relu_grad_update TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./p_relu_grad_update_data");
+     }
+ };
+ 
++
+ TEST_F(p_relu_grad_update_test, test_case_fp32_1)
+ {
+     size_t gradsByteSize = 256 * sizeof(float);
+@@ -53,13 +56,10 @@ TEST_F(p_relu_grad_update_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/p_relu_grad_update/tests/ut/op_kernel/p_relu_grad_update_data ./");
+-    system("chmod -R 755 ./p_relu_grad_update_data/");
+-    system("cd ./p_relu_grad_update_data/ && rm -rf ./*bin");
+-    system("cd ./p_relu_grad_update_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/p_relu_grad_update/tests/ut/op_kernel/p_relu_grad_update_data", "p_relu_grad_update_data");
++    kernel_ut::RunGenData("./p_relu_grad_update_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+ 
+@@ -86,5 +86,4 @@ TEST_F(p_relu_grad_update_test, test_case_fp32_1)
+     AscendC::GmFree(update);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/relu/tests/ut/op_kernel/test_relu_apt.cpp b/activation/relu/tests/ut/op_kernel/test_relu_apt.cpp
+index 139eb36b581cf964fa5313b31080192b5038f5f2..185066ac98eb79a3620e71e92edf4ce037928ca7 100644
+--- a/activation/relu/tests/ut/op_kernel/test_relu_apt.cpp
++++ b/activation/relu/tests/ut/op_kernel/test_relu_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ #include "atvoss/elewise/elewise_sch_16b.h"
+ #include <cstdint>
+ 
+@@ -23,8 +25,7 @@ using namespace Ops::Base;
+ 
+ extern "C" __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class relu_test : public testing::Test
+-{
++class relu_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "relu_test TearDown\n" << endl;
++        cout << "relu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./relu_data");
+     }
+ };
+ 
++
+ TEST_F(relu_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(relu_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/relu/tests/ut/op_kernel/relu_data ./");
+-    system("chmod -R 755 ./relu_data/");
+-    system("cd ./relu_data/ && rm -rf ./*bin");
+-    system("cd ./relu_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/relu/tests/ut/op_kernel/relu_data", "relu_data");
++    kernel_ut::RunGenData("./relu_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
+ 
+@@ -74,5 +74,4 @@ TEST_F(relu_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/relu_grad/tests/ut/op_kernel/test_relu_grad_apt.cpp b/activation/relu_grad/tests/ut/op_kernel/test_relu_grad_apt.cpp
+index 89a4f1016ba3ebdbf7bf87331a41c7cb88ef87af..a5d8c57bbfee5f284c357f37dbe465d8d8d7d701 100644
+--- a/activation/relu_grad/tests/ut/op_kernel/test_relu_grad_apt.cpp
++++ b/activation/relu_grad/tests/ut/op_kernel/test_relu_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/relu_grad_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class relu_grad_test : public testing::Test
+-{
++class relu_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "relu_grad_test TearDown\n" << endl;
++        cout << "relu_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./relu_grad_data");
+     }
+ };
+ 
++
+ TEST_F(relu_grad_test, test_case_fp32_1)
+ {
+     size_t gradientsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(relu_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/relu_grad/tests/ut/op_kernel/relu_grad_data ./");
+-    system("chmod -R 755 ./relu_grad_data/");
+-    system("cd ./relu_grad_data/ && rm -rf ./*bin");
+-    system("cd ./relu_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/relu_grad/tests/ut/op_kernel/relu_grad_data", "relu_grad_data");
++    kernel_ut::RunGenData("./relu_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+ 
+@@ -77,5 +77,4 @@ TEST_F(relu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(backprops);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/relu_grad_v2/tests/ut/op_kernel/test_relu_grad_v2_apt.cpp b/activation/relu_grad_v2/tests/ut/op_kernel/test_relu_grad_v2_apt.cpp
+index b669cc6415e9c4211f0059df41a66f6146535990..88af9334a43aef45c4e994c098582f1a7e215472 100644
+--- a/activation/relu_grad_v2/tests/ut/op_kernel/test_relu_grad_v2_apt.cpp
++++ b/activation/relu_grad_v2/tests/ut/op_kernel/test_relu_grad_v2_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/relu_grad_v2_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void relu_grad_v2(GM_ADDR gradients, GM_ADDR mask, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class relu_grad_v2_test : public testing::Test
+-{
++class relu_grad_v2_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "relu_grad_v2_test TearDown\n" << endl;
++        cout << "relu_grad_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./relu_grad_v2_data");
+     }
+ };
+ 
++
+ TEST_F(relu_grad_v2_test, test_case_fp32_1)
+ {
+     size_t gradientsByteSize = 256 * sizeof(float);
+@@ -49,13 +52,10 @@ TEST_F(relu_grad_v2_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/relu_grad_v2/tests/ut/op_kernel/relu_grad_v2_data ./");
+-    system("chmod -R 755 ./relu_grad_v2_data/");
+-    system("cd ./relu_grad_v2_data/ && rm -rf ./*bin");
+-    system("cd ./relu_grad_v2_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/relu_grad_v2/tests/ut/op_kernel/relu_grad_v2_data", "relu_grad_v2_data");
++    kernel_ut::RunGenData("./relu_grad_v2_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingDataV2* tilingDatafromBin = reinterpret_cast<EleBaseTilingDataV2*>(tiling);
+ 
+@@ -85,5 +85,4 @@ TEST_F(relu_grad_v2_test, test_case_fp32_1)
+     AscendC::GmFree(backprops);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/relu_v2/tests/ut/op_kernel/test_relu_v2_apt.cpp b/activation/relu_v2/tests/ut/op_kernel/test_relu_v2_apt.cpp
+index 544ccd8def879f774df4dcb077f87588bbc8147f..6a07ada1d2a1f7323fc2c66310f821a7d6501d9b 100644
+--- a/activation/relu_v2/tests/ut/op_kernel/test_relu_v2_apt.cpp
++++ b/activation/relu_v2/tests/ut/op_kernel/test_relu_v2_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "atvoss/elewise/elewise_sch_16b.h"
+ #include <cstdint>
+@@ -38,8 +40,7 @@ struct ReluV2TilingData {
+     uint64_t scheMode;
+ };
+ 
+-class relu_v2_test : public testing::Test
+-{
++class relu_v2_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -47,10 +48,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "relu_v2_test TearDown\n" << endl;
++        cout << "relu_v2 TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./relu_v2_data");
+     }
+ };
+ 
++
+ TEST_F(relu_v2_test, test_case_fp32_1)
+ {
+     size_t inputByteSize = 256 * sizeof(float);
+@@ -64,13 +67,10 @@ TEST_F(relu_v2_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/relu_v2/tests/ut/op_kernel/relu_v2_data ./");
+-    system("chmod -R 755 ./relu_v2_data/");
+-    system("cd ./relu_v2_data/ && rm -rf ./*bin");
+-    system("cd ./relu_v2_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/relu_v2/tests/ut/op_kernel/relu_v2_data", "relu_v2_data");
++    kernel_ut::RunGenData("./relu_v2_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReluV2TilingData* tilingDatafromBin = reinterpret_cast<ReluV2TilingData*>(tiling);
+ 
+@@ -98,7 +98,6 @@ TEST_F(relu_v2_test, test_case_fp32_1)
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(relu_v2_test, test_case_fp16_1)
+@@ -114,13 +113,10 @@ TEST_F(relu_v2_test, test_case_fp16_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/relu_v2/tests/ut/op_kernel/relu_v2_data ./");
+-    system("chmod -R 755 ./relu_v2_data/");
+-    system("cd ./relu_v2_data/ && rm -rf ./*bin");
+-    system("cd ./relu_v2_data/ && python3 gen_data.py '(256)' float16");
++    kernel_ut::SetupTestEnvironment("activation/relu_v2/tests/ut/op_kernel/relu_v2_data", "relu_v2_data");
++    kernel_ut::RunGenData("./relu_v2_data", {"'(256)'", "float16"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     ReluV2TilingData* tilingDatafromBin = reinterpret_cast<ReluV2TilingData*>(tiling);
+ 
+@@ -148,5 +144,4 @@ TEST_F(relu_v2_test, test_case_fp16_1)
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/sigmoid/tests/ut/op_kernel/test_sigmoid_apt.cpp b/activation/sigmoid/tests/ut/op_kernel/test_sigmoid_apt.cpp
+index a9fa8947936822f9e868f9cc6f6b04c347920140..3303673d39c0edca936cb039fdb09722b863cdc7 100644
+--- a/activation/sigmoid/tests/ut/op_kernel/test_sigmoid_apt.cpp
++++ b/activation/sigmoid/tests/ut/op_kernel/test_sigmoid_apt.cpp
+@@ -31,14 +31,8 @@ extern "C" __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR work
+ 
+ class sigmoid_test : public testing::Test {
+ protected:
+-    static void SetUpTestCase()
+-    {
+-        cout << "sigmoid_test SetUp\n" << endl;
+-    }
+-    static void TearDownTestCase()
+-    {
+-        cout << "sigmoid_test TearDown\n" << endl;
+-    }
++    static void SetUpTestCase() { cout << "sigmoid_test SetUp\n" << endl; }
++    static void TearDownTestCase() { cout << "sigmoid_test TearDown\n" << endl; }
+ };
+ 
+ TEST_F(sigmoid_test, test_case_fp32)
+@@ -53,9 +47,6 @@ TEST_F(sigmoid_test, test_case_fp32)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -73,13 +64,12 @@ TEST_F(sigmoid_test, test_case_fp32)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_F32_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(x);
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_test, test_case_fp16)
+@@ -94,9 +84,6 @@ TEST_F(sigmoid_test, test_case_fp16)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -114,13 +101,12 @@ TEST_F(sigmoid_test, test_case_fp16)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_F16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(x);
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_test, test_case_bf16)
+@@ -135,9 +121,6 @@ TEST_F(sigmoid_test, test_case_bf16)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -155,13 +138,12 @@ TEST_F(sigmoid_test, test_case_bf16)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_BF16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(x);
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_test, test_case_fp32_large)
+@@ -176,9 +158,6 @@ TEST_F(sigmoid_test, test_case_fp32_large)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 2048;
+@@ -196,13 +175,12 @@ TEST_F(sigmoid_test, test_case_fp32_large)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_F32_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(x);
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_test, test_case_fp16_large)
+@@ -217,9 +195,6 @@ TEST_F(sigmoid_test, test_case_fp16_large)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 2048;
+@@ -237,11 +212,10 @@ TEST_F(sigmoid_test, test_case_fp16_large)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_F16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoid, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(x);
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/sigmoid_grad/tests/ut/op_kernel/test_sigmoid_grad_apt.cpp b/activation/sigmoid_grad/tests/ut/op_kernel/test_sigmoid_grad_apt.cpp
+index d383500027c90e36a7eb3660aea99e4b00a22496..d87c82c0d69705135226557d3d4f0b8ca031b047 100644
+--- a/activation/sigmoid_grad/tests/ut/op_kernel/test_sigmoid_grad_apt.cpp
++++ b/activation/sigmoid_grad/tests/ut/op_kernel/test_sigmoid_grad_apt.cpp
+@@ -31,14 +31,8 @@ extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR y, GM_ADDR dy, GM_ADD
+ 
+ class sigmoid_grad_test : public testing::Test {
+ protected:
+-    static void SetUpTestCase()
+-    {
+-        cout << "sigmoid_grad_test SetUp\n" << endl;
+-    }
+-    static void TearDownTestCase()
+-    {
+-        cout << "sigmoid_grad_test TearDown\n" << endl;
+-    }
++    static void SetUpTestCase() { cout << "sigmoid_grad_test SetUp\n" << endl; }
++    static void TearDownTestCase() { cout << "sigmoid_grad_test TearDown\n" << endl; }
+ };
+ 
+ TEST_F(sigmoid_grad_test, test_case_fp32)
+@@ -55,9 +49,6 @@ TEST_F(sigmoid_grad_test, test_case_fp32)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidGradTilingData* tilingDatafromBin = reinterpret_cast<SigmoidGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -75,14 +66,13 @@ TEST_F(sigmoid_grad_test, test_case_fp32)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_GRAD_F32_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(y);
+     AscendC::GmFree(dy);
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_grad_test, test_case_fp16)
+@@ -99,9 +89,6 @@ TEST_F(sigmoid_grad_test, test_case_fp16)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidGradTilingData* tilingDatafromBin = reinterpret_cast<SigmoidGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -119,14 +106,13 @@ TEST_F(sigmoid_grad_test, test_case_fp16)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_GRAD_F16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(y);
+     AscendC::GmFree(dy);
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_grad_test, test_case_bf16)
+@@ -143,9 +129,6 @@ TEST_F(sigmoid_grad_test, test_case_bf16)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidGradTilingData* tilingDatafromBin = reinterpret_cast<SigmoidGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -163,14 +146,13 @@ TEST_F(sigmoid_grad_test, test_case_bf16)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_GRAD_BF16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(y);
+     AscendC::GmFree(dy);
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_grad_test, test_case_fp32_large)
+@@ -187,9 +169,6 @@ TEST_F(sigmoid_grad_test, test_case_fp32_large)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidGradTilingData* tilingDatafromBin = reinterpret_cast<SigmoidGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 2048;
+@@ -207,14 +186,13 @@ TEST_F(sigmoid_grad_test, test_case_fp32_large)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_GRAD_F32_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(y);
+     AscendC::GmFree(dy);
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(sigmoid_grad_test, test_case_fp16_large)
+@@ -231,9 +209,6 @@ TEST_F(sigmoid_grad_test, test_case_fp16_large)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SigmoidGradTilingData* tilingDatafromBin = reinterpret_cast<SigmoidGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 2048;
+@@ -251,12 +226,11 @@ TEST_F(sigmoid_grad_test, test_case_fp16_large)
+ 
+     ICPU_SET_TILING_KEY(SIGMOID_GRAD_F16_TILING_KEY);
+     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+-    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
++    ICPU_RUN_KF(KernelSigmoidGrad, blockDim, y, dy, z, workspace, (uint8_t*)(tilingDatafromBin));
+ 
+     AscendC::GmFree(y);
+     AscendC::GmFree(dy);
+     AscendC::GmFree(z);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/silu_grad/tests/ut/op_kernel/test_silu_grad_apt.cpp b/activation/silu_grad/tests/ut/op_kernel/test_silu_grad_apt.cpp
+index a0d37deedfdea980acdca5c4182b3c91e99eaabc..7b4fd2c3d78b77b7852dd453b08ddd3f53ecfb26 100644
+--- a/activation/silu_grad/tests/ut/op_kernel/test_silu_grad_apt.cpp
++++ b/activation/silu_grad/tests/ut/op_kernel/test_silu_grad_apt.cpp
+@@ -4,7 +4,7 @@
+  * CANN Open Software License Agreement Version 2.0 (the "License").
+  * Please refer to the License for details. You may not use this file except in compliance with the License.
+  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+  * See LICENSE in the root of the software repository for the full text of the License.
+  */
+ #include <array>
+@@ -25,17 +25,10 @@ extern "C" __global__ __aicore__ void silu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR d
+ #define SILU_GRAD_BF16_NDDMA_WITHOUT_LOOPS_TILING_KEY 200000001000100
+ #define SILU_GRAD_F32_NDDMA_WITHOUT_LOOPS_TILING_KEY 300000001000100
+ 
+-class silu_grad_test : public testing::Test
+-{
++class silu_grad_test : public testing::Test {
+ protected:
+-    static void SetUpTestCase()
+-    {
+-        cout << "silu_grad_test SetUp\n" << endl;
+-    }
+-    static void TearDownTestCase()
+-    {
+-        cout << "silu_grad_test TearDown\n" << endl;
+-    }
++    static void SetUpTestCase() { cout << "silu_grad_test SetUp\n" << endl; }
++    static void TearDownTestCase() { cout << "silu_grad_test TearDown\n" << endl; }
+ };
+ 
+ TEST_F(silu_grad_test, test_case_fp32_1)
+@@ -48,13 +41,10 @@ TEST_F(silu_grad_test, test_case_fp32_1)
+     uint8_t* dy = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SiluGradTilingData* tilingDatafromBin = reinterpret_cast<SiluGradTilingData*>(tiling);
+ 
+     tilingDatafromBin->blockFormer = 256;
+@@ -82,5 +72,4 @@ TEST_F(silu_grad_test, test_case_fp32_1)
+     AscendC::GmFree(dx);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/softplus/tests/ut/op_kernel/test_softplus_apt.cpp b/activation/softplus/tests/ut/op_kernel/test_softplus_apt.cpp
+index 254f8fcb62b2007f12917829a40a6749d6df9ecd..5c18b1dd179f3a3570d3ba3ab917e4c063e8c97a 100644
+--- a/activation/softplus/tests/ut/op_kernel/test_softplus_apt.cpp
++++ b/activation/softplus/tests/ut/op_kernel/test_softplus_apt.cpp
+@@ -4,7 +4,7 @@
+  * CANN Open Software License Agreement Version 2.0 (the "License").
+  * Please refer to the License for details. You may not use this file except in compliance with the License.
+  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+  * See LICENSE in the root of the software repository for the full text of the License.
+  */
+ #include <array>
+@@ -36,17 +36,10 @@ struct SoftplusTilingData {
+     uint64_t scheMode;
+ };
+ 
+-class softplus_test : public testing::Test
+-{
++class softplus_test : public testing::Test {
+ protected:
+-    static void SetUpTestCase()
+-    {
+-        cout << "softplus_test SetUp\n" << endl;
+-    }
+-    static void TearDownTestCase()
+-    {
+-        cout << "softplus_test TearDown\n" << endl;
+-    }
++    static void SetUpTestCase() { cout << "softplus_test SetUp\n" << endl; }
++    static void TearDownTestCase() { cout << "softplus_test TearDown\n" << endl; }
+ };
+ 
+ TEST_F(softplus_test, test_case_fp32_1)
+@@ -57,13 +50,10 @@ TEST_F(softplus_test, test_case_fp32_1)
+ 
+     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
+-
+     SoftplusTilingData* tilingDatafromBin = reinterpret_cast<SoftplusTilingData*>(tiling);
+ 
+     tilingDatafromBin->dim0 = 256;
+@@ -86,5 +76,4 @@ TEST_F(softplus_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/activation/squared_relu/tests/ut/op_kernel/squared_relu_data/gen_data.py b/activation/squared_relu/tests/ut/op_kernel/squared_relu_data/gen_data.py
+index 4d0356985ebc4b699ad3171b05789165623eee46..b099f1a702f2fc52b4ee064d235cdc98e3e82aaf 100644
+--- a/activation/squared_relu/tests/ut/op_kernel/squared_relu_data/gen_data.py
++++ b/activation/squared_relu/tests/ut/op_kernel/squared_relu_data/gen_data.py
+@@ -14,8 +14,8 @@ import sys
+ import os
+ import numpy as np
+ import re
+-import torch
+ import tensorflow as tf
++import torch
+ import torch.nn.functional as F
+ 
+ 
+diff --git a/activation/squared_relu/tests/ut/op_kernel/test_squared_relu.cpp b/activation/squared_relu/tests/ut/op_kernel/test_squared_relu.cpp
+index ccea1aee620c3a8ae92c52f858f3a254598dddcc..af17e1c0339664491daf938288d60511b6a71992 100644
+--- a/activation/squared_relu/tests/ut/op_kernel/test_squared_relu.cpp
++++ b/activation/squared_relu/tests/ut/op_kernel/test_squared_relu.cpp
+@@ -16,33 +16,36 @@
+ #include "tikicpulib.h"
+ #include "squared_relu_tiling_def.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include <cstdint>
+ 
+ using namespace std;
+ 
+-extern "C" __global__ __aicore__ void squared_relu(GM_ADDR input,
+-                                            GM_ADDR output,
+-                                            GM_ADDR workspace,
+-                                            GM_ADDR tiling);
++extern "C" __global__ __aicore__ void squared_relu(GM_ADDR input, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
+ 
+ class squared_relu_test : public testing::Test {
+- protected:
+-  static void SetUpTestCase() {
+-    cout << "squared_relu SetUp\n" << endl;
+-  }
+-  static void TearDownTestCase() {
+-    cout << "squared_relu TearDown\n" << endl;
+-  }
++protected:
++
++    static void SetUpTestCase()
++    {
++        cout << "squared_relu SetUp\n" << endl;
++    }
++
++    static void TearDownTestCase()
++    {
++        cout << "squared_relu TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./squared_relu_data");
++    }
+ };
+ 
++
+ TEST_F(squared_relu_test, test_squared_relu_float_0)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
+-    system("chmod -R 755 ./squared_relu_data/");
+-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
++    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -50,16 +53,16 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
+ 
+     size_t yFileSize = M * N * sizeof(float);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 2;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(SquaredReluTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./squared_relu_data/float32_input_squared_relu.bin";
+ 
+@@ -73,20 +76,18 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
+     fileName = "./squared_relu_data/float32_output_squared_relu.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./squared_relu_data/ && python3 compare_data.py 'float32'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./squared_relu_data", {"'float32'"});
+ }
+ 
+ TEST_F(squared_relu_test, test_squared_relu_float16_1)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
+-    system("chmod -R 755 ./squared_relu_data/");
+-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
++    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -94,16 +95,16 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
+ 
+     size_t yFileSize = M * N * sizeof(half);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 1;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(SquaredReluTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./squared_relu_data/float16_input_squared_relu.bin";
+ 
+@@ -117,20 +118,18 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
+     fileName = "./squared_relu_data/float16_output_squared_relu.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./squared_relu_data/ && python3 compare_data.py 'float16'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./squared_relu_data", {"'float16'"});
+ }
+ 
+ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
+ {
+-    system(
+-        "cp -rf "
+-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
+-    system("chmod -R 755 ./squared_relu_data/");
+-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
++    kernel_ut::SetupTestEnvironment(
++        "activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
++    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"});
+     size_t M = 2;
+     size_t N = 4;
+ 
+@@ -138,16 +137,16 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
+ 
+     size_t yFileSize = M * N * sizeof(bfloat16_t);
+ 
+-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xFileSize);
++    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+ 
+-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
++    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+ 
+     uint64_t tilingKey = 3;
+     uint32_t blockDim = 1;
+     size_t workspaceFileSize = 16781184;
+     size_t tilingDataSize = sizeof(SquaredReluTilingData);
+-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
++    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
++    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+ 
+     std::string fileName = "./squared_relu_data/bfloat16_t_input_squared_relu.bin";
+ 
+@@ -161,9 +160,9 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
+     fileName = "./squared_relu_data/bfloat16_t_output_squared_relu.bin";
+     WriteFile(fileName, y, yFileSize);
+ 
+-    AscendC::GmFree((void *)x);
+-    AscendC::GmFree((void *)y);
+-    AscendC::GmFree((void *)workspace);
+-    AscendC::GmFree((void *)tiling);
+-    system("cd ./squared_relu_data/ && python3 compare_data.py 'bfloat16_t'");
++    AscendC::GmFree((void*)x);
++    AscendC::GmFree((void*)y);
++    AscendC::GmFree((void*)workspace);
++    AscendC::GmFree((void*)tiling);
++    kernel_ut::RunCompareData("./squared_relu_data", {"'bfloat16_t'"});
+ }
+\ No newline at end of file
+diff --git a/activation/swi_glu/tests/ut/op_kernel/test_swi_glu.cpp b/activation/swi_glu/tests/ut/op_kernel/test_swi_glu.cpp
+index 1fd00bc502c341339789ab95f8aba1cf9a9fb483..820a7e4faea8a737162a6ad68b1c8d2aa9ff31f6 100644
+--- a/activation/swi_glu/tests/ut/op_kernel/test_swi_glu.cpp
++++ b/activation/swi_glu/tests/ut/op_kernel/test_swi_glu.cpp
+@@ -14,6 +14,8 @@
+ #include <string>
+ #include <cstdint>
+ #include "gtest/gtest.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ #include "tikicpulib.h"
+ #include "swi_glu_tiling_def.h"
+ 
+@@ -51,8 +53,7 @@ TEST_F(swi_glu_test, test_case_fp16) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -71,7 +72,6 @@ TEST_F(swi_glu_test, test_case_fp16) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp32) {
+@@ -91,8 +91,7 @@ TEST_F(swi_glu_test, test_case_fp32) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -111,7 +110,6 @@ TEST_F(swi_glu_test, test_case_fp32) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_bf16) {
+@@ -131,8 +129,7 @@ TEST_F(swi_glu_test, test_case_bf16) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -151,7 +148,6 @@ TEST_F(swi_glu_test, test_case_bf16) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp16_noalign) {
+@@ -171,8 +167,7 @@ TEST_F(swi_glu_test, test_case_fp16_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -191,7 +186,6 @@ TEST_F(swi_glu_test, test_case_fp16_noalign) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp32_noalign) {
+@@ -211,8 +205,7 @@ TEST_F(swi_glu_test, test_case_fp32_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -231,7 +224,6 @@ TEST_F(swi_glu_test, test_case_fp32_noalign) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_bf16_noalign) {
+@@ -251,8 +243,7 @@ TEST_F(swi_glu_test, test_case_bf16_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -271,7 +262,6 @@ TEST_F(swi_glu_test, test_case_bf16_noalign) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp16_no_buffer) {
+@@ -291,8 +281,7 @@ TEST_F(swi_glu_test, test_case_fp16_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -311,7 +300,6 @@ TEST_F(swi_glu_test, test_case_fp16_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp32_no_buffer) {
+@@ -331,8 +319,7 @@ TEST_F(swi_glu_test, test_case_fp32_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -351,7 +338,6 @@ TEST_F(swi_glu_test, test_case_fp32_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_bf16_no_buffer) {
+@@ -371,8 +357,7 @@ TEST_F(swi_glu_test, test_case_bf16_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -391,7 +376,6 @@ TEST_F(swi_glu_test, test_case_bf16_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp16_noalign_no_buffer) {
+@@ -411,8 +395,7 @@ TEST_F(swi_glu_test, test_case_fp16_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -431,7 +414,6 @@ TEST_F(swi_glu_test, test_case_fp16_noalign_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_fp32_noalign_no_buffer) {
+@@ -451,8 +433,7 @@ TEST_F(swi_glu_test, test_case_fp32_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -471,7 +452,6 @@ TEST_F(swi_glu_test, test_case_fp32_noalign_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_test, test_case_bf16_noalign_no_buffer) {
+@@ -491,8 +471,7 @@ TEST_F(swi_glu_test, test_case_bf16_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -511,5 +490,4 @@ TEST_F(swi_glu_test, test_case_bf16_noalign_no_buffer) {
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/swi_glu_grad/tests/ut/op_kernel/test_swi_glu_grad.cpp b/activation/swi_glu_grad/tests/ut/op_kernel/test_swi_glu_grad.cpp
+index be972e61149e55b4c1cda834b1ad9ebe372a4f61..e0994b067c6ffe4cfaba63ff718bbf2c525508d2 100644
+--- a/activation/swi_glu_grad/tests/ut/op_kernel/test_swi_glu_grad.cpp
++++ b/activation/swi_glu_grad/tests/ut/op_kernel/test_swi_glu_grad.cpp
+@@ -14,6 +14,8 @@
+ #include <string>
+ #include <cstdint>
+ #include "gtest/gtest.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ #include "tikicpulib.h"
+ #include "swi_glu_grad_tiling_def.h"
+ 
+@@ -54,8 +56,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -75,7 +76,6 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp32) {
+@@ -98,8 +98,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -119,7 +118,6 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_bf16) {
+@@ -142,8 +140,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -163,7 +160,6 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
+@@ -186,8 +182,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -207,7 +202,6 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
+@@ -230,8 +224,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -251,7 +244,6 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
+@@ -274,8 +266,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -295,7 +286,6 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
+@@ -318,8 +308,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -339,7 +328,6 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
+@@ -362,8 +350,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -383,7 +370,6 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
+@@ -406,8 +392,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -427,7 +412,6 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
+@@ -450,8 +434,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -471,7 +454,6 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
+@@ -494,8 +476,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -515,7 +496,6 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+ 
+ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
+@@ -538,8 +518,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
+     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
+     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+ 
+@@ -559,5 +538,4 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
+     AscendC::GmFree(x_grad);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/swish/tests/ut/op_kernel/test_swish_apt.cpp b/activation/swish/tests/ut/op_kernel/test_swish_apt.cpp
+index 1b5182180988992b23881ba5f6fe3cc5030bd936..b7b1c9ed4db7c37865333f98cf7b0cb56e412923 100644
+--- a/activation/swish/tests/ut/op_kernel/test_swish_apt.cpp
++++ b/activation/swish/tests/ut/op_kernel/test_swish_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/swish_apt.cpp"
+ #include <cstdint>
+@@ -23,8 +25,7 @@ using namespace std;
+ 
+ extern "C" __global__ __aicore__ void swish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class swish_test : public testing::Test
+-{
++class swish_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -32,10 +33,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "swish_test TearDown\n" << endl;
++        cout << "swish TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./swish_data");
+     }
+ };
+ 
++
+ TEST_F(swish_test, test_case_fp32_1)
+ {
+     size_t xByteSize = 256 * sizeof(float);
+@@ -47,13 +50,10 @@ TEST_F(swish_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/swish/tests/ut/op_kernel/swish_data ./");
+-    system("chmod -R 755 ./swish_data/");
+-    system("cd ./swish_data/ && rm -rf ./*bin");
+-    system("cd ./swish_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/swish/tests/ut/op_kernel/swish_data", "swish_data");
++    kernel_ut::RunGenData("./swish_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     EleBaseTilingData32B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData32B*>(tiling);
+ 
+@@ -74,5 +74,4 @@ TEST_F(swish_test, test_case_fp32_1)
+     AscendC::GmFree(y);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+\ No newline at end of file
+diff --git a/activation/swish_grad/tests/ut/op_kernel/test_swish_grad_apt.cpp b/activation/swish_grad/tests/ut/op_kernel/test_swish_grad_apt.cpp
+index 6b453b54dafc47a810bd5c41b2bf601764e6e72a..3168e4d520ee62ca93f9937b28633f853b082312 100644
+--- a/activation/swish_grad/tests/ut/op_kernel/test_swish_grad_apt.cpp
++++ b/activation/swish_grad/tests/ut/op_kernel/test_swish_grad_apt.cpp
+@@ -15,6 +15,8 @@
+ #include "gtest/gtest.h"
+ #include "tikicpulib.h"
+ #include "data_utils.h"
++#include "kernel_ut_data_helper.h"
++#include "kernel_ut_data_executor.h"
+ 
+ #include "../../../op_kernel/swish_grad_apt.cpp"
+ #include <cstdint>
+@@ -24,8 +26,7 @@ using namespace std;
+ extern "C" __global__ __aicore__ void swish_grad(
+     GM_ADDR grad, GM_ADDR x, GM_ADDR y, GM_ADDR grad_x, GM_ADDR workspace, GM_ADDR tiling);
+ 
+-class swish_grad_test : public testing::Test
+-{
++class swish_grad_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+     {
+@@ -33,10 +34,12 @@ protected:
+     }
+     static void TearDownTestCase()
+     {
+-        cout << "swish_grad_test TearDown\n" << endl;
++        cout << "swish_grad TearDown\n" << endl;
++        kernel_ut::CleanGeneratedBinFiles("./swish_grad_data");
+     }
+ };
+ 
++
+ TEST_F(swish_grad_test, test_case_fp32_1)
+ {
+     size_t gradByteSize = 256 * sizeof(float);
+@@ -52,13 +55,10 @@ TEST_F(swish_grad_test, test_case_fp32_1)
+     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
+     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+     uint32_t blockDim = 1;
+-    system("cp -r ../../../../activation/swish_grad/tests/ut/op_kernel/swish_grad_data ./");
+-    system("chmod -R 755 ./swish_grad_data/");
+-    system("cd ./swish_grad_data/ && rm -rf ./*bin");
+-    system("cd ./swish_grad_data/ && python3 gen_data.py '(256)' float32");
++    kernel_ut::SetupTestEnvironment("activation/swish_grad/tests/ut/op_kernel/swish_grad_data", "swish_grad_data");
++    kernel_ut::RunGenData("./swish_grad_data", {"'(256)'", "float32"});
+ 
+-    char* path_ = get_current_dir_name();
+-    string path(path_);
++    std::string path = kernel_ut::GetTestWorkDir();
+ 
+     SwishGradTilingData* tilingDatafromBin = reinterpret_cast<SwishGradTilingData*>(tiling);
+ 
+@@ -90,5 +90,4 @@ TEST_F(swish_grad_test, test_case_fp32_1)
+     AscendC::GmFree(grad_x);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-    free(path_);
+ }
+diff --git a/docs/zh/develop/aicore_develop_guide.md b/docs/zh/develop/aicore_develop_guide.md
+index ced7069684a3718c18f88ae193b70f2d56ec315e..4a264eded7316a98d9c4b89095d3f6e23cf847e8 100644
+--- a/docs/zh/develop/aicore_develop_guide.md
++++ b/docs/zh/develop/aicore_develop_guide.md
+@@ -731,7 +731,7 @@ clipped_swiglu_data/gen_data.py)、
+ 
+ **5. 使用公共测试数据框架**
+ 
+-ops-nn 提供了统一的 Kernel UT 测试数据框架，简化数据准备流程。公共框架位于 `tests/ut/op_kernel_helper/` 目录。
++ops-nn 提供了统一的 Kernel UT 测试数据框架，简化数据准备流程。公共框架位于 `tests/ut/op_kernel/` 目录。
+ 
+ **核心组件：**
+ 
+diff --git a/index/scatter_list/tests/ut/op_kernel/scatter_list_data/compare_data.py b/index/scatter_list/tests/ut/op_kernel/scatter_list_data/compare_data.py
+index 65baea6d4301736abda6a6bbd9942b3bfa37940b..ebaf397576e6ae9a5224ad0a1ed412d9e42623d8 100644
+--- a/index/scatter_list/tests/ut/op_kernel/scatter_list_data/compare_data.py
++++ b/index/scatter_list/tests/ut/op_kernel/scatter_list_data/compare_data.py
+@@ -10,15 +10,13 @@
+ 
+ import sys
+ import numpy as np
+-import torch
+-import tensorflow as tf
+ 
+ def compare_data(tensor_count):
+     data_same = True
+     print("===============compare data start==============")
+     for i in range(int(tensor_count)):
+-        tmp_output = np.fromfile(f"output_{i}.bin", np,int8)
+-        tmp_golden = np.fromfile(f"golden_{i}.bin", np,int8)
++        tmp_output = np.fromfile(f"output_{i}.bin", np.int8)
++        tmp_golden = np.fromfile(f"golden_{i}.bin", np.int8)
+         precision_value = 1/1000
+         print(f"===============tensor[{i}]==============")
+         for j in range(len(tmp_golden)):
+diff --git a/quant/dynamic_block_quant/tests/ut/op_kernel/dynamic_block_quant_data_910b/compare_data.py b/quant/dynamic_block_quant/tests/ut/op_kernel/dynamic_block_quant_data_910b/compare_data.py
+index a4eaa79181cda2e42c717168cc7395b2466e3730..a98dfcbaa17cfd41a7069d830ae25374d4113bc4 100644
+--- a/quant/dynamic_block_quant/tests/ut/op_kernel/dynamic_block_quant_data_910b/compare_data.py
++++ b/quant/dynamic_block_quant/tests/ut/op_kernel/dynamic_block_quant_data_910b/compare_data.py
+@@ -15,13 +15,11 @@ import numpy as np
+ import glob
+ import os
+ import math
+-import torch
+-import tensorflow as tf
+ 
+ curr_dir = os.path.dirname(os.path.realpath(__file__))
+ 
+ def compare_data(golden_file_lists, output_file_lists):
+-    np_dtype = tf.float32.as_numpy_dtype
++    np_dtype = np.float32
+     precision = 1/100
+     
+     data_same = True
+diff --git a/tests/ut/op_kernel/kernel_ut_data_executor.cpp b/tests/ut/op_kernel/kernel_ut_data_executor.cpp
+index 28e203fa27fbda21846f7c7fa53d57bca4d8d84d..3b548d40dcbe854d683c5080b9f70a4a388bf590 100644
+--- a/tests/ut/op_kernel/kernel_ut_data_executor.cpp
++++ b/tests/ut/op_kernel/kernel_ut_data_executor.cpp
+@@ -115,4 +115,29 @@ bool RunCompareData(const std::string& dataDir, const std::vector<std::string>&
+     return true;
+ }
+ 
++bool RunGenTiling(const std::string& dataDir, const std::string& caseName)
++{
++    KERNEL_UT_LOG_INFO("[KernelUTExecutor] Running gen_tiling.py in directory: %s", dataDir.c_str());
++
++    std::string genTilingScript = dataDir + "/gen_tiling.py";
++    if (!CheckScriptExists(genTilingScript)) {
++        KERNEL_UT_LOG_WARN(
++            "[KernelUTExecutor] Cannot run gen_tiling.py: script not found at %s", genTilingScript.c_str());
++        return false;
++    }
++
++    std::ostringstream cmdBuilder;
++    cmdBuilder << "python3 gen_tiling.py " << caseName;
++
++    int result = ExecuteCommand(cmdBuilder.str(), dataDir);
++
++    if (result == -1) {
++        KERNEL_UT_LOG_WARN("[KernelUTExecutor] gen_tiling.py execution failed");
++        return false;
++    }
++
++    KERNEL_UT_LOG_INFO("[KernelUTExecutor] gen_tiling.py completed successfully");
++    return true;
++}
++
+ } // namespace kernel_ut
+\ No newline at end of file
+diff --git a/tests/ut/op_kernel/kernel_ut_data_executor.h b/tests/ut/op_kernel/kernel_ut_data_executor.h
+index c5344a24858c3acbee40104f537be144998cfb40..9bd2ab689ddd3f7507a27d4bd057e3a4a482aac1 100644
+--- a/tests/ut/op_kernel/kernel_ut_data_executor.h
++++ b/tests/ut/op_kernel/kernel_ut_data_executor.h
+@@ -26,6 +26,8 @@ bool RunGenData(const std::string& dataDir, const std::vector<std::string>& args
+ 
+ bool RunCompareData(const std::string& dataDir, const std::vector<std::string>& args);
+ 
++bool RunGenTiling(const std::string& dataDir, const std::string& caseName);
++
+ } // namespace kernel_ut
+ 
+ #endif
+\ No newline at end of file
