@@ -20,6 +20,9 @@ using namespace ge;
 
 namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
+constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_SMALL_A = 900001;
+constexpr int64_t MAX_SMALL_A = 8;
+constexpr int64_t MIN_SMALL_A_B_LEN = 65536;
 
 constexpr int64_t NHWC_DIM_NUM = 4;
 constexpr int64_t NDHWC_DIM_NUM = 5;
@@ -30,6 +33,8 @@ constexpr int64_t INPUT_OUTPUT_NUM = 2;
 constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t UINT32_BYTES = 4;
+constexpr int64_t SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM = 4;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
@@ -105,6 +110,7 @@ private:
     int64_t fusedALen;
     int64_t fusedBLen;
     int64_t aTileBase;
+    bool isSmallLastChannel;
     float epsilon;
 
     ge::DataType dataType;
@@ -124,6 +130,7 @@ void BatchNormV3InferLastChannelTiling::Reset()
     fusedALen = 0;
     fusedBLen = 0;
     aTileBase = 0;
+    isSmallLastChannel = false;
     epsilon = 0;
 }
 
@@ -227,11 +234,55 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
+    isSmallLastChannel = fusedALen > 0 && fusedALen <= MAX_SMALL_A && fusedBLen >= MIN_SMALL_A_B_LEN;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 {
+    if (isSmallLastChannel) {
+        int64_t paramBytes =
+            DOUBLE_BUFFER * (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * fusedALen;
+        auto alignUp = [](int64_t value, int64_t base) {
+            return (value + base - 1) / base * base;
+        };
+        int64_t paramCacheElemLen = (static_cast<int64_t>(vlFp32) / fusedALen) * fusedALen;
+        int64_t offsetBytes = alignUp(paramCacheElemLen * UINT32_BYTES, static_cast<int64_t>(blockSize));
+        int64_t cacheBytes =
+            offsetBytes + SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM * alignUp(paramCacheElemLen * FLOAT32_BYTES,
+                static_cast<int64_t>(blockSize));
+        int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement;
+        int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes - cacheBytes) / perElemBytes;
+        int64_t bInner = elemFactorMax / fusedALen;
+        bInner = bInner <= 0 ? 1 : bInner;
+        bInner = fusedBLen <= bInner ? fusedBLen : bInner;
+        while ((paramBytes + cacheBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
+                   static_cast<int64_t>(aicoreParams_.ubSize)) &&
+               bInner > 1) {
+            bInner--;
+        }
+        int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
+        int64_t bTail = fusedBLen % bInner;
+        int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
+        int64_t totalTiles = bOuter;
+        int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
+        usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+        tilingData.set_totalTiles(totalTiles);
+        tilingData.set_tilesPerCore(tilesPerCore);
+        tilingData.set_usedCoreNums(usedCoreNums);
+        tilingData.set_totalALen(fusedALen);
+        tilingData.set_aOuter(1);
+        tilingData.set_bOuter(bOuter);
+        tilingData.set_tileBlockALen(fusedALen);
+        tilingData.set_tileBlockATail(fusedALen);
+        tilingData.set_tileBlockAPaddingNum(0);
+        tilingData.set_tileBlockBLen(bInner);
+        tilingData.set_tileBlockBTail(tileBlockBTail);
+        tilingData.set_epsilon(epsilon);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*ATileBase)
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
@@ -285,7 +336,7 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoLibApiTiling()
 
 uint64_t BatchNormV3InferLastChannelTiling::GetTilingKey() const
 {
-    return TILINGKEY_INFER_LAST_CHANNEL;
+    return isSmallLastChannel ? TILINGKEY_INFER_LAST_CHANNEL_SMALL_A : TILINGKEY_INFER_LAST_CHANNEL;
 }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::GetWorkspaceSize()

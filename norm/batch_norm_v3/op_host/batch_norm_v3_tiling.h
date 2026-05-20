@@ -265,6 +265,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockATail);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Len);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Tail);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockAPaddingNum);
+TILING_DATA_FIELD_DEF(int64_t, smallAB1Mode);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
