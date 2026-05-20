@@ -658,6 +658,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/threshold_v2/README.md">threshold_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入x进行阈值操作。当x中的elements大于threshold时，返回elements；否则，返回value。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/threshold_grad_v2_d/README.md">threshold_grad_v2_d</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -1518,6 +1528,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/index_check/README.md">index_check</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>检查索引是否越界。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/index_fill_d/README.md">index_fill_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2250,7 +2270,7 @@
   <tr>
     <td>loss</td>
     <td><a href="../../loss/soft_margin_loss/README.md">soft_margin_loss</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -2396,6 +2416,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>完成无损压缩矩阵乘计算。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/matmul_v2_compress_dequant/README.md">matmul_v2_compress_dequant</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成无损解压缩、矩阵乘、反量化计算。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -3346,6 +3376,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于输入数据计算2维最大池化操作。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/max_pool_grad_with_argmax/README.md">max_pool_grad_with_argmax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>正向最大池化MaxPoolWithArgmax的反向梯度计算。</td>
   </tr>
   <tr>
     <td>pooling</td>
