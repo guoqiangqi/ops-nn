@@ -19,6 +19,10 @@
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::InitChannelFitUbBuffer()
 {
+    uint32_t meanRstdAllocSpace = meanRstdAlignedFloatEleCount * sizeof(float);
+    uint32_t meanRstdTAllocSpace = meanRstdTempEleCount * sizeof(T);
+    pipe.InitBuffer(inTbufMeanRstd, meanRstdAllocSpace);
+    pipe.InitBuffer(inTbufMeanRstdT, meanRstdTAllocSpace);
     if constexpr (IsSameType<T, float>::value) {
         uint32_t hxwAllocSpace = Ceil(this->eleNumPerChannel, tPerBlock) * sizeof(float);
         uint32_t cGAllocSpace = Ceil(this->cG, tPerBlock) * sizeof(float);
@@ -63,11 +67,10 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     uint32_t onceProcessEleNum = this->eleNumPerChannel;
     uint32_t channelIdx = (taskIdx % this->g) * this->cG;
 
-    LocalTensor<T> dyTLocal;
-    LocalTensor<T> xTLocal;
     LocalTensor<float> dyLocal;
     LocalTensor<float> xLocal;
     LocalTensor<float> tempHxwLocal;
+    LocalTensor<float> meanRstdLocal = inTbufMeanRstd.Get<float>(meanRstdAlignedFloatEleCount);
     LocalTensor<float> dyNew = outTbufDyNew.Get<float>(this->eleNumPerChannel);
     LocalTensor<float> dswishRes = outTbufDswish.Get<float>(this->eleNumPerChannel);
     LocalTensor<float> gammaLocal = inQueueGamma.AllocTensor<float>();
@@ -75,10 +78,9 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     Duplicate(temp1Local, 0.0f, this->cG);
     Duplicate(temp2Local, 0.0f, this->cG);
     PipeBarrier<PIPE_V>();
+    CopyMeanRstdToUb(meanRstdLocal, taskIdx);
     CustomDataCopyIn(gammaLocal, inTbufGammaT, gammaGm, channelIdx, this->cG);
     CustomDataCopyIn(betaLocal, inTbufBetaT, betaGm, channelIdx, this->cG);
-    float gamma = 0;
-    float beta = 0;
     float scaleFactor = this->swishScale * float(-1.0);
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
         uint32_t offset = baseOffset + cGIdx * this->eleNumPerChannel;
@@ -86,18 +88,9 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
         dyLocal = inQueueDy.AllocTensor<float>();
         CustomDataCopyIn(xLocal, inTbufXT, xGm, offset, onceProcessEleNum);
         CustomDataCopyIn(dyLocal, inTbufDyT, dyGm, offset, onceProcessEleNum);
-        event_t eventIdMte2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV0);
-        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV0);
-        MulsAddsTemplate(xLocal, this->rstdScalar, (-1.0f * this->meanScalar * this->rstdScalar),
-            this->eleNumPerChannel);
-        gamma = gammaLocal.GetValue(cGIdx);
-        beta = betaLocal.GetValue(cGIdx);
-        event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventIdSToV);
-        WaitFlag<HardEvent::S_V>(eventIdSToV);
+        MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
         SwishGradMulXReduceTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal, dyLocal,
-            static_cast<uint32_t>(cGIdx), gamma, beta, scaleFactor, this->eleNumPerChannel);
+            gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
     }
@@ -105,11 +98,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     SetFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
     ModeSelection(taskIdx, temp2Local, temp1Local);
-    float c1 = 0;
-    float c2 = 0;
-    MulReduceSumTemplate(temp1Local, temp2Local, gammaLocal, cG, c1, c2);
-    outQueueDbeta.FreeTensor(temp1Local);
-    outQueueDgamma.FreeTensor(temp2Local);
+    MulReduceSumTemplate(temp1Local, temp2Local, gammaLocal, cG);
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
         uint32_t offset = baseOffset + cGIdx * this->eleNumPerChannel;
         xLocal = inQueueX.AllocTensor<float>();
@@ -117,19 +106,9 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
         tempHxwLocal = tempQueueHxw.AllocTensor<float>();
         CustomDataCopyIn(xLocal, inTbufXT, xGm, offset, onceProcessEleNum);
         CustomDataCopyIn(dyLocal, inTbufDyT, dyGm, offset, onceProcessEleNum);
-        event_t eventIdMte2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV0);
-        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV0);
-        MulsAddsTemplate(xLocal, this->rstdScalar, (-1.0f * this->meanScalar * this->rstdScalar),
-            this->eleNumPerChannel);
-        gamma = (float)gammaLocal.GetValue(cGIdx);
-        beta = (float)betaLocal.GetValue(cGIdx);
-        event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventIdSToV);
-        WaitFlag<HardEvent::S_V>(eventIdSToV);
-        SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gamma, beta, scaleFactor,
-            this->rstdScalar * gamma, this->rstdScalar * c1, this->rstdScalar * c2,
-            this->eleNumPerChannel);
+        MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
+        SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local,
+            meanRstdLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -138,6 +117,8 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
         CustomDataCopyOut(tempHxwLocal, offset, inTbufDyT, eleNumPerChannel);
         tempQueueHxw.FreeTensor(tempHxwLocal);
     }
+    outQueueDbeta.FreeTensor(temp1Local);
+    outQueueDgamma.FreeTensor(temp2Local);
     inQueueGamma.FreeTensor(gammaLocal);
     inQueueBeta.FreeTensor(betaLocal);
 }
