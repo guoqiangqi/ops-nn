@@ -23,7 +23,6 @@ using namespace ge;
 namespace {
 constexpr size_t Y_GRAD_INDEX = 0;
 constexpr size_t OUTPUT_INDEX = 0;
-constexpr int64_t UNKNOWN_DIM = -1;
 } // namespace
 
 namespace ops {
@@ -76,7 +75,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
 
     for (size_t i = 0; i < outputSizeLen; ++i) {
         OP_CHECK_IF(
-            outputSize[i] <= 0 && outputSize[i] != UNKNOWN_DIM,
+            outputSize[i] <= 0 && outputSize[i] != ge::UNKNOWN_DIM,
             OP_LOGE(context->GetNodeName(), "the value(%ld) is invalid for orig_input_shape", outputSize[i]),
             return GRAPH_FAILED);
     }
