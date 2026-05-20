@@ -81,6 +81,7 @@ TEST_F(SwigluGatedMlpTiling, mm1_stage_tiling)
 
     fe::PlatFormInfos platformInfo;
     InitPlatform(platformInfo);
+    optiling::SwigluGatedMlpCompileInfo compileInfo;
 
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
@@ -90,9 +91,10 @@ TEST_F(SwigluGatedMlpTiling, mm1_stage_tiling)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("SwigluGatedMlp")
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1})
+                      .IrInstanceNum({1, 1, 1})
                       .InputShapes({&xShape, &gateUpWeightShape, &downWeightShape})
                       .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -122,6 +124,7 @@ TEST_F(SwigluGatedMlpTiling, swiglu_stage_tiling)
 
     fe::PlatFormInfos platformInfo;
     InitPlatform(platformInfo);
+    optiling::SwigluGatedMlpCompileInfo compileInfo;
 
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
@@ -131,9 +134,10 @@ TEST_F(SwigluGatedMlpTiling, swiglu_stage_tiling)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("SwigluGatedMlp")
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1})
+                      .IrInstanceNum({1, 1, 1})
                       .InputShapes({&gateUpShape, &gateUpWeightShape, &downWeightShape})
                       .OutputShapes({&hiddenShape})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
