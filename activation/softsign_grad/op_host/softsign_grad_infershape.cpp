@@ -12,6 +12,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "op_common/log/log.h"
 
 using namespace ge;
 
@@ -21,11 +22,13 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 {
     const gert::Shape* gradients_shape = context->GetInputShape(0);
     if (gradients_shape == nullptr) {
+        OP_LOGE("SoftsignGrad", "GetInputShape(0) returns nullptr");
         return ge::GRAPH_FAILED;
     }
 
     gert::Shape* output_shape = context->GetOutputShape(0);
     if (output_shape == nullptr) {
+        OP_LOGE("SoftsignGrad", "GetOutputShape(0) returns nullptr");
         return ge::GRAPH_FAILED;
     }
 

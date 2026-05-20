@@ -6,9 +6,6 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-# Kernel UT disabled: softsign_grad uses ASCENDC_TPL_ARGS_DECL template dispatch
-# which is incompatible with CPU debug mode (tiling_key macros not available).
-# Use TTK framework or NPU E2E tests for kernel-level verification.
-#if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-#    AddOpTestCase(softsign_grad "ascend950pr_9599" "-DDTYPE_X=half" )
-#endif()
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(softsign_grad "ascend950pr_9599" "-DDTYPE_GRADIENTS=float" )
+endif()

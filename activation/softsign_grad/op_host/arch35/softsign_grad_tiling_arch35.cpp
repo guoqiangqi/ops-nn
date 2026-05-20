@@ -14,6 +14,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_util.h"
 #include "../../op_kernel/arch35/softsign_grad_tiling_data.h"
 #include "../../op_kernel/arch35/softsign_grad_tiling_key.h"
 
@@ -23,20 +24,10 @@ using Ops::Base::CeilDiv;
 using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
 using Ops::Base::GetUbBlockSize;
+using Ops::NN::OpTiling::EnsureNotScalar;
 
-constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int64_t FP32_SIZE = 4;
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
-
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
-{
-    if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -44,7 +35,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is %ld", coreNum), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -97,7 +88,10 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -129,6 +123,10 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(totalNum <= 0,
+        OP_LOGE(context, "SoftsignGrad: totalNum=%ld, empty shape is not supported", totalNum),
+        return ge::GRAPH_FAILED);
+
     tiling->totalNum = totalNum;
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
@@ -150,8 +148,7 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dType = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dType, useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     return ge::GRAPH_SUCCESS;
 }
