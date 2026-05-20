@@ -180,25 +180,28 @@ static inline bool IsHiFloat8Input(const aclTensor* x1, const aclTensor* x2)
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
     if (k == 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "k", std::to_string(k).c_str(), "The value of k must be positive.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "The K dimension of x1 and x2 must be positive.");
         return false;
     }
 
     if (m <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "m", std::to_string(m).c_str(), "The M value in x1 must be positive.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            GetOpName().c_str(), "x1", FormatString("M=%ld", m).c_str(),
+            "The M dimension of x1 must be positive.");
         return false;
     }
     if (k <= 0) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "x1 K, x2 K", std::to_string(k).c_str(),
-            "The K values in x1 and x2 must be positive.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "The K dimension of x1 and x2 must be positive.");
         return false;
     }
     if (n <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "n", std::to_string(n).c_str(), "The N value in x2 must be positive.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            GetOpName().c_str(), "x2", FormatString("N=%ld", n).c_str(),
+            "The N dimension of x2 must be positive.");
         return false;
     }
     return true;
@@ -261,23 +264,24 @@ static aclnnStatus CheckShapeInfoMatch(
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
                                           params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
     if (shapeInfo.kDim != x2KDim) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "x1 K, x2 K", FormatString("%ld, %ld", shapeInfo.kDim, x2KDim).c_str(),
-            "The K value of x1 and x2 must be equal.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2",
+            FormatString("x1 K=%ld, x2 K=%ld", shapeInfo.kDim, x2KDim).c_str(),
+            "The K dimension of x1 and x2 must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (shapeInfo.mDim != shapeInfo.yRefMDim) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "x1 M, yRef M",
-            FormatString("%ld, %ld", shapeInfo.mDim, shapeInfo.yRefMDim).c_str(),
-            "The M value of x1 and yRef must be equal.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, yRef",
+            FormatString("x1 M=%ld, yRef M=%ld", shapeInfo.mDim, shapeInfo.yRefMDim).c_str(),
+            "The M dimension of x1 and yRef must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (shapeInfo.nDim != shapeInfo.yRefNDim) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "x2 N, yRef N",
-            FormatString("%ld, %ld", shapeInfo.nDim, shapeInfo.yRefNDim).c_str(),
-            "The N value of x2 and yRef must be equal.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x2, yRef",
+            FormatString("x2 N=%ld, yRef N=%ld", shapeInfo.nDim, shapeInfo.yRefNDim).c_str(),
+            "The N dimension of x2 and yRef must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

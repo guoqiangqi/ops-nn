@@ -565,7 +565,10 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
 {
     if (scaleSize == 0ULL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s dimension of %s is 0, invalid shape!", dimensionName, scaleName.c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            GetOpName().c_str(), scaleName.c_str(), FormatString("%s=%ld", dimensionName, scaleSize).c_str(),
+            FormatString("The %s dimension of %s must be a positive number.", dimensionName, scaleName.c_str())
+                .c_str());
         return false;
     }
     if (groupSize == 0ULL) {
@@ -576,10 +579,13 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
                 scaleName = "x2Scale(scale)";
                 inputName = "x2";
             }
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The groupSize in %s dimension is 0 and the %s dimension of %s [%ld] is not divisible by \
-the %s dimension of %s [%ld], the real groupSize in %s dimension can not be inferred.",
-                    dimensionName, dimensionName, inputName.c_str(), inputSize, dimensionName, scaleName.c_str(), scaleSize, dimensionName);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                GetOpName().c_str(), "groupSize",
+                FormatString("groupSize %s=0, %s %s=%ld, %s %s=%ld", dimensionName, inputName.c_str(), dimensionName,
+                    inputSize, scaleName.c_str(), dimensionName, scaleSize).c_str(),
+                FormatString("When groupSize in %s dimension is 0, the %s dimension of %s must be divisible by the "
+                    "%s dimension of %s.", dimensionName, dimensionName, inputName.c_str(), dimensionName,
+                    scaleName.c_str()).c_str());
             return false;
         }
         groupSize = inputSize / scaleSize;
@@ -1111,21 +1117,22 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
     if ((x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) &&
         !(x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
           x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, x1Scale and x2Scale are FLOAT8_E8M0, "
-            "actual x1Scale is %s, x2Scale is %s.",
-            op::ToString(x1Scale_->GetDataType()).GetString(), op::ToString(x2Scale_->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            GetOpName().c_str(), FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
+            FormatString("%s, %s", op::ToString(x1Scale_->GetDataType()).GetString(),
+                op::ToString(x2Scale_->GetDataType()).GetString()).c_str(),
+            "When format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, the dtypes of x1Scale and x2Scale "
+            "must be FLOAT8_E8M0.");
         return false;
     }
 
     if (IsHif8Input(x1_, x2_) &&
         !(x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
           x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, x2Scale must be UINT64/INT64, "
-                "actual x2Scale is %s.",
-                op::ToString(x2Scale_->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            GetOpName().c_str(), GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
+            "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, the dtype of x2Scale must be UINT64 or "
+            "INT64.");
         return false;
     }
     return true;
