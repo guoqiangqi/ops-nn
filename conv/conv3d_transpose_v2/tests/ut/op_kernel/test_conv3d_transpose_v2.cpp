@@ -105,10 +105,10 @@ TEST_F(conv3d_transpose_v2_test, test_conv3d_dx_17) {
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
-    ICPU_SET_TILING_KEY(11010); 
-    ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling); 
- 
-    ICPU_SET_TILING_KEY(11011); 
+    ICPU_SET_TILING_KEY(11010);
+    ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
+
+    ICPU_SET_TILING_KEY(11011);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
     AscendC::GmFree(input_shape);
@@ -188,10 +188,10 @@ TEST_F(conv3d_transpose_v2_test, params_conv3d_dx_17_hf32) {
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
-    ICPU_SET_TILING_KEY(11010); 
-    ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling); 
- 
-    ICPU_SET_TILING_KEY(11011); 
+    ICPU_SET_TILING_KEY(11010);
+    ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
+
+    ICPU_SET_TILING_KEY(11011);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 1, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
     AscendC::GmFree(input_shape);
@@ -271,10 +271,10 @@ TEST_F(conv3d_transpose_v2_test, test_group_1) {
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 8, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
-    ICPU_SET_TILING_KEY(11010); 
-    ICPU_RUN_KF(Conv3DTrransposeKernel, 8, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling); 
- 
-    ICPU_SET_TILING_KEY(11011); 
+    ICPU_SET_TILING_KEY(11010);
+    ICPU_RUN_KF(Conv3DTrransposeKernel, 8, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
+
+    ICPU_SET_TILING_KEY(11011);
     ICPU_RUN_KF(Conv3DTrransposeKernel, 8, input_shape, x, filter, nullptr, nullptr, y, workspace, tiling);
 
     AscendC::GmFree(input_shape);
