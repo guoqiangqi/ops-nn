@@ -1,0 +1,29 @@
+fake_quant_with_min_max_args
+  功能说明
+  - 算子功能：对输入x按照[min, max]裁剪范围与量化位宽进行伪量化（fake quantization），即先将x量化到指定bit的整数区间再反量化回浮点，模拟量化误差。
+  - 参数说明：
+    - min：float 标量，裁剪下界，默认值 -6.0
+    - max：float 标量，裁剪上界，默认值 6.0，要求 min < max
+    - num_bits：int 标量，量化位宽，可选，默认值 8，取值范围 [2, 16]
+    - narrow_range：bool 标量，是否使用窄范围量化，可选，默认 False
+  - 数据类型支持：输入 x 仅支持 float32 → 输出 y float32（输入输出 dtype 一致）
+  - 开发平台
+      ascend950
+
+fake_quant_with_min_max_args_gradient
+  功能说明
+  - 算子功能：计算 FakeQuantWithMinMaxArgs 算子的反向梯度，即仅在输入x位于裁剪后的[nudged_min, nudged_max]区间内时透传上游梯度，区间外梯度置零。
+  - 参数说明：
+    - gradients：上游回传的梯度张量，shape 与 x 一致
+    - x：FakeQuantWithMinMaxArgs 正向算子的原始输入张量
+    - min：float 标量，裁剪下界，默认值 -6.0
+    - max：float 标量，裁剪上界，默认值 6.0，要求 min < max
+    - num_bits：int 标量，量化位宽，可选，默认值 8，取值范围 [2, 16]
+    - narrow_range：bool 标量，是否使用窄范围量化，可选，默认 False
+  - 数据类型支持：输入 gradients、x 仅支持 float32 → 输出 y float32（gradients 与 x 的 dtype、shape 必须一致）
+  - 开发平台
+      ascend950
+	  
+根据fake_quant_with_min_max_args_npu_formula.md在~/git2/ops-nn_qy2/quant下生成这2个算子
+只需要kernel+tiling+二进制配置+原型，但是kernel必须使用regbase编程
+不需要任何设计文档、aclnn(L0或者L2)、UT
