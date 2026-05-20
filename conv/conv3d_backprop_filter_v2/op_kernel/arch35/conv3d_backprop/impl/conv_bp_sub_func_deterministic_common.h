@@ -645,21 +645,21 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
     auto srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
     uint64_t srcSize = cutMNSize.curNSize * coutNum;
     auto dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
-
-    // 日志里是4 ，每个分型需要转换4次
     uint32_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint32_t sreg = 64; // 64: reg处理的数目
+    uint32_t sreg = 64;
     constexpr uint8_t SREG_PROC_NUM = 64;
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
     CreateIndexBuf4BaseNUndivided(self, self->ctx.hwK_, baseCin);
     uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);  
-    uint16_t iterCout = Ceil(coutNum, C0_PER_REG);    
+    uint16_t iterCout = Ceil(coutNum, C0_PER_REG); 
+    uint16_t iterHkWk = static_cast<uint16_t>(self->ctx.hwK_);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;                         
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
     uint16_t hkWkDstStride = baseCin;
+
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<typename Intf::DstT> srcReg;
@@ -667,8 +667,9 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
         MicroAPI::MaskReg preg = MicroAPI::UpdateMask<typename Intf::DstT>(sreg);
         MicroAPI::MaskReg pregTail = MicroAPI::UpdateMask<typename Intf::DstT>(tailSreg);
         MicroAPI::DataCopy(vIndexReg, indexPtr);
+
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-            for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(self->ctx.hwK_); hkWkIndex++) {
+            for (uint16_t hkWkIndex = 0; hkWkIndex < iterHkWk; hkWkIndex++) {
                 uint16_t coutIndex = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
                     uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
@@ -695,7 +696,6 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
     Intf* self, const uint32_t srcStride, const GlobalTensor<typename Intf::DstT>& output,
     const CutDeterMinisticMNSize& cutMNSize)
 {
-    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride); // Cin1*Cin0
     uint64_t coutNum = cutMNSize.curMSize;
     auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
         AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
@@ -703,6 +703,7 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
     auto srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
     uint64_t srcSize = cutMNSize.curNSize * coutNum;
     auto dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
+    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride); // Cin1*Cin0
 
     // 日志里是4 ，每个分型需要转换4次
     uint32_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
@@ -711,7 +712,7 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
-    CreateIndexBuf4BaseNDividedForDHWCN(self, coutNum, 1);
+    CreateIndexBuf4BaseNDivided(self, coutNum, 1);
     uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE); 
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
