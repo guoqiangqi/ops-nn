@@ -127,10 +127,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_0 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -139,10 +136,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_1 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -151,10 +145,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_2 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -163,10 +154,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_3 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -175,10 +163,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_4 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -187,10 +172,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_5 && ADDR_MODE == TPL_MODE_ADDR_INT32) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
@@ -199,10 +181,7 @@ __global__ __aicore__ void scatter_nd_min(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_SORT && CAST_MODE == CAST_0 && ADDR_MODE == TPL_MODE_ADDR_INT64) {
-        if constexpr (
-            std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint64_t, DTYPE_VAR>::value ||
-            std::is_same<uint32_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value ||
-            std::is_same<bfloat16_t, DTYPE_VAR>::value || std::is_same<int8_t, DTYPE_VAR>::value) {
+        if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<int16_t, DTYPE_VAR>::value) {
             return;
         } else {
             GET_TILING_DATA_WITH_STRUCT(ScatterNdCommonSimtSortTilingData, tilingData, tiling);
