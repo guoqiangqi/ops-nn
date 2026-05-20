@@ -274,7 +274,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {2, 1, 28, 28, 224}, {2, 1, 28, 28, 224}, {128, 1, 1, 1, 224}, {128, 1, 1, 1, 224}, {2, 1, 28, 28, 128}, {2, 1, 28, 28, 128},
     ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::DT_BF16,
     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", "VALID", 1,
-    true, true, 32, 2, "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 64 224 16 16 16 1 1 5 5 0 81536 40960 0 1 1 128 28 28 0 32 128 224 784 1 0 224 0 2 0 "},
+    true, true, 32, 1, "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 32 224 16 16 16 1 1 1 1 0 18816 4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 "},
 
     // NDHWC KEY=3
     {"3DDW_bfloat16_NDHWC_2_deterministic", "3510", "3510", COMPILE_INFO_STR_950,
@@ -288,14 +288,14 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {2, 1, 28, 28, 224}, {2, 1, 28, 28, 224}, {128, 1, 1, 1, 224}, {128, 1, 1, 1, 224}, {2, 1, 28, 28, 128}, {2, 1, 28, 28, 128},
     ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::DT_FLOAT,
     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", "VALID", 1,
-    true, true, 32, 2, "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 2 2 2 128 32 224 16 8 16 1 1 5 5 0 43904 20480 0 1 1 128 28 28 0 32 128 224 784 1 0 224 0 2 0 "},
+    true, true, 32, 1, "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 2 2 2 128 32 224 16 8 16 1 1 1 1 0 18816 4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 "},
 
     // NDHWC group
     {"3DDW_bfloat16_NDHWC_1_deterministic_group", "3510", "3510", COMPILE_INFO_STR_950,
     {1, 1, 16, 16, 720}, {1, 1, 16, 16, 720}, {720, 1, 1, 1, 120}, {720, 1, 1, 1, 120}, {1, 1, 16, 16, 720}, {1, 1, 16, 16, 720},
     ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::DT_BF16,
     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 6, "NDHWC", "VALID", 1,
-    true, true, 32, 2, "1 720 720 120 120 1 16 16 1 16 16 1 1 1 6 6 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 128 128 16 16 16 1 1 2 2 0 32768 32768 0 1 1 128 16 16 0 32 128 128 256 1 0 128 0 1 0 "},
+    true, true, 32, 1, "1 720 720 120 120 1 16 16 1 16 16 1 1 1 6 6 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 64 128 16 16 16 1 1 1 1 0 8192 8192 0 1 1 128 4 16 2 32 128 128 64 1 0 128 0 1 0 "},
 
      // groupEnlarge dose not allow to adjust baseBlock
     {"3DDW_group_enlarge_baseM80", "3510", "3510", COMPILE_INFO_STR_950,
