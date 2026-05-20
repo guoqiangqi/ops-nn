@@ -612,7 +612,6 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf *self, cons
     }
 }
 
-
 template <class Intf>
 static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf *self, const uint32_t srcStride,
     const uint64_t baseCin)
