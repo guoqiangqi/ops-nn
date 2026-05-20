@@ -53,6 +53,7 @@ constexpr int64_t ModeThree = 3;
 constexpr uint32_t vfLen16 = platform::GetVRegSize() / sizeof(uint16_t);
 constexpr uint32_t vfLen16Double = vfLen16 * 2;
 constexpr uint32_t vfLen32 = platform::GetVRegSize() / sizeof(uint32_t);
+constexpr uint32_t vfLen32Double = vfLen32 * 2;
 constexpr int64_t UBBlockSize_ = platform::GetUbBlockSize();
 constexpr uint16_t elementAfterReduce_ = platform::GetVRegSize() / UBBlockSize_;
 
