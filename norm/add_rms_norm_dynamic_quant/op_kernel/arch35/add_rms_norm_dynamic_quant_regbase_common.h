@@ -99,12 +99,11 @@ __aicore__ inline void CopyOutScale(
 }
 
 template <
-    typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true,
-    bool HAS_BETA = false, typename T_Y>
+    typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, typename T_Y>
 __aicore__ inline void ComputeYScale(
     LocalTensor<T_Y>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
     LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
-    uint32_t rstdScaleOffset, uint32_t calCount)
+    uint32_t rstdScaleOffset, uint32_t calCount, bool hasSmoothScale, bool hasBeta)
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
@@ -112,11 +111,11 @@ __aicore__ inline void ComputeYScale(
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
     __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
     __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr;
-    if constexpr (HAS_SMOOTH_SCALE) {
+    if (hasSmoothScale) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
     }
     __local_mem__ T_GAMMA* betaAddr;
-    if constexpr (HAS_BETA) {
+    if (hasBeta) {
         betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
     }
     __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
@@ -138,18 +137,18 @@ __aicore__ inline void ComputeYScale(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_SMOOTH_SCALE) {
+            if (hasSmoothScale) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
-            if constexpr (HAS_BETA) {
+            if (hasBeta) {
                 NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-            if constexpr (HAS_BETA) {
+            if (hasBeta) {
                 Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
             }
-            if constexpr (HAS_SMOOTH_SCALE) {
+            if (hasSmoothScale) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
@@ -202,11 +201,12 @@ __aicore__ inline void ComputeYScale(
     }
 }
 
-template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true, bool HAS_BETA = false, typename T_Y>
+template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, typename T_Y>
 __aicore__ inline void ComputeReduceMax(
     LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<T_X>& xLocal,
     LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,
-    LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, uint32_t rstdScaleOffset, uint32_t calCount)
+    LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, uint32_t rstdScaleOffset, uint32_t calCount,
+    bool hasSmoothScale, bool hasBeta)
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
@@ -214,11 +214,11 @@ __aicore__ inline void ComputeReduceMax(
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
     __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
     __local_mem__ T_GAMMA* betaAddr;
-    if constexpr (HAS_BETA) {
+    if (hasBeta) {
         betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
     }
     __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr;
-    if constexpr (HAS_SMOOTH_SCALE) {
+    if (hasSmoothScale) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
     }
     __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
@@ -239,18 +239,18 @@ __aicore__ inline void ComputeReduceMax(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_BETA) {
+            if (hasBeta) {
                 NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
-            if constexpr (HAS_SMOOTH_SCALE) {
+            if (hasSmoothScale) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-            if constexpr (HAS_BETA) {
+            if (hasBeta) {
                 Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
             }
-            if constexpr (HAS_SMOOTH_SCALE) {
+            if (hasSmoothScale) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode

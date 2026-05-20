@@ -45,7 +45,6 @@ constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
-constexpr uint32_t SMOOTH_SCALE1_BIN_OFFSET = 1;
 constexpr uint32_t FULL_LOAD_R_MAX = 16384;
 constexpr uint32_t ALIGN_SPACE = 1 * 1024;
 constexpr uint32_t DOUBLE_BUFFER = 2;
@@ -547,6 +546,9 @@ void AddRmsNormDynamicQuantRegbaseTiling::SetTilingData()
     tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_hasSmoothScale1(static_cast<uint32_t>(tilingParams.hasSmoothScale1));
+    tilingData.set_hasSmoothScale2(static_cast<uint32_t>(tilingParams.hasSmoothScale2));
+    tilingData.set_hasBeta(static_cast<uint32_t>(tilingParams.hasBeta));
 }
 
 void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
@@ -594,13 +596,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TILING_OFFSET_REGBASE;
-    tilingKey += TILING_OFFSET_HAS_QUANT *
-                 ((tilingParams.hasSmoothScale1 << SMOOTH_SCALE1_BIN_OFFSET) | tilingParams.hasSmoothScale2);
-    if(tilingParams.hasBeta){
-        tilingKey += TILING_HAS_BETA;
-    }
-    tilingKey += tilingParams.tilingType;
+    uint64_t tilingKey = TILING_OFFSET_REGBASE + tilingParams.tilingType;
     if (!tilingParams.needRun) {
         tilingKey = TILING_KEY_UNRUN;
     }
