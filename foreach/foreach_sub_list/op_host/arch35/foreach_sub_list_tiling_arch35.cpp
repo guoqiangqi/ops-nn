@@ -31,6 +31,7 @@ constexpr int32_t INPUT_IDX_X2 = 1;
 constexpr int32_t INPUT_IDX_ALPHA = 2;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
+constexpr int32_t MAX_TENSOR_NUM = 50;
 
 struct ForeachSubListCompileInfo {};
 
@@ -72,6 +73,10 @@ static ge::graphStatus ForeachSubListTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        tensorNum > MAX_TENSOR_NUM,
+        OP_LOGE(context, "tensorNum should less than 50"),
+        return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 

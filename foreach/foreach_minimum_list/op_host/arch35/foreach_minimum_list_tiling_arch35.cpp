@@ -30,6 +30,7 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ALIGN_SIZE = 32;
+constexpr int32_t MAX_TENSOR_NUM = 50;
 
 struct ForeachMinimumListCompileInfo {};
 
@@ -72,6 +73,10 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        tensorNum > MAX_TENSOR_NUM,
+        OP_LOGE(context, "tensorNum should less than 50"),
+        return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
