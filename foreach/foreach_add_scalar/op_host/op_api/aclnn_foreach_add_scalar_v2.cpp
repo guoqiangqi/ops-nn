@@ -33,7 +33,11 @@ extern "C" {
 static const std::initializer_list<DataType> FOREACH_ADD_SCALAR_V2_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                                     DataType::DT_FLOAT16,
                                                                                     DataType::DT_BF16,
-                                                                                    DataType::DT_INT32};
+                                                                                    DataType::DT_INT32,
+                                                                                    DataType::DT_INT16,
+                                                                                    DataType::DT_INT8,
+                                                                                    DataType::DT_UINT8
+                                                                                    };
 
 static const std::initializer_list<DataType> FOREACH_ADD_SCALAR_FLOAT_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                     DataType::DT_DOUBLE};
@@ -181,6 +185,9 @@ static aclnnStatus ExecForeachAddScalarV2GetWorkspaceSize(const aclTensorList *x
                (*x)[0]->GetDataType() == DataType::DT_FLOAT16 &&
                (scalar->GetDataType() == DataType::DT_FLOAT || scalar->GetDataType() == DataType::DT_DOUBLE)) {
         otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
+    } else if ((*x)[0]->GetDataType() ==  DataType::DT_INT16 || (*x)[0]->GetDataType() ==  DataType::DT_INT8 ||
+                (*x)[0]->GetDataType() ==  DataType::DT_UINT8) {
+        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_INT32);
     } else {
         otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
     }

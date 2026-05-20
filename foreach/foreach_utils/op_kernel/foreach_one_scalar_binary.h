@@ -75,6 +75,116 @@ private:
         Cast(outLocal[index * maxCastDataCount], float32Tensor[offset], RoundMode::CAST_RINT, dataCount);
     }
 };
+
+template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
+class InnerComputer<int16_t, float, op, paramsCount>
+{
+public:
+    __aicore__ inline void Compute(
+        const LocalTensor<int16_t>& dataLocal, const LocalTensor<int16_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
+    {
+        uint32_t castTimes = dataCount / maxCastDataCount;
+        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+        for (uint32_t i = 0; i < castTimes; i++) {
+            ComputePerCast(dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
+        }
+
+        if (castTimesRemainder > 0) {
+            ComputePerCast(
+                dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes, castTimesRemainder);
+        }
+    }
+
+private:
+    __aicore__ inline void ComputePerCast(
+        const LocalTensor<int16_t>& dataLocal, const LocalTensor<int16_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
+        int64_t dataCount)
+    {
+        PipeBarrier<PIPE_V>();
+        Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
+        op(float32Tensor[offset], float32Tensor, scalarVal, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(outLocal[index * maxCastDataCount], float32Tensor[offset], RoundMode::CAST_RINT, dataCount);
+    }
+};
+
+template <OneScalarBinaryOp<half>* op, uint8_t paramsCount>
+class InnerComputer<int8_t, half, op, paramsCount>
+{
+public:
+    __aicore__ inline void Compute(
+        const LocalTensor<int8_t>& dataLocal, const LocalTensor<int8_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
+    {
+        uint32_t castTimes = dataCount / maxCastDataCount;
+        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+        for (uint32_t i = 0; i < castTimes; i++) {
+            ComputePerCast(dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
+        }
+
+        if (castTimesRemainder > 0) {
+            ComputePerCast(
+                dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes, castTimesRemainder);
+        }
+    }
+
+private:
+    __aicore__ inline void ComputePerCast(
+        const LocalTensor<int8_t>& dataLocal, const LocalTensor<int8_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
+        int64_t dataCount)
+    {
+        LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
+        PipeBarrier<PIPE_V>();
+        Cast(halfTensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
+        op(halfTensor[offset], halfTensor, scalarVal, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(outLocal[index * maxCastDataCount], halfTensor[offset], RoundMode::CAST_RINT, dataCount);
+    }
+};
+
+template <OneScalarBinaryOp<half>* op, uint8_t paramsCount>
+class InnerComputer<uint8_t, half, op, paramsCount>
+{
+public:
+    __aicore__ inline void Compute(
+        const LocalTensor<uint8_t>& dataLocal, const LocalTensor<uint8_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
+    {
+        uint32_t castTimes = dataCount / maxCastDataCount;
+        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+        for (uint32_t i = 0; i < castTimes; i++) {
+            ComputePerCast(dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
+        }
+
+        if (castTimesRemainder > 0) {
+            ComputePerCast(
+                dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes, castTimesRemainder);
+        }
+    }
+
+private:
+    __aicore__ inline void ComputePerCast(
+        const LocalTensor<uint8_t>& dataLocal, const LocalTensor<uint8_t>& outLocal,
+        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
+        int64_t dataCount)
+    {
+        LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
+        PipeBarrier<PIPE_V>();
+        Cast(halfTensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
+        op(halfTensor[offset], halfTensor, scalarVal, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(outLocal[index * maxCastDataCount], halfTensor[offset], RoundMode::CAST_RINT, dataCount);
+    }
+};
 #endif
 
 template <
@@ -96,7 +206,7 @@ public:
 protected:
     GlobalTensor<DTYPE_SCALAR> inScalarGM;
 #if __CCE_AICORE__ >= 220
-    using TT = std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>;
+    using TT = std::conditional_t<std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>, float, T>;
     TT scalarVal = 0;
 #else
     T scalarVal = 0;
@@ -144,9 +254,9 @@ __aicore__ inline void ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, 
 
     inScalarGM.SetGlobalBuffer((__gm__ DTYPE_SCALAR*)scalar, 1);
 #if __CCE_AICORE__ >= 220
-    if (std::is_same_v<T, bfloat16_t>) {
-        scalarVal = inScalarGM.GetValue(0);
-    } else {
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
+        scalarVal = TT(inScalarGM.GetValue(0));
+    } else if constexpr (std::is_same_v<DTYPE_SCALAR, T>) {
         scalarVal = T(inScalarGM.GetValue(0));
     }
 #else
