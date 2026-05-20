@@ -20,9 +20,8 @@ using namespace ge;
 
 namespace ops {
 
-static constexpr int ATTR_INDEX_OF_DST_TYPE = 2;
-
-static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {
+static constexpr int RMS_NORM_GRAD_QUANT_IDX_SCALE_X = 4;
+static const std::initializer_list<ge::DataType> RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST = {
     ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_HIFLOAT8};
     
 static ge::graphStatus InferShape4RmsNormGradQuant(gert::InferShapeContext* context)
@@ -49,22 +48,12 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormGradQuant");
 
-    ge::DataType yDtype = ge::DT_FLOAT;
-    auto* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const int64_t* pDstDtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_OF_DST_TYPE);
-        if (pDstDtype != nullptr) {
-            yDtype = static_cast<ge::DataType>(*pDstDtype);
-            OP_CHECK_IF(
-                std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                OP_LOGE(context,
-                        "attr dst_type only support 0(float32), 1(float16), 27(Bfloat16), 34(hifloat8)"),
-                return ge::GRAPH_FAILED);
-        }
+    auto scaleXDtype = context->GetOptionalInputDataType(RMS_NORM_GRAD_QUANT_IDX_SCALE_X);
+    if (scaleXDtype != ge::DT_UNDEFINED) {
+        context->SetOutputDataType(0, ge::DT_HIFLOAT8);
+    } else {
+        context->SetOutputDataType(0, context->GetInputDataType(0));
     }
-
-    context->SetOutputDataType(0, yDtype);
-
     context->SetOutputDataType(1, DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormGradQuant");
     return GRAPH_SUCCESS;
