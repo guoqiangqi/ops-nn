@@ -541,7 +541,8 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(
 }
 
 template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNUndivided(Intf *self, const uint32_t srcStride)
+static __aicore__ inline void CreateIndexBuf4BaseNUndivided(Intf *self, const uint32_t srcStride,
+    const uint64_t baseCin)
 {
     auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
         AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
@@ -550,7 +551,7 @@ static __aicore__ inline void CreateIndexBuf4BaseNUndivided(Intf *self, const ui
     for (uint64_t i = 0; i < C0_PER_REG; i++) {
         CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
         PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * BLOCK_CUBE * i), BLOCK_CUBE); // srcStride * 16
+        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * baseCin * i), BLOCK_CUBE); // srcStride * 16
         PipeBarrier<PIPE_V>();
         dstAddr += BLOCK_CUBE;
     }
@@ -573,7 +574,7 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf *self, cons
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
-    CreateIndexBuf4BaseNUndivided(self, srcStride);
+    CreateIndexBuf4BaseNUndivided(self, srcStride, BLOCK_CUBE);
     uint16_t iterWk = ShiftCeilM0(cutMNSize.curNSize, BLOCK_CUBE);
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
     uint16_t wkSrcStride = coutNum * BLOCK_CUBE;
@@ -613,8 +614,8 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf *self, cons
 }
 
 template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf *self, const uint32_t srcStride,
-    const uint64_t baseCin)
+static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf *self, const uint32_t mulStride,
+    const uint64_t addStride)
 {
     auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
         AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
@@ -623,45 +624,9 @@ static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf *self, const uint
     for (uint64_t i = 0; i < C0_PER_REG; i++) {
         CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
         PipeBarrier<PIPE_V>();
-        Muls(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride), BLOCK_CUBE);
+        Muls(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(mulStride), BLOCK_CUBE);
         PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * baseCin * i), BLOCK_CUBE); // srcStride * 16
-        PipeBarrier<PIPE_V>();
-        dstAddr += BLOCK_CUBE;
-    }
-}
-
-template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNDividedForDHWCN(Intf *self, const uint32_t srcStride,
-    const uint64_t baseCin)
-{
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint64_t dstAddr = 0;
-    for (uint64_t i = 0; i < C0_PER_REG; i++) {
-        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
-        PipeBarrier<PIPE_V>();
-        Muls(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride), BLOCK_CUBE);
-        PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(i), BLOCK_CUBE); // srcStride * 16
-        PipeBarrier<PIPE_V>();
-        dstAddr += BLOCK_CUBE;
-    }
-}
-
-template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNDividedForNDHWC(Intf *self, const uint32_t srcStride,
-    const uint64_t baseCin)
-{
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint64_t dstAddr = 0;
-    for (uint64_t i = 0; i < C0_PER_REG; i++) {
-        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
-        PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * baseCin * i), BLOCK_CUBE); // srcStride * 16
+        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(addStride * i), BLOCK_CUBE); // srcStride * 16
         PipeBarrier<PIPE_V>();
         dstAddr += BLOCK_CUBE;
     }
@@ -688,12 +653,11 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
-    CreateIndexBuf4BaseNDividedForNDHWC(self, self->ctx.hwK_, baseCin);
+    CreateIndexBuf4BaseNUndivided(self, self->ctx.hwK_, baseCin);
     uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);  
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);    
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
-    uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;
-    uint16_t cinDstStride = BLOCK_CUBE;                            
+    uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;                         
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
     uint16_t hkWkDstStride = baseCin;
     __VEC_SCOPE__
@@ -706,7 +670,6 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
             for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(self->ctx.hwK_); hkWkIndex++) {
                 uint16_t coutIndex = 0;
-                uint16_t Cin0Index = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
                     uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
                     uint32_t dstOffset = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
@@ -748,14 +711,11 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
-    CreateIndexBuf4BaseNDividedForDHWCN(self, coutNum, baseCin);
+    CreateIndexBuf4BaseNDividedForDHWCN(self, coutNum, 1);
     uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE); 
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * srcStride;
-    uint16_t cinDstStride = BLOCK_CUBE * coutNum; 
-    uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
-    uint16_t hkWkDstStride = baseCin * coutNum;
 
     __VEC_SCOPE__
     {
@@ -806,7 +766,7 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf *self, const uint32_
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
-    CreateIndexBuf4BaseNDivided(self, srcStride, baseCin);
+    CreateIndexBuf4BaseNDivided(self, srcStride, baseCin * srcStride);
     // BaseN整除hwk场景，其值较小，均在uint16_t范围内
     uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
