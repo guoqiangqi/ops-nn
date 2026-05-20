@@ -36,7 +36,11 @@ namespace ge {
 *              Support dtype: float32/float16/bfloat16, support format: ND.
 * @li zero_points_x: An optional input tensor. Describing the bias of the quant operation.
 *                   Support dtype: int32, support format: ND.
-
+* @par Attributes
+* @li quant_mode: Required string parameter. Which formula used for quantized computation
+        Type is String. The value must be static.
+* @li dst_type: An optional int32. Output y data type enum value. Support DT_HIFLOAT8.
+        Defaults to DT_HIFLOAT8.
 * @par Outputs
 * @li dx: The gradient of input "x", Has the same type and shape as "x".
 *     A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
@@ -50,7 +54,7 @@ REG_OP(RmsNormGradQuant)
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OPTIONAL_INPUT(zero_points_x, TensorType({DT_INT32}))
-    .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))
     .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .ATTR(div_mode, Bool, true)
     .ATTR(quant_mode, String, "static")
