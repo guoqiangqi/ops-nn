@@ -44,6 +44,9 @@ struct AddLayerNormQuantTilingData {
     uint32_t rowTailPerBlock = 0;
     uint32_t rowTailLastBlock = 0;
     uint64_t gmOffset = 0;
+    uint32_t sliceSize = 0;
+    uint32_t sliceNum = 0;
+    uint32_t tailSliceSize = 0;
 };
 
 #pragma pack()
@@ -81,5 +84,8 @@ struct AddLayerNormQuantTilingData {
     (tilingData).firstDimPerTimeTail = tilingDataPointer->firstDimPerTimeTail;       \
     (tilingData).rowTailPerBlock = tilingDataPointer->rowTailPerBlock;               \
     (tilingData).rowTailLastBlock = tilingDataPointer->rowTailLastBlock;             \
-    (tilingData).gmOffset = tilingDataPointer->gmOffset;
+    (tilingData).gmOffset = tilingDataPointer->gmOffset;                             \
+    (tilingData).sliceSize = tilingDataPointer->sliceSize;                           \
+    (tilingData).sliceNum = tilingDataPointer->sliceNum;                             \
+    (tilingData).tailSliceSize = tilingDataPointer->tailSliceSize;
 #endif
