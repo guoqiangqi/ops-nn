@@ -25,6 +25,18 @@ namespace ops {
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+
+    if (IsUnknownRank(*in_shape)) {
+        SetUnknownRank(*out_shape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN RANK)");
+        return ge::GRAPH_SUCCESS;
+    }
+    if (IsUnknownShape(*in_shape)) {
+        auto rankNum = in_shape->GetDimNum();
+        SetUnknownShape(rankNum, *out_shape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN SHAPE)");
+        return ge::GRAPH_SUCCESS;
+    }
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }

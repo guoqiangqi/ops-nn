@@ -42,10 +42,21 @@ static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* conte
     // Get output shape
     auto outShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
-    
     // Get the first indices tensor shape (indices_list is dynamic input, index 0)
     auto indicesShape = context->GetDynamicInputShape(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+
+    if (IsUnknownRank(*indicesShape)) {
+        SetUnknownRank(*outShape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN RANK)");
+        return ge::GRAPH_SUCCESS;
+    }
+    if (IsUnknownShape(*indicesShape)) {
+        auto rankNum = indicesShape->GetDimNum();
+        SetUnknownShape(rankNum, *outShape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN SHAPE)");
+        return ge::GRAPH_SUCCESS;
+    }  
     gert::Shape resultShape({indicesShape->GetShapeSize()});
     // Output shape is same as first indices tensor shape
     *outShape = resultShape;

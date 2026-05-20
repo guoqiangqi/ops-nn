@@ -43,11 +43,21 @@ static ge::graphStatus InferShapeForIndexPutWithSortV2(gert::InferShapeContext* 
     // Get input self shape
     auto inSelfShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inSelfShape);
-    
     // Get output shape
     auto outSelfShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outSelfShape);
-    
+
+    if (IsUnknownRank(*inSelfShape)) {
+        SetUnknownRank(*outSelfShape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN RANK)");
+        return ge::GRAPH_SUCCESS;
+    }
+    if (IsUnknownShape(*inSelfShape)) {
+        auto rankNum = inSelfShape->GetDimNum();
+        SetUnknownShape(rankNum, *outSelfShape);
+        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN SHAPE)");
+        return ge::GRAPH_SUCCESS;
+    }    
     // Output shape is same as input self shape
     *outSelfShape = *inSelfShape;
     
