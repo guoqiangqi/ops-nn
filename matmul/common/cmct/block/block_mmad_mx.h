@@ -38,17 +38,16 @@ struct TileL1L0Param {
 };
 
 template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class LayoutScaleB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_,
-          class TileCopy_, class Enable = void>
+          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
+          class Enable = void>
 class BlockMmadMx {
     static_assert(AscendC::Std::always_false_v<DispatchPolicy_>, "Should not be here!");
 };
 
 template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class LayoutScaleB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_,
-          class TileCopy_>
-class BlockMmadMx<DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, LayoutScaleB_,
-                CType_, LayoutC_, BiasType_, LayoutBias_, TileCopy_,
+          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_>
+class BlockMmadMx<DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_,
+                BiasType_, LayoutBias_, TileCopy_,
                 AscendC::Std::enable_if_t<
                     AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
                     AscendC::Std::is_base_of_v<MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>,
@@ -59,7 +58,6 @@ public:
     using CType = CType_;
     using LayoutA = LayoutA_;
     using LayoutB = LayoutB_;
-    using LayoutScaleB = LayoutScaleB_;
     using LayoutC = LayoutC_;
     using L1TileShape = L1TileShape_;
     using L0TileShape = L0TileShape_;
@@ -84,7 +82,7 @@ public:
     static constexpr uint64_t MIN_STEP_MASK = MIN_STEP - 1;
     static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     static constexpr CubeFormat formatB = TagToFormat<LayoutB>::format;
-    static constexpr CubeFormat formatScaleB = TagToFormat<LayoutScaleB>::format;
+    static constexpr CubeFormat formatScaleB = CubeFormat::NZ;
     static constexpr bool transA = TagToTrans<LayoutA>::value;
     static constexpr bool transB = TagToTrans<LayoutB>::value;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT;
@@ -450,56 +448,23 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t curScaleBlock = Align64(curScaleKL1) >> 6;
-        uint64_t nDim = transB ? curNL1 : curScaleBlock;
-        uint64_t dDim = transB ? curScaleBlock : curNL1;
 
-        uint64_t offsetScaleBGM = transB ? (kL1Offset >> 6) : (kL1Offset >> 6) * n_;
-
-        if constexpr (formatScaleB == CubeFormat::NZ) {
-            // scaleNz GM layout is [N1, Kg1, Kg0, N0, 2], copied as half over the pair dimension.
-            AscendC::DataCopyExtParams dataCopyParams;
-            AscendC::DataCopyPadExtParams<half> padParams{false, 0, 0, 0};
-            const uint64_t curScaleGroupKL1 = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
-            const uint64_t scaleGroupK =
-                Cmct::Gemm::CeilDiv(k_, static_cast<uint64_t>(MXFP_DIVISOR_SIZE));
-            const uint64_t scaleGroupKAlign = Align16(scaleGroupK);
-            const uint64_t l1ScaleGroupStride = Align64(scaleKL1_) >> 6;
-            const uint64_t scaleGroupKOffset = kL1Offset / MXFP_DIVISOR_SIZE;
-            dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(curNL1, BLOCK_CUBE);
-            dataCopyParams.blockLen = curScaleGroupKL1 * BLOCK_CUBE * sizeof(half);
-            dataCopyParams.srcStride = (scaleGroupKAlign - curScaleGroupKL1) * BLOCK_CUBE * sizeof(half);
-            // GM->L1 DataCopyPad: srcStride is in bytes; L1 dstStride is in 32B data blocks.
-            dataCopyParams.dstStride = l1ScaleGroupStride - curScaleGroupKL1;
-            AscendC::DataCopyPad(
-                bScaleL1Local.template ReinterpretCast<half>(),
-                bScaleGlobal.template ReinterpretCast<half>()[scaleGroupKOffset * BLOCK_CUBE],
-                dataCopyParams, padParams);
-        } else if constexpr (transB) {
-            AscendC::Dn2NzParams dn2nzParams;
-            dn2nzParams.dnNum = 1;
-            dn2nzParams.dValue = nDim;
-            dn2nzParams.nValue = dDim;
-            dn2nzParams.srcDnMatrixStride = 0;
-            dn2nzParams.srcDValue = Align64(k_) >> 6;
-            dn2nzParams.dstNzC0Stride = Align64(scaleKL1_) >> 6;
-            dn2nzParams.dstNzNStride = 1;
-            dn2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
-                              bScaleGlobal.template ReinterpretCast<half>()[offsetScaleBGM], dn2nzParams);
-        } else {
-            AscendC::Nd2NzParams nd2nzParams;
-            nd2nzParams.ndNum = 1;
-            nd2nzParams.nValue = nDim;
-            nd2nzParams.dValue = dDim;
-            nd2nzParams.srcNdMatrixStride = 0;
-            nd2nzParams.srcDValue = n_;
-            nd2nzParams.dstNzC0Stride = Align64(scaleKL1_) >> 6;
-            nd2nzParams.dstNzNStride = 1;
-            nd2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
-                              bScaleGlobal.template ReinterpretCast<half>()[offsetScaleBGM], nd2nzParams);
-        }
+        // Experimental scaleNz-only path. scaleNd bins are not valid with this patch.
+        AscendC::DataCopyExtParams dataCopyParams;
+        AscendC::DataCopyPadExtParams<half> padParams{false, 0, 0, 0};
+        const uint64_t curScaleGroupKL1 = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        const uint64_t scaleGroupK = Cmct::Gemm::CeilDiv(k_, static_cast<uint64_t>(MXFP_DIVISOR_SIZE));
+        const uint64_t scaleGroupKAlign = Align16(scaleGroupK);
+        const uint64_t l1ScaleGroupStride = Align64(scaleKL1_) >> 6;
+        const uint64_t scaleGroupKOffset = kL1Offset / MXFP_DIVISOR_SIZE;
+        dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(curNL1, BLOCK_CUBE);
+        dataCopyParams.blockLen = curScaleGroupKL1 * BLOCK_CUBE * sizeof(half);
+        dataCopyParams.srcStride = (scaleGroupKAlign - curScaleGroupKL1) * BLOCK_CUBE * sizeof(half);
+        // GM->L1 DataCopyPad: srcStride is in bytes; L1 dstStride is in 32B data blocks.
+        dataCopyParams.dstStride = l1ScaleGroupStride - curScaleGroupKL1;
+        AscendC::DataCopyPad(bScaleL1Local.template ReinterpretCast<half>(),
+                             bScaleGlobal.template ReinterpretCast<half>()[scaleGroupKOffset * BLOCK_CUBE],
+                             dataCopyParams, padParams);
     }
 
     __aicore__ inline void CopyInC2(const AscendC::LocalTensor<BiasType> &biasL1Local,

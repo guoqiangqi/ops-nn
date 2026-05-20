@@ -21,8 +21,7 @@
 using namespace Cmct;
 using namespace Cmct::Gemm;
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class scaleBLayout, class cLayout,
-    uint64_t FULL_LOAD_MODE = 0>
+    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxBasicApiKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
@@ -48,8 +47,8 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
     using BlockMmad = Block::BlockMmadMx<
-        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, scaleBLayout, OutType, cLayout,
-        BiasType, cLayout, void>;
+        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout,
+        void>;
 
     // 定义Kernel类型
     using MatmulKernel =
