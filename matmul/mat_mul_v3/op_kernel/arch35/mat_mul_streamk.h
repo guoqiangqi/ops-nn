@@ -14,10 +14,10 @@
  */
 #pragma once
 
-#include "blaze/kernel/kernel_matmul_streamk.h"
-#include "blaze/block/block_mmad_streamk.h"
-#include "blaze/block/block_scheduler_streamk.h"
-#include "blaze/policy/dispatch_policy.h"
+#include "blaze/gemm/kernel/kernel_matmul_streamk.h"
+#include "blaze/gemm/block/block_mmad_streamk.h"
+#include "blaze/gemm/block/block_scheduler_streamk.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 namespace MatmulV3Advanced {
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT,
@@ -58,7 +58,7 @@ __aicore__ inline void MatMulStreamKKernel(
 
     // 定义Kernel类型
     using MatmulKernel =
-        Blaze::Gemm::Kernel::KernelMatmulStreamK<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
