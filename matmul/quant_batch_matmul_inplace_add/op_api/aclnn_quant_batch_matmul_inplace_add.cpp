@@ -138,13 +138,30 @@ static inline bool IsHiFloat8Input(const aclTensor* x1, const aclTensor* x2)
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
     if (k == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of k should not be equal to zero.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "The K dimension of x1 and x2 must be positive.");
         return false;
     }
 
-    CHECK_COND(m > 0, ACLNN_ERR_PARAM_INVALID, "The M value[%ld] in x1 should be positive.", m);
-    CHECK_COND(k > 0, ACLNN_ERR_PARAM_INVALID, "The K value[%ld] in x1 and x2 should be positive.", k);
-    CHECK_COND(n > 0, ACLNN_ERR_PARAM_INVALID, "The N value[%ld] in x2 should be positive.", n);
+    if (m <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            GetOpName().c_str(), "x1", FormatString("M=%ld", m).c_str(),
+            "The M dimension of x1 must be positive.");
+        return false;
+    }
+    if (k <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "The K dimension of x1 and x2 must be positive.");
+        return false;
+    }
+    if (n <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            GetOpName().c_str(), "x2", FormatString("N=%ld", n).c_str(),
+            "The N dimension of x2 must be positive.");
+        return false;
+    }
     return true;
 }
 
@@ -206,15 +223,27 @@ static aclnnStatus CheckShapeInfoMatch(
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
                                           params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
-    CHECK_COND(
-        shapeInfo.kDim == x2KDim, ACLNN_ERR_PARAM_INVALID,
-        "The k value of x1/x2 should be equal, but the actual is %ld/%ld.", shapeInfo.kDim, x2KDim);
-    CHECK_COND(
-        shapeInfo.mDim == shapeInfo.yRefMDim, ACLNN_ERR_PARAM_INVALID,
-        "The m value of x1/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.mDim, shapeInfo.yRefMDim);
-    CHECK_COND(
-        shapeInfo.nDim == shapeInfo.yRefNDim, ACLNN_ERR_PARAM_INVALID,
-        "The n value of x2/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.nDim, shapeInfo.yRefNDim);
+    if (shapeInfo.kDim != x2KDim) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, x2",
+            FormatString("x1 K=%ld, x2 K=%ld", shapeInfo.kDim, x2KDim).c_str(),
+            "The K dimension of x1 and x2 must be equal.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (shapeInfo.mDim != shapeInfo.yRefMDim) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x1, yRef",
+            FormatString("x1 M=%ld, yRef M=%ld", shapeInfo.mDim, shapeInfo.yRefMDim).c_str(),
+            "The M dimension of x1 and yRef must be equal.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (shapeInfo.nDim != shapeInfo.yRefNDim) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetOpName().c_str(), "x2, yRef",
+            FormatString("x2 N=%ld, yRef N=%ld", shapeInfo.nDim, shapeInfo.yRefNDim).c_str(),
+            "The N dimension of x2 and yRef must be equal.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
