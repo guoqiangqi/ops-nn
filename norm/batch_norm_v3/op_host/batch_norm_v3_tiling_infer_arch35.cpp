@@ -19,7 +19,7 @@ using namespace ge;
 
 namespace {
 constexpr int64_t TILINGKEY_INFER = 910000;
-constexpr int64_t TILINGKEY_INFER_SMALL_AB1 = 910001;
+constexpr int64_t TILINGKEY_INFER_SMALL_AB1 = 940000;
 
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;

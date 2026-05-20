@@ -270,6 +270,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_910000, BatchNormV3InferTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_940000, BatchNormV3InferTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormV3InferLastChannelTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
@@ -287,8 +288,8 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_900000, BatchNormV3InferLastChannelTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormV3_900001, BatchNormV3InferLastChannelTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormV3_900002, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_920000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_930000, BatchNormV3InferLastChannelTilingData);
 
 struct ParamsBatchNormV3 {
     uint64_t coreNum = 0;

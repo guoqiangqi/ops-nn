@@ -3845,7 +3845,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tiling_context->GetTilingKey(), 910001);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 940000);
     auto rawTilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(rawTilingData, nullptr);
     ASSERT_EQ(rawTilingData->GetDataSize(), sizeof(BatchNormV3InferTilingDataForTest));
@@ -3884,7 +3884,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1_b0_lower_
     EXPECT_EQ(tilingData.smallAB1Mode, 0);
 
     gert::StorageShape b0BoundaryShape = {{8, 3, 1, 1, 2}, {8, 3, 1, 1, 2}};
-    RunBatchNormV3InferTilingForTest(b0BoundaryShape, ge::FORMAT_NCDHW, 3, 910001, &tilingData);
+    RunBatchNormV3InferTilingForTest(b0BoundaryShape, ge::FORMAT_NCDHW, 3, 940000, &tilingData);
     EXPECT_EQ(tilingData.totalB0Len, 8);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
@@ -4008,16 +4008,16 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab_b_lower_bound)
     RunBatchNormV3InferTilingForTest(belowShape, ge::FORMAT_NCHW, 8, 900000);
 
     gert::StorageShape boundaryShape = {{65536, 8, 1, 1}, {65536, 8, 1, 1}};
-    RunBatchNormV3InferTilingForTest(boundaryShape, ge::FORMAT_NCHW, 8, 900001);
+    RunBatchNormV3InferTilingForTest(boundaryShape, ge::FORMAT_NCHW, 8, 920000);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nhwc_continuous_a)
 {
     gert::StorageShape targetShape = {{256, 42, 42, 168}, {256, 42, 42, 168}};
-    RunBatchNormV3InferTilingForTest(targetShape, ge::FORMAT_NHWC, 168, 900002);
+    RunBatchNormV3InferTilingForTest(targetShape, ge::FORMAT_NHWC, 168, 930000);
 
     gert::StorageShape smallAShape = {{8192, 1, 8, 8}, {8192, 1, 8, 8}};
-    RunBatchNormV3InferTilingForTest(smallAShape, ge::FORMAT_NHWC, 8, 900001);
+    RunBatchNormV3InferTilingForTest(smallAShape, ge::FORMAT_NHWC, 8, 920000);
 
     gert::StorageShape beyondContinuousAShape = {{256, 16, 16, 513}, {256, 16, 16, 513}};
     RunBatchNormV3InferTilingForTest(beyondContinuousAShape, ge::FORMAT_NHWC, 513, 900000);
@@ -4126,7 +4126,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 900001);
+    ASSERT_EQ(tiling_key, 920000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     //dlog_setlevel(0, 3, 0);
