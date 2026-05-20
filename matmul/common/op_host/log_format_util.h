@@ -35,10 +35,5 @@ inline const char *BoolToString(bool value)
 {
     return value ? "true" : "false";
 }
-
-namespace LogFormat {
-using Ops::NN::BoolToString;
-using Ops::NN::FormatString;
-} // namespace LogFormat
 } // namespace NN
 } // namespace Ops

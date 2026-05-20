@@ -18,7 +18,7 @@
 
 using namespace op;
 using namespace ge;
-using Ops::NN::LogFormat::FormatString;
+using Ops::NN::FormatString;
 
 namespace {
 static constexpr int INDEX_X1_IN_INPUT_TUPLE = 0;
