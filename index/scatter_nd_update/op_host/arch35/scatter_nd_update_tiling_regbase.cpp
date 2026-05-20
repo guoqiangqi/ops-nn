@@ -49,7 +49,7 @@ static constexpr int64_t MIN_SIZE_SIMD_NONDETERMINSTIC = 128;
 static constexpr int64_t INDICES_MIN_BLOCK_SIZE = 1024;
 static constexpr int64_t INT32_BYTES = 4;
 static constexpr int64_t FP32_BYTES = 4;
-static constexpr int64_t SIMT_SORT_LIMIT = 3;
+static constexpr int64_t SIMT_SORT_LIMIT = 1;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t MASK_CORE = 1000;
 static constexpr int64_t MASK_VAR = 5;
@@ -279,7 +279,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
         isSimdWithSort_ = 1;
     }
 
-    if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
+    if (indicesAxis_ / varInAxis_ > SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
     return ge::GRAPH_SUCCESS;
