@@ -131,7 +131,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
-    uint32_t coutAligned = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.dedy_cout_g), static_cast<uint32_t>(kernelSplitPara_.subSplitHkWkC0));
+    uint32_t coutAligned = static_cast<uint32_t>(kernelSplitPara_.subSplitHkWkC0);
 
     // K对齐约束大，优先做调整, 从最优基本块往下找到能满足搬运对齐的块
     baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
