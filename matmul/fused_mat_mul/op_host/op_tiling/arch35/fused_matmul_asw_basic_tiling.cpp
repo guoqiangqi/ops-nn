@@ -17,10 +17,13 @@
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
+#include "log/log.h"
+#include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
+
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
@@ -34,7 +37,9 @@ bool CheckBatchDefault(const MatMulV3Args& args)
 bool CheckBatchDav3510(const MatMulV3Args& args)
 {
     if (args.batchInfo->batchC > 1) {
-        OP_LOGE(args.opName, "bmm only support IterBatch shape");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "C",
+            FormatString("%lu", args.batchInfo->batchC).c_str(),
+            FormatString("%s of %s must be equal to %d", "batch axis", "C (batchC)", 1).c_str());
         return false;
     }
     return true;

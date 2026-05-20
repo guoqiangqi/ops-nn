@@ -19,9 +19,12 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
 #include "matmul/common/op_host/math_util.h"
+#include "log/log.h"
+#include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
+
 using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
@@ -53,7 +56,10 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "NZ format is not supported when the input data type is FP32");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(args_.opName, "b",
+            Ops::Base::ToString(args_.bFormat).c_str(),
+            FormatString("The formats of %s must be %s", "b",
+                "ND (FRACTAL_NZ is not supported when dtypes are not all in {FLOAT16, BF16, FLOAT})").c_str());
         return false;
     }
     return true;
