@@ -2,13 +2,18 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :----------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：完成 HardShrink 激活函数计算，将输入张量中绝对值小于等于阈值 lambd 的元素置零，大于阈值的元素保持不变。对标 PyTorch `torch.nn.functional.hardshrink`。
+- 算子功能：完成 HardShrink 激活函数计算，将输入张量中绝对值小于等于阈值 lambd 的元素置零，大于阈值的元素保持不变。
 
 - 计算公式：
 
@@ -16,44 +21,7 @@ $$
 \text{HardShrink}(x) = \begin{cases} x, & \text{if } x > \lambda \\ x, & \text{if } x < -\lambda \\ 0, & \text{otherwise} \end{cases}
 $$
 
-其中，x 为输入张量 self 中的元素，$\lambda$ 为阈值参数 lambd，默认值为 0.5。
-
-## 目录结构
-
-```
-hard_shrink/
-├── op_host/                        # Host 侧代码
-│   ├── hard_shrink_def.cpp         # 算子定义
-│   ├── hard_shrink_infershape.cpp  # 形状推导
-│   └── arch35/                     # Ascend 950 架构 Tiling
-│       └── hard_shrink_tiling_arch35.cpp  # Tiling 实现
-├── op_kernel/                      # Kernel 侧代码
-│   ├── hard_shrink.cpp             # Kernel 入口
-│   └── arch35/                     # Ascend 950 架构 Kernel
-│       ├── hard_shrink.h           # Kernel 类定义
-│       ├── hard_shrink_tiling_data.h   # TilingData 结构体
-│       └── hard_shrink_tiling_key.h    # TilingKey 定义
-├── op_api/                         # aclnn 接口实现
-│   ├── aclnn_hardshrink.h
-│   ├── aclnn_hardshrink.cpp
-│   ├── hardshrink.h
-│   └── hardshrink.cpp
-├── op_graph/                       # 图模式注册
-│   ├── hard_shrink_proto.h         # REG_OP 原型
-│   └── fusion_pass/                # 融合规则
-├── docs/                           # 接口文档
-│   └── aclnnHardshrink.md          # aclnnHardshrink 接口文档
-├── examples/                       # 调用示例
-│   ├── test_aclnn_hard_shrink.cpp  # 顶层 aclnn 两段式调用示例
-│   └── arch35/                     # Ascend 950 架构示例副本
-│       ├── test_aclnn_hard_shrink.cpp       # aclnn 两段式调用示例
-│       ├── test_aclnn_hard_shrink_fp16.cpp  # FP16 数据类型验证
-│       ├── test_aclnn_hard_shrink_bf16.cpp  # BF16 数据类型验证
-│       └── test_aclnn_hard_shrink_large.cpp # 大 Tensor 多核切分验证
-├── tests/                          # 测试代码
-├── CMakeLists.txt                  # 构建配置
-└── README.md                       # 说明文档
-```
+其中，x 为输入张量，$\lambda$ 为阈值参数 lambd。
 
 
 ## 参数说明
