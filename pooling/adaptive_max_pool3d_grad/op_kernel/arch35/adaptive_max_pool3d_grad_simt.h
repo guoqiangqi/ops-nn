@@ -176,7 +176,6 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
     const DIV_T outW = static_cast<DIV_T>(simtTilingData(7));
     const int64_t isOverLap = simtTilingData(8);
     const int64_t deterministicFlag = simtTilingData(9);
-    const bool useDetKernel = (deterministicFlag != 0) && (isOverLap != 0);
 
     DataSyncBarrier<MemDsbT::UB>();
 
@@ -190,7 +189,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
     Simt::VF_CALL<InitOutputZeroSimt<VALUE_T>>(Simt::Dim3(THREAD_DIM), outputSize, xGradData);
     AscendC::SyncAll();
 
-    if (useDetKernel) {
+    if (deterministicFlag) {
         Simt::VF_CALL<AdaptiveMaxPool3dGradKernelSimt<VALUE_T, OFFSET_T, true>>(
             Simt::Dim3(THREAD_DIM), gradData, argmaxData,
             nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, xGradData);

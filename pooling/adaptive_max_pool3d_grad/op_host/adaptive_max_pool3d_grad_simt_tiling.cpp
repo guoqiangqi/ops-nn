@@ -38,14 +38,14 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
     tilingData_->hOutDim = inputData.hX;
     tilingData_->wOutDim = inputData.wX;
     tilingData_->isOverLap = (inputData.dX % inputData.dGrad != 0 || inputData.hX % inputData.hGrad != 0 || inputData.wX % inputData.wGrad != 0) ? 1 : 0;
-    tilingData_->deterministicFlag = (context_->GetDeterministic() == 1) ? 1 : 0;
+    tilingData_->deterministicFlag = (context_->GetDeterministic() == 1 && tilingData_->isOverLap) ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
 {
     int64_t blockNum;
-    if (tilingData_->deterministicFlag && tilingData_->isOverLap) {
+    if (tilingData_->deterministicFlag) {
         int64_t totalNC = inputData.nX * inputData.cX;
         constexpr int64_t detThreadDim = 512;
         blockNum = Ops::Base::CeilDiv(totalNC, detThreadDim);
