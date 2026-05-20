@@ -190,37 +190,43 @@ private:
 
             uint32_t totalALen = static_cast<uint32_t>(tilingData_->tileBlockALen);
             uint16_t aLoopNum = CeilDiv(static_cast<uint16_t>(totalALen), VL_FP32);
-            for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
-                uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
-                uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
-                MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(activeLen);
+            uint16_t curTileBLoop = static_cast<uint16_t>(curTileBLen);
+            for (uint16_t bIdx = 0; bIdx < curTileBLoop; bIdx++) {
+                __local_mem__ T* xLocalTmp = xLocal + static_cast<uint32_t>(bIdx) * totalALen;
+                __local_mem__ T* yLocalTmp = yLocal + static_cast<uint32_t>(bIdx) * totalALen;
+                AscendC::MicroAPI::UnalignReg uX;
+                AscendC::MicroAPI::UnalignReg uY;
+                AscendC::MicroAPI::DataCopyUnAlignPre(uX, xLocalTmp);
+                AscendC::MicroAPI::DataCopyUnAlignPre(uY, yLocalTmp);
 
-                LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
-                LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
-                LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, preg, tilingData_->epsilon);
-                LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
+                for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
+                    uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
+                    uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
+                    MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(activeLen);
 
-                for (int64_t bIdx = 0; bIdx < curTileBLen; bIdx++) {
-                    uint32_t elemOffset = static_cast<uint32_t>(bIdx) * totalALen + aOffset;
-                    LoadTensorUnAlignForDtypeT(xLocal + elemOffset, x, preg, activeLen);
+                    LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
+                    LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
+                    LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
+                    NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, preg, tilingData_->epsilon);
+                    LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
+
+                    LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, preg, activeLen);
 
                     Sub(x, x, mean, preg);
                     Mul(x, x, gamma, preg);
                     Mul(x, x, rstd, preg);
                     Add(y, x, beta, preg);
 
-                    StoreTensorUnAlignForDtypeT(yLocal + elemOffset, y, preg, activeLen);
+                    StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, preg, activeLen);
                 }
+                AscendC::MicroAPI::DataCopyUnAlignPost(yLocalTmp, uY, 0);
             }
         }
     }
 
-    __aicore__ inline void LoadTensorUnAlignForDtypeT(
-        __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t postUpdateStride)
+    __aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTensor<float>& dst,
+        AscendC::MicroAPI::UnalignReg& uSrc, MaskReg& preg, uint32_t postUpdateStride)
     {
-        AscendC::MicroAPI::UnalignReg uSrc;
-        AscendC::MicroAPI::DataCopyUnAlignPre(uSrc, src);
         if constexpr (IsSameType<T, float>::value) {
             DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dst, uSrc, src, postUpdateStride);
@@ -234,10 +240,9 @@ private:
         }
     }
 
-    __aicore__ inline void StoreTensorUnAlignForDtypeT(
-        __local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t postUpdateStride)
+    __aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTensor<float>& src,
+        AscendC::MicroAPI::UnalignReg& uDst, MaskReg& preg, uint32_t postUpdateStride)
     {
-        AscendC::MicroAPI::UnalignReg uDst;
         if constexpr (IsSameType<T, float>::value) {
             DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dst, src, uDst, postUpdateStride);
@@ -249,7 +254,6 @@ private:
             DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dst, xB16Pack, uDst, postUpdateStride);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(dst, uDst, 0);
     }
 
     template <typename T_SRC>
