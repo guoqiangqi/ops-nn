@@ -23,6 +23,7 @@ using namespace ge;
 namespace {
 constexpr size_t Y_GRAD_INDEX = 0;
 constexpr size_t OUTPUT_INDEX = 0;
+constexpr int64_t UNKNOWN_DIM = -1;
 } // namespace
 
 namespace ops {
@@ -50,25 +51,19 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
         OP_LOGE(context->GetNodeName(), "orig_input_shape is empty."),
         return GRAPH_FAILED);
 
-    gert::Shape outputSizeShape;
-    outputSizeShape.SetDimNum(outputSizeLen);
-    for (size_t i = 0; i < outputSizeLen; ++i) {
-        outputSizeShape.SetDim(i, outputSize[i]);
-    }
-
-    // -2：unknown rank，直接设置输出 unknown rank
-    if (Ops::Base::IsUnknownRank(outputSizeShape) || Ops::Base::IsUnknownRank(*gradShape)) {
+    // dynamic_shape = [[-2]] 时，gradShape 为 unknown rank，输出也设置为 unknown rank
+    if (Ops::Base::IsUnknownRank(*gradShape)) {
         Ops::Base::SetUnknownRank(*xGradShape);
         return GRAPH_SUCCESS;
     }
 
-    // -1：unknown shape，直接设置输出 unknown shape
-    if (Ops::Base::IsUnknownShape(outputSizeShape) || Ops::Base::IsUnknownShape(*gradShape)) {
-        Ops::Base::SetUnknownShape(outputSizeLen, *xGradShape);
+    size_t inputDimNum = gradShape->GetDimNum();
+
+    // dynamic_shape = [[-1, -1, ...]] 时，gradShape 为 unknown shape，输出也设置为 unknown shape
+    if (Ops::Base::IsUnknownShape(*gradShape)) {
+        Ops::Base::SetUnknownShape(inputDimNum, *xGradShape);
         return GRAPH_SUCCESS;
     }
-
-    size_t inputDimNum = gradShape->GetDimNum();
 
     OP_CHECK_IF(
         inputDimNum != outputSizeLen,
@@ -79,9 +74,9 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
             static_cast<unsigned long>(outputSizeLen)),
         return GRAPH_FAILED);
 
-    for (int64_t i = 0; i < static_cast<int64_t>(outputSizeLen); i++) {
+    for (size_t i = 0; i < outputSizeLen; ++i) {
         OP_CHECK_IF(
-            outputSize[i] <= 0,
+            outputSize[i] <= 0 && outputSize[i] != UNKNOWN_DIM,
             OP_LOGE(context->GetNodeName(), "the value(%ld) is invalid for orig_input_shape", outputSize[i]),
             return GRAPH_FAILED);
     }
@@ -89,7 +84,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
     // 维度数赋值
     xGradShape->SetDimNum(outputSizeLen);
 
-    // 输出shape赋值+0维度校验
+    // 输出shape赋值
     for (size_t i = 0; i < outputSizeLen; ++i) {
         xGradShape->SetDim(i, outputSize[i]);
     }
