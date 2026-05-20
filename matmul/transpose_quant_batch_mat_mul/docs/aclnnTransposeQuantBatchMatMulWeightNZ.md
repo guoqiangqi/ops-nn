@@ -341,6 +341,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 #include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_transpose_quant_batch_mat_mul.h"
+#include "aclnnop/aclnn_npu_format_cast.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -448,7 +449,31 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
+template <typename T>
+int CreateAclTensorWithFormat(
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, int64_t** storageShape,
+    uint64_t* storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format)
+{
+    auto size = hostData.size() * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape, *storageShapeSize, *deviceAddr);
+    return 0;
+}
+
+int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& stream)
 {
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
@@ -461,8 +486,8 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     int32_t Batch = 16;
     std::vector<int64_t> x1Shape = {M, Batch, K};
     std::vector<int64_t> x2Shape = {Batch, K, N};
-    std::vector<int64_t> x1ScaleShape = {M};
-    std::vector<int64_t> x2ScaleShape = {N};
+    std::vector<int64_t> x1ScaleShape = {M, Batch, static_cast<int64_t>(K/64), 2};
+    std::vector<int64_t> x2ScaleShape = {Batch, static_cast<int64_t>(K/64), N, 2};
     std::vector<int64_t> outShape = {M, Batch, N};
     std::vector<int64_t> permX1Series = {1, 0, 2};
     std::vector<int64_t> permX2Series = {0, 1, 2};
@@ -472,11 +497,13 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     void* x1ScaleDeviceAddr = nullptr;
     void* x2ScaleDeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
+    void* x2NzDeviceAddr = nullptr;
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* x1Scale = nullptr;
     aclTensor* x2Scale = nullptr;
     aclTensor* out = nullptr;
+    aclTensor* x2NZ = nullptr;
     std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 0x38);
     std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 0x38);
     std::vector<float> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1);
@@ -495,13 +522,13 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建x1Scale aclTensor
-    ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, &x1ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x1Scale);
+    ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, &x1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x1Scale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1ScaleTensorPtr(x1Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1ScaledeviceAddrPtr(x1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建x2Scale aclTensor
-    ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x2Scale);
+    ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Scale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaledeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -515,32 +542,70 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclIntArray* permX1 = aclCreateIntArray(permX1Series.data(), permX1Series.size());
     aclIntArray* permX2 = aclCreateIntArray(permX2Series.data(), permX2Series.size());
     aclIntArray* permY = aclCreateIntArray(permYSeries.data(), permYSeries.size());
-    uint64_t workspaceSize = 0;
+
+    // 3. weight tensor ND转NZ，调用npu_foramt_cast接口
+    aclDataType additionalDtype = aclDataType::ACL_FLOAT8_E4M3FN;
+    aclDataType srcDtype = aclDataType::ACL_FLOAT8_E4M3FN;
+    int64_t* dstShape = nullptr;
+    uint64_t dstShapeSize = 0;
+    int actualFormat;
     aclOpExecutor* executor = nullptr;
+
+    uint64_t formatCastWorkspaceSize = 0;
+    void* formatCastWorkspaceAddr = nullptr;
+    // 计算目标tensor的shape和format
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    CHECK_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
+
+    ret = CreateAclTensorWithFormat(
+        x2HostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2NZ,
+        static_cast<aclFormat>(actualFormat));
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
+
+    // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
+    ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2NZ, &formatCastWorkspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    if (formatCastWorkspaceSize > 0) {
+        ret = aclrtMalloc(&formatCastWorkspaceAddr, formatCastWorkspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate format cast workspace failed. ERROR: %d\n", ret); return ret);
+    }
+
+    // 调用aclnnNpuFormatCast第二段接口
+    ret = aclnnNpuFormatCast(formatCastWorkspaceAddr, formatCastWorkspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
+
+    // 4. 同步等待格式转换任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    uint64_t tqbmmWorkspaceSize = 0;
     std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
 
     int32_t batchSplitFactor = 1;
-    int32_t groupSize = 0;
+    int32_t groupSize = 32;
     int32_t dtype = 27; // bf16
 
     // aclnnTransposeQuantBatchMatMul接口调用示例
     // 3. 调用CANN算子库API，需要修改为具体的API名称
-    // 调用aclnnTransposeQuantBatchMatMul第一段接口
-    ret = aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
-        x1, x2, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY, batchSplitFactor,
-        out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulGetWorkspaceSize failed. ERROR: %d\n", ret);
+    // 调用aclnnTransposeQuantBatchMatMulWeightNz第一段接口
+    ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
+        x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY, batchSplitFactor,
+        out, &tqbmmWorkspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    if (tqbmmWorkspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, tqbmmWorkspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
         executorAddrPtr.reset(workspaceAddr);
     }
-    // 调用aclnnTransposeQuantBatchMatMul第二段接口
-    ret = aclnnTransposeQuantBatchMatMul(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMul failed. ERROR: %d\n", ret); return ret);
+    // 调用aclnnTransposeQuantBatchMatMulWeightNz第二段接口
+    ret = aclnnTransposeQuantBatchMatMulWeightNz(workspaceAddr, tqbmmWorkspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
@@ -568,8 +633,8 @@ int main()
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
-    auto ret = AclnnTransposeQuantBatchMatmulTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulTest failed. ERROR: %d\n", ret);
+    auto ret = AclnnTransposeQuantBatchMatMulWeightNzTest(deviceId, stream);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzTest failed. ERROR: %d\n", ret);
                    return ret);
     Finalize(deviceId, stream);
     return 0;
