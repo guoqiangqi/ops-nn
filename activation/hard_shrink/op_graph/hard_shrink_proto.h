@@ -25,31 +25,25 @@
 namespace ge {
 /**
 * @brief Calculate the hard shrinkage function.
-*
-* The HardShrink function is defined as:
-*   HardShrink(x) = x, if x > lambd
-*                 = x, if x < -lambd
-*                 = 0, otherwise
-* NaN inputs are passed through unchanged (consistent with PyTorch CUDA).
-*
+
 * @par Inputs:
-* One input, including:
-* self: A Tensor. Must be one of the following types: float16, float32, bfloat16.
-*       The shape is arbitrary. The format is ND.
-*
+* One inputs, including:
+* input_x: A Tensor. Must be one of the following types:
+*     float16, float32, bfloat16. \n
+
 * @par Attributes:
-* lambd: An optional float. The threshold for shrinkage. Defaults to 0.5.
-*
+* lambd: An optional float. Defaults to 0.5. \n
+
 * @par Outputs:
-* out: A Tensor with the same dtype, shape and format as input self.
-*
+* output_y: A Tensor with the same dtype and shape as the input_x. \n
+
 * @par Third-party framework compatibility
-* Compatible with the PyTorch operator torch.nn.Hardshrink.
+* Compatible with the Pytorch operator Hardshrink. \n
 */
 REG_OP(HardShrink)
-    .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(out, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(lambd, Float, 0.5f)
+    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(HardShrink)
 } // namespace ge
 #endif // HARD_SHRINK_PROTO_H_
