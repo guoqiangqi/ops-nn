@@ -70,8 +70,9 @@ static graphStatus InferDataTypeForLinearIndexV2(gert::InferDataTypeContext* con
         return GRAPH_FAILED;
     }
 
-    const ge::DataType xDtype = DT_INT32;
-    context->SetOutputDataType(0, xDtype);
+    auto indicesDtype = context->GetDynamicInputDataType(0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+    context->SetOutputDataType(0, indicesDtype);
     return GRAPH_SUCCESS;
 }
 
