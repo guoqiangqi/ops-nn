@@ -60,7 +60,7 @@ bool ConvFusionUtilsPass::CheckSocSupport(const std::map<std::string, NpuArch> &
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != GRAPH_SUCCESS,
-        OP_LOGW(UTIL_NAME, "Get platform_info failed."), return false);
+        OP_LOGW(UTIL_NAME, "Get PlatformInfo failed."), return false);
     const std::string soc = platformInfo.str_info.short_soc_version;
 
     FUSION_PASS_CHECK(supportSocList.find(soc) == supportSocList.end(),

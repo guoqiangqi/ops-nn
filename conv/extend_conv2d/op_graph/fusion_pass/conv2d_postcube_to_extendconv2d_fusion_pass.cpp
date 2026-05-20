@@ -158,22 +158,17 @@ void Conv2DPostCubeToExtendConv2DFusionPass::PrintGraphStructure() const
 
 GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &convNode)
 {
-    auto replace_graph_builder = es::EsGraphBuilder("replacement");
+    auto replacementGraphBuilder = es::EsGraphBuilder("replacement");
 
     ConvBaseAttrs baseAttrs;
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvBaseAttr(convNode, baseAttrs, convDescInfo), return nullptr);
 
-    auto [fmap, filter] = replace_graph_builder.CreateInputs<REQUIRED_INPUT_NUMS>();
-    auto bias = convDescInfo.hasBias ?
-        replace_graph_builder.CreateInput(graphIndex++) : nullptr;
-    auto scale0 = hasScale0 ?
-        replace_graph_builder.CreateInput(graphIndex++) : nullptr;
-    auto relu0 = hasRelu0 ?
-        replace_graph_builder.CreateInput(graphIndex++) : nullptr;
-    auto scale1 = hasScale1 ?
-        replace_graph_builder.CreateInput(graphIndex++) : nullptr;
-    auto relu1 = hasRelu1 ?
-        replace_graph_builder.CreateInput(graphIndex++) : nullptr;
+    auto [fmap, filter] = replacementGraphBuilder.CreateInputs<REQUIRED_INPUT_NUMS>();
+    auto bias = convDescInfo.hasBias ? replacementGraphBuilder.CreateInput(graphIndex++) : nullptr;
+    auto scale0 = hasScale0 ? replacementGraphBuilder.CreateInput(graphIndex++) : nullptr;
+    auto relu0 = hasRelu0 ? replacementGraphBuilder.CreateInput(graphIndex++) : nullptr;
+    auto scale1 = hasScale1 ? replacementGraphBuilder.CreateInput(graphIndex++) : nullptr;
+    auto relu1 = hasRelu1 ? replacementGraphBuilder.CreateInput(graphIndex++) : nullptr;
 
     bool enableRelu0 = outputCase != OutputCase::OTHER_POST_CUBE &&
         !postCubeFusionOps.empty() && IsReluEnable(postCubeFusionOps.front());
@@ -197,7 +192,7 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     if (dualOutput) {
         replaceOutput.emplace_back(extendConv2D.y1);
     }
-    return replace_graph_builder.BuildAndReset(replaceOutput);
+    return replacementGraphBuilder.BuildAndReset(replaceOutput);
 }
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::AddScaleReluToBoundAry(std::unique_ptr<SubgraphBoundary> &boundary)
