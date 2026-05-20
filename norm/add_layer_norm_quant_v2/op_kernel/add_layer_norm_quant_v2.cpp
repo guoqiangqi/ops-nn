@@ -1,0 +1,101 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file add_layer_norm_quant_v2.cpp
+ * \brief
+ */
+#include "../add_layer_norm_quant/add_layer_norm_dynamic_quant_normal_kernel.h"
+#include "../add_layer_norm_quant/add_layer_norm_dynamic_quant_single_row_kernel.h"
+#include "../add_layer_norm_quant/add_layer_norm_static_quant_normal_kernel.h"
+#include "../add_layer_norm_quant/add_layer_norm_static_quant_single_row_kernel.h"
+#include "../add_layer_norm_quant/add_layer_norm_quant_split_d.h"
+
+extern "C" __global__ __aicore__ void add_layer_norm_quant_v2(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1, GM_ADDR scales2,
+    GM_ADDR zeroOffset1, GM_ADDR zeroOffset2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR layernormRes, GM_ADDR outScale1, GM_ADDR outScale2,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
+    printf("4444444444444444444444444");
+    TPipe pipe;
+    GET_TILING_DATA(tilingData, tiling);
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+
+#define INIT_AND_PROCESS                                                                                        \
+    op.Init(                                                                                                    \
+        x1, x2, gamma, beta, bias, scales1, scales2, zeroOffset1, zeroOffset2, y1, y2, x, layernormRes, outScale1, outScale2, \
+        usrWorkspace, &tilingData);                                                                             \
+    op.Process()
+
+    // NormalStatic
+    if (TILING_KEY_IS(1000)) {
+        KernelAddLayerNormStaticQuantNormal<half, half, 1000> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1001)) {
+        KernelAddLayerNormStaticQuantNormal<half, half, 1001> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1002)) {
+        KernelAddLayerNormStaticQuantNormal<half, half, 1002> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2000)) {
+        KernelAddLayerNormStaticQuantNormal<float, float, 2000> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2001)) {
+        KernelAddLayerNormStaticQuantNormal<float, float, 2001> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2002)) {
+        KernelAddLayerNormStaticQuantNormal<float, float, 2002> op(&pipe);
+        INIT_AND_PROCESS;
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+    } else if (TILING_KEY_IS(3000)) {
+        KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3000> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(3001)) {
+        KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3001> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(3002)) {
+        KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3002> op(&pipe);
+        INIT_AND_PROCESS;
+#endif
+    }
+
+    // SplitD Static (SLICE_EXT = 50)
+    else if (TILING_KEY_IS(1050)) {
+        KernelAddLayerNormQuantSplitD<half, half, 1050> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1051)) {
+        KernelAddLayerNormQuantSplitD<half, half, 1051> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1052)) {
+        KernelAddLayerNormQuantSplitD<half, half, 1052> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2050)) {
+        KernelAddLayerNormQuantSplitD<float, float, 2050> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2051)) {
+        printf("22222222222222");
+        KernelAddLayerNormQuantSplitD<float, float, 2051> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2052)) {
+        KernelAddLayerNormQuantSplitD<float, float, 2052> op(&pipe);
+        INIT_AND_PROCESS;
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+    } else if (TILING_KEY_IS(3050)) {
+        KernelAddLayerNormQuantSplitD<bfloat16_t, bfloat16_t, 3050> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(3051)) {
+        KernelAddLayerNormQuantSplitD<bfloat16_t, bfloat16_t, 3051> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(3052)) {
+        KernelAddLayerNormQuantSplitD<bfloat16_t, bfloat16_t, 3052> op(&pipe);
+        INIT_AND_PROCESS;
+#endif
+    }
+}

@@ -71,9 +71,10 @@ __aicore__ inline uint32_t TWO_NUMS_MAX(uint32_t x, uint32_t y)
 
 template <typename T, template <typename U> typename R, template <typename U> typename S>
 __aicore__ inline void DataCopyEx(
-    const R<T>& dst, const S<T>& src, const uint32_t len, const uint32_t count = 1,
+    const R<T>& dst, const S<T>& src, const AscendC::LocalTensor<T> &tmp, const uint32_t len, const uint32_t count = 1,
     const DataCopyPadParams& padParams = {})
 {
+    constexpr int32_t NUM_PER_BLOCK = ONE_BLK_SIZE / sizeof(T);
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams copyParams;
     copyParams.blockLen = len * sizeof(T);
@@ -85,26 +86,25 @@ __aicore__ inline void DataCopyEx(
     }
 #else
     auto elementCount = len * count;
-    int32_t numPerBlock = ONE_BLK_SIZE / sizeof(T);
-    if (elementCount % numPerBlock == 0) {
+    if (elementCount % NUM_PER_BLOCK == 0) {
         DataCopy(dst, src, elementCount);
     } else {
         if constexpr (is_same<R<T>, AscendC::LocalTensor<T>>::value) {
-            auto num = AlignUp(elementCount, numPerBlock);
+            auto num = AlignUp(elementCount, NUM_PER_BLOCK);
             DataCopy(dst, src, num);
         } else {
-            int32_t num = elementCount / numPerBlock * numPerBlock;
+            int32_t num = elementCount / NUM_PER_BLOCK * NUM_PER_BLOCK;
             DataCopy(dst, src, num);
             if (elementCount != num) {
                 SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
-                for (int32_t i = 0; i < numPerBlock; i++) {
-                    auto tensorValue = src.GetValue(elementCount - numPerBlock + i);
-                    src.SetValue(i, tensorValue);
+                for (int32_t i = 0; i < NUM_PER_BLOCK; i++) {
+                    auto tensorValue = src.GetValue(elementCount - NUM_PER_BLOCK + i);
+                    tmp.SetValue(i, tensorValue);
                 }
                 SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
                 WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-                DataCopy(dst[elementCount - numPerBlock], src, numPerBlock);
+                DataCopy(dst[elementCount - NUM_PER_BLOCK], tmp, NUM_PER_BLOCK);
             }
         }
     }
@@ -228,6 +228,16 @@ __aicore__ inline void RoundFloat2Int8(LocalTensor<int8_t>& dstTensor, LocalTens
     Cast(srcTensor.ReinterpretCast<half>(), srcTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, size);
     PipeBarrier<PIPE_V>();
     Cast(dstTensor, srcTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, size);
+}
+
+template <typename T>
+__aicore__ inline void CastToFloat(LocalTensor<float>& dst, const LocalTensor<T>& src, uint32_t size)
+{
+    if constexpr (is_same<T, float>::value) {
+        Adds(dst, src, ZERO, size);
+    } else {
+        Cast(dst, src, RoundMode::CAST_NONE, size);
+    }
 }
 
 #endif // __ADD_LAYER_NORM_QUANT_HELPER_H_
