@@ -27,7 +27,8 @@
   &0, &otherwise \\
   \end{cases}
   $$
-其中，$\lambda$为阈值参数lambd，默认值为0.5。
+其中，x 为输入张量，$\lambda$为阈值参数。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnHardshrinkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrink”接口执行计算。
@@ -88,7 +89,7 @@ aclnnStatus aclnnHardshrink(
       <tr>
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
-      <td>公式中的输入λ，默认值为0.5。</td>
+      <td>公式中的输入λ。</td>
       <td>-</td>
       <td>FLOAT</td>
       <td>-</td>
