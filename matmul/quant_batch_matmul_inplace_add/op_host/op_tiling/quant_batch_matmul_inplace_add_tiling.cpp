@@ -29,8 +29,8 @@ using namespace QuantBatchMatmulInplaceAddArch35TilingKey;
 using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::Base::CeilDiv;
-using Ops::NN::LogFormat::BoolToString;
-using Ops::NN::LogFormat::FormatString;
+using Ops::NN::BoolToString;
+using Ops::NN::FormatString;
 using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling{

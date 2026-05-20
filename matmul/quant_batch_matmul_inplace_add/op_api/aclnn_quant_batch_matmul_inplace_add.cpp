@@ -32,8 +32,8 @@
 using namespace op;
 using namespace QBMMInplaceAdd;
 using Ops::NN::IsTransposeLastTwoDims;
-using Ops::NN::LogFormat::BoolToString;
-using Ops::NN::LogFormat::FormatString;
+using Ops::NN::BoolToString;
+using Ops::NN::FormatString;
 using Ops::NN::SwapLastTwoDimValue;
 
 namespace {

@@ -33,8 +33,8 @@
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
-using Ops::NN::LogFormat::BoolToString;
-using Ops::NN::LogFormat::FormatString;
+using Ops::NN::BoolToString;
+using Ops::NN::FormatString;
 using Ops::NN::IsTransposeLastTwoDims;
 using Ops::Base::CeilDiv;
 using TupleTensor = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *>;
