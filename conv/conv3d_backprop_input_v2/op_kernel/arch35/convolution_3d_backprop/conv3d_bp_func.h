@@ -766,14 +766,17 @@ static __aicore__ inline void SetDequantScale(Intf *self)
     }
 }
 
-template <class Intf, bool sync>
-static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output, bool hasBias)
+template <class Intf, bool sync, bool hasBias>
+static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output)
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
-    self->ctx.computeBiasOnce_ = false;
+
+    if (hasBias) {
+        self->ctx.computeBiasOnce_ = false;
+    }    
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
         self->ctx.curCoutStartIdx_ = kIdx;
         UpdateSplitKTail<Intf>(self, kIdx);
@@ -783,7 +786,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         while (self->template Iterate<sync>(false, hasBias)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if (computeBiasTimes > 0) {
+            if (hasBias && computeBiasTimes > 0) {
                 self->ctx.computeBiasOnce_ = false;
                 computeBiasTimes -= 1;
             }
@@ -1036,7 +1039,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (!self->ctx.enableSplitK_) {
+        if (hasBias && !self->ctx.enableSplitK_) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
@@ -1080,7 +1083,11 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
+                if (hasBias) {
+                    CalcSplitK_<Intf, sync, true>(self, enAtomic, output);
+                } else {
+                    CalcSplitK_<Intf, sync, false>(self, enAtomic, output);
+                }
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
