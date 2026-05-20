@@ -495,6 +495,11 @@ private:
 private:
     TPipe* pipe_ = nullptr;
     // GM Buffer
+    GlobalTensor<float> scale1Gm_;
+    GlobalTensor<float> scale2Gm_;
+    GlobalTensor<float> y1TmpGm_;
+    GlobalTensor<float> y2TmpGm_;
+    GlobalTensor<float> xOutTmpGm_;
     GlobalTensor<T_X> x1Gm_;
     GlobalTensor<T_X> x2Gm_;
     GlobalTensor<T_X> gammaGm_;
@@ -504,11 +509,7 @@ private:
     GlobalTensor<T_SMOOTH_SCALE> smoothScale2Gm_;
     GlobalTensor<T_Y> y1Gm_;
     GlobalTensor<T_Y> y2Gm_;
-    GlobalTensor<float> scale1Gm_;
-    GlobalTensor<float> scale2Gm_;
-    GlobalTensor<float> y1TmpGm_;
-    GlobalTensor<float> y2TmpGm_;
-    GlobalTensor<float> xOutTmpGm_;
+
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_;
     TQue<QuePosition::VECIN, 1> inQueueX2_;
