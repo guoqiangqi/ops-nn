@@ -280,8 +280,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 {
     if (!IsRegbaseSoc()) {
  	         return false;
- 	     }
-
+ 	}
     NodeIo inputIo;
     OP_LOGE_IF(
         matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, false, kPassName.c_str(),

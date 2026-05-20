@@ -118,7 +118,7 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
 {
     if (!IsRegbasePlatform()) {
  	         return false;
- 	     }
+ 	}
 
     NodeIo inputIo;
     OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),

@@ -268,7 +268,7 @@ bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<Match
 {
     if (!IsRegbaseArch()) {
  	         return false;
- 	     }
+ 	}
 
     NodeIo inputIo;
     OP_LOGE_IF(
