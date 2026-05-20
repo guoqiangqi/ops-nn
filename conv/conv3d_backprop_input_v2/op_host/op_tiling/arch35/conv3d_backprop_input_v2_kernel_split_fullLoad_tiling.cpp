@@ -115,8 +115,8 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
 
     l0Params.baseM = BASIC_BLOCK_SIZE_256;
     l0Params.baseN = BASIC_BLOCK_SIZE_256;
-    // kernel加载要求baseK至少能容纳一个HkWk位置的全部Cout
-    uint32_t coutAligned = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.dedy_cout_g), tilingRunInfo_.k0);
+    // kernel加载要求baseK至少能容纳一个HkWkC0
+    uint32_t coutAligned = static_cast<uint32_t>(kernelSplitPara_.subSplitHkWkC0);
     l0Params.baseK = std::max(BASIC_BLOCK_SIZE_128 / dtypeByteL0b_, coutAligned);
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
