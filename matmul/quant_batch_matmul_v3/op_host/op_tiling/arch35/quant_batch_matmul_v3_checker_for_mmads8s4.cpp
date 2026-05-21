@@ -63,14 +63,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "offset",
                         ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
-                        "The offset dtype should be FLOAT."),
+                        "The dtype of offset must be FLOAT."),
                     return false);
     // scale可取UINT64, INT64
     OP_TILING_CHECK(
         !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "Scale dtype should be UINT64/INT64."),
+            "The dtype of scale must be UINT64/INT64."),
         return false);
     // bias可取INT32
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
@@ -79,12 +79,12 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "bias",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                        "Bias dtype should be INT32."),
+                        "The dtype of bias must be INT32."),
                     return false);
     // pertokenScale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "PertokenScale should be null."), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "PertokenScale must be null."), return false);
     return true;
 }
 
@@ -97,7 +97,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckABDtypes() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x2",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                        "When x1 dtype is INT8, x2 dtype must be INT8/INT4/INT32."),
+                        "When the dtype of x1 is INT8, the dtype of x2 must be INT8/INT4/INT32."),
                     return false);
 
     // 当x为INT4, x2必须是INT4, INT32
@@ -106,7 +106,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckABDtypes() const
             !(inputParams_.bDtype == ge::DT_INT4 || inputParams_.bDtype == ge::DT_INT32),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-            "When x1 dtype is INT4, x2 dtype must be INT4/INT32."),
+            "When the dtype of x1 is INT4, the dtype of x2 must be INT4/INT32."),
         return false);
     return true;
 }
@@ -142,7 +142,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
     if (offsetShape != nullptr) {
         // 当outDtype不为INT8时，offset不存在
         OP_TILING_CHECK(inputParams_.cDtype != ge::DT_INT8,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When outputDtype is not INT8, offset must be null"),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                               "When the dtype of output is not INT8, offset must be null."),
                         return false);
         // offset维数只能是1维
         OP_TILING_CHECK(
@@ -150,7 +151,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 inputParams_.opName, "offset",
                 std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(),
-                "The offset shape should be 1 dimension."),
+                "The shape dimension of offset must be 1."),
             return false);
     }
     return true;
@@ -181,8 +182,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape 
         mulBound = curDim * mul;
         OP_TILING_CHECK(mulBound / curDim != mul,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            inputParams_.opName, dimName, Shape2String(shape).c_str(),
-                            "Multiple of shape dims should be in boundary of INT64_MAX."),
+                        inputParams_.opName, dimName, Shape2String(shape).c_str(),
+                            "The product of shape dimensions must be within the range of INT64_MAX."),
                         return false);
         mul = mulBound;
     }
@@ -196,7 +197,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.transA,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "trans_a", inputParams_.transA ? "true" : "false",
-            "When input dtype is INT4, trans_a should be false."),
+            "When the dtype of x1 is INT4, trans_a must be false."),
         return false);
 
     // x1必须为ND
@@ -239,7 +240,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "bias",
             FormatString("biasDim=%ld, n=%lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
-            "Input bias dimension shape should equal n."),
+            "Dimension 1 of bias must be equal to n."),
         return false);
     // offset shape必须是1或shapeN
     OP_TILING_CHECK(
@@ -263,27 +264,27 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
         inputParams_.aDtype == ge::DT_INT8 && !(inputParams_.isPerTensor || inputParams_.isPerChannel),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "x1", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-            "When x1 dtype is INT8, the only supported quant modes are Pertensor/PerChannel."),
+            "When the dtype of x1 is INT8, the only supported quant modes are Pertensor/PerChannel."),
         return false);
     // 当x1为INT4时，支持perchannel量化模式
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPerChannel,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x1", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                        "When x1 dtype is INT4, the only supported quant modes are PerChannel."),
+                    "When the dtype of x1 is INT4, the only supported quant modes are PerChannel."),
                     return false);
     // 当x1为int4时，x1内轴必须是偶数
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && (x1Inner < 0 || x1Inner % 2 != 0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "x1 last axis", std::to_string(x1Inner).c_str(),
-            "If x1 dtype is int4, last axis of input x1 has to be a positive even number."),
+            "When the dtype of x1 is INT4, the last axis of x1 must be a positive even number."),
         return false);
     // 当x2为int4时，x2内轴必须是偶数
     OP_TILING_CHECK(
         inputParams_.bDtype == ge::DT_INT4 && (x2Inner < 0 || x2Inner % 2 != 0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "x2 last axis", std::to_string(x2Inner).c_str(),
-            "If x2 dtype is int4, last axis of input x2 has to be a positive even number."),
+            "When the dtype of x2 is INT4, the last axis of x2 must be a positive even number."),
         return false);
     return true;
 }
