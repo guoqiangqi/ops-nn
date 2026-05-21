@@ -51,7 +51,7 @@
                     "index": 4,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -156,7 +156,7 @@
                     "index": 4,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -261,7 +261,7 @@
                     "index": 4,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -366,7 +366,7 @@
                     "index": 4,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -471,7 +471,7 @@
                     "index": 4,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -576,7 +576,7 @@
                     "index": 4,
                     "dtype": "bfloat16",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -681,7 +681,7 @@
                     "index": 4,
                     "dtype": "float16",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -786,7 +786,7 @@
                     "index": 4,
                     "dtype": "float16",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
@@ -891,7 +891,7 @@
                     "index": 4,
                     "dtype": "bfloat16",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [
                         -2
                     ]
