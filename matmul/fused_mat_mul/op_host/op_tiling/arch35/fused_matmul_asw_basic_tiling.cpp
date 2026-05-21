@@ -23,7 +23,6 @@
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
-
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
