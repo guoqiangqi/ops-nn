@@ -68,6 +68,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t aL1Size = mAlignedValue * kAlignedValue * args_.aDtypeSize;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * DB_SIZE * GetSizeByDataType(args_.biasType) : 0;
+    // 全载数据不超过3/4 L1 Buffer
     if ((aL1Size + biasSize) > compileInfo_.l1Size * 3UL / 4UL) {
         return false;
     }
@@ -97,6 +98,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t bL1Size = nAlignedValue * kAlignedValue * args_.bDtypeSize;
     uint64_t biasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
+    // 全载数据不超过3/4 L1 Buffer
     if ((bL1Size + biasSize) > compileInfo_.l1Size * 3UL / 4UL) {
         return false;
     }
@@ -160,6 +162,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     }
 
     uint64_t maxStepKWithBufferLimit = remainL1Size / (runInfo_.baseK * runInfo_.baseN * DB_SIZE * args_.bDtypeSize);
+    // stepK最大不超过8
     uint64_t maxStepK =
         std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 8UL);
     uint64_t stepK = 1;
@@ -216,6 +219,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     }
 
     uint64_t maxStepKWithBufferLimit = remainL1Size / (runInfo_.baseK * runInfo_.baseM * DB_SIZE * args_.aDtypeSize);
+    // stepK最大不超过8
     uint64_t maxStepK =
         std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 8UL);
     uint64_t stepK = 1;

@@ -32,7 +32,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
     uint64_t maxStepK = std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), 8UL);
     uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
     uint64_t resKL1 = 0;
-    uint64_t singleMovSize = 0;
+    uint64_t singleMteSize = 0;
     for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
         uint64_t curKL1 = runInfo.baseK * stepK;
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
@@ -44,11 +44,11 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
         bool condNoRes = resKL1 == 0;
         bool condKAlign256B = curKL1 % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0;
         bool condKAlign =
-            resKL1 % kAlignUnit != 0 && (condKAlign256B || (!condKAlign256B && singleMovSize < L1_SINGLE_SIZE_LIMIT));
-        bool condMovSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 && singleMovSize < L1_SINGLE_SIZE_LIMIT;
-        if (condNoRes || condKAlign || condMovSize) {
+            resKL1 % kAlignUnit != 0 && (condKAlign256B || (!condKAlign256B && singleMteSize < L1_SINGLE_SIZE_LIMIT));
+        bool condMteSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 && singleMteSize < L1_SINGLE_SIZE_LIMIT;
+        if (condNoRes || condKAlign || condMteSize) {
             resKL1 = curKL1;
-            singleMovSize = std::max(aL1Size, bL1Size);
+            singleMteSize = std::max(aL1Size, bL1Size);
         }
     }
     runInfo.stepKa = resKL1 / runInfo.baseK;
