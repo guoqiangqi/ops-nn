@@ -71,7 +71,7 @@ public:
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
         pipe_->InitBuffer(xReduceOutBuffer_, rstdBufSize);
 
-        // dynamic mx quant
+        // dynamic mx quant.
         int64_t yOutBufSize;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOutBufSize = ops::CeilAlign(
@@ -550,8 +550,8 @@ public:
         yOutQueue_.FreeTensor(outLocal);
 
         DataCopyExtParams copyOutParamScale;
-        copyOutParamScale.blockCount = curM;
-        copyOutParamScale.blockLen = tilingData_->nMxblockNumAlignedTwo;
+        copyOutParamScale.blockCount = 1;
+        copyOutParamScale.blockLen = curM * tilingData_->nMxblockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
         copyOutParamScale.dstStride = 0;
         LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
