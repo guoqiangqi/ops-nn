@@ -189,8 +189,9 @@ public:
         fixpipeParams.unitFlag = 0;
         fixpipeParams.subBlockId = (subBlockId_++) & 0x1;
         fixpipeParams.params.ndNum = 1;
-        fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
-        fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
+        uint64_t alignBaseM = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        fixpipeParams.params.srcNdStride = alignBaseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
+        fixpipeParams.params.dstNdStride = alignBaseM * Cmct::Gemm::Align(baseN, c0);
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
     }
 

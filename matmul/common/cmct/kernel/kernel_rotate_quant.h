@@ -88,6 +88,7 @@ public:
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> rotGlobal_;
     AscendC::GlobalTensor<bfloat16_t> alphaGlobal_;
+    AscendC::GlobalTensor<uint16_t> alphaRawGlobal_;
 
     TupleShape problemShape_{};
     uint64_t m_{0};
@@ -95,6 +96,7 @@ public:
     uint64_t k_{0};
     uint64_t b_{0};
     bfloat16_t alpha_{0.0f};
+    bool needClamp_{false};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -127,7 +129,10 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
         rotGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
         alphaGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.cGmAddr));
-        alpha_ = alphaGlobal_.GetValue(0);// alpha是一维的可选输入，且只有一个值
+        alphaRawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(blockMmadParams_.cGmAddr));
+        alpha_ = alphaGlobal_.GetValue(0);
+        uint16_t alphaRaw = alphaRawGlobal_.GetValue(0);
+        needClamp_ = (alphaRaw != 0x0000 && alphaRaw != 0x3f80);
     }
 
     __aicore__ inline void Run(const Params& params)
@@ -161,7 +166,7 @@ public:
             float dstTypeMax = bs.GetDstTypeMax();
             float invDstTypeMax = bs.GetInvDstTypeMax();
             epilogueOp.Init(
-                params.epilogueParams, problemShape_, alpha_, axis, round_mode, scale_alg, dstTypeMax, invDstTypeMax);
+                params.epilogueParams, problemShape_, alpha_, needClamp_, axis, round_mode, scale_alg, dstTypeMax, invDstTypeMax);
         }
 
         auto ubLocal = epilogueOp.GetTensor();
