@@ -775,29 +775,6 @@ static aclnnStatus SetMatmulOpSupportFormat(const aclTensor* self, const aclTens
 
 namespace Ops {
 namespace NN {
-bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self)
-{
-    uint64_t dimNum = mat1->GetViewShape().GetDimNum();
-    uint64_t selfDimNum = self->GetViewShape().GetDimNum();
-    if (dimNum != selfDimNum) {
-        OP_LOGI("self's dimnum != matmul out's dimnum.");
-        return true;
-    }
-    const op::Shape selfShape = self->GetViewShape();
-    const op::Shape mat1Shape = mat1->GetViewShape();
-    const op::Shape mat2Shape = mat2->GetViewShape();
-    if (dimNum == 3UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat1Shape[1] && selfShape[2] == mat2Shape[2],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    } else if (dimNum == 2UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat2Shape[1],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    }
-    return false;
-}
-
 bool Check16In32OutWithBiasValid(
     op::DataType selfDtype, op::DataType mat2Dtype, op::DataType outputDtype, const aclTensor* bias)
 {
@@ -2426,9 +2403,9 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
     // 更新 kernel support outputDtype
     mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
 
-        bool enble16In32Out = NeedEnableFp32Output(
+        bool enable16In32Out = NeedEnableFp32Output(
             matA->GetDataType(), matB->GetDataType(), out->GetDataType(), cubeMathType, bias, isFusion);
-        if (enble16In32Out) {
+        if (enable16In32Out) {
             mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
             mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
         }
