@@ -11,8 +11,8 @@
 
 #include <cstdarg>
 #include <cstddef>
-#include <cstdio>
 #include <string>
+#include "securec.h"
 
 namespace Ops {
 namespace NN {
@@ -23,7 +23,7 @@ inline std::string FormatString(const char *format, ...)
     char buffer[FORMAT_STRING_BUFFER_SIZE] = {};
     va_list args;
     va_start(args, format);
-    auto ret = std::vsnprintf(buffer, sizeof(buffer), format, args);
+    auto ret = vsnprintf_s(buffer, sizeof(buffer), sizeof(buffer) - 1U, format, args);
     va_end(args);
     if (ret < 0) {
         return std::string(format);
