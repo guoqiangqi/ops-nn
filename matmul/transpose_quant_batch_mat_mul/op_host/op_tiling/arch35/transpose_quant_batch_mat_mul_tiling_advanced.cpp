@@ -271,7 +271,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
 {
     OP_TILING_CHECK(
         (CheckNotNull(context_) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, " parameter should not  be nullptr"), return ge::GRAPH_FAILED);
+        CUBE_INNER_ERR_REPORT(args_.opName, "parameter should not be nullptr"), return ge::GRAPH_FAILED);
     auto attrs = context_->GetAttrs();
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
