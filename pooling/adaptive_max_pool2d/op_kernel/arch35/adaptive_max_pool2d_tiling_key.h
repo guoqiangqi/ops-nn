@@ -1,0 +1,46 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * CANN Open Software License Agreement Version 2.0
+ */
+
+#ifndef __ADAPTIVE_MAX_POOL2D_TILING_KEY_H__
+#define __ADAPTIVE_MAX_POOL2D_TILING_KEY_H__
+
+#include "ascendc/host_api/tiling/template_argument.h"
+
+// Template parameters:
+//   D_T_X:   Value data type (float for iteration 1)
+//   D_T_IDX: Index data type, encoded as uint8: 0=int32, 1=int64
+ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool2d,
+    ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
+    ASCENDC_TPL_UINT_DECL(D_T_IDX, 8, ASCENDC_TPL_UI_LIST, 0, 1)
+);
+
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 0)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 0)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 0)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 1)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 1)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(D_T_IDX, ASCENDC_TPL_UI_LIST, 1)
+    ),
+);
+
+#endif // __ADAPTIVE_MAX_POOL2D_TILING_KEY_H__
