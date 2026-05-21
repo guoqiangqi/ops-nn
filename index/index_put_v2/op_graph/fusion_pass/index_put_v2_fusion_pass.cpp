@@ -21,7 +21,6 @@
 #include "index_put_v2_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
-#include "index_put_v2_utils.h"
 #include "platform/platform_info.h"
 #include "ge/ge_utils.h"
 #include "ge/fusion/graph_rewriter.h"
