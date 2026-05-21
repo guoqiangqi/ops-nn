@@ -826,6 +826,7 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and filter",
                   (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " + ge::TypeUtils::FormatToSerialString(filter_format)).c_str(),
                   "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D."),
+                // 测试ge::TypeUtils::FormatToSerialString(out_backprop_format)
                 // OP_LOGE(op_name, "out_backprop format should be NDC1HWC0, filter format should be FRACTAL_Z_3D."),
                 return false);
     if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
@@ -984,12 +985,19 @@ static bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInput
                       runInfoV2.pad_r - otherParams.filter_w_dilation) /
                       runInfoV2.stride_w + 1;
   std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) ? "x" : "out_backprop";
-  OP_CHECK_IF(do_expect != otherParams.a_shape.d, OP_LOGE(context->GetNodeName(), "%s's D = %ld is not equal to inferred D = %ld",
-              check_input_name.c_str(), otherParams.a_shape.d, do_expect), return false);
-  OP_CHECK_IF(ho_expect != otherParams.a_shape.h, OP_LOGE(context->GetNodeName(), "%s's H = %ld is not equal to inferred H = %ld",
-              check_input_name.c_str(), otherParams.a_shape.h, ho_expect), return false);
-  OP_CHECK_IF(wo_expect != otherParams.a_shape.w, OP_LOGE(context->GetNodeName(), "%s's W = %ld is not equal to inferred W = %ld",
-              check_input_name.c_str(), otherParams.a_shape.w, wo_expect), return false);
+  // 测试
+  OP_CHECK_IF(do_expect != otherParams.a_shape.d, 
+              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s D").c_str(), std::to_string(otherParams.a_shape.d).c_str(),
+                FormatString("The value of %s's D must be equal to inferred D = %d.", check_input_name.c_str(), do_expect).c_str()),
+              return false);
+  OP_CHECK_IF(ho_expect != otherParams.a_shape.h, 
+              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s H").c_str(), std::to_string(otherParams.a_shape.h).c_str(),
+                FormatString("The value of %s's H must be equal to inferred H = %d.", check_input_name.c_str(), ho_expect).c_str()),
+              return false);
+  OP_CHECK_IF(wo_expect != otherParams.a_shape.w, 
+              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s W").c_str(), std::to_string(otherParams.a_shape.w).c_str(),
+                FormatString("The value of %s's W must be equal to inferred W = %d.", check_input_name.c_str(), wo_expect).c_str()),
+              return false);
   return true;
 }
 
@@ -1052,7 +1060,9 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
     int32_t minBaseM = 1024;
 
     int64_t dedx_w = otherParams.c_shape.w;
-    OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
+    OP_CHECK_IF(dedx_w == 0, 
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dedx_w", std::to_string(dedx_w).c_str(), "The value of dedx_w cannot be 0."),
+                return 0);
 
     constexpr int32_t FMAP_H_NUM = 2;
     int32_t hiCal;
@@ -1107,10 +1117,13 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
   // calc real g and check shape
   int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
   OP_CHECK_IF(dy_c_ori == 0,
-              OP_LOGE(context, "Given groups %d , expected out_backporp to be at least %d at dimension 1, but got out_backporp of size %ld  instead",
-                      runInfoV2.groups,
-                      runInfoV2.groups,
-                      otherParams.a_shape.c),
+              OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "out_backporp C and group",
+                (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(), 
+                FormatString("The value of out_backporp of size must be at least %d at dimension 1.", runInfoV2.groups).c_str()), 
+              // OP_LOGE(context, "Given groups %d , expected out_backporp to be at least %d at dimension 1, but got out_backporp of size %ld  instead",
+              //         runInfoV2.groups,
+              //         runInfoV2.groups,
+              //         otherParams.a_shape.c),
               return false);
   int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, otherParams.c_shape.c0) / otherParams.b_shape.c;
   int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
