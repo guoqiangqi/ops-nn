@@ -375,7 +375,7 @@ std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const 
     return boundary;
 }
 
-Status IndexPutV2FusionPass::Run(GraphPtr &graph, [[maybe_unused]] CustomPassContext &passContext)
+Status IndexPutV2FusionPass::Run(GraphPtr &graph, CustomPassContext &passContext)
 {
     OP_LOGI(kPassName.c_str(), "Enter IndexPutV2FusionPass");
     

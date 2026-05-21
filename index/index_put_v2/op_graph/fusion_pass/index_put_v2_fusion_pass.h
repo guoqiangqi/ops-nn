@@ -13,11 +13,11 @@
  * \brief IndexPutV2 fusion pass header
  */
 
-#include "ge/fusion/pass/fusion_base_pass.h"
-#include "ge/fusion/pass/pattern_fusion_pass.h"
-
 #ifndef NN_INDEX_PUT_V2_FUSION_PASS_H
 #define NN_INDEX_PUT_V2_FUSION_PASS_H
+
+#include "ge/fusion/pass/fusion_base_pass.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ge::fusion {
 
