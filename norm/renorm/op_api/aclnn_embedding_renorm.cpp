@@ -15,7 +15,7 @@
 #include "op_api/scatter_update.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "index/gather_v2/op_api/gather_v2.h"
+#include "op_api/gather_v2.h"
 #include "level0/mul.h"
 #include "op_api/renorm.h"
 #include "aclnn/aclnn_base.h"
