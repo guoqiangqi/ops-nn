@@ -12,7 +12,7 @@
 #include "aclnn/aclnn_base.h"
 #include "aclnn_adaptive_avg_pool2d_backward.h"
 #include "adaptive_avg_pool3d_backward.h"
-#include "level0/adaptive_avg_pool2d_assist_matrix.h"
+#include "op_api/adaptive_avg_pool2d_assist_matrix.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"

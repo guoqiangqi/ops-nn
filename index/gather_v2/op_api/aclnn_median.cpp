@@ -24,7 +24,7 @@
 #include "level0/equal.h"
 #include "level0/not_equal.h"
 #include "level0/fill.h"
-#include "gather_v2.h"
+#include "op_api/gather_v2.h"
 #include "level0/reduce_sum_op.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/sort.h"
