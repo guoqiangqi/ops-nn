@@ -99,6 +99,7 @@ public:
             params.softmaxLoopEleTailPad = this->softmaxLoopEleTailPad;
             const bool doTopKSample = (this->k > 0 && this->k <= AscendC::Std::min(this->rowLen, this->ksMAX));
             const bool doTopPSample = (fp32P > 0 && fp32P < TOPP_MAX);
+            noTopKPMinP = (!doTopKSample && !doTopPSample && !hasMinP);
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
             
@@ -245,7 +246,9 @@ public:
                     CopyOutLogits(rowId, this->topPNum);
                 } else {
                     // 根据srcIndexGlobalUser和toppnum，logitsGlobal cast成float后 copyout
-                    CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                    if (!hasCopyOutLogits) {
+                        CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                    }
                 }
             }
 
@@ -417,6 +420,10 @@ private:
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
             }
             DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, (uint32_t)(countLen * SIZEOF_FP32), 0, 0, 0});
+            if (noTopKPMinP) {
+                DataCopyPad(dstLogitsGlobal[gmOffset], localValueCast, {1, (uint32_t)(countLen * SIZEOF_FP32), 0, 0, 0});
+                hasCopyOutLogits = true;
+            }
             gmOffset += innerCopyLen;
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         }
@@ -586,6 +593,11 @@ private:
                 PipeBarrier<PIPE_V>();
             }
             GetRowMaxInner(valueLocalCast, reduceMaxMiddle, countLen, rowMax, logitsGlobalUser[gmOffset]);
+            if (noTopKPMinP) {
+                DataCopyPad(
+                    dstLogitsGlobal[gmOffset], valueLocalCast, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0});
+                hasCopyOutLogits = true;
+            }
             SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
         }
@@ -1143,6 +1155,8 @@ private:
     uint32_t inputIsLogits{0};
     bool isInputMinPs = false;
     uint32_t isNeedSampleResult{0};
+    bool hasCopyOutLogits = false;
+    bool noTopKPMinP = false;
 
     const float* FP32_NEG_INF_PTR = reinterpret_cast<const float*>(&FP32_NEG_INF_BITS);
     const float SEL_LOGITS_DEF_VAL = *FP32_NEG_INF_PTR;
