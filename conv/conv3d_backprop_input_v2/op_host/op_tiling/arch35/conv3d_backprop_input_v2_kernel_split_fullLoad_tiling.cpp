@@ -132,9 +132,9 @@ void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, 
     uint32_t safeBaseK = std::max(baseK, tilingRunInfo_.k0);
     safeBaseK = (safeBaseK <= 0) ? tilingRunInfo_.k0 : safeBaseK;
     uint32_t maxBaseMByL0a =
-        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
+        std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
     uint32_t maxBaseNByL0b =
-        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+        std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     baseM = std::min(baseM, maxBaseMByL0a);
     baseN = std::min(baseN, maxBaseNByL0b);
 
