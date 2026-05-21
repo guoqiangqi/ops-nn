@@ -19,7 +19,6 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
- #include "log/log.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "quant_matmul_v3.h"
 #include "matmul/quant_batch_matmul_v4/op_host/op_api/quant_matmul_v4.h"
@@ -174,7 +173,6 @@ static inline bool CheckDtypeValidOnOnlyL0c2ub(TupleTensor mandatoryTensors, Tup
     auto pertokenScaleOptional = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
 
     if (x1->GetDataType() != op::DataType::DT_INT8 || x2->GetDataType() != op::DataType::DT_INT8) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("opName", "bias", "xxx1", "xxx2");
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input x1 and x2 dtype should be INT8, actual dtype are %s and %s",
                 op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
         return false;
