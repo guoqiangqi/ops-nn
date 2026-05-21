@@ -1267,12 +1267,12 @@ __aicore__ inline void VFInnerNormalize(
 template <typename T1, typename T2, bool activateSilu, bool hasGamma, bool hasBeta>
 __aicore__ inline void VFInnerNormalizeAndSwishUnAlign(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount)
+    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int64_t reduceCount)
 {
     uint16_t VL = GetVLSize<T1>();
-    uint16_t loopCount = reduceCount / VL;
-    uint16_t tailNum = reduceCount - loopCount * VL;
-    uint16_t tailLoop = CeilDiv(tailNum, VL);
+    uint32_t loopCount = reduceCount / VL;
+    uint32_t tailNum = reduceCount - loopCount * VL;
+    uint32_t tailLoop = CeilDiv(tailNum, VL);
     __VEC_SCOPE__
     {
         RegTensor<float> x;
@@ -1367,9 +1367,9 @@ __aicore__ inline void VFInnerNormalizeAndSwishUnAlign(
 template <typename T1, typename T2, bool activateSilu, bool hasGamma, bool hasBeta>
 __aicore__ inline void VFInnerNormalizeAndSwishAlign(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount)
+    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int64_t reduceCount)
 {
-    uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
+    uint32_t loopCount = CeilDiv(reduceCount, VL_FP32);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
     __VEC_SCOPE__
     {
@@ -1404,9 +1404,9 @@ template <typename T1, typename T2, bool activateSilu, bool hasGamma, bool hasBe
 __aicore__ inline void VFInnerNormalizeAndSwishFold(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
     __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t groupNums, uint16_t rowsCount,
-    int32_t reduceCount)
+    int64_t reduceCount)
 {
-    uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
+    uint32_t loopCount = CeilDiv(reduceCount, VL_FP32);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
     __VEC_SCOPE__
     {
@@ -1448,7 +1448,7 @@ __aicore__ inline void VFInnerNormalizeAndSwishFold(
 template <typename T1, typename T2>
 __aicore__ inline void VFNormalizeAndSwishUnAlign(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount,
+    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int64_t reduceCount,
     bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
@@ -1485,7 +1485,7 @@ __aicore__ inline void VFNormalizeAndSwishUnAlign(
 template <typename T1, typename T2>
 __aicore__ inline void VFNormalizeAndSwishAlign(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount,
+    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount, int64_t reduceCount,
     bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
@@ -1523,7 +1523,7 @@ template <typename T1, typename T2>
 __aicore__ inline void VFNormalizeAndSwishFold(
     __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
     __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t groupNums, uint16_t rowsCount,
-    int32_t reduceCount, bool activateSilu, bool hasGamma, bool hasBeta)
+    int64_t reduceCount, bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
         if (hasGamma && hasBeta) {

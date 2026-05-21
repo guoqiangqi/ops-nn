@@ -166,8 +166,8 @@ private:
         uint64_t outputBaseOffset = blockIdx * tiling->numPerCore * elemNum;
         int64_t hwNumAlign = RoundUp<T1>(hwNum);
         int64_t rowsCount = processSize / hwNumAlign;
-        int32_t reduceCount = hwNum;
-        int32_t reduceCountAlign = hwNumAlign;
+        int64_t reduceCount = hwNum;
+        int64_t reduceCountAlign = hwNumAlign;
         uint64_t gammaBaseOffset = ((blockIdx * tiling->numPerCore + curNumPerCore) % numGroups) * shapeD;
         auto eventIDMte2ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
         auto eventIDMte2ToVPing = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
@@ -294,7 +294,7 @@ private:
                 }
                 __local_mem__ T1* xLocal = (__local_mem__ T1*)xPhase2Tensor[inputUbOffset].GetPhyAddr();
                 __local_mem__ T1* yOutLocal = (__local_mem__ T1*)yTensor[inputUbOffset].GetPhyAddr();
-                int32_t reduceCount = copyLen;
+                int64_t reduceCount = copyLen;
                 VFNormalizeAndSwishAlign<T1, T2>(
                     xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, 1, copyLen, activateSilu, hasGamma,
                     hasBeta);

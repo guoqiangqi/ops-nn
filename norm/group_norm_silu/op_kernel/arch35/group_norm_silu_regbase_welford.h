@@ -181,7 +181,7 @@ private:
         int64_t outputBaseOffset = blockIdx * tiling->numPerCore * elemNum;
         int64_t hwNumAlign = RoundUp<T1>(hwNum);
         int64_t rowsCount = processSize / hwNumAlign;
-        int32_t reduceCount = hwNum;
+        int64_t reduceCount = hwNum;
         uint64_t gammaBaseOffset = ((blockIdx * tiling->numPerCore + curNumPerCore) % numGroups) * shapeD;
         uint64_t betaBaseOffset = gammaBaseOffset;
         // normalize阶段，采用double-buffer流水排布
