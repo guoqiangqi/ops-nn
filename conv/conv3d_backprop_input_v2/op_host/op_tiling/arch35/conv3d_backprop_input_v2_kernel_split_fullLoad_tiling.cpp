@@ -122,6 +122,27 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }
 
+void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, uint32_t& baseN, uint32_t baseK, uint32_t l0abMaxNum, uint32_t l0cMaxNum)
+{
+    uint64_t coutAlignedClamped = std::min(kernelSplitPara_.subSplitHkWkC0, tilingRunInfo_.kValue);
+    baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
+
+    // 保证基本块大小不超过L0A/L0B/L0C的大小
+    uint32_t safeBaseK = std::max(baseK, std::max(tilingRunInfo_.k0, ONE_U32));
+    uint32_t maxBaseMByL0a =
+        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
+    uint32_t maxBaseNByL0b =
+        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+    baseM = std::min(baseM, maxBaseMByL0a);
+    baseN = std::min(baseN, maxBaseNByL0b);
+
+    if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
+        uint32_t maxBaseNByL0c =
+            std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+        baseN = std::min(baseN, maxBaseNByL0c);
+    }
+}
+
 void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo)
 {
     uint32_t baseM = l0Params.baseM;
@@ -131,7 +152,6 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
-    uint32_t coutAligned = static_cast<uint32_t>(kernelSplitPara_.subSplitHkWkC0);
 
     // K对齐约束大，优先做调整, 从最优基本块往下找到能满足搬运对齐的块
     baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
@@ -170,23 +190,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
         maxBaseK = std::max(maxBaseK - tilingRunInfo_.k0, static_cast<uint32_t>(tilingRunInfo_.k0));
     }
 
-    uint64_t coutAlignedClamped = std::min(static_cast<uint64_t>(coutAligned), tilingRunInfo.kValue);
-    baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
-
-    // 保证基本块大小不超过L0A/L0B/L0C的大小
-    uint32_t safeBaseK = std::max(baseK, tilingRunInfo_.k0);
-    uint32_t maxBaseMByL0a =
-        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
-    uint32_t maxBaseNByL0b =
-        std::max(l0abMaxNum / safeBaseK / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
-    baseM = std::min(baseM, maxBaseMByL0a);
-    baseN = std::min(baseN, maxBaseNByL0b);
-
-    if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
-        uint32_t maxBaseNByL0c =
-            std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
-        baseN = std::min(baseN, maxBaseNByL0c);
-    }
+    ApplyL0CapacityLimit(baseM, baseN, baseK, l0abMaxNum, l0cMaxNum);
 
     l0Params.baseK = baseK;
     l0Params.baseM = baseM;
