@@ -33,6 +33,16 @@ public:
     {}
 };
 
+// ---------------------------ScatterNdMax Simt Sort Tiling---------------------------
+class ScatterNdMaxSimtSortTiling : public ScatterNdCommonSimtSortTiling
+{
+public:
+    explicit ScatterNdMaxSimtSortTiling(gert::TilingContext* context) : ScatterNdCommonSimtSortTiling(context)
+    {}
+    ~ScatterNdMaxSimtSortTiling() override
+    {}
+};
+
 // ---------------------------ScatterNdMax Simd Sort Tiling---------------------------
 class ScatterNdMaxSimdSortTiling : public ScatterNdCommonSimdSortTiling
 {
