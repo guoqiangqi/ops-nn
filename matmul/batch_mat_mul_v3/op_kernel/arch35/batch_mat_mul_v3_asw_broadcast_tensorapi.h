@@ -83,12 +83,8 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
          tilingData.sliceM,
          tilingData.srcNdStride,
          tilingData.innerBatch},
-        {tilingData.aBatchDimAll,                           // batchInfo
-         tilingData.bBatchDimAll,
-         tilingData.cBatchDimAll,
-         tilingData.aBatchDim0,
+        {tilingData.aBatchDim0,
          tilingData.bBatchDim0,
-         tilingData.cBatchDim0,
          tilingData.aBatchDim1,
          tilingData.bBatchDim1,
          tilingData.cBatchDim1,
