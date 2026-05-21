@@ -166,8 +166,8 @@ public:
         if (rDim_ == ONE) {
             __VEC_SCOPE__
             {
-                __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
                 __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)x.GetPhyAddr();
+                __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
                 __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
@@ -177,9 +177,9 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
-                AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
+                AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
@@ -214,15 +214,15 @@ public:
                 __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)x.GetPhyAddr();
                 __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
-                __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
                 __local_mem__ float* dxAddr = (__local_mem__ float*)dx.GetPhyAddr();
+                __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* dbetaAddr = (__local_mem__ WEIGHT_TYPE*)dbeta.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* dgammaAddr = (__local_mem__ WEIGHT_TYPE*)dgamma.GetPhyAddr();
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -278,8 +278,8 @@ public:
             {
                 __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
                 __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)x.GetPhyAddr();
-                __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
+                __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
                 __local_mem__ float* dxAddr = (__local_mem__ float*)dx.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* dbetaAddr = (__local_mem__ WEIGHT_TYPE*)dbeta.GetPhyAddr();
@@ -287,9 +287,9 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg3, dyReg3;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -369,16 +369,16 @@ public:
                 __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
-                __local_mem__ float* dxAddr = (__local_mem__ float*)dx.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* dbetaAddr = (__local_mem__ WEIGHT_TYPE*)dbeta.GetPhyAddr();
+                __local_mem__ float* dxAddr = (__local_mem__ float*)dx.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* dgammaAddr = (__local_mem__ WEIGHT_TYPE*)dgamma.GetPhyAddr();
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
                 AscendC::MicroAPI::RegTensor<float> xReg3, dyReg3;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg4, dyReg4;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -479,8 +479,8 @@ public:
 
             __VEC_SCOPE__
             {
-                __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
                 __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)x.GetPhyAddr();
+                __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
                 __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
                 __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
                 __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
@@ -492,7 +492,7 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
+                AscendC::MicroAPI::RegTensor<float> dgammaReg, dbetaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, yReg;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {

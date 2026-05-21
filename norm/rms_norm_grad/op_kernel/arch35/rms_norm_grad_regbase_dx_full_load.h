@@ -33,13 +33,13 @@ public:
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
         __gm__ uint8_t* dgamma)
     {
-        usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
+        usedCoreNum_ = tiling_->usedCoreNumDx;
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        rows_ = tiling_->rows;
         cols_ = tiling_->cols;
+        rows_ = tiling_->rows;
         blockFactor_ = tiling_->blockFactorDx;
 
         colsAlignBlock_ =
@@ -170,7 +170,6 @@ public:
 
     __aicore__ inline void CopyInRstd(int64_t rowIdx, int64_t count)
     {
-        LocalTensor<float> rstdLocal = inQueueRstd_.AllocTensor<float>();
         DataCopyExtParams copyParams{
             1,                                            // blockCount
             static_cast<uint32_t>(count * sizeof(float)), // blockLen
@@ -178,6 +177,7 @@ public:
             0,                                            // dstStride
             0                                             // rsv
         };
+        LocalTensor<float> rstdLocal = inQueueRstd_.AllocTensor<float>();
         DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0}); // dummy值为0，待确认
         inQueueRstd_.EnQue(rstdLocal);
     }
@@ -269,14 +269,14 @@ public:
 private:
     TPipe* Ppipe_;
     const RmsNormGradRegbaseDxTilingData* tiling_;
-    GlobalTensor<T_DY> dyGm_;
     GlobalTensor<T_X> xGm_;
+    GlobalTensor<T_DY> dyGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<float> rstdGm_;
     GlobalTensor<T_X> dxGm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
-    TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
+    TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECOUT, DEPTH_TWO> outQueueDx_;
     TBuf<TPosition::VECCALC> gammaBuf_;
     TBuf<TPosition::VECCALC> reduceBuf_;
