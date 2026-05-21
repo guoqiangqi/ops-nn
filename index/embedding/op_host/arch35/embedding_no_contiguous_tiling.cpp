@@ -278,6 +278,7 @@ void EmbeddingNoContiguousTiling::SetTilingData()
     m_tilingData_.set_needCoreNum(usedCoreNum_);
     m_tilingData_.set_perCoreElements(perCoreElements_);
     m_tilingData_.set_lastCoreElements(lastCoreElements_);
+    
 }
 
 void EmbeddingNoContiguousTiling::DumpTilingInfo()
