@@ -497,7 +497,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf, hasBias>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if (unlikely(hasBias)) {
+    if (hasBias) {
         if (!self->ctx.computeBiasOnce_) {
             ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
         }
@@ -539,7 +539,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 template <class Intf, bool hasBias>
 static __aicore__ inline void NoNeedComputeHandle(Intf *self)
 {
-    if (likely(!hasBias)) {
+    if (!hasBias) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -786,7 +786,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         while (self->template Iterate<sync>(false, hasBias)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if (unlikely(hasBias) && computeBiasTimes > 0) {
+            if (unlikely(hasBias && computeBiasTimes > 0)) {
                 self->ctx.computeBiasOnce_ = false;
                 computeBiasTimes -= 1;
             }
@@ -1039,7 +1039,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (unlikely(hasBias) && !self->ctx.enableSplitK_) {
+        if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
@@ -1069,7 +1069,7 @@ struct IterateAll {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
         bool hasBias = self->ctx.hasBias_;
-        if (unlikely(hasBias) && self->ctx.tiling_->isBiasFullLoad) {
+        if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
