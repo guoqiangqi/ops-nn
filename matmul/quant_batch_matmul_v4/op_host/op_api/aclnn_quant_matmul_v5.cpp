@@ -375,7 +375,7 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
         return false;
     }
     if (yOffset != nullptr && yOffset->GetViewShape().GetDimNum() != YOFFSET_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of y should be 2. Actual y dimension: %zu.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of yOffset should be 1. Actual yOffset dimension: %zu.",
                 yOffset->GetViewShape().GetDimNum());
         return false;
     }
@@ -419,36 +419,38 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
     if (x1Scale == nullptr) {
         // A8W4 mode
         if (bias != nullptr || yScale == nullptr) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias, yScale", "non-null bias or null yScale", "in A8W4 mode, bias must be null and yScale can not be null");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "bias, yScale", "non-null bias or null yScale",
+                "in A8W4 mode, bias must be null and yScale can not be null");
             return false;
         }
         if (!CheckType(x2Scale->GetDataType(), Y_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-            op::ToString(Y_SUPPORT_LIST).GetString());
-        return false;
-    };
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
+                op::ToString(Y_SUPPORT_LIST).GetString());
+            return false;
+        };
         if (!CheckType(yScale->GetDataType(), Y_SCALE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "yScale", op::ToString(yScale->GetDataType()).GetString(),
-            op::ToString(Y_SCALE_SUPPORT_LIST).GetString());
-        return false;
-    };
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                kOpName, "yScale", op::ToString(yScale->GetDataType()).GetString(),
+                op::ToString(Y_SCALE_SUPPORT_LIST).GetString());
+            return false;
+        };
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MxA8W4 mode
         if (bias != nullptr) {
             // 检查1：bias 类型必须在 Y_SUPPORT_LIST 中
             if (!CheckType(bias->GetDataType(), Y_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
-            op::ToString(Y_SUPPORT_LIST).GetString());
-        return false;
-    };
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
+                    op::ToString(Y_SUPPORT_LIST).GetString());
+                return false;
+            };
             // 检查2：bias dtype 必须与 out dtype 一致
             if (bias->GetDataType() != out->GetDataType()) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                         kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
-                         "must be consistent with output dtype in MxA8W4 mode");
+                    kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
+                    "must be consistent with output dtype in MxA8W4 mode");
                 return false;
             }
         }
@@ -474,61 +476,31 @@ static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
 
     if (x1Scale == nullptr || x1Scale->IsEmpty()) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Scale", "empty or null", "x1Scale must not be empty or null in A8W4_Int mode");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, x1Scale does not support empty tensor or nullptr.");
         return false;
     }
     if (x2Scale == nullptr || x2Scale->IsEmpty()) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2Scale", "empty or null", "x2Scale must not be empty or null");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale does not support empty tensor or nullptr.");
         return false;
     }
     if (bias != nullptr || yScale != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias, yScale", "not null", "bias and yScale must be null in A8W4_Int mode");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, bias and yScale must be null.");
         return false;
     }
     if (yOffset == nullptr || yOffset->IsEmpty()) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yOffset", "empty or null", "yOffset must not be empty or null in A8W4_Int mode");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, yOffset does not support empty tensor or nullptr.");
         return false;
     }
     if (x2Scale->GetDataType() == DataType::DT_INT64) {
         (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
     }
 
-    if (!CheckType(x1->GetDataType(), EIGHT_BIT_INT_INPUT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
-            op::ToString(EIGHT_BIT_INT_INPUT_LIST).GetString());
-        return false;
-    };
-    if (!CheckType(x2->GetDataType(), FOUR_BIT_INT_INPUT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
-            op::ToString(FOUR_BIT_INT_INPUT_LIST).GetString());
-        return false;
-    };
-    if (!CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
-            op::ToString(X1_SCALE_SUPPORT_LIST).GetString());
-        return false;
-    };
-    if (!CheckType(x2Scale->GetDataType(), X2_SCALE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-            op::ToString(X2_SCALE_SUPPORT_LIST).GetString());
-        return false;
-    };
-    if (!CheckType(yOffset->GetDataType(), Y_OFFSET_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "yOffset", op::ToString(yOffset->GetDataType()).GetString(),
-            op::ToString(Y_OFFSET_SUPPORT_LIST).GetString());
-        return false;
-    };
-    if (!CheckType(out->GetDataType(), Y_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "out", op::ToString(out->GetDataType()).GetString(),
-            op::ToString(Y_SUPPORT_LIST).GetString());
-        return false;
-    };
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, EIGHT_BIT_INT_INPUT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
 
     return true;
 }
