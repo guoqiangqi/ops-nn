@@ -800,7 +800,8 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, dimName,
                             FormatString("dimIndex=%zu, dimValue=%ld", i, curDim).c_str(),
-                            FormatString("Input shape must be within the range of [1,%d].", INT32_MAX).c_str()),
+                            FormatString("The shape dim of %s must be within the range of [1,%d].",
+                                         dimName, INT32_MAX).c_str()),
                         return false);
 
         mulBound = curDim * mul;
@@ -928,8 +929,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x1, x2",
-                        FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
-                        "The size of k dimension of x1 is not equal to the size of k dimension of x2."),
+                        FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
+                        "The K dimension of x1 must be equal to the K dimension of x2."),
                     return false);
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
         return false;

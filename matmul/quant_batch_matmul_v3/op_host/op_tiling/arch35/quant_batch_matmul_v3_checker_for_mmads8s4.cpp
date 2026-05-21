@@ -176,7 +176,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape 
             curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 inputParams_.opName, dimName, FormatString("dimIndex=%zu, dimValue=%ld", i, curDim).c_str(),
-                FormatString("Input shape must be within the range of [1,%d].", INT32_MAX).c_str()),
+                FormatString("The shape dim of %s must be within the range of [1,%d].", dimName, INT32_MAX).c_str()),
             return false);
         // x1或x2的shape总元素数不超过INT64_MAX
         mulBound = curDim * mul;
@@ -231,8 +231,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x1, x2",
-                        FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
-                        "The size of k dimension of x1 is not equal to the size of k dimension of x2."),
+                        FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
+                        "The K dimension of x1 must be equal to the K dimension of x2."),
                     return false);
     // bias shape必须等于shapeN
     OP_TILING_CHECK(
@@ -240,7 +240,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "bias",
             FormatString("biasDim=%ld, n=%lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
-            "Dimension 1 of bias must be equal to n."),
+            "The shape dim of bias must be equal to n."),
         return false);
     // offset shape必须是1或shapeN
     OP_TILING_CHECK(
@@ -251,14 +251,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
             inputParams_.opName, "offset",
             FormatString("n=%lu, offsetDim=%ld", inputParams_.nSize,
                          offsetShape->GetStorageShape().GetDim(0)).c_str(),
-            "The offset dimension value must be 1 or n."),
+            "The shape dim of offset must be 1 or n."),
         return false);
     // scale维数必须是1维
     OP_TILING_CHECK(scaleShape.GetDimNum() != 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "scale", std::to_string(scaleShape.GetDimNum()).c_str(),
-                        "Scale's dimension must be 1."),
-                    return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            inputParams_.opName, "scale", std::to_string(scaleShape.GetDimNum()).c_str(),
+            "The shape dim of scale must be 1."),
+        return false);
     // 当x1为INT8时，支持pertensor和perchannel量化模式
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT8 && !(inputParams_.isPerTensor || inputParams_.isPerChannel),
