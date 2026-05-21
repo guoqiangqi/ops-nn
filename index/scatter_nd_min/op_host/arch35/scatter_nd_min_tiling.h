@@ -33,15 +33,15 @@ public:
     {}
 };
 
-// // ---------------------------ScatterNdMin Simt Sort Tiling---------------------------
-// class ScatterNdMinSimtSortTiling : public ScatterNdCommonSimtSortTiling
-// {
-// public:
-//     explicit ScatterNdMinSimtSortTiling(gert::TilingContext* context) : ScatterNdCommonSimtSortTiling(context)
-//     {}
-//     ~ScatterNdMinSimtSortTiling() override
-//     {}
-// };
+// ---------------------------ScatterNdMin Simt Sort Tiling---------------------------
+class ScatterNdMinSimtSortTiling : public ScatterNdCommonSimtSortTiling
+{
+public:
+    explicit ScatterNdMinSimtSortTiling(gert::TilingContext* context) : ScatterNdCommonSimtSortTiling(context)
+    {}
+    ~ScatterNdMinSimtSortTiling() override
+    {}
+};
 
 // ---------------------------ScatterNdMin Simd Sort Tiling---------------------------
 class ScatterNdMinSimdSortTiling : public ScatterNdCommonSimdSortTiling
