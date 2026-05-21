@@ -83,6 +83,12 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
     }
+
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
+        return false;
+    }
+    
     // ub is not enough
     splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
