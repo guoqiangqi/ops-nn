@@ -80,8 +80,6 @@ std::vector<int32_t> GetXShapeSize(const std::vector<int64_t>& xDims)
 }
 
 void UpdateTensorDescs(const IndexPutV2InputInfo &info,
-                       const es::EsTensorHolder &xStride,
-                       const es::EsTensorHolder &xShapeSize,
                        const es::EsTensorHolder &linearIndex,
                        const es::EsTensorHolder &sortIndex,
                        const es::EsTensorHolder &posIdx,
@@ -138,11 +136,11 @@ bool IndexPutV2FusionPass::CheckPlatform() const
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OP_LOGE(kPassName.c_str(), "Get platform_info failed.");
+        OP_LOGI(kPassName.c_str(), "Get platform_info failed.");
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950") {
+    if (soc != "Ascend950") {       //增加智驾版本
         OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950", soc.c_str());
         return false;
     }
@@ -175,45 +173,45 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) co
     std::vector<DataType> dtypes = {DT_BOOL, DT_INT8, DT_UINT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT, DT_INT64};
     TensorDesc xDesc;
     if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
-        OP_LOGE(kPassName.c_str(), "GetInputDesc for x failed");
+        OP_LOGI(kPassName.c_str(), "GetInputDesc for x failed");
         return false;
     }
     DataType xDtype = xDesc.GetDataType();
     if (!CheckDtype(xDtype, dtypes)) {
-        OP_LOGE(kPassName.c_str(), "x dtype not support, actual: %d", static_cast<int>(xDtype));
+        OP_LOGI(kPassName.c_str(), "x dtype not support, actual: %d", static_cast<int>(xDtype));
         return false;
     }
     
     TensorDesc valueDesc;
     if (node.GetInputDesc(kIdxValue, valueDesc) != SUCCESS) {
-        OP_LOGE(kPassName.c_str(), "GetInputDesc for value failed");
+        OP_LOGI(kPassName.c_str(), "GetInputDesc for value failed");
         return false;
     }
     DataType valueDtype = valueDesc.GetDataType();
     if (!CheckDtype(valueDtype, dtypes)) {
-        OP_LOGE(kPassName.c_str(), "value dtype not support, actual: %d", static_cast<int>(valueDtype));
+        OP_LOGI(kPassName.c_str(), "value dtype not support, actual: %d", static_cast<int>(valueDtype));
         return false;
     }
     
     if (xDtype != valueDtype) {
-        OP_LOGE(kPassName.c_str(), "x dtype should same with value dtype, x: %d, value: %d",
+        OP_LOGI(kPassName.c_str(), "x dtype should same with value dtype, x: %d, value: %d",
                 static_cast<int>(xDtype), static_cast<int>(valueDtype));
         return false;
     }
     
     TensorDesc yDesc;
     if (node.GetOutputDesc(0, yDesc) != SUCCESS) {
-        OP_LOGE(kPassName.c_str(), "GetOutputDesc for y failed");
+        OP_LOGI(kPassName.c_str(), "GetOutputDesc for y failed");
         return false;
     }
     DataType yDtype = yDesc.GetDataType();
-    if (!CheckDtype(yDtype, {DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8})) {
-        OP_LOGE(kPassName.c_str(), "y dtype only support float/float16/bf16/int8, actual: %d", static_cast<int>(yDtype));
+    if (!CheckDtype(yDtype, dtypes)) {
+        OP_LOGI(kPassName.c_str(), "y dtype only support float/float16/bf16/int8, actual: %d", static_cast<int>(yDtype));
         return false;
     }
     
     if (xDtype != yDtype) {
-        OP_LOGE(kPassName.c_str(), "x dtype should same with y dtype, x: %d, y: %d",
+        OP_LOGI(kPassName.c_str(), "x dtype should same with y dtype, x: %d, y: %d",
                 static_cast<int>(xDtype), static_cast<int>(yDtype));
         return false;
     }
@@ -221,12 +219,12 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) co
     for (int64_t i = 0; i < indicesNum; ++i) {
         TensorDesc indicesDesc;
         if (node.GetInputDesc(kFixedInputNum + i, indicesDesc) != SUCCESS) {
-            OP_LOGE(kPassName.c_str(), "GetInputDesc for indices[%ld] failed", i);
+            OP_LOGI(kPassName.c_str(), "GetInputDesc for indices[%ld] failed", i);
             return false;
         }
         DataType indicesDtype = indicesDesc.GetDataType();
         if (!CheckDtype(indicesDtype, {DT_INT32, DT_INT64})) {
-            OP_LOGE(kPassName.c_str(), "indices[%ld] dtype only support int32/int64, actual: %d",
+            OP_LOGI(kPassName.c_str(), "indices[%ld] dtype only support int32/int64, actual: %d",
                     i, static_cast<int>(indicesDtype));
             return false;
         }
@@ -246,11 +244,6 @@ bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
     }
     
     size_t inputSize = node.GetInputsSize();
-    if (inputSize < kFixedInputNum) {
-        OP_LOGE(kPassName.c_str(), "IndexPutV2 input size < %zu, actual: %zu", kFixedInputNum, inputSize);
-        return false;
-    }
-    
     int64_t indicesNum = static_cast<int64_t>(inputSize) - kFixedInputNum;
     
     if (!CheckDtypes(node, indicesNum)) {
@@ -262,8 +255,8 @@ bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
         return false;
     }
     auto xDimNum = static_cast<int32_t>(xDesc.GetShape().GetDimNum());
-    if (xDimNum > kMaxDimBound || xDimNum < 0) {
-        OP_LOGE(kPassName.c_str(), "x dim should be [0~8], actual: %d", xDimNum);
+    if (xDimNum > kMaxDimBound || xDimNum < 1) {
+        OP_LOGI(kPassName.c_str(), "x dim should be [1~8], actual: %d", xDimNum);
         return false;
     }
     
@@ -330,7 +323,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
     for (int64_t i = 0; i < info.indicesNum; ++i) {
         std::string name = "indices" + std::to_string(i);
         rIndices.emplace_back(builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
-        if (info.indicesShape[i].GetShapeSize() > 0) {
+        if (info.indicesShape[i].GetShapeSize() > 0) {  //索引不为空，则置1
             indexedSizes[i] = 1;
         }
     }
@@ -343,10 +336,9 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
     auto linearIndex = es::LinearIndexV2(rIndices, xStride, xShapeSize);
     auto [sortIndex, posIdx] = es::Sort(linearIndex, -1, false, true, DT_INT32);
     auto posIdxCast = es::Cast(posIdx, DT_INT32);
-    auto indexPutWithSort = es::IndexPutWithSortV2(rX, linearIndex, posIdxCast, rValue, indexedSizes, info.attrAccumulate);
+    auto indexPutWithSort = es::IndexPutWithSortV2(rX, sortIndex, posIdxCast, rValue, indexedSizes, info.attrAccumulate);
     
-    UpdateTensorDescs(info, xStride, xShapeSize,
-                      linearIndex, sortIndex, posIdx, posIdxCast, indexPutWithSort);
+    UpdateTensorDescs(info, linearIndex, sortIndex, posIdx, posIdxCast, indexPutWithSort);
     
     std::vector<es::EsTensorHolder> outputs;
     outputs.emplace_back(indexPutWithSort);
@@ -361,14 +353,14 @@ std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const 
         SubgraphInput subgraphInput;
         subgraphInput.AddInput({node, static_cast<int64_t>(i)});
         if (boundary->AddInput(i, std::move(subgraphInput)) != SUCCESS) {
-            OP_LOGE(kPassName.c_str(), "AddInput failed for idx %zu", i);
+            OP_LOGI(kPassName.c_str(), "AddInput failed for idx %zu", i);
             return nullptr;
         }
     }
     
     SubgraphOutput output({node, 0});
     if (boundary->AddOutput(0, std::move(output)) != SUCCESS) {
-        OP_LOGE(kPassName.c_str(), "AddOutput failed");
+        OP_LOGI(kPassName.c_str(), "AddOutput failed");
         return nullptr;
     }
     
@@ -407,28 +399,28 @@ Status IndexPutV2FusionPass::Run(GraphPtr &graph, CustomPassContext &passContext
         if (!replacement) {
             AscendString nodeName;
             node.GetName(nodeName);
-            OP_LOGE(kPassName.c_str(), "CreateReplacement failed for %s", nodeName.GetString());
+            OP_LOGI(kPassName.c_str(), "CreateReplacement failed for %s", nodeName.GetString());
             *graph = originGraph;
-            return FAILED;
+            return GRAPH_NOT_CHANGED;
         }
         
         auto boundary = ConstructBoundary(node);
         if (!boundary) {
             AscendString nodeName;
             node.GetName(nodeName);
-            OP_LOGE(kPassName.c_str(), "ConstructBoundary failed for %s", nodeName.GetString());
+            OP_LOGI(kPassName.c_str(), "ConstructBoundary failed for %s", nodeName.GetString());
             *graph = originGraph;
-            return FAILED;
+            return GRAPH_NOT_CHANGED;
         }
         
         Status replaceStatus = SubgraphRewriter::Replace(*boundary, *replacement);
         if (replaceStatus != SUCCESS) {
             AscendString nodeName;
             node.GetName(nodeName);
-            OP_LOGE(kPassName.c_str(), "Replace failed for %s, status=%d",
+            OP_LOGI(kPassName.c_str(), "Replace failed for %s, status=%d",
                     nodeName.GetString(), static_cast<int>(replaceStatus));
             *graph = originGraph;
-            return FAILED;
+            return GRAPH_NOT_CHANGED;
         }
     }
     
