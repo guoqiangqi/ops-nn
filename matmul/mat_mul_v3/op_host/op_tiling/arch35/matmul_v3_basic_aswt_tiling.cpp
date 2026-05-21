@@ -149,6 +149,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     uint64_t maxBaseNWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseM * DATA_SIZE_FP32 * DB_SIZE);
     uint64_t maxBaseN = ops::FloorAlign(std::min(maxBaseNWithL1, maxBaseNWithL0cDb), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseN =
+        args_.batchInfo != nullptr ? maxBaseN :
         ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
     // 在已有baseN，最大baseN，负载均衡baseN中选择最小值
     runInfo_.baseN = std::min(runInfo_.baseN, std::min(maxBaseN, balanceBaseN));
@@ -206,6 +207,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t maxBaseMWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE);
     uint64_t maxBaseM = ops::FloorAlign(std::min(maxBaseMWithL1, maxBaseMWithL0cDb), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseM =
+        args_.batchInfo != nullptr ? maxBaseM :
         ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
     runInfo_.baseM = std::min(runInfo_.baseM, std::min(maxBaseM, balanceBaseM));
     uint64_t baseAlignUnit = BASIC_BLOCK_K_128_BYTE / args_.bDtypeSize;
