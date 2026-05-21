@@ -12,7 +12,6 @@
  * \file mat_mul_v3.cpp
  * \brief
  */
-
 #if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)
 #define IS_BLAZE false
 #else
@@ -144,7 +143,6 @@ __global__ __aicore__ void mat_mul_v3(
             MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC>(
                 aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #endif
-        }
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载基础API
