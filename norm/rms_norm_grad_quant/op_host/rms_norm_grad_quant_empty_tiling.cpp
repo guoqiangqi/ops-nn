@@ -250,8 +250,8 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtypeAndFormat()
     auto dyDtype = dyDesc->GetDataType();
     if (hasScalesX_ == rms_norm_grad_quant::ComputeModeScalesX::WITH_SCALES_X) {
         OP_CHECK_IF(
-            (dxDtype != ge::DataType::DT_HIFLOAT8),
-            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8"),
+            (dxDtype != ge::DataType::DT_HIFLOAT8 && dxDtype != ge::DataType::DT_INT8),
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8 or INT8"),
             return ge::GRAPH_FAILED);
     } else {
         if (dyDtype != dxDtype) {
