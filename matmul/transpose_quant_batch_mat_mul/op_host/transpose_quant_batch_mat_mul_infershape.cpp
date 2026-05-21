@@ -67,33 +67,33 @@ static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dty
     return true;
 }
 
-static ge::graphStatus CheckPerm(const TypedContinuousVector<int64_t>* permX1,
+static bool CheckPerm(const TypedContinuousVector<int64_t>* permX1,
                                  const TypedContinuousVector<int64_t>* permX2,
                                  const TypedContinuousVector<int64_t>* permY)
 {
     CHECK(permX1 == nullptr || permX2 == nullptr || permY == nullptr,
-          CUBE_INNER_ERR_REPORT("TQBMM", "[Infershape] attr is nullptr."), return ge::GRAPH_FAILED);
+          CUBE_INNER_ERR_REPORT("TQBMM", "[Infershape] attr is nullptr."), return false);
 
-    CHECK(permX1->GetSize() != 3 || permX2->GetSize() != 3 || permY->GetSize() != 3,
+    CHECK(permX1->GetSize() != PERM_DIM_NUM || permX2->GetSize() != PERM_DIM_NUM || permY->GetSize() != PERM_DIM_NUM,
           CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] The dims of the perm intArray should be 3"),
-          return ge::GRAPH_FAILED);
+          return false);
     const auto permX1Attr = permX1->GetData();
     auto checkPermX1 = (*permX1Attr == 1 && *(permX1Attr + 1) == 0 && *(permX1Attr + 2) == 2) ||
                          (*permX1Attr == 0 && *(permX1Attr + 1) == 1 && *(permX1Attr + 2) == 2);
     CHECK(!checkPermX1, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_x1 should be {1, 0, 2} or {0, 1, 2}"),
-          return ge::GRAPH_FAILED);
+          return false);
 
     const auto permX2Attr = permX2->GetData();
     auto checkPermX2 = (*permX2Attr == 0 && *(permX2Attr + 1) == 1 && *(permX2Attr + 2) == 2) ||
                          (*permX2Attr == 0 && *(permX2Attr + 1) == 2 && *(permX2Attr + 2) == 1);
     CHECK(!checkPermX2, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_x2 should be {0, 1, 2} or {0, 2, 1}"),
-          return ge::GRAPH_FAILED);
+          return false);
 
     const auto permYAttr = permY->GetData();
     auto checkPermY = *permYAttr == 1 && *(permYAttr + 1) == 0 && *(permYAttr + 2) == 2;
     CHECK(!checkPermY, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_y should {1, 0, 2}"),
-          return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+          return false);
+    return true;
 }
 
 static bool TransposeShape(const Shape& src, const TypedContinuousVector<int64_t>& perm, Shape& dst)
@@ -201,15 +201,16 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     CHECK(tensorX1 == nullptr || tensorX2 == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "x1 or x2 is null."),
           return ge::GRAPH_FAILED);
     // 当前不允许x1Scale或者x2Scale为空
-    auto tensorX1Scale = context->GetInputDesc(kX1ScaleIdx);
-    auto tensorX2Scale = context->GetInputDesc(kX2ScaleIdx);
+    auto tensorX1Scale = context->GetOptionalInputDesc(kX1ScaleIdx);
+    auto tensorX2Scale = context->GetOptionalInputDesc(kX2ScaleIdx);
     CHECK(tensorX1Scale == nullptr || tensorX2Scale == nullptr,
           CUBE_INNER_ERR_REPORT(nameOp, "X1Scale or x2Scale is null."), return ge::GRAPH_FAILED);
     ge::DataType dtypeX1 = tensorX1->GetDataType();
     ge::DataType dtypeX2 = tensorX2->GetDataType();
-    ge::DataType dtypeX1Scale = tensorX1->GetDataType();
-    ge::DataType dtypeX2Scale = tensorX2->GetDataType();
-    CheckDtypeValid(dtypeX1, dtypeX2, dtypeX1Scale, dtypeX2Scale);
+    ge::DataType dtypeX1Scale = tensorX1Scale->GetDataType();
+    ge::DataType dtypeX2Scale = tensorX2Scale->GetDataType();
+    CHECK(!CheckDtypeValid(dtypeX1, dtypeX2, dtypeX1Scale, dtypeX2Scale),
+          CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to check dtype"), return ge::GRAPH_FAILED);
     // batchSplitFactor only support 1
     CHECK(
         batchSplitFactor != nullptr && *batchSplitFactor != VALID_BATCH_SPLIT_FACTOR,
