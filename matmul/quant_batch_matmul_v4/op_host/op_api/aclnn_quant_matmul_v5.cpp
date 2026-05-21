@@ -514,48 +514,24 @@ static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant 
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
 
-    if (x1->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x1", op::ToString(x1->GetStorageFormat()).GetString(), "FORMAT_ND");
-        return false;
-    }
+    CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        if (x2->GetStorageFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2", op::ToString(x2->GetStorageFormat()).GetString(), "FORMAT_ND");
-            return false;
-        }
+        CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    if (x2Scale->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2Scale", op::ToString(x2Scale->GetStorageFormat()).GetString(), "FORMAT_ND");
-        return false;
-    }
+    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (yScale != nullptr) {
-        if (yScale->GetStorageFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(kOpName, "yScale", op::ToString(yScale->GetStorageFormat()).GetString(), "FORMAT_ND");
-            return false;
-        }
+        CHECK_RET(yScale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     if (bias != nullptr) {
-        if (bias->GetStorageFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(kOpName, "bias", op::ToString(bias->GetStorageFormat()).GetString(), "FORMAT_ND");
-            return false;
-        }
+        CHECK_RET(bias->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     if (x1Scale != nullptr) {
-        if (x1Scale->GetStorageFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x1Scale", op::ToString(x1Scale->GetStorageFormat()).GetString(), "FORMAT_ND");
-            return false;
-        }
+        CHECK_RET(x1Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     if (yOffset != nullptr) {
-        if (yOffset->GetStorageFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(kOpName, "yOffset", op::ToString(yOffset->GetStorageFormat()).GetString(), "FORMAT_ND");
-            return false;
-        }
+        CHECK_RET(yOffset->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    if (out->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMAT(kOpName, "out", op::ToString(out->GetStorageFormat()).GetString(), "FORMAT_ND");
-        return false;
-    }
+    CHECK_RET(out->GetStorageFormat() == op::Format::FORMAT_ND, false);
     return true;
 }
 
