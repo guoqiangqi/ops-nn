@@ -23,7 +23,7 @@ using namespace Cmct::Gemm;
 
 #define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                                \
     template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType,               \
-              int8_t precisionMode, bool aTrans, bool bTrans, class l0cDtype, class blockType,             \
+              int8_t precisionMode, bool aTrans, bool bTrans, class l0cDtype, class blockType,                         \
               const MatmulConfig& mmCfg>
 #define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                                 \
     aType, bType, scaleType, biasType, ptScaleType, cType, precisionMode, aTrans, bTrans, l0cDtype, blockType, mmCfg
