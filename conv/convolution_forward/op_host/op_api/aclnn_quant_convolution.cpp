@@ -960,6 +960,8 @@ public:
                 break;
             case SocVersion::ASCEND910_93:
                 break;
+            case SocVersion::ASCEND950:
+                break;
             default:
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "support for %s is not implemented", op::ToString(socVersion).GetString());
