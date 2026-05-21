@@ -114,6 +114,8 @@ private:
     ge::graphStatus CheckFmapShape();
     ge::graphStatus ParseWeightShape();
     ge::graphStatus CheckWeightShape();
+    ge::graphStatus CheckWeightDimInRange(int64_t value, size_t dimIdx, int64_t maxVal);
+    ge::graphStatus CheckWeightNZFormat();
     ge::graphStatus ParseBiasShape();
     ge::graphStatus ParseOutputShape();
     ge::graphStatus CheckOutputShape();
@@ -160,6 +162,8 @@ private:
     void SetQuantFlag();
     void SetScaleBiasFlag();
     ge::graphStatus GetConv3DAxisPosInfo();
+    ge::Format GetWeightFormat() const;
+    gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
     ge::graphStatus ApplySamesPad(const string& padMode);
     ge::graphStatus PrepareTiling();
     void SetApiInputPlatformInfo();
