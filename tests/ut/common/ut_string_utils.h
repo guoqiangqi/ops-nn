@@ -25,10 +25,25 @@
 #include <unistd.h>
 #endif
 
-#if __has_include("aclnn/aclnn_base.h") && __has_include("opdev/platform.h")
+#if __has_include("aclnn/aclnn_base.h")
 #include "aclnn/aclnn_base.h"
+#if __has_include("opdev/op_errno.h")
+#include "opdev/op_errno.h"
+#endif
+#if __has_include("opdev/platform.h")
 #include "opdev/platform.h"
+#endif
 #define NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
+// aclnn return codes: see CANN aclnn API docs (ACLNN_SUCCESS=0, etc.)
+#ifndef ACLNN_SUCCESS
+#define ACLNN_SUCCESS static_cast<aclnnStatus>(0)
+#endif
+#ifndef ACLNN_ERR_PARAM_NULLPTR
+#define ACLNN_ERR_PARAM_NULLPTR static_cast<aclnnStatus>(161001)
+#endif
+#ifndef ACLNN_ERR_PARAM_INVALID
+#define ACLNN_ERR_PARAM_INVALID static_cast<aclnnStatus>(161002)
+#endif
 #endif
 
 #if __has_include("exe_graph/runtime/shape.h") && __has_include("exe_graph/runtime/storage_shape.h") && \
@@ -291,16 +306,17 @@ inline aclDataType ParseAclDataType(const std::string &value, aclDataType defaul
 
 inline aclnnStatus ParseAclnnStatus(const std::string &value)
 {
+    // Use numeric literals so UT builds succeed when headers omit status macros.
     static const std::map<std::string, aclnnStatus> kStatusMap = {
-        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
-        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
-        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
+        {"ACLNN_SUCCESS", static_cast<aclnnStatus>(0)},
+        {"ACLNN_ERR_PARAM_INVALID", static_cast<aclnnStatus>(161002)},
+        {"ACLNN_ERR_PARAM_NULLPTR", static_cast<aclnnStatus>(161001)},
     };
     const auto it = kStatusMap.find(Trim(value));
     if (it != kStatusMap.end()) {
         return it->second;
     }
-    return ACLNN_ERR_PARAM_INVALID;
+    return static_cast<aclnnStatus>(161002);
 }
 
 inline aclFormat ParseAclFormat(const std::string &value)
