@@ -344,7 +344,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Init(GM
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Process()
 {
-    if (blockIdx_ > realCoreNum_) {
+    if (blockIdx_ >= realCoreNum_) {
         return;
     }
     int64_t dim1Size = factorDim1Size_ * QUANT_ONCE_NUM;
