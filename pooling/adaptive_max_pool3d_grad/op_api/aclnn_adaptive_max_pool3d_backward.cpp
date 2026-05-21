@@ -117,7 +117,6 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAdaptiveMaxPool3dBackward, DFX_IN(gradOutput, self, indices), DFX_OUT(gradInput));
-    OP_LOGD("AdaptiveMaxPool3DGrad: getWorkspaceSize");
 
     // Create an OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -142,7 +141,6 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     }
 
     // Convert the self, gradOutput, indices into consecutive tensor
-
     auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

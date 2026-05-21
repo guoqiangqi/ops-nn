@@ -15,12 +15,10 @@
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/adaptive_max_pool3d_grad_simt.h"
-using namespace AdaptiveMaxPool3dGradOp;
 #else
 #include "adaptive_max_pool3d_grad_normal.h"
 #include "adaptive_max_pool3d_grad_scatter.h"
 #include "adaptive_max_pool3d_grad_scatter_overlap.h"
-using namespace AdaptiveMaxPool3DGrad;
 #endif
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
@@ -35,15 +33,15 @@ __global__ __aicore__ void adaptive_max_pool3d_grad(
     TPipe pipe;
 
     if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT32) {
-        REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradSimt<DTYPE_X, int32_t> op(&pipe, &tilingData);
+        REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradTilingDataV35);
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
+        AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradSimt<DTYPE_X, int32_t> op(&pipe, &tilingData);
         op.Init(x, grad, argmax, y, workspace);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT64) {
-        REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradSimt<DTYPE_X, int64_t> op(&pipe, &tilingData);
+        REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradTilingDataV35);
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
+        AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dGradSimt<DTYPE_X, int64_t> op(&pipe, &tilingData);
         op.Init(x, grad, argmax, y, workspace);
         op.Process();
     }
@@ -67,14 +65,14 @@ extern "C" __global__ __aicore__ void adaptive_max_pool3d_grad(
     }
     TPipe pipe;
     if (TILING_KEY_IS(0)) {
-        GENERAL_OP_IMPL(AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, false);
+        GENERAL_OP_IMPL(AdaptiveMaxPool3DGrad::AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, false);
     } else if (TILING_KEY_IS(100)) {
-        GENERAL_OP_IMPL(AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, true);
+        GENERAL_OP_IMPL(AdaptiveMaxPool3DGrad::AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, true);
     }
     if (TILING_KEY_IS(2)) {
-        GENERAL_OP_IMPL(AdaptiveMaxPool3DGradScatter, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
+        GENERAL_OP_IMPL(AdaptiveMaxPool3DGrad::AdaptiveMaxPool3DGradScatter, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
     } else if (TILING_KEY_IS(102)) {
-        GENERAL_OP_IMPL(AdaptiveMaxPool3DGradScatterOverlap, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
+        GENERAL_OP_IMPL(AdaptiveMaxPool3DGrad::AdaptiveMaxPool3DGradScatterOverlap, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
     }
 }
 
