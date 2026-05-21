@@ -73,7 +73,7 @@
             ],
             "attrs": [
                 {
-                    "name": "quantMode",
+                    "name": "quant_mode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -160,7 +160,7 @@
             ],
             "attrs": [
                 {
-                    "name": "quantMode",
+                    "name": "quant_mode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -247,7 +247,7 @@
             ],
             "attrs": [
                 {
-                    "name": "quantMode",
+                    "name": "quant_mode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -334,7 +334,7 @@
             ],
             "attrs": [
                 {
-                    "name": "quantMode",
+                    "name": "quant_mode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -421,7 +421,7 @@
             ],
             "attrs": [
                 {
-                    "name": "quantMode",
+                    "name": "quant_mode",
                     "dtype": "string",
                     "value": "static"
                 },
