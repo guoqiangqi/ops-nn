@@ -33,9 +33,9 @@ namespace ge {
 * Compatible with the TensorFlow/PyTorch Softsign backward operation.
 */
 REG_OP(SoftsignGrad)
-    .INPUT(gradients, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(features, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(output, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(gradients, TensorType({FloatingDataType, DT_BF16}))
+    .INPUT(features, TensorType({FloatingDataType, DT_BF16}))
+    .OUTPUT(output, TensorType({FloatingDataType, DT_BF16}))
     .OP_END_FACTORY_REG(SoftsignGrad)
 } // namespace ge
 #endif
