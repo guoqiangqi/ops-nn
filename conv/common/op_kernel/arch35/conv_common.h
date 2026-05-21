@@ -247,7 +247,8 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::
     if constexpr (CONV::A_FORMAT == ConvFormat::NCDHW) {
         fmStartAddr += diIdxStart * hwIn;
     }
-    if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04) {
+    if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
+                  CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->convRunInfo.cin * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
@@ -297,7 +298,8 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::
         convOps->singleCoreWiStartPos = wiStartPosTmp;
     }
 
-    if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04) {
+    if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
+                  CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->convRunInfo.cin * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
