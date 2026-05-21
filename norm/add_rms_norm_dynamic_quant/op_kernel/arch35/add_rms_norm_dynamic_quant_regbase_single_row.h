@@ -493,6 +493,9 @@ private:
     GlobalTensor<float> scale1Gm_;
     GlobalTensor<float> scale2Gm_;
 
+    static constexpr int32_t ROW_FACTOR = 128;
+    static constexpr uint32_t BUFFER_NUM = 1;
+
     // UB
     TQue<QuePosition::VECIN, BUFFER_NUM> inRowsQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQue_;
@@ -522,9 +525,6 @@ private:
     uint64_t outLoopTail_{0};
 
     int64_t oriOverflowMode_{0};
-
-    static constexpr int32_t ROW_FACTOR = 128;
-    static constexpr uint32_t BUFFER_NUM = 1;
 };
 
 } // namespace AddRmsNormDynamicQuant
