@@ -122,7 +122,8 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }
 
-void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, uint32_t& baseN, uint32_t baseK, uint32_t l0abMaxNum, uint32_t l0cMaxNum)
+void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, uint32_t& baseN, uint32_t& baseK,
+                                                               uint32_t l0abMaxNum, uint32_t l0cMaxNum)
 {
     uint64_t coutAlignedClamped = std::min(kernelSplitPara_.subSplitHkWkC0, tilingRunInfo_.kValue);
     baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
