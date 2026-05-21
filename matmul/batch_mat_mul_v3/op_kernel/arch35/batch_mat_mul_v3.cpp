@@ -23,6 +23,8 @@
 #include "batch_mat_mul_v3_matmul2mul_cmct.h"
 #include "../../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h"
 #include "batch_mat_mul_v3_iterbatch_kernel_advanced.h"
+#include "batch_mat_mul_v3_asw_broadcast_tensorapi.h"
+#include "batch_mat_mul_v3_asw_tensorapi.h"
 #endif
 
 #include "batch_mat_mul_v3_iterbatch_basicapi_cmct.h"
@@ -175,6 +177,38 @@ __global__ __aicore__ void batch_mat_mul_v3(
         BMMV3_IMPL_CLASS_COMMON_TRNAS(
             aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
             MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL_BASIC && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+        // A GM layout
+        using LayoutA = AscendC::Std::conditional_t<BATCH_A_TRANS, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+        // B GM layout
+        using LayoutB = AscendC::Std::conditional_t <BATCH_B_TRANS,
+              AscendC::Std::conditional_t<
+                  (format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>,
+              AscendC::Std::conditional_t<
+                  (format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn>>;
+        // C GM layout      
+        using LayoutC = AscendC::Te::NDExtLayoutPtn;
+            BatchMatMulV3Advanced::BatchMatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC>(
+                aGM, bGM, biasGM, cGM, nullptr, tilingData.matMulTilingData, tilingData.batchDimAll);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3TilingData, tilingData, tilingGM);
+        // A GM layout
+        using LayoutA = AscendC::Std::conditional_t<BATCH_A_TRANS, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+        // B GM layout
+        using LayoutB = AscendC::Std::conditional_t <BATCH_B_TRANS,
+              AscendC::Std::conditional_t<
+                  (format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>,
+              AscendC::Std::conditional_t<
+                  (format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn>>;
+        // C GM layout      
+        using LayoutC = AscendC::Te::NDExtLayoutPtn;
+            BatchMatMulV3Advanced::BatchMatMulBroadcastKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC>(
+                aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
         BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
         BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
