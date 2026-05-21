@@ -54,8 +54,7 @@ static ge::graphStatus InferShapeForLinearIndexV2(gert::InferShapeContext* conte
         return ge::GRAPH_SUCCESS;
     }
     if (IsUnknownShape(*indicesShape)) {
-        auto rankNum = indicesShape->GetDimNum();
-        SetUnknownShape(rankNum, *outShape);
+        SetUnknownShape(1, *outShape);
         OP_LOGI(context->GetNodeName(), "End InferShapeForLinearIndexV2 (UNKNOWN SHAPE)");
         return ge::GRAPH_SUCCESS;
     }  
