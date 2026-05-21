@@ -23,7 +23,6 @@
 #include "matmul_v3_tiling_key.h"
 #include "matmul_v3_tiling_data.h"
 #include "error_util.h"
-#include "log/log.h"
 #include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace optiling {

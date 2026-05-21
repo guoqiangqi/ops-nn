@@ -22,7 +22,6 @@
 #include "./matmul_tiling_cfg.h"
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_strategy.h"
-#include "log/log.h"
 #include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace {

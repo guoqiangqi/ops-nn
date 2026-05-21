@@ -17,7 +17,6 @@
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
-#include "log/log.h"
 #include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace {

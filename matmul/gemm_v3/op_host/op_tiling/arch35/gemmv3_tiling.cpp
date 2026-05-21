@@ -23,7 +23,6 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_simplifiedkey.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
-#include "log/log.h"
 #include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace {

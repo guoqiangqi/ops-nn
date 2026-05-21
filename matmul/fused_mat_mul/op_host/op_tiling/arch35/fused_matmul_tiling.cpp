@@ -24,7 +24,6 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_host/tiling_key.h"
 #include "register/op_impl_registry.h"
-#include "log/log.h"
 #include "matmul/common/op_host/op_tiling/format_string_util.h"
 
 namespace {
