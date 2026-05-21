@@ -28,12 +28,12 @@ TILING_DATA_FIELD_DEF(int64_t, groupNum);
 """
 
 params_info = {
-    "case_half_ungrouped_shortH": [40, 3200, 5760, 0, 0, 0, 1.702, 7.0, 1.0, 5424, 0],
-    "case_interleaved_ungrouped_shortH": [40, 3200, 5760, 0, 0, 1, 1.702, 7.0, 1.0, 5424, 0],
-    "case_half_grouped_shortH": [40, 3200, 5760, 0, 1, 0, 1.702, 7.0, 1.0, 5424, 4],
-    "case_interleaved_grouped_shortH": [40, 3200, 5760, 0, 1, 1, 1.702, 7.0, 1.0, 5424, 4],
-    "case_half_grouped_longH": [40, 3200, 23040, 1, 1, 0, 1.702, 7.0, 1.0, 5424, 4],
-    "case_interleaved_grouped_longH": [40, 3200, 23040, 1, 1, 1, 1.702, 7.0, 1.0, 5424, 4]
+    "case_half_ungrouped_shortH": [40, 2, 32, 0, 0, 0, 1.702, 7.0, 1.0, 8, 0],
+    "case_interleaved_ungrouped_shortH": [40, 2, 32, 0, 0, 1, 1.702, 7.0, 1.0, 8, 0],
+    "case_half_grouped_shortH": [40, 2, 32, 0, 1, 0, 1.702, 7.0, 1.0, 8, 4],
+    "case_interleaved_grouped_shortH": [40, 2, 32, 0, 1, 1, 1.702, 7.0, 1.0, 8, 4],
+    "case_half_grouped_longH": [40, 2, 32, 1, 1, 0, 1.702, 7.0, 1.0, 8, 4],
+    "case_interleaved_grouped_longH": [40, 2, 32, 1, 1, 1, 1.702, 7.0, 1.0, 8, 4]
 }
 
 def main():

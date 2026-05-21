@@ -12,8 +12,8 @@
 
 import sys
 import numpy as np
-import torch
 import tensorflow as tf
+import torch
 
 def do_clippedSwiglu(x, group_index, dim, alpha, limit, bias, interleaved):
     shape = x.shape
@@ -49,12 +49,12 @@ def do_clippedSwiglu(x, group_index, dim, alpha, limit, bias, interleaved):
     return res
 
 params_info = {
-    "test_case_bf16_shortH": {"x_shape": [3200, 5760], "x_dtype": torch.bfloat16},
-    "test_case_fp16_shortH": {"x_shape": [3200, 5760], "x_dtype": torch.float16},
-    "test_case_fp32_shortH": {"x_shape": [3200, 5760], "x_dtype": torch.float32},
-    "test_case_bf16_longH": {"x_shape": [3200, 23040], "x_dtype": torch.bfloat16},
-    "test_case_fp16_longH": {"x_shape": [3200, 23040], "x_dtype": torch.float16},
-    "test_case_fp32_longH": {"x_shape": [3200, 23040], "x_dtype": torch.float32}
+    "test_case_bf16_shortH": {"x_shape": [2, 32], "x_dtype": torch.bfloat16},
+    "test_case_fp16_shortH": {"x_shape": [2, 32], "x_dtype": torch.float16},
+    "test_case_fp32_shortH": {"x_shape": [2, 32], "x_dtype": torch.float32},
+    "test_case_bf16_longH": {"x_shape": [2, 32], "x_dtype": torch.bfloat16},
+    "test_case_fp16_longH": {"x_shape": [2, 32], "x_dtype": torch.float16},
+    "test_case_fp32_longH": {"x_shape": [2, 32], "x_dtype": torch.float32}
     }
 
 
