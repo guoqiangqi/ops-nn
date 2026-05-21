@@ -1828,6 +1828,26 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter_nd_max/README.md">scatter_nd_max</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/scatter_nd_min/README.md">scatter_nd_min</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
     <td>✓</td>
     <td>✓</td>
