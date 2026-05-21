@@ -45,7 +45,7 @@ protected:
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:
-    void GetTransposeBatchMatMulInfo();
+    ge::graphStatus GetTransposeBatchMatMulInfo();
     void BaseLoadBalance();
     void ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN);
 
