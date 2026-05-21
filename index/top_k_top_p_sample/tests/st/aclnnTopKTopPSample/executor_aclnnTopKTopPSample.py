@@ -38,8 +38,7 @@ def onlySoftmax(x, dim=-1):
     return softmax_out
 
 @register("aclnn_function")
-# what is this?
-class FunctionaclnnadvancestepV2(AclnnBaseApi):
+class FunctionaclnnTopKTopPSample(AclnnBaseApi):
     def init_by_input_data(self, input_data):
         input_args, output_packages = super().init_by_input_data(input_data)
 
@@ -49,7 +48,7 @@ class FunctionaclnnadvancestepV2(AclnnBaseApi):
         return input_args, output_packages
 
 @register("function_top_k_top_p_sample")
-class FunctionAdvanceStep(BaseApi):
+class FunctionTopKTopPSample(BaseApi):
 
     def top_k_top_p_sample_golden(self, logits, top_ks, top_ps, q, eps,
                                   is_need_logits, top_k_guess):

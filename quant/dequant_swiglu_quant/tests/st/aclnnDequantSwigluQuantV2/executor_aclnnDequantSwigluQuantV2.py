@@ -114,7 +114,7 @@ class MethodDequantSwigluQuant(BaseApi):
                 if quant_mode == "static":
                     if(len(quant_scale.shape)==1):
                         quant_scale = quant_scale.unsqueeze(1).expand(-1, output.shape[1])
-                    if(len(quant_offset.shape)==1):
+                    if(quant_offset is not None and len(quant_offset.shape)==1):
                         quant_offset = quant_offset.unsqueeze(1).expand(-1, output.shape[1])
                     output = torch.div(output, quant_scale[g_idx].to(torch.float32))
                     output = torch.add(output, quant_offset[g_idx].to(torch.float32))
