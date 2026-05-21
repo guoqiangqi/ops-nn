@@ -269,9 +269,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
 
 ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
 {
-    OP_TILING_CHECK(
-        (CheckNotNull(context_) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, " parameter should not  be nullptr"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((CheckNotNull(context_) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "parameter should not be nullptr"), return ge::GRAPH_FAILED);
     auto attrs = context_->GetAttrs();
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
@@ -293,12 +292,9 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-    int64_t b = aShape[aPerm[BATCH_IDX]];
-    int64_t m = aShape[aPerm[M_IDX]];
-    int64_t n = bShape[bPerm[N_IDX]];
-    int64_t k = aShape[aPerm[KA_IDX]];
     //scale
-    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK((CheckScale(aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]],
+                                aShape[aPerm[KA_IDX]], bPerm) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
     // check group_size
     bool isMxfp8 =
