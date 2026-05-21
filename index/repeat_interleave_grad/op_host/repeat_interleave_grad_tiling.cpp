@@ -141,11 +141,6 @@ static ge::graphStatus Tiling4RepeatInterleaveGrad(gert::TilingContext* context)
 {
     OP_LOGD("RepeatInterleaveGradTiling tiling start");
     const auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    if (IsRegbaseSocVersion(context)) {
-        OP_LOGI("RepeatInterleaveGradDavid tiling start");
-        return Tiling4RepeatInterleaveGradDavid(context);
-    }
-
     RepeatInterleaveGradTilingData tiling;
     RepeatInterleaveGradInitShapeInfo(context, tiling);
     OP_LOGD("RepeatInterleaveGradTiling RepeatInterleaveGradInitShapeInfo");

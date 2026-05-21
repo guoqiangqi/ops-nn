@@ -558,9 +558,7 @@ bool DequantSwigluQuantDskTiling::IsPerformanceAndGroupIndexBrach() {
 }
 
 bool DequantSwigluQuantDskTiling::IsCapable() {
-  if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-    return false;
-  }
+  // 950 now uses 910b implementation, removed regbase detection
   return IsPerformanceAndGroupIndexBrach();
 }
 
