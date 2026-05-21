@@ -39,7 +39,7 @@ bool CheckBatchDav3510(const MatMulV3Args& args)
     if (args.batchInfo->batchC > 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "C",
             FormatString("%lu", args.batchInfo->batchC).c_str(),
-            FormatString("%s of %s must be equal to %d", "batch axis", "C (batchC)", 1).c_str());
+            FormatString("%s of %s must be equal to %d", "batch axis", "C", 1).c_str());
         return false;
     }
     return true;

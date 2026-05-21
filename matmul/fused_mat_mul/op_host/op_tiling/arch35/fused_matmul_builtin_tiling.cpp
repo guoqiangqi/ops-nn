@@ -138,7 +138,7 @@ ge::graphStatus OpSpecificCheck(
         if (x3DimNum < NUM_TWO || x3DimNum > NUM_THREE) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args.opName, "x3",
                 FormatString("%zu", x3DimNum).c_str(),
-                FormatString("The shape dim of %s must be %s", "x3", "2 or 3").c_str());
+                FormatString("The shape dim of %s must be within the range %s", "x3", "{2, 3}").c_str());
             return ge::GRAPH_FAILED;
         }
         if (x3Shape[x3DimNum - NUM_TWO] != static_cast<int64_t>(args.mValue) ||
@@ -155,8 +155,7 @@ ge::graphStatus OpSpecificCheck(
             if (x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC)) {
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x3, C",
                     FormatString("%ld, %lu", x3Shape[0], args.batchInfo->batchC).c_str(),
-                    FormatString("%s of %s must be %s or equal to %s of %s",
-                        "batch-axis", "x3", "1", "batch-axis", "C (broadcast rule)").c_str());
+                    FormatString("%s of %s must satisfy broadcast rule %s", "batch-axis", "x3 and C", "(equal or one is 1)").c_str());
                 return ge::GRAPH_FAILED;
             }
             args.batchX3 = x3Shape[0];
@@ -172,7 +171,7 @@ ge::graphStatus OpSpecificCheck(
         if (biasValue != nOriValue) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "bias, output",
                 FormatString("%ld, %ld", biasValue, nOriValue).c_str(),
-                FormatString("%s of %s must be equal to %s of %s", "last dim", "bias", "last dim", "output (nOriValue)").c_str());
+                FormatString("%s of %s must be equal to %s of %s", "last dim", "bias", "last dim", "output").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -237,7 +236,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(args.opName, "x1, x2",
             FormatString("%zu, %zu", aDims, bDims).c_str(),
-            FormatString("The shape dims of %s must not be greater than %d", "x1, x2", 6).c_str());
+            FormatString("The shape dims of %s must be %s %d", "x1, x2", "less than or equal to", 6).c_str());
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = aDims > NO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -261,7 +260,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     if (isBatchZero) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "x1",
             FormatString("[%lu, %lu]", batchInfo.batchA, batchInfo.batchB).c_str(),
-            FormatString("%s of %s must be a positive number", "batch axis", "x1 or x2").c_str());
+            FormatString("%s of %s must be a positive number", "batch axis", "x1").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -275,8 +274,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     bool batch0Invalid = batchInfo.batchA0 != batchInfo.batchB0 && batchInfo.batchA0 != 1UL && batchInfo.batchB0 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x1, x2",
-            FormatString("%s", "batch dimensions not compatible").c_str(),
-            FormatString("%s of %s must be %s or equal to %s of %s", "batch-axis", "x1, x2", "1", "batch-axis", "the other").c_str());
+            FormatString("[%lu, %lu, %lu, %lu], [%lu, %lu, %lu, %lu]",
+                batchInfo.batchA0, batchInfo.batchA1, batchInfo.batchA2, batchInfo.batchA3,
+                batchInfo.batchB0, batchInfo.batchB1, batchInfo.batchB2, batchInfo.batchB3).c_str(),
+            FormatString("%s of %s must satisfy broadcast rule %s", "batch-axis", "x1, x2", "(equal or one is 1)").c_str());
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(

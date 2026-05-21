@@ -177,8 +177,8 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
         if (x3Shape[0] != m || x3Shape[1] != n) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMatMul", "x3, output",
                 FormatString("(%ld, %ld), (%ld, %ld)", x3Shape[0], x3Shape[1], m, n).c_str(),
-                FormatString("%s of %s must be equal to %s, %s of %s must be equal to %s",
-                    "Shape[0]", "x3", "m", "Shape[1]", "x3", "n").c_str());
+                FormatString("%s of %s must be equal to %s of %s, %s of %s must be equal to %s of %s",
+                    "Shape[0]", "x3", "Shape[0]", "output", "Shape[1]", "x3", "Shape[1]", "output").c_str());
             return false;
         }
     }
@@ -189,7 +189,7 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
         if (biasValue != n) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMatMul", "bias, output",
                 FormatString("%ld, %ld", biasValue, n).c_str(),
-                FormatString("%s of %s must be equal to %s", "last dim", "bias", "n").c_str());
+                FormatString("%s of %s must be equal to %s of %s", "last dim", "bias", "last dim", "output").c_str());
             return false;
         }
     }
@@ -209,7 +209,7 @@ bool GetShape(const gert::TilingContext& context, int64_t& m, int64_t& n, int64_
         (GetInputDims(context.GetInputShape(1)->GetStorageShape(), ge::FORMAT_ND, knDims) != ge::GRAPH_SUCCESS)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON("FusedMatMul", "x1, x2",
             FormatString("%s", "invalid").c_str(),
-            FormatString("The shape dims of %s must be %d", "x1, x2", 2).c_str());
+            FormatString("when the format of %s is %s, The shape dims of %s must be %d. when the format of %s is %s, The shape dims of %s must be %d", "x1, x2", "ND", "x1, x2", 2, "x1, x2", "FRACTAL_NZ", "x1, x2", 4).c_str());
         return false;
     }
     uint64_t kIdxA = isATrans ? 0ULL : 1ULL;

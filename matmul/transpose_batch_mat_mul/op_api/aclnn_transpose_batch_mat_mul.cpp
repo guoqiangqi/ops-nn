@@ -252,7 +252,7 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && cubeMathType == -1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("TransposeBatchMatMul", "cubeMathType",
             FormatString("%d", cubeMathType).c_str(),
-            FormatString("The value of %s cannot be %s", "cubeMathType", "-1 for DAV_3510 architecture").c_str());
+            FormatString("The value of %s cannot be %s", "cubeMathType", "-1").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(CheckMathType(x1, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);

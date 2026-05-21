@@ -101,8 +101,8 @@ ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args &args)
 
     if (args.hasBias) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "bias",
-            FormatString("%s", "not null").c_str(),
-            FormatString("The value of %s cannot be %s", "bias", "not null").c_str());
+            "provided",
+            FormatString("The value of %s must be %s", "bias", "null").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -180,7 +180,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
         if (!aPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "aPerm",
                 FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-                FormatString("The value of %s must be %s", "aPerm", "[1,0,2] or [0,1,2]").c_str());
+                FormatString("The value of %s must be in %s", "aPerm", "{[1,0,2], [0,1,2]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -191,7 +191,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
         if (!bPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "bPerm",
                 FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-                FormatString("The value of %s must be %s", "bPerm", "[0,1,2] or [0,2,1]").c_str());
+                FormatString("The value of %s must be in %s", "bPerm", "{[0,1,2], [0,2,1]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -289,8 +289,8 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     idx++;
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias",
-            FormatString("%s", "not null").c_str(),
-            FormatString("The value of %s cannot be %s", "bias", "not null").c_str());
+            "provided",
+            FormatString("The value of %s must be %s", "bias", "null").c_str());
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* storageShape_scale = context_->GetOptionalInputShape(SCALE_IDX);

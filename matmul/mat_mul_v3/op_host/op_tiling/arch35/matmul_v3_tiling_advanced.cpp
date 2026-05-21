@@ -94,17 +94,18 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
                 Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
                 Ops::Base::ToString(args.biasType).c_str()).c_str(),
-            FormatString("The dtypes of %s must be within the range %s",
+            FormatString("The dtypes of %s must be the same and within the range %s. when the dtype of %s is %s, the dtypes of %s must be %s",
                 "x1, x2, y, bias",
-                "(FLOAT16,FLOAT16,FLOAT16,FLOAT16), (FLOAT16,FLOAT16,FLOAT16,FLOAT), (FLOAT16,FLOAT16,FLOAT,FLOAT16), (FLOAT16,FLOAT16,FLOAT,FLOAT), (FLOAT,FLOAT,FLOAT,FLOAT), (BF16,BF16,BF16,FLOAT), (BF16,BF16,BF16,BF16), (BF16,BF16,FLOAT,BF16), (BF16,BF16,FLOAT,FLOAT)").c_str());
+                "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y, bias", "FLOAT").c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args.opName,
             "x1, x2, y",
             FormatString("%s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
                 Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str()).c_str(),
-            FormatString("The dtypes of %s must be within the range %s",
-                "x1, x2, y", "(FLOAT16,FLOAT16,FLOAT16), (FLOAT16,FLOAT16,FLOAT), (FLOAT,FLOAT,FLOAT), (BF16,BF16,BF16), (BF16,BF16,FLOAT)").c_str());
+            FormatString("The dtypes of %s must be the same and within the range %s. when the dtype of %s is %s, the dtypes of %s must be %s",
+                "x1, x2, y",
+                "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y", "FLOAT").c_str());
         return ge::GRAPH_FAILED;
     }
 }
@@ -128,7 +129,7 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
         if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("MatMulV3", "x",
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args_.opName, "x",
             FormatString("(%ld, %ld)", dims[0], dims[1]).c_str(),
             FormatString("when the format of %s is %s, The shape of %s must be %s",
                 "x", "FRACTAL_NZ", "x", FormatString("(%ld, %ld)", storageShape0, storageShape1).c_str()).c_str());
@@ -213,8 +214,8 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
         if ((GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims) != ge::GRAPH_SUCCESS)) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "self",
                 FormatString("%zu", selfDimNum).c_str(),
-                FormatString("when the format of %s is %s, The shape dim of %s must be %s",
-                    "self", "ND or FRACTAL_NZ", "self", "2 (or 4 in NZ scene)").c_str());
+                FormatString("when the format of %s is %s, The shape dim of %s must be %s. when the format of %s is %s, The shape dim of %s must be %s",
+                    "self", "ND", "self", "2", "self", "FRACTAL_NZ", "self", "4").c_str());
             return false;
         }
     }
@@ -227,8 +228,8 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
         if ((GetInputDims(mat2StorageShape, mat2Shape, args_.bDtypeSize, args_.bFormat, knDims) != ge::GRAPH_SUCCESS)) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "mat2",
                 FormatString("%zu", mat2DimNum).c_str(),
-                FormatString("when the format of %s is %s, The shape dim of %s must be %s",
-                    "mat2", "ND or FRACTAL_NZ", "mat2", "2 (or 4 in NZ scene)").c_str());
+                FormatString("when the format of %s is %s, The shape dim of %s must be %s. when the format of %s is %s, The shape dim of %s must be %s",
+                    "mat2", "ND", "mat2", "2", "mat2", "FRACTAL_NZ", "mat2", "4").c_str());
             return false;
         }
     }

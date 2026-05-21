@@ -101,7 +101,7 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     if (ka != kb) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "a, b",
             FormatString("[%ld, %ld]", ka, kb).c_str(),
-            FormatString("%s of %s must be the same", "Shape[k-axis]", "parameters a and b").c_str());
+            FormatString("%s of %s must be the same", "Shape[k-axis]", "a, b").c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t m = aShape[args.isATrans ? 1 : 0];
