@@ -52,14 +52,9 @@ template <typename T, typename U>
 __aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::RegTensor<U>& src,
                                        MicroAPI::MaskReg& preg, uint32_t offset)
 {
-    if constexpr (IsSameType<T, half>::value && IsSameType<U, half>::value) {
+    if constexpr (IsSameType<T, half>::value) {
         MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
-                                                                              src, preg);
-    } else if constexpr (IsSameType<T, half>::value && IsSameType<U, float>::value) {
-        MicroAPI::RegTensor<half> xFp16;
-        MicroAPI::Cast<half, float, castB42B2>(xFp16, src, preg);
-        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
-                                                                              xFp16, preg);
+                                                                              (MicroAPI::RegTensor<half>&)src, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
@@ -85,10 +80,6 @@ __aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::Reg
         MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
                                                                          (__local_mem__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
-    } else if constexpr (IsSameType<T, half>::value && IsSameType<U, float>::value) {
-        MicroAPI::RegTensor<half> tmp;
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(tmp, (__local_mem__ half*)(input) + offset);
-        MicroAPI::Cast<float, half, castB22B4>(dst, tmp, preg);
     } else if constexpr (IsSameType<T, half>::value) {
         MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__local_mem__ half*)(input) + offset);
     } else if constexpr (sizeof(T) == FOUR) {
@@ -105,11 +96,7 @@ template <typename T, typename U>
 __aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst,
                                      MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
 {
-    if constexpr (IsSameType<T, half>::value && IsSameType<U, float>::value) {
-        MicroAPI::RegTensor<half> tmp;
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(tmp, (__local_mem__ half*)(input), offset);
-        MicroAPI::Cast<float, half, castB22B4>(dst, tmp, preg);
-    } else if constexpr (IsSameType<T, half>::value) {
+    if constexpr (IsSameType<T, half>::value) {
         MicroAPI::DataCopy<half>(dst, (__local_mem__ half*)(input), offset);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
@@ -231,8 +218,6 @@ private:
                                               int64_t maxCount);
     template <bool MERGE, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
     __aicore__ inline void ComputeSingleBlock(int32_t localCurIdx, int64_t dataCount, int64_t offset, int64_t curkW, int64_t curkH, int64_t curkHW);
-    template <typename calculateType, typename calIndexType, bool MERGE, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-    __aicore__ inline void ComputeSingleBlockImpl(int32_t localCurIdx, int64_t dataCount, int64_t offset, int64_t curkW, int64_t curkH, int64_t curkHW);
     template <bool CLEAR>
     __aicore__ inline void InitOutBuffer(int32_t localCurIdx);
     __aicore__ inline int64_t min(int64_t a, int64_t b)
@@ -677,26 +662,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
                                                                                    int64_t dataCount, int64_t offset,
                                                                                    int64_t curkW, int64_t curkH, int64_t curkHW)
 {
-    if constexpr (std::is_same<T1, half>::value) {
-        constexpr uint32_t halfRepeatElm = platform::GetVRegSize() / sizeof(half);
-        uint16_t halfRepeatTimes = (dataCount + halfRepeatElm - 1) / halfRepeatElm;
-        uint32_t halfNum = halfRepeatTimes * halfRepeatElm;
-        if (halfNum > INT16_MAX) {
-            ComputeSingleBlockImpl<float, int32_t, MERGE, SPLITKW, SPLITKHW, SPLITKDHW>(localCurIdx, dataCount, offset, curkW, curkH, curkHW);
-        } else {
-            ComputeSingleBlockImpl<half, int16_t, MERGE, SPLITKW, SPLITKHW, SPLITKDHW>(localCurIdx, dataCount, offset, curkW, curkH, curkHW);
-        }
-    } else {
-        ComputeSingleBlockImpl<float, int32_t, MERGE, SPLITKW, SPLITKHW, SPLITKDHW>(localCurIdx, dataCount, offset, curkW, curkH, curkHW);
-    }
-}
-
-template <typename T1, typename TINDEX>
-template <typename calculateType, typename calIndexType, bool MERGE, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::ComputeSingleBlockImpl(int32_t localCurIdx,
-                                                                                   int64_t dataCount, int64_t offset,
-                                                                                   int64_t curkW, int64_t curkH, int64_t curkHW)
-{
+    using calculateType = std::conditional_t<std::is_same<T1, half>::value, half, float>;
+    using calIndexType = std::conditional_t<std::is_same<T1, half>::value, int16_t, int32_t>;
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
     LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
@@ -704,7 +671,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
         calculateType f;
         uint32_t i;
     } minValue;
-    if constexpr (IsSameType<calculateType, half>::value) {
+    if constexpr (IsSameType<T1, half>::value) {
         minValue.i = FLOAT16_NEG_INF;
     } else {
         minValue.i = FLOAT32_NEG_INF;
