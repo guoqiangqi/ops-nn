@@ -213,8 +213,8 @@ bool QuantBatchMatmulInplaceAddTiling::CheckShapeVaild(const gert::Shape &x1Shap
         static_cast<uint64_t>(inputParams_.transA ? x1Shape.GetDim(0) :
                                                     x1Shape.GetDim(1));
     OP_CHECK_IF(x1KDimValue != x2KDimValue,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "x1",
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "x1, x2",
                     FormatString("x1 K=%lu, x2 K=%lu", x1KDimValue, x2KDimValue).c_str(),
                     "The K dimension of x1 must be equal to the K dimension of x2."),
                 return false);
@@ -281,7 +281,7 @@ bool QuantBatchMatmulInplaceAddTiling::CheckParamsForPerTensorQuant(
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "x1Scale, x2Scale",
             FormatString("[%ld], [%ld]", x1ScaleShape.GetDim(0), x2ScaleShape.GetDim(0)).c_str(),
-            "All axes of x1Scale and x2Scale must be equal to 1 in per-tensor quant mode."),
+            "The shapes of x1Scale and x2Scale must be [1] in per-tensor quant mode."),
         return false);
     return true;
 }
@@ -310,7 +310,8 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x1, x2",
-                        FormatString("batchA=%lu, batchB=%lu", inputParams_.batchA, inputParams_.batchB).c_str(),
+                        FormatString("x1 batch dim=%lu, x2 batch dim=%lu",
+                            inputParams_.batchA, inputParams_.batchB).c_str(),
                         "The batch dimensions of x1 and x2 must be broadcastable."),
                     return false);
     if (!SetQuantMode(scaleShape, pertokenShape) ||
