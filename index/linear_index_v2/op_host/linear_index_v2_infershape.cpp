@@ -73,7 +73,6 @@ static graphStatus InferDataTypeForLinearIndexV2(gert::InferDataTypeContext* con
     }
 
     auto indicesDtype = context->GetDynamicInputDataType(0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     context->SetOutputDataType(0, indicesDtype);
     return GRAPH_SUCCESS;
 }
