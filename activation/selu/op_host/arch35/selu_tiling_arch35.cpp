@@ -101,11 +101,27 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// 用户约定：所有非 fp32 dtype 中间都走 cast-to-fp32 路径，computeTypeSize 固定为 4。
-static ge::graphStatus GetTypeSizeByDtype(gert::TilingContext* context, ge::DataType dataType,
-                                          int64_t& typeSize, int64_t& computeTypeSize)
+// Empty tensor (totalElements=0): blockDim=1，kernel 内提前返回
+static void SetEmptyTensorTiling(gert::TilingContext* context, SeluTilingData* tiling, ge::DataType dataType)
 {
-    computeTypeSize = 4;
+    tiling->totalElements = 0;
+    tiling->blockFactor = 0;
+    tiling->ubFactor = 0;
+    context->SetBlockDim(1);
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
+
+// dtype 推导与 UB 切分在同一函数内，确保 typeSize ∈ {1,2,4} 的常量约束对所有除法可见。
+// Buffer layout per element: inputQueue + outputQueue (typeSize) + tmpBuf1 + tmpBuf2 (computeTypeSize=4)
+//   ubDivisor = (2*typeSize + 2*computeTypeSize) / typeSize
+static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingData* tiling,
+                                      ge::DataType dataType, int64_t totalElements,
+                                      uint64_t ubSize, int64_t coreNum)
+{
+    // 用户约定：所有非 fp32 dtype 中间都走 cast-to-fp32，computeTypeSize 固定为 4
+    int64_t typeSize = 4;
+    int64_t computeTypeSize = 4;
     switch (dataType) {
         case ge::DT_FLOAT:
         case ge::DT_INT32:
@@ -122,32 +138,11 @@ static ge::graphStatus GetTypeSizeByDtype(gert::TilingContext* context, ge::Data
             OP_LOGE(context, "Selu: unexpected dtype %d", static_cast<int>(dataType));
             return ge::GRAPH_FAILED;
     }
-    return ge::GRAPH_SUCCESS;
-}
 
-// Empty tensor (totalElements=0): blockDim=1，kernel 内提前返回
-static void SetEmptyTensorTiling(gert::TilingContext* context, SeluTilingData* tiling, ge::DataType dataType)
-{
-    tiling->totalElements = 0;
-    tiling->blockFactor = 0;
-    tiling->ubFactor = 0;
-    context->SetBlockDim(1);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-}
-
-// Buffer layout per element: inputQueue + outputQueue (typeSize) + tmpBuf1 + tmpBuf2 (computeTypeSize)
-//   ubDivisor = (2*typeSize + 2*computeTypeSize) / typeSize
-static ge::graphStatus ComputeTilingParams(gert::TilingContext* context, SeluTilingData* tiling,
-                                            int64_t totalElements, int64_t typeSize,
-                                            int64_t computeTypeSize, uint64_t ubSize, int64_t coreNum)
-{
     int64_t ubBlockSize = 32 / typeSize; // 32-byte alignment in elements
-
     int64_t blockFactor = CeilDiv(totalElements, coreNum);
     blockFactor = ((blockFactor + ubBlockSize - 1) / ubBlockSize) * ubBlockSize;
     int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
-
     int64_t ubDivisor = (2 * typeSize + 2 * computeTypeSize) / typeSize;
     int64_t ubFactor = FloorAlign(
         FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor),
@@ -182,19 +177,13 @@ static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tiling, sizeof(SeluTilingData), 0, sizeof(SeluTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    int64_t typeSize = 4;
-    int64_t computeTypeSize = 4;
-    OP_CHECK_IF(GetTypeSizeByDtype(context, dataType, typeSize, computeTypeSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetTypeSizeByDtype error"), return ge::GRAPH_FAILED);
-
     if (totalElements == 0) {
         SetEmptyTensorTiling(context, tiling, dataType);
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(ComputeTilingParams(context, tiling, totalElements, typeSize, computeTypeSize,
-                                     ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ComputeTilingParams error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeTiling(context, tiling, dataType, totalElements, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeTiling error"), return ge::GRAPH_FAILED);
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
