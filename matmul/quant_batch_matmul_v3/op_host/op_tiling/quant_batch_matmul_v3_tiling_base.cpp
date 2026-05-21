@@ -35,6 +35,8 @@ constexpr int32_t IDX_N_LOW = 4;
 constexpr int32_t IDX_N_HIGH = 5;
 constexpr int32_t IDX_B_LOW = 6;
 
+constexpr size_t SHIFT_VALUE_INDEX = 4;
+
 constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
 constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
@@ -203,6 +205,16 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
             inputParams_.groupSizeN = (inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE; // 16 is the bit size of MKN group size
             inputParams_.groupSizeM = (inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE; // groupSizeM start at 32 bit of groupSize
         }
+
+        int64_t fixed_shift_value = -2;
+        if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+            auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(idx++);
+            fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
+        }
+        
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "fixed_shift_value is %ld",
+                              fixed_shift_value);
+
     }
 
     QuantBatchMatmulV3Trans trans = QuantBatchMatmulV3Trans::NO_TRANS;

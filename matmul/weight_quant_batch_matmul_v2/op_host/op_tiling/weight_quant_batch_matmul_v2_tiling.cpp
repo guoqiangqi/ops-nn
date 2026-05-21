@@ -91,6 +91,15 @@ void GetAttrs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext*
 
     matmulInfo.transA = transposeX != nullptr && *transposeX;
     matmulInfo.transB = transposeWeight != nullptr && *transposeWeight;
+
+    size_t SHIFT_VALUE_INDEX = 4;
+    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(idx++);
+        fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
+    }
+    
+    CUBE_INNER_ERR_REPORT(opName_, "fixed_shift_value is %ld",
+                            fixed_shift_value);
 }
 
 uint64_t GetBatchSize(const gert::Shape& shape)
