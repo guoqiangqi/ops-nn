@@ -11,9 +11,6 @@
 /*!
  * \file block_epilogue_fixpipe_fusion.h
  * \brief BlockEpilogue for fixpipe path with FusionOp (Add/Mul).
- *        After fixpipe writes matmul result to UB, this epilogue reads x3 from GM,
- *        does Add/Mul in UB, then writes result to GM.
- *        Interface is compatible with BlockEpilogueFixpipe.
  */
 
 #pragma once
@@ -38,6 +35,7 @@ template <
 class BlockEpilogueFixpipeFusion {
 public:
     using FusionParams = typename FusionOp_::Params;
+    using DataTypeX3 = typename FusionOp_::DataTypeX3;
 
     __aicore__ inline BlockEpilogueFixpipeFusion()
     {}
@@ -60,51 +58,31 @@ public:
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();
-    // block shape: mL1, nL1, k, batch, mL0, nL0
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    // input ub tensor and output global tensor
     AscendC::LocalTensor<DataTypeIn> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::LocalTensor<DataTypeIn> ubLocalTmp_;
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
-    AscendC::GlobalTensor<DataTypeIn> x3Global_;
+    AscendC::GlobalTensor<DataTypeX3> x3Global_;
 
-    // attribute
     ProblemShape problemShape_;
     int64_t ubBaseOffset_{0};
 
     __aicore__ inline void Init(Params const &params, ProblemShape &problemShape)
     {
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut *>(params.outGmAddr));
-        x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn *>(params.fusionParams.inputGmAddr));
+        x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeX3 *>(params.fusionParams.inputGmAddr));
         problemShape_ = problemShape;
         ASCENDC_ASSERT(sizeof(DataTypeIn) >= sizeof(DataTypeOut),
             { KERNEL_LOG(KERNEL_EORROR, "Unsupport dtype size %zu, %zu!", sizeof(DataTypeIn), sizeof(DataTypeOut)); });
     }
 
-    __aicore__ inline void Run(BlockShape const &blockShape, int64_t dstOffset, bool splitM)
+    __aicore__ inline void RunSameType(BlockShape const &blockShape, int64_t offset, int64_t blockShapeM,
+                                       int64_t blockShapeN, int64_t blockShapeNAlign)
     {
-        int64_t blockShapeM = Get<MNK_M0>(blockShape);
-        int64_t halfBlockShapeM = Cmct::Gemm::CeilDiv(blockShapeM, AscendC::GetTaskRation());
-        if (splitM) {
-            blockShapeM = (static_cast<uint64_t>(blockShapeM) & 1UL) > 0UL
-                              ? (halfBlockShapeM - AscendC::GetSubBlockIdx())
-                              : halfBlockShapeM;
-        }
-        int64_t blockShapeN = Get<MNK_N0>(blockShape);
         int64_t N = Get<MNK_N>(problemShape_);
-        int64_t blockShapeNAlign = static_cast<int64_t>(
-            Cmct::Gemm::Align(static_cast<uint64_t>(blockShapeN),
-                              static_cast<uint64_t>(AscendC::AuxGetC0Size<DataTypeOut>())));
         int64_t resultCount = blockShapeM * blockShapeNAlign;
-        if (resultCount <= 0) {
-            return;
-        }
-        // GM offset: SubBlock 1 needs extra offset
-        int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
-
-        // Fixpipe writes each UB row with N aligned to C0. Keep x3 in the same row layout.
         int64_t ubTotalElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
         int64_t x3StageElems = ubTotalElems - ubBaseOffset_ - resultCount;
         int64_t stageRows = x3StageElems / blockShapeNAlign;
@@ -141,7 +119,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-            if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
+            if constexpr (DispatchPolicy::enableAdd) {
                 AscendC::Add(mmLocal, mmLocal, x3Local, curCount);
             } else {
                 AscendC::Mul(mmLocal, mmLocal, x3Local, curCount);
@@ -160,10 +138,85 @@ public:
         }
     }
 
+    __aicore__ inline void RunMixedType(BlockShape const &blockShape, int64_t offset, int64_t blockShapeM,
+                                        int64_t blockShapeN, int64_t blockShapeNAlign)
+    {
+        int64_t N = Get<MNK_N>(problemShape_);
+        int64_t resultCount = blockShapeM * blockShapeNAlign;
+        int64_t ubTotalElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
+        int64_t x3RawBytes = static_cast<int64_t>(
+            Cmct::Gemm::Align(static_cast<uint64_t>(blockShapeN * sizeof(DataTypeX3)), static_cast<uint64_t>(UB_ALIGN_SIZE)));
+        int64_t x3RawElemsAsIn = x3RawBytes / static_cast<int64_t>(sizeof(DataTypeIn));
+        int64_t scratchNeed = x3RawElemsAsIn + blockShapeN;
+        ASCENDC_ASSERT((ubTotalElems - ubBaseOffset_ - resultCount) > scratchNeed, {
+            KERNEL_LOG(KERNEL_EORROR, "Unsupport mixed fixpipe fusion UB size %ld, %ld, %ld!",
+                ubTotalElems - ubBaseOffset_ - resultCount, x3RawElemsAsIn, blockShapeN);
+        });
+
+        AscendC::LocalTensor<DataTypeX3> x3Raw = ubLocalTmp_[resultCount].template ReinterpretCast<DataTypeX3>();
+        AscendC::LocalTensor<DataTypeIn> x3Cast = ubLocalTmp_[resultCount + x3RawElemsAsIn];
+        AscendC::LocalTensor<DataTypeOut> outLocal = ubLocalTmp_[resultCount].template ReinterpretCast<DataTypeOut>();
+        AscendC::DataCopyPadExtParams<DataTypeX3> padParams{false, 0, 0, 0};
+        AscendC::DataCopyExtParams x3CopyParams{1, static_cast<uint32_t>(blockShapeN * sizeof(DataTypeX3)), 0, 0, 0};
+        AscendC::DataCopyExtParams outCopyParams{1, static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0, 0, 0};
+
+        for (int64_t row = 0; row < blockShapeM; ++row) {
+            int64_t curOffset = offset + row * N;
+            AscendC::LocalTensor<DataTypeIn> mmLocal = ubLocalTmp_[row * blockShapeNAlign];
+
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::DataCopyPad(x3Raw, x3Global_[curOffset], x3CopyParams, padParams);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+            Cast(x3Cast, x3Raw, AscendC::RoundMode::CAST_RINT, blockShapeN);
+            AscendC::PipeBarrier<PIPE_V>();
+
+            if constexpr (DispatchPolicy::enableAdd) {
+                AscendC::Add(mmLocal, mmLocal, x3Cast, blockShapeN);
+            } else {
+                AscendC::Mul(mmLocal, mmLocal, x3Cast, blockShapeN);
+            }
+            AscendC::PipeBarrier<PIPE_V>();
+
+            Cast(outLocal, mmLocal, AscendC::RoundMode::CAST_RINT, blockShapeN);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], outLocal, outCopyParams);
+        }
+    }
+
+    __aicore__ inline void Run(BlockShape const &blockShape, int64_t dstOffset, bool splitM)
+    {
+        int64_t blockShapeM = Get<MNK_M0>(blockShape);
+        int64_t halfBlockShapeM = Cmct::Gemm::CeilDiv(blockShapeM, AscendC::GetTaskRation());
+        if (splitM) {
+            blockShapeM = (static_cast<uint64_t>(blockShapeM) & 1UL) > 0UL
+                              ? (halfBlockShapeM - AscendC::GetSubBlockIdx())
+                              : halfBlockShapeM;
+        }
+        int64_t blockShapeN = Get<MNK_N0>(blockShape);
+        int64_t N = Get<MNK_N>(problemShape_);
+        int64_t blockShapeNAlign = static_cast<int64_t>(
+            Cmct::Gemm::Align(static_cast<uint64_t>(blockShapeN),
+                              static_cast<uint64_t>(AscendC::AuxGetC0Size<DataTypeOut>())));
+        int64_t resultCount = blockShapeM * blockShapeNAlign;
+        if (resultCount <= 0) {
+            return;
+        }
+        int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
+
+        if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
+            RunSameType(blockShape, offset, blockShapeM, blockShapeN, blockShapeNAlign);
+        } else {
+            RunMixedType(blockShape, offset, blockShapeM, blockShapeN, blockShapeNAlign);
+        }
+    }
+
     __aicore__ inline auto GetTensor(uint64_t uBPingPong)
     {
-        // GetTensor from ub — same layout as BlockEpilogueFixpipe
-        int64_t ubOffset = (uBPingPong * AscendC::TOTAL_UB_SIZE / sizeof(DataTypeOut)) >> 1;
+        int64_t ubOffset = (uBPingPong * AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)) >> 1;
         ubBaseOffset_ = ubOffset;
         ubLocalTmp_ = ubLocal_[ubOffset];
         return ubLocalTmp_;

@@ -497,7 +497,9 @@ public:
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = splitM_ ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM; // 切m需要m是2对齐
-        fixpipeParams.dstStride = fixpipeParams.nSize;
+        fixpipeParams.dstStride = AscendC::IsSameType<C_T, float>::value
+                                      ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>())
+                                      : fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE); // 单位CO_SIZE (16*sizeof(C_T))
 
         if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {

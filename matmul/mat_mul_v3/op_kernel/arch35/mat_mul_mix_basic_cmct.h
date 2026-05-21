@@ -36,6 +36,24 @@ struct FusionOpSelector<OP_TYPE_ADD, OutType> {
     using type = Block::FusionAdd<OutType, OutType>;
 };
 
+template<uint64_t OpType, class MmadOutType, class OutType>
+struct FusionOpSelectorMixed;
+
+template<class MmadOutType, class OutType>
+struct FusionOpSelectorMixed<OP_TYPE_MUL, MmadOutType, OutType> {
+    using type = Block::FusionMul<MmadOutType, MmadOutType, OutType>;
+};
+
+template<class MmadOutType, class OutType>
+struct FusionOpSelectorMixed<OP_TYPE_ADD, MmadOutType, OutType> {
+    using type = Block::FusionAdd<MmadOutType, MmadOutType, OutType>;
+};
+
+template<class MmadOutType, class OutType>
+struct FusionOpSelectorMixed<0, MmadOutType, OutType> {
+    using type = Block::DefaultFusion<MmadOutType, MmadOutType>;
+};
+
 template<class OutType>
 struct FusionOpSelector<0, OutType> {
     using type = Block::DefaultFusion<OutType, OutType>;
@@ -46,45 +64,34 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
-    // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
     using L0TileShape = AscendC::Shape<_0, _0, _0>;
 
-    // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
+    using MmadOutType = float;
     using OutType = C_TYPE;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
 
-    // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
-
-    // 定义MMAD类型
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
-        DispatchPolicy>;
-
-    // 定义Fusion类型
-    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
-
-    // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
-
-    // 定义shape的形状，tuple保存 m n k batch
+        AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
+        BlockScheduler, DispatchPolicy>;
+    using FusionOp = typename FusionOpSelectorMixed<FUSED_OP_TYPE, MmadOutType, OutType>::type;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
     using ProblemShape = MatmulShape;
 
-    // 定义Kernel类型
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, yGM, biasGM},                           // gm addr
-        {yGM, {x3GM}},                                     // epilogue and fusion args
+        {tilingData.m, tilingData.n, tilingData.k, batch},
+        {aGM, bGM, yGM, biasGM},
+        {yGM, {x3GM}},
         {&tilingData}};
 
     MatmulKernel mm;

@@ -25,11 +25,12 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
-template <typename DataTypeOut_, typename DataTypeIn_>
+template <typename DataTypeOut_, typename DataTypeIn_, typename DataTypeX3_ = DataTypeIn_>
 class FusionMul {
 public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
+    using DataTypeX3 = DataTypeX3_;
     __aicore__ inline FusionMul(){};
 
     struct Arguments {
@@ -42,7 +43,8 @@ public:
 
     static constexpr uint16_t ZERO_FLAG = 0;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    AscendC::GlobalTensor<DataTypeIn> inputGlobal_;
+    AscendC::LocalTensor<DataTypeX3> x3ReadLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::GlobalTensor<DataTypeX3> inputGlobal_;
     int64_t stageSize_{0};
     int64_t ubCalcM_{0};
     int64_t ubCalcN_{0};
@@ -53,35 +55,66 @@ public:
                                 int64_t& ubOffset, int64_t& stageSize)
     {
         static constexpr int64_t stageNum = 2;
-        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr));
+        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeX3*>(params.inputGmAddr));
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
         ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(DataTypeIn)), {
             KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(DataTypeIn));
         });
+        int64_t bytesPerStageElem = sizeof(DataTypeIn);
+        if constexpr (!AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
+            bytesPerStageElem += sizeof(DataTypeX3);
+        }
         stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+            static_cast<int64_t>(lastUBSize / stageNum / bytesPerStageElem / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+        if constexpr (!AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
+            x3ReadLocal_ = ubTensor[ubOffset].template ReinterpretCast<DataTypeX3>();
+            int64_t x3ReadBytes = stageSize_ * sizeof(DataTypeX3);
+            int64_t x3ReadSizeAsIn = x3ReadBytes / sizeof(DataTypeIn);
+            ubOffset += x3ReadSizeAsIn;
+        }
         inputLocal_ = ubTensor[ubOffset];
         ubOffset += stageSize_;
         stageSize = stageSize_;
     }
 
+    __aicore__ inline void CastX3Rows(
+        AscendC::LocalTensor<DataTypeIn>& castLocal, const AscendC::LocalTensor<DataTypeX3>& readLocal,
+        int64_t rowCount, int64_t rowStride)
+    {
+        for (int64_t row = 0; row < rowCount; ++row) {
+            int64_t rowOffset = row * rowStride;
+            Cast(castLocal[rowOffset], readLocal[rowOffset], AscendC::RoundMode::CAST_RINT, rowStride);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
     __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
-                                      AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
+                                      AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int strideN, int64_t stageSize)
     {
-        int64_t curAivNAlign = AlignBlock<DataTypeIn>(curAivN);
+        int64_t curAivNAlign = AscendC::Align(curAivN, 16L);
+        int64_t rowCount = stageSize / curAivNAlign;
 
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
-                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeOut)),
-                                     static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn)), 0, 0};
-        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{true, 0, 0, 0};
-        AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeX3)),
+                                     static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeX3)), 0, 0};
+        AscendC::DataCopyPadExtParams<DataTypeX3> padParams{true, 0, 0, 0};
+        if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
+            AscendC::DataCopyPad(outputLocal, inputGlobal_[offset], copyParams, padParams);
+        } else {
+            AscendC::DataCopyPad(x3ReadLocal_, inputGlobal_[offset], copyParams, padParams);
+        }
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
+        if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
+            AscendC::Mul(outputLocal, outputLocal, srcLocal, stageSize);
+        } else {
+            CastX3Rows(inputLocal_, x3ReadLocal_, rowCount, curAivNAlign);
+            AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
+        }
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -93,4 +126,3 @@ public:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
