@@ -441,6 +441,6 @@ auto holder = gert::TilingContextFaker()
 
 1. 写完 tiling → `bash build.sh --ophost --soc=ascend950`
 2. 编译通过 → 写 kernel
-3. 写完 kernel → `bash build.sh --soc=ascend950`（kernel 编译）
+3. 写完 kernel → `bash build.sh --opkernel --ops=xxx --soc=ascend950`（kernel 编译）
 4. 写完 UT → `bash build.sh -u --ophost --ops=xxx --soc=ascend950`
 5. UT 通过 → 完成

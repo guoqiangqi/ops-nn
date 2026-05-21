@@ -14,6 +14,42 @@ UB 大小划分见 [[reduce-ub-partition-rules]]；二分累加流程见 [[reduc
 
 ## 一、Pattern 与合轴前置
 
+### 1.0 Host 与 framework 的输入契约（值依赖输入）
+
+> 这是 §1.1 「pattern 预处理」能成立的**前提**。先讲契约、再讲算法。
+
+#### 1.0.1 什么是"值依赖输入"
+
+reduce 类算子的 host 端要做 pattern 预处理（§1.1 四步），核心依赖是 axes / dims / reduction_indices 这种**轴号张量**。`infershape` 要按 axes 算 output shape；`tiling` 要按 axes 给每根轴打 A/R 标记、合轴、补 ARA。**这些都需要 axes 张量的实际数值**。
+
+framework 默认假设 host 端只读输入张量的 shape / dtype；要让 framework 把张量内容（const folding / 调度运行）也带进 `InferShape` / `Tiling` 的 context，**必须显式声明该输入是"值依赖"的**。
+
+#### 1.0.2 三处契约（缺一不可）
+
+| # | 位置 | 声明 |
+|---|------|------|
+| 1 | `op_def.cpp` 输入定义 | `this->Input("axes").ParamType(REQUIRED).ValueDepend(OPTIONAL)...` |
+| 2 | `IMPL_OP_INFERSHAPE` 注册块 | `.InputsDataDependency({idx})` |
+| 3 | `IMPL_OP_OPTILING` 注册块 | `.TilingInputsDataDependency({idx})` |
+
+`idx` = 该输入在 `Input("...")` 链中的索引（从 0 开始）。例：reduce 系列里 `x` 在 0、`axes` 在 1，则三处都填 `{1}`。
+
+`ValueDepend(OPTIONAL)` 第二参数语义：
+- **OPTIONAL**（推荐）：axes 既可以是图编译期常量，也可以是运行期张量；两种情形 framework 都会把内容带进 context
+- **REQUIRED**：强制 axes 是常量；非常量场景算子不可用（适合纯静态 shape 算子）
+
+#### 1.0.3 哪些输入是值依赖
+
+| 输入语义 | 是否值依赖 | 理由 |
+|----------|----------|------|
+| 主数据张量 `x` | ❌ 否 | host 端只读 shape / dtype，不读元素值 |
+| 轴号张量 `axes` / `dims` / `reduction_indices` | ✅ 是 | host pattern 预处理 / output shape 推导都要按内容做决策 |
+| 标量参数张量（如 mean/var/scale）| ❌ 否（一般） | shape/dtype 足够，元素值在 kernel 端用 |
+| shape 描述张量（如 `reshape` 的 `target_shape`）| ✅ 是 | infershape 要按内容算输出形状 |
+| 索引张量（如 `gather` 的 `indices`）| 看情况 | 若 tiling 要按索引去重 / 分桶 → 是；纯 kernel 读 → 否 |
+
+经验法则：**问"infershape 或 tiling 阶段要不要解引用这个张量的 `GetData<T>()`？" → 是 → 值依赖**。
+
 ### 1.1 输入 pattern 规则（host 侧已经做完）
 
 按顺序执行四步：

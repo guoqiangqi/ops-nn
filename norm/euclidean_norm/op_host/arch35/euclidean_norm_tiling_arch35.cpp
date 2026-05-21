@@ -1,0 +1,740 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file euclidean_norm_tiling.cpp
+ * \brief EuclideanNorm 算子 host tiling 实现。
+ *
+ * 完全套用 reduce-normal-pattern-design.md 的 normal 模板：
+ *   1) 读 axes 张量 + keep_dims attr  → 建 A/R 类型表
+ *   2) 标准 4 步 pattern 预处理：去 1 / 合轴 / 补 leading A / 补 ARA
+ *   3) 双切分：先定 aSplit + aUbFactor，再用剩余 UB 反解 rSplit + rUbFactor；R 全载时回头扩 A
+ *   4) 多核切分（动态选 A 轴）
+ *   5) 算 rLoopCntTotal、UB sizes，填 tilingdata + tilingkey + blockDim + workspace=0
+ *
+ * Reducer = sum；EuclideanNorm 在 tiling 阶段与 reduce_sum 完全相同。
+ */
+
+#include <algorithm>
+#include <set>
+#include <vector>
+#include <cstring>
+
+#include "euclidean_norm_tiling_arch35.h"
+
+#include "log/log.h"
+#include "util/math_util.h"
+#include "util/platform_util.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "../../op_kernel/arch35/euclidean_norm_tiling_data.h"
+#include "../../op_kernel/arch35/euclidean_norm_tiling_key.h"
+
+namespace optiling {
+
+// 输入 / 输出 / 属性的固定索引
+static constexpr size_t kInputXIdx       = 0;
+static constexpr size_t kInputAxesIdx    = 1;
+static constexpr size_t kOutputYIdx      = 0;
+static constexpr size_t kAttrKeepDimsIdx = 0;
+
+// pattern 上限
+static constexpr int32_t kMinAxisNum = 2;
+static constexpr int32_t kMaxAxisNum = EUCLIDEAN_NORM_MAX_AXIS_NUM;
+
+// UB 分配预算常量（与设计文档 §五对应）
+static constexpr int64_t kCacheBufBytes = 16 * 1024;     // cacheBuf 固定 16 KB
+static constexpr int64_t kFp32Bytes     = 4;             // ComputeT = fp32
+static constexpr int64_t kDbFactor      = 2;             // 主链路 DB
+static constexpr int64_t kNPreReuse     = 1;             // x 单输入，自身复用槽
+static constexpr int64_t kNPreParallel  = 0;             // 无并行槽
+static constexpr int64_t kNOut          = 1;             // y 单输出
+static constexpr int64_t kTmpBufCopies  = 2;             // 主+尾共 2 份 fp32
+
+// 内部工作上下文：把 tiling 过程中演化的字段统一聚合，
+// 避免函数签名传 20 个参数。
+struct EuclideanNormCtx {
+    // 平台
+    int64_t coreNum = 0;
+    int64_t ubSize  = 0;
+    int64_t blockSize     = 32;
+    int64_t cacheLineSize = 256;
+
+    // 输入
+    ge::DataType xDtype = ge::DT_UNDEFINED;
+    int64_t dtypeSize   = 0;                          // sizeof(D_T)
+    std::vector<int64_t> xShape;                      // x 各维 size
+    std::vector<int64_t> reduceAxes;                  // 归一化、排序、去重后的 reduce 轴下标集合
+
+    // pattern 描述（合轴 / 去 1 / 补 ARA 后）
+    std::vector<int64_t> axisShape;
+    std::vector<bool>    isReduceAxis;                // axisShape[i] 对应是否 R 轴
+    int32_t axisNum = 0;                              // 等于 axisShape.size()
+    bool    isTailR = false;
+
+    // 切分
+    int32_t aSplitAxisIdx = 0;
+    int32_t rSplitAxisIdx = 0;
+    int64_t aUbFactor       = 0;
+    int64_t aUbFactorAlign  = 0;
+    int64_t rUbFactor       = 0;
+    int64_t innerAProd      = 0;
+    int64_t innerAProdAlign = 0;
+    int64_t innerRProd      = 0;
+    int64_t innerRProdAlign = 0;
+
+    // 多核
+    int32_t aBlkSplitAxisIdx = 0;
+    int64_t aBlkFactor       = 0;
+    int32_t usedCoreNum      = 0;
+
+    // 外层 R loop
+    int64_t rLoopCntTotal = 0;
+
+    // UB sizes（字节）
+    int64_t preReduceUbSize  = 0;
+    int64_t postReduceUbSize = 0;
+    int64_t tmpBufUbSize     = 0;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1) 平台 / shape / dtype 信息收集
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    ctx.coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(ctx.coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+
+    uint64_t ub = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
+    ctx.ubSize = static_cast<int64_t>(ub);
+    OP_CHECK_IF(ctx.ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+
+    ctx.blockSize     = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
+    ctx.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
+    OP_CHECK_IF(ctx.blockSize == 0 || ctx.cacheLineSize == 0,
+                OP_LOGE(context, "blockSize=%ld or cacheLineSize=%ld is 0",
+                        ctx.blockSize, ctx.cacheLineSize),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    auto xShapePtr = context->GetInputShape(kInputXIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    const gert::Shape& xS = xShapePtr->GetStorageShape();
+    const size_t rank = xS.GetDimNum();
+    OP_CHECK_IF(rank == 0, OP_LOGE(context, "x rank is 0; scalar input not supported"),
+                return ge::GRAPH_FAILED);
+    ctx.xShape.assign(rank, 0);
+    for (size_t i = 0; i < rank; ++i) {
+        ctx.xShape[i] = xS.GetDim(i);
+        OP_CHECK_IF(ctx.xShape[i] <= 0,
+                    OP_LOGE(context, "x dim[%zu]=%ld is non-positive (dynamic shape not allowed at tiling)",
+                            i, ctx.xShape[i]),
+                    return ge::GRAPH_FAILED);
+    }
+
+    auto xDesc = context->GetInputDesc(kInputXIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    ctx.xDtype = xDesc->GetDataType();
+    const std::set<ge::DataType> kSupported = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32};
+    OP_CHECK_IF(kSupported.count(ctx.xDtype) == 0,
+                OP_LOGE(context, "unsupported x dtype %d (expect fp16/bf16/fp32/int32)",
+                        static_cast<int>(ctx.xDtype)),
+                return ge::GRAPH_FAILED);
+    ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.xDtype));
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2) axes 张量解析 + A/R 类型表
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus ParseAxesTensor(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    const gert::Tensor* axesTensor = context->GetInputTensor(kInputAxesIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, axesTensor);
+    const int64_t axesNum = axesTensor->GetShapeSize();
+    const int64_t xRank   = static_cast<int64_t>(ctx.xShape.size());
+    ctx.reduceAxes.clear();
+
+    if (axesNum == 0) {
+        // 空 axes：合法，走 PadAraIfPureA 退化路径
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // op_def 中 axes 支持 DT_INT32 / DT_INT64（IndexNumberType），两条解析分支必须并存。
+    std::set<int64_t> seen;
+    auto pushOne = [&](int64_t v, int64_t idx) -> ge::graphStatus {
+        OP_CHECK_IF(v < -xRank || v >= xRank,
+                    OP_LOGE(context, "axes[%ld]=%ld out of range [-%ld, %ld)",
+                            idx, v, xRank, xRank),
+                    return ge::GRAPH_FAILED);
+        const int64_t norm = (v < 0) ? (v + xRank) : v;
+        OP_CHECK_IF(!seen.insert(norm).second,
+                    OP_LOGE(context, "duplicate axis %ld in axes (input idx=%ld)", norm, idx),
+                    return ge::GRAPH_FAILED);
+        ctx.reduceAxes.push_back(norm);
+        return ge::GRAPH_SUCCESS;
+    };
+
+    const ge::DataType dt = axesTensor->GetDataType();
+    if (dt == ge::DT_INT32) {
+        const int32_t* data = axesTensor->GetData<int32_t>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, data);
+        for (int64_t i = 0; i < axesNum; ++i) {
+            if (pushOne(static_cast<int64_t>(data[i]), i) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+        }
+    } else if (dt == ge::DT_INT64) {
+        const int64_t* data = axesTensor->GetData<int64_t>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, data);
+        for (int64_t i = 0; i < axesNum; ++i) {
+            if (pushOne(data[i], i) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+        }
+    } else {
+        OP_LOGE(context, "axes dtype %d is not int32/int64", static_cast<int>(dt));
+        return ge::GRAPH_FAILED;
+    }
+    std::sort(ctx.reduceAxes.begin(), ctx.reduceAxes.end());
+    return ge::GRAPH_SUCCESS;
+}
+
+// 把 x 的 shape 与 reduceAxes 合成「轴列表 + R 标记」（pattern 预处理的初态）
+static void BuildInitialAxisList(EuclideanNormCtx& ctx)
+{
+    const size_t rank = ctx.xShape.size();
+    ctx.axisShape    = ctx.xShape;
+    ctx.isReduceAxis.assign(rank, false);
+    for (int64_t a : ctx.reduceAxes) {
+        ctx.isReduceAxis[static_cast<size_t>(a)] = true;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3) Pattern 预处理 4 步（顺序不可换）
+// ─────────────────────────────────────────────────────────────────────────────
+// 3.1 去 1：所有 size==1 的轴整根删除；非空保留：若 ∏shape==1 则保留 1 根 A=1 占位
+static void DropSizeOneAxes(EuclideanNormCtx& ctx)
+{
+    std::vector<int64_t> newShape;
+    std::vector<bool>    newIsR;
+    for (size_t i = 0; i < ctx.axisShape.size(); ++i) {
+        if (ctx.axisShape[i] != 1) {
+            newShape.push_back(ctx.axisShape[i]);
+            newIsR.push_back(ctx.isReduceAxis[i]);
+        }
+    }
+    if (newShape.empty()) {
+        // ∏shape==1：保留 1 根 A=1 占位
+        newShape.push_back(1);
+        newIsR.push_back(false);
+    }
+    ctx.axisShape    = std::move(newShape);
+    ctx.isReduceAxis = std::move(newIsR);
+}
+
+// 3.2 合轴：连续 A 合并为 1 根，连续 R 合并为 1 根
+static void FuseAxis(EuclideanNormCtx& ctx)
+{
+    std::vector<int64_t> fusedShape;
+    std::vector<bool>    fusedIsR;
+    for (size_t i = 0; i < ctx.axisShape.size(); ++i) {
+        if (!fusedShape.empty() && fusedIsR.back() == ctx.isReduceAxis[i]) {
+            fusedShape.back() *= ctx.axisShape[i];
+        } else {
+            fusedShape.push_back(ctx.axisShape[i]);
+            fusedIsR.push_back(ctx.isReduceAxis[i]);
+        }
+    }
+    ctx.axisShape    = std::move(fusedShape);
+    ctx.isReduceAxis = std::move(fusedIsR);
+}
+
+// 3.3 补 leading A：若第 0 轴是 R 轴，前置一根大小为 1 的 A 轴
+static void PadLeadingOneA(EuclideanNormCtx& ctx)
+{
+    if (!ctx.axisShape.empty() && ctx.isReduceAxis.front()) {
+        ctx.axisShape.insert(ctx.axisShape.begin(), 1);
+        ctx.isReduceAxis.insert(ctx.isReduceAxis.begin(), false);
+    }
+}
+
+// 3.4 补 ARA 增广：若仍无 R 轴（纯 A 退化），前置 [A=1, R=1]
+static void PadAraIfPureA(EuclideanNormCtx& ctx)
+{
+    bool hasR = false;
+    for (bool b : ctx.isReduceAxis) { if (b) { hasR = true; break; } }
+    if (!hasR) {
+        ctx.axisShape.insert(ctx.axisShape.begin(), {1, 1});
+        ctx.isReduceAxis.insert(ctx.isReduceAxis.begin(), {false, true});
+    }
+}
+
+// 4 步执行 + axisNum / isTailR 校验
+static ge::graphStatus PreprocessPattern(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    BuildInitialAxisList(ctx);
+    DropSizeOneAxes(ctx);
+    FuseAxis(ctx);
+    PadLeadingOneA(ctx);
+    PadAraIfPureA(ctx);
+
+    ctx.axisNum = static_cast<int32_t>(ctx.axisShape.size());
+    OP_CHECK_IF(ctx.axisNum < kMinAxisNum || ctx.axisNum > kMaxAxisNum,
+                OP_LOGE(context, "axisNum=%d out of [%d, %d] after pattern preprocessing",
+                        ctx.axisNum, kMinAxisNum, kMaxAxisNum),
+                return ge::GRAPH_FAILED);
+
+    // pattern 必形如 A R A R … 严格交替、由 A 起头
+    for (int32_t i = 0; i < ctx.axisNum; ++i) {
+        const bool wantR = (i % 2 == 1);
+        OP_CHECK_IF(ctx.isReduceAxis[static_cast<size_t>(i)] != wantR,
+                    OP_LOGE(context, "axis[%d] type mismatch after preprocessing (isR=%d, want=%d)",
+                            i, static_cast<int>(ctx.isReduceAxis[i]), static_cast<int>(wantR)),
+                    return ge::GRAPH_FAILED);
+    }
+    ctx.isTailR = (ctx.axisNum % 2 == 0);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4) Axis stride（按 element）—— 给 kernel 算 GM offset 用
+//    stride[i] = ∏_{j > i} axisShape[j]
+// ─────────────────────────────────────────────────────────────────────────────
+static void ComputeAxisStrides(EuclideanNormCtx& ctx, int64_t outStride[])
+{
+    int64_t acc = 1;
+    for (int32_t i = ctx.axisNum - 1; i >= 0; --i) {
+        outStride[i] = acc;
+        acc *= ctx.axisShape[static_cast<size_t>(i)];
+    }
+}
+
+// 找最内的 A 轴下标
+static int32_t LastAAxisIdx(const EuclideanNormCtx& ctx)
+{
+    for (int32_t i = ctx.axisNum - 1; i >= 0; --i) {
+        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) return i;
+    }
+    return -1;
+}
+
+// 找最内的 R 轴下标
+static int32_t LastRAxisIdx(const EuclideanNormCtx& ctx)
+{
+    for (int32_t i = ctx.axisNum - 1; i >= 0; --i) {
+        if (ctx.isReduceAxis[static_cast<size_t>(i)]) return i;
+    }
+    return -1;
+}
+
+// 上一根同类型轴下标（type=true 找 R，false 找 A）；不存在返回 -1
+static int32_t PrevSameTypeAxis(const EuclideanNormCtx& ctx, int32_t from, bool wantR)
+{
+    for (int32_t i = from - 1; i >= 0; --i) {
+        if (ctx.isReduceAxis[static_cast<size_t>(i)] == wantR) return i;
+    }
+    return -1;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5) UB 切分 Step 1：定 aSplitAxisIdx 与 aUbFactor
+// ─────────────────────────────────────────────────────────────────────────────
+static void ComputeAUbFactor(EuclideanNormCtx& ctx)
+{
+    const int32_t lastA = LastAAxisIdx(ctx);
+    const int64_t maxInnerAInitElem = ctx.cacheLineSize / ctx.dtypeSize;
+
+    // 5.1.1 atmp（UB 内 A 维度目标元素数）
+    int64_t atmp = 0;
+    if (ctx.isTailR) {
+        // 偶数轴 pattern：tail R，下界保证多核分得动
+        int64_t totalA = 1;
+        for (int32_t i = 0; i < ctx.axisNum; ++i) {
+            if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
+                totalA *= ctx.axisShape[static_cast<size_t>(i)];
+            }
+        }
+        atmp = std::min(maxInnerAInitElem, Ops::Base::CeilDiv(totalA, ctx.coreNum));
+        atmp = std::max<int64_t>(atmp, 1);
+    } else {
+        atmp = maxInnerAInitElem;
+    }
+
+    // 5.1.2 从最内 A 向外 climb（reduce-normal-pattern-design §5.1.2）
+    //   每 climb 一格，把该层 A 整根吸进 inner bundle（innerAProd × axisShape, innerAProdAlign × ...）
+    //   tail A 时最内 A 是 burst 尾轴，按 block 对齐累乘到 innerAProdAlign。
+    ctx.innerAProd      = 1;
+    ctx.innerAProdAlign = 1;
+    ctx.aSplitAxisIdx   = lastA;
+    const int64_t bsAElem = ctx.blockSize / ctx.dtypeSize;
+
+    while (true) {
+        const int64_t aSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
+        if (aSize * ctx.innerAProdAlign >= atmp) break;
+        const int32_t prev = PrevSameTypeAxis(ctx, ctx.aSplitAxisIdx, /*wantR=*/false);
+        if (prev < 0) break;
+        // 整根纳入 inner bundle
+        if (ctx.aSplitAxisIdx == lastA && !ctx.isTailR) {
+            ctx.innerAProdAlign *= Ops::Base::CeilAlign(aSize, bsAElem);
+        } else {
+            ctx.innerAProdAlign *= aSize;
+        }
+        ctx.innerAProd      *= aSize;
+        ctx.aSplitAxisIdx    = prev;
+    }
+
+    const int64_t aSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
+    ctx.aUbFactor = std::min(Ops::Base::CeilDiv(atmp, ctx.innerAProdAlign), aSize);
+    ctx.aUbFactor = std::max<int64_t>(ctx.aUbFactor, 1);
+
+    // aUbFactorAlign：仅"切在最内 A 且 tail A"时该轴本身按 block 对齐；
+    //   其余情况 aUbFactor 在中间维度上，padding 已被 innerAProdAlign 吸收
+    if (ctx.aSplitAxisIdx == lastA && !ctx.isTailR) {
+        ctx.aUbFactorAlign = Ops::Base::CeilAlign(ctx.aUbFactor, bsAElem);
+    } else {
+        ctx.aUbFactorAlign = ctx.aUbFactor;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6) UB 切分 Step 2：定 rSplitAxisIdx 与 rUbFactor（基于 UB 预算反解）
+//
+//    bytesPerRElem = (DB × N_pre_reuse + N_pre_parallel) × sizeof(D_T) + 2 × sizeof(fp32)
+//    outBytes      = N_out × sizeof(D_T) × aUnit
+//    r_i_max       = (ubAvailable − outBytes) / (aUnit × bytesPerRElem)
+// ─────────────────────────────────────────────────────────────────────────────
+static int64_t ComputeRiMax(const EuclideanNormCtx& ctx)
+{
+    const int64_t ubAvailable   = ctx.ubSize - kCacheBufBytes;
+    const int64_t aUnit         = ctx.aUbFactorAlign * ctx.innerAProdAlign;
+    const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize
+                                + kTmpBufCopies * kFp32Bytes;
+    const int64_t outBytes      = kNOut * ctx.dtypeSize * aUnit;
+    if (aUnit <= 0 || bytesPerRElem <= 0) return -1;
+    const int64_t numer = ubAvailable - outBytes;
+    if (numer <= 0) return -1;
+    return numer / (aUnit * bytesPerRElem);
+}
+
+static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    const int32_t lastR = LastRAxisIdx(ctx);
+    OP_CHECK_IF(lastR < 0, OP_LOGE(context, "no R axis after preprocessing"), return ge::GRAPH_FAILED);
+
+    const int64_t rIMax = ComputeRiMax(ctx);
+    OP_CHECK_IF(rIMax < 1,
+                OP_LOGE(context, "r_i_max < 1 (UB cannot hold one R element): aUFA=%ld iAPA=%ld",
+                        ctx.aUbFactorAlign, ctx.innerAProdAlign),
+                return ge::GRAPH_FAILED);
+
+    // 从最内 R 向外 climb（reduce-normal-pattern-design §5.2 Step 2b）
+    ctx.innerRProd      = 1;
+    ctx.innerRProdAlign = 1;
+    ctx.rSplitAxisIdx   = lastR;
+    const int64_t bsAElem = ctx.blockSize / ctx.dtypeSize;
+
+    while (true) {
+        const int64_t rSize = ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)];
+        if (rSize * ctx.innerRProdAlign > rIMax) break;
+        const int32_t prev = PrevSameTypeAxis(ctx, ctx.rSplitAxisIdx, /*wantR=*/true);
+        if (prev < 0) break;
+        if (ctx.rSplitAxisIdx == lastR && ctx.isTailR) {
+            ctx.innerRProdAlign *= Ops::Base::CeilAlign(rSize, bsAElem);
+        } else {
+            ctx.innerRProdAlign *= rSize;
+        }
+        ctx.innerRProd      *= rSize;
+        ctx.rSplitAxisIdx    = prev;
+    }
+
+    const int64_t rAxisSize = ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)];
+    ctx.rUbFactor = std::min(rIMax / ctx.innerRProdAlign, rAxisSize);
+    ctx.rUbFactor = std::max<int64_t>(ctx.rUbFactor, 1);
+
+    // 仅「切在最内 R 且 tail R 且实际切 chunk」时 rUbFactor 自身 FloorAlign（§5.2c 守卫条件）
+    if (ctx.isTailR && ctx.rSplitAxisIdx == lastR && ctx.rUbFactor < rAxisSize) {
+        ctx.rUbFactor = Ops::Base::FloorAlign(ctx.rUbFactor, bsAElem);
+        OP_CHECK_IF(ctx.rUbFactor == 0,
+                    OP_LOGE(context, "rUbFactor floor-aligned to 0 (block=%ld elem rIMax=%ld)",
+                            bsAElem, rIMax),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7) UB 切分 Step 3：R 全载后扩 A（rUbFactor==axisShape[rSplit] 且 rSplit 已是最外 R）
+// ─────────────────────────────────────────────────────────────────────────────
+static bool RIsFullyLoaded(const EuclideanNormCtx& ctx)
+{
+    const int32_t rSplit = ctx.rSplitAxisIdx;
+    if (ctx.rUbFactor != ctx.axisShape[static_cast<size_t>(rSplit)]) return false;
+    // 更外侧不再有 R 轴
+    for (int32_t i = rSplit - 1; i >= 0; --i) {
+        if (ctx.isReduceAxis[static_cast<size_t>(i)]) return false;
+    }
+    return true;
+}
+
+// 反解：固定 rUbFactor / innerRProdAlign，求 aTotal 上界
+static int64_t SolveAFromUbBudget(const EuclideanNormCtx& ctx)
+{
+    const int64_t ubAvailable   = ctx.ubSize - kCacheBufBytes;
+    const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize
+                                + kTmpBufCopies * kFp32Bytes;
+    const int64_t rPaddedElems  = ctx.rUbFactor * ctx.innerRProdAlign;
+    // 不等式：aTotal × (rPaddedElems × bytesPerRElem + N_out × sizeof(D_T)) ≤ ubAvailable
+    const int64_t coeff = rPaddedElems * bytesPerRElem + kNOut * ctx.dtypeSize;
+    if (coeff <= 0) return -1;
+    return ubAvailable / coeff;
+}
+
+static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    if (!RIsFullyLoaded(ctx)) return ge::GRAPH_SUCCESS;
+
+    // R 全载 → 用 UB 剩余预算反解新的 aTotal 上界（aTotal = aUbFactorAlign × innerAProdAlign）
+    int64_t totalA = 1;
+    for (int32_t i = 0; i < ctx.axisNum; ++i) {
+        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
+            totalA *= ctx.axisShape[static_cast<size_t>(i)];
+        }
+    }
+    const int64_t atmpNew   = std::min(SolveAFromUbBudget(ctx), totalA);
+    const int64_t curATotal = ctx.aUbFactorAlign * ctx.innerAProdAlign;
+    if (atmpNew <= curATotal) return ge::GRAPH_SUCCESS;
+
+    // 重做 climb：从最内 A 向外吸（reduce-normal-pattern-design §5.3）
+    const int32_t lastA   = LastAAxisIdx(ctx);
+    const int64_t bsAElem = ctx.blockSize / ctx.dtypeSize;
+    ctx.innerAProd      = 1;
+    ctx.innerAProdAlign = 1;
+    ctx.aSplitAxisIdx   = lastA;
+    while (true) {
+        const int64_t aSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
+        if (aSize * ctx.innerAProdAlign >= atmpNew) break;
+        const int32_t prev = PrevSameTypeAxis(ctx, ctx.aSplitAxisIdx, /*wantR=*/false);
+        if (prev < 0) break;
+        if (ctx.aSplitAxisIdx == lastA && !ctx.isTailR) {
+            ctx.innerAProdAlign *= Ops::Base::CeilAlign(aSize, bsAElem);
+        } else {
+            ctx.innerAProdAlign *= aSize;
+        }
+        ctx.innerAProd      *= aSize;
+        ctx.aSplitAxisIdx    = prev;
+    }
+
+    // FloorAlign 仅在「切在最内 A 且 tail A」（即 aSplit 在 burst 尾轴）时需要 block 对齐
+    //   其余情况 aUbFactorAlign 是中间维度，无 block 对齐约束
+    const int64_t aSize    = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
+    const int64_t aTotalUb = std::min(atmpNew / ctx.innerAProdAlign, aSize);
+    const int32_t lastAIdx = LastAAxisIdx(ctx);
+    if (!ctx.isTailR && ctx.aSplitAxisIdx == lastAIdx) {
+        const int64_t aFloor = Ops::Base::FloorAlign(aTotalUb, bsAElem);
+        OP_CHECK_IF(aFloor == 0,
+                    OP_LOGE(context, "ExpandA(tail A, LastA): FloorAlign to 0 (aTotalUb=%ld bs=%ld)",
+                            aTotalUb, bsAElem),
+                    return ge::GRAPH_FAILED);
+        ctx.aUbFactor      = aFloor;
+        ctx.aUbFactorAlign = Ops::Base::CeilAlign(aFloor, bsAElem);
+    } else {
+        ctx.aUbFactor      = aTotalUb;
+        ctx.aUbFactorAlign = aTotalUb;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8) 多核切分：选 A 轴 + 算 aBlkFactor + 算 usedCoreNum
+// ─────────────────────────────────────────────────────────────────────────────
+static void PickBlockSplitAAxis(EuclideanNormCtx& ctx)
+{
+    int64_t prodOuterA = 1;
+    int32_t pick = -1;
+    for (int32_t i = 0; i <= ctx.aSplitAxisIdx; ++i) {
+        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
+            const int64_t aSize = ctx.axisShape[static_cast<size_t>(i)];
+            if (prodOuterA * aSize >= ctx.coreNum) {
+                pick = i;
+                break;
+            }
+            prodOuterA *= aSize;
+        }
+    }
+    if (pick < 0) {
+        // 不够 coreNum：取 aSplit 自身
+        pick = ctx.aSplitAxisIdx;
+    }
+    ctx.aBlkSplitAxisIdx = pick;
+}
+
+static void ComputeBlkFactor(EuclideanNormCtx& ctx)
+{
+    int64_t outerAProd = 1;
+    for (int32_t i = 0; i < ctx.aBlkSplitAxisIdx; ++i) {
+        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
+            outerAProd *= ctx.axisShape[static_cast<size_t>(i)];
+        }
+    }
+    const int64_t coreNumEff = std::max<int64_t>(1, ctx.coreNum / outerAProd);
+    const int64_t aBlkAxis   = ctx.axisShape[static_cast<size_t>(ctx.aBlkSplitAxisIdx)];
+
+    ctx.aBlkFactor = Ops::Base::CeilDiv(aBlkAxis, coreNumEff);
+
+    // 同根：aBlk 切完后还在同一根上做 aUbFactor 二次切，每核至少装一次 UB
+    if (ctx.aBlkSplitAxisIdx == ctx.aSplitAxisIdx) {
+        ctx.aBlkFactor = std::max(ctx.aBlkFactor, ctx.aUbFactor);
+    }
+
+    const int64_t slicesAtBlk = Ops::Base::CeilDiv(aBlkAxis, ctx.aBlkFactor);
+    ctx.usedCoreNum = static_cast<int32_t>(std::min(outerAProd * slicesAtBlk, ctx.coreNum));
+    ctx.usedCoreNum = std::max(ctx.usedCoreNum, 1);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9) 算 rLoopCntTotal、UB sizes
+// ─────────────────────────────────────────────────────────────────────────────
+static void ComputeRLoopCnt(EuclideanNormCtx& ctx)
+{
+    int64_t outerR = 1;
+    for (int32_t i = 0; i < ctx.rSplitAxisIdx; ++i) {
+        if (ctx.isReduceAxis[static_cast<size_t>(i)]) {
+            outerR *= ctx.axisShape[static_cast<size_t>(i)];
+        }
+    }
+    const int64_t rChunks = Ops::Base::CeilDiv(
+        ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)], ctx.rUbFactor);
+    ctx.rLoopCntTotal = outerR * rChunks;
+}
+
+static void ComputeUbSizes(EuclideanNormCtx& ctx)
+{
+    const int64_t unit  = ctx.aUbFactorAlign * ctx.innerAProdAlign
+                        * ctx.rUbFactor * ctx.innerRProdAlign;
+    const int64_t aTotal = ctx.aUbFactorAlign * ctx.innerAProdAlign;
+    ctx.preReduceUbSize  = Ops::Base::CeilAlign(unit * ctx.dtypeSize, ctx.blockSize);
+    ctx.tmpBufUbSize     = Ops::Base::CeilAlign(unit * kFp32Bytes,   ctx.blockSize);
+    int64_t outRaw       = aTotal * ctx.dtypeSize;
+    // A=1 退化：outBuf 至少 N_out × blockSize（[[reduce-ub-partition-rules]] §4.3）
+    outRaw = std::max(outRaw, kNOut * ctx.blockSize);
+    ctx.postReduceUbSize = Ops::Base::CeilAlign(outRaw, ctx.blockSize);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 10) 填 tilingdata + 打日志
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const EuclideanNormCtx& ctx)
+{
+    EuclideanNormTilingData* td = context->GetTilingData<EuclideanNormTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+    OP_CHECK_IF(memset_s(td, sizeof(EuclideanNormTilingData), 0, sizeof(EuclideanNormTilingData)) != EOK,
+                OP_LOGE(context, "memset tilingdata error"),
+                return ge::GRAPH_FAILED);
+
+    int64_t axisStride[EUCLIDEAN_NORM_MAX_AXIS_NUM] = {0};
+    EuclideanNormCtx tmpForStride = ctx;
+    ComputeAxisStrides(tmpForStride, axisStride);
+
+    td->axisNum = ctx.axisNum;
+    for (int32_t i = 0; i < EUCLIDEAN_NORM_MAX_AXIS_NUM; ++i) {
+        td->axisShape[i]  = (i < ctx.axisNum) ? ctx.axisShape[static_cast<size_t>(i)] : 1;
+        td->axisStride[i] = (i < ctx.axisNum) ? axisStride[i] : 0;
+    }
+    td->aBlkSplitAxisIdx = ctx.aBlkSplitAxisIdx;
+    td->aBlkFactor       = ctx.aBlkFactor;
+    td->usedCoreNum      = ctx.usedCoreNum;
+    td->aSplitAxisIdx    = ctx.aSplitAxisIdx;
+    td->rSplitAxisIdx    = ctx.rSplitAxisIdx;
+    td->aUbFactor        = ctx.aUbFactor;
+    td->aUbFactorAlign   = ctx.aUbFactorAlign;
+    td->rUbFactor        = ctx.rUbFactor;
+    td->innerAProd       = ctx.innerAProd;
+    td->innerAProdAlign  = ctx.innerAProdAlign;
+    td->innerRProd       = ctx.innerRProd;
+    td->innerRProdAlign  = ctx.innerRProdAlign;
+    td->rLoopCntTotal    = ctx.rLoopCntTotal;
+    td->preReduceUbSize  = ctx.preReduceUbSize;
+    td->postReduceUbSize = ctx.postReduceUbSize;
+    td->tmpBufUbSize     = ctx.tmpBufUbSize;
+    td->cacheBufUbSize   = kCacheBufBytes;
+
+    OP_LOGI(context,
+            "EuclideanNorm tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d",
+            static_cast<int>(ctx.xDtype), ctx.axisNum, static_cast<int>(ctx.isTailR), ctx.usedCoreNum);
+    OP_LOGI(context,
+            "  axisShape=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]",
+            td->axisShape[0], td->axisShape[1], td->axisShape[2], td->axisShape[3], td->axisShape[4],
+            td->axisShape[5], td->axisShape[6], td->axisShape[7], td->axisShape[8]);
+    OP_LOGI(context,
+            "  aBlkSplit=%d aBlkFactor=%ld | aSplit=%d aUbFactor=%ld aUbFactorAlign=%ld",
+            td->aBlkSplitAxisIdx, td->aBlkFactor, td->aSplitAxisIdx, td->aUbFactor, td->aUbFactorAlign);
+    OP_LOGI(context,
+            "  rSplit=%d rUbFactor=%ld | innerAProd=%ld iAPAlign=%ld innerRProd=%ld iRPAlign=%ld",
+            td->rSplitAxisIdx, td->rUbFactor, td->innerAProd, td->innerAProdAlign,
+            td->innerRProd, td->innerRProdAlign);
+    OP_LOGI(context,
+            "  rLoopCntTotal=%ld | UB: preRed=%ld postRed=%ld tmp=%ld cache=%ld",
+            td->rLoopCntTotal, td->preReduceUbSize, td->postReduceUbSize,
+            td->tmpBufUbSize, td->cacheBufUbSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tiling 主入口
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGD(context, "Begin EuclideanNormTilingFunc");
+    EuclideanNormCtx ctx;
+
+    OP_CHECK_IF(GetPlatformInfo(context, ctx)   != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAndDtype(context, ctx)  != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseAxesTensor(context, ctx)   != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    ComputeAUbFactor(ctx);
+    OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ExpandAIfRFullyLoaded(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    PickBlockSplitAAxis(ctx);
+    ComputeBlkFactor(ctx);
+    ComputeRLoopCnt(ctx);
+    ComputeUbSizes(ctx);
+
+    OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    // tilingkey：只 1 个 bool isTailR
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
+    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(static_cast<uint32_t>(ctx.usedCoreNum));
+
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseForEuclideanNorm([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(EuclideanNorm)
+    .Tiling(EuclideanNormTilingFunc)
+    .TilingParse<EuclideanNormCompileInfo>(TilingParseForEuclideanNorm)
+    .TilingInputsDataDependency({1});   // axes（索引 1）值依赖：tiling 阶段需读取张量内容做合轴决策
+
+} // namespace optiling
