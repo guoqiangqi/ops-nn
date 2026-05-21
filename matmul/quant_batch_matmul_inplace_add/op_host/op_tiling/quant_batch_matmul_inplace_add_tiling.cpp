@@ -156,7 +156,7 @@ bool QuantBatchMatmulInplaceAddTiling::CheckDtype()
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 context_->GetNodeName(), "output",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, the dtype of output must be DT_FLOAT."),
+                "When the dtypes of x1 and x2 are DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2, the dtype of output must be DT_FLOAT."),
             return false);
     OP_CHECK_IF(
         inputParams_.transA != true || inputParams_.transB != false,
@@ -174,7 +174,7 @@ bool QuantBatchMatmulInplaceAddTiling::CheckDtype()
                 context_->GetNodeName(), "x1Scale, x2Scale",
                 FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
-                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, the dtypes of x1Scale and x2Scale must be DT_FLOAT8_E8M0."),
+                "When the dtypes of x1 and x2 are DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2, the dtypes of x1Scale and x2Scale must be DT_FLOAT8_E8M0."),
             return false);
     } else if (isHiFloat8) {
         OP_CHECK_IF(
@@ -183,7 +183,7 @@ bool QuantBatchMatmulInplaceAddTiling::CheckDtype()
                 context_->GetNodeName(), "x1Scale, x2Scale",
                 FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
-                "With DT_HIFLOAT8 inputs, the dtypes of x1Scale and x2Scale must be DT_FLOAT."),
+                "When the dtypes of x1 and x2 are DT_HIFLOAT8, the dtypes of x1Scale and x2Scale must be DT_FLOAT."),
             return false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
