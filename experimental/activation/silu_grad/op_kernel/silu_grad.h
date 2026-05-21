@@ -31,192 +31,14 @@ class KernelSiluGrad {
 public:
     __aicore__ inline KernelSiluGrad() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR dx,
-        const SiluGradTilingData* tilingData)
-    {
-        uint32_t coreIdx = GetBlockIdx();
-        uint32_t launchedCoreNum = GetBlockNum();
-
-        startOffset_ = coreIdx * tilingData->coreSize;
-        processLength_ = (coreIdx == launchedCoreNum - 1U) ?
-                         (tilingData->coreSize + tilingData->coreRemain) :
-                         tilingData->coreSize;
-        tileLength_ = tilingData->tilingSize;
-
-        dyGm_.SetGlobalBuffer((__gm__ T*)dy + startOffset_, processLength_);
-        xGm_.SetGlobalBuffer((__gm__ T*)x + startOffset_, processLength_);
-        dxGm_.SetGlobalBuffer((__gm__ T*)dx + startOffset_, processLength_);
-
-        pipe_.InitBuffer(inQueueDY_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(outQueueDX_, BUFFER_NUM, tileLength_ * sizeof(T));
-
-        // 中间计算缓冲区 - 2个，dxLocal 复用做常量 buffer
-        pipe_.InitBuffer(tmpBuf1_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(tmpBuf2_, tileLength_ * sizeof(float));
-
-        // 类型转换缓冲区 - 3个
-        if constexpr (!std::is_same_v<T, float>) {
-            pipe_.InitBuffer(castDYBuf_, tileLength_ * sizeof(float));
-            pipe_.InitBuffer(castXBuf_, tileLength_ * sizeof(float));
-            pipe_.InitBuffer(castDXBuf_, tileLength_ * sizeof(float));
-        }
-    }
-
-    __aicore__ inline void Process()
-    {
-        uint32_t loopCount = processLength_ / tileLength_;
-        uint32_t lastLength = processLength_ % tileLength_;
-
-        // 预热：先搬运第0个tile
-        if (loopCount > 0) {
-            CopyIn(0, tileLength_);
-        }
-
-        // 主循环：Compute当前 + CopyOut当前 + CopyIn下一个，形成三级流水
-        for (uint32_t i = 0; i < loopCount; ++i) {
-            Compute(tileLength_);
-            CopyOut(i * tileLength_, tileLength_);
-            if (i < loopCount - 1) {
-                CopyIn((i + 1) * tileLength_, tileLength_);
-            }
-        }
-
-        // 处理尾巴
-        if (lastLength > 0U) {
-            CopyIn(loopCount * tileLength_, lastLength);
-            Compute(lastLength);
-            CopyOut(loopCount * tileLength_, lastLength);
-        }
-    }
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum);
+    __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(uint32_t offset, uint32_t length)
-    {
-        LocalTensor<T> dyLocal = inQueueDY_.AllocTensor<T>();
-        LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-
-        if (length == tileLength_) {
-            DataCopy(dyLocal, dyGm_[offset], length);
-            DataCopy(xLocal, xGm_[offset], length);
-        } else {
-            AscendC::DataCopyParams copyParams;
-            copyParams.blockCount = 1;
-            copyParams.blockLen = length * sizeof(T);
-            copyParams.srcStride = 0;
-            copyParams.dstStride = 0;
-            AscendC::DataCopyPad(dyLocal, dyGm_[offset], copyParams, {false, 0, 0, 0});
-            AscendC::DataCopyPad(xLocal, xGm_[offset], copyParams, {false, 0, 0, 0});
-        }
-
-        inQueueDY_.EnQue(dyLocal);
-        inQueueX_.EnQue(xLocal);
-    }
-
-    __aicore__ inline LocalTensor<float> PreDeQueCastDY(uint32_t length)
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            return inQueueDY_.DeQue<float>();
-        } else {
-            LocalTensor<float> dyCalc = castDYBuf_.Get<float>();
-            LocalTensor<T> dyRaw = inQueueDY_.DeQue<T>();
-            Cast(dyCalc, dyRaw, RoundMode::CAST_NONE, length);
-            inQueueDY_.FreeTensor(dyRaw);
-            return dyCalc;
-        }
-    }
-
-    __aicore__ inline LocalTensor<float> PreDeQueCastX(uint32_t length)
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            return inQueueX_.DeQue<float>();
-        } else {
-            LocalTensor<float> xCalc = castXBuf_.Get<float>();
-            LocalTensor<T> xRaw = inQueueX_.DeQue<T>();
-            Cast(xCalc, xRaw, RoundMode::CAST_NONE, length);
-            inQueueX_.FreeTensor(xRaw);
-            return xCalc;
-        }
-    }
-
-    __aicore__ inline LocalTensor<float> PreAllocateDX()
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            return outQueueDX_.AllocTensor<float>();
-        } else {
-            return castDXBuf_.Get<float>();
-        }
-    }
-
-    __aicore__ inline void PostReleaseCastEnQue(LocalTensor<float>& dxCalc, uint32_t length)
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            outQueueDX_.EnQue(dxCalc);
-        } else {
-            LocalTensor<T> dxLocal = outQueueDX_.AllocTensor<T>();
-            Cast(dxLocal, dxCalc, RoundMode::CAST_ROUND, length);
-            outQueueDX_.EnQue(dxLocal);
-        }
-    }
-
-    __aicore__ inline void Compute(uint32_t length)
-    {
-        LocalTensor<float> dyLocal = PreDeQueCastDY(length);
-        LocalTensor<float> xLocal = PreDeQueCastX(length);
-        LocalTensor<float> dxLocal = PreAllocateDX();
-
-        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
-        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
-
-        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
-        // 步骤1: tmp1 = 1 + exp(-x)
-        Muls(tmp1, xLocal, -1.0f, length);
-        Exp(tmp1, tmp1, length);
-        Adds(tmp1, tmp1, 1.0f, length);
-
-        // 步骤2: tmp2 = sigmoid(x) = 1 / tmp1，dxLocal 暂存 1.0f
-        Duplicate(dxLocal, 1.0f, length);
-        Div(tmp2, dxLocal, tmp1, length);
-
-        // 步骤3: tmp1 = 1 - sigmoid(x) → x * (1 - sigmoid(x)) → 1 + x * (1 - sigmoid(x)) → sigmoid * (1 + x * (1 - sigmoid(x)))
-        // 复用 tmp1: 1 - sigmoid，dxLocal 再次暂存 1.0f
-        Duplicate(dxLocal, 1.0f, length);
-        Sub(tmp1, dxLocal, tmp2, length);
-        // tmp1 = x * (1 - sigmoid)
-        Mul(tmp1, xLocal, tmp1, length);
-        // tmp1 = 1 + x * (1 - sigmoid)
-        Adds(tmp1, tmp1, 1.0f, length);
-        // tmp1 = sigmoid * (1 + x * (1 - sigmoid))
-        Mul(tmp1, tmp2, tmp1, length);
-
-        // 步骤4: dx = dy * tmp1
-        Mul(dxLocal, dyLocal, tmp1, length);
-
-        PostReleaseCastEnQue(dxLocal, length);
-
-        // FP32 路径下 DeQue 后必须释放 inQueue 槽位，否则 BUFFER_NUM=2 的队列第 3 次循环会耗尽
-        if constexpr (std::is_same_v<T, float>) {
-            inQueueDY_.FreeTensor(dyLocal);
-            inQueueX_.FreeTensor(xLocal);
-        }
-    }
-
-    __aicore__ inline void CopyOut(uint32_t offset, uint32_t length)
-    {
-        LocalTensor<T> dxLocal = outQueueDX_.DeQue<T>();
-        if (length == tileLength_) {
-            DataCopy(dxGm_[offset], dxLocal, length);
-        } else {
-            AscendC::DataCopyParams copyParams;
-            copyParams.blockCount = 1;
-            copyParams.blockLen = length * sizeof(T);
-            copyParams.srcStride = 0;
-            copyParams.dstStride = 0;
-            AscendC::DataCopyPad(dxGm_[offset], dxLocal, copyParams);
-        }
-        outQueueDX_.FreeTensor(dxLocal);
-    }
+    __aicore__ inline void CopyIn(int32_t progress);
+    __aicore__ inline void CopyOut(int32_t progress);
+    __aicore__ inline void Compute(int32_t progress);
 
 private:
     TPipe pipe_;
@@ -224,11 +46,9 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueDX_;
 
-    // 中间计算缓冲区 - 2个（dxLocal 复用做常量 buffer）
     TBuf<QuePosition::VECCALC> tmpBuf1_;
     TBuf<QuePosition::VECCALC> tmpBuf2_;
 
-    // 类型转换缓冲区 - 3个（仅非float32路径）
     TBuf<QuePosition::VECCALC> castDYBuf_;
     TBuf<QuePosition::VECCALC> castXBuf_;
     TBuf<QuePosition::VECCALC> castDXBuf_;
@@ -237,10 +57,141 @@ private:
     GlobalTensor<T> xGm_;
     GlobalTensor<T> dxGm_;
 
-    uint32_t startOffset_ = 0;
-    uint32_t processLength_ = 0;
-    uint32_t tileLength_ = 0;
+    uint64_t coreDataNum;
+    uint64_t tileNum;
+    uint64_t tileDataNum;
+    uint64_t tailDataNum;
+    uint64_t processDataNum;
 };
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum)
+{
+    ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
+    uint64_t coreId = GetBlockIdx();
+    uint64_t globalBufferIndex = bigCoreDataNum * coreId;
+    this->tileDataNum = tileDataNum;
+    if (coreId < tailBlockNum) {
+        this->coreDataNum = bigCoreDataNum;
+        this->tileNum = finalBigTileNum;
+        this->tailDataNum = bigTailDataNum;
+    } else {
+        this->coreDataNum = smallCoreDataNum;
+        this->tileNum = finalSmallTileNum;
+        this->tailDataNum = smallTailDataNum;
+        globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+    }
+    dyGm_.SetGlobalBuffer((__gm__ T*)dy + globalBufferIndex, this->coreDataNum);
+    xGm_.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
+    dxGm_.SetGlobalBuffer((__gm__ T*)dx + globalBufferIndex, this->coreDataNum);
+
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe_.InitBuffer(castDYBuf_, this->tileDataNum * sizeof(float));
+        pipe_.InitBuffer(castXBuf_, this->tileDataNum * sizeof(float));
+        pipe_.InitBuffer(castDXBuf_, this->tileDataNum * sizeof(float));
+    }
+    pipe_.InitBuffer(inQueueDY_, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe_.InitBuffer(outQueueDX_, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe_.InitBuffer(tmpBuf1_, this->tileDataNum * sizeof(float));
+    pipe_.InitBuffer(tmpBuf2_, this->tileDataNum * sizeof(float));
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::CopyIn(int32_t progress)
+{
+    LocalTensor<T> dyLocal = inQueueDY_.AllocTensor<T>();
+    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
+    DataCopy(dyLocal, dyGm_[progress * this->tileDataNum], this->processDataNum);
+    DataCopy(xLocal, xGm_[progress * this->tileDataNum], this->processDataNum);
+    inQueueDY_.EnQue(dyLocal);
+    inQueueX_.EnQue(xLocal);
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::CopyOut(int32_t progress)
+{
+    LocalTensor<T> dxLocal = outQueueDX_.DeQue<T>();
+    DataCopy(dxGm_[progress * this->tileDataNum], dxLocal, this->processDataNum);
+    outQueueDX_.FreeTensor(dxLocal);
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::Compute(int32_t progress)
+{
+    (void)progress;
+    if constexpr (std::is_same_v<T, float>) {
+        LocalTensor<float> dyLocal = inQueueDY_.DeQue<float>();
+        LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
+        LocalTensor<float> dxLocal = outQueueDX_.AllocTensor<float>();
+        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
+        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
+
+        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
+        Muls(tmp1, xLocal, -1.0f, this->processDataNum);
+        Exp(tmp1, tmp1, this->processDataNum);
+        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
+        Duplicate(dxLocal, 1.0f, this->processDataNum);
+        Div(tmp2, dxLocal, tmp1, this->processDataNum);
+        Duplicate(dxLocal, 1.0f, this->processDataNum);
+        Sub(tmp1, dxLocal, tmp2, this->processDataNum);
+        Mul(tmp1, xLocal, tmp1, this->processDataNum);
+        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
+        Mul(tmp1, tmp2, tmp1, this->processDataNum);
+        Mul(dxLocal, dyLocal, tmp1, this->processDataNum);
+
+        outQueueDX_.EnQue<float>(dxLocal);
+        inQueueDY_.FreeTensor(dyLocal);
+        inQueueX_.FreeTensor(xLocal);
+    } else {
+        LocalTensor<T> dyLocal = inQueueDY_.DeQue<T>();
+        LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
+        LocalTensor<T> dxLocal = outQueueDX_.AllocTensor<T>();
+        LocalTensor<float> dyCalc = castDYBuf_.Get<float>();
+        LocalTensor<float> xCalc = castXBuf_.Get<float>();
+        LocalTensor<float> dxCalc = castDXBuf_.Get<float>();
+        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
+        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
+
+        Cast(dyCalc, dyLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Cast(xCalc, xLocal, RoundMode::CAST_NONE, this->processDataNum);
+
+        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
+        Muls(tmp1, xCalc, -1.0f, this->processDataNum);
+        Exp(tmp1, tmp1, this->processDataNum);
+        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
+        Duplicate(dxCalc, 1.0f, this->processDataNum);
+        Div(tmp2, dxCalc, tmp1, this->processDataNum);
+        Duplicate(dxCalc, 1.0f, this->processDataNum);
+        Sub(tmp1, dxCalc, tmp2, this->processDataNum);
+        Mul(tmp1, xCalc, tmp1, this->processDataNum);
+        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
+        Mul(tmp1, tmp2, tmp1, this->processDataNum);
+        Mul(dxCalc, dyCalc, tmp1, this->processDataNum);
+
+        Cast(dxLocal, dxCalc, RoundMode::CAST_RINT, this->processDataNum);
+        outQueueDX_.EnQue<T>(dxLocal);
+        inQueueDY_.FreeTensor(dyLocal);
+        inQueueX_.FreeTensor(xLocal);
+    }
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::Process()
+{
+    int32_t loopCount = this->tileNum;
+    this->processDataNum = this->tileDataNum;
+    for (int32_t i = 0; i < loopCount - 1; i++) {
+        CopyIn(i);
+        Compute(i);
+        CopyOut(i);
+    }
+    this->processDataNum = this->tailDataNum;
+    CopyIn(loopCount - 1);
+    Compute(loopCount - 1);
+    CopyOut(loopCount - 1);
+}
 
 } // namespace NsSiluGrad
 
