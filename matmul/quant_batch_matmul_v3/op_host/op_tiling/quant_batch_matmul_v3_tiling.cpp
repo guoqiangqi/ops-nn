@@ -543,11 +543,11 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     int64_t mul = 1;
     int64_t mulBound = 1;
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
-    bool is910BOr910C = compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910B ||
-                        compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_93;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-        if (!is910BOr910C) {
+        if (npuArch != NpuArch::DAV_2201) {
             OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                                 "Last dimension of %s should not be larger than 65535 \
