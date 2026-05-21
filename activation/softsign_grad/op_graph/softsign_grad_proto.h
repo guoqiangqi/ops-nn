@@ -22,8 +22,8 @@ namespace ge {
 * output = gradients / (1 + abs(features))^2
 
 * @par Inputs:
-* @li gradients: A tensor of type float16, float32, or bfloat16. Upstream gradients.
-* @li features: A tensor of type float16, float32, or bfloat16. Forward input features.
+* @li gradients: A Tensor. TensorType::FloatingDataType() or bfloat16. Upstream gradients.
+* @li features: A Tensor. TensorType::FloatingDataType() or bfloat16. Forward input features.
 *               Must have the same shape and dtype as gradients.
 
 * @par Outputs:
