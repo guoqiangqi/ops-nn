@@ -165,6 +165,7 @@ set(OPAPI_INCLUDE
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
   ${OPS_NN_DIR}/common/stub/op_api
   ${ASCEND_AUTOGEN_PATH}/inner
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
 )
 
 set(OP_TILING_INCLUDE
