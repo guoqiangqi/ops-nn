@@ -14,7 +14,7 @@
 #include "level0/add.h"
 #include "level0/masked_fill.h"
 #include "level0/reduce_min.h"
-#include "index/gather_elements/op_api/gather_elements.h"
+#include "op_api/gather_elements.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/select.h"
@@ -106,10 +106,10 @@ static bool CheckShape(const aclTensor *self, const aclTensor *valuesOut) {
 }
 
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *valuesOut) {
-  // 1. 检查参数是否为空指针
+  // 1. 检查参数是否为空指�?
   CHECK_RET(CheckNotNull(self, valuesOut), ACLNN_ERR_PARAM_NULLPTR);
 
-  // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
+  // 2. 检查输入的数据类型是否在API支持的数据类型范围之�?
   CHECK_RET(CheckDtypeValid(self, valuesOut), ACLNN_ERR_PARAM_INVALID);
 
   // 3. 检查shape是否满足约束
@@ -169,7 +169,7 @@ static inline int64_t GetTensorDim(const aclTensor *self)
   return static_cast<int64_t> (self->GetViewShape().GetDimNum());
 }
 
-// dim应该处于范围 [-N, N-1]中
+// dim应该处于范围 [-N, N-1]�?
 static bool CheckDimValue(const aclTensor *self, const int64_t dim)
 {
   int64_t dimSize = GetTensorDim(self);
@@ -197,17 +197,17 @@ static bool CheckShapeDim(const aclTensor *self, bool keepDim, const aclTensor *
   return true;
 }
 
-// 检查参数情况
+// 检查参数情�?
 static aclnnStatus CheckParamsDim(const aclTensor *self, int64_t dim, bool keepDim, aclTensor *valuesOut,
                                   aclTensor *indicesOut)
 {
-  // 1. 检查参数是否为空指针
+  // 1. 检查参数是否为空指�?
   CHECK_RET(CheckNotNullDim(self, valuesOut, indicesOut), ACLNN_ERR_PARAM_NULLPTR);
 
   // 2. 检查参数的数据类型是否符合预期
   CHECK_RET(CheckDtypeValidDim(self, valuesOut, indicesOut), ACLNN_ERR_PARAM_INVALID);
 
-  // 3. 检查dim是否为 [-N, N-1] 范围内
+  // 3. 检查dim是否�?[-N, N-1] 范围�?
   CHECK_RET(CheckDimValue(self, dim), ACLNN_ERR_PARAM_INVALID);
 
   // 4. 检查shape是否超出MAX_DIM
@@ -366,7 +366,7 @@ static std::tuple<const aclTensor*, const aclTensor*> GetMedianSortResult(const 
   auto sortIndices = std::get<1>(sortResult);
   CHECK_RET(sortIndices != nullptr, std::tuple(nullptr, nullptr));
 
-  // GatherV2选择中位数
+  // GatherV2选择中位�?
   auto medianIndex = (self->GetViewShape().GetDim(dim) - 1) / 2;
   const aclTensor *medianIndexTensor = executor->ConvertToTensor(&medianIndex, 1, op::DataType::DT_INT64);
   CHECK_RET(medianIndexTensor != nullptr, std::tuple(nullptr, nullptr));
@@ -379,7 +379,7 @@ static std::tuple<const aclTensor*, const aclTensor*> GetMedianSortResult(const 
   auto lastIndicesResult = indicesResult;
   auto FLOAT_DTYPE_LIST = GetFloatList();
   if (CheckType(self->GetDataType(), FLOAT_DTYPE_LIST)) {
-    // 获取第一个nan的索引
+    // 获取第一个nan的索�?
     auto indicesResultTmp = GetFirstNanIndices(sortValues, sortIndices, dim, executor);
     CHECK_RET(indicesResultTmp != nullptr, std::tuple(nullptr, nullptr));
 
@@ -462,11 +462,11 @@ aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *values
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 参数检查
+  // 参数检�?
   auto ret = CheckParams(self, valuesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-  // 检查格式
+  // 检查格�?
   CheckFormat(self);
 
   // 空Tensor处理
@@ -489,7 +489,7 @@ aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *values
 
   auto selfShapeDim = GetTensorDim(self);
   auto selfReshape = selfContiguous;
-  // 对不为1维的tensor进行reshape
+  // 对不�?维的tensor进行reshape
   if (selfShapeDim != 1) {
     selfReshape = ReduceOneDim(selfContiguous, selfShapeDim, uniqueExecutor.get());
     CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -552,11 +552,11 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, b
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 参数检查
+  // 参数检�?
   auto ret = CheckParamsDim(self, dim, keepDim, valuesOut, indicesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-  // 检查格式
+  // 检查格�?
   CheckFormat(self);
 
   // 空Tensor处理
@@ -677,7 +677,7 @@ static int64_t GetTensorSize(const aclTensor *self) {
   return size;
 }
 
-// 获取带dim的median中位数索引
+// 获取带dim的median中位数索�?
 static const aclTensor *GetNanMedianDimIndexTensor(const aclTensor *selfReshape, int64_t dim, aclOpExecutor *executor) {
   // nan的Equal结果是false，非nan的Equal结果是true
   auto selfEqualTensor = l0op::Equal(selfReshape, selfReshape, executor);
@@ -697,27 +697,27 @@ static const aclTensor *GetNanMedianDimIndexTensor(const aclTensor *selfReshape,
   }
   OP_CHECK(equalCasted != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Cast return nullptr."), return nullptr);
 
-  // 通过l0算子ReduceSumOp求非nan元素的个数
+  // 通过l0算子ReduceSumOp求非nan元素的个�?
   const int64_t reduceDim[] = {dim};
   auto reduceDimArray = executor->AllocIntArray(reduceDim, 1);
   auto reduceSumTensor = l0op::ReduceSumOp(equalCasted, reduceDimArray, true, executor);
   OP_CHECK(reduceSumTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reducesumop return nullptr."), return nullptr);
 
-  // 减1
+  // �?
   auto one = 1;
   const aclTensor *oneTensor = executor->ConvertToTensor(&one, 1, dtype);
   OP_CHECK(oneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
   auto subOneTensor = l0op::Sub(reduceSumTensor, oneTensor, executor);
   OP_CHECK(subOneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sub return nullptr."), return nullptr);
-  // 调用l0算子将减1的结果除以2
+  // 调用l0算子将减1的结果除�?
   const aclTensor* resultTensor = nullptr;
   if (dimSize >= MAX_CONVERT_NUM) {
     int64_t rightShiftisor = 1;
     const aclTensor *otherTensor = executor->ConvertToTensor(&rightShiftisor, 1, dtype);
     OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
-    // 调用l0算子rightShift计算中位数索引
+    // 调用l0算子rightShift计算中位数索�?
     resultTensor = l0op::RightShift(subOneTensor, otherTensor, executor);
     OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "rightShift return nullptr."), return nullptr);
   } else {
@@ -725,7 +725,7 @@ static const aclTensor *GetNanMedianDimIndexTensor(const aclTensor *selfReshape,
     const aclTensor *otherTensor = executor->ConvertToTensor(&Divisor, 1, dtype);
     OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
-    // 调用l0算子rightShift计算中位数索引
+    // 调用l0算子rightShift计算中位数索�?
     resultTensor = l0op::Div(subOneTensor, otherTensor, executor);
     OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Div return nullptr."), return nullptr);
   }
@@ -743,7 +743,7 @@ aclnnStatus aclnnNanMedianGetWorkspaceSize(const aclTensor *self, aclTensor *out
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 参数检查
+  // 参数检�?
   auto ret = CheckParams(self, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -762,7 +762,7 @@ aclnnStatus aclnnNanMedianGetWorkspaceSize(const aclTensor *self, aclTensor *out
   auto selfShapeDim = GetTensorDim(self);
   auto selfReshape = selfContiguous;
 
-  // 对不为1维的tensor进行reshape
+  // 对不�?维的tensor进行reshape
   if (selfShapeDim > 1) {
     int64_t selfShapeValue[1] = {1};
     for (int64_t i = 0; i < selfShapeDim; i++) {
@@ -786,7 +786,7 @@ aclnnStatus aclnnNanMedianGetWorkspaceSize(const aclTensor *self, aclTensor *out
   auto medianIndexTensor = GetNanMedianDimIndexTensor(selfReshape, 0, uniqueExecutor.get());
   CHECK_RET(medianIndexTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 按照索引取出中位数
+  // 按照索引取出中位�?
   auto selectResult = l0op::GatherV2(sortValues, 0, medianIndexTensor, uniqueExecutor.get(), 0, true);
   CHECK_RET(selectResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
   // output shape check
@@ -813,7 +813,7 @@ static aclnnStatus ExecZeroDimNum(const aclTensor *self, int64_t dim, aclTensor 
   auto valueCopyResult = l0op::ViewCopy(self, valuesOut, executor);
   CHECK_RET(valueCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 标量的索引直接返回0
+  // 标量的索引直接返�?
   auto indicesOutZero = l0op::ZerosLike(indicesOut, executor);
   CHECK_RET(indicesOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -834,11 +834,11 @@ aclnnStatus aclnnNanMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 参数检查
+  // 参数检�?
   auto ret = CheckParamsDim(self, dim, keepDim, valuesOut, indicesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-   // 如果传入是标量
+   // 如果传入是标�?
   auto dimNum = self->GetViewShape().GetDimNum();
   if (dimNum == 0) {
     ret = ExecZeroDimNum(self, dim, valuesOut, indicesOut, uniqueExecutor.get());
