@@ -56,7 +56,7 @@ const uint64_t THREE_DIM_VALUE = 3;
 const uint64_t FP4_NUMS_IN_INT8 = 2;
 const int64_t SECOND_LAST_DIM = 2;
 
-static constexpr const char* kOpName = "DualLevelQuantBatchMatmul";
+static constexpr const char* kOpName = "aclnnDualLevelQuantMatmulWeightNz";
 
 static const std::initializer_list<DataType> X1_X2_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<DataType> X1_X2_INPUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
@@ -249,10 +249,12 @@ static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr
     int64_t kX1 = x1->GetViewShape().GetDim(SECOND_DIM);
 
     OP_CHECK(
-        !transposeX1Attr, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true", "x1 must not be transposed"),
+        !transposeX1Attr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true", "x1 must not be transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        IsContiguous(x1), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1", "not contiguous", "x1 must be contiguous"),
+        IsContiguous(x1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1", "not contiguous", "x1 must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1, DIM_RANGE_ONLY_TWO_DIM, "x1"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsFormatSupport(x1, Format::FORMAT_ND, "x1"), ACLNN_ERR_PARAM_INVALID);
@@ -276,10 +278,12 @@ static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr
 static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr)
 {
     OP_CHECK(
-        transposeX2Attr, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "false", "x2 must be transposed"),
+        transposeX2Attr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "false", "x2 must be transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        IsContiguous(x2), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2", "not contiguous", "x2 must be contiguous"),
+        IsContiguous(x2),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2", "not contiguous", "x2 must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2, DIM_RANGE_ONLY_TWO_DIM, "x2"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsFormatSupport(x2, Format::FORMAT_FRACTAL_NZ, "x2"), ACLNN_ERR_PARAM_INVALID);
@@ -296,7 +300,9 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
 static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level0Scale), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Level0Scale", "not contiguous", "x1Level0Scale must be contiguous"),
+        IsContiguous(x1Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x1Level0Scale", "not contiguous", "x1Level0Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x1Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
@@ -312,7 +318,9 @@ static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level1Scale), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Level1Scale", "not contiguous", "x1Level1Scale must be contiguous"),
+        IsContiguous(x1Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x1Level1Scale", "not contiguous", "x1Level1Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x1Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
@@ -334,7 +342,9 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level0Scale), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2Level0Scale", "not contiguous", "x2Level0Scale must be contiguous"),
+        IsContiguous(x2Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x2Level0Scale", "not contiguous", "x2Level0Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x2Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
@@ -350,7 +360,9 @@ static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level1Scale), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2Level1Scale", "not contiguous", "x2Level1Scale must be contiguous"),
+        IsContiguous(x2Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x2Level1Scale", "not contiguous", "x2Level1Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x2Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
@@ -390,7 +402,8 @@ static aclnnStatus CheckTensorBias(const aclTensor* bias)
         return ACLNN_SUCCESS;
     }
     OP_CHECK(
-        IsContiguous(bias), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias", "not contiguous", "bias must be contiguous"),
+        IsContiguous(bias),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias", "not contiguous", "bias must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(bias, DIM_RANGE_OPTIONAL_INPUT, "bias"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
@@ -476,10 +489,12 @@ static aclnnStatus CheckAttrs(
     const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize, const int64_t level1GroupSize)
 {
     OP_CHECK(
-        !transposeX1Attr, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true", "x1 must not be transposed"),
+        !transposeX1Attr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true", "x1 must not be transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        transposeX2Attr, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "false", "x2 must be transposed"),
+        transposeX2Attr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "false", "x2 must be transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
         level0GroupSize == 512,
