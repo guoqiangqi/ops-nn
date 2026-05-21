@@ -29,6 +29,8 @@ using namespace EluOp;
 
 namespace optiling {
 constexpr uint64_t ELU_WORKSPACE_RESERVE_BYTE = 16777216; // 16 * 1024 * 1024
+const int64_t ASCEND_API_BUFFER = 122880; //120K
+const int64_t DCACHE_SIZE = 32768;
 const int ATTR_ELU_ALPHA_POS = 0;
 const int ATTR_ELU_SCALE_POS = 1;
 const int ATTR_ELU_INPUT_SCALE_POS = 2;
@@ -73,6 +75,21 @@ ge::graphStatus EluTilingArch35::SetTilingData()
     }
     tilingContext->SetTilingKey(tilingKey);
     tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
+
+    uint64_t ubSize = 0;
+    auto platformInfo = tilingContext->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        auto compileInfoPtr = tilingContext->GetCompileInfo<ElewiseCompileInfo>();
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext, "compile info is null"),
+                        return ge::GRAPH_FAILED);
+        ubSize = compileInfoPtr->ubSize;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        uint64_t ubSizePlatForm = 0;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+        ubSize = ubSizePlatForm;
+    }
+    tilingContext->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -126,13 +143,13 @@ ge::graphStatus EluTilingArch35::RunTiling()
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = static_cast<uint64_t>(ELU_TPL_FP16);
-        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<half, float>::OpDag>(tiling->baseTiling);
+        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<half, float>::OpDag>(tiling->baseTiling,ASCEND_API_BUFFER + DCACHE_SIZE);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         dType = static_cast<uint64_t>(ELU_TPL_FP32);
-        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<float, float>::OpDag>(tiling->baseTiling);
+        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<float, float>::OpDag>(tiling->baseTiling,ASCEND_API_BUFFER + DCACHE_SIZE);
     } else if (this->outputDtype == ge::DT_BF16) {
         dType = static_cast<uint64_t>(ELU_TPL_BF16);
-        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<bfloat16_t, float>::OpDag>(tiling->baseTiling);
+        res = elewiseBaseTiling.DoTiling<EluOp::EluDag<bfloat16_t, float>::OpDag>(tiling->baseTiling，ASCEND_API_BUFFER + DCACHE_SIZE);
     } else {
         OP_LOGE(tilingContext, "data type check failed. dtype：%d", this->outputDtype);
         return ge::GRAPH_FAILED;
