@@ -38,12 +38,12 @@ public:
     uint32_t baseK_{0};
 
     uint32_t nKRatio_{0};
+    uint32_t tailML1_{0};
 
     uint32_t blockNum_{1};
     uint32_t mNum_{0};
     uint32_t totalM_{0};
 
-    float alpha_{0.0};
     float dstTypeMax_{0.0};
     float invDstTypeMax_{0.0};
     uint32_t dataType_{0};
@@ -55,10 +55,6 @@ public:
 
     uint32_t loopM_{0};
     uint32_t tailM_{0};
-    uint32_t tailBlockNum_{0};
-    uint32_t tailMainCoreM_{0};
-    uint32_t tailTailCoreM_{0};
-    uint32_t tailMainCoreNum_{0};
 
     static constexpr uint64_t BLOCK_SIZE_16 = 16UL;
     static constexpr uint64_t BLOCK_SIZE_32 = 32UL;
@@ -103,18 +99,9 @@ public:
             tailM_ = totalM_ % blockNum;
             return;
         } 
-        totalM_ = m_ * nKRatio_;
-        loopM_ = (totalM_ + mL1_ * blockNum - 1) / (mL1_ * blockNum);
-        tailM_ = totalM_ % (mL1_ * blockNum);
-        if (tailM_ == 0) {
-            totalM_ = loopM_ * blockNum;
-        } else {
-            tailMainCoreM_ = (tailM_ + blockNum - 1) / blockNum;
-            tailTailCoreM_ = tailM_ / blockNum;
-            tailMainCoreNum_ = tailM_ % blockNum;
-            tailBlockNum_ = (tailTailCoreM_ == 0) ? tailMainCoreNum_ : blockNum;
-            totalM_ = (loopM_ - 1) * blockNum + tailBlockNum_;
-        }
+        tailML1_ = params.tilingData->tailML1;
+        uint32_t totalDataM = m_ * nKRatio_;
+        totalM_ = (totalDataM + mL1_ - 1) / mL1_;
     }
 
     __aicore__ inline int64_t GetTileNum() 
@@ -168,20 +155,13 @@ public:
         int64_t blkK = kL1_;
         int64_t blkM = mL1_;
 
-        const int64_t curLoopIdx = tileIdx / blockNum_;
-        const int64_t coreIdx = tileIdx % blockNum_;
-
         if (b_ > 1) {
             int64_t mIdx = tileIdx / b_;
             if (mIdx == mNum_ - 1) {
                 blkM = m_ - (mNum_ - 1) * mL1_;
             }
-        } else if (curLoopIdx == loopM_ - 1 && tailM_ > 0) {
-            if (coreIdx < tailMainCoreNum_) {
-                blkM = tailMainCoreM_;
-            } else {
-                blkM = tailTailCoreM_;
-            }
+        } else if (tileIdx == static_cast<int64_t>(totalM_) - 1) {
+            blkM = tailML1_;
         }
 
         return {blkM, blkN, blkK, 1, baseM_, baseN_};
@@ -194,20 +174,7 @@ public:
             int64_t bIdx = tileIdx % b_;
             return mIdx * mL1_ * b_ + bIdx;
         }
-        const int64_t curLoopIdx = tileIdx / blockNum_;
-        const int64_t coreIdx = tileIdx % blockNum_;
-
-        if (curLoopIdx < loopM_ - 1 || tailM_ == 0) {
-            return curLoopIdx * mL1_ * blockNum_ + coreIdx * mL1_;
-        }
-
-        int64_t offset = (loopM_ - 1) * mL1_ * blockNum_;
-        if (coreIdx < tailMainCoreNum_) {
-            offset += coreIdx * tailMainCoreM_;
-        } else {
-            offset += tailMainCoreNum_ * tailMainCoreM_ + (coreIdx - tailMainCoreNum_) * tailTailCoreM_;
-        }
-        return offset;
+        return tileIdx * mL1_;
     }
 
     __aicore__ inline int64_t GetRotOffset(int64_t tileIdx)
