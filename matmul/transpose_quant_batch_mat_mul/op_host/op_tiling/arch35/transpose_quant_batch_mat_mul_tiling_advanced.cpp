@@ -61,6 +61,17 @@ static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, 
     return ge::GRAPH_SUCCESS;
 }
 
+static inline ge::graphStatus CheckNotNull(const gert::TilingContext* context)
+{
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetAttrs());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X2_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
+    return ge::GRAPH_SUCCESS;
+}
+
 static inline ge::graphStatus IsValidGroupSize(const int64_t groupSize, bool isMxFp, MatMulV3Args& args)
 {
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
@@ -258,13 +269,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
 
 ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
 {
+    OP_TILING_CHECK(
+        (CheckNotNull(context_) != ge::GRAPH_SUCCESS),
+        CUBE_INNER_ERR_REPORT(args_.opName, " parameter should not  be nullptr"), return ge::GRAPH_FAILED);
     auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X1_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X1_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X2_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
     const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_Y_IDX);
@@ -279,10 +287,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     const gert::Shape& aShape = context_->GetInputShape(X1_IDX)->GetOriginShape();
     const gert::Shape& bShape = context_->GetInputShape(X2_IDX)->GetOriginShape();
     const gert::Shape& cShape = context_->GetOutputShape(0)->GetOriginShape();
-    const size_t aDimNum = aShape.GetDimNum();
-    const size_t bDimNum = bShape.GetDimNum();
-    const size_t cDimNum = cShape.GetDimNum();
-    if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
+    if ((aShape.GetDimNum() != ALLOW_DIM) || (bShape.GetDimNum() != ALLOW_DIM) || (cShape.GetDimNum() != ALLOW_DIM)) {
         OP_LOGE(args_.opName, "invalid input/output dim num");
         return ge::GRAPH_FAILED;
     }
