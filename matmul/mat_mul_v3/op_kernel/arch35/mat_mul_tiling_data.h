@@ -80,7 +80,6 @@ struct BatchMatMulV3TilingData {
     uint32_t aBatchDim3 = 1;
     uint32_t bBatchDim3 = 1;
     uint32_t cBatchDim3 = 1;
-    uint32_t batchBias = 1;
     uint32_t iterBatch = 1;
     uint32_t batchOutNum = 1;
     uint32_t batchSplitFactor = 1;

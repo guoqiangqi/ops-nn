@@ -331,7 +331,6 @@ protected:
         tilingData.cBatchDim1 = batchInfo_->batchC1;
         tilingData.cBatchDim2 = batchInfo_->batchC2;
         tilingData.cBatchDim3 = batchInfo_->batchC3;
-        tilingData.batchBias = batchInfo_->batchBias;
         tilingData.iterBatch = runInfo_.bmmRunInfo.iterBatch;
         tilingData.batchOutNum = runInfo_.bmmRunInfo.batchOutNum;
 
