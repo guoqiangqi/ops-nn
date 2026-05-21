@@ -41,13 +41,12 @@ __aicore__ inline void QbmmMxBasicApiKernel(
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
     // 定义Kernel类型
-    using MatmulKernel =
-        Blaze::Gemm::Kernel::QuantBatchMmMx<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
