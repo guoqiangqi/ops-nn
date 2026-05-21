@@ -27,8 +27,8 @@ using namespace optiling::transpose_quant_batch_mat_mul_advanced;
 using namespace optiling::matmul_v3_advanced;
 static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Args& args)
 {
-    args.aType = context.GetInputDesc(0)->GetDataType();
-    args.bType = context.GetInputDesc(1)->GetDataType();
+    args.aType = context.GetInputDesc(X1_IDX)->GetDataType();
+    args.bType = context.GetInputDesc(X2_IDX)->GetDataType();
     args.cType = context.GetOutputDesc(0)->GetDataType();
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
@@ -36,8 +36,10 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
 
 static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Args& args)
 {
-    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
-    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
+    ge::Format formatA =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(X1_IDX)->GetStorageFormat()));
+    ge::Format formatB =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(X2_IDX)->GetStorageFormat()));
     ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
     args.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
     args.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
@@ -50,7 +52,7 @@ static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, 
         OP_LOGE(args.opName, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
         return ge::GRAPH_FAILED;
     }
-    auto bShape = context.GetInputShape(1)->GetOriginShape();
+    auto bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
     size_t bDims = bShape.GetDimNum();
     OP_TILING_CHECK(
         bDims == EXPECTED_NZ_DIM,
@@ -349,8 +351,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::DoTiling()
 ge::graphStatus TransposeQuantBatchMatMulTiling::GetBatchInfo(const gert::TilingContext& context, MatMulV3Args& args,
                                                               MatMulV3BatchInfo& batchInfo) const
 {
-    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
+    const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
+    const gert::Shape& bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
 
     auto attrs = context.GetAttrs();
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
