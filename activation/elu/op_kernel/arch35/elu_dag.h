@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -19,6 +19,11 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+#ifdef __CCE_AICORE__
+#include "simt_api/math_functions.h"
+#include "simt_api/asc_simt.h"
+#endif
+
 namespace EluOp {
 using namespace Ops::Base;
 using namespace AscendC;
@@ -26,63 +31,108 @@ constexpr int ELU_ATTR_ALPHA_INDEX = 0;
 constexpr int ELU_ATTR_SCALE_INDEX = 1;
 constexpr int ELU_ATTR_INPUT_SCALE_INDEX = 2;
 
-namespace EluDag1 {
+constexpr int COMPARE_MODE_GT = 1;
+constexpr int SELECT_MODE_TENSOR = 2;
+
+const int CAST_MODE_NONE = 0;
+const int CAST_MODE_RINT = 1;
+constexpr uint32_t THREAD_NUM = 1024;
+constexpr float INV_LN2_APPROX = 1.4426950216293335f;
+constexpr float LN2_HALF_APPROX = 0.4099999964237213f;
+constexpr float LN2_APPROX = 0.693145751953125f;
+constexpr float ONE_MINUS_LN2_APPROX = 0.000001428606765330187f;
+constexpr float FLOAT_128 = 128.000000f;
+constexpr float FLOAT_NEG_ONE = -1.00000000f;
+constexpr float C5 = 0.008382412604987621f;
+constexpr float C4 = 0.0013879507314413786f;
+constexpr float C3 = 0.04166783019900322f;
+constexpr float C2 = 0.1666639745235443f;
+constexpr float C1 = 0.4999999403953552f;
+constexpr float FLOAT_INF = std::numeric_limits<float>::infinity();
+constexpr float FLOAT_NEG_25 = -25.0000000f;
+constexpr float FLOAT_2 = 2.0000000f;
+
+#ifdef __CCE_AICORE__
+template <typename T>
+__simt_vf__ __aicore__
+LAUNCH_BOUND(THREAD_NUM) inline void Expm1SimtCompute(__ubuf__ T* x, __ubuf__ T* y, const int64_t totalNum)
+{
+    for (int64_t i = threadIdx.x; i < totalNum; i += blockDim.x) {
+        float f1 = x[i];
+        float f0 = expm1f(f1);
+        float f2 = f1 * INV_LN2_APPROX;
+        float f3 = roundf(f2);
+        float f4 = fabsf(f1);
+        bool p1 = f4 < LN2_HALF_APPROX;
+        float f5 = p1 ? 0.0f : f3;
+        float f6 = -f5;
+        float f7 = LN2_APPROX;
+        float f8 = fmaf(f6, f7, f1);
+        float f9 = ONE_MINUS_LN2_APPROX;
+        float f10 = fmaf(f6, f9, f8);
+        bool p2 = f5 == FLOAT_128;
+        float f11 = f5 + FLOAT_NEG_ONE;
+        float f12 = p2 ? f11 : f5;
+        float f13 = C5;
+        float f14 = C4;
+        float f15 = fmaf(f14, f10, f13);
+        float f16 = C3;
+        float f17 = fmaf(f15, f10, f16);
+        float f18 = C2;
+        float f19 = fmaf(f17, f10, f18);
+        float f20 = C1;
+        float f21 = fmaf(f19, f10, f20);
+        float f22 = f10 * f21;
+        float f23 = fmaf(f22, f10, f10);
+        float f24 = exp2f(f12);
+        float f25 = f24 + FLOAT_NEG_ONE;
+        float f26 = fmaf(f23, f24, f25);
+        float f27 = f26 + f26;
+        float f28 = p2 ? f27 : f26;
+        bool p3 = f12 > FLOAT_128;
+        float f29 = p3 ? FLOAT_INF : f28;
+        bool p4 = f12 < FLOAT_NEG_25;
+        float f30 = p4 ? FLOAT_NEG_ONE : f29;
+        bool p5 = f1 == 0.0f;
+        float f31 = f1 + f1;
+        float f32 = p5 ? f31 : f30;
+        y[i] = fabsf(x[i]) > FLOAT_2 ? f0 : f32;
+    }
+}
+#endif
+
 template <class T>
-struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
-    __aicore__ inline EluCustom(
-        LocalTensor<T>& dst, LocalTensor<T>& src, float alpha, float scale, float inputScale, uint32_t count)
+struct Expm1Custom : public Vec::ElemwiseUnaryOP<T, T> {
+    __aicore__ inline Expm1Custom(LocalTensor<T>& dst, LocalTensor<T>& src, uint32_t count)
     {
 #ifdef __CCE_AICORE__
-        uint32_t dtypeSize = sizeof(T);
-        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
-        uint32_t loopNum = (count + vl - 1) / vl;
-        uint32_t vlSize = vl;
-        T constNegOne = -1;
-
         __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
         __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
-
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInput;
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregNeg;
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
-        MicroAPI::MaskReg mask, cmpMask;
-        if constexpr (std::is_same_v<T, float>) {
-            __VEC_SCOPE__
-            {
-                for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
-                    mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
-                    // OpCopyIn
-                    MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-                    MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
-                    MicroAPI::Exp(vregNeg, vregNeg, mask);
-                    MicroAPI::Adds(vregNeg, vregNeg, constNegOne, mask);
-                    MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
-
-                    MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
-                    MicroAPI::Select<T>(vregOutput, vregInput, vregNeg, cmpMask);
-                    MicroAPI::Muls(vregOutput, vregOutput, scale, mask);
-
-                    // OpCopyOut
-                    MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
-                }
-            }
-        }
+        asc_vf_call<Expm1SimtCompute<T>>(dim3(THREAD_NUM), srcAddr, dstAddr, count);
 #endif
     }
 };
-} // namespace EluDag1
 
 template <typename U, typename T = float>
 struct EluDag {
+    using const_zero = MAKE_CONST(U, 0.0);
+    using data_zero = Bind<Vec::Duplicate<U>, const_zero>;
     using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
     using OpCopyIn0Cast = Bind<Vec::Cast<T, U, 0>, OpCopyIn0>;
 
-    using OpResult = Bind<
-        EluDag1::EluCustom<T>, OpCopyIn0Cast, Placeholder::Var<float, ELU_ATTR_ALPHA_INDEX>,
-        Placeholder::Var<float, ELU_ATTR_SCALE_INDEX>, Placeholder::Var<float, ELU_ATTR_INPUT_SCALE_INDEX>>;
+    using OpResult0 = Bind<Vec::Muls<T>, OpCopyIn0Cast, Placeholder::Var<T, ELU_ATTR_SCALE_INDEX>>;
 
-    using OpResultCast = Bind<Vec::Cast<U, T, 1>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultCast>;
+    using OpCopyIn0CastMuls = Bind<Vec::Muls<T>, OpCopyIn0Cast, Placeholder::Var<T, ELU_ATTR_INPUT_SCALE_INDEX>>;
+    using OpExpm1 = Bind<Expm1Custom<T>, OpCopyIn0CastMuls>;
+    using OpMuls = Bind<Vec::Muls<T>, Placeholder::Var<T, ELU_ATTR_ALPHA_INDEX>, Placeholder::Var<T, ELU_ATTR_SCALE_INDEX>>;
+    using OpResult1 = Bind<Vec::Muls<T>, OpExpm1, OpMuls>;
+ 
+    using Compare = Bind<Vec::Compare<uint8_t, U, COMPARE_MODE_GT>,OpCopyIn0,data_zero>;
+    using Select = Bind<Vec::Select<uint8_t, float, SELECT_MODE_TENSOR>, Compare, OpResult0, OpResult1>;
+
+
+    using OpSelectCast = Bind<Vec::Cast<U, T, 1>, Select>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpSelectCast>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
@@ -91,4 +141,3 @@ struct EluDag {
 
 } // namespace EluOp
 #endif // CANN_CUSTOM_OPS_ELU_DAG_H
-
