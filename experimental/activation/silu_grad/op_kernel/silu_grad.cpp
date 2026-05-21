@@ -16,14 +16,14 @@
 using NsSiluGrad::KernelSiluGrad;
 
 template <uint32_t schMode>
-__global__ __aicore__ void silu_grad(
-    GM_ADDR dy, GM_ADDR x, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void silu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)schMode;
     (void)workspace;
     REGISTER_TILING_DEFAULT(SiluGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SiluGradTilingData, tilingData, tiling);
-    KernelSiluGrad<DTYPE_DY> op;
-    op.Init(dy, x, dx, &tilingData);
+    NsSiluGrad::KernelSiluGrad<DTYPE_DY> op;
+    op.Init(dy, x, dx, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
+        tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum);
     op.Process();
 }
