@@ -21,6 +21,9 @@ static const std::vector<ge::DataType> dyDataType950 = {
     ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,
     ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_BF16,    ge::DT_FLOAT16,
+    ge::DT_BF16,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,
+    ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_BF16
 };
 static const std::vector<ge::DataType> dxDataType950 = {
@@ -28,11 +31,17 @@ static const std::vector<ge::DataType> dxDataType950 = {
     ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16,
     ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
     ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
-    ge::DT_HIFLOAT8
+    ge::DT_HIFLOAT8,
+    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,
+    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,
+    ge::DT_INT8
 };
 static const std::vector<ge::DataType> rstdDataType950 = {
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
     ge::DT_FLOAT
@@ -42,6 +51,9 @@ static const std::vector<ge::DataType> gammaDataType950 = {
     ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16,
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
     ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_BF16,    ge::DT_FLOAT16,
+    ge::DT_BF16,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,
     ge::DT_BF16
 };
 static const std::vector<ge::DataType> scalesXDataType950 = {
@@ -49,6 +61,9 @@ static const std::vector<ge::DataType> scalesXDataType950 = {
     ge::DT_FLOAT,   ge::DT_BF16,    ge::DT_FLOAT16,
     ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_BF16,
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16,
+    ge::DT_BF16,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,
     ge::DT_BF16
 };
 static const std::vector<ge::DataType> zeroPointsXDataType950 = {
@@ -56,11 +71,17 @@ static const std::vector<ge::DataType> zeroPointsXDataType950 = {
     ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
     ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
     ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
+    ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
     ge::DT_INT32
 };
 static const std::vector<ge::Format> format950 = {
     ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
     ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
+    ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
+    ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
+    ge::FORMAT_ND,
     ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
     ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
     ge::FORMAT_ND

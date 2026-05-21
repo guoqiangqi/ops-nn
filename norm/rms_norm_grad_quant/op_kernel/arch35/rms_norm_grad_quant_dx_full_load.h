@@ -44,7 +44,7 @@ public:
 
         colsAlignBlock_ =
             IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
-        if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
+        if constexpr (IsSameType<T_DX, hifloat8_t>::value || IsSameType<T_DX, int8_t>::value) {
             colsAlignHiFP8_ = AlignUp(cols_, HIFP8_NUM_BLOCK);
         }
         colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
@@ -203,6 +203,15 @@ public:
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                    } else if constexpr(IsSameType<T_DX, int8_t>::value){
+                        RegTensor<T_DX> dxRegInt8;
+                        RegTensor<half> dxRegFp16;
+                        RegTensor<int32_t> dxRegInt32;
+                        Cast<int32_t, float, castTraitFp322Int32>(dxRegInt32, scalesXResultReg, maskReg);
+                        Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
+                        Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
+                        Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
                     } else {
                         RegTensor<T_DX> dxRegB16;
                         Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);

@@ -178,7 +178,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>输出</td>
       <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16、HiF8</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16、HiF8、INT8</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
@@ -316,6 +316,15 @@ aclnnStatus aclnnRmsNormGradQuant(
     | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | BFLOAT16                  | INT32                        | HIFLOAT8        | FLOAT32             |
     | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT16                   | INT32                        | HIFLOAT8        | FLOAT32             |
     | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | BFLOAT16                  | INT32                        | HIFLOAT8        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | INT8            | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | INT8            | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT32                   | INT32                        | INT8            | FLOAT32             |
+    | FLOAT32      | FLOAT32     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | INT8            | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | FLOAT32                   | INT32                        | INT8            | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT16                   | INT32                        | INT8            | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | BFLOAT16                  | INT32                        | INT8            | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT16                   | INT32                        | INT8            | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | BFLOAT16                  | INT32                        | INT8            | FLOAT32             |
 
 - 确定性计算：
   - aclnnRmsNormGradQuant默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
