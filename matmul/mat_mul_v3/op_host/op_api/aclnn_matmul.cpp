@@ -68,14 +68,6 @@ static inline bool CheckNpuArchIsSupportBf16(void)
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
-}
-
 static bool CheckWeightNzDtype(const aclTensor* self, const aclTensor* mat2)
 {
     if (mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
