@@ -36,26 +36,21 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
     // x1可取INT8, INT4
     OP_TILING_CHECK(std::find(legalInputX1Dtypes.begin(), legalInputX1Dtypes.end(), inputParams_.aDtype) ==
                         legalInputX1Dtypes.end(),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "x1",
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                        "The x1 dtype must be INT8/INT4."),
-                    return false);
+                        "The x1 dtype must be INT8/INT4."), return false);
     // x2可取INT8, INT4, INT32
     OP_TILING_CHECK(std::find(legalInputX2Dtypes.begin(), legalInputX2Dtypes.end(), inputParams_.bDtype) ==
                         legalInputX2Dtypes.end(),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "x2",
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                        "The x2 dtype must be INT8/INT4/INT32."),
-                    return false);
+                        "The x2 dtype must be INT8/INT4/INT32."), return false);
     // output可取INT8, FLOAT16
     OP_TILING_CHECK(
         std::find(legalOutputDtypes.begin(), legalOutputDtypes.end(), inputParams_.cDtype) == legalOutputDtypes.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-            "Output dtype must be INT8/FLOAT16."),
-        return false);
+            "Output dtype must be INT8/FLOAT16."), return false);
     // offset可取FLOAT
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
     OP_TILING_CHECK((offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
@@ -63,24 +58,20 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "offset",
                         ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
-                        "The dtype of offset must be FLOAT."),
-                    return false);
+                        "The dtype of offset must be FLOAT."), return false);
     // scale可取UINT64, INT64
     OP_TILING_CHECK(
         !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "The dtype of scale must be UINT64/INT64."),
-        return false);
+            "The dtype of scale must be UINT64/INT64."), return false);
     // bias可取INT32
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
                         inputParams_.biasDtype != ge::DT_INT32,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "bias",
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                        "The dtype of bias must be INT32."),
-                    return false);
+                        "The dtype of bias must be INT32."), return false);
     // pertokenScale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),

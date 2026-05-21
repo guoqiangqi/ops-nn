@@ -79,8 +79,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
         LogicXOR(inputParams_.aDtype == ge::DT_INT4, inputParams_.bDtype == ge::DT_INT4),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            FormatString(
-                "%s, %s",
+            FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
             "When the dtype of one input is INT4, the dtype of the other input must be INT4."),
@@ -89,8 +88,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
         LogicXOR(inputParams_.aDtype == ge::DT_INT8, inputParams_.bDtype == ge::DT_INT8),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            FormatString(
-                "%s, %s",
+            FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
             "When the dtype of one input is INT8, the dtype of the other input must be INT8."),
@@ -99,8 +97,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
         LogicXOR(inputParams_.aDtype == ge::DT_HIFLOAT8, inputParams_.bDtype == ge::DT_HIFLOAT8),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            FormatString(
-                "%s, %s",
+            FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
             "When the dtype of one input is HIFLOAT8, the dtype of the other input must be HIFLOAT8."),
@@ -109,8 +106,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
         LogicXOR(inputParams_.aDtype == ge::DT_FLOAT4_E2M1, inputParams_.bDtype == ge::DT_FLOAT4_E2M1),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            FormatString(
-                "%s, %s",
+            FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
             "When the dtype of one input is FLOAT4, the dtype of the other input must be FLOAT4."),
@@ -120,8 +116,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
                  (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2)),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            FormatString(
-                "%s, %s",
+            FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
             "When the dtype of one input is FLOAT8, the dtype of the other input must be FLOAT8."),
@@ -930,8 +925,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x1, x2",
                         FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
-                        "The K dimension of x1 must be equal to the K dimension of x2."),
-                    return false);
+                        "The K dimension of x1 must be equal to the K dimension of x2."), return false);
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
         return false;
     }
@@ -942,8 +936,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                             inputParams_.opName, "offset",
                             FormatString("n=%lu, offsetDim=%ld",
                                          inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)).c_str(),
-                            "The offset dimension value must be 1 or n."),
-                        return false);
+                            "The offset dimension value must be 1 or n."), return false);
     }
     auto scaleShapeLen = scaleShape.GetDimNum();
     OP_TILING_CHECK(
@@ -970,10 +963,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
         OP_TILING_CHECK(inputParams_.transA,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             inputParams_.opName, "transposeX1", "true",
-                            "When the dtype of input is INT4, transposeX1 must be false."),
-                                              return false);
+                            "When the dtype of input is INT4, transposeX1 must be false."), return false);
     }
-    
     return true;
 }
 
