@@ -173,6 +173,8 @@ aclnnStatus aclnnAddRmsNorm(
   - <term>Atlas 推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - 参数`gamma`的shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度。
 
 - **返回值**
 
@@ -282,6 +284,14 @@ aclnnStatus aclnnAddRmsNorm(
     | FLOAT16 | FLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT16 | FLOAT16 | 必选 | 必选，FLOAT16 |
     | FLOAT16 | FLOAT16 | shape为[1, x1的最后一维]；FLOAT16 | FLOAT16 | 空指针 | 空指针，FLOAT16 |
     | FLOAT16 | FLOAT16 | shape为[1, x1的最后一维]；FLOAT16 | FLOAT16 | 空指针 | 必选，FLOAT16 |
+
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    | x1 | x2 | gamma | yOut | rstdOut | xOut |
+    | --------| --------| --------| --------| --------| :------ |
+    | FLOAT32 | FLOAT32 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT32 | FLOAT32 | 必选 | 必选，FLOAT32 |
+    | FLOAT16 | FLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT16 | FLOAT16 | 必选 | 必选，FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；BFLOAT16 | BFLOAT16 | 必选 | 必选，BFLOAT16 |
 
 - 确定性计算：
   - aclnnAddRmsNorm默认确定性实现。
