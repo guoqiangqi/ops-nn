@@ -78,6 +78,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
         COM_T indicesVal = static_cast<COM_T>(indicesUb[gatherIdx - indicesBase]);
         COM_T xIndex = indicesVal * xDim0Stride + innerIdx * xDim1Stride;
         y[yIndex] = x[xIndex];
+        
     }
 }
 
