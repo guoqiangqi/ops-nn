@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,26 +8,25 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file adaptive_max_pool2d.cpp
- * \brief adaptive_max_pool2d implied
+/*!
+ * \file adaptive_max_pool2d_arch35.cpp
+ * \brief AdaptiveMaxPool2d kernel entry (arch35)
+ *
+ * Template parameters (from adaptive_max_pool2d_tiling_key.h):
+ *   - D_T_X:   value data type (float / half / bfloat16_t)
+ *   - D_T_IDX: index data type (int32_t / int64_t)
  */
 
-#include <cstdint>
-#include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "./arch35/adaptive_max_pool2d_simt.h"
-using namespace AscendC;
+#include "arch35/adaptive_max_pool2d.h"
 
-extern "C" __global__ __aicore__ void adaptive_max_pool2d(
-    GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, GM_ADDR tiling)
+template <typename D_T_X, typename D_T_IDX>
+__global__ __aicore__ void adaptive_max_pool2d(
+    GM_ADDR x, GM_ADDR y, GM_ADDR indices,
+    GM_ADDR workspace, GM_ADDR tiling)
 {
-    AscendC::TPipe pipeBase;
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(0)) {
-        AdaptiveMaxPool2DWithSimt::AdaptiveMaxPool2DSimt<DTYPE_X, DTYPE_INDICES, int32_t, uint32_t> op(&pipeBase, &tilingData);
-        op.Init(x, y, indices);
-        op.Process();
-    }
+    REGISTER_TILING_DEFAULT(AdaptiveMaxPool2dTilingData);
+    GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool2dTilingData, tilingData, tiling);
+    NsAdaptiveMaxPool2d::AdaptiveMaxPool2dBase<D_T_X, D_T_IDX> op;
+    op.Init(x, y, indices, workspace, &tilingData);
+    op.Process();
 }
