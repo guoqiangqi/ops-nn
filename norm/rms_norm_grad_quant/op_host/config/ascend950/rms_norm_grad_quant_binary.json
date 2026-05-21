@@ -4,7 +4,6 @@
     "op_list": [
         {
             "bin_filename": "RmsNormGradQuant_fp16_fp32_fp32_hif8",
-            "simplified_key": "diy,1/0/0",
             "inputs": [
                 {
                     "name": "dy",
@@ -109,7 +108,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_bf16_fp32_fp32_hif8",
-            "simplified_key": "diy,27/0/0",
             "inputs": [
                 {
                     "name": "dy",
@@ -214,7 +212,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_fp16_fp16_fp32_hif8",
-            "simplified_key": "diy,1/1/0",
             "inputs": [
                 {
                     "name": "dy",
@@ -319,7 +316,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_fp32_fp32_fp32_hif8",
-            "simplified_key": "diy,0/0/0",
             "inputs": [
                 {
                     "name": "dy",
@@ -424,7 +420,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_bf16_bf16_fp32_hif8",
-            "simplified_key": "diy,27/27/0",
             "inputs": [
                 {
                     "name": "dy",
@@ -529,7 +524,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_bf16_bf16_bf16_hif8",
-            "simplified_key": "diy,27/27/27",
             "inputs": [
                 {
                     "name": "dy",
@@ -634,7 +628,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_fp16_fp16_fp16_hif8",
-            "simplified_key": "diy,1/1/1",
             "inputs": [
                 {
                     "name": "dy",
@@ -739,7 +732,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_fp16_fp32_fp16_hif8",
-            "simplified_key": "diy,1/0/1",
             "inputs": [
                 {
                     "name": "dy",
@@ -844,7 +836,6 @@
         },
         {
             "bin_filename": "RmsNormGradQuant_bf16_fp32_bf16_hif8",
-            "simplified_key": "diy,27/0/27",
             "inputs": [
                 {
                     "name": "dy",

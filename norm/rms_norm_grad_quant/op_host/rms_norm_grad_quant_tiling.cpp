@@ -68,46 +68,46 @@ static ge::graphStatus TilingPrepare4RmsNormGradQuant(gert::TilingParseContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus GenSimplifiedKey4RmsNormGradQuant(gert::TilingContext* context, ge::char_t* simplifiedKey)
-{
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGW(context, "Enter AddRmsNormQuant genSimplifiedKey.");
+// inline ge::graphStatus GenSimplifiedKey4RmsNormGradQuant(gert::TilingContext* context, ge::char_t* simplifiedKey)
+// {
+//     OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormQuant", "Context is null"), return ge::GRAPH_FAILED);
+//     OP_LOGW(context, "Enter AddRmsNormQuant genSimplifiedKey.");
 
-    OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(DY_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(GAMMA_INDEX));
+//     OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
+//     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(DY_INDEX));
+//     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(GAMMA_INDEX));
 
-    int32_t dyDtype = static_cast<int32_t>(context->GetInputDesc(DY_INDEX)->GetDataType());
-    int32_t gammaDtype = static_cast<int32_t>(context->GetInputDesc(GAMMA_INDEX)->GetDataType());
+//     int32_t dyDtype = static_cast<int32_t>(context->GetInputDesc(DY_INDEX)->GetDataType());
+//     int32_t gammaDtype = static_cast<int32_t>(context->GetInputDesc(GAMMA_INDEX)->GetDataType());
 
-    int32_t scales1Dtype = -1;
+//     int32_t scales1Dtype = -1;
 
-    OP_CHECK_IF(
-        context->GetOptionalInputDesc(SCALES1_INDEX) != nullptr, OP_LOGW(context, "Optional input scale1 exist"),
-        scales1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES1_INDEX)->GetDataType()));
+//     OP_CHECK_IF(
+//         context->GetOptionalInputDesc(SCALES1_INDEX) != nullptr, OP_LOGW(context, "Optional input scale1 exist"),
+//         scales1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES1_INDEX)->GetDataType()));
 
-    std::string simpleKeyTemp = "";
-    strcat_s(simplifiedKey, DEST_MAX, "diy,");
-    simpleKeyTemp
-        .append(std::to_string(dyDtype)) // dy
-        .append("/")
-        .append(std::to_string(gammaDtype)) // gamma
-        .append("/")
-        .append(std::to_string(scales1Dtype)); // scales1
-    OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
-    errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
-    OP_CHECK_IF(
-        (err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY, OP_LOGE(context, "Len of simplifiedKey exceeds max length."),
-        return ge::GRAPH_FAILED);
-    OP_LOGW(context, "Finish RmsNormGradQuant genSimplifiedKey.");
-    return ge::GRAPH_SUCCESS;
-}
+//     std::string simpleKeyTemp = "";
+//     strcat_s(simplifiedKey, DEST_MAX, "diy,");
+//     simpleKeyTemp
+//         .append(std::to_string(dyDtype)) // dy
+//         .append("/")
+//         .append(std::to_string(gammaDtype)) // gamma
+//         .append("/")
+//         .append(std::to_string(scales1Dtype)); // scales1
+//     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
+//     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
+//     OP_CHECK_IF(
+//         (err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err), return ge::GRAPH_FAILED);
+//     OP_CHECK_IF(
+//         strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY, OP_LOGE(context, "Len of simplifiedKey exceeds max length."),
+//         return ge::GRAPH_FAILED);
+//     OP_LOGW(context, "Finish RmsNormGradQuant genSimplifiedKey.");
+//     return ge::GRAPH_SUCCESS;
+// }
 
 IMPL_OP_OPTILING(RmsNormGradQuant)
     .Tiling(Tiling4RmsNormGradQuant)
-    .TilingParse<RmsNormGradQuantCompileInfo>(TilingPrepare4RmsNormGradQuant)
-    .GenSimplifiedKey(GenSimplifiedKey4RmsNormGradQuant);
+    .TilingParse<RmsNormGradQuantCompileInfo>(TilingPrepare4RmsNormGradQuant);
+    // .GenSimplifiedKey(GenSimplifiedKey4RmsNormGradQuant);
     
 } // namespace optiling
