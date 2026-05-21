@@ -286,7 +286,7 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
     // 连续性转换
     auto contiguousX1 = l0op::Contiguous(x1, executor);
     OP_CHECK(contiguousX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-             "The input x1 perprocess failed, contiguouse return nullptr."),
+             "The input x1 perprocess failed, contiguous return nullptr."),
              return nullptr);
     auto reformX1 = l0op::ReFormat(contiguousX1, op::Format::FORMAT_ND);
     OP_CHECK(reformX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -295,7 +295,7 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
 
     auto contiguousX2 = l0op::Contiguous(x2, executor);
     OP_CHECK(contiguousX2 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-             "The input x2 perprocess failed, contiguouse return nullptr."),
+             "The input x2 perprocess failed, contiguous return nullptr."),
              return nullptr);
     auto reformX2 = l0op::ReFormat(contiguousX2, op::Format::FORMAT_ND);
     OP_CHECK(reformX2 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -307,7 +307,7 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
     if (contiguousScale != nullptr) {
         contiguousScale = l0op::Contiguous(scale, executor);
         OP_CHECK(contiguousScale != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                 "The input scale perprocess failed, contiguouse return nullptr."),
+                 "The input scale perprocess failed, contiguous return nullptr."),
                  return nullptr);
     }
 
@@ -325,7 +325,7 @@ static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* 
     // 连续性转换
     auto contiguousX1 = l0op::Contiguous(x1, executor);
     OP_CHECK(contiguousX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-             "The input x1 perprocess failed, contiguouse return nullptr."),
+             "The input x1 perprocess failed, contiguous return nullptr."),
              return nullptr);
     auto reformX1 = l0op::ReFormat(contiguousX1, op::Format::FORMAT_ND);
     OP_CHECK(reformX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -335,7 +335,7 @@ static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* 
     // 原始方法传入
     auto contiguousX2 = l0op::Contiguous(x2, executor);
     OP_CHECK(contiguousX2 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-             "The input x2 perprocess failed, contiguouse return nullptr."),
+             "The input x2 perprocess failed, contiguous return nullptr."),
              return nullptr);
 
     // weightnz storageshape刷新
@@ -348,7 +348,7 @@ static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* 
     if (contiguousScale != nullptr) {
         contiguousScale = l0op::Contiguous(scale, executor);
         OP_CHECK(contiguousScale != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                 "The input scale perprocess failed, contiguouse return nullptr."),
+                 "The input scale perprocess failed, contiguous return nullptr."),
                  return nullptr);
     }
 

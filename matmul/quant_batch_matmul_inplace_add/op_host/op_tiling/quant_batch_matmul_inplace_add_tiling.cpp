@@ -99,7 +99,7 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeAttrs()
             attrs->GetAttrNum()),
         return false);
     const bool* transposeXPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1);
-    OP_CHECK_IF(transposeXPtr == nullptr, OP_LOGE(context_->GetNodeName(), "Attr transopseX is nullptr"), return false);
+    OP_CHECK_IF(transposeXPtr == nullptr, OP_LOGE(context_->GetNodeName(), "Attr transposeX is nullptr"), return false);
     const bool* transposeWeightPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2);
     OP_CHECK_IF(transposeWeightPtr == nullptr, OP_LOGE(context_->GetNodeName(), "Attr transposeWeight is nullptr"),
                 return false);
