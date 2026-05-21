@@ -19,35 +19,32 @@
 
 namespace ge {
 /**
- * @brief Computes the gradient of the hard sigmoid activation function.
- *
- * @par Inputs:
- * @li grad_output: A Tensor. Support 1D~8D. Must be one of the following types:
- * float32, float16, bfloat16.
- * The upstream gradient tensor.
- * @li self: A Tensor. Has the same type, format and shape as "grad_output".
- * The input tensor of the corresponding HardSigmoid forward operation.
- *
- * @par Attributes:
- * @li alpha: An optional float. Slope of the linear region. Defaults to 1/6 (0.16666666).
- * @li beta: An optional float. Offset of the linear region. Defaults to 0.5.
- *
- * @par Outputs:
- * grad_input: A Tensor. Has the same type, format and shape as "grad_output".
- * The gradient with respect to the input of HardSigmoid.
- * Computed as: grad_input = grad_output * alpha  if 0 < alpha * self + beta < 1
- *                           0                    otherwise
- *
- * @par Third-party framework compatibility
- * Compatible with the PyTorch operator hardsigmoid_backward.
- */
+*@brief Calculate the backward outputs of the function "hard_sigmoid"
+
+*@par Inputs:
+*Two inputs, including:
+* @li grads: A ND tensor. The shape should be within the range of 0D to 8D.
+*     Must be one of the following types:float16, float32, bfloat16.
+* @li input_x: A ND tensor. The shape should be within the range of 0D to 8D.
+*     Must be one of the following types: float16, float32, bfloat16.
+
+*@par Outputs:
+*One output, including:
+* y: A ND tensor with the same type and shape as 'input_x'.
+
+* @par Attributes:
+* @li alpha: An optional float. Slope of the operator, defaults to 0.16666666.
+* @li beta: An optional float. Offset of the operator, defaults to 0.5.
+
+*@par Third-party framework compatibility
+*Compatible with the Pytorch operator HardSigmoidGrad.
+*/
 REG_OP(HardSigmoidGrad)
-    .INPUT(grad_output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(self, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(grad_input, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(alpha, Float, 1.0f / 6.0f)
-    .ATTR(beta, Float, 0.5f)
-    .OP_END_FACTORY_REG(HardSigmoidGrad)
-} // namespace ge
+    .INPUT(grads, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(input_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(alpha, Float, 0.16666666)
+    .ATTR(beta, Float, 0.5)
+    .OP_END_FACTORY_REG(HardSigmoidGrad) // namespace ge
 
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_HARD_SIGMOID_GRAD_OPS_H_
