@@ -103,36 +103,34 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
         BaseLoadBalance();
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    GetTransposeBatchMatMulInfo();
+    OP_TILING_CHECK(GetTransposeBatchMatMulInfo() != ge::GRAPH_SUCCESS,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "GetTransposeBatchMatMulInfo failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
+ge::graphStatus TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 {
     auto attrs = context_->GetAttrs();
     size_t idx = 0;
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    if (aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
-        if ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) {
-            permX1_ = TBMMPermX1::PERM_X1_1_0_2;
-        } else if ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)) {
-            permX1_ = TBMMPermX1::PERM_X1_0_1_2;
-        }
+    const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
+    if ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) {
+        permX1_ = TBMMPermX1::PERM_X1_1_0_2;
+    } else if ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)) {
+        permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     }
-    if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-        if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 1L) && (bPerm[KA_IDX] == 2L)) {
-            permX2_ = TBMMPermX2::PERM_X2_0_1_2;
-        } else if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 2L) && (bPerm[KA_IDX] == 1L)) {
-            permX2_ = TBMMPermX2::PERM_X2_0_2_1;
-        }
+    const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 1L) && (bPerm[KA_IDX] == 2L)) {
+        permX2_ = TBMMPermX2::PERM_X2_0_1_2;
+    } else if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 2L) && (bPerm[KA_IDX] == 1L)) {
+        permX2_ = TBMMPermX2::PERM_X2_0_2_1;
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 
