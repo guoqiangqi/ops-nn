@@ -587,14 +587,14 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         if (x2Scale->GetViewShape().GetDimNum() == MAX_SCALE_DIM) {
             if (x2Scale->GetViewShape().GetDim(0) != groupDim ||
                 x2Scale->GetViewShape().GetDim(1) != x2NDim) {
-                OP_LOGE_FOR_INVALID_SHAPE(
-                        kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(), "pergroup: [groupDim, n]");
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]",
+                         groupDim, x2NDim,  x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         } else {
             if (x2Scale->GetViewShape().GetDim(0) != x2NDim) {
-                OP_LOGE_FOR_INVALID_SHAPE(
-                        kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(), "perchannel: [groupDim, n]");
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2Scale shape must be [%ld, %ld], which are [%ld, %ld]",
+                         groupDim, x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         }
