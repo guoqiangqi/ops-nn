@@ -17,6 +17,7 @@
 #include "util/shape_util.h"
 
 using namespace ge;
+using namespace Ops::Base;
 namespace ops {
 [[maybe_unused]] static ge::graphStatus InferShapeForIndexPutV2(gert::InferShapeContext* context) {
     if (context == nullptr) {

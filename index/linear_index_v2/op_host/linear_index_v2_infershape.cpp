@@ -21,6 +21,7 @@
 #include "util/shape_util.h"
 
 using namespace ge;
+using namespace Ops::Base;
 
 namespace ops {
 
