@@ -18,7 +18,7 @@
  #include "atvoss/util/dag.h"
  #include "atvoss/util/vec.h"
  #include "atvoss/util/placeholder.h"
- #include "../inc/load_store_utils.h"
+ #include "../../inc/load_store_utils.h"
 
  namespace ApplyGradientDescentOp{
     using namespace AscendC;
