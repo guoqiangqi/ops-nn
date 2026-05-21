@@ -14,6 +14,10 @@
  */
 #include "aclnn_scatter.h"
 #include "aclnn_scatter_add.h"
+#include "aclnn_scatter_min.h"
+#include "aclnn_scatter_max.h"
+#include "aclnn_scatter_mean.h"
+#include "aclnn_scatter_mul.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "scatter_elements.h"
@@ -108,6 +112,7 @@ static const int64_t REDUCE_ADD = 1;
 static const int64_t REDUCE_MUL = 2;
 static const int64_t REDUCE_MAX = 3;
 static const int64_t REDUCE_MIN = 4;
+static const int64_t REDUCE_MEAN = 5;
 static const int64_t NEG_ONE = -1;
 static const int64_t NEG_TWO = -2;
 static const int64_t TWO_DIM = 2;
@@ -118,6 +123,7 @@ static const std::string REDUCTION_ADD = "add";
 static const std::string REDUCTION_MUL = "mul";
 static const std::string REDUCTION_MAX = "max";
 static const std::string REDUCTION_MIN = "min";
+static const std::string REDUCTION_MEAN = "mean";
 
 static const std::string& GetReduceStr(int64_t reduce)
 {
@@ -131,8 +137,11 @@ static const std::string& GetReduceStr(int64_t reduce)
     } else if (reduce == REDUCE_MIN) {
         OP_LOGW("Minimum mode is experimental!");
         return REDUCTION_MIN;
+    } else if (reduce == REDUCE_MEAN) {
+        OP_LOGW("Mean mode is experimental!");
+        return REDUCTION_MEAN;
     }
-    OP_LOGW("reduce not in [0, 4], will use reduce=0.");
+    OP_LOGW("reduce not in {0,1,2,3,4,5}, will use reduce=0.");
     return REDUCTION_NONE;
 }
 
@@ -334,7 +343,7 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 
 static aclnnStatus ExecScatterNoTranspose(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
-    aclOpExecutor* executor) {
+    aclOpExecutor* executor, bool includeSelf = true) {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -351,13 +360,15 @@ static aclnnStatus ExecScatterNoTranspose(
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto copyResult = l0op::TensorMove(selfContiguous, selfCopy, executor);
         CHECK_RET(copyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto scatterRes = l0op::ScatterElementsNoTranspose(selfCopy, indexContiguous, srcContiguous, dim, reduction, executor);
+        auto scatterRes = l0op::ScatterElementsNoTranspose(
+            selfCopy, indexContiguous, srcContiguous, dim, reduction, executor, includeSelf);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
         CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
         return ACLNN_SUCCESS;
     }
-    auto scatterRes = l0op::ScatterElementsNoTranspose(selfContiguous, indexContiguous, srcContiguous, dim, reduction, executor);
+    auto scatterRes = l0op::ScatterElementsNoTranspose(
+        selfContiguous, indexContiguous, srcContiguous, dim, reduction, executor, includeSelf);
     CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
     CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
@@ -453,10 +464,10 @@ static const aclTensor* DoScatterAddWithSorted(
 
 static const aclTensor* DoScatterElements(
     const aclTensor* self, const aclTensor* index, const aclTensor* src, int64_t dimInput, bool isCopy,
-    const std::string& reduction, aclOpExecutor* executor)
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf = true)
 {
     const aclTensor* scatterRes = nullptr;
-    std::string newReduction = (reduction == REDUCTION_MIN || reduction == REDUCTION_MAX) ? REDUCTION_NONE : reduction;
+    std::string newReduction = reduction;
 
     if (CheckUseAicpu(self, index, src, dimInput, reduction)) {
         // 转换BF16数据类型为FP32，因aicpu算子未升精度计算
@@ -476,19 +487,11 @@ static const aclTensor* DoScatterElements(
         CHECK_RET(selfCopy != nullptr, nullptr);
         auto copyResult = l0op::TensorMove(self, selfCopy, executor);
         CHECK_RET(copyResult != nullptr, nullptr);
-        scatterRes = l0op::ScatterElements(selfCopy, index, src, dimInput, newReduction, executor);
+        scatterRes = l0op::ScatterElements(selfCopy, index, src, dimInput, newReduction, executor, includeSelf);
     } else {
-        scatterRes = l0op::ScatterElements(self, index, src, dimInput, newReduction, executor);
+        scatterRes = l0op::ScatterElements(self, index, src, dimInput, newReduction, executor, includeSelf);
     }
     CHECK_RET(scatterRes != nullptr, nullptr);
-
-    if (reduction == REDUCTION_MAX) {
-        scatterRes = l0op::Maximum(self, scatterRes, executor);
-        CHECK_RET(scatterRes != nullptr, nullptr);
-    } else if (reduction == REDUCTION_MIN) {
-        scatterRes = l0op::Minimum(self, scatterRes, executor);
-        CHECK_RET(scatterRes != nullptr, nullptr);
-    }
 
     return scatterRes;
 }
@@ -553,7 +556,7 @@ static bool IsMeetScatterAddShape(const op::Shape &selfShape, const op::Shape &i
 
 static aclnnStatus ExecScatterBase(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
-    aclOpExecutor* executor)
+    aclOpExecutor* executor, bool includeSelf = true)
 {
     const std::string& reduction = GetReduceStr(reduce);
     auto ret = CheckParams(self, index, src, out);
@@ -599,7 +602,7 @@ static aclnnStatus ExecScatterBase(
         aicoreSupport = CheckType(selfContiguous->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     }
 
-    aicoreSupport = aicoreSupport && (reduction != REDUCTION_MUL) && (curArch != NpuArch::DAV_2002);
+    aicoreSupport = aicoreSupport && (curArch != NpuArch::DAV_2002);
     scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
@@ -612,7 +615,7 @@ static aclnnStatus ExecScatterBase(
     bool aicore910b = aicoreSupport && flag910b;
     // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted, 超过16777216的FP32无法精准表示整数
     bool expandFlag =
-        aicore910b &&
+        includeSelf && aicore910b &&
         ((selfDimNum == TWO_DIM && indexShape[0] < MAX_EXACT_FLOAT && dimFinal != 1) ||
          (selfDimNum == THREE_DIM && indexShape[0] * indexShape[1] < MAX_EXACT_FLOAT && dimFinal != TWO_DIM)) &&
         strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
@@ -740,7 +743,7 @@ static aclnnStatus ExecScatterBase(
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes =
-        DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy, reduction, executor);
+        DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy, reduction, executor, includeSelf);
     CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!");
 
     scatterRes = needTranspose ? l0op::Transpose(scatterRes, valuePerm, executor) : scatterRes;
@@ -771,16 +774,16 @@ static bool isTensorComplex(const aclTensor* data)
 
 static aclnnStatus ExecScatterGetWorkspaceSize(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+    uint64_t* workspaceSize, aclOpExecutor** executor, bool includeSelf = true)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
-    bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+    bool supportNoTranspose = includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
-        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     } else {
-        ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
@@ -867,13 +870,53 @@ aclnnStatus aclnnScatterValueGetWorkspaceSize(
 }
 
 aclnnStatus aclnnScatterAddGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, aclTensor* out,
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, bool includeSelf, aclTensor* out,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnScatterAdd, DFX_IN(self, dim, index, src), DFX_OUT(out));
-    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_ADD, out, workspaceSize, executor);
+    L2_DFX_PHASE_1(aclnnScatterAdd, DFX_IN(self, dim, index, src, includeSelf), DFX_OUT(out));
+    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_ADD, out, workspaceSize, executor, includeSelf);
+}
+
+aclnnStatus aclnnScatterMinGetWorkspaceSize(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, bool includeSelf, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    L2_DFX_PHASE_1(aclnnScatterMin, DFX_IN(self, dim, index, src, includeSelf), DFX_OUT(out));
+    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_MIN, out, workspaceSize, executor, includeSelf);
+}
+
+aclnnStatus aclnnScatterMaxGetWorkspaceSize(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, bool includeSelf, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    L2_DFX_PHASE_1(aclnnScatterMax, DFX_IN(self, dim, index, src, includeSelf), DFX_OUT(out));
+    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_MAX, out, workspaceSize, executor, includeSelf);
+}
+
+aclnnStatus aclnnScatterMeanGetWorkspaceSize(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, bool includeSelf, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    L2_DFX_PHASE_1(aclnnScatterMean, DFX_IN(self, dim, index, src, includeSelf), DFX_OUT(out));
+    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_MEAN, out, workspaceSize, executor, includeSelf);
+}
+
+aclnnStatus aclnnScatterMulGetWorkspaceSize(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, bool includeSelf, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    L2_DFX_PHASE_1(aclnnScatterMul, DFX_IN(self, dim, index, src, includeSelf), DFX_OUT(out));
+    return ExecScatterGetWorkspaceSize(self, dim, index, src, REDUCE_MUL, out, workspaceSize, executor, includeSelf);
 }
 
 aclnnStatus aclnnScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
@@ -893,6 +936,30 @@ aclnnStatus aclnnScatterAdd(void* workspace, uint64_t workspaceSize, aclOpExecut
 {
     // 固定写法，调用框架能力，完成计算
     L2_DFX_PHASE_2(aclnnScatterAdd);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnScatterMin(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnScatterMin);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnScatterMax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnScatterMax);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnScatterMean(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnScatterMean);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnScatterMul(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnScatterMul);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
