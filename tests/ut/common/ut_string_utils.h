@@ -34,7 +34,7 @@
 #include "opdev/platform.h"
 #endif
 #define NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
-// aclnn return codes: see CANN aclnn API docs (ACLNN_SUCCESS=0, etc.)
+// Prefer aclnn status codes from opdev/op_errno.h; fall back to CANN doc values if absent.
 #ifndef ACLNN_SUCCESS
 #define ACLNN_SUCCESS static_cast<aclnnStatus>(0)
 #endif
@@ -306,17 +306,16 @@ inline aclDataType ParseAclDataType(const std::string &value, aclDataType defaul
 
 inline aclnnStatus ParseAclnnStatus(const std::string &value)
 {
-    // Use numeric literals so UT builds succeed when headers omit status macros.
     static const std::map<std::string, aclnnStatus> kStatusMap = {
-        {"ACLNN_SUCCESS", static_cast<aclnnStatus>(0)},
-        {"ACLNN_ERR_PARAM_INVALID", static_cast<aclnnStatus>(161002)},
-        {"ACLNN_ERR_PARAM_NULLPTR", static_cast<aclnnStatus>(161001)},
+        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
+        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
+        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
     };
     const auto it = kStatusMap.find(Trim(value));
     if (it != kStatusMap.end()) {
         return it->second;
     }
-    return static_cast<aclnnStatus>(161002);
+    return ACLNN_ERR_PARAM_INVALID;
 }
 
 inline aclFormat ParseAclFormat(const std::string &value)
