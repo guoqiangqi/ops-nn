@@ -43,7 +43,7 @@ ge::graphStatus Conv3dBaseTilingV2::ParseFmapShape()
 ge::graphStatus Conv3dBaseTilingV2::ParseWeightShape()
 {
     auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
-    auto weightShape = weightShapePtr->GetStorageShape();
+    auto weightShape = GetWeightShape(weightShapePtr);
     if (weightShape.GetDimNum() != CONV3D_DIM_SIZE_LIMIT) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeType(), "filter",
             std::to_string(weightShape.GetDimNum()).c_str(),
@@ -188,7 +188,8 @@ ge::graphStatus Conv3dBaseTilingV2::ParseBiasShape()
     if (biasDimNum == CONV3D_DIM_SIZE_LIMIT && !GetPosByFormat(biasFormat, "C", "Bias", idxC)) {
         return ge::GRAPH_FAILED;
     }
-    auto weightShape = context_->GetInputShape(INPUT_WEIGHT_INDEX)->GetStorageShape();
+    auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
+    auto weightShape = GetWeightShape(weightShapePtr);
     size_t weightIdx = paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_N_IDX];
     for (size_t i = 0; i < biasDimNum; i++) {
         if (i == idxC) {
@@ -239,10 +240,11 @@ ge::graphStatus Conv3dBaseTilingV2::CheckOutputShape()
 ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
 {
     bool isConv3dDequantFormatLegal = descInfo_.fMapFormat == ge::FORMAT_NCDHW &&
-                                        descInfo_.weightFormat == ge::FORMAT_NCDHW &&
-                                        descInfo_.outFormat == ge::FORMAT_NDHWC;
+                                     (descInfo_.weightFormat == ge::FORMAT_NCDHW ||
+                                      descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z_3D) &&
+                                      descInfo_.outFormat == ge::FORMAT_NDHWC;
     std::stringstream ss;
-    ss << "[NCDHW, NCDHW, NDHWC]";
+    ss << "[[NCDHW, NCDHW, NDHWC], [NCDHW, FRACTAL_Z_3D, NDHWC]]";
     if (flagInfo_.isConv3dDequant && !isConv3dDequantFormatLegal) {
         string incorrectFormats = formatToStrTab.at(descInfo_.fMapFormat) + ", " +
                                   formatToStrTab.at(descInfo_.weightFormat) + ", " +
