@@ -1,6 +1,5 @@
 {
     "op_type": "RmsNormGradQuant",
-    "optional_input_mode": "no_placeholder",
     "op_list": [
         {
             "bin_filename": "RmsNormGradQuant_fp16_fp32_fp32_hif8",
