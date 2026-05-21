@@ -52,6 +52,7 @@ uint64_t BatchMatMulV3AswTiling::GetNumBlocks() const
 
 ge::graphStatus BatchMatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
 {
+    std::cout  << "xxxxx" << std::endl;
     return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 } // namespace batch_matmul_v3_advanced
