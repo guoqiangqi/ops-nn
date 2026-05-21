@@ -117,12 +117,12 @@ public:
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
             AscendC::DataCopyPadExtParams<DataTypeX3> padParams{false, 0, 0, 0};
             if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
-                AscendC::DataCopyPad(outputLocal, inputGlobal_[offset], copyParams, padParams);
+                AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
             } else {
                 AscendC::DataCopyPad(x3ReadLocal_, inputGlobal_[offset], copyParams, padParams);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                CastX3Rows(outputLocal, x3ReadLocal_, rowCount, curAivNAlign);
+                CastX3Rows(inputLocal_, x3ReadLocal_, rowCount, curAivNAlign);
             }
         } else {
             int64_t curBatch = stageSize / curAivNAlign / curAivM;
@@ -143,12 +143,12 @@ public:
             ndDmaParams.loopInfo.loopRpSize[SECOND_DIM] = 0;
             ndDmaParams.loopInfo.loopRpSize[THIRD_DIM] = 0;
             if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
-                AscendC::DataCopy(outputLocal, inputGlobal_, ndDmaParams);
+                AscendC::DataCopy(inputLocal_, inputGlobal_, ndDmaParams);
             } else {
                 AscendC::DataCopy(x3ReadLocal_, inputGlobal_, ndDmaParams);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                CastX3Rows(outputLocal, x3ReadLocal_, rowCount, curAivNAlign);
+                CastX3Rows(inputLocal_, x3ReadLocal_, rowCount, curAivNAlign);
             }
         }
         if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
@@ -156,7 +156,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         }
 
-        AscendC::Add(outputLocal, outputLocal, srcLocal, stageSize);
+        AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
         AscendC::PipeBarrier<PIPE_V>();
     }
 

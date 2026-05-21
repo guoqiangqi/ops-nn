@@ -102,19 +102,17 @@ public:
                                      static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeX3)), 0, 0};
         AscendC::DataCopyPadExtParams<DataTypeX3> padParams{true, 0, 0, 0};
         if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
-            AscendC::DataCopyPad(outputLocal, inputGlobal_[offset], copyParams, padParams);
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
         } else {
             AscendC::DataCopyPad(x3ReadLocal_, inputGlobal_[offset], copyParams, padParams);
         }
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        if constexpr (AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
-            AscendC::Mul(outputLocal, outputLocal, srcLocal, stageSize);
-        } else {
+        if constexpr (!AscendC::IsSameType<DataTypeX3, DataTypeIn>::value) {
             CastX3Rows(inputLocal_, x3ReadLocal_, rowCount, curAivNAlign);
-            AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
         }
+        AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
