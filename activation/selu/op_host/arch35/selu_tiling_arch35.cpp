@@ -142,6 +142,8 @@ static ge::graphStatus ComputeTilingParams(gert::TilingContext* context, SeluTil
                                             int64_t totalElements, int64_t typeSize,
                                             int64_t computeTypeSize, uint64_t ubSize, int64_t coreNum)
 {
+    OP_CHECK_IF(typeSize <= 0, OP_LOGE(context, "Selu: invalid typeSize %ld", typeSize),
+                return ge::GRAPH_FAILED);
     int64_t ubBlockSize = 32 / typeSize; // 32-byte alignment in elements
 
     int64_t blockFactor = CeilDiv(totalElements, coreNum);
