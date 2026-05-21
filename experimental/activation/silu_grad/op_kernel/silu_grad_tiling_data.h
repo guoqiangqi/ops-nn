@@ -17,14 +17,14 @@
 #include <cstdint>
 
 struct SiluGradTilingData {
-    uint32_t totalLength = 0;
-    uint32_t alignNum = 0;
-    uint32_t tilingSize = 0;
-    uint32_t blockSize = 0;
-    uint32_t coreNum = 0;
-    uint32_t coreSize = 0;
-    uint32_t coreRemain = 0;
-    uint32_t sizeofdatatype = 4;
+    uint64_t smallCoreDataNum;
+    uint64_t bigCoreDataNum;
+    uint64_t finalBigTileNum;
+    uint64_t finalSmallTileNum;
+    uint64_t tileDataNum;
+    uint64_t smallTailDataNum;
+    uint64_t bigTailDataNum;
+    uint64_t tailBlockNum;
 };
 
 #endif // SILU_GRAD_TILING_DATA_H
