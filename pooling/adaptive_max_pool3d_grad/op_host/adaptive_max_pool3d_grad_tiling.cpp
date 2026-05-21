@@ -21,6 +21,8 @@ namespace optiling {
 static ge::graphStatus Tiling4AdaptiveMaxPool3DGrad(gert::TilingContext* context)
 {
     return TilingRegistry::GetInstance().DoTilingImpl(context);
+
+    
 }
 
 static ge::graphStatus TilingPrepare4AdaptiveMaxPool3DGrad(gert::TilingParseContext* context)
