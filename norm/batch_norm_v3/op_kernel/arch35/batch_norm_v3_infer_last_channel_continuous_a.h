@@ -288,10 +288,8 @@ private:
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
         } else {
             RegTensor<T_SRC> srcB16;
-            RegTensor<T_SRC> srcB16Unpack;
             DataCopy<T_SRC, LoadDist::DIST_UNPACK_B16>(srcB16, ((__local_mem__ T_SRC*)src + offset));
-            UnPack((RegTensor<uint32_t>&)srcB16Unpack, (RegTensor<uint16_t>&)srcB16);
-            Cast<float, T_SRC, castTraitB162B32>(dst, srcB16Unpack, preg);
+            Cast<float, T_SRC, castTraitB162B32>(dst, srcB16, preg);
         }
     }
 
@@ -302,11 +300,9 @@ private:
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
         } else {
             RegTensor<T_RUNNING_MEAN> srcB16;
-            RegTensor<T_RUNNING_MEAN> srcB16Unpack;
             DataCopy<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
                 srcB16, ((__local_mem__ T_RUNNING_MEAN*)src + offset));
-            UnPack((RegTensor<uint32_t>&)srcB16Unpack, (RegTensor<uint16_t>&)srcB16);
-            Cast<float, T_RUNNING_MEAN, castTraitB162B32>(dst, srcB16Unpack, preg);
+            Cast<float, T_RUNNING_MEAN, castTraitB162B32>(dst, srcB16, preg);
         }
     }
 
