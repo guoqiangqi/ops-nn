@@ -538,14 +538,14 @@ static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant 
 static inline bool CheckA8W4ScaleShape(const aclTensor *x1Scale, int64_t x1MDim) {
     if (x1Scale->GetViewShape().GetDimNum() == MAX_SCALE_DIM) {
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != 1) {
-            OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "x1Scale", op::ToString(x1Scale->GetViewShape()).GetString(), "pergroup: [m, 1]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld, 1] for A8W4[int8/4] pergroup, which are [%ld, %ld]",
+                    x1MDim, x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1));
             return false;
         }
     } else {
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim) {
-            OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "x1Scale", op::ToString(x1Scale->GetViewShape()).GetString(), "perchannel: [m]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld] for A8W4[int8/4] perchannel, which are [%ld]",
+                    x1MDim, x1Scale->GetViewShape().GetDim(0));
             return false;
         }
     }
