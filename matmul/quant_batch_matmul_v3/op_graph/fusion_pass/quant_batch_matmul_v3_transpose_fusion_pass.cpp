@@ -377,11 +377,7 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
 
 bool FlipTransposeAttr(GNode& node, const char* attrName)
 {
-    bool attrValue = false;
-    if (node.GetAttr(attrName, attrValue) != GRAPH_SUCCESS) {
-        attrValue = false;
-    }
-    bool newAttrValue = !attrValue;
+    bool newAttrValue = true;
     if (node.SetAttr(attrName, newAttrValue) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to set transpose attr.");
         return false;
