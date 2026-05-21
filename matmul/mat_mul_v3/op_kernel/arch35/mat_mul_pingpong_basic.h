@@ -12,14 +12,14 @@
  * \file mat_mul_pingpong_basic.h
  * \brief
  */
-#ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
-#define MAT_MUL_PINGPONG_BASIC_TENSOR_H
+#ifndef MAT_MUL_PINGPONG_BASIC_H
+#define MAT_MUL_PINGPONG_BASIC_H
 
-#include "blaze/kernel/kernel_matmul_basic.h"
-#include "blaze/block/block_mmad.h"
-#include "blaze/block/block_mmad_basic.h"
-#include "blaze/block/block_scheduler_matmul_basic.h"
-#include "blaze/policy/dispatch_policy.h"
+#include "blaze/gemm/kernel/kernel_matmul_basic.h"
+#include "blaze/gemm/block/block_mmad.h"
+#include "blaze/gemm/block/block_mmad_basic.h"
+#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 
 namespace MatmulV3Advanced {
 
@@ -56,8 +56,7 @@ __aicore__ inline void MatMulBasicKernel(
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
-    using MatmulKernel =
-        Blaze::Gemm::Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
@@ -82,7 +81,7 @@ __aicore__ inline void MatMulBasicKernel(
          tilingData.l2CacheDisable,
          tilingData.sliceM,
          tilingData.srcNdStride,
-         tilingData.innerBatch}};
+         tilingData.innerBatch}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }
