@@ -242,63 +242,169 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        //Get Shape for self
+        std::cout << "[DBG][L2][RegBase] Enter DoFusionAdaptiveAvgPool2DBackward" << std::endl;
+
+        {
+            auto shape = gradOutput->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] gradOutput shape=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(gradOutput->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(gradOutput->GetStorageFormat())
+                      << std::endl;
+        }
+
+        {
+            auto shape = self->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] self shape=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(self->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(self->GetStorageFormat())
+                      << std::endl;
+        }
+
+        {
+            auto shape = out->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] final out shape before l0 call=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(out->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(out->GetStorageFormat())
+                      << std::endl;
+        }
+
         auto result = l0op::AdaptiveAvgPool2dGrad(gradOutput, self, executor);
+
+        if (result == nullptr) {
+            std::cout << "[DBG][L2][RegBase] result is nullptr after l0op::AdaptiveAvgPool2dGrad" << std::endl;
+        } else {
+            auto shape = result->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] result shape after l0 call=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(result->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(result->GetStorageFormat())
+                      << std::endl;
+        }
+
+        {
+            auto shape = out->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] final out shape before ViewCopy=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(out->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(out->GetStorageFormat())
+                      << std::endl;
+        }
+
         auto viewCopyResult = l0op::ViewCopy(result, out, executor);
+
+        if (viewCopyResult == nullptr) {
+            std::cout << "[DBG][L2][RegBase] ViewCopy result is nullptr" << std::endl;
+        } else {
+            auto shape = viewCopyResult->GetViewShape();
+            std::cout << "[DBG][L2][RegBase] ViewCopy result shape=[";
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                std::cout << shape.GetDim(i);
+                if (i + 1 < shape.GetDimNum()) {
+                    std::cout << ", ";
+                }
+            }
+            std::cout << "], dimNum=" << shape.GetDimNum()
+                      << ", dtype=" << static_cast<int32_t>(viewCopyResult->GetDataType())
+                      << ", storageFormat=" << static_cast<int32_t>(viewCopyResult->GetStorageFormat())
+                      << std::endl;
+        }
+
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
+
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
-        // 将2d参数转换为3d可以使用的参数
         auto inputContiguous = l0op::Contiguous(gradOutput, executor);
         CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto selfContiguous = l0op::Contiguous(self, executor);
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // reshape(展平NC为1维，增加d维)
+
         op::Shape inputContiguousShape = inputContiguous->GetViewShape();
         op::Shape selfContiguousShape = selfContiguous->GetViewShape();
         auto inputDimNum = inputContiguousShape.GetDimNum();
+
         std::vector<int64_t> valueShape(reshapeSizes);
         valueShape[0] = -1;
         valueShape[1] = 1;
+
         auto self3dDimNum = inputDimNum + 1;
         std::vector<int64_t> selfShape(self3dDimNum);
         auto unsqueezeDim = self3dDimNum - hDimIndexFromLast - 1;
         selfShape[unsqueezeDim] = 1;
+
         for (int64_t i = 0; i < hDimIndexFromLast; i++) {
             valueShape[reshapeSizes - hDimIndexFromLast + i] =
                 inputContiguousShape.GetDim(inputDimNum - hDimIndexFromLast + i);
             selfShape[self3dDimNum - hDimIndexFromLast + i] =
                 selfContiguousShape.GetDim(inputDimNum - hDimIndexFromLast + i);
         }
+
         for (uint64_t i = 0; i < unsqueezeDim; i++) {
             selfShape[i] = selfContiguousShape.GetDim(i);
         }
+
         auto reshapeShape = executor->AllocIntArray(valueShape.data(), reshapeSizes);
         CHECK_RET(reshapeShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto inputContiguousReshape = l0op::Reshape(inputContiguous, reshapeShape, executor);
         CHECK_RET(inputContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
         auto selfReshapeShape = executor->AllocIntArray(selfShape.data(), self3dDimNum);
         CHECK_RET(selfReshapeShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto selfContiguousReshape = l0op::Reshape(selfContiguous, selfReshapeShape, executor);
         CHECK_RET(selfContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 将DHW维度转置到前面
+
         std::vector<int64_t> valuePerm(reshapeSizes);
         for (int64_t i = 0; i < static_cast<int64_t>(reshapeSizes); i++) {
             valuePerm[i] = (i + reshapeSizes - POOL_DIMNUM) % reshapeSizes;
         }
+
         auto perm = executor->AllocIntArray(valuePerm.data(), reshapeSizes);
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto inputReshapeTran = l0op::Transpose(inputContiguousReshape, perm, executor);
         CHECK_RET(inputReshapeTran != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
         auto poolResult = l0op::AdaptiveAvgPool3dGrad(inputReshapeTran, selfContiguousReshape, executor);
         CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 将DHW维度转置到后面
+
         std::vector<int64_t> valuePermRes(reshapeSizes);
         for (int64_t i = 0; i < reshapeSizes; i++) {
             valuePermRes[i] = (i + POOL_DIMNUM) % reshapeSizes;
         }
+
         auto permRes = executor->AllocIntArray(valuePermRes.data(), reshapeSizes);
         CHECK_RET(permRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto resTran = l0op::Transpose(poolResult, permRes, executor);
@@ -309,18 +415,18 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
         for (int64_t i = 0; i < static_cast<int64_t>(resReshapeSize); i++) {
             resShapeValue[i] = out->GetViewShape().GetDim(i);
         }
+
         auto resShape = executor->AllocIntArray(resShapeValue.data(), resReshapeSize);
         CHECK_RET(resShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto resTranReshape = l0op::Reshape(resTran, resShape, executor);
         CHECK_RET(resTranReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
         auto viewCopyResult = l0op::ViewCopy(resTranReshape, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
-    // Save gradOutput origin format
-    Format gradOutputOriFormat = gradOutput->GetStorageFormat();
 
-    // Generate  out_size
+    Format gradOutputOriFormat = gradOutput->GetStorageFormat();
     auto input = SetFormat(gradOutput, Format::FORMAT_ND);
 
     int64_t gradOutputShape[2];
@@ -336,7 +442,6 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
     auto selfShapeCast = l0op::Cast(selfShape, DataType::DT_INT64, executor);
     checkRetReFormat(selfShapeCast != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
 
-    // Generate Assist Matrix
     std::array<aclTensor*, assistMatrixNums> constList =
         l0op::AdaptiveAvgPool2dAssistMatrix(selfShapeCast, self, output_size, executor);
 
@@ -350,18 +455,17 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
     CHECK_RET(vmWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(leftMaitrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(rightMaitrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     const aclTensor* vmWeightCast = vmWeight;
     if (gradOutput->GetDataType() != vmWeight->GetDataType()) {
         vmWeightCast = l0op::Cast(vmWeight, gradOutput->GetDataType(), executor);
         CHECK_RET(vmWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // start mul
     auto vmOut = l0op::Mul(gradOutput, vmWeightCast, executor);
     CHECK_RET(vmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     checkRetReFormat(vmOut != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
 
-    // UnsqueezeNd
     size_t dimNums = self->GetViewShape().GetDimNum();
     aclIntArray* nchwShape = nullptr;
     if (dimNums == chwShapesizes) {
@@ -371,9 +475,11 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
         const int64_t append_dim[] = {0, 1};
         nchwShape = executor->AllocIntArray(append_dim, hwShapeSizes);
     }
+
     auto leftMaitrixUnsqueeze = l0op::UnsqueezeNd(leftMaitrix, nchwShape, executor);
     CHECK_RET(leftMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
     checkRetReFormat(leftMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
+
     auto rightMaitrixUnsqueeze = l0op::UnsqueezeNd(rightMaitrix, nchwShape, executor);
     CHECK_RET(rightMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
     checkRetReFormat(rightMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
@@ -383,7 +489,6 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
         CHECK_RET(leftMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // 创建BMM left
     aclTensor* bmmOutDesc = const_cast<aclTensor*>(input);
     auto bmmOutForward = Ops::NN::ExecBatchMatmulOp(vmOut, leftMaitrixUnsqueeze, bmmOutDesc, true, false, 1, executor);
     CHECK_RET(bmmOutForward != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -394,7 +499,6 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
         CHECK_RET(rightMaitrixUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // 创建BMM right
     auto bmmOut = Ops::NN::ExecBatchMatmulOp(bmmOutForward, rightMaitrixUnsqueeze, bmmOutDesc, true, true, 1, executor);
     CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     checkRetReFormat(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
@@ -404,7 +508,6 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
     CHECK_RET(view_copy_result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     checkRetReFormat(view_copy_result != nullptr, ACLNN_ERR_INNER_NULLPTR, gradOutput, gradOutputOriFormat);
 
-    // reset gradOutput format
     (void)SetFormat(gradOutput, gradOutputOriFormat);
     return ACLNN_SUCCESS;
 }
