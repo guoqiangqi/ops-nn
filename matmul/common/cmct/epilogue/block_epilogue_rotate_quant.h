@@ -60,14 +60,14 @@ public:
     __aicore__ inline BlockEpilogueRotateQuant() {}
 
     __aicore__ inline void Init(
-        Params const& params, const ProblemShape& problemShape, bfloat16_t alpha, int64_t axis, int64_t roundMode,
-        int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
+        Params const& params, const ProblemShape& problemShape, bfloat16_t alpha, bool needClamp, int64_t axis,
+        int64_t roundMode, int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
     {
         // 饱和模式由单指令设置生效
         SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
         InitGlobalBuffer(params);
         InitProblemShape(problemShape);
-        InitQuantParams(alpha, axis, roundMode, scaleAlg, dstTypeMax, invDstTypeMax);
+        InitQuantParams(alpha, needClamp, axis, roundMode, scaleAlg, dstTypeMax, invDstTypeMax);
         InitLocalBuffer();
         InitEventIds();
     }
@@ -84,7 +84,7 @@ public:
         uint16_t vecNLen = static_cast<uint16_t>(VEC_N_LEN);
 
         ComputeMxQuant(xTensor_, yTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_,
-                       totalDataInUB, inputOffset);
+                       totalDataInUB, inputOffset, needClamp_);
         ComputeTransLayout(scaleTensor_, scaleBlockTensor_, alignSize, vecNLen);
 
         AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
@@ -170,6 +170,7 @@ private:
 
     int64_t alignM_ = 0;
     bfloat16_t alpha_ = 0.0f;
+    bool needClamp_ = false;
     int64_t axis_ = 0;
     int64_t roundMode_ = 0;
     int64_t scaleAlg_ = 0;
@@ -207,12 +208,11 @@ private:
     }
 
     __aicore__ inline void InitQuantParams(
-        bfloat16_t alpha, int64_t axis, int64_t roundMode, int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
+        bfloat16_t alpha, bool needClamp, int64_t axis, int64_t roundMode, int64_t scaleAlg, float dstTypeMax,
+        float invDstTypeMax)
     {
-        // if (alpha > ZERO_FLOAT) {
-        if (true) {
-            alpha_ = alpha;
-        }
+        alpha_ = alpha;
+        needClamp_ = needClamp;
         axis_ = axis;
         roundMode_ = roundMode;
         scaleAlg_ = scaleAlg;
@@ -276,7 +276,7 @@ private:
     __aicore__ inline void ComputeMxQuant(
         LocalTensor<bfloat16_t>& xTensor, LocalTensor<int8_t>& yTensor, LocalTensor<uint16_t>& eMaxTensor,
         LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor, uint32_t totalDataInUB,
-        uint64_t inputOffset)
+        uint64_t inputOffset, bool needClamp)
     {
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(DataTypeIn);
         uint16_t repeatCount = static_cast<uint16_t>(RotateQuantCeilDiv(totalDataInUB, oneRepeatSize * 2));
@@ -287,7 +287,7 @@ private:
         __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor.GetPhyAddr() + inputOffset;
         __ubuf__ bfloat16_t* maxAddr = (__ubuf__ bfloat16_t*)maxTensor_.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)eMaxTensor.GetPhyAddr();
-        ComputeExpMax(maxExpAddr, maxAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize);
+        ComputeExpMax(maxExpAddr, maxAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize, needClamp);
 
         __ubuf__ uint16_t* deScaleAddr = (__ubuf__ uint16_t*)deQuantScaleTensor.GetPhyAddr();
         __ubuf__ uint16_t* scaleAddr = (__ubuf__ uint16_t*)scaleTensor.GetPhyAddr();
@@ -295,7 +295,7 @@ private:
         ComputeScale(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount, repeatScaleHalfCount);
 
         __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yTensor.GetPhyAddr();
-        if (true) {
+        if (needClamp) {
             ComputeQuantData<true>(yAddr, maxAddr, xAddr, deScaleAddr, totalDataInUB, repeatCount);
         } else {
             ComputeQuantData<false>(yAddr, maxAddr, xAddr, deScaleAddr, totalDataInUB, repeatCount);
@@ -304,10 +304,9 @@ private:
 
     __aicore__ inline void ComputeExpMax(
         __ubuf__ uint16_t* maxExpAddr, __ubuf__ bfloat16_t* maxAddr, __ubuf__ bfloat16_t* xAddr,
-        uint32_t totalDataInUB, uint16_t repeatCount, uint32_t oneRepeatSize)
+        uint32_t totalDataInUB, uint16_t repeatCount, uint32_t oneRepeatSize, bool needClamp)
     {
-        // if (alpha_ >ZERO_FLOAT) {
-        if (true) {
+        if (needClamp) {
             AscendC::VF_CALL<ClampExpMaxVf>(maxExpAddr, maxAddr, xAddr, totalDataInUB, alpha_, repeatCount, oneRepeatSize);
         } else {
             if (IsCuBLASMode()) {

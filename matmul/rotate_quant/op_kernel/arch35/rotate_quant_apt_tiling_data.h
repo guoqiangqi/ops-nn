@@ -33,7 +33,7 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t nKRatio = 0;       // N/K的比例（numBlocks）
-    // uint32_t mainCore = 0;
+    uint32_t tailML1 = 0;       // 最后一个tile的blkM（余数或mL1）
     
     // alpha参数（可选输入）
     float alpha = 0.0;

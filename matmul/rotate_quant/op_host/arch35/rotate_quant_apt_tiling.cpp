@@ -349,6 +349,14 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "N:            [%u]", tiling.N);
     OP_LOGD(inputParams_.opName, "K:            [%u]", tiling.K);
     OP_LOGD(inputParams_.opName, "nKRatio:      [%u]", tiling.nKRatio);
+    OP_LOGD(inputParams_.opName, "mL1:          [%u]", tiling.mL1);
+    OP_LOGD(inputParams_.opName, "tailML1:      [%u]", tiling.tailML1);
+    OP_LOGD(inputParams_.opName, "nL1:          [%u]", tiling.nL1);
+    OP_LOGD(inputParams_.opName, "kL1:          [%u]", tiling.kL1);
+    OP_LOGD(inputParams_.opName, "baseM:        [%u]", tiling.baseM);
+    OP_LOGD(inputParams_.opName, "baseN:        [%u]", tiling.baseN);
+    OP_LOGD(inputParams_.opName, "baseK:        [%u]", tiling.baseK);
+    OP_LOGD(inputParams_.opName, "tailML1:      [%u]", tiling.tailML1);
     OP_LOGD(inputParams_.opName, "alpha:        [%f]", tiling.alpha);
     OP_LOGD(inputParams_.opName, "dstTypeMax:   [%f]", tiling.dstTypeMax);
     OP_LOGD(inputParams_.opName, "invDstTypeMax:[%f]", tiling.invDstTypeMax);
@@ -383,6 +391,9 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
         mL1PerCore = Ops::Base::CeilAlign(mL1PerCore, MIN_M);      // 16对齐
         tilingData_.mL1 = std::min(mL1PerCore, tilingData_.baseM);
         inputParams_.realCoreNum = std::min(Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, tilingData_.mL1), totalCoreNum);
+        uint32_t totalEffectiveM = tilingData_.M * tilingData_.nKRatio;
+        uint32_t remainderM = totalEffectiveM % tilingData_.mL1;
+        tilingData_.tailML1 = (remainderM == 0) ? tilingData_.mL1 : remainderM;
     } else {
         tilingData_.mL1 = tilingData_.baseM;
         uint32_t mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, tilingData_.mL1);
@@ -393,6 +404,8 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
             tilingData_.mL1 = Ops::Base::CeilAlign(tilingData_.mL1, MIN_M);      // 16对齐
             mL1LoopNum = Ops::Base::CeilDiv(tilingData_.M, tilingData_.mL1);
         }
+        uint32_t remainderM = tilingData_.M % tilingData_.mL1;
+        tilingData_.tailML1 = (remainderM == 0) ? tilingData_.mL1 : remainderM;
         inputParams_.realCoreNum = std::min(mL1LoopNum * tilingData_.B, totalCoreNum);
     }
 
