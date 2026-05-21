@@ -183,8 +183,8 @@ TEST_P(TransposeQuantBatchMatMulTilingRuntime, general_cases) {
                      &x2_scale_shape,
                  })
                  .OutputShapes(output_shapes_ref)
-                 .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<bool>(param.dtype)},
-                             {"group_size", Ops::NN::AnyValue::CreateFrom<bool>(param.group_size)},
+                 .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(param.dtype)},
+                             {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.group_size)},
                              {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x1)},
                              {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x2)},
                              {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_y)},
@@ -246,9 +246,9 @@ static TilingTestParam ascend950_cases_params[] = {
       "block_dim":{"CORE_NUM":32},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, {35, 32, 192}, {32, 744, 192}, {35, 32, 3, 2},  {32, 744, 3, 2}, {777, 118, 128}, false, 0, 0, 32, 1041UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, {35, 32, 192}, {32, 744, 192}, {35, 32, 3, 2},  {32, 744, 3, 2}, {35, 32, 192}, false, 0, 0, 32, 1041UL,
     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 18432 8192 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 16843009 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 ",
-    1, 0, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}, 1, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0, DT_FLOAT16
+    1, 32, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}, 1, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0, DT_FLOAT16
   }
 };
 
@@ -305,8 +305,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes(outputShapesRef)
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<bool>(1)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<bool>(0)},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
                                   {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
@@ -381,8 +381,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes(outputShapesRef)
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<bool>(27)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<bool>(0)},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(27)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
                                   {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
