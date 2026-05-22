@@ -435,7 +435,7 @@ std::tuple<aclTensor*, aclTensor*> Topk(
     op::DataType /*indicesDType*/, aclOpExecutor* /*executor*/)
 {
     return std::make_tuple(
-        const_cast<aclTensor*>(self), // 移除 const，转�?aclTensor*
+        const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
         const_cast<aclTensor*>(self));
 }
 const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor)
