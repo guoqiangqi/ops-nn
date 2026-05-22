@@ -79,7 +79,7 @@ static inline void TBMMGetFormat(const gert::TilingContext &context, MatMulV3Arg
     args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
 }
 
-static inline void TBMMGetDtype(const gert::TilingContext &context, MatMulV3Args &args)
+static inline ge::graphStatus TBMMGetDtype(const gert::TilingContext &context, MatMulV3Args &args)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
@@ -95,6 +95,7 @@ static inline void TBMMGetDtype(const gert::TilingContext &context, MatMulV3Args
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
     OP_LOGD(args.opName, "MatMulV3 Hf32 flag is: %d", args.isHf32);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IsValidDtype(const MatMulV3Args &args)
@@ -211,7 +212,9 @@ namespace transpose_batch_mat_mul_advanced {
 ge::graphStatus TransposeBatchMatMulTiling::GetArgs()
 {
     TBMMGetFormat(*context_, args_);
-    TBMMGetDtype(*context_, args_);
+    if (TBMMGetDtype(*context_, args_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (TBMMGetShape(*context_, args_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
