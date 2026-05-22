@@ -1636,23 +1636,23 @@ bool CheckShapeValidWithLog(const gert::TilingContext *context, const OtherParam
       return false);
   OP_CHECK_IF(!CheckLowerBound(otherParams.a_shape.c, kDimLow),
       OP_LOGE(op_name, "cout value [%ld] is invalid, should not be less than [%d]", otherParams.a_shape.c, kDimLow),
-      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cout", std::to_string(otherParams.a_shape.c), "the value of cout must be greater than or equal to [%d]", kDimLow,),
+      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cout", std::to_string(otherParams.a_shape.c), "the value of cout must be greater than or equal to [%d]", kDimLow),
       return false);
   OP_CHECK_IF(!CheckLowerBound(otherParams.a_shape.c1, kDimLow),
       OP_LOGE(op_name, "cout1 value [%ld] is invalid, should not be less than [%d]", otherParams.a_shape.c1, kDimLow),
-      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cout1", std::to_string(otherParams.a_shape.c1), "the value of cout1 must be greater than or equal to [%d]", kDimLow,),
+      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cout1", std::to_string(otherParams.a_shape.c1), "the value of cout1 must be greater than or equal to [%d]", kDimLow),
       return false);
   OP_CHECK_IF(!CheckLowerBound(otherParams.c_shape.c1, kDimLow),
       OP_LOGE(op_name, "cin1 value [%ld] is invalid, should not be less than [%d]", otherParams.c_shape.c1, kDimLow),
-      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cin1", std::to_string(otherParams.c_shape.c1), "the value of cin1 must be greater than or equal to [%d]", kDimLow,),
+      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cin1", std::to_string(otherParams.c_shape.c1), "the value of cin1 must be greater than or equal to [%d]", kDimLow),
       return false);
   OP_CHECK_IF(!CheckLowerBound(otherParams.c_shape.c, kDimLow),
       OP_LOGE(op_name, "cin value [%ld] is invalid, should not be less than [%d]", otherParams.c_shape.c, kDimLow),
-      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cin", std::to_string(otherParams.c_shape.c), "the value of cin must be greater than or equal to [%d]", kDimLow,),
+      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "cin", std::to_string(otherParams.c_shape.c), "the value of cin must be greater than or equal to [%d]", kDimLow),
       return false);
   OP_CHECK_IF(!CheckLowerBound(otherParams.c_shape.d, kDimLow),
       OP_LOGE(op_name, "din value [%ld] is invalid, should not be less than [%d]", otherParams.c_shape.d, kDimLow),
-      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "din", std::to_string(otherParams.c_shape.d), "the value of din must be greater than or equal to [%d]", kDimLow,),
+      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "din", std::to_string(otherParams.c_shape.d), "the value of din must be greater than or equal to [%d]", kDimLow),
       return false);
   return true;
 }
