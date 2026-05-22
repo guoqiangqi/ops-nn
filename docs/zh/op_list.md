@@ -2739,13 +2739,23 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/batch_norm_grad/README.md">batch_norm_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>BatchNorm的反向传播，用于计算BatchNorm操作的梯度。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/batch_norm_grad_v3/README.md">batch_norm_grad_v3</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>BatchNormV3的反向传播，用于计算BatchNorm操作的梯度。</td>
   </tr>
   <tr>
     <td>norm</td>
