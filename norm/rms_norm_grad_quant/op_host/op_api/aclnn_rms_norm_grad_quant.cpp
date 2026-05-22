@@ -213,8 +213,8 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     int32_t dstTypeInt = static_cast<int32_t>(dstType);
 
     // 创建输出Tensor
-    aclTensor* dx_output = executor->AllocTensor(dxOut->GetViewShape(), dxOut->GetDataType(), dxOut->GetViewFormat());
-    aclTensor* dgamma_output = executor->AllocTensor(dgammaOut->GetViewShape(), dgammaOut->GetDataType(), dgammaOut->GetViewFormat());
+    aclTensor* dx_output = uniqueExecutor.get()->AllocTensor(dxOut->GetViewShape(), dxOut->GetDataType(), dxOut->GetViewFormat());
+    aclTensor* dgamma_output = uniqueExecutor.get()->AllocTensor(dgammaOut->GetViewShape(), dgammaOut->GetDataType(), dgammaOut->GetViewFormat());
 
     auto outs = l0op::RmsNormGradQuant(
         dyCont, xCont, rstdCont, gammaCont, scalesXCont, zeroPointXCont,
