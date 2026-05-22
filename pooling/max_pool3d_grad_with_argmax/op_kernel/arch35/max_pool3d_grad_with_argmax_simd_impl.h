@@ -266,6 +266,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hOutput * wOutput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wOutput));
+    uint32_t magicCol = 0;
+    uint32_t shiftCol = 0;
+    GetUintDivMagicAndShift<uint32_t>(magicCol, shiftCol, wFullBatchCount);
 
     for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
         uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
@@ -299,7 +302,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    wArgmaxAligned, wFullBatchCount);
+                    wArgmaxAligned, wFullBatchCount, magicCol, static_cast<int16_t>(shiftCol));
                 Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
 
@@ -360,7 +363,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    wArgmaxAligned, wFullBatchCount);
+                    wArgmaxAligned, wFullBatchCount, magicCol, static_cast<int16_t>(shiftCol));
                 Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
@@ -417,7 +420,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    wArgmaxAligned, wFullBatchCount);
+                    wArgmaxAligned, wFullBatchCount, magicCol, static_cast<int16_t>(shiftCol));
                 Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
@@ -521,6 +524,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hOutput * wOutput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wOutput));
+    uint32_t magic3DHW = 0;
+    uint32_t shift3DHW = 0;
+    uint32_t magic3DW = 0;
+    uint32_t shift3DW = 0;
+    uint32_t magic3DRow = 0;
+    uint32_t shift3DRow = 0;
+    uint32_t magic3DRowOne = 0;
+    uint32_t shift3DRowOne = 0;
+    GetUintDivMagicAndShift<uint32_t>(magic3DHW, shift3DHW, wFullBatchCount * hFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magic3DW, shift3DW, wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magic3DRow, shift3DRow, hFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magic3DRowOne, shift3DRowOne, 1);
 
     for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
         uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
@@ -552,16 +567,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     GenInitial3DIndices(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
-                        wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                        wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DHW,
+                        static_cast<int16_t>(shift3DHW), magic3DW, static_cast<int16_t>(shift3DW));
                     Gen3DIndexOne(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
-                        wArgmaxAligned, hFullBatchCount, hArgmaxActual);
+                        wArgmaxAligned, hFullBatchCount, hArgmaxActual, magic3DRow, static_cast<int16_t>(shift3DRow));
                     GenInitial3DIndices(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
-                        wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                        wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DW,
+                        static_cast<int16_t>(shift3DW), magic3DW, static_cast<int16_t>(shift3DW));
                     Gen3DIndexOne(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
-                        wArgmaxAligned, 1, hArgmaxActual);
+                        wArgmaxAligned, 1, hArgmaxActual, magic3DRowOne, static_cast<int16_t>(shift3DRowOne));
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                             T2 offset =
@@ -622,16 +639,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     GenInitial3DIndices(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
-                        wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                        wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DHW,
+                        static_cast<int16_t>(shift3DHW), magic3DW, static_cast<int16_t>(shift3DW));
                     Gen3DIndexOne(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
-                        wArgmaxAligned, hFullBatchCount, hArgmaxActual);
+                        wArgmaxAligned, hFullBatchCount, hArgmaxActual, magic3DRow, static_cast<int16_t>(shift3DRow));
                     GenInitial3DIndices(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
-                        wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                        wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DW,
+                        static_cast<int16_t>(shift3DW), magic3DW, static_cast<int16_t>(shift3DW));
                     Gen3DIndexOne(
                         (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
-                        wArgmaxAligned, 1, hArgmaxActual);
+                        wArgmaxAligned, 1, hArgmaxActual, magic3DRowOne, static_cast<int16_t>(shift3DRowOne));
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                             T2 offset =
@@ -694,16 +713,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial3DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
-                    wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                    wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DHW,
+                    static_cast<int16_t>(shift3DHW), magic3DW, static_cast<int16_t>(shift3DW));
                 Gen3DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
-                    wArgmaxAligned, hFullBatchCount, hArgmaxActual);
+                    wArgmaxAligned, hFullBatchCount, hArgmaxActual, magic3DRow, static_cast<int16_t>(shift3DRow));
                 GenInitial3DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
-                    wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                    wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DW,
+                    static_cast<int16_t>(shift3DW), magic3DW, static_cast<int16_t>(shift3DW));
                 Gen3DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
-                    wArgmaxAligned, 1, hArgmaxActual);
+                    wArgmaxAligned, 1, hArgmaxActual, magic3DRowOne, static_cast<int16_t>(shift3DRowOne));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
@@ -762,16 +783,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial3DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
-                    wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                    wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DHW,
+                    static_cast<int16_t>(shift3DHW), magic3DW, static_cast<int16_t>(shift3DW));
                 Gen3DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
-                    wArgmaxAligned, hFullBatchCount, hArgmaxActual);
+                    wArgmaxAligned, hFullBatchCount, hArgmaxActual, magic3DRow, static_cast<int16_t>(shift3DRow));
                 GenInitial3DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
-                    wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                    wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, magic3DW,
+                    static_cast<int16_t>(shift3DW), magic3DW, static_cast<int16_t>(shift3DW));
                 Gen3DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
-                    wArgmaxAligned, 1, hArgmaxActual);
+                    wArgmaxAligned, 1, hArgmaxActual, magic3DRowOne, static_cast<int16_t>(shift3DRowOne));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
@@ -833,7 +856,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
-                    wArgmaxAligned, wFullBatchCount);
+                    wArgmaxAligned, wFullBatchCount, magic3DW, static_cast<int16_t>(shift3DW));
                 Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
@@ -892,7 +915,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
-                    wArgmaxAligned, wFullBatchCount);
+                    wArgmaxAligned, wFullBatchCount, magic3DW, static_cast<int16_t>(shift3DW));
                 Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
@@ -1018,6 +1041,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     GetUintDivMagicAndShift<uint32_t>(magicHigh_h, shiftHigh_h, divisor_h);
     GetUintDivMagicAndShift<uint32_t>(magicHigh_w, shiftHigh_w, divisor_w);
     GetUintDivMagicAndShift<uint32_t>(magicHigh_1, shiftHigh_1, divisor_1);
+    uint32_t magicCol = 0;
+    uint32_t shiftCol = 0;
+    GetUintDivMagicAndShift<uint32_t>(magicCol, shiftCol, divisor_w);
 
     __VEC_SCOPE__
     {
@@ -1031,25 +1057,32 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
         GenInitial4DIndices(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndex, wProBatchSize, hProBatchSize, wArgmaxAligned,
-            wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride, highStride);
+            wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride, highStride, magicHigh_dhw,
+            static_cast<int16_t>(shiftHigh_dhw), magicHigh_hw, static_cast<int16_t>(shiftHigh_hw), magicHigh_w,
+            static_cast<int16_t>(shiftHigh_w));
         Gen4DIndexOne(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOne, hProBatchSize, wArgmaxAligned,
-            hFullBatchCount, dFullBatchCount, depthStride, highStride);
+            hFullBatchCount, dFullBatchCount, depthStride, highStride, magicHigh_dh, static_cast<int16_t>(shiftHigh_dh),
+            magicHigh_h, static_cast<int16_t>(shiftHigh_h));
         GenInitial4DIndices(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize, hProBatchSize, wArgmaxAligned,
-            wFullBatchCount, 1, dFullBatchCount, depthStride, highStride);
+            wFullBatchCount, 1, dFullBatchCount, depthStride, highStride, magicHigh_dw,
+            static_cast<int16_t>(shiftHigh_dw), magicHigh_w, static_cast<int16_t>(shiftHigh_w), magicHigh_w,
+            static_cast<int16_t>(shiftHigh_w));
         Gen4DIndexOne(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned, 1,
-            dFullBatchCount, depthStride, highStride);
+            dFullBatchCount, depthStride, highStride, magicHigh_d, static_cast<int16_t>(shiftHigh_d), magicHigh_1,
+            static_cast<int16_t>(shiftHigh_1));
         GenInitial3DHighIndices(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize, hProBatchSize,
-            wArgmaxAligned, wFullBatchCount, hFullBatchCount);
+            wArgmaxAligned, wFullBatchCount, hFullBatchCount, magicHigh_hw, static_cast<int16_t>(shiftHigh_hw),
+            magicHigh_w, static_cast<int16_t>(shiftHigh_w));
         Gen3DHighIndexOne(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize, wArgmaxAligned,
-            hFullBatchCount);
+            hFullBatchCount, magicHigh_h, static_cast<int16_t>(shiftHigh_h));
         GenInitial2DIndices(
-            (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, dArgmaxActual * hArgmaxActual,
-            wArgmaxAligned, wFullBatchCount);
+            (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize, wArgmaxAligned,
+            wFullBatchCount, magicCol, static_cast<int16_t>(shiftCol));
         Gen2DIndexOne(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual,
             wArgmaxAligned);

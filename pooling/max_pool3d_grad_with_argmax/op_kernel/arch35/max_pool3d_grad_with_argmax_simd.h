@@ -87,7 +87,6 @@ __aicore__ inline void GradientAcc(
     __local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg, MicroAPI::RegTensor<T>& argmaxReg,
     MicroAPI::MaskReg& pregArgmax)
 {
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
     AscendC::MicroAPI::DataCopyGather(
         scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
@@ -219,6 +218,7 @@ __aicore__ inline void DoSingleNCNchwFastDiv(
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
     MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& dMaxReg)
 {
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
 
@@ -257,6 +257,7 @@ __aicore__ inline void DoSingleNCNcdhwFastDiv(
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
     MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg)
 {
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> dIndexReg;
@@ -296,6 +297,7 @@ __aicore__ inline void DoMulNCNcdhwFastDiv(
     int32_t highArgmaxPlaneActual, MicroAPI::RegTensor<uint32_t>& magicHighReg, int16_t shiftHigh,
     __local_mem__ uint32_t* helpAddr)
 {
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> dIndexReg;
@@ -332,15 +334,16 @@ __aicore__ inline void GenInitial1DIndices(MicroAPI::RegTensor<T>& indexReg, int
 template <typename T>
 __aicore__ inline void GenInitial2DIndices(
     MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
-    int64_t fullBatchColNum)
+    int64_t fullBatchColNum, uint32_t magicCol, int16_t shiftCol)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> magicColReg;
+    AscendC::MicroAPI::Duplicate(magicColReg, magicCol, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> segmentScalarU32;
+    FastDivImpl(segmentScalarU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicColReg, shiftCol, preg);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg = (MicroAPI::RegTensor<T>&)segmentScalarU32;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
     AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
     AscendC::MicroAPI::Muls(segmentIncReg, segmentIncReg, T(colGenRate), preg);
@@ -358,25 +361,29 @@ __aicore__ inline void Gen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
 template <typename T>
 __aicore__ inline void GenInitial3DIndices(
     MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate, int64_t colGenRate, int64_t fullBatchRowNum,
-    int64_t rowNumCount, int64_t fullBatchColNum, int64_t colNumAligned)
+    int64_t rowNumCount, int64_t fullBatchColNum, int64_t colNumAligned, uint32_t magicHW, int16_t shiftHW,
+    uint32_t magicW, int16_t shiftW)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg2;
-    AscendC::MicroAPI::RegTensor<T> constReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicWReg;
+    AscendC::MicroAPI::Duplicate(magicHWReg, magicHW, preg);
+    AscendC::MicroAPI::Duplicate(magicWReg, magicW, preg);
 
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum * fullBatchRowNum));
-    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> segmentScalarU32;
+    FastDivImpl(segmentScalarU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicHWReg, shiftHW, preg);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg = (MicroAPI::RegTensor<T>&)segmentScalarU32;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
     AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(fullBatchColNum * fullBatchRowNum), preg);
     AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
 
     AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(dGenRate * rowNumCount * colNumAligned), preg);
 
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
-    AscendC::MicroAPI::Div(segmentScalarReg2, segmentIncReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> segmentScalar2U32;
+    FastDivImpl(segmentScalar2U32, (MicroAPI::RegTensor<uint32_t>&)segmentIncReg, magicWReg, shiftW, preg);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2 = (MicroAPI::RegTensor<T>&)segmentScalar2U32;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg2;
     AscendC::MicroAPI::Muls(segmentIncReg2, segmentScalarReg2, T(fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(segmentIncReg2, segmentIncReg, segmentIncReg2, preg);
     AscendC::MicroAPI::Muls(segmentIncReg2, segmentIncReg2, colGenRate, preg);
@@ -390,18 +397,17 @@ __aicore__ inline void GenInitial3DIndices(
 template <typename T>
 __aicore__ inline void Gen3DIndexOne(
     MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate, int64_t colNumAligned,
-    int64_t fullBatchRowNum, int64_t rowNumCount)
+    int64_t fullBatchRowNum, int64_t rowNumCount, uint32_t magicRow, int16_t shiftRow)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg2;
-    AscendC::MicroAPI::RegTensor<T> constReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<uint32_t> magicRowReg;
+    AscendC::MicroAPI::Duplicate(magicRowReg, magicRow, preg);
 
-    AscendC::MicroAPI::Duplicate(constReg, T(1 * fullBatchRowNum));
-    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> segmentScalarU32;
+    FastDivImpl(segmentScalarU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicRowReg, shiftRow, preg);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg = (MicroAPI::RegTensor<T>&)segmentScalarU32;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
     AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(1 * fullBatchRowNum), preg);
     AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
 
@@ -415,27 +421,32 @@ __aicore__ inline void Gen3DIndexOne(
 template <typename T>
 __aicore__ inline void GenInitial3DHighIndices(
     MicroAPI::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
-    int64_t fullBatchColNum, int64_t fullBatchRowNum)
+    int64_t fullBatchColNum, int64_t fullBatchRowNum, uint32_t magicHW, int16_t shiftHW, uint32_t magicW,
+    int16_t shiftW)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> constReg;
-    AscendC::MicroAPI::RegTensor<T> highReg;
-    AscendC::MicroAPI::RegTensor<T> hwReg;
-    AscendC::MicroAPI::RegTensor<T> hReg;
-    AscendC::MicroAPI::RegTensor<T> wReg;
-    AscendC::MicroAPI::RegTensor<T> tmpReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicWReg;
+    AscendC::MicroAPI::Duplicate(magicHWReg, magicHW, preg);
+    AscendC::MicroAPI::Duplicate(magicWReg, magicW, preg);
+
     const uint64_t hStride = rowGenRate * colNumAligned;
     const uint64_t wStride = colGenRate;
 
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum * fullBatchRowNum));
-    AscendC::MicroAPI::Div(highReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> highU32;
+    FastDivImpl(highU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicHWReg, shiftHW, preg);
+    AscendC::MicroAPI::RegTensor<T> highReg = (MicroAPI::RegTensor<T>&)highU32;
+    AscendC::MicroAPI::RegTensor<T> tmpReg;
     AscendC::MicroAPI::Muls(tmpReg, highReg, T(fullBatchColNum * fullBatchRowNum), preg);
+    AscendC::MicroAPI::RegTensor<T> hwReg;
     AscendC::MicroAPI::Sub(hwReg, indexReg, tmpReg, preg);
 
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
-    AscendC::MicroAPI::Div(hReg, hwReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> hU32;
+    FastDivImpl(hU32, (MicroAPI::RegTensor<uint32_t>&)hwReg, magicWReg, shiftW, preg);
+    AscendC::MicroAPI::RegTensor<T> hReg = (MicroAPI::RegTensor<T>&)hU32;
     AscendC::MicroAPI::Muls(tmpReg, hReg, T(fullBatchColNum), preg);
+    AscendC::MicroAPI::RegTensor<T> wReg;
     AscendC::MicroAPI::Sub(wReg, hwReg, tmpReg, preg);
 
     AscendC::MicroAPI::RegTensor<T> highPartReg;
@@ -452,19 +463,20 @@ __aicore__ inline void GenInitial3DHighIndices(
 template <typename T>
 __aicore__ inline void Gen3DHighIndexOne(
     MicroAPI::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate, int64_t colNumAligned,
-    int64_t fullBatchRowNum)
+    int64_t fullBatchRowNum, uint32_t magicRow, int16_t shiftRow)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> constReg;
-    AscendC::MicroAPI::RegTensor<T> highReg;
-    AscendC::MicroAPI::RegTensor<T> hReg;
-    AscendC::MicroAPI::RegTensor<T> tmpReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<uint32_t> magicRowReg;
+    AscendC::MicroAPI::Duplicate(magicRowReg, magicRow, preg);
     const uint64_t hStride = rowGenRate * colNumAligned;
 
-    AscendC::MicroAPI::Duplicate(constReg, T(1 * fullBatchRowNum));
-    AscendC::MicroAPI::Div(highReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> highU32;
+    FastDivImpl(highU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicRowReg, shiftRow, preg);
+    AscendC::MicroAPI::RegTensor<T> highReg = (MicroAPI::RegTensor<T>&)highU32;
+    AscendC::MicroAPI::RegTensor<T> tmpReg;
     AscendC::MicroAPI::Muls(tmpReg, highReg, T(1 * fullBatchRowNum), preg);
+    AscendC::MicroAPI::RegTensor<T> hReg;
     AscendC::MicroAPI::Sub(hReg, indexReg, tmpReg, preg);
 
     AscendC::MicroAPI::RegTensor<T> highPartReg;
@@ -478,35 +490,40 @@ template <typename T>
 __aicore__ inline void GenInitial4DIndices(
     MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
     int64_t fullBatchColNum, int64_t fullBatchRowNum, int64_t fullBatchDepthNum, int64_t depthStride,
-    int64_t highStride)
+    int64_t highStride, uint32_t magicDHW, int16_t shiftDHW, uint32_t magicHW, int16_t shiftHW, uint32_t magicW,
+    int16_t shiftW)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
 
-    AscendC::MicroAPI::RegTensor<T> highReg;
-    AscendC::MicroAPI::RegTensor<T> dReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
-    AscendC::MicroAPI::RegTensor<T> dhwReg;
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum * fullBatchRowNum * fullBatchDepthNum));
-    AscendC::MicroAPI::Div(highReg, indexReg, constReg, preg);
-    AscendC::MicroAPI::Muls(dReg, highReg, T(fullBatchColNum * fullBatchRowNum * fullBatchDepthNum), preg);
-    AscendC::MicroAPI::Sub(dhwReg, indexReg, dReg, preg);
+    AscendC::MicroAPI::RegTensor<uint32_t> magicDHWReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicWReg;
+    AscendC::MicroAPI::Duplicate(magicDHWReg, magicDHW, preg);
+    AscendC::MicroAPI::Duplicate(magicHWReg, magicHW, preg);
+    AscendC::MicroAPI::Duplicate(magicWReg, magicW, preg);
 
+    AscendC::MicroAPI::RegTensor<uint32_t> highU32;
+    FastDivImpl(highU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicDHWReg, shiftDHW, preg);
+    AscendC::MicroAPI::RegTensor<T> highReg = (MicroAPI::RegTensor<T>&)highU32;
+    AscendC::MicroAPI::RegTensor<T> dhwReg;
+    AscendC::MicroAPI::Muls(dhwReg, highReg, T(fullBatchColNum * fullBatchRowNum * fullBatchDepthNum), preg);
+    AscendC::MicroAPI::Sub(dhwReg, indexReg, dhwReg, preg);
+
+    AscendC::MicroAPI::RegTensor<uint32_t> dU32;
+    FastDivImpl(dU32, (MicroAPI::RegTensor<uint32_t>&)dhwReg, magicHWReg, shiftHW, preg);
+    AscendC::MicroAPI::RegTensor<T> dReg = (MicroAPI::RegTensor<T>&)dU32;
     AscendC::MicroAPI::RegTensor<T> hwReg;
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchRowNum * fullBatchColNum));
-    AscendC::MicroAPI::Div(dReg, dhwReg, constReg, preg);
     AscendC::MicroAPI::Muls(hwReg, dReg, T(fullBatchRowNum * fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(hwReg, dhwReg, hwReg, preg);
 
-    AscendC::MicroAPI::RegTensor<T> hReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> hU32;
+    FastDivImpl(hU32, (MicroAPI::RegTensor<uint32_t>&)hwReg, magicWReg, shiftW, preg);
+    AscendC::MicroAPI::RegTensor<T> hReg = (MicroAPI::RegTensor<T>&)hU32;
     AscendC::MicroAPI::RegTensor<T> wReg;
-
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
-    AscendC::MicroAPI::Div(hReg, hwReg, constReg, preg);
     AscendC::MicroAPI::Muls(wReg, hReg, T(fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(wReg, hwReg, wReg, preg);
 
-    // 组装offset
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> dPartReg;
     AscendC::MicroAPI::RegTensor<T> hPartReg;
@@ -524,26 +541,29 @@ __aicore__ inline void GenInitial4DIndices(
 template <typename T>
 __aicore__ inline void Gen4DIndexOne(
     MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchRowNum,
-    int64_t fullBatchDepthNum, int64_t depthStride, int64_t highStride)
+    int64_t fullBatchDepthNum, int64_t depthStride, int64_t highStride, uint32_t magicDHW, int16_t shiftDHW,
+    uint32_t magicHW, int16_t shiftHW)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::RegTensor<T> highReg;
-    AscendC::MicroAPI::RegTensor<T> dReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicDHWReg;
+    AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
+    AscendC::MicroAPI::Duplicate(magicDHWReg, magicDHW, preg);
+    AscendC::MicroAPI::Duplicate(magicHWReg, magicHW, preg);
+
+    AscendC::MicroAPI::RegTensor<uint32_t> highU32;
+    FastDivImpl(highU32, (MicroAPI::RegTensor<uint32_t>&)indexReg, magicDHWReg, shiftDHW, preg);
+    AscendC::MicroAPI::RegTensor<T> highReg = (MicroAPI::RegTensor<T>&)highU32;
     AscendC::MicroAPI::RegTensor<T> dhwReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::Muls(dhwReg, highReg, T(1 * fullBatchRowNum * fullBatchDepthNum), preg);
+    AscendC::MicroAPI::Sub(dhwReg, indexReg, dhwReg, preg);
 
-    AscendC::MicroAPI::Duplicate(constReg, T(1 * fullBatchRowNum * fullBatchDepthNum));
-    AscendC::MicroAPI::Div(highReg, indexReg, constReg, preg);
-    AscendC::MicroAPI::Muls(dReg, highReg, T(1 * fullBatchRowNum * fullBatchDepthNum), preg);
-    AscendC::MicroAPI::Sub(dhwReg, indexReg, dReg, preg);
-
+    AscendC::MicroAPI::RegTensor<uint32_t> dU32;
+    FastDivImpl(dU32, (MicroAPI::RegTensor<uint32_t>&)dhwReg, magicHWReg, shiftHW, preg);
+    AscendC::MicroAPI::RegTensor<T> dReg = (MicroAPI::RegTensor<T>&)dU32;
     AscendC::MicroAPI::RegTensor<T> tmpReg;
-    AscendC::MicroAPI::RegTensor<T> hReg;
-
-    AscendC::MicroAPI::Duplicate(constReg, T(1 * fullBatchRowNum));
-    AscendC::MicroAPI::Div(dReg, dhwReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, dReg, T(1 * fullBatchRowNum), preg);
+    AscendC::MicroAPI::RegTensor<T> hReg;
     AscendC::MicroAPI::Sub(hReg, dhwReg, tmpReg, preg);
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> dPartReg;
