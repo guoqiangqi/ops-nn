@@ -928,9 +928,9 @@ static inline bool CheckA8W4ScaleX1Shape(
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // 2：x1Scale 形状为（m, groupDimK / 2, 2）
         if (x1Scale->GetViewShape().GetDim(0) != groupDimM || x1Scale->GetViewShape().GetDim(1) != CeilDiv(groupDimK, 2L) ||
-            x1Scale->GetViewShape().GetDim(2) != 2) { // 2: 鏈€鍚庝竴缁翠负2
+            x1Scale->GetViewShape().GetDim(2) != 2) { // 2: 最后一维为2
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                GetOpName().c_str(), "x1Scale",
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale",
                 FormatString("[%ld, %ld, %ld]", x1Scale->GetViewShape().GetDim(0),
                     x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2)).c_str(),
                 FormatString("The shape of x1Scale must be [%ld, %ld, 2].", groupDimM,
@@ -955,7 +955,7 @@ static inline bool CheckA8W4ScaleX2Shape(
         if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != CeilDiv(groupDimK, x2ScaleReshapeFactor) ||
             x2Scale->GetViewShape().GetDim(2) != 2) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                GetOpName().c_str(), "x2Scale",
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale",
                 FormatString("[%ld, %ld, %ld]", x2ScaleNDim, x2ScaleGroupDim,
                     x2Scale->GetViewShape().GetDim(2)).c_str(),
                 FormatString("The shape of x2Scale must be [%ld, %ld, 2].", groupDimN,
@@ -964,7 +964,7 @@ static inline bool CheckA8W4ScaleX2Shape(
         }
     } else if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", FormatString("[%ld, %ld]", x2ScaleNDim, x2ScaleGroupDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale", FormatString("[%ld, %ld]", x2ScaleNDim, x2ScaleGroupDim).c_str(),
             FormatString("The shape of x2Scale must be [%ld, %ld].", groupDimN, groupDimK).c_str());
         return false;
     }
@@ -979,7 +979,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
     if (bias != nullptr) {
         if (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != x2NDim) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                GetOpName().c_str(), "bias",
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
                 FormatString("[%ld, %ld]", bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1)).c_str(),
                 FormatString("The shape of bias must be [1, %ld].", x2NDim).c_str());
             return false;
@@ -988,7 +988,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
 
     if (out->GetViewShape().GetDim(0) != x1MDim || out->GetViewShape().GetDim(1) != x2NDim) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "out",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out",
             FormatString("[%ld, %ld]", out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1)).c_str(),
             FormatString("The shape of out must be [%ld, %ld].", x1MDim, x2NDim).c_str());
         return false;
@@ -997,7 +997,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
     if (yScale != nullptr) {
         if (yScale->GetViewShape().GetDim(1) != x2NDim || yScale->GetViewShape().GetDim(0) != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                GetOpName().c_str(), "yScale",
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "yScale",
                 FormatString("[%ld, %ld]", yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1))
                     .c_str(),
                 FormatString("The shape of yScale must be [1, %ld].", x2NDim).c_str());
@@ -1011,33 +1011,33 @@ static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2
     // CHECK x1KDim
     if (x1KDim <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1", std::to_string(x1KDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim).c_str(),
             "The k dimension of x1 must be at least 1.");
         return false;
     }
     if (x2NDim <= 0) { // A8W4Float
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2", std::to_string(x2NDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim).c_str(),
             "The n dimension of x2 must be at least 1.");
         return false;
     }
 
     if (x1KDim != x2KDim) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2", FormatString("%ld, %ld", x1KDim, x2KDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2", FormatString("%ld, %ld", x1KDim, x2KDim).c_str(),
             "The k dimension of x1 and x2 must be equal.");
         return false;
     }
     if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_K_ALIGN_NUM) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1", std::to_string(x1KDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim).c_str(),
             FormatString("The k dimension of x1 must be aligned to %ld and greater than %ld.",
                 SUPPORTED_K_ALIGN_NUM, SUPPORTED_K_ALIGN_NUM).c_str());
         return false;
     }
     if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2", std::to_string(x2NDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim).c_str(),
             FormatString("In A8W4 NZ scenario, the n dimension of x2 must be aligned to %ld.",
                 SUPPORTED_N_ALIGN_NUM).c_str());
         return false;
@@ -1063,7 +1063,7 @@ static inline bool CheckA8W4Shape(const TupleTensor &mandatoryTensors, const Tup
     int64_t x2NDim = transposeX2 ? x2Shape[x2DimNum - PENULTIMATE_DIM] : x2Shape[x2DimNum - 1];
     if (x1MDim <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1", std::to_string(x1MDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1MDim).c_str(),
             "The m dimension of x1 must be at least 1.");
         return false;
     }
@@ -1144,14 +1144,14 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
     if (isA8W4Float(x1, x2)) {
         if (!IsFormatNZ(x2)) {
             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                GetOpName().c_str(), "x2", op::ToString(x2->GetStorageFormat()).GetString(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
                 "In A8W4 scenario, the format of x2 must be FRACTAL_NZ, FRACTAL_NZ_C0_4 or FRACTAL_NZ_C0_32.");
             return ACLNN_ERR_PARAM_INVALID;
         }
 
         if (out->GetDataType() != op::DataType::DT_BF16 && out->GetDataType() != op::DataType::DT_FLOAT16) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                GetOpName().c_str(), "out", op::ToString(out->GetDataType()).GetString(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out", op::ToString(out->GetDataType()).GetString(),
                 "In A8W4 scenario, the dtype of out must be BF16 or FLOAT16.");
             return ACLNN_ERR_PARAM_INVALID;
         }
@@ -1160,7 +1160,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
 
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(x2->GetStorageFormat()).GetString(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
             "The format of x2 must be FRACTAL_NZ.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -1170,7 +1170,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
     int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
     if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2",
             FormatString("k=%ld, n=%ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
             "When the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 must not be 1.");
         return ACLNN_ERR_PARAM_INVALID;
@@ -1453,7 +1453,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     bool transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
     if (transposeX1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "transposeX1", transposeX1 ? "true" : "false",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1", transposeX1 ? "true" : "false",
             "Only support transposeX1 is false.");
         return false;
     }
@@ -1461,7 +1461,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     if (!isX2Nz) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(x2->GetStorageFormat()).GetString(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
             "In A8W4 scenario, the format of x2 must be FRACTAL_NZ.");
         return false;
     }
@@ -1484,7 +1484,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     if (groupSizeK != SUPPORTED_GROUP_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "groupSizeK", std::to_string(groupSizeK).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeK", std::to_string(groupSizeK).c_str(),
             "A8W4 only support groupSizeK equal to 32.");
         return false;
     }
@@ -1499,25 +1499,25 @@ static inline bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const 
 
     if (x1->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x1", std::to_string(x1->GetViewShape().GetDimNum()).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1->GetViewShape().GetDimNum()).c_str(),
             "The shape dim of x1 must be 2.");
         return false;
     }
     if (x2->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x2", std::to_string(x2->GetViewShape().GetDimNum()).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2->GetViewShape().GetDimNum()).c_str(),
             "The shape dim of x2 must be 2.");
         return false;
     }
     if (bias != nullptr && bias->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "bias", std::to_string(bias->GetViewShape().GetDimNum()).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias", std::to_string(bias->GetViewShape().GetDimNum()).c_str(),
             "The shape dim of bias must be 2.");
         return false;
     }
     if (out->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "out", std::to_string(out->GetViewShape().GetDimNum()).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out", std::to_string(out->GetViewShape().GetDimNum()).c_str(),
             "The shape dim of out must be 2.");
         return false;
     }
@@ -1534,33 +1534,33 @@ static inline bool CheckScaleDimRangeA8W4(const TupleTensor& mandatoryTensors, c
     if (IsMicroScaling(x1Scale, x2Scale)) {
         if (x1Scale->GetViewShape().GetDimNum() != MX_SCALE_DIM_VALUE) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                GetOpName().c_str(), "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
                 "The shape dim of x1Scale must be 3.");
             return false;
         }
         if (x2Scale != nullptr && x2Scale->GetViewShape().GetDimNum() != MX_SCALE_DIM_VALUE) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                GetOpName().c_str(), "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
                 "The shape dim of x2Scale must be 3.");
             return false;
         }
     } else {
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                GetOpName().c_str(), "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
                 "The shape dim of x1Scale must be 2.");
             return false;
         }
         if (x2Scale !=nullptr && x2Scale->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                GetOpName().c_str(), "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
                 "The shape dim of x2Scale must be 2.");
             return false;
         }
     }
     if (yScale != nullptr && yScale->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "yScale", std::to_string(yScale->GetViewShape().GetDimNum()).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "yScale", std::to_string(yScale->GetViewShape().GetDimNum()).c_str(),
             "The shape dim of yScale must be 2.");
         return false;
     }
@@ -1722,7 +1722,7 @@ static inline bool A8W4InferGroupSize(int64_t& groupSize) {
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     if (!A8W4ValidGroupSize(groupSizeM, groupSizeN)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "groupSizeM, groupSizeN",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeM, groupSizeN",
             FormatString("%lu, %lu", groupSizeM, groupSizeN).c_str(),
             "groupSizeM and groupSizeN must both be 0 or 1.");
         return false;
