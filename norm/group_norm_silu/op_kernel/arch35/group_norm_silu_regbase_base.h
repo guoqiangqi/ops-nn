@@ -68,7 +68,8 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16Odd = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-__aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
+template <typename T1, typename T2>
+__aicore__ inline T1 CeilDiv(T1 x, T2 y)
 {
     if (y > 0) {
         return (x + y - 1) / y;
@@ -76,25 +77,10 @@ __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
     return 0;
 }
 
-__aicore__ inline int64_t CeilDiv(int64_t x, int64_t y)
+template <typename T, typename U>
+__aicore__ inline U RoundUp(U x)
 {
-    if (y > 0) {
-        return (x + y - 1) / y;
-    }
-    return 0;
-}
-
-template <typename T>
-__aicore__ inline uint32_t RoundUp(uint32_t x)
-{
-    uint32_t elemNum = BLOCK_SIZE / sizeof(T);
-    return (x + elemNum - 1) / elemNum * elemNum;
-}
-
-template <typename T>
-__aicore__ inline int64_t RoundUp(int64_t x)
-{
-    int64_t elemNum = BLOCK_SIZE / sizeof(T);
+    U elemNum = static_cast<U>(BLOCK_SIZE / sizeof(T));
     return (x + elemNum - 1) / elemNum * elemNum;
 }
 
@@ -104,17 +90,10 @@ __aicore__ inline uint16_t GetVLSize()
     return VECTOR_REG_WIDTH / sizeof(T);
 }
 
-template <typename T>
-__aicore__ inline uint32_t RoundDown(uint32_t x)
+template <typename T, typename U>
+__aicore__ inline U RoundDown(U x)
 {
-    uint32_t elemNum = BLOCK_SIZE / sizeof(T);
-    return (x / elemNum) * elemNum;
-}
-
-template <typename T>
-__aicore__ inline int64_t RoundDown(int64_t x)
-{
-    int64_t elemNum = BLOCK_SIZE / sizeof(T);
+    U elemNum = static_cast<U>(BLOCK_SIZE / sizeof(T));
     return (x / elemNum) * elemNum;
 }
 
