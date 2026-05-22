@@ -48,8 +48,8 @@ const int64_t MAX_AICORE_CALC_INPUTSIZE = 32768;
 const int64_t PARALLEL_K = 32;
 const int64_t MAX_AICORE_CALC_DIM = 8;
 const int64_t CONCAT_MAX = 512; // Concat能处理的最大Tensor
-const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈�?
-const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈�?
+const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈值
+const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
 
@@ -135,16 +135,16 @@ static bool CheckShape(const aclTensor *self) {
 
 static aclnnStatus CheckParams(const aclTensor *self, int64_t k, int64_t dim,
                                const aclTensor *values, const aclTensor *indices) {
-  // 1. 检查参数是否为空指�?
+  // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(self, values, indices), ACLNN_ERR_PARAM_NULLPTR);
 
   // 2. 检查参数k和dim是否合法
   CHECK_RET(CheckParamValid(self, k, dim), ACLNN_ERR_PARAM_INVALID);
 
-  // 3. 检查self、values和indices的数据类型是否合�?
+  // 3. 检查self、values和indices的数据类型是否合法
   CHECK_RET(CheckDtypeValid(self, values, indices), ACLNN_ERR_PARAM_INVALID);
 
-  // 4. 查输入tensor的shape是否为异�?
+  // 4. 查输入tensor的shape是否为异常
   CHECK_RET(CheckShape(self), ACLNN_ERR_PARAM_INVALID);
   return ACLNN_SUCCESS;
 }
@@ -193,7 +193,7 @@ static aclIntArray *GetDimTransposeArray(int64_t dimNum, int64_t lastDim, int64_
 
 
 static bool IsSortEnable(const aclTensor *self) {
-  // �?50的int64场景上，需要判断inputsize和排序轴的大小，因为在排序轴较小时，不走sort，直接走topk性能更好�?
+  // 在950的int64场景上，需要判断inputsize和排序轴的大小，因为在排序轴较小时，不走sort，直接走topk性能更好；
   if (self->GetDataType() == op::DataType::DT_INT64) {
       auto& inputShape = self->GetViewShape();
       int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
@@ -280,11 +280,11 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
     int64_t batchNum = inputSize / k;
     
     /**
-     * 索引生成方案总体上有2�?
+     * 索引生成方案总体上有2个:
      * 1、生成[0,inputSize)的索引，然后对K取余，可以得到每行的索引
-     * 2、由于Mod当前不支持int64，因此对于inputSize > int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又�?种情况：
-     *   �?）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch�?/ N次循环生成，最后ConcatD
-     *   �?）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即�?
+     * 2、由于Mod当前不支持int64，因此对于inputSize > int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又分2种情况：
+     *   （1）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch轴 / N次循环生成，最后ConcatD
+     *   （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
      */
     if (inputSize <= INT32_MAX) {
         auto end = executor->AllocScalar(inputSize);
@@ -380,12 +380,12 @@ static bool indicesOutNeedsCast(int64_t k, bool sorted, bool isHasCasted)
 }
 
 /**
- * 判断是否走先排序后取前K个�?
+ * 判断是否走先排序后取前K个值
  *
  * @param sorted 是否排序
- * @param k TopK K的�?
+ * @param k TopK K的值
  * @param sortDimValue 排序轴的大小 
- * @return 是否先排�?
+ * @return 是否先排序
  */
 static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
     // 如果不是950,不走该逻辑
@@ -431,7 +431,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 参数检�?
+  // 参数检查
   auto ret = CheckParams(self, k, dim, valuesOut, indicesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -460,7 +460,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   const aclTensor *indicesCastInt32 = nullptr;
   const aclTensor *valuesTopkOut = nullptr;
 
-  // �?10�?当输入fp32�?路径3的ge侧会插入cast,转换到fp16.此处修改与路�?保持一致�?
+  // 在910上,当输入fp32时,路径3的ge侧会插入cast,转换到fp16.此处修改与路径3保持一致。
   auto selfCast = TopkAdaptGeCastTensor(selfReshape, selfReshape, k, op::DataType::DT_FLOAT16, uniqueExecutor.get());
   CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -543,11 +543,11 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   CHECK_RET(CheckReduceOutShape(valuesOut, valuesTopkOut), ACLNN_ERR_PARAM_INVALID);
   CHECK_RET(CheckReduceOutShape(indicesOut, indicesCastInt32), ACLNN_ERR_PARAM_INVALID);
 
-  // �?10上，输入fp32转换到fp16计算完后需要重新转换到fp32�?
+  // 在910上，输入fp32转换到fp16计算完后需要重新转换到fp32。
   auto valuesCast = TopkAdaptGeCastTensor(selfReshape, valuesTopkOut, k, op::DataType::DT_FLOAT, uniqueExecutor.get());
   CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 将valuesCast结果拷贝到values�?
+  // 将valuesCast结果拷贝到values上
   auto viewCopyValuesResult = l0op::ViewCopy(valuesCast, valuesOut, uniqueExecutor.get());
   CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -559,7 +559,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     auto indicesCastInt64 = l0op::Cast(indicesCastInt32, op::DataType::DT_INT64, uniqueExecutor.get());
     CHECK_RET(indicesCastInt64 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将indices_cast_int64结果拷贝到values�?
+    // 将indices_cast_int64结果拷贝到values上
     auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt64, indicesOut, uniqueExecutor.get());
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }

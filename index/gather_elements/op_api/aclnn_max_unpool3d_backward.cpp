@@ -125,7 +125,7 @@ static inline bool CheckOutShape(const aclTensor* self, const aclIntArray* outpu
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices,
                                       const aclIntArray* outputSize, const aclIntArray* stride,
                                       const aclIntArray* padding, const aclTensor* out) {
-  // 1. 检查参数是否为空指�?
+  // 1. 检查参数是否为空指针
   CHECK_COND(CheckNotNull(gradOutput, self, indices, outputSize, stride, padding, out), ACLNN_ERR_PARAM_NULLPTR,
              "CheckNotNull failed!");
 
@@ -138,10 +138,10 @@ static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTens
   // 4. 检查输入的self、indices和out的shape
   CHECK_COND(CheckShape(self, indices, out), ACLNN_ERR_PARAM_INVALID, "CheckShape failed!");
 
-  // 5. 校验输入self的元素值是否小�?
+  // 5. 校验输入self的元素值是否小于0
   CHECK_COND(CheckInpuNullTensorMaxUnPool3D(self), ACLNN_ERR_PARAM_INVALID, "CheckInpuNullTensor failed!");
 
-  // 6. 检查输入的outputSize, stride, padding的size大小及元素值大�?
+  // 6. 检查输入的outputSize, stride, padding的size大小及元素值大小
   CHECK_COND(CheckIntArrayShapeMaxUnPool3D(self, outputSize, stride, padding), ACLNN_ERR_PARAM_INVALID,
              "CheckIntArrayShape failed!");
 
@@ -186,7 +186,7 @@ aclnnStatus aclnnMaxUnpool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput
   OP_CHECK(uniqueExecutor.get() != nullptr, OP_LOGE(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Create executor error."),
            return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 固定写法，参数检�?
+  // 固定写法，参数检查
   auto ret = CheckParams(gradOutput, self, indices, outputSize, stride, padding, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
