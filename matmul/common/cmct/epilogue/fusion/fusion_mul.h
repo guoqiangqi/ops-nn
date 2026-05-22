@@ -54,6 +54,7 @@ public:
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
                                 int64_t& ubOffset, int64_t& stageSize)
     {
+        blockAlign = (DataTypeX3 == DataTypeIn) ? (32L / sizeof(DataTypeOut)) : 16L;
         static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeX3*>(params.inputGmAddr));
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
@@ -92,7 +93,7 @@ public:
                                       AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int strideN, int64_t stageSize)
     {
-        int64_t curAivNAlign = AscendC::Align(curAivN, 16L);
+        int64_t curAivNAlign = AscendC::Align(curAivN, blockAlign);
         int64_t rowCount = stageSize / curAivNAlign;
 
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
@@ -120,6 +121,8 @@ public:
     {
         return {args.inputGmAddr};
     }
+private:
+    int32_t blockAlign = 16L;
 };
 } // namespace Block
 } // namespace Gemm

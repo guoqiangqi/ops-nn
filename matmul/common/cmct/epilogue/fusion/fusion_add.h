@@ -61,6 +61,7 @@ public:
         Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
         int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
     {
+        blockAlign = (DataTypeX3 == DataTypeIn) ? (32L / sizeof(DataTypeOut)) : 16L;
         static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeX3*>(params.inputGmAddr));
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
@@ -104,7 +105,7 @@ public:
         const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeIn>& outputLocal,
         int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
-        int64_t curAivNAlign = fixp1v2_ ? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AscendC::Align(curAivN, 16L);
+        int64_t curAivNAlign = fixp1v2_ ? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AscendC::Align(curAivN, blockAlign);
         int64_t rowCount = stageSize / curAivNAlign;
         if (!needNdDma_) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
@@ -164,6 +165,8 @@ public:
     {
         return {args.inputGmAddr};
     }
+private:
+    int32_t blockAlign = 16L;
 };
 } // namespace Block
 } // namespace Gemm
