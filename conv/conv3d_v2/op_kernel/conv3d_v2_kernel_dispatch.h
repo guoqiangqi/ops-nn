@@ -50,7 +50,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
 __aicore__ inline void DispatchConv3DV2Kernel(
     GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,
     GM_ADDR y, GM_ADDR workspace,
-    const Ops::NN::Conv3dV2::Conv3DV2TilingData* tilingData)
+    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* tilingData)
 {
     using ParamType = Conv3DV2Param<ConvL0PingPongT, BL1ByPassFlagT, GroupConvTypeT, OutputOrderT, QuantTypeT>;
 

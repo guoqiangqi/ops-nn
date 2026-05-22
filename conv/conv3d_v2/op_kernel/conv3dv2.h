@@ -39,7 +39,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,
-        GM_ADDR y, GM_ADDR workspace, const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
+        GM_ADDR y, GM_ADDR workspace, const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingData)
     {
         if ASCEND_IS_AIV {
             blockIdx = blockIdx / subblocknum;
@@ -64,14 +64,116 @@ public:
     }
 
 protected:
-    __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
+    __aicore__ inline void InitApiTilingCopy(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *src)
     {
-        this->allTilingData = allTilingData;
-        this->conv3dRunInfo = &(allTilingData->convRunInfo);
-        this->conv3dApiTiling = &(allTilingData->convApiTiling);
+        apiTilingCopy_.orgDo = src->orgDo;
+        apiTilingCopy_.orgHo = src->orgHo;
+        apiTilingCopy_.orgWo = src->orgWo;
+        apiTilingCopy_.orgDi = src->orgDi;
+        apiTilingCopy_.orgHi = src->orgHi;
+        apiTilingCopy_.orgWi = src->orgWi;
+        apiTilingCopy_.singleCoreBatch = src->singleCoreBatch;
+        apiTilingCopy_.singleCoreDo = src->singleCoreDo;
+        apiTilingCopy_.singleCoreM = src->singleCoreM;
+        apiTilingCopy_.singleCoreWo = src->singleCoreWo;
+        apiTilingCopy_.singleCoreHo = src->singleCoreHo;
+        apiTilingCopy_.kL0xorgCoAlignN0 = src->kL0xorgCoAlignN0;
+        apiTilingCopy_.kernelHxkernelW = src->kernelHxkernelW;
+        apiTilingCopy_.cin1xOriHixOriWixk0 = src->cin1xOriHixOriWixk0;
+        apiTilingCopy_.oriHixOriWixk0 = src->oriHixOriWixk0;
+        apiTilingCopy_.unionDataXt = src->unionDataXt;
+        apiTilingCopy_.oriWixk0 = src->oriWixk0;
+        apiTilingCopy_.orgHixWi = src->orgHixWi;
+        apiTilingCopy_.orgHoxWo = src->orgHoxWo;
+        apiTilingCopy_.orgCi = src->orgCi;
+        apiTilingCopy_.kernelD = src->kernelD;
+        apiTilingCopy_.kernelH = src->kernelH;
+        apiTilingCopy_.kernelW = src->kernelW;
+        apiTilingCopy_.singleCoreCo = src->singleCoreCo;
+        apiTilingCopy_.orgCo = src->orgCo;
+        apiTilingCopy_.singleCoreCi = src->singleCoreCi;
+        apiTilingCopy_.singleCoreGroups = src->singleCoreGroups;
+        apiTilingCopy_.singleCoreGroupOpt = src->singleCoreGroupOpt;
+        apiTilingCopy_.groups = src->groups;
+        apiTilingCopy_.enlarge = src->enlarge;
+        apiTilingCopy_.strideH = src->strideH;
+        apiTilingCopy_.strideW = src->strideW;
+        apiTilingCopy_.strideD = src->strideD;
+        apiTilingCopy_.dilationH = src->dilationH;
+        apiTilingCopy_.dilationW = src->dilationW;
+        apiTilingCopy_.dilationD = src->dilationD;
+        apiTilingCopy_.padHead = src->padHead;
+        apiTilingCopy_.padTail = src->padTail;
+        apiTilingCopy_.padTop = src->padTop;
+        apiTilingCopy_.padBottom = src->padBottom;
+        apiTilingCopy_.padLeft = src->padLeft;
+        apiTilingCopy_.padRight = src->padRight;
+        apiTilingCopy_.mL0 = src->mL0;
+        apiTilingCopy_.woL0 = src->woL0;
+        apiTilingCopy_.kL0 = src->kL0;
+        apiTilingCopy_.nL0 = src->nL0;
+        apiTilingCopy_.kAL1 = src->kAL1;
+        apiTilingCopy_.kAL1Tail = src->kAL1Tail;
+        apiTilingCopy_.kBL1 = src->kBL1;
+        apiTilingCopy_.kBL1Tail = src->kBL1Tail;
+        apiTilingCopy_.nBL1 = src->nBL1;
+        apiTilingCopy_.mAL1 = src->mAL1;
+        apiTilingCopy_.woL1 = src->woL1;
+        apiTilingCopy_.hoL0 = src->hoL0;
+        apiTilingCopy_.hoL1 = src->hoL1;
+        apiTilingCopy_.KBL1Divk0 = src->KBL1Divk0;
+        apiTilingCopy_.KBL1TailDivk0 = src->KBL1TailDivk0;
+        apiTilingCopy_.nBL1DivnL0 = src->nBL1DivnL0;
+        apiTilingCopy_.mAL1DivmL0 = src->mAL1DivmL0;
+        apiTilingCopy_.fmapKStride = src->fmapKStride;
+        apiTilingCopy_.weightKStride = src->weightKStride;
+        apiTilingCopy_.cinOffsetBlockInGM = src->cinOffsetBlockInGM;
+        apiTilingCopy_.coutOffsetBlock = src->coutOffsetBlock;
+        apiTilingCopy_.nL1DivBlockSize = src->nL1DivBlockSize;
+        apiTilingCopy_.cin1InAL1 = src->cin1InAL1;
+        apiTilingCopy_.cin1InAL1Tail = src->cin1InAL1Tail;
+        apiTilingCopy_.cinBInCore = src->cinBInCore;
+        apiTilingCopy_.cinBTailInCore = src->cinBTailInCore;
+        apiTilingCopy_.cinAInCore = src->cinAInCore;
+        apiTilingCopy_.cinATailInCore = src->cinATailInCore;
+        apiTilingCopy_.nL0xk0 = src->nL0xk0;
+        apiTilingCopy_.mStep = src->mStep;
+        apiTilingCopy_.kStep = src->kStep;
+        apiTilingCopy_.nStep = src->nStep;
+        apiTilingCopy_.aL1SpaceSize = src->aL1SpaceSize;
+        apiTilingCopy_.multiNBL1 = src->multiNBL1;
+        apiTilingCopy_.pBufferFlag = src->pBufferFlag;
+        apiTilingCopy_.groupOpt = src->groupOpt;
+        apiTilingCopy_.cinOpt = src->cinOpt;
+        apiTilingCopy_.coutOpt = src->coutOpt;
+        apiTilingCopy_.mUB = src->mUB;
+        apiTilingCopy_.nUB = src->nUB;
+        apiTilingCopy_.scaleAndBiasLoadType = src->scaleAndBiasLoadType;
+        apiTilingCopy_.workspaceSize = src->workspaceSize;
+        apiTilingCopy_.kernelHxkernelWxkernelD = src->kernelHxkernelWxkernelD;
+        apiTilingCopy_.offsetx = src->offsetx;
+        apiTilingCopy_.roundMode = src->roundMode;
+        apiTilingCopy_.hasBias = src->hasBias;
+        apiTilingCopy_.hasScale = src->hasScale;
+        apiTilingCopy_.bl1FullLoad = src->bl1FullLoad;
+        apiTilingCopy_.al1FullLoad = src->al1FullLoad;
+        apiTilingCopy_.bl1BypassFlag = src->bl1BypassFlag;
+        apiTilingCopy_.iterateMNOrder = src->iterateMNOrder;
+        apiTilingCopy_.biasFullLoadFlag = src->biasFullLoadFlag;
+        apiTilingCopy_.fixpParamsFullLoadFlag = src->fixpParamsFullLoadFlag;
+        apiTilingCopy_.hf32Enable = src->hf32Enable;
+        apiTilingCopy_.hf32TransMode = src->hf32TransMode;
+        apiTilingCopy_.quantType = src->quantType;
+        apiTilingCopy_.outputOrder = src->outputOrder;
+    }
 
-        numBlocks = this->conv3dRunInfo->mDim * this->conv3dRunInfo->nDim * this->conv3dRunInfo->groupDim * this->conv3dRunInfo->doDim *
-                   this->conv3dRunInfo->batchDim;
+    __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingDataArg)
+    {
+        this->allTilingData = allTilingDataArg;
+        InitApiTilingCopy(allTilingDataArg);
+
+        numBlocks = this->allTilingData->mDim * this->allTilingData->nDim * this->allTilingData->groupDim *
+                    this->allTilingData->doDim * this->allTilingData->batchDim;
     }
 
     __aicore__ inline uint64_t CeilDiv(const uint64_t &num, const uint64_t &by)
@@ -81,9 +183,9 @@ protected:
 
     __aicore__ inline void InitC1N1()
     {
-        c1In = CeilDiv(conv3dRunInfo->cin, c0In);
-        c1Out = CeilDiv(conv3dRunInfo->cout, c0Out);
-        n1 = CeilDiv(conv3dRunInfo->cout, n0);
+        c1In = CeilDiv(allTilingData->cin, c0In);
+        c1Out = CeilDiv(allTilingData->cout, c0Out);
+        n1 = CeilDiv(allTilingData->cout, n0);
     }
 
     __aicore__ inline bool CountIdxTail(const uint64_t &dataPerDim, const uint64_t &dim, const uint64_t &wholeDim,
@@ -104,10 +206,10 @@ protected:
 
     __aicore__ inline bool InitSingleCoreDataWithBatch()
     {
-        const uint64_t dataPerBatchDim = conv3dRunInfo->mDim * conv3dRunInfo->nDim * conv3dRunInfo->doDim;
+        const uint64_t dataPerBatchDim = allTilingData->mDim * allTilingData->nDim * allTilingData->doDim;
         DataToFill batchStruct(singleCoreBatch, batchIdxStart, isBatchDimTail);
         bool isRealDim = CountIdxTail(
-            dataPerBatchDim, conv3dRunInfo->batchDim, conv3dRunInfo->batch, conv3dRunInfo->batch, batchStruct);
+            dataPerBatchDim, allTilingData->batchDim, allTilingData->batch, allTilingData->batch, batchStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -117,10 +219,10 @@ protected:
 
     __aicore__ inline bool InitSingleCoreDataWithDout()
     {
-        const uint64_t dataPerDoDim = conv3dRunInfo->nDim * conv3dRunInfo->mDim;
+        const uint64_t dataPerDoDim = allTilingData->nDim * allTilingData->mDim;
         DataToFill doStruct(singleCoreDout, doIdxStart, isDoDimTail);
         bool isRealDim =
-            CountIdxTail(dataPerDoDim, conv3dRunInfo->doDim, conv3dRunInfo->dout, conv3dRunInfo->dout, doStruct);
+            CountIdxTail(dataPerDoDim, allTilingData->doDim, allTilingData->dout, allTilingData->dout, doStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -131,7 +233,7 @@ protected:
     __aicore__ inline bool InitSingleCoreDataWithCout()
     {
         DataToFill nStruct(singleCoreN, nIdxStart, isNDimTail);
-        bool isRealDim = CountIdxTail(conv3dRunInfo->mDim, conv3dRunInfo->nDim, n1 * n0, conv3dRunInfo->cout, nStruct);
+        bool isRealDim = CountIdxTail(allTilingData->mDim, allTilingData->nDim, n1 * n0, allTilingData->cout, nStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -142,8 +244,8 @@ protected:
     __aicore__ inline bool InitSingleCoreDataWithM()
     {
         DataToFill mStruct(singleCoreM, mIdxStart, isMDimTail);
-        const uint64_t totalM = conv3dRunInfo->wout * conv3dRunInfo->hout;
-        bool isRealDim = CountIdxTail(1, conv3dRunInfo->mDim, totalM, totalM, mStruct);  // dataPerMDim = 1
+        const uint64_t totalM = allTilingData->wout * allTilingData->hout;
+        bool isRealDim = CountIdxTail(1, allTilingData->mDim, totalM, totalM, mStruct);  // dataPerMDim = 1
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -168,27 +270,27 @@ protected:
 
     __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace)
     {
-        fmapOneBatchSize = conv3dRunInfo->din * c1In * conv3dRunInfo->hin * conv3dRunInfo->win * c0In;
+        fmapOneBatchSize = allTilingData->din * c1In * allTilingData->hin * allTilingData->win * c0In;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            outputOneBatchSize = conv3dRunInfo->cout * conv3dRunInfo->dout * conv3dRunInfo->hout * conv3dRunInfo->wout;
+            outputOneBatchSize = allTilingData->cout * allTilingData->dout * allTilingData->hout * allTilingData->wout;
         } else {
-            outputOneBatchSize = conv3dRunInfo->dout * c1Out * conv3dRunInfo->hout * conv3dRunInfo->wout * c0Out;
+            outputOneBatchSize = allTilingData->dout * c1Out * allTilingData->hout * allTilingData->wout * c0Out;
         }
 
-        int64_t diIdxStart = doIdxStart * conv3dRunInfo->strideD - conv3dRunInfo->padHead;
-        int64_t hiIdxStart = (mIdxStart / conv3dRunInfo->wout) * conv3dRunInfo->strideH - conv3dRunInfo->padTop;
+        int64_t diIdxStart = doIdxStart * allTilingData->strideD - allTilingData->padHead;
+        int64_t hiIdxStart = (mIdxStart / allTilingData->wout) * allTilingData->strideH - allTilingData->padTop;
 
         uint64_t fmStartAddr = batchIdxStart * fmapOneBatchSize +
-                               Max(diIdxStart, 0) * c1In * conv3dRunInfo->hin * conv3dRunInfo->win * c0In +
-                               Max(hiIdxStart, 0) * conv3dRunInfo->win * c0In;
+                               Max(diIdxStart, 0) * c1In * allTilingData->hin * allTilingData->win * c0In +
+                               Max(hiIdxStart, 0) * allTilingData->win * c0In;
         uint64_t weightStartAddr = nIdxStart * c0K;
         uint64_t outputStartAddr = batchIdxStart * outputOneBatchSize +
-                                   doIdxStart * c1Out * conv3dRunInfo->hout * conv3dRunInfo->wout * c0Out +
-                                   nIdxStart * conv3dRunInfo->hout * conv3dRunInfo->wout + mIdxStart * c0Out;
+                                   doIdxStart * c1Out * allTilingData->hout * allTilingData->wout * c0Out +
+                                   nIdxStart * allTilingData->hout * allTilingData->wout + mIdxStart * c0Out;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
             outputStartAddr = batchIdxStart * outputOneBatchSize +
-                              nIdxStart * conv3dRunInfo->dout * conv3dRunInfo->hout * conv3dRunInfo->wout +
-                              doIdxStart * conv3dRunInfo->hout * conv3dRunInfo->wout +
+                              nIdxStart * allTilingData->dout * allTilingData->hout * allTilingData->wout +
+                              doIdxStart * allTilingData->hout * allTilingData->wout +
                               mIdxStart;
         }
         ASC_OP_LOGD("[InitBuffer] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n",
@@ -199,14 +301,14 @@ protected:
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(x + fmStartAddr * sizeof(A_T)));
         filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(filter + weightStartAddr * sizeof(B_T)));
         outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(y + outputStartAddr * sizeof(C_T)));
-        if (conv3dRunInfo->hasBias) {
+        if (allTilingData->hasBias) {
             uint64_t biasStartAddr = nIdxStart;
             ASC_OP_LOGD("[InitBuffer] biasStartAddr %d.\n", biasStartAddr);
             biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_T *>(bias + biasStartAddr * sizeof(BIAS_T)));
         }
 
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            uint64_t wsStartAddr = (blockIdx * 4) * conv3dApiTiling->mL0 * conv3dApiTiling->nL0;
+            uint64_t wsStartAddr = (blockIdx * 4) * apiTilingCopy_.mL0 * apiTilingCopy_.nL0;
             workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename conv::GetDstType<A_T>::Type *>(workspace + wsStartAddr * sizeof(typename conv::GetDstType<A_T>::Type)));
             scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(scale + nIdxStart * sizeof(float)));
         }
@@ -214,12 +316,12 @@ protected:
 
     __aicore__ inline void Conv3DV2KernelImpl()
     {
-        conv.Init(conv3dApiTiling);
+        conv.Init(&apiTilingCopy_);
         if (isDoDimTail || isNDimTail || isMDimTail) [[unlikely]] {
             conv.SetSingleOutputShape(1, singleCoreN, singleCoreDout, singleCoreM, 0);
         }
-        int64_t diIdxStart = doIdxStart * conv3dRunInfo->strideD;
-        int64_t hiIdxStart = (mIdxStart / conv3dRunInfo->wout) * conv3dRunInfo->strideH;
+        int64_t diIdxStart = doIdxStart * allTilingData->strideD;
+        int64_t hiIdxStart = (mIdxStart / allTilingData->wout) * allTilingData->strideH;
         ASC_OP_LOGD("[Conv3DV2KernelImpl] doIdxStart %d mIdxStart %d diIdxStart %d hiIdxStart %d.\n",
             doIdxStart,
             mIdxStart,
@@ -228,7 +330,7 @@ protected:
 
         conv.SetFmapStartPosition(Max(diIdxStart, 0), mIdxStart, 0);
         conv.SetWeight(filterGm);
-        if (conv3dRunInfo->hasBias) {
+        if (allTilingData->hasBias) {
             conv.SetBias(biasGm);
         }
 
@@ -272,9 +374,8 @@ protected:
     GlobalTensor<float> scaleGm;
 
     // Tiling data
-    const Ops::NN::Conv3dV2::TConv3DTiling *conv3dApiTiling;
-    const Ops::NN::Conv3dV2::Conv3DRunInfo *conv3dRunInfo;
-    const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData;
+    Ops::NN::Conv3dV2::TConv3DTiling apiTilingCopy_;
+    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingData;
 
     uint32_t blockIdx = GetBlockIdx();
     uint32_t subblocknum = GetSubBlockNum();
