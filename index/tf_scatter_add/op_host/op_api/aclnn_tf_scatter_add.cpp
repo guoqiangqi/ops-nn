@@ -42,7 +42,6 @@ static constexpr size_t MIN_INPUT_DIM_NUM = 1;
 static constexpr size_t MAX_INPUT_DIM_MUM = 8;
 static constexpr size_t MIN_INDICES_FOR_SORTED = 20;
 static constexpr size_t MIN_UPDATES_FOR_SORTED = 100;
-static constexpr size_t MIN_REPETITION_TATIO_FOR_SORTED = 5;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
@@ -61,11 +60,8 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* 
 {
     int64_t indexSize = static_cast<int64_t>(indices->Size());
     int64_t updatesSize = static_cast<int64_t>(updates->Size());
-    int64_t varDim0 = static_cast<int64_t>(varRef.GetDim(0));
     if (indexSize < MIN_INDICES_FOR_SORTED && updatesSize < MIN_UPDATES_FOR_SORTED) {
-        if (indexSize / varDim0 <= MIN_REPETITION_TATIO_FOR_SORTED) {
-            return false;
-        }
+        return false;
     }
 
     int64_t deterministicValue = 0;
@@ -73,6 +69,7 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* 
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
+    deterministicValue = 1;
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
 
     if (!(isAscend950 && deterministicValue != 0)) {
