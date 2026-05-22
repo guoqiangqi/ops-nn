@@ -638,8 +638,8 @@ static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_
     }
     if (yOffset != nullptr && !yOffset->IsEmpty()) {
         if (yOffset->GetViewShape().GetDim(0) != x2NDim) {
-            OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "yOffset", op::ToString(yOffset->GetViewShape()).GetString(), "[n]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yOffset shape must be [%ld], which is [%ld]", x2NDim,
+                    yOffset->GetViewShape().GetDim(0));
             return false;
         }
     }
@@ -666,7 +666,7 @@ static inline bool CheckKDimAndBasicShape(
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
         if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE_A8W4_INT) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(), "k-dim must be in [1, max]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE_A8W4_INT, x1KDim);
             return false;
         }
     } else {    // A8W4FLOAT DAV3510
@@ -676,28 +676,29 @@ static inline bool CheckKDimAndBasicShape(
         }
     }
     if (x2NDim <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "n", std::to_string(x2NDim).c_str(), "n-dim must be >= 1");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the n-dim must be at least 1, which is %ld", x2NDim);
         return false;
     }
     if (x1KDim != x2KDim) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                kOpName, "x1, x2", ("k1=" + std::to_string(x1KDim) + ", k2=" + std::to_string(x2KDim)).c_str(), "k dims must be equal");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim of x1 and x2 must be same, which are %ld and %ld",
+                x1KDim, x2KDim);
         return false;
     }
     if (isA8W4INT) {
         size_t kAlign = isPerChannel ? SUPPORTED_K_ALIGN_NUM_INT4 : SUPPORTED_GROUP_SIZE_A8W4_INT;
         if (x1KDim % kAlign != 0) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(), "k dim must be aligned");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", kAlign, x1KDim);
             return false;
         }
     } else if (isA8W4TCG || isA8W4Mx) {
         if (x1KDim % SUPPORTED_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_A8W4_K_ALIGN_NUM) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(), "k dim must be aligned to and greater than 32");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "k", std::to_string(x1KDim).c_str(), "k dim must be aligned to and greater than 32");
             return false;
         }
     } else {
         if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(), "k dim must be aligned to 64");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", SUPPORTED_K_ALIGN_NUM, x1KDim);
             return false;
         }
     }
