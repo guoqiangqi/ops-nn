@@ -1010,7 +1010,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        Compute<Intf>(self);
+        //Compute<Intf>(self);
         return true;
     }
 };
