@@ -55,23 +55,23 @@ AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(ger
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData);
 }
 
 AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
+    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData* out)
     : AdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
     inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData);
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
+        tilingData_ = DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData();
     }
 }
 
@@ -82,12 +82,12 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
                    inputParams_.isMxPerGroup;
     bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
                    inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
-    return isMxfp8 || isMxfp4;
+    return (isMxfp8 || isMxfp4) && inputParams_.batchC == 1UL;
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const
 {
-    return inputParams_.batchC;
+    return 1UL;
 }
 
 const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
@@ -279,7 +279,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
+                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum;
     if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
         adaptiveWin_.baseM = realBaseMSize;
         adaptiveWin_.mBaseTailSplitCnt = 1UL;
@@ -308,7 +308,10 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
 
 void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 {
-    QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.params.biasDtype = static_cast<uint32_t>(inputParams_.biasDtype);
+    tilingData_.params.groupSizeM = static_cast<uint32_t>(inputParams_.groupSizeM);
+    tilingData_.params.groupSizeN = static_cast<uint32_t>(inputParams_.groupSizeN);
+    tilingData_.params.groupSizeK = static_cast<uint32_t>(inputParams_.groupSizeK);
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
