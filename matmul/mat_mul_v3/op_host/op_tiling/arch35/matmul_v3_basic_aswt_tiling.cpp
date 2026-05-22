@@ -277,6 +277,7 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
+    bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     // Slice非连续校验，根据storageshape 1d和左矩阵3d 右矩阵维度2d判断
     bool isSlice =
         context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == 3) && mat2DimNum == 2;
@@ -292,8 +293,8 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         isSplitK = true;
     }
-    // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    // Matmul非切K且连续场景下才允许切换tensor api实现
+    apiLevel_ = (isMatmul && !isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
 }
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
