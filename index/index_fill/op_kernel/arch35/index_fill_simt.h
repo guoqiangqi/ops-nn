@@ -85,10 +85,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::BuildIndicesMask(GM_ADDR workspace)
 {
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
-    if (blockIdx_ == 0) {
-        InitOutput<int8_t>(maskGm_, tilingData_->n, int8_t(0));
-    }
-    SyncAll();
+    ZeroMemory((__gm__ int8_t*)maskGm_.GetPhyAddr(), tilingData_->n);
 
     uint64_t n = tilingData_->n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);

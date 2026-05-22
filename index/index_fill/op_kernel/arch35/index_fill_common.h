@@ -61,6 +61,42 @@ __aicore__ inline void PIPE_S_V() {
     WaitFlag<HardEvent::S_V>(eventIdSToV);
 }
 
+__aicore__ inline void ZeroMemory(__gm__ int8_t* baseAddr, uint64_t length)
+{
+    int8_t zero = 0;
+    if (length <= MASK_THRESHPLD) {
+        AscendC::Fill(maskGm_, length, zero);
+        return;
+    }
+
+    uint64_t usedCoreNum = GetBlockNum();
+    uint64_t numelPerCore = length / usedCoreNum;
+    uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
+    if (numelPerCore <= 0) {
+        usedCoreNum = tailBlockNum;
+    }
+
+    if (blockIdx_ >= usedCoreNum) {
+        return;
+    }
+
+    uint64_t offset = 0;
+    uint64_t len = 0;
+    GlobalTensor<int8_t> subMask;
+    if (blockIdx_ < tailBlockNum) {
+        len = numelPerCore + 1;
+        offset = blockIdx_ * (numelPerCore + 1);
+    } else {
+        len = numelPerCore;
+        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
+    }
+
+    subMask.SetGlobalBuffer(baseAddr + offset, len);
+    AscendC::Fill(subMask, len, zero);
+
+    SyncAll();
+}
+
 template <typename INDEX_TYPE>
 __aicore__ inline INDEX_TYPE GetFrontSentinelValue(INDEX_TYPE first)
 {
