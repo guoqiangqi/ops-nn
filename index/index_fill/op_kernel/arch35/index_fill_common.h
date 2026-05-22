@@ -76,19 +76,20 @@ __aicore__ inline void ZeroMemory(__gm__ int8_t* baseAddr, uint64_t length)
         usedCoreNum = tailBlockNum;
     }
 
-    if (blockIdx_ >= usedCoreNum) {
+    uint32_t blockIdx = GetBlockIdx();
+    if (blockIdx >= usedCoreNum) {
         return;
     }
 
     uint64_t offset = 0;
     uint64_t len = 0;
     GlobalTensor<int8_t> subMask;
-    if (blockIdx_ < tailBlockNum) {
+    if (blockIdx < tailBlockNum) {
         len = numelPerCore + 1;
-        offset = blockIdx_ * (numelPerCore + 1);
+        offset = blockIdx * (numelPerCore + 1);
     } else {
         len = numelPerCore;
-        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
+        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx - tailBlockNum) * numelPerCore;
     }
 
     subMask.SetGlobalBuffer(baseAddr + offset, len);
