@@ -19,19 +19,19 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
-class ForeachSoloTiling : public testing::Test
+class ForeachCommonTiling : public testing::Test
 {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "ForeachSoloTiling SetUp" << std::endl;
+        std::cout << "ForeachCommonTiling SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "ForeachSoloTiling TearDown" << std::endl;
+        std::cout << "ForeachCommonTiling TearDown" << std::endl;
     }
 };
 
@@ -49,9 +49,9 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachSoloTiling, foreach_sigmoid_test_tiling_float16_1)
+TEST_F(ForeachCommonTiling, foreach_reciprocal_test_tiling_float16_1)
 {
-    std::string op_type("ForeachSigmoid");
+    std::string op_type("ForeachReciprocal");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -135,9 +135,9 @@ TEST_F(ForeachSoloTiling, foreach_sigmoid_test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachSoloTiling, foreach_sigmoid_test_tiling_float32_2)
+TEST_F(ForeachCommonTiling, foreach_reciprocal_test_tiling_float32_2)
 {
-    std::string op_type("ForeachSigmoid");
+    std::string op_type("ForeachReciprocal");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
