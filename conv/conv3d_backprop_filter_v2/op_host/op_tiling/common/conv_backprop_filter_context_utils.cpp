@@ -225,7 +225,7 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs *attrs, Conv3dBpF
         auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
         if (enableHf32Ptr == nullptr) {
             OP_LOGE(op_name, "get enable_hf32 attr is null");
-            OP_LOGE_WITH_INVALID_ATTR(op_name, "enableHf32Ptr", "null", "non_empty_value"),
+            OP_LOGE_WITH_INVALID_ATTR(op_name, "enable_hf32", "null", "non_empty_value");
             return;
         }
         bool enableHf32 = *enableHf32Ptr;
