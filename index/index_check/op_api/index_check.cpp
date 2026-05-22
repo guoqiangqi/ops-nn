@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,6 +20,8 @@
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -30,8 +32,14 @@ OP_TYPE_REGISTER(IndexCheck);
 void IndexCheck(
     const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+        OP_LOGD("IndexCheck only support ASCEND910B and ASCEND910_93, skip.");
+        return;
+    }
+
     L0_DFX(IndexCheck, bounds, indices);
-    
+
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         IndexCheck, 
         OP_INPUT(bounds, indices)
