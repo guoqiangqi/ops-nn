@@ -67,7 +67,7 @@ public:
 
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = typename BlockSchedulerOp::BlockCoord;
     // x1,x2,x1Scale,x2Scale,bias,y
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
@@ -115,8 +115,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessSingleBatch(
-        const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
+    __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
@@ -138,7 +137,6 @@ private:
     uint64_t batchBOffset_{0};
     bool isBias_{false};
     uint64_t scaleScalar_{0};
-    bool needUpdateTail_{false};
 };
 
 QBMM_CUBE_KERNEL_CLASS_TEMPLATE_DEF_PARAMS
@@ -158,7 +156,7 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::
         static_cast<QuantBatchMatmul::QuantMode>(params.qbmmParams.x2QuantMode), isBias_, enableL0CPingPong);
 
     if (params.problemShape.b == 1) {
-        ProcessSingleBatch(params, bs, 0, true);
+        ProcessSingleBatch(params, bs);
         if constexpr (isAtomicAdd) {
             AscendC::SetAtomicNone();
         }
@@ -240,9 +238,6 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::
     uint64_t batchC1Offset = 0;
     uint64_t batchA1Offset = 0;
     uint64_t batchB1Offset = 0;
-    uint64_t curBatchC = 1UL;
-    uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
-    uint64_t nonTailRoundCnt = (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
     for (uint64_t b1Index = 0; b1Index < params.qbmmParams.batchC1; ++b1Index) {
         uint64_t batchC2Offset = batchC1Offset;
         uint64_t batchA2Offset = batchA1Offset;
@@ -256,9 +251,7 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::
                 batchAOffset_ = batchA3Offset;
                 batchBOffset_ = batchB3Offset;
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
-                    bool isTailRound = curBatchC * bs.GetTotalCnt() > nonTailRoundCnt;
-                    ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
-                    curBatchC++;
+                    ProcessSingleBatch(params, bs);
                     batchCOffset_ += 1;
                     batchAOffset_ += multiA4C4;
                     batchBOffset_ += multiB4C4;
@@ -279,19 +272,12 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::
 
 QBMM_CUBE_KERNEL_CLASS_TEMPLATE_DEF_PARAMS
 __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::ProcessSingleBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
+    const Params& params, BlockSchedulerOp& bs)
 {
     CoordClass coord(
         params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
         params.qbmmParams.baseN, params.qbmmParams.baseK);
     BlockCoord blockIdx;
-    // both tail of current batch and rest batch are tail round
-    if (needUpdateTail_ || (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) *
-                                                   params.schParams.mTailTile * params.schParams.nTailTile <=
-                                               AscendC::GetBlockNum())) {
-        needUpdateTail_ = true;
-        bs.UpdateTailTile(params.schParams.mTailTile, params.schParams.nTailTile);
-    }
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::DEFAULT, QuantBatchMatmul::QuantMode::DEFAULT>(
