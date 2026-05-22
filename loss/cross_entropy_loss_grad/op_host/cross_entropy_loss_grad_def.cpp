@@ -83,6 +83,7 @@ public:
 
     this->AICore().AddConfig("ascend910b");
     this->AICore().AddConfig("ascend910_93");
+    this->AICore().AddConfig("ascend950");
     OpAICoreConfig aicoreRegbaseConfig;
 
     aicoreRegbaseConfig.Input("grad_loss")
@@ -129,7 +130,7 @@ public:
     aicoreRegbaseConfig.DynamicCompileStaticFlag(true)
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true);
-    this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
+    // this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
   }
 };
 OP_ADD(CrossEntropyLossGrad);

@@ -63,8 +63,8 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
         case NpuArch::DAV_2002:
             return X_DTYPE_SUPPORT_LIST;
         default: {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
-            return EMPTY_LIST;
+            // OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
+            return X_DTYPE_SUPPORT_LIST;
         }
     }
 }
@@ -74,8 +74,8 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2002) {
         return OUT_DTYPE_SUPPORT_LIST_INT8;
-    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return OUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT;
+    // } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+    //     return OUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT;
     } else {
         return OUT_DTYPE_SUPPORT_LIST_INT;
     }
