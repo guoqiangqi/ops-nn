@@ -56,6 +56,15 @@ constexpr uint32_t C0_SIZE_B8 = 32UL;
 constexpr uint32_t C0_SIZE_B4 = 64UL;
 constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
 constexpr uint64_t ONLY_VECTOR_IN = 2;
+
+// Bitwise alignment utilities for power-of-2 alignments
+// Align to 64: ((x + 63) & ~63)
+// Align to 32: ((x + 31) & ~31)
+// Align to 16: ((x + 15) & ~15)
+constexpr uint64_t ALIGN_MASK_64 = 63UL;
+constexpr uint64_t ALIGN_MASK_32 = 31UL;
+constexpr uint64_t ALIGN_MASK_16 = 15UL;
+
 // FusedMatMul OpType
 constexpr static uint64_t OP_TYPE_EMPTY = 0UL;
 constexpr static uint64_t OP_TYPE_ADD = 1UL;
@@ -111,6 +120,21 @@ __aicore__ inline uint64_t Align(uint64_t a, uint64_t b)
         return a;
     }
     return (a + b - 1) / b * b;
+}
+
+__aicore__ inline uint64_t Align64(uint64_t x)
+{
+    return (x + ALIGN_MASK_64) & ~ALIGN_MASK_64;
+}
+
+__aicore__ inline uint64_t Align32(uint64_t x)
+{
+    return (x + ALIGN_MASK_32) & ~ALIGN_MASK_32;
+}
+
+__aicore__ inline uint64_t Align16(uint64_t x)
+{
+    return (x + ALIGN_MASK_16) & ~ALIGN_MASK_16;
 }
 
 /**
