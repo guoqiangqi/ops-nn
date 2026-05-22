@@ -204,7 +204,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     }
     return ge::GRAPH_SUCCESS;
 }
-
+}
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 
