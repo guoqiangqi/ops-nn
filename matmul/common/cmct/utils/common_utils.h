@@ -78,6 +78,12 @@ struct MatmulShape {
     int64_t b;
 };
 
+struct MatmulShapeNoBatch {
+    int64_t m;
+    int64_t n;
+    int64_t k;
+};
+
 __host_aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
 {
     if (b == 0) {
@@ -205,4 +211,3 @@ template <class Stride>
 struct is_2d_nz_c0_32 : is_2d_nz_c0_32_impl<typename AscendC::Std::remove_cvref_t<Stride>> {};
 } // namespace Gemm
 } // namespace Cmct
-

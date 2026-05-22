@@ -116,6 +116,17 @@ struct QuantBatchMatmulV3BasicAPIDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+struct QuantBatchMatmulV3MxBasicAPIDataParams {
+    uint32_t x1QuantMode = 0;
+    uint32_t x2QuantMode = 0;
+    uint32_t biasDtype = 0;
+    uint32_t groupSizeM = 0;
+    uint32_t groupSizeN = 0;
+    uint32_t groupSizeK = 0;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 struct BasicAPICubeTiling {
     uint32_t m = 0;
     uint32_t n = 0;
@@ -143,5 +154,12 @@ struct QuantBatchMatmulV3BasicAPITilingData {
     SlidingWindowParams adaptiveSlidingWin;
 };
 #pragma pack(pop)
-} // namespace DequantBmm
 
+#pragma pack(push, 8)
+struct QuantBatchMatmulV3MxBasicAPITilingData {
+    QuantBatchMatmulV3MxBasicAPIDataParams params;
+    BasicAPICubeTiling matmulTiling;
+    SlidingWindowParams adaptiveSlidingWin;
+};
+#pragma pack(pop)
+} // namespace DequantBmm
