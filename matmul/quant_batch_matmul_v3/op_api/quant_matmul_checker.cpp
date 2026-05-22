@@ -217,7 +217,7 @@ static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK &group
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
         groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSize, group_sizes",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSize, group_sizes",
             FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]",
                 groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
             "When the quant mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, 1, 32].");
@@ -230,7 +230,7 @@ static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMNK &gr
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
             "When the quant mode is A4W4 pertoken-pergroup non-symmetric, groupSizeK must be 256.");
         return false;
     }
@@ -241,19 +241,19 @@ static inline bool CheckPerblockGroupSize(const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
             "When the quant mode is G-B or B-B, groupSizeK must be 128.");
         return false;
     }
     if (groupSizeMnk.n != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeN", std::to_string(groupSizeMnk.n).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeN", std::to_string(groupSizeMnk.n).c_str(),
             "When the quant mode is G-B or B-B, groupSizeN must be 128.");
         return false;
     }
     if (groupSizeMnk.m != PERBLOCK_BLOCK_SIZE && groupSizeMnk.m != 1UL) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeM", std::to_string(groupSizeMnk.m).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeM", std::to_string(groupSizeMnk.m).c_str(),
             "When the quant mode is G-B or B-B, groupSizeM must be 128 or 1.");
         return false;
     }
@@ -959,7 +959,7 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
         if (IsMicroScaling(x1Scale_, x2Scale_)) {
             if (x1ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "aclnnQuantMatmulV4GetWorkspaceSize", GetX1ScaleName().c_str(),
+                    "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
                     std::to_string(x1ScaleDim).c_str(),
                     FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
                         GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
@@ -967,7 +967,7 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
             }
             if (x2ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "aclnnQuantMatmulV4GetWorkspaceSize", GetX2ScaleName().c_str(),
+                    "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
                     std::to_string(x2ScaleDim).c_str(),
                     FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
                         GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
@@ -979,7 +979,7 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
             bool isPerblock = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
             if ((isPerblock && x1ScaleDim != x1_->GetViewShape().GetDimNum()) || (!isPerblock && x1ScaleDim != 1)) {
                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    "aclnnQuantMatmulV4GetWorkspaceSize",
+                    "aclnnQuantMatmulWeightNzGetWorkspaceSize",
                     FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
                     FormatString("%zu, %zu", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
                     FormatString(
@@ -990,7 +990,7 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
             }
             if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    "aclnnQuantMatmulV4GetWorkspaceSize",
+                    "aclnnQuantMatmulWeightNzGetWorkspaceSize",
                     FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
                     FormatString("%zu, %zu", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
                     FormatString(
@@ -1021,7 +1021,7 @@ bool QuantMatmulChecker::CheckGroupSize() const
         CHECK_RET(CheckPerblockGroupSize(groupSizeMnk), false);
     } else if (groupSize_ != 0UL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSize, group_sizes",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSize, group_sizes",
             FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]",
                 groupSize_, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
             "When the quant mode is not G-B, B-B, or mx, groupSize must be 0 and Torch API "
@@ -1097,7 +1097,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
            x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1))) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            "aclnnQuantMatmulV4GetWorkspaceSize", "x1, x2",
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
             "When format of x2 is FRACTAL_NZ, the dtypes of x1 and x2 must be "
