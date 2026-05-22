@@ -89,13 +89,13 @@ static aclnnStatus IsMxQuantDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceAdd
     if (x2ScaleDimNum != MX_X2_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
-            FormatString("The shape dim of x2Scale must be %zu when the quant mode is mx.", MX_X2_SCALE_DIM).c_str());
+            FormatString("When the quant mode is mx, the shape dim of x2Scale must be %zu.", MX_X2_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x1ScaleDimNum != MX_X1_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
-            FormatString("The shape dim of x1Scale must be %zu when the quant mode is mx.", MX_X1_SCALE_DIM).c_str());
+            FormatString("When the quant mode is mx, the shape dim of x1Scale must be %zu.", MX_X1_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     
@@ -109,14 +109,14 @@ static aclnnStatus IsPerTensorDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceA
     if (x1ScaleDimNum != PERTENSOR_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
-            FormatString("The shape dim of x1Scale must be %zu when the quant mode is HiFloat8 per-tensor.",
+            FormatString("When the quant mode is HiFloat8 per-tensor, the shape dim of x1Scale must be %zu.",
                 PERTENSOR_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x2ScaleDimNum != PERTENSOR_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
-            FormatString("The shape dim of x2Scale must be %zu when the quant mode is HiFloat8 per-tensor.",
+            FormatString("When the quant mode is HiFloat8 per-tensor, the shape dim of x2Scale must be %zu.",
                 PERTENSOR_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -124,14 +124,14 @@ static aclnnStatus IsPerTensorDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceA
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
             op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
-            "The shape of x1Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
+            "When the quant mode is HiFloat8 per-tensor, the shape of x1Scale must be [1].");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetViewShape().GetDim(0) != 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
             op::ToString(params.x2Scale->GetViewShape()).GetString(),
-            "The shape of x2Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
+            "When the quant mode is HiFloat8 per-tensor, the shape of x2Scale must be [1].");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -300,7 +300,7 @@ static aclnnStatus CheckMxScaleLastDim(const QBMMInplaceAdd::QuantBatchMatmulInp
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
             op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
-            FormatString("The last dimension of x1Scale must be %d when the quant mode is mx.",
+            FormatString("When the quant mode is mx, the last dimension of x1Scale must be %d.",
                 MXFP_MULTI_BASE_SIZE).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -308,7 +308,7 @@ static aclnnStatus CheckMxScaleLastDim(const QBMMInplaceAdd::QuantBatchMatmulInp
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
             op::ToString(params.x2Scale->GetViewShape()).GetString(),
-            FormatString("The last dimension of x2Scale must be %d when the quant mode is mx.",
+            FormatString("When the quant mode is mx, the last dimension of x2Scale must be %d.",
                 MXFP_MULTI_BASE_SIZE).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -407,7 +407,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
 }
 
 static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
-{   
+{
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
         OP_LOGD("MX scale no need to do contiguous process.");
         return true;
@@ -416,12 +416,12 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 鍊掓暟绗?缁?
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3锛?鍊掓暟绗?缁?
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
         mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
-        // 4锛歜atch缁村害浠庡€掓暟绗?缁磋捣
+        // 4: batch维度从倒数第4维起
         for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
             if (mxScaleTensor->GetViewStrides()[batchDim] != tmpNxD) {
                 transposeFlag = false;
@@ -436,7 +436,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3锛?鍊掓暟绗?缁?
+        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -465,14 +465,14 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
             op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
-            "The dtype of x1Scale must be FLOAT8_E8M0 when the quant mode is mx.");
+            "When the quant mode is mx, the dtype of x1Scale must be FLOAT8_E8M0.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
             op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "The dtype of x2Scale must be FLOAT8_E8M0 when the quant mode is mx.");
+            "When the quant mode is mx, the dtype of x2Scale must be FLOAT8_E8M0.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.yRef->GetDataType(), YREF_DTYPE_SUPPORT_LIST)) {
@@ -506,14 +506,14 @@ static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInp
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
             op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
-            "The dtype of x1Scale must be FLOAT32 when the quant mode is HiFloat8 per-tensor.");
+            "When the quant mode is HiFloat8 per-tensor, the dtype of x1Scale must be FLOAT32.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
             op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "The dtype of x2Scale must be FLOAT32 when the quant mode is HiFloat8 per-tensor.");
+            "When the quant mode is HiFloat8 per-tensor, the dtype of x2Scale must be FLOAT32.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.yRef->GetDataType(), YREF_DTYPE_SUPPORT_LIST)) {
@@ -528,7 +528,7 @@ static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInp
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale, x2Scale",
             FormatString("%s, %s", op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
                 op::ToString(params.x2Scale->GetViewShape()).GetString()).c_str(),
-            "The shapes of x1Scale and x2Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
+            "When the quant mode is HiFloat8 per-tensor, the shapes of x1Scale and x2Scale must be [1].");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -656,7 +656,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
-    // 瀵逛簬torch鐨勫満鏅紝NZ鎯呭喌涓ょ淮鏌愪竴缁村害涓?鐨勫満鏅棤娉曟纭垽鏂槸鍚﹁浆缃紝璧勬枡鍛堢幇涓嶆敮鎸侀潪杩炵画锛屼唬鐮侀粯璁よ繛缁?
+    // 对于torch的场景，NZ情况下二维某一维度为1的场景无法正确判断是否转置，资料呈现不支持非连续，代码默认连续
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ &&
         (tensor->GetViewShape().GetDim(dim2) == 1 || tensor->GetViewShape().GetDim(dim1) == 1)) {
         return transpose;
@@ -666,7 +666,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
         (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
         OP_LOGD("QuantBatchMatmulInplaceAdd GetTransposeAttrValue, find tensor is not contiguous.");
         const_cast<aclTensor*>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
-        // 濡傛灉涓嶉渶瑕佹牎楠岀壒娈奵ase锛屽垯鐩存帴杩斿洖
+        // 如果不需要校验特殊case，则直接返回
         if (!isSpecialCase) {
             return !transpose;
         }
@@ -680,7 +680,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
-    // torch闈炶繛缁浆杩炵画澶勭悊
+    // torch非连续转连续处理
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1ScaleOptional = SetTensorToNDFormat(params.x1ScaleOptional);
     TensorContiguousProcess(params.x1, params.transposeX1, executor);
@@ -690,12 +690,12 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
-    // 鍥哄畾鍐欐硶锛屽弬鏁版鏌?
+    // 固定写法，参数检查
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
-    // 绌簍ensor鏍￠獙
+    // 空tensor校验
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         auto x1DimNum = params.x1->GetViewShape().GetDimNum();
         auto inputSizeM = transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
@@ -741,7 +741,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize(
         aclnnQuantBatchMatmulInplaceAdd, DFX_IN(x1, x2, x1ScaleOptional, x2Scale, yRef, transposeX1, transposeX2, groupSize),
         DFX_OUT(yRef));
 
-    // 鍥哄畾鍐欐硶锛屽垱寤篛pExecutor
+    // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();

@@ -462,7 +462,7 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
     if (x1KDim_ <= 2 || x2KDim_ <= 2) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 should both be greater "
+            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 must both be greater "
             "than 2. However, they are % ld and % ld.",
             x1KDim_, x2KDim_);
         return false;
@@ -477,8 +477,8 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_ ||
         x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
-x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %ld, n of x2Scale is %ld.",
+                "When the quant mode is mx, the m-dimension of x1 and %s must be the same, actual m of x1 is %ld, m of \
+x1Scale is %ld, the n-dimension of x2 and %s must be the same, actual n of x2 is %ld, n of x2Scale is %ld.",
                 GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex),
                 GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
         return false;
@@ -488,8 +488,8 @@ x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %
     if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex) ||
         CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, and \
-the k-dimension of x2 and %s need to satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
+                "When the quant mode is mx, the k-dimension of x1 and %s must satisfy ceil(k_x1, 64) = k_x1Scale, and \
+the k-dimension of x2 and %s must satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
 actual k_x2 is %ld, k_x2Scale is %ld.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
                 x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex),
@@ -499,7 +499,7 @@ actual k_x2 is %ld, k_x2Scale is %ld.",
     if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
         x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the last dimension of %s and %s should be 2, \
+                "When the quant mode is mx, the last dimension of %s and %s must be 2, \
 actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
                 GetX1ScaleName().c_str(), x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
@@ -528,7 +528,7 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
     if (CeilDiv(x1Shape.GetDim(mDimNum), static_cast<int64_t>(groupSizeM)) != x1ScaShape.GetDim(mDimNum)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the m-dimension of x1Scale(pertoken_scale) \
-and x1 need to satisfy the relationship: ceil(m_x1, groupSizeM) == m_x1Scale, actual m_x1 is %ld, m_x1Scale is %ld, \
+and x1 must satisfy the relationship: ceil(m_x1, groupSizeM) == m_x1Scale, actual m_x1 is %ld, m_x1Scale is %ld, \
 groupSizeM is %lu.", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupSizeM);
         return false;
     }
@@ -537,14 +537,14 @@ groupSizeM is %lu.", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupS
         x1ScaShape.GetDim(x1KDimNum)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x1Scale(pertoken_scale) \
-and x1 need to satisfy the relationship: ceil(k_x1, 128) == k_x1Scale, actual k_x1 is %ld, k_x1Scale is %ld.",
+and x1 must satisfy the relationship: ceil(k_x1, 128) == k_x1Scale, actual k_x1 is %ld, k_x1Scale is %ld.",
                 x1Shape.GetDim(x1KDimNum), x1ScaShape.GetDim(x1KDimNum));
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(nDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(nDimNum)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the n-dimension of x2Scale(scale) and \
-x2 need to satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 is %ld, n_x2Scale is %ld.",
+x2 must satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 is %ld, n_x2Scale is %ld.",
                x2Shape.GetDim(nDimNum), x2ScaShape.GetDim(nDimNum));
         return false;
     }
@@ -553,7 +553,7 @@ x2 need to satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 i
         x2ScaShape.GetDim(x2KDimNum)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x2Scale(scale) and \
-x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 is %ld, k_x2Scale is %ld.",
+x2 must satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 is %ld, k_x2Scale is %ld.",
                x2Shape.GetDim(x2KDimNum), x2ScaShape.GetDim(x2KDimNum));
         return false;
     }
@@ -771,7 +771,7 @@ bool QuantMatmulChecker::CheckDimValue() const
     if (!isA4W4PergroupNonSymmetric && x2Scale_->GetViewShape().GetDim(0) != x2NDim_ &&
         x2Scale_->GetViewShape().GetDim(0) != 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode of x2 is pertensor or perchannel, \
-the size of %s's last dimension should equal to the size of x2's n dimension %ld or 1, but actual is %ld.",
+the size of %s's last dimension must be equal to the size of x2's n dimension %ld or 1, but actual is %ld.",
                 GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(0));
         return false;
     }
