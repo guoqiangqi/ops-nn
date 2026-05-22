@@ -39,6 +39,7 @@ protected:
     bool CheckDtype4WeightNz() const;
     bool MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const;
     bool MxScaleShapeCheck(const gert::Shape &scaleShape) const;
+    bool MxScaleNzStorageShapeCheck() const;
     bool CheckInputValidInPerblockMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
                                        const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool CheckDimValidInPerblockMode(size_t x1ShapeLen, size_t x2ShapeLen,
@@ -70,4 +71,3 @@ protected:
     bool CheckABDtypesSame() const;
 };
 }  // namespace optiling
-

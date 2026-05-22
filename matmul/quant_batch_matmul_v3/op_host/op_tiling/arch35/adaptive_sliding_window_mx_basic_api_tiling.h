@@ -31,6 +31,9 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4MX();
+    uint64_t GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const;
+    double GetBalanceRate(uint64_t baseM, uint64_t baseN) const;
+    void AdjustBaseBlockSize();
     void UpdateAFullLoadStatus();
 
 protected:
