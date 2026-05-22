@@ -39,7 +39,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,
-        GM_ADDR y, GM_ADDR workspace, const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
+        GM_ADDR y, GM_ADDR workspace, const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingData)
     {
         if ASCEND_IS_AIV {
             blockIdx = blockIdx / subblocknum;
@@ -64,11 +64,11 @@ public:
     }
 
 protected:
-    __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
+    __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingData)
     {
         this->allTilingData = allTilingData;
-        this->conv3dRunInfo = &(allTilingData->convRunInfo);
-        this->conv3dApiTiling = &(allTilingData->convApiTiling);
+        this->conv3dRunInfo = allTilingData;
+        this->conv3dApiTiling = allTilingData;
 
         numBlocks = this->conv3dRunInfo->mDim * this->conv3dRunInfo->nDim * this->conv3dRunInfo->groupDim * this->conv3dRunInfo->doDim *
                    this->conv3dRunInfo->batchDim;
@@ -272,9 +272,9 @@ protected:
     GlobalTensor<float> scaleGm;
 
     // Tiling data
-    const Ops::NN::Conv3dV2::TConv3DTiling *conv3dApiTiling;
-    const Ops::NN::Conv3dV2::Conv3DRunInfo *conv3dRunInfo;
-    const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData;
+    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *conv3dApiTiling;
+    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *conv3dRunInfo;
+    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *allTilingData;
 
     uint32_t blockIdx = GetBlockIdx();
     uint32_t subblocknum = GetSubBlockNum();
