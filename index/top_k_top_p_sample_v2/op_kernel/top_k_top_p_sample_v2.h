@@ -102,6 +102,7 @@ public:
             noTopKPMinP = (!doTopKSample && !doTopPSample && !hasMinP);
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
+            hasCopyOutLogits = false;
             
             if (doTopKSample || fp32P <= 0) {
                 kCount = this->k;
@@ -428,7 +429,7 @@ private:
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
             }
             DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, (uint32_t)(countLen * SIZEOF_FP32), 0, 0, 0});
-            if (noTopKPMinP) {
+            if (noTopKPMinP && this->isNeedLogits) {
                 DataCopyPad(dstLogitsGlobal[gmOffset], localValueCast, {1, (uint32_t)(countLen * SIZEOF_FP32), 0, 0, 0});
                 hasCopyOutLogits = true;
             }
@@ -601,7 +602,7 @@ private:
                 PipeBarrier<PIPE_V>();
             }
             GetRowMaxInner(valueLocalCast, reduceMaxMiddle, countLen, rowMax, logitsGlobalUser[gmOffset]);
-            if (noTopKPMinP) {
+            if (noTopKPMinP && this->isNeedLogits) {
                 DataCopyPad(
                     dstLogitsGlobal[gmOffset], valueLocalCast, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0});
                 hasCopyOutLogits = true;
