@@ -148,7 +148,8 @@ ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
     if (args_.isATrans) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "transposeA",
             FormatString("%s", args_.isATrans ? "true" : "false").c_str(),
-            FormatString("The value of %s cannot be %s", "transposeA", "true").c_str());
+            FormatString("In %s case, the value of %s cannot be %s",
+                "non-contiguous self-slice", "transposeA", "true").c_str());
         return ge::GRAPH_FAILED;
     }
     dims[0] = selfShape[0] * selfShape[1]; // m = batch * sliceM
