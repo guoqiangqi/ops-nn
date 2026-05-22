@@ -26,6 +26,7 @@
 struct RotateQuantShapeInfo {
     int64_t M;
     int64_t N;
+    int64_t B;
     int64_t Mceil;
     int64_t Nceil;
 };
@@ -74,24 +75,47 @@ public:
 
     __aicore__ inline void Quant(uint64_t offset, int64_t blkM, int64_t k)
     {
-        int64_t mnSize = blkM * k;
+        uint32_t mnSize = blkM * k;
         uint64_t yOffset = offset * static_cast<uint64_t>(k);
-        uint64_t scaleOffset = offset * RotateQuantCeilDiv(k, MXFP_DIVISOR_SIZE) * BLOCK_SCALE;
-        uint32_t totalDataInUB = static_cast<uint32_t>(mnSize);
         uint64_t inputOffset = 0;
-
-        uint16_t alignSize = static_cast<uint16_t>(RotateQuantCeilDiv(mnSize, VEC_N_LEN));
-        uint16_t vecNLen = static_cast<uint16_t>(VEC_N_LEN);
-
         ComputeMxQuant(xTensor_, yTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_,
-                       totalDataInUB, inputOffset, needClamp_);
-        ComputeTransLayout(scaleTensor_, scaleBlockTensor_, alignSize, vecNLen);
+                       mnSize, inputOffset, needClamp_);
+        
+        uint32_t nScaleSize = RotateQuantCeilDiv(shape_.N, GROUP_SIZE);
+        uint32_t isOdd = nScaleSize & 1;
+        nScaleSize += isOdd;
+        if (shape_.B > 1) {
+            uint64_t mIdx = offset / shape_.B;
+            uint64_t bIdx = offset % shape_.B;
+            uint64_t scaleOffset = mIdx * nScaleSize + RotateQuantCeilDiv(bIdx * k, GROUP_SIZE);
+            uint16_t scaleBlockN = RotateQuantCeilDiv(k, GROUP_SIZE);
+            uint16_t dataSize = scaleBlockN + ((bIdx == shape_.B - 1) ? isOdd : 0);
 
-        AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
-        AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
-
-        CopyOutputFromUbToGm(yOffset, yTensor_, mnSize);
-        CopyScaleFromUbToGm(scaleOffset, scaleBlockTensor_, alignSize);
+            Duplicate(scaleBlockTensor_, (int8_t)0, blkM * dataSize);
+            ComputeTransLayout(scaleTensor_, scaleBlockTensor_, blkM, scaleBlockN);
+            AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            CopyOutputFromUbToGm(yOffset, yTensor_, blkM, k, shape_.N);
+            CopyScaleFromUbToGm(scaleOffset, scaleBlockTensor_, blkM, dataSize, nScaleSize);
+        } else if (isOdd == 1) {
+            uint32_t nKRatio = shape_.N / k;
+            uint32_t mIdx = offset / nKRatio;
+            uint32_t nkIdx = offset % nKRatio;
+            uint64_t scaleOffset = mIdx * nScaleSize + nkIdx;
+            Duplicate(scaleBlockTensor_, (int8_t)0, blkM * GROUP_SIZE);
+            PadScale(scaleTensor_, scaleBlockTensor_, nKRatio, nkIdx, blkM);
+            AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            CopyOutputFromUbToGm(yOffset, yTensor_, 1, mnSize, 0);
+            CopyPadScaleFromUbToGm(scaleOffset, scaleBlockTensor_, nKRatio, nkIdx, blkM);
+        } else {
+            uint64_t scaleOffset = offset * RotateQuantCeilDiv(k, MXFP_DIVISOR_SIZE) * BLOCK_SCALE;
+            AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+            CopyOutputFromUbToGm(yOffset, yTensor_, 1, mnSize, 0);
+            uint32_t scaleSize = RotateQuantCeilDiv(mnSize, GROUP_SIZE);
+            CopyScaleFromUbToGm(scaleOffset, scaleTensor_, 1, scaleSize, 0);
+        }
 
         AscendC::SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV_);
         AscendC::WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV_);
@@ -202,6 +226,7 @@ private:
         problemShape_ = problemShape;
         shape_.M = Get<MNK_M>(problemShape_);
         shape_.N = Get<MNK_N>(problemShape_);
+        shape_.B = Get<MNK_B>(problemShape_);
         shape_.Mceil = RotateQuantAlign(shape_.M, CEIL_SIZE);
         shape_.Nceil = VEC_N_LEN;
         alignM_ = RotateQuantCeilDiv(shape_.M * shape_.N, VEC_N_LEN);
@@ -252,7 +277,7 @@ private:
         eventIdMte3ToV_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
     }
 
-    __aicore__ inline void CopyOutputFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src, uint32_t dataSize)
+    __aicore__ inline void CopyOutputFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src, uint16_t blockCount, uint32_t dataSize, uint32_t dstStride)
     {
         if constexpr (IsSameType<DataTypeOut, fp4x2_e2m1_t>::value) {
             offset = offset >> 1;
@@ -261,16 +286,52 @@ private:
         copy_ubuf_to_gm_align_v2(
             cGlobal_[offset].GetPhyAddr(),
             (__ubuf__ void*)src.GetPhyAddr(),
-            0, 1, dataSize, 0, 0, 0);
+            0, blockCount, dataSize, 0, dstStride, dataSize);
     }
 
-    __aicore__ inline void CopyScaleFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src, uint16_t alignSize)
-    { 
-        uint32_t blockCount = static_cast<uint32_t>(RotateQuantCeilDiv(alignSize * VEC_N_LEN, MXFP_DIVISOR_SIZE));
+    __aicore__ inline void CopyScaleFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src, uint16_t blockCount, uint32_t dataSize, uint32_t dstStride)
+    {
         copy_ubuf_to_gm_align_v2(
             scaleGlobal_[offset].GetPhyAddr(),
             (__ubuf__ void*)src.GetPhyAddr(),
-            0, blockCount, BLOCK_SCALE, 0, BLOCK_SCALE, 32);
+            0, blockCount, dataSize, 0, dstStride, 32);
+    }
+
+    __aicore__ inline void CopyPadScaleFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src, uint32_t nKRatio, uint32_t nkIdx, uint32_t blkM)
+    {
+        uint16_t firstNum = (nKRatio - nkIdx <= blkM) ? nKRatio - nkIdx : blkM;
+        uint16_t rowLoopNum = 0;
+        uint16_t lastNum = 0;
+        if (firstNum < blkM) {
+            rowLoopNum = (blkM - firstNum) / nKRatio;
+            lastNum = (blkM - firstNum) % nKRatio;
+        }
+
+        uint32_t dataSize = firstNum + ((nkIdx + firstNum == nKRatio) ? 1 : 0);
+        copy_ubuf_to_gm_align_v2(
+            scaleGlobal_[offset].GetPhyAddr(),
+            (__ubuf__ void*)src.GetPhyAddr(),
+            0, 1, dataSize, 0, 0, 0);
+        offset += dataSize;
+        uint32_t srcOffset = (firstNum + 1 + 31) / 32 * 32;
+
+        if (rowLoopNum > 0) {
+            dataSize = nKRatio + 1;
+            uint32_t srcStride = (dataSize + 31) / 32 * 32;
+            copy_ubuf_to_gm_align_v2(
+                scaleGlobal_[offset].GetPhyAddr(),
+                (__ubuf__ void*)src[srcOffset].GetPhyAddr(),
+                0, rowLoopNum, dataSize, 0, dataSize, srcStride);
+            offset += rowLoopNum * dataSize;
+            srcOffset += rowLoopNum * srcStride;
+        }
+
+        if (lastNum > 0) {
+            copy_ubuf_to_gm_align_v2(
+                scaleGlobal_[offset].GetPhyAddr(),
+                (__ubuf__ void*)src[srcOffset].GetPhyAddr(),
+                0, 1, lastNum, 0, 0, 0);
+        }
     }
 
     __aicore__ inline void ComputeMxQuant(
@@ -362,12 +423,26 @@ private:
     }
 
     __aicore__ inline void ComputeTransLayout(
-        LocalTensor<int8_t>& scaleTensor, LocalTensor<int8_t>& scaleBlockTensor, uint16_t M, uint16_t N)
+        LocalTensor<int8_t>& scaleTensor, LocalTensor<int8_t>& scaleBlockTensor, uint16_t M, uint16_t scaleBlockN)
     {
-        uint16_t scaleBlockN = RotateQuantCeilDiv(N, MXFP_DIVISOR_SIZE) * BLOCK_SCALE;
         __ubuf__ int8_t* qscaleAddr = (__ubuf__ int8_t*)scaleTensor.GetPhyAddr();
         __ubuf__ int8_t* qscaleBlkAddr = (__ubuf__ int8_t*)scaleBlockTensor.GetPhyAddr();
         AscendC::VF_CALL<TransLayoutVf>(qscaleAddr, qscaleBlkAddr, M, scaleBlockN);
+    }
+
+    __aicore__ inline void PadScale(
+        LocalTensor<int8_t>& scaleTensor, LocalTensor<int8_t>& scaleBlockTensor, uint32_t nKRatio, uint32_t nkIdx, uint32_t blkM)
+    {
+        uint16_t firstNum = (nKRatio - nkIdx <= blkM) ? nKRatio - nkIdx : blkM;
+        uint16_t rowLoopNum = 0;
+        uint16_t lastNum = 0;
+        if (firstNum < blkM) {
+            rowLoopNum = (blkM - firstNum) / nKRatio;
+            lastNum = (blkM - firstNum) % nKRatio;
+        }
+        __ubuf__ int8_t* qscaleAddr = (__ubuf__ int8_t*)scaleTensor.GetPhyAddr();
+        __ubuf__ int8_t* qscaleBlkAddr = (__ubuf__ int8_t*)scaleBlockTensor.GetPhyAddr();
+        AscendC::VF_CALL<PadScaleVf>(qscaleAddr, qscaleBlkAddr, nkIdx, nKRatio, firstNum, lastNum, rowLoopNum);
     }
 
     static __simd_vf__ inline void ClampExpMaxVf(
@@ -886,7 +961,7 @@ private:
 
     static __simd_vf__ inline void TransLayoutVf(
         __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint16_t mSize, uint16_t scaleBlockN)
-{
+    {
         for (uint16_t mIdx = 0; mIdx < mSize; ++mIdx) {
             uint32_t eleNum = scaleBlockN;
             AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
@@ -898,6 +973,39 @@ private:
             AscendC::MicroAPI::DataCopyUnAlignPre(u0, srcUb);
             AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
             AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
+        }
+    }
+
+    static __simd_vf__ inline void PadScaleVf(
+        __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint32_t nkIdx, uint32_t nKRatio, uint16_t firstNum, uint16_t lastNum, uint16_t rowLoopNum)
+    {
+        uint32_t eleNum = firstNum;
+        AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
+        AscendC::MicroAPI::RegTensor<int8_t> vReg0;
+        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::DataCopyUnAlignPre(u0, scaleAddr);
+        AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, scaleAddr);
+        AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
+        scaleAddr += firstNum;
+        scaleBlkAddr += (firstNum + 1 + 31) / 32 * 32;
+
+        for (uint16_t mIdx = 0; mIdx < rowLoopNum; ++mIdx) {
+            eleNum = nKRatio;
+            maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
+            auto srcUb = scaleAddr + mIdx * nKRatio;
+            AscendC::MicroAPI::DataCopyUnAlignPre(u0, srcUb);
+            AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
+            scaleBlkAddr += (nKRatio + 1 + 31) / 32 * 32;
+        }
+
+        if (lastNum > 0) {
+            eleNum = lastNum;
+            maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
+            auto srcUb = scaleAddr + rowLoopNum * nKRatio;
+            AscendC::MicroAPI::DataCopyUnAlignPre(u0, srcUb);
+            AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
         }
     }
 };
