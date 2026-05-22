@@ -297,10 +297,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
 
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                DhwGenInitial2DIndices(
+                GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                     wArgmaxAligned, wFullBatchCount);
-                DhwGen2DIndexOne(
+                Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
 
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
@@ -358,10 +358,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
 
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                DhwGenInitial2DIndices(
+                GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                     wArgmaxAligned, wFullBatchCount);
-                DhwGen2DIndexOne(
+                Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
@@ -415,10 +415,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
 
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                DhwGenInitial2DIndices(
+                GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                     wArgmaxAligned, wFullBatchCount);
-                DhwGen2DIndexOne(
+                Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
@@ -831,10 +831,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                DhwGenInitial2DIndices(
+                GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
                     wArgmaxAligned, wFullBatchCount);
-                DhwGen2DIndexOne(
+                Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
@@ -890,10 +890,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                DhwGenInitial2DIndices(
+                GenInitial2DIndices(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
                     wArgmaxAligned, wFullBatchCount);
-                DhwGen2DIndexOne(
+                Gen2DIndexOne(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
