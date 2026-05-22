@@ -749,11 +749,18 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
     __ubuf__ float* base = reinterpret_cast<__ubuf__ float*>(tmpSlot.GetPhyAddr());
 
     if constexpr (isTailR) {
+        // EuclideanNorm 满足 fast path：pre_elewise = square, pad_value = 0, identity = 0
+        //   → square(0) = 0 = sum.identity → DataCopyPad 写入的 padValue 经 CastSquare 后已等价 identity
+        //   → 只需清 CeilAlign(rLen×innerRPA, bsElem_fp32) 之后的 tail（dstStride 跳过的未初始化段）
+        //   head 区段 [rLen×innerRPA, CeilAlign(...)) 由 DataCopyPad isPad=true 兜底
+        //   起点天然 32B 对齐，全程 StoreAlign（详见 [[reduce-normal-pattern-design]] §11.4.3.A）
         const uint32_t aBundleEntries  = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
         const uint32_t innerRPA        = static_cast<uint32_t>(innerRProdAlign_);
-        const uint32_t extStart        = static_cast<uint32_t>(rLen) * innerRPA;
-        const uint32_t extLanes        = (static_cast<uint32_t>(rUbFactor_) - static_cast<uint32_t>(rLen)) * innerRPA;
+        const uint32_t rLenInner       = static_cast<uint32_t>(rLen) * innerRPA;
+        const uint32_t extStart        = (rLenInner + kBlockF32 - 1) / kBlockF32 * kBlockF32;   // CeilAlign 到 fp32 block
         const uint32_t aStride         = static_cast<uint32_t>(rUbFactorAlign_) * innerRPA;   // padded UB 步距
+        if (extStart >= aStride) return;        // head 已覆盖所有 pad lane，无 tail 需清
+        const uint32_t extLanes        = aStride - extStart;
         const uint32_t repPerA         = (extLanes + kRepF32 - 1) / kRepF32;
         const uint16_t aU16            = static_cast<uint16_t>(aBundleEntries);
 
