@@ -990,7 +990,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out",
             FormatString("[%ld, %ld]", out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1)).c_str(),
-            FormatString("The shape of out must be [%ld, %ld].", x1MDim, x2NDim).c_str());
+            FormatString("The shape of out must be within the range [%ld, %ld].", x1MDim, x2NDim).c_str());
         return false;
     }
 
@@ -1000,7 +1000,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "yScale",
                 FormatString("[%ld, %ld]", yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1))
                     .c_str(),
-                FormatString("The shape of yScale must be [1, %ld].", x2NDim).c_str());
+                FormatString("The shape of yScale must be within the range [1, %ld].", x2NDim).c_str());
             return false;
         }
     }
@@ -1012,13 +1012,13 @@ static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2
     if (x1KDim <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim).c_str(),
-            "The k dimension of x1 must be at least 1.");
+            "The k dimension of x1 must be greater than 0.");
         return false;
     }
     if (x2NDim <= 0) { // A8W4Float
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim).c_str(),
-            "The n dimension of x2 must be at least 1.");
+            "The n dimension of x2 must be greater than 0.");
         return false;
     }
 
@@ -1064,7 +1064,7 @@ static inline bool CheckA8W4Shape(const TupleTensor &mandatoryTensors, const Tup
     if (x1MDim <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1MDim).c_str(),
-            "The m dimension of x1 must be at least 1.");
+            "The m dimension of x1 must be greater than 0.");
         return false;
     }
     CHECK_RET(CheckA8W4X1X2Shape(x1KDim, x2KDim, x2NDim), false);
@@ -1454,7 +1454,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     if (transposeX1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1", transposeX1 ? "true" : "false",
-            "Only support transposeX1 is false.");
+            "transposeX1 must be false.");
         return false;
     }
 
@@ -1485,7 +1485,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     if (groupSizeK != SUPPORTED_GROUP_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeK", std::to_string(groupSizeK).c_str(),
-            "A8W4 only support groupSizeK equal to 32.");
+            "In A8W4 scenario, groupSizeK must be 32.");
         return false;
     }
     return true;
