@@ -716,7 +716,8 @@ static inline bool CheckX1X2Shape(
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "n", std::to_string(x2NDim).c_str(), "A8W4 NZ n dim must be aligned to 8");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "n", std::to_string(x2NDim).c_str(), "A8W4 NZ n dim must be aligned to 8");
             return false;
         }
     }
@@ -740,7 +741,7 @@ static inline bool CheckShape(const TupleInput &inputTensors, const TupleQuant &
     int64_t x2KDim = transposeX2 ? x2Shape[x2DimNum - 1] : x2Shape[x2DimNum - PENULTIMATE_DIM];
     int64_t x2NDim = transposeX2 ? x2Shape[x2DimNum - PENULTIMATE_DIM] : x2Shape[x2DimNum - 1];
     if (x1MDim <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "m", std::to_string(x1MDim).c_str(), "m-dim must be > 0");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the m-dim must > 0, which is %ld", x1MDim);
         return false;
     }
     CHECK_RET(CheckX1X2Shape(inputTensors, quantTensors, x1KDim, x2KDim, x2NDim), false);
