@@ -588,22 +588,23 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
             if (x2Scale->GetViewShape().GetDim(0) != groupDim ||
                 x2Scale->GetViewShape().GetDim(1) != x2NDim) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                         groupDim, x2NDim,  x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
+                        groupDim, x2NDim,  x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         } else {
             if (x2Scale->GetViewShape().GetDim(0) != x2NDim) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2Scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                         groupDim, x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
+                        groupDim, x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
-        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
+        if (x2ScaleNDim != x2NDim ||
+            x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
             x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(), "MxA8W4: [n, groupDim/2, 2]");
+                kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(), "MxA8W4: [n, groupDim/2, 2]");
             return false;
         }
     } else {
@@ -615,8 +616,8 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
     }
     if (yScale != nullptr) {
         if (yScale->GetViewShape().GetDim(0) != 1 || yScale->GetViewShape().GetDim(1) != x2NDim) {
-            OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "yScale", op::ToString(yScale->GetViewShape()).GetString(), "[1, n]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yscale shape must be [1, %ld], which are [%ld, %ld]",
+                    x2NDim, yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1));
             return false;
         }
     }
