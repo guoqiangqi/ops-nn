@@ -84,14 +84,24 @@ public:
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
     }
 
-    __aicore__ inline void CastOutput(const AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t stageSize)
+    __aicore__ inline AscendC::LocalTensor<DataTypeOut> DoFusionAndCast(
+        int64_t stageOffset, int64_t offset, int64_t blockShapeM, int64_t blockShapeN, int64_t N, int64_t stageSize)
     {
-        Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-        AscendC::PipeBarrier<PIPE_V>();
+        // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_
+        fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
+        AscendC::LocalTensor<DataTypeOut> outputLocal =
+            cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
+        if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            outputLocal = cLocalTmp_;
+        } else {
+            Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        return outputLocal;
     }
 
     __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
-    {   
+    {
         // 默认1-2不再基于splitM区分, aiv 0~1分别搬运blockShapeM/2
         int64_t blockShapeM = Get<0>(blockShape);
         int64_t halfBlockShapeM = Cmct::Gemm::CeilDiv(blockShapeM, AscendC::GetTaskRation());
@@ -99,11 +109,11 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
-        int64_t nAlign = AlignBlock<DataTypeOut>(blockShapeN);
-        int64_t inputSize = blockShapeM * nAlign;
+        int64_t blockShapeNAlign = AlignBlock<DataTypeOut>(blockShapeN); // 对齐16
+        int64_t inputSize = blockShapeM * blockShapeNAlign;
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
-        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / nAlign * nAlign;
+        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeNAlign * blockShapeNAlign;
         ASCENDC_ASSERT(stageSize > 0, {
             KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
         });
@@ -111,27 +121,18 @@ public:
         int64_t stageOffset = 0;
         int64_t N = Get<MNK_N>(problemShape_);
         while (stageOffset < inputSize) {
-            int64_t offset = dstOffset + loop * stageSize / nAlign * N;
+            int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
             // Aiv1需要多偏移aiv0所处理的数据
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
-            int64_t stageRows = stageSize / nAlign;
-            // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_,
-            // Do gelu in ub: cLocal_[stageOffset] -> cLocal_
-            fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
-                cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
-            if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-                outputLocal = cLocalTmp_;
-            } else {
-                CastOutput(outputLocal, stageSize);
-            }
+                DoFusionAndCast(stageOffset, offset, blockShapeM, blockShapeN, N, stageSize);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             // copy result from ub to gm
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(stageRows),
+                static_cast<uint16_t>(stageSize / blockShapeNAlign),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
@@ -157,7 +158,6 @@ public:
         ASCENDC_ASSERT(stageSize > 0, {
             KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
         });
-
         int64_t loop = 0;
         int64_t stageOffset = 0;
         int64_t N = Get<MNK_N>(problemShape_);
@@ -180,14 +180,8 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-            fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
-                cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
-            if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-                outputLocal = cLocalTmp_;
-            } else {
-                CastOutput(outputLocal, stageSize);
-            }
+                DoFusionAndCast(stageOffset, offset, blockShapeM, blockShapeN, N, stageSize);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
@@ -215,9 +209,9 @@ public:
     }
 
     // static init
-    __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR fusionGm)
+    __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR x3Gm)
     {
-        FusionParams fusionParams = FusionOp::InitParams(args.fusionArgs, fusionGm);
+        FusionParams fusionParams = FusionOp::InitParams(args.fusionArgs, x3Gm);
         Params params = {args.outGmAddr, fusionParams};
         return params;
     }
