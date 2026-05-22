@@ -56,6 +56,7 @@ public:
     const static int16_t COUNT_FLAG = 3;
     const static int64_t GM_WORKSPACE_SMALL_N_LIMIT = 16;
     const static int64_t GM_WORKSPACE_BASE_M_LIMIT = 1024;
+    const static int64_t GM_WORKSPACE_K_LIMIT = 1024;
     __aicore__ inline KernelMatmulMixWithoutQue()
     {}
     __aicore__ inline ~KernelMatmulMixWithoutQue()
@@ -120,13 +121,52 @@ public:
         return {shape.m, shape.n, shape.k, shape.b};
     }
 
+    __aicore__ inline bool IsGmWorkspace() const
+    {
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+            return Get<MNK_M>(problemShape_) >= GM_WORKSPACE_BASE_M_LIMIT &&
+                   Get<MNK_N>(problemShape_) < GM_WORKSPACE_SMALL_N_LIMIT &&
+                   Get<MNK_K>(problemShape_) < GM_WORKSPACE_K_LIMIT;
+        }
+        return false;
+    }
+
+    __aicore__ inline void RunEpilogue(
+        BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetC, int64_t flagId,
+        bool useWorkspace)
+    {
+        BlockShape epilogueShape = {Get<0>(blockShape), Get<1>(blockShape), 1, 1};
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+            if (useWorkspace) {
+                epilogueOp.RunFromWorkspace(epilogueShape, offsetC, workspaceGlobal_, offsetC, flagId);
+                return;
+            }
+        }
+        epilogueOp(epilogueShape, offsetC, flagId);
+    }
+
+    __aicore__ inline void RunMmad(
+        BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
+        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
+    {
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+            if (useWorkspace) {
+                blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
+                    workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
+                    blockShape, mOffset, nOffset, false, true);
+                return;
+            }
+        }
+        auto cLocal = epilogueOp.GetTensor();
+        blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
+            cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset, nOffset, false,
+            true);
+    }
+
     __aicore__ inline void Init(Params const &params)
     {
         problemShape_ = ToShapeTuple(params.problemShape);
         BlockMmadParams blockMmadParams_ = params.mmadParams;
-        int64_t m = Get<MNK_M>(problemShape_);
-        int64_t n = Get<MNK_N>(problemShape_);
-        int64_t k = Get<MNK_K>(problemShape_);
         // Init GlobalTensor
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType *>(blockMmadParams_.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType *>(blockMmadParams_.bGmAddr));
@@ -192,14 +232,9 @@ public:
             }
         }
 
-        uint64_t cvIndex = 0;
         bool enableCVSync = false;
         int64_t n = Get<MNK_N>(problemShape_);
-        bool useGmWorkspace = false;
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
-            useGmWorkspace =
-                Get<MNK_M>(problemShape_) >= GM_WORKSPACE_BASE_M_LIMIT && n < GM_WORKSPACE_SMALL_N_LIMIT;
-        }
+        bool useWorkspace = IsGmWorkspace();
         int64_t count = 0;
         int64_t countId = 0;
         // Process tiles in ping-pong mode
@@ -238,25 +273,8 @@ public:
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
                                 AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                         }
-                        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
-                            if (useGmWorkspace) {
-                                blockMmadOp.template operator()<AscendC::GlobalTensor<CType>,
-                                    BlockMmadBuilder::formatB>(
-                                    workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
-                                    biasGlobal_[offsetBias], blockShape, mOffset, nOffset, false, true);
-                            } else {
-                                auto cLocal = epilogueOp.GetTensor();
-                                blockMmadOp.template operator()<AscendC::LocalTensor<CType>,
-                                    BlockMmadBuilder::formatB>(
-                                    cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
-                                    mOffset, nOffset, false, true);
-                            }
-                        } else {
-                            auto cLocal = epilogueOp.GetTensor();
-                            blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
-                                cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
-                                mOffset, nOffset, false, true);
-                        }
+                        RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset,
+                            nOffset, useWorkspace);
 
                         enableCVSync = true;
                         count++;
@@ -274,21 +292,7 @@ public:
                         // Synchronize with aic
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
-                        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
-                            if (useGmWorkspace) {
-                                epilogueOp.RunFromWorkspace(
-                                    {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC, workspaceGlobal_, offsetC,
-                                    (AIV_SYNC_AIC_FLAG + countId));
-                            } else {
-                                epilogueOp(
-                                    {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC,
-                                    (AIV_SYNC_AIC_FLAG + countId));
-                            }
-                        } else {
-                            epilogueOp(
-                                {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC,
-                                (AIV_SYNC_AIC_FLAG + countId));
-                        }
+                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId, useWorkspace);
                     }
                 }
             }

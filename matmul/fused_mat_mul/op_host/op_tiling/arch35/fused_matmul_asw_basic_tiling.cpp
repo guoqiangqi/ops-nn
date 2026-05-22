@@ -22,7 +22,26 @@ namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 constexpr uint64_t GELU_SMALL_N_LIMIT = 16UL;
-constexpr uint64_t GELU_SMALL_N_BASE_M = 1024UL;
+constexpr uint64_t GELU_SMALL_N_M_LIMIT = 1024UL;
+constexpr uint64_t GELU_SMALL_K_LIMIT = 128UL;
+constexpr uint64_t GELU_WORKSPACE_K_LIMIT = 1024UL;
+constexpr uint64_t GELU_SMALL_K_BASE_M = 1024UL;
+constexpr uint64_t GELU_LARGE_K_BASE_M = 512UL;
+
+inline bool IsGeluSmallN(const MatMulV3Args& args)
+{
+    return args.mValue >= GELU_SMALL_N_M_LIMIT && args.nValue < GELU_SMALL_N_LIMIT;
+}
+
+inline bool UseGeluWorkspace(const MatMulV3Args& args)
+{
+    return IsGeluSmallN(args) && args.kValue < GELU_WORKSPACE_K_LIMIT;
+}
+
+inline uint64_t GetGeluSmallNBaseM(const MatMulV3Args& args)
+{
+    return args.kValue < GELU_SMALL_K_LIMIT ? GELU_SMALL_K_BASE_M : GELU_LARGE_K_BASE_M;
+}
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
@@ -101,14 +120,15 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        if (isGeluOp && args_.mValue >= GELU_SMALL_N_BASE_M && args_.nValue < GELU_SMALL_N_LIMIT) {
+        if (isGeluOp && IsGeluSmallN(args_)) {
+            uint64_t targetBaseM = GetGeluSmallNBaseM(args_);
             uint64_t nAlign = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
             uint64_t maxBaseM =
                 compileInfo_.l0CSize / DB_SIZE / std::max(nAlign, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
-            if (maxBaseM >= GELU_SMALL_N_BASE_M) {
+            if (maxBaseM >= targetBaseM) {
                 runInfo_.baseM =
                     std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16),
-                        GELU_SMALL_N_BASE_M);
+                        targetBaseM);
                 runInfo_.baseN = nAlign;
                 runInfo_.dbL0C = DB_SIZE;
                 uint64_t baseKAlignValue = !args_.isATrans && args_.isBTrans && args_.aType == ge::DT_FLOAT ?
@@ -204,8 +224,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
         return ge::GRAPH_SUCCESS;
     }
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") &&
-        args_.mValue >= GELU_SMALL_N_BASE_M && args_.nValue < GELU_SMALL_N_LIMIT) {
+    if ((opType == "gelu_erf" || opType == "gelu_tanh") && UseGeluWorkspace(args_)) {
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_TILING_CHECK(workspaces == nullptr,
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
