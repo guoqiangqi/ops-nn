@@ -89,6 +89,7 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     }
     size_t SHIFT_VALUE_INDEX = 4;
     int64_t fixed_shift_value = -2;
+    auto attrs = context->GetAttrs();
     if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
         auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
         fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
