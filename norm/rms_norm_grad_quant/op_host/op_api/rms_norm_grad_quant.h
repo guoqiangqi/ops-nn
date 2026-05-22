@@ -23,7 +23,8 @@ constexpr size_t RMS_NORM_GRAD_QUANT_OUT_NUM = 2;
 const std::array<aclTensor*, RMS_NORM_GRAD_QUANT_OUT_NUM> RmsNormGradQuant(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
     const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
-    const char* quantMode, bool divMode, int32_t dstType, aclOpExecutor* executor);
+    const char* quantMode, bool divMode, int32_t dstType, aclTensor* dxOut,
+    aclTensor* dgammaOut, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_RMS_NORM_GRAD_QUANT_H_

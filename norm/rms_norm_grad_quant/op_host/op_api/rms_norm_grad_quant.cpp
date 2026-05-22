@@ -31,21 +31,10 @@ OP_TYPE_REGISTER(RmsNormGradQuant);
 const std::array<aclTensor*, RMS_NORM_GRAD_QUANT_OUT_NUM> RmsNormGradQuant(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
     const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
-    const char* quantMode, bool divMode, int32_t dstType, aclOpExecutor* executor)
+    const char* quantMode, bool divMode, int32_t dstType, aclTensor* dxOut,
+    aclTensor* dgammaOut, aclOpExecutor* executor)
 {
     L0_DFX(RmsNormGradQuant, dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, quantMode, divMode, dstType);
-
-    // Allocate dx output: use dstType when quantizing, otherwise use dy's dtype
-    aclTensor* dxOut = nullptr;
-    if (scalesXOptional != nullptr) {
-        dxOut = executor->AllocTensor(dy->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
-    } else {
-        dxOut = executor->AllocTensor(dy->GetViewShape(), dy->GetDataType(), op::Format::FORMAT_ND);
-    }
-
-    // Allocate dgamma output: always FLOAT32
-    // gamma shape determines dgamma shape
-    aclTensor* dgammaOut = executor->AllocTensor(gamma->GetViewShape(), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
 
     OP_LOGD(
         "dxOut=[%s], dgammaOut=[%s].", op::ToString(dxOut->GetViewShape()).GetString(),
