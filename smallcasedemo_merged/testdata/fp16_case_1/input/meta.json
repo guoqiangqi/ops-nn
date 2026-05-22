@@ -1,0 +1,51 @@
+{
+  "layout_notes": {
+    "fmap": "NCHW float16 -> x.bin",
+    "weight": "FractalZ [K1,N1,N0,K0] float16 (K0=16) -> filter.bin",
+    "bias": "[cout] float16 -> bias.bin",
+    "output": "NCHW float16 -> golden_out_fp16.bin"
+  },
+  "shapes": {
+    "fmap_nchw": [
+      1,
+      128,
+      48,
+      40
+    ],
+    "weight_dense": [
+      64,
+      128,
+      1,
+      1
+    ],
+    "weight_fractalz": [
+      8,
+      4,
+      16,
+      16
+    ],
+    "bias": [
+      64
+    ],
+    "out_nchw": [
+      1,
+      64,
+      48,
+      40
+    ]
+  },
+  "conv": {
+    "stride_h": 1,
+    "stride_w": 1,
+    "pad_top": 0,
+    "pad_bottom": 0,
+    "pad_left": 0,
+    "pad_right": 0,
+    "dilation_h": 1,
+    "dilation_w": 1
+  },
+  "mode": "FP16->FP16 (no scale)",
+  "golden_backend": "torch.conv2d (FP32 compute, FP16 output)",
+  "seed": 1,
+  "case_idx": 1
+}

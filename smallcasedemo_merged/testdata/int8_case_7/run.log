@@ -1,0 +1,7 @@
+Case 7 (INT8): Conv2D B=4 Ci=256 H=32 W=48 -> Co=256 Ho=16 Wo=24 K=1x1
+Core split: batchDim=4 nDim=1 hoDim=2 blockDim=8
+Per-core: sCo=256 singleCoreM=192 hoL0=64 kL0=128 nL0=256
+Sizes: x=1572864B filter(NZ)=65536B bias=1024B scale=2048B output=786432B
+Launching INT8 kernel with blockDim=8 ...
+Done.
+Output: /home/hanrui/workspaces/conv-small-case/conv/smallcasedemo_merged/testdata/int8_case_7/output/output.bin (786432 bytes)

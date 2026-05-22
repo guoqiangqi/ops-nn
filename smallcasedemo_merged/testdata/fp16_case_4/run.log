@@ -1,0 +1,7 @@
+Case 4 (FP16): Conv2D B=1 Ci=256 H=44 W=80 -> Co=256 Ho=22 Wo=40 K=1x1
+Core split: batchDim=1 nDim=2 hoDim=4 blockDim=8
+Per-core: sCo=128 singleCoreM=224 hoL0=112 kL0=128 nL0=128
+Sizes: x=1802240B filter(NZ)=131072B bias=512B output=450560B
+Launching FP16 kernel with blockDim=8 ...
+Done.
+Output: /home/hanrui/workspaces/conv-small-case/conv/smallcasedemo_merged/testdata/fp16_case_4/output/output.bin (450560 bytes)

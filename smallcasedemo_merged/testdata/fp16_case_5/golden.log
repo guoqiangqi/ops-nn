@@ -1,0 +1,57 @@
+{
+  "layout_notes": {
+    "fmap": "NCHW float16 -> x.bin",
+    "weight": "FractalZ [K1,N1,N0,K0] float16 (K0=16) -> filter.bin",
+    "bias": "[cout] float16 -> bias.bin",
+    "output": "NCHW float16 -> golden_out_fp16.bin"
+  },
+  "shapes": {
+    "fmap_nchw": [
+      4,
+      256,
+      32,
+      48
+    ],
+    "weight_dense": [
+      256,
+      256,
+      1,
+      1
+    ],
+    "weight_fractalz": [
+      16,
+      16,
+      16,
+      16
+    ],
+    "bias": [
+      256
+    ],
+    "out_nchw": [
+      4,
+      256,
+      16,
+      24
+    ]
+  },
+  "conv": {
+    "stride_h": 2,
+    "stride_w": 2,
+    "pad_top": 0,
+    "pad_bottom": 0,
+    "pad_left": 0,
+    "pad_right": 0,
+    "dilation_h": 1,
+    "dilation_w": 1
+  },
+  "mode": "FP16->FP16 (no scale)",
+  "golden_backend": "torch.conv2d (FP32 compute, FP16 output)",
+  "seed": 5,
+  "case_idx": 5
+}
+
+Wrote FP16 golden under: /home/hanrui/workspaces/conv-small-case/conv/smallcasedemo_merged/testdata/fp16_case_5/input
+  x.bin           : fmap fp16 NCHW [4,256,32,48]
+  filter.bin      : weight FractalZ fp16 (K0=16) [16, 16, 16, 16]
+  bias.bin        : bias fp16 [256]
+  golden_out_fp16 : output fp16 [4,256,16,24]

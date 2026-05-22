@@ -1,0 +1,66 @@
+{
+  "layout_notes": {
+    "fmap": "NCHW int8 -> x.bin",
+    "weight": "FractalZ [K1,N1,N0,K0] int8 -> filter.bin",
+    "bias": "[cout] int32 -> bias.bin",
+    "scale": "[cout] uint64 (low 32 bits = masked fp32) -> scale.bin",
+    "output": "NCHW fp16 -> golden_out_fp16.bin"
+  },
+  "shapes": {
+    "fmap_nchw": [
+      1,
+      256,
+      22,
+      40
+    ],
+    "weight_dense": [
+      512,
+      256,
+      1,
+      1
+    ],
+    "weight_fractalz": [
+      8,
+      32,
+      16,
+      32
+    ],
+    "bias": [
+      512
+    ],
+    "scale": [
+      512
+    ],
+    "out_nchw": [
+      1,
+      512,
+      22,
+      40
+    ]
+  },
+  "conv": {
+    "stride_h": 1,
+    "stride_w": 1,
+    "pad_top": 0,
+    "pad_bottom": 0,
+    "pad_left": 0,
+    "pad_right": 0,
+    "dilation_h": 1,
+    "dilation_w": 1
+  },
+  "quant": {
+    "mode": "VQF322F16_PRE (vector quant, per-channel scale)",
+    "scale_mask": "float32 bit-pattern: clear low 13 bits (keep high 19 bits)",
+    "scale_storage": "uint64 per channel (low 32 bits = masked fp32 bits)",
+    "golden_backend": "torch.conv2d (bias inside conv)"
+  },
+  "seed": 3,
+  "data_mode": "random"
+}
+
+Wrote golden under: /home/hanrui/workspaces/conv-small-case/conv/smallcasedemo_merged/testdata/int8_case_3/input
+  x.bin           : fmap int8 NCHW [1,256,22,40]
+  filter.bin      : weight FractalZ int8 [8, 32, 16, 32]
+  bias.bin        : bias int32 [512]
+  scale.bin       : scale uint64 [512]
+  golden_out_fp16 : output fp16 [1,512,22,40]
