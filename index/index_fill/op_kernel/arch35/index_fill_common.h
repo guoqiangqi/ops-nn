@@ -61,11 +61,12 @@ __aicore__ inline void PIPE_S_V() {
     WaitFlag<HardEvent::S_V>(eventIdSToV);
 }
 
-__aicore__ inline void ZeroMemory(__gm__ int8_t* baseAddr, uint64_t length)
+__aicore__ inline void ZeroMemory(GlobalTensor<int8_t>& tensor, uint64_t length)
 {
+    __gm__ int8_t* baseAddr = (__gm__ int8_t*)tensor.GetPhyAddr();
     int8_t zero = 0;
     if (length <= MASK_THRESHPLD) {
-        AscendC::Fill(maskGm_, length, zero);
+        AscendC::Fill(tensor, length, zero);
         return;
     }
 
