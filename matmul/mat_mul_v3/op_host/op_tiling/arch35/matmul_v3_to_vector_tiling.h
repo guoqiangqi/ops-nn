@@ -28,6 +28,8 @@ public:
 protected:
     bool IsCapable() override;
 
+    void CalcBasicBlock();
+
     ge::graphStatus DoOpTiling() override;
 
     uint64_t GetTilingKey() const override;
