@@ -10,7 +10,7 @@
 
 /*!
  * \file unique_consecutive_multi_core_kernel.h
- * \brief UniqueConsecutive multi-core kernel (optimized version)
+ * \brief 
  */
 
 #ifndef UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H
@@ -110,28 +110,42 @@ public:
         int64_t offsetXGm = 0;
         int64_t gatherCnt = 0;
         int64_t innerBaseCount = baseCount_;
+        int64_t lastUniqueIdxCandidate = 0;
 
         for (int64_t i = 0; i < ubLoops; ++i) {
             CopyInX(offsetXGm, ubMainLength);
-            CollectAndCount<false>(innerBaseCount, ubMainLength, gatherCnt);
+            if constexpr (COUNT_OUT) {
+                CollectAndCountWithIdx<false>(innerBaseCount, ubMainLength, gatherCnt, lastUniqueIdxCandidate);
+            } else {
+                CollectAndCount<false>(innerBaseCount, ubMainLength, gatherCnt);
+            }
             offsetXGm += ubTileLength_;
             coreCollectNums += gatherCnt;
             innerBaseCount += ubTileLength_;
         }
 
         CopyInX(offsetXGm, ubTailLength);
-        if (isFinalCore_) {
-            CollectAndCount<true>(innerBaseCount, ubTailLength, gatherCnt);
-        } else {
-            CollectAndCount<false>(innerBaseCount, ubTailLength, gatherCnt);
-        }
-        coreCollectNums += gatherCnt;
-
         if constexpr (COUNT_OUT) {
-            lastUniqueIdx = innerBaseCount + ubTailLength - 1;
-            if (!isFinalCore_) {
-                lastUniqueIdx = innerBaseCount - 1;
+            int64_t tailGatherCnt = 0;
+            if (isFinalCore_) {
+                CollectAndCountWithIdx<true>(innerBaseCount, ubTailLength, tailGatherCnt, lastUniqueIdx);
+            } else {
+                CollectAndCountWithIdx<false>(innerBaseCount, ubTailLength, tailGatherCnt, lastUniqueIdx);
             }
+            coreCollectNums += tailGatherCnt;
+            if (tailGatherCnt == 0) {
+                lastUniqueIdx = lastUniqueIdxCandidate;
+            }
+            if (coreCollectNums == 0) {
+                lastUniqueIdx = 0;
+            }
+        } else {
+            if (isFinalCore_) {
+                CollectAndCount<true>(innerBaseCount, ubTailLength, gatherCnt);
+            } else {
+                CollectAndCount<false>(innerBaseCount, ubTailLength, gatherCnt);
+            }
+            coreCollectNums += gatherCnt;
         }
 
         CopyOutCnt2Workspace(coreCollectNums, lastUniqueIdx);
@@ -145,6 +159,40 @@ public:
         uint64_t reduceCntValue = -1;
         CollectPostUniqueValue<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
         gatherCnt = reduceCntValue;
+        yQueue_.FreeTensor(outTensor);
+        xQueue_.FreeTensor(xLocal);
+    }
+
+    template <bool TAIL_LOOP>
+    __aicore__ inline void CollectAndCountWithIdx(
+        int64_t innerBaseCount, int64_t nums, int64_t& gatherCnt, int64_t& lastIdx)
+    {
+        LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
+        LocalTensor<T> outTensor = yQueue_.template AllocTensor<T>();
+        uint64_t reduceCntValue = -1;
+        CollectPostUniqueValue<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
+        gatherCnt = reduceCntValue;
+
+        if (gatherCnt > 0) {
+            LocalTensor<int32_t> idxLocal = countQueue_.template AllocTensor<int32_t>();
+            uint64_t reduceCntIdx = -1;
+            int64_t endCount = nums;
+            if constexpr (ISINT64) {
+                uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
+                    idxLocal, xLocal, 1, static_cast<int32_t>(endCount), nums, reduceCntIdx, alignPosition);
+                LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
+                int64_t relativeLastIdx = idxLocalInt64.GetValue(gatherCnt - 1);
+                lastIdx = relativeLastIdx + innerBaseCount - 1;
+            } else {
+                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
+                    idxLocal, xLocal, static_cast<int32_t>(innerBaseCount),
+                    static_cast<int32_t>(innerBaseCount + nums - 1), nums, reduceCntIdx, START_POSITION);
+                lastIdx = idxLocal.GetValue(gatherCnt - 1);
+            }
+            countQueue_.FreeTensor(idxLocal);
+        }
+
         yQueue_.FreeTensor(outTensor);
         xQueue_.FreeTensor(xLocal);
     }
@@ -259,10 +307,14 @@ public:
             if constexpr (ISINT64) {
                 idxLocal = countQueue_.template AllocTensor<int32_t>();
                 uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(idxLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
+                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
+                    idxLocal, xLocal, 1, static_cast<int32_t>(nums), nums, reduceCntIdx, alignPosition);
                 LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
-                int64_t firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
-                prevTailCount = idxLocalInt64.GetValue(gatherCnt - 1);
+                int64_t relativeFirstIdx = idxLocalInt64.GetValue(0);
+                int64_t globalFirstIdx = relativeFirstIdx + innerBaseCount - 1;
+                int64_t firstValue = globalFirstIdx - prevTailCount;
+                int64_t relativeLastIdx = idxLocalInt64.GetValue(gatherCnt - 1);
+                prevTailCount = relativeLastIdx + innerBaseCount - 1;
                 LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
                 PostAdjDiff<int64_t>(outCount, idxLocalInt64, firstValue, gatherCnt, START_POSITION);
                 countQueue_.EnQue(outCount);
@@ -271,7 +323,8 @@ public:
             } else {
                 idxLocal = countQueue_.template AllocTensor<int32_t>();
                 CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
-                    idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
+                    idxLocal, xLocal, static_cast<int32_t>(innerBaseCount),
+                    static_cast<int32_t>(innerBaseCount + nums - 1), nums, reduceCntIdx, START_POSITION);
                 int32_t firstValue = idxLocal.GetValue(0) - static_cast<int32_t>(prevTailCount);
                 prevTailCount = idxLocal.GetValue(gatherCnt - 1);
                 if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
