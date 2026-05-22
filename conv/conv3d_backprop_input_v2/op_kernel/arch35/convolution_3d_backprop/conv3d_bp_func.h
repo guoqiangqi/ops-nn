@@ -396,14 +396,12 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
-    if (self->ctx.hasBias_) {
-        // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
-        uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
-                                ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
-                                : (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
-    }
+    // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
+    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
+                            ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
+                            : (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
+    self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
 }
 
 template <class Intf>
@@ -418,7 +416,7 @@ __aicore__ inline void InitScaleTque(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void InitTque(Intf *self)
+__aicore__ inline void InitTque(Intf *self, const bool hasBias)
 {
     uint32_t bMatrixByteSize = 0;
     uint32_t aMatrixByteSize = 0;
@@ -428,7 +426,7 @@ __aicore__ inline void InitTque(Intf *self)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    if (IsL1bUseTQue<Intf>(self)) {
+    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
         }
@@ -457,7 +455,9 @@ __aicore__ inline void InitTque(Intf *self)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        InitBiasTque(self);
+        if (unlikely(hasBias)) {
+            InitBiasTque(self);
+        }
         InitScaleTque(self);
     }
 
@@ -485,15 +485,19 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 {
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
+    const uint32_t strideD = self->ctx.tiling_->strideD;
+    const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
+    const bool strideDgtOne = strideD > 1;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
         }
 
-        int64_t curDoutIdx = 0;
-        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
+        int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curInnerKdIdx * self->ctx.tiling_->dilationD;
+        if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout) {
             continue;
         }
+        int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         ComputeForKIter<Intf, hasBias>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
@@ -537,9 +541,9 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 }
 
 template <class Intf, bool hasBias>
-static __aicore__ inline void Compute(Intf *self)
+static __aicore__ inline void NoNeedComputeHandle(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_ && !hasBias) {
+    if (!hasBias) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -550,16 +554,29 @@ static __aicore__ inline void Compute(Intf *self)
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     //有bias场景 加bias再退出
+    ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+    self->ctx.needComputeFlag_ = true;
+    FreeFullLoadL1Tensor<Intf>(self);
+    ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+}
+
+template <class Intf, bool hasBias>
+static __aicore__ inline void Compute(Intf *self)
+{
     if (!self->ctx.needComputeFlag_) {
-        ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
-        self->ctx.needComputeFlag_ = true;
-        FreeFullLoadL1Tensor<Intf>(self);
+        NoNeedComputeHandle<Intf, hasBias>(self);
+        return;
+    }
+
+    LocalTensor<typename Intf::SrcAT> l0a;
+    LocalTensor<typename Intf::SrcBT> l0b;
+    LocalTensor<typename Intf::L0cT> l0c;
+    ComputeStart<Intf>(self, l0c);
+    uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+        ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
-        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-            ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
-        } else {
-            ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
-        }
+        ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     }
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
 }
@@ -597,13 +614,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
-
+    const uint32_t strideD = self->ctx.tiling_->strideD;
+    const int64_t strideDThreshold = self->ctx.tiling_->dout * strideD;
+    const bool strideDgtOne = strideD > 1;
+    const int64_t DkThreshold = self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk;
     bool isKNeedCompute = false;
-    for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curKdIdx++) {
+    for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {
         // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
         int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curKdIdx * self->ctx.tiling_->dilationD;
-        if (dTmp < 0 || (self->ctx.tiling_->strideD > 1 && (dTmp % self->ctx.tiling_->strideD > 0)) ||
-            dTmp >= self->ctx.tiling_->dout * self->ctx.tiling_->strideD) {
+        if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDThreshold) {
             continue;
         }
         isKNeedCompute = true;
@@ -754,14 +773,16 @@ static __aicore__ inline void SetDequantScale(Intf *self)
 }
 
 template <class Intf, bool sync>
-static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output)
+static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output, bool hasBias)
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
-    self->ctx.computeBiasOnce_ = false;
-    bool hasBias = self->ctx.hasBias_;
+
+    if (unlikely(hasBias)) {
+        self->ctx.computeBiasOnce_ = false;
+    }    
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
         self->ctx.curCoutStartIdx_ = kIdx;
         UpdateSplitKTail<Intf>(self, kIdx);
@@ -771,7 +792,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         while (self->template Iterate<sync>(false, hasBias)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if (computeBiasTimes > 0) {
+            if (unlikely(hasBias && computeBiasTimes > 0)) {
                 self->ctx.computeBiasOnce_ = false;
                 computeBiasTimes -= 1;
             }
@@ -786,16 +807,16 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasBias_)
+    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasBias)
     {
-        self->ctx.hasBias_ = hasBias_;
+        self->ctx.hasBias_ = hasBias;
         self->ctx.tiling_ = tiling;
-        if (self->ctx.tiling_->hf32Flag) {
+        if (tiling->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);
         InitParams<Intf>(self);
-        InitTque<Intf>(self);
+        InitTque<Intf>(self, hasBias);
         // kernel拆分、切Dk、C04场景，Init()先空下一个CrossCoreSetFlag()来保证End()里下的CrossCoreWaitFlag()可以成对
         CrossCoreSetHeadForMix<Intf>(self);
     }
@@ -806,11 +827,9 @@ struct FreeBiasTensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_) {
-            if ASCEND_IS_AIC_SCALAR {
-                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
-                self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-            }
+        if ASCEND_IS_AIC_SCALAR {
+            self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
+            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
     }
 };
@@ -973,7 +992,7 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
             if (unlikely(self->ctx.tiling_->hk == 1)) {
                 return true;
             }
-            if (hasBias) {
+            if (unlikely(hasBias)) {
                 Compute<Intf, true>(self);
             } else {
                 Compute<Intf, false>(self);
@@ -1026,7 +1045,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (!self->ctx.enableSplitK_) {
+        if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
@@ -1041,7 +1060,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        if (hasBias) {
+        if (unlikely(hasBias)) {
             Compute<Intf, true>(self);
         } else {
             Compute<Intf, false>(self);
@@ -1056,7 +1075,7 @@ struct IterateAll {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
         bool hasBias = self->ctx.hasBias_;
-        if (hasBias && self->ctx.tiling_->isBiasFullLoad) {
+        if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
@@ -1070,7 +1089,7 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Intf, sync>(self, enAtomic, output);
+                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
@@ -1172,7 +1191,7 @@ struct End {
             self->ctx.l0cPong_.FreeAllEvent();
         }
 
-        if (self->ctx.hasBias_) {
+        if (unlikely(self->ctx.hasBias_)) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
