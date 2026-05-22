@@ -106,7 +106,7 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListByNp
 static inline const std::initializer_list<op::DataType>& GetOutputSupportListByNpuArch()
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return OUTPUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT;
+        return OUTPUT_DTYPE_SUPPORT_LIST;
     }
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
@@ -408,7 +408,7 @@ aclnnStatus GetDynamicQuantResultByL0Api(
         OP_LOGD("op dynamicquant real output is int4.");
     }
 
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         // DynamicQuantV2 consolidates and remains backward compatible with DynamicQuant in socVersion ASCEND950
         auto dynamicQuantV2Result = l0op::DynamicQuantV2(
             x, smoothScales, groupIndex, yDtype, dynamicQuantParams.isSymmetrical, dynamicQuantParams.quantMode,
@@ -520,10 +520,10 @@ aclnnStatus aclnnDynamicQuantV3GetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnDynamicQuantV3, DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
         DFX_OUT(yOut, scaleOut, offsetOut));
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support socVersion Ascend950");
-        return ACLNN_ERR_INNER;
-    }
+    // if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    //     OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support socVersion Ascend950");
+    //     return ACLNN_ERR_INNER;
+    // }
     DynamicQuantParams dynamicQuantParams{
         x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode, 0.0, yOut, scaleOut, offsetOut};
     return GetDynamicQuantResultByL0Api(dynamicQuantParams, workspaceSize, executor);
@@ -548,10 +548,10 @@ aclnnStatus aclnnDynamicQuantV4GetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnDynamicQuantV4, DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
         DFX_OUT(yOut, scaleOut, offsetOut));
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support socVersion Ascend950");
-        return ACLNN_ERR_INNER;
-    }
+    // if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    //     OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support socVersion Ascend950");
+    //     return ACLNN_ERR_INNER;
+    // }
     DynamicQuantParams dynamicQuantParams{
         x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode,
         dstTypeMax, yOut, scaleOut, offsetOut};

@@ -43,7 +43,7 @@ public:
         regbaseCfg.DynamicCompileStaticFlag(true)
                   .DynamicRankSupportFlag(true)
                   .DynamicShapeSupportFlag(true)
-                  .ExtendCfgInfo("opFile.value", "swi_glu_grad_apt");
+                  .ExtendCfgInfo("opFile.value", "swi_glu_grad");
         this->AICore().AddConfig("ascend950", regbaseCfg);
 
         OpAICoreConfig config_without_bf16;
