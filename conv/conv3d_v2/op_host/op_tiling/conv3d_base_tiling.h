@@ -167,7 +167,7 @@ private:
     Conv3DTilingParseInfo opRunInfo_;
     Conv3DAscendcShapesInfo shapeInfo_;
     Conv3DAttrInfo attrInfo_;
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData_;
     Conv3DDescInfo descInfo_;
     Conv3DTilingFlag flagInfo_;
     Conv3DOriginalFormat originalFormat_;
