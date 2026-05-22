@@ -63,6 +63,7 @@ void ConvTilingAlgorithmBBmode::AdjustN()
         nTileAdjusted;
     nTileAdjusted = tilingIns_->hasBias ? min((tilingIns_->platformInfo.btSize / this->biasDTypeSize), nTileAdjusted) :
         nTileAdjusted; // bias table limit
+    nTileAdjusted = nTileAdjusted / N0 * N0;
     uint64_t nCutAdjusted = CeilDiv(tilingIns_->shapeInfo.orgCo, nTileAdjusted);
     // adjusted active cores
     uint64_t nActiveAdjusted = CeilDiv(nCutAdjusted, CeilDiv(nCutAdjusted, conv2DBasicBlockInfoPtr->nDim));
