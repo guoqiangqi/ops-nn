@@ -84,7 +84,8 @@ struct EuclideanNormCtx {
     int32_t rSplitAxisIdx = 0;
     int64_t aUbFactor       = 0;
     int64_t aUbFactorAlign  = 0;
-    int64_t rUbFactor       = 0;
+    int64_t rUbFactor       = 0;     // valid R count
+    int64_t rUbFactorAlign  = 0;     // padded R count（见 tilingdata 注释）
     int64_t innerAProd      = 0;
     int64_t innerAProdAlign = 0;
     int64_t innerRProd      = 0;
@@ -472,6 +473,16 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, EuclideanN
                             bsAElem, rIMax),
                     return ge::GRAPH_FAILED);
     }
+
+    // rUbFactorAlign：仅「切在最内 R 且 tail R」时 rUbFactor 自身是 burst tail 行宽 → 需按 block CeilAlign
+    //   - 全载分支（rUbFactor==rAxisSize）跳过 FloorAlign 时也走这里，让 padded 行宽 ≥ valid
+    //   - FloorAlign 已生效时 CeilAlign 结果 == 原值，幂等
+    //   - 其它情况 rUbFactor 是「外侧 R 轴」的 chunk count，不需要 block 对齐
+    if (ctx.isTailR && ctx.rSplitAxisIdx == lastR) {
+        ctx.rUbFactorAlign = Ops::Base::CeilAlign(ctx.rUbFactor, bsAElem);
+    } else {
+        ctx.rUbFactorAlign = ctx.rUbFactor;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -489,13 +500,14 @@ static bool RIsFullyLoaded(const EuclideanNormCtx& ctx)
     return true;
 }
 
-// 反解：固定 rUbFactor / innerRProdAlign，求 aTotal 上界
+// 反解：固定 rUbFactorAlign / innerRProdAlign，求 aTotal 上界
+//   rPaddedElems 必须用 padded R 计数，否则 burst tail 非对齐时 UB 实际占用 > 预算
 static int64_t SolveAFromUbBudget(const EuclideanNormCtx& ctx)
 {
     const int64_t ubAvailable   = ctx.ubSize - kCacheBufBytes;
     const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize
                                 + kTmpBufCopies * kFp32Bytes;
-    const int64_t rPaddedElems  = ctx.rUbFactor * ctx.innerRProdAlign;
+    const int64_t rPaddedElems  = ctx.rUbFactorAlign * ctx.innerRProdAlign;
     // 不等式：aTotal × (rPaddedElems × bytesPerRElem + N_out × sizeof(D_T)) ≤ ubAvailable
     const int64_t coeff = rPaddedElems * bytesPerRElem + kNOut * ctx.dtypeSize;
     if (coeff <= 0) return -1;
@@ -622,8 +634,11 @@ static void ComputeRLoopCnt(EuclideanNormCtx& ctx)
 
 static void ComputeUbSizes(EuclideanNormCtx& ctx)
 {
+    // unit 必须用 padded R（rUbFactorAlign），否则 burst tail 非对齐时 kernel 的 totalElems
+    //   = aUbFactorAlign × innerAProdAlign × rUbFactorAlign × innerRProdAlign
+    // 会大于 preReduceUbSize / tmpBufUbSize 算出的容量，造成 UB OOB。
     const int64_t unit  = ctx.aUbFactorAlign * ctx.innerAProdAlign
-                        * ctx.rUbFactor * ctx.innerRProdAlign;
+                        * ctx.rUbFactorAlign * ctx.innerRProdAlign;
     const int64_t aTotal = ctx.aUbFactorAlign * ctx.innerAProdAlign;
     ctx.preReduceUbSize  = Ops::Base::CeilAlign(unit * ctx.dtypeSize, ctx.blockSize);
     ctx.tmpBufUbSize     = Ops::Base::CeilAlign(unit * kFp32Bytes,   ctx.blockSize);
@@ -661,6 +676,7 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
     td->aUbFactor        = ctx.aUbFactor;
     td->aUbFactorAlign   = ctx.aUbFactorAlign;
     td->rUbFactor        = ctx.rUbFactor;
+    td->rUbFactorAlign   = ctx.rUbFactorAlign;
     td->innerAProd       = ctx.innerAProd;
     td->innerAProdAlign  = ctx.innerAProdAlign;
     td->innerRProd       = ctx.innerRProd;
@@ -682,8 +698,9 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
             "  aBlkSplit=%d aBlkFactor=%ld | aSplit=%d aUbFactor=%ld aUbFactorAlign=%ld",
             td->aBlkSplitAxisIdx, td->aBlkFactor, td->aSplitAxisIdx, td->aUbFactor, td->aUbFactorAlign);
     OP_LOGI(context,
-            "  rSplit=%d rUbFactor=%ld | innerAProd=%ld iAPAlign=%ld innerRProd=%ld iRPAlign=%ld",
-            td->rSplitAxisIdx, td->rUbFactor, td->innerAProd, td->innerAProdAlign,
+            "  rSplit=%d rUbFactor=%ld rUbFactorAlign=%ld | innerAProd=%ld iAPAlign=%ld innerRProd=%ld iRPAlign=%ld",
+            td->rSplitAxisIdx, td->rUbFactor, td->rUbFactorAlign,
+            td->innerAProd, td->innerAProdAlign,
             td->innerRProd, td->innerRProdAlign);
     OP_LOGI(context,
             "  rLoopCntTotal=%ld | UB: preRed=%ld postRed=%ld tmp=%ld cache=%ld",

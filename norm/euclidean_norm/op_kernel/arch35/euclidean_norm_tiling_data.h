@@ -47,7 +47,9 @@ struct EuclideanNormTilingData {
     int32_t rSplitAxisIdx = 0;
     int64_t aUbFactor = 0;
     int64_t aUbFactorAlign = 0;
-    int64_t rUbFactor = 0;
+    int64_t rUbFactor = 0;                                     // actual valid R count
+    int64_t rUbFactorAlign = 0;                                // padded R count，仅 tail-R + rSplit==lastR 时 = CeilAlign(rUbFactor, bsElem)；
+                                                               //   其它情况 = rUbFactor。kernel 用于 UB padded 步距 / ReduceSum srcShape[1]
     int64_t innerAProd = 0;                                    // actual（未补）
     int64_t innerAProdAlign = 0;                               // padded（含 LastA CeilAlign）
     int64_t innerRProd = 0;                                    // actual

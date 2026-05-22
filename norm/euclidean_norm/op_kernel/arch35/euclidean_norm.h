@@ -129,7 +129,8 @@ private:
     int64_t aBlkEnd_         = 0;
     int64_t aUbFactor_       = 0;
     int64_t aUbFactorAlign_  = 0;
-    int64_t rUbFactor_       = 0;
+    int64_t rUbFactor_       = 0;      // valid R count（GM dense 步距 / RLenOfChunk）
+    int64_t rUbFactorAlign_  = 0;      // padded R count（UB stride / ReduceSum srcShape[1] / totalElems）
     int64_t innerAProd_      = 0;
     int64_t innerAProdAlign_ = 0;
     int64_t innerRProd_      = 0;
@@ -278,6 +279,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(
     aUbFactor_       = td->aUbFactor;
     aUbFactorAlign_  = td->aUbFactorAlign;
     rUbFactor_       = td->rUbFactor;
+    rUbFactorAlign_  = td->rUbFactorAlign;
     innerAProd_      = td->innerAProd;
     innerAProdAlign_ = td->innerAProdAlign;
     innerRProd_      = td->innerRProd;
@@ -503,7 +505,8 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(
             int64_t padded;
             if (i == rSplit_) {
                 actual = rLen;
-                padded = rUbFactor_;                                 // 已 FloorAlign 到 block
+                padded = rUbFactorAlign_;                            // tail-R + rSplit==lastR: CeilAlign；
+                                                                     // tail-R + rSplit!=lastR: = rUbFactor（rSplit 是外层 R）
             } else if (i == lastR) {
                 actual = axisShape_[i];
                 padded = (actual + bsElem - 1) / bsElem * bsElem;    // 内层 LastR 行宽 block-align
@@ -564,7 +567,7 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(
             int64_t padded;
             if (i == rSplit_) {
                 actual = rLen;
-                padded = rUbFactor_;
+                padded = rUbFactorAlign_;     // tail-A 下 = rUbFactor（rSplit 不是 burst tail）
             } else {
                 actual = axisShape_[i];
                 padded = actual;
@@ -685,9 +688,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::CastSquareVf(
     __ubuf__ D_T*   srcPtr = reinterpret_cast<__ubuf__ D_T*>(preIn.GetPhyAddr());
     __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(tmpSlot.GetPhyAddr());
 
-    // 整个 UB tile 元素数（按 padded 占用）
+    // 整个 UB tile 元素数（按 padded 占用 —— rUbFactorAlign 覆盖 rSplit==lastR 时的 burst tail pad）
     const uint32_t totalElems = static_cast<uint32_t>(
-        aUbFactorAlign_ * innerAProdAlign_ * rUbFactor_ * innerRProdAlign_);
+        aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
     __VEC_SCOPE__ {
@@ -750,7 +753,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
         const uint32_t innerRPA        = static_cast<uint32_t>(innerRProdAlign_);
         const uint32_t extStart        = static_cast<uint32_t>(rLen) * innerRPA;
         const uint32_t extLanes        = (static_cast<uint32_t>(rUbFactor_) - static_cast<uint32_t>(rLen)) * innerRPA;
-        const uint32_t aStride         = static_cast<uint32_t>(rUbFactor_) * innerRPA;
+        const uint32_t aStride         = static_cast<uint32_t>(rUbFactorAlign_) * innerRPA;   // padded UB 步距
         const uint32_t repPerA         = (extLanes + kRepF32 - 1) / kRepF32;
         const uint16_t aU16            = static_cast<uint16_t>(aBundleEntries);
 
@@ -823,7 +826,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearLastRPadVf(int6
     if (lastRActive >= rowAlignElems) return;       // 行宽刚好对齐，无 padding
 
     const uint32_t totalElems = static_cast<uint32_t>(
-        aUbFactorAlign_ * innerAProdAlign_ * rUbFactor_ * innerRProdAlign_);
+        aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
     const uint32_t rowAlign  = static_cast<uint32_t>(rowAlignElems);
     const uint32_t rowCnt    = totalElems / rowAlign;
     const uint32_t validCols = static_cast<uint32_t>(lastRActive);
@@ -857,7 +860,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::MergeTmpBufVf()
     __ubuf__ float* p1 = p0 + tmpSlotElems_;
 
     const uint32_t totalElems = static_cast<uint32_t>(
-        aUbFactorAlign_ * innerAProdAlign_ * rUbFactor_ * innerRProdAlign_);
+        aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
     __VEC_SCOPE__ {
@@ -891,7 +894,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ReduceRPattern()
     auto dst    = tmpAll[static_cast<int32_t>(tmpSlotElems_)];
 
     const uint32_t aBundle = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
-    const uint32_t rBundle = static_cast<uint32_t>(rUbFactor_ * innerRProdAlign_);
+    const uint32_t rBundle = static_cast<uint32_t>(rUbFactorAlign_ * innerRProdAlign_);   // padded（ReduceSum srcInnerPad=true 要求）
 
     if constexpr (isTailR) {
         uint32_t srcShape[2] = {aBundle, rBundle};
