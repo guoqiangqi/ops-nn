@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file kernel_matmul_to_vector.h
+ * \file kernel_matmul_to_multi_mul.h
  * \brief
  */
 
@@ -28,7 +28,7 @@
 #include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
 #include "../utils/status_utils.h"
-#include "../block/block_mmad_to_vector.h"
+#include "../block/block_mmad_to_multi_mul.h"
 #include "../block/block_mmad_builder.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
@@ -156,18 +156,21 @@ public:
         TupleShape tailInfo = bs.GetTailInfo();
         uint64_t baseM = Get<0>(blockInfo);
         uint64_t baseN = Get<1>(blockInfo);
-        uint64_t mTileNum = Get<NUM_TWO>(blockInfo);
-        uint64_t nTileNum = Get<NUM_THREE>(blockInfo);
+        // 获取m分块数
+        uint64_t mTileNum = Get<2>(blockInfo);
+        // 获取n分块数
+        uint64_t nTileNum = Get<3>(blockInfo);
         uint64_t tailM = Get<0>(tailInfo);
         uint64_t tailN = Get<1>(tailInfo);
-        uint64_t tailK = Get<NUM_TWO>(tailInfo);
-        uint64_t loopK = Get<NUM_THREE>(tailInfo);
+        // 获取k方向尾块大小
+        uint64_t tailK = Get<2>(tailInfo);
+        // 获取k方向切分轮次
+        uint64_t loopK = Get<3>(tailInfo);
         if (curBlockIdx >= realBlockNum) {
             return;
         }
         blockMmadOp.Init(problemShape_, blockInfo, tailK, loopK, hasBias_);
         int64_t tileNum = bs.GetTileNum();
-        // todo: 尾块逻辑 bias
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             int64_t tileIdxN = tileIdx % nTileNum;
             int64_t tileIdxM = tileIdx / nTileNum;

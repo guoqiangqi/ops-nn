@@ -10,7 +10,7 @@
 
 
 /* !
- * \file matmul_v3_to_vector_tiling.h
+ * \file matmul_v3_to_multi_mul_tiling.h
  * \brief
  */
 #pragma once

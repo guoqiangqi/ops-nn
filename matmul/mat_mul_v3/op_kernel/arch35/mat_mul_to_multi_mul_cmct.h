@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file mat_mul_to_vector_cmct.h
+ * \file mat_mul_to_multi_mul_cmct.h
  * \brief
  */
 
@@ -17,8 +17,8 @@
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
-#include "cmct/kernel/kernel_matmul_to_vector.h"
-#include "block_scheduler_vector.h"
+#include "cmct/kernel/kernel_matmul_to_multi_mul.h"
+#include "block_scheduler_multi_mul.h"
 
 namespace MatmulV3Advanced {
 using namespace Cmct;

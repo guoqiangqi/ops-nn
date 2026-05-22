@@ -10,11 +10,11 @@
 
 
 /* !
- * \file matmul_v3_to_vector_tiling.cc
+ * \file matmul_v3_to_multi_mul_tiling.cc
  * \brief
  */
 
-#include "matmul_v3_to_vector_tiling.h"
+#include "matmul_v3_to_multi_mul_tiling.h"
 #include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "matmul/common/op_host/math_util.h"
@@ -23,7 +23,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_3510, TO_VECTOR);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_3510, TO_MULTI_MUL);
 
 bool MatMulV3ToVectorTiling::IsCapable()
 {
@@ -40,6 +40,13 @@ bool MatMulV3ToVectorTiling::IsCapable()
         return false;
     }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
+        return false;
+    }
+    // 大shape优先保证性能
+    if (args_.mValue > 512 || args_.nValue > 512) {
+        return false;
+    }
+    if (args_.mValue + args_.nValue > 768) {
         return false;
     }
     return true;
@@ -91,8 +98,9 @@ ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
     runInfo_.baseM = BASE;
     runInfo_.baseN = BASE;
     runInfo_.baseK = BASE;
-    uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
-    uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
+    runInfo_.usedCoreNum = compileInfo_.aivNum;
+    uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
+    uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
     if (mCore * nCore < compileInfo_.aivNum) {
         CalcBasicBlock();
     }
@@ -109,7 +117,7 @@ uint64_t MatMulV3ToVectorTiling::GetTilingKey() const
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetModel(MatMulV3Model::TO_VECTOR)
+        .SetModel(MatMulV3Model::TO_MULTI_MUL)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .GetTilingKey();

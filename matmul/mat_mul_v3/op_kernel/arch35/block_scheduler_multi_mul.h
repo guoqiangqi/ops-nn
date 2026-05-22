@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file block_scheduler_vector.h
+ * \file block_scheduler_multi_mul.h
  * \brief
  */
 

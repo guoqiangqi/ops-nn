@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file block_mmad_to_vector.h
+ * \file block_mmad_to_multi_mul.h
  * \brief
  */
 
@@ -39,6 +39,7 @@ public:
     uint64_t k_;
     uint64_t baseM_{0};
     uint64_t baseN_{0};
+    uint64_t alignN_{0};
     uint64_t baseK_{64};
     uint64_t tailM_{0};
     uint64_t tailN_{0};
@@ -70,6 +71,7 @@ public:
         k_ = Get<DIMENSION_K>(shape);
         baseM_ = Get<0>(blockInfo);
         baseN_ = Get<1>(blockInfo);
+        alignN_ = CeilAlign(baseN_, ALIGN_NUM);
         tailM_ = baseM_;
         tailN_ = baseN_;
         tailK_ = tailK;
@@ -97,7 +99,7 @@ public:
 
     static __simd_vf__ inline void MulsVf(
         __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint64_t mAub, uint64_t nBub,
-        uint64_t baseK)
+        uint64_t baseK, uint64_t alignN)
     {
         AscendC::MicroAPI::RegTensor<float> vSrcAReg0;
         AscendC::MicroAPI::RegTensor<float> vSrcBReg0;
@@ -122,11 +124,11 @@ public:
                 AscendC::MicroAPI::StoreUnAlign(dstPtr, vDstReg1, unReg0, 1);
             }
             AscendC::MicroAPI::StoreUnAlignPost(dstPtr, unReg0, 0);
-            dstPtr += 64 - nBub;
+            dstPtr += alignN - nBub;
         }
     }
 
-    __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
+    __aicore__ inline void Process(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
     {
         AscendC::LocalTensor<float> aubLocal = ubLocal_[ubOffsetA];
         AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
@@ -134,7 +136,7 @@ public:
         __ubuf__ float* dstPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
         __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
         __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, tailM_, tailN_, baseK_);
+        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, tailM_, tailN_, baseK_, alignN_);
     }
 
     __aicore__ inline void CopyOut(
@@ -142,7 +144,7 @@ public:
     {
         uint16_t blockCount = static_cast<uint16_t>(tailM_);
         uint32_t blockLen = static_cast<uint32_t>(tailN_ * sizeof(float));
-        uint32_t srcStride = static_cast<uint32_t>((baseN_ - tailN_) / ALIGN_NUM);
+        uint32_t srcStride = static_cast<uint32_t>((alignN_ - tailN_) / ALIGN_NUM);
         uint32_t dstStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(float));
         AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstStride, 0};
         AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
@@ -157,17 +159,17 @@ public:
         // for mul and reduceSum ping
         uint64_t ubOffsetCPing = baseN_ * baseK_ + ubOffsetBPing;
         // for add ping
-        uint64_t ubOffsetDPing = baseM_ * baseN_ + ubOffsetCPing;
+        uint64_t ubOffsetDPing = baseM_ * alignN_ + ubOffsetCPing;
 
-        uint64_t ubOffsetAPong = baseM_ * baseN_ + ubOffsetDPing;
+        uint64_t ubOffsetAPong = baseM_ * alignN_ + ubOffsetDPing;
         uint64_t ubOffsetBPong = baseM_ * baseK_ + ubOffsetAPong;
         // for mul and reduceSum pong
         uint64_t ubOffsetCPong = baseN_ * baseK_ + ubOffsetBPong;
         // for add pong
-        uint64_t ubOffsetDPong = baseM_ * baseN_ + ubOffsetCPong;
+        uint64_t ubOffsetDPong = baseM_ * alignN_ + ubOffsetCPong;
 
         // for add out ping + pong
-        uint64_t ubOffsetOut = baseM_ * baseN_ + ubOffsetDPong;
+        uint64_t ubOffsetOut = baseM_ * alignN_ + ubOffsetDPong;
 
         uint64_t ubOffsetA[] = {ubOffsetAPing, ubOffsetAPong};
         uint64_t ubOffsetB[] = {ubOffsetBPing, ubOffsetBPong};
@@ -176,8 +178,8 @@ public:
         constexpr bool isReuse = true;
 
         // reduceSum结果累加地址ubOffsetD需要清0
-        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPing], 0, static_cast<int32_t>(baseM_ * baseN_));
-        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPing], 0, static_cast<int32_t>(baseM_ * alignN_));
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPong], 0, static_cast<int32_t>(baseM_ * alignN_));
         for (uint64_t j = 0; j < loopK_; ++j) {
             currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
             if (j == loopK_ - 1 && currentK_ != baseK_) {
@@ -194,18 +196,18 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             // 微指令完成(1,baseK) * (baseN, baseK) -> reduceSum -> baseN
-            AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[j & 0x1]);
+            Process(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[j & 0x1]);
             // A矩阵和B矩阵使用完毕，可以搬新的进来了
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             // 把算好的(baseM, baseN)加到对应的out
             AscendC::Add(
                 ubLocal_[ubOffsetD[j & 0x1]], ubLocal_[ubOffsetD[j & 0x1]], ubLocal_[ubOffsetC[j & 0x1]],
-                static_cast<int32_t>(baseM_ * baseN_));
+                static_cast<int32_t>(baseM_ * alignN_));
         }
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::Add(
             ubLocal_[ubOffsetOut], ubLocal_[ubOffsetDPing], ubLocal_[ubOffsetDPong],
-            static_cast<int32_t>(baseM_ * baseN_));
+            static_cast<int32_t>(baseM_ * alignN_));
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
         CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
