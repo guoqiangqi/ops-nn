@@ -107,7 +107,8 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
 
     auto fused_mat_mul_wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
                                   GM_ADDR tiling) {
-        ::fused_mat_mul<0, 0, 0, 0, 0, 0, 0>(x1, x2, bias, x3, y, workspace, tiling);
+        ::fused_mat_mul<MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_BASIC, MAT_MUL_NO_FULL_LOAD,
+            MAT_MUL_ON_THE_FLY, F_OPTYPE_NONE>(x1, x2, bias, x3, y, workspace, tiling);
     };
 
     ICPU_RUN_KF(fused_mat_mul_wrapper, 20, aGM, bGM, nullptr, x3GM, output, workspace, tiling);
