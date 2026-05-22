@@ -386,11 +386,9 @@ struct IterateAllForKernelSplit {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        const bool isKernel1x1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
-        const uint32_t lastRearrangeW = self->ctx.tiling_->strideW - 1;
         bool hasBias = self->ctx.hasBias_;
         while (self->template Iterate<sync>(false, hasBias)) {
-            if (unlikely(isKernel1x1 && self->ctx.rearrangeHIndex_ != 0)) {
+            if (unlikely(self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
             }
             if ASCEND_IS_AIC_SCALAR {    
