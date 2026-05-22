@@ -46,7 +46,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "ge_glu_v2_apt");
+            .ExtendCfgInfo("opFile.value", "ge_glu_v2");
         this->AICore().AddConfig("ascend950", config91095);
 
         OpAICoreConfig config310p;

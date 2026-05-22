@@ -37,7 +37,7 @@ extern "C" __global__ __aicore__ void swi_glu(GM_ADDR input_gm, GM_ADDR output_g
       op.Init(input_gm, nullptr, output_gm, tiling);
       op.Process();
     }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     else if (TILING_KEY_IS(27)) {
       SwigluSingle<SwigluVectorBF16<bfloat16_t, float, bfloat16_t, 2>, bfloat16_t, bfloat16_t> op;
       op.Init(input_gm, nullptr, output_gm, tiling);
@@ -54,7 +54,7 @@ extern "C" __global__ __aicore__ void swi_glu(GM_ADDR input_gm, GM_ADDR output_g
       op.Init(input_gm, nullptr, output_gm, tiling);
       op.Process();
     }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     else if (TILING_KEY_IS(27)) {
       SwigluSingle<SwigluVectorBF16<bfloat16_t, float, bfloat16_t, 1>, bfloat16_t, bfloat16_t> op;
       op.Init(input_gm, nullptr, output_gm, tiling);

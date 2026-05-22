@@ -35,7 +35,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        return Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+        return false;//Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     }
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData

@@ -63,9 +63,14 @@ static bool CheckNotNull(
 
 static const std::initializer_list<DataType>& GetDtypeSupportList(const NpuArch& npuArch)
 {
+    OP_LOGI("GroupNormSilu", "GetDtypeSupportList: npuArch = %d, IsRegbase = %d", 
+             static_cast<int>(npuArch), Ops::NN::AclnnUtil::IsRegbase(npuArch));
+    
     if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+        OP_LOGI("GroupNormSilu", "Using ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST");
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
+        OP_LOGI("GroupNormSilu", "Using ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST");
         return ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST;
     }
 }

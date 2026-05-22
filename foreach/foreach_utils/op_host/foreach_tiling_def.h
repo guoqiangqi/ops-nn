@@ -104,10 +104,10 @@ REGISTER_TILING_DATA_CLASS(ForeachAddcdivScalar, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachAddcdivScalarList, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachAddcmulList, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar, ForeachCommonTilingData)
-REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10001, ForeachSoloTilingDataRegbase)
-REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10002, ForeachSoloTilingDataRegbase)
-REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10003, ForeachSoloTilingDataRegbase)
-REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10004, ForeachSoloTilingDataRegbase)
+// REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10001, ForeachCommonTilingData)
+// REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10002, ForeachCommonTilingData)
+// REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10003, ForeachCommonTilingData)
+// REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalar_10004, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachAddcmulScalarList, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachCos, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachDivList, ForeachCommonTilingData)
@@ -150,7 +150,7 @@ REGISTER_TILING_DATA_CLASS(ForeachDivScalar_10004, ForeachSoloTilingDataRegbase)
     protected:                                                                                    \
         bool IsCapable() override                                                                 \
         {                                                                                         \
-            return !Ops::NN::OpTiling::IsRegbaseSocVersion(context_);                             \
+            return true;                                                                          \
         }                                                                                         \
         ge::graphStatus DoOpTiling() override                                                     \
         {                                                                                         \

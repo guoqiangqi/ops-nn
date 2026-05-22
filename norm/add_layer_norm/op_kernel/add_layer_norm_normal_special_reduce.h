@@ -117,14 +117,14 @@ public:
 
         Ppipe->InitBuffer(xBufFp32, ROUND_UP32(rowStep * numLastDimAligned * sizeof(float)));
         Ppipe->InitBuffer(zBufFp32, ROUND_UP32(rowStep * numLastDimAligned * sizeof(float)));
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         uint32_t brcbRowStep = BlockAlign(rowStep, BRCB_BROADCAST_NUMBER);
         Ppipe->InitBuffer(yBufFp32, ROUND_UP32(brcbRowStep * ELEM_PER_REP_FP32 * sizeof(float)));
 #else
         Ppipe->InitBuffer(yBufFp32, ROUND_UP32(rowStep * ELEM_PER_REP_FP32 * sizeof(float)));
 #endif
 
-#if __CCE_AICORE__ != 220
+#if (__CCE_AICORE__ != 220 && __CCE_AICORE__ != 310)
         Ppipe->InitBuffer(orBufINT16, 16 * sizeof(int16_t)); // one block
 
         if constexpr (IS_NORMAL_SPECIAL_REDUCE_BIG_N_CASE) {
@@ -444,7 +444,7 @@ private:
     __aicore__ inline void PrecisionComputeBigN(
         int32_t nums, LocalTensor<float>& gammaLocal, LocalTensor<float>& betaLocal)
     {
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         PrecisionComputeBigNBrcb(nums, gammaLocal, betaLocal);
 #else
         precisionComputeBigNTranspose(nums, gammaLocal, betaLocal);
@@ -551,7 +551,7 @@ private:
         yQue.EnQue(yLocal);
     }
 
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     __aicore__ inline void PrecisionComputeBigNBrcb(
         int32_t nums, LocalTensor<float>& gammaLocal, LocalTensor<float>& betaLocal)
     {

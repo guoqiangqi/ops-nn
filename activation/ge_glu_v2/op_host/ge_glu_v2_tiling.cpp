@@ -307,7 +307,7 @@ static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
         return ge::GRAPH_FAILED);
 
     compileInfo->isAscend310P = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002;
-    compileInfo->isRegbase = IsRegbaseSocVersion(context);
+    compileInfo->isRegbase = false;
     OP_LOGD(
         context, "TilingPrepare4GeGluV2 exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
         compileInfo->ubSizePlatForm);
