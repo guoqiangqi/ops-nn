@@ -67,7 +67,7 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "add_rms_norm_cast_apt");
+            .ExtendCfgInfo("opFile.value", "add_rms_norm_cast");
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
