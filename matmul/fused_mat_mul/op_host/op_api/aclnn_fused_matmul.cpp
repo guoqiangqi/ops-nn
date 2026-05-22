@@ -181,8 +181,7 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
 static inline bool CheckShape(
     const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
-    bool isReluOrEmpty =
-        fusedOpType != nullptr && (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
