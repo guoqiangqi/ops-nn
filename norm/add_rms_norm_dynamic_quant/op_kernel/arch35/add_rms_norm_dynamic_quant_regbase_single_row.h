@@ -373,9 +373,39 @@ private:
             RoundFloat2IntQuant(dstQuant, srcFp32, numN_);
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value ||
                              IsSameType<T_Y, fp8_e5m2_t>::value) {
-            Cast(dstQuant, srcFp32, RoundMode::CAST_RINT, numN_);
+            __local_mem__ float* srcAddr = (__ubuf__ float*)srcFp32.GetPhyAddr();
+            __local_mem__ T_Y* dstAddr = (__ubuf__ T_Y*)dstQuant.GetPhyAddr();
+            uint16_t repeatTimes = (uint16_t)CeilDivision(numN_, V_LENGTH);
+            __VEC_SCOPE__
+            {
+                RegTensor<float> srcReg;
+                RegTensor<T_Y> dstReg;
+                MaskReg maskReg;
+                uint32_t sreg = numN_;
+                for (uint16_t idx = 0; idx < repeatTimes; idx++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    DataCopy<float>(srcReg, srcAddr + idx * V_LENGTH);
+                    Cast<T_Y, float, castTraitFp322Fp8>(dstReg, srcReg, maskReg);
+                    DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+                }
+            }
         } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-            Cast(dstQuant, srcFp32, RoundMode::CAST_RINT, numN_);
+            __local_mem__ float* srcAddr = (__ubuf__ float*)srcFp32.GetPhyAddr();
+            __local_mem__ T_Y* dstAddr = (__ubuf__ T_Y*)dstQuant.GetPhyAddr();
+            uint16_t repeatTimes = (uint16_t)CeilDivision(numN_, V_LENGTH);
+            __VEC_SCOPE__
+            {
+                RegTensor<float> srcReg;
+                RegTensor<T_Y> dstReg;
+                MaskReg maskReg;
+                uint32_t sreg = numN_;
+                for (uint16_t idx = 0; idx < repeatTimes; idx++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    DataCopy<float>(srcReg, srcAddr + idx * V_LENGTH);
+                    Cast<T_Y, float, castTraitFp322Hifp8>(dstReg, srcReg, maskReg);
+                    DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+                }
+            }
         }
     }
 
