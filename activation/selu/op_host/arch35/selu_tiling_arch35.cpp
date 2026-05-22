@@ -46,6 +46,8 @@ using Ops::Base::CeilDiv;
 using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
 using Ops::Base::GetUbBlockSize;
+using Ops::Base::GetAivCoreNum;
+using Ops::Base::GetUbSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 
@@ -57,18 +59,6 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
         return g_vec_1_shape;
     }
     return in_shape;
-}
-
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements,
@@ -159,10 +149,10 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingDat
 
 static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    int64_t coreNum = static_cast<int64_t>(GetAivCoreNum(context));
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    uint64_t ubSize = static_cast<uint64_t>(GetUbSize(context));
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
 
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;
