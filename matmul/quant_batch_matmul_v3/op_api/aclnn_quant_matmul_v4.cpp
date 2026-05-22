@@ -835,16 +835,16 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
         // A8W4 mode
         if (bias != nullptr || yScale == nullptr) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                GetOpName().c_str(), "bias, yScale",
+                "aclnnQuantMatmulV4GetWorkspaceSize", "bias, yScale",
                 FormatString("bias=%s, yScale=%s", bias == nullptr ? "null" : "not null",
                     yScale == nullptr ? "null" : "not null").c_str(),
-                "In A8W4 t-cg quant mode, bias must be null and yScale cannot be null.");
+                "When the quant mode is A8W4 t-cg, bias must be null and yScale cannot be null.");
             return false;
         }
         if (x2Scale == nullptr ||
             (x2Scale->GetDataType() != DataType::DT_BF16 && x2Scale->GetDataType() != DataType::DT_FLOAT16)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                GetOpName().c_str(), "x2Scale",
+                "aclnnQuantMatmulV4GetWorkspaceSize", "x2Scale",
                 x2Scale == nullptr ? "null" : op::ToString(x2Scale->GetDataType()).GetString(),
                 "In A8W4 mode, the dtype of x2Scale must be BF16 or FLOAT16.");
             return false;
@@ -852,7 +852,7 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
 
         if (!CheckType(yScale->GetDataType(), Y_SCALE_SUPPORT_LIST)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                GetOpName().c_str(), "yScale", op::ToString(yScale->GetDataType()).GetString(),
+                "aclnnQuantMatmulV4GetWorkspaceSize", "yScale", op::ToString(yScale->GetDataType()).GetString(),
                 FormatString("The dtype of yScale must be in dtype support list %s.",
                     op::ToString(Y_SCALE_SUPPORT_LIST).GetString()).c_str());
             return false;
@@ -863,33 +863,33 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
             // 检查1：bias 类型必须是 bf16 或 fp16
             if (bias->GetDataType() != DataType::DT_BF16 && bias->GetDataType() != DataType::DT_FLOAT16) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    GetOpName().c_str(), "bias", op::ToString(bias->GetDataType()).GetString(),
-                    "In A8W4 mx quant mode, the dtype of bias must be BF16 or FLOAT16.");
+                    "aclnnQuantMatmulV4GetWorkspaceSize", "bias", op::ToString(bias->GetDataType()).GetString(),
+                    "When the quant mode is A8W4 mx, the dtype of bias must be BF16 or FLOAT16.");
                 return false;
             }
             // 检查2：bias dtype 必须与 out dtype 一致
             if (bias->GetDataType() != out->GetDataType()) {
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    GetOpName().c_str(), "bias, out",
+                    "aclnnQuantMatmulV4GetWorkspaceSize", "bias, out",
                     FormatString("%s, %s", op::ToString(bias->GetDataType()).GetString(),
                         op::ToString(out->GetDataType()).GetString()).c_str(),
-                    "In A8W4 mx quant mode, the dtype of bias must be the same as the dtype of out.");
+                    "When the quant mode is A8W4 mx, the dtype of bias must be the same as the dtype of out.");
                 return false;
             }
         }
         if (yScale != nullptr) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                GetOpName().c_str(), "yScale", "not null",
-                "In A8W4 mx quant mode, yScale must be null.");
+                "aclnnQuantMatmulV4GetWorkspaceSize", "yScale", "not null",
+                "When the quant mode is A8W4 mx, yScale must be null.");
             return false;
         }
     } else {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "x1Scale, x2Scale",
+            "aclnnQuantMatmulV4GetWorkspaceSize", "x1Scale, x2Scale",
             FormatString("%s, %s",
                 x1Scale == nullptr ? "null" : op::ToString(x1Scale->GetDataType()).GetString(),
                 x2Scale == nullptr ? "null" : op::ToString(x2Scale->GetDataType()).GetString()).c_str(),
-            "A8W4 only supports t-cg quant mode and mx quant mode.");
+            "The quant mode of A8W4 must be t-cg or mx.");
         return false;
     }
     return true;
@@ -1471,14 +1471,14 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     if (x1Scale == nullptr && transposeX2) {
         // A8W4 mode
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "transposeX2", transposeX2 ? "true" : "false",
-            "A8W4 NZ T-CG quantization mode only support transposeX2 is false.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "transposeX2", transposeX2 ? "true" : "false",
+            "When the quant mode is A8W4 NZ T-CG, transposeX2 must be false.");
         return false;
     } else if (IsMicroScaling(x1Scale, x2Scale)  && !transposeX2) {
             // MxA8W4 mode
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "transposeX2", transposeX2 ? "true" : "false",
-            "A8W4 NZ mx quantization mode only support transposeX2 is true.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "transposeX2", transposeX2 ? "true" : "false",
+            "When the quant mode is A8W4 NZ mx, transposeX2 must be true.");
         return false;
     }
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;

@@ -217,10 +217,10 @@ static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK &group
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
         groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "groupSize, group_sizes",
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSize, group_sizes",
             FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]",
                 groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
-            "In mx quantification, groupSize must be 4295032864 and torch api group_sizes must be [1, 1, 32].");
+            "When the quant mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, 1, 32].");
         return false;
     }
     return true;
@@ -230,8 +230,8 @@ static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMNK &gr
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
-            "In A4W4 pertoken-pergroup non-symmetric quantification, groupSizeK must be 256.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
+            "When the quant mode is A4W4 pertoken-pergroup non-symmetric, groupSizeK must be 256.");
         return false;
     }
     return true;
@@ -241,20 +241,20 @@ static inline bool CheckPerblockGroupSize(const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
-            "When quantification mode is G-B or B-B quantification, groupSizeK must be 128.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
+            "When the quant mode is G-B or B-B, groupSizeK must be 128.");
         return false;
     }
     if (groupSizeMnk.n != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "groupSizeN", std::to_string(groupSizeMnk.n).c_str(),
-            "When quantification mode is G-B or B-B quantification, groupSizeN must be 128.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeN", std::to_string(groupSizeMnk.n).c_str(),
+            "When the quant mode is G-B or B-B, groupSizeN must be 128.");
         return false;
     }
     if (groupSizeMnk.m != PERBLOCK_BLOCK_SIZE && groupSizeMnk.m != 1UL) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            GetOpName().c_str(), "groupSizeM", std::to_string(groupSizeMnk.m).c_str(),
-            "When quantification mode is G-B or B-B quantification, groupSizeM must be 128 or 1.");
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSizeM", std::to_string(groupSizeMnk.m).c_str(),
+            "When the quant mode is G-B or B-B, groupSizeM must be 128 or 1.");
         return false;
     }
     return true;
@@ -453,7 +453,7 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
     if (x1InnerAxis % MICRO_SCALING_ALIGN_NUM != 0 || x2InnerAxis % MICRO_SCALING_ALIGN_NUM != 0) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "In mx quantification and x1 and x2 are FLOAT4_E2M1, the inner axis must be even. However, x1 and x2 have "
+            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the inner axis must be even. However, x1 and x2 have "
             "inner axes of %ld and %ld now.",
             x1InnerAxis, x2InnerAxis);
         return false;
@@ -462,7 +462,7 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
     if (x1KDim_ <= 2 || x2KDim_ <= 2) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "In mx quantification and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 should both be greater "
+            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 should both be greater "
             "than 2. However, they are % ld and % ld.",
             x1KDim_, x2KDim_);
         return false;
@@ -477,7 +477,7 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_ ||
         x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In mx quantification, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
+                "When the quant mode is mx, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
 x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %ld, n of x2Scale is %ld.",
                 GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex),
                 GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
@@ -488,7 +488,7 @@ x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %
     if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex) ||
         CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In mx quantification, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, and \
+                "When the quant mode is mx, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, and \
 the k-dimension of x2 and %s need to satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
 actual k_x2 is %ld, k_x2Scale is %ld.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
@@ -499,7 +499,7 @@ actual k_x2 is %ld, k_x2Scale is %ld.",
     if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
         x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In mx quantification, the last dimension of %s and %s should be 2, \
+                "When the quant mode is mx, the last dimension of %s and %s should be 2, \
 actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
                 GetX1ScaleName().c_str(), x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
@@ -526,7 +526,7 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
     auto x2KDimNum = x2DimNum - (transposeX2_ ? 1 : PENULTIMATE_DIM);
     // m dim
     if (CeilDiv(x1Shape.GetDim(mDimNum), static_cast<int64_t>(groupSizeM)) != x1ScaShape.GetDim(mDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification mode is G-B or B-B quantification, \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the m-dimension of x1Scale(pertoken_scale) \
 and x1 need to satisfy the relationship: ceil(m_x1, groupSizeM) == m_x1Scale, actual m_x1 is %ld, m_x1Scale is %ld, \
 groupSizeM is %lu.", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupSizeM);
@@ -535,14 +535,14 @@ groupSizeM is %lu.", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupS
 
     if (CeilDiv(x1Shape.GetDim(x1KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
         x1ScaShape.GetDim(x1KDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification mode is G-B or B-B quantification, \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x1Scale(pertoken_scale) \
 and x1 need to satisfy the relationship: ceil(k_x1, 128) == k_x1Scale, actual k_x1 is %ld, k_x1Scale is %ld.",
                 x1Shape.GetDim(x1KDimNum), x1ScaShape.GetDim(x1KDimNum));
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(nDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(nDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification mode is G-B or B-B quantification, \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the n-dimension of x2Scale(scale) and \
 x2 need to satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 is %ld, n_x2Scale is %ld.",
                x2Shape.GetDim(nDimNum), x2ScaShape.GetDim(nDimNum));
@@ -551,7 +551,7 @@ x2 need to satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 i
 
     if (CeilDiv(x2Shape.GetDim(x2KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
         x2ScaShape.GetDim(x2KDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification mode is G-B or B-B quantification, \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
 matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x2Scale(scale) and \
 x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 is %ld, k_x2Scale is %ld.",
                x2Shape.GetDim(x2KDimNum), x2ScaShape.GetDim(x2KDimNum));
@@ -770,7 +770,7 @@ bool QuantMatmulChecker::CheckDimValue() const
     bool isA4W4PergroupNonSymmetric = IsA4W4PergroupNonSymmetric(groupSizeK);
     if (!isA4W4PergroupNonSymmetric && x2Scale_->GetViewShape().GetDim(0) != x2NDim_ &&
         x2Scale_->GetViewShape().GetDim(0) != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification of x2 is pertensor or perchannel quant, \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode of x2 is pertensor or perchannel, \
 the size of %s's last dimension should equal to the size of x2's n dimension %ld or 1, but actual is %ld.",
                 GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(0));
         return false;
@@ -959,15 +959,17 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
         if (IsMicroScaling(x1Scale_, x2Scale_)) {
             if (x1ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    GetOpName().c_str(), GetX1ScaleName().c_str(), std::to_string(x1ScaleDim).c_str(),
-                    FormatString("In mx quantification, the shape dim of %s must be %zu.",
+                    "aclnnQuantMatmulV4GetWorkspaceSize", GetX1ScaleName().c_str(),
+                    std::to_string(x1ScaleDim).c_str(),
+                    FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
                         GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
                 return false;
             }
             if (x2ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    GetOpName().c_str(), GetX2ScaleName().c_str(), std::to_string(x2ScaleDim).c_str(),
-                    FormatString("In mx quantification, the shape dim of %s must be %zu.",
+                    "aclnnQuantMatmulV4GetWorkspaceSize", GetX2ScaleName().c_str(),
+                    std::to_string(x2ScaleDim).c_str(),
+                    FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
                         GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
                 return false;
             }
@@ -977,20 +979,22 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
             bool isPerblock = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
             if ((isPerblock && x1ScaleDim != x1_->GetViewShape().GetDimNum()) || (!isPerblock && x1ScaleDim != 1)) {
                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    GetOpName().c_str(), FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
+                    "aclnnQuantMatmulV4GetWorkspaceSize",
+                    FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
                     FormatString("%zu, %zu", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
                     FormatString(
-                        "When quantification mode is G-B or B-B quantification, the shape dim of %s must be the same "
+                        "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
                         "as the shape dim of x1; otherwise, the shape dim of %s must be 1.",
                         GetX1ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
                 return false;
             }
             if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    GetOpName().c_str(), FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
+                    "aclnnQuantMatmulV4GetWorkspaceSize",
+                    FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
                     FormatString("%zu, %zu", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
                     FormatString(
-                        "When quantification mode is G-B or B-B quantification, the shape dim of %s must be the same "
+                        "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
                         "as the shape dim of x2; otherwise, the shape dim of %s must be 1.",
                         GetX2ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
                 return false;
@@ -1017,10 +1021,10 @@ bool QuantMatmulChecker::CheckGroupSize() const
         CHECK_RET(CheckPerblockGroupSize(groupSizeMnk), false);
     } else if (groupSize_ != 0UL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "groupSize, group_sizes",
+            "aclnnQuantMatmulV4GetWorkspaceSize", "groupSize, group_sizes",
             FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]",
                 groupSize_, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
-            "When quantification mode is not G-B or B-B or mx quantification, groupSize must be 0 and torch api "
+            "When the quant mode is not G-B, B-B, or mx, groupSize must be 0 and Torch API "
             "group_sizes must be [0, 0, 0] or None.");
         return false;
     }
@@ -1093,7 +1097,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
            x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1))) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2",
+            "aclnnQuantMatmulV4GetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
             "When format of x2 is FRACTAL_NZ, the dtypes of x1 and x2 must be "
@@ -1334,7 +1338,7 @@ aclnnStatus QuantMatmulChecker::CheckDtypeOnlyL0c2out() const
     } else if (x1_->GetDataType() == op::DataType::DT_INT8 || (isA4W4_ && x1Scale_ != nullptr)) { // pertoken
         CHECK_RET(CheckOnlyL0c2outPertoken(), ACLNN_ERR_PARAM_INVALID);
     } else {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unexpected quantification.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unexpected quant mode.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -1573,7 +1577,7 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
             GetOpName().c_str(), "x1, x2",
             FormatString("%s, %s", RemoveDtInDtype(op::ToString(x1_->GetDataType()).GetString()).c_str(),
                 RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str()).c_str(),
-            FormatString("The quantification mode determined by x1, x2 and %s must be supported.",
+            FormatString("The quant mode determined by x1, x2 and %s must be supported.",
                 GetX1ScaleName().c_str()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }

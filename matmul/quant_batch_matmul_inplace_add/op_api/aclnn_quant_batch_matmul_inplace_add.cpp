@@ -51,31 +51,31 @@ static aclnnStatus CheckFormat(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddP
 {
     if (params.x1->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x1", op::ToString(params.x1->GetStorageFormat()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetStorageFormat()).GetString(),
             "The format of x1 must be ND.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(params.x2->GetStorageFormat()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetStorageFormat()).GetString(),
             "The format of x2 must be ND.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetStorageFormat()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", op::ToString(params.x2Scale->GetStorageFormat()).GetString(),
             "The format of x2Scale must be ND.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.yRef->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "yRef", op::ToString(params.yRef->GetStorageFormat()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetStorageFormat()).GetString(),
             "The format of yRef must be ND.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", op::ToString(params.x1ScaleOptional->GetStorageFormat()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", op::ToString(params.x1ScaleOptional->GetStorageFormat()).GetString(),
             "The format of x1Scale must be ND.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -88,14 +88,14 @@ static aclnnStatus IsMxQuantDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceAdd
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
     if (x2ScaleDimNum != MX_X2_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
-            FormatString("The shape dim of x2Scale must be %zu in mx quant mode.", MX_X2_SCALE_DIM).c_str());
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
+            FormatString("The shape dim of x2Scale must be %zu when the quant mode is mx.", MX_X2_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x1ScaleDimNum != MX_X1_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
-            FormatString("The shape dim of x1Scale must be %zu in mx quant mode.", MX_X1_SCALE_DIM).c_str());
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
+            FormatString("The shape dim of x1Scale must be %zu when the quant mode is mx.", MX_X1_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     
@@ -108,29 +108,30 @@ static aclnnStatus IsPerTensorDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceA
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
     if (x1ScaleDimNum != PERTENSOR_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
-            FormatString("The shape dim of x1Scale must be %zu in HiFloat8 per-tensor quant mode.",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
+            FormatString("The shape dim of x1Scale must be %zu when the quant mode is HiFloat8 per-tensor.",
                 PERTENSOR_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x2ScaleDimNum != PERTENSOR_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
-            FormatString("The shape dim of x2Scale must be %zu in HiFloat8 per-tensor quant mode.",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
+            FormatString("The shape dim of x2Scale must be %zu when the quant mode is HiFloat8 per-tensor.",
                 PERTENSOR_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetViewShape().GetDim(0) != 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1Scale",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
             op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
-            "The shape of x1Scale must be [1] in HiFloat8 per-tensor quant mode.");
+            "The shape of x1Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetViewShape().GetDim(0) != 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetViewShape()).GetString(),
-            "The shape of x2Scale must be [1] in HiFloat8 per-tensor quant mode.");
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
+            op::ToString(params.x2Scale->GetViewShape()).GetString(),
+            "The shape of x2Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -143,19 +144,19 @@ static aclnnStatus CheckInputOutDims(const QBMMInplaceAdd::QuantBatchMatmulInpla
     auto yInputDimNum = params.yRef->GetViewShape().GetDimNum();
     if (x1DimNum != MX_X1_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x1", std::to_string(x1DimNum).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", std::to_string(x1DimNum).c_str(),
             FormatString("The shape dim of x1 must be %zu.", MX_X1_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x2DimNum != MX_X2_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "x2", std::to_string(x2DimNum).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", std::to_string(x2DimNum).c_str(),
             FormatString("The shape dim of x2 must be %zu.", MX_X2_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (yInputDimNum != Y_INPUT_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            GetOpName().c_str(), "yRef", std::to_string(yInputDimNum).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", std::to_string(yInputDimNum).c_str(),
             FormatString("The shape dim of yRef must be %zu.", Y_INPUT_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -181,26 +182,26 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
     if (k == 0) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2", FormatString("K=%ld", k).c_str(),
             "The K dimension of x1 and x2 must be positive.");
         return false;
     }
 
     if (m <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1", FormatString("M=%ld", m).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", FormatString("M=%ld", m).c_str(),
             "The M dimension of x1 must be positive.");
         return false;
     }
     if (k <= 0) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2", FormatString("K=%ld", k).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2", FormatString("K=%ld", k).c_str(),
             "The K dimension of x1 and x2 must be positive.");
         return false;
     }
     if (n <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2", FormatString("N=%ld", n).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", FormatString("N=%ld", n).c_str(),
             "The N dimension of x2 must be positive.");
         return false;
     }
@@ -216,18 +217,18 @@ static bool CheckGroupSize(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParam
     if (IsMicroScaling(params.x1ScaleOptional, params.x2Scale)) {
         if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                GetOpName().c_str(), "groupSize, groupSizeM, groupSizeN, groupSizeK",
+                "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "groupSize, groupSizeM, groupSizeN, groupSizeK",
                 FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]", groupSize, groupSizeM, groupSizeN,
                     groupSizeK).c_str(),
-                "In mx quantification, groupSize must be 4295032864 and torch api group_sizes must be [1, 1, 32].");
+                "When the quant mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, 1, 32].");
             return false;
         }
     } else if (groupSize != 0L) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "groupSize, groupSizeM, groupSizeN, groupSizeK",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("groupSize=%ld, group_sizes=[%lu, %lu, %lu]", groupSize, groupSizeM, groupSizeN,
                 groupSizeK).c_str(),
-            "When quantification mode is not mx quantification, groupSize must be 0 and torch api group_sizes must be [0, 0, 0] or None.");
+            "When the quant mode is not mx, groupSize must be 0 and Torch API group_sizes must be [0, 0, 0] or None.");
         return false;
     }
     OP_LOGD("QuantBatchMatmulInplaceAdd check group_size success.");
@@ -265,21 +266,21 @@ static aclnnStatus CheckShapeInfoMatch(
                                           params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
     if (shapeInfo.kDim != x2KDim) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2",
             FormatString("x1 K=%ld, x2 K=%ld", shapeInfo.kDim, x2KDim).c_str(),
             "The K dimension of x1 and x2 must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (shapeInfo.mDim != shapeInfo.yRefMDim) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1, yRef",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, yRef",
             FormatString("x1 M=%ld, yRef M=%ld", shapeInfo.mDim, shapeInfo.yRefMDim).c_str(),
             "The M dimension of x1 and yRef must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (shapeInfo.nDim != shapeInfo.yRefNDim) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x2, yRef",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2, yRef",
             FormatString("x2 N=%ld, yRef N=%ld", shapeInfo.nDim, shapeInfo.yRefNDim).c_str(),
             "The N dimension of x2 and yRef must be equal.");
         return ACLNN_ERR_PARAM_INVALID;
@@ -297,14 +298,18 @@ static aclnnStatus CheckMxScaleLastDim(const QBMMInplaceAdd::QuantBatchMatmulInp
     auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
     if (scale1LastDimValue != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
-            FormatString("The last dimension of x1Scale must be %d in mx quant mode.", MXFP_MULTI_BASE_SIZE).c_str());
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
+            op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
+            FormatString("The last dimension of x1Scale must be %d when the quant mode is mx.",
+                MXFP_MULTI_BASE_SIZE).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (scale2LastDimValue != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetViewShape()).GetString(),
-            FormatString("The last dimension of x2Scale must be %d in mx quant mode.", MXFP_MULTI_BASE_SIZE).c_str());
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
+            op::ToString(params.x2Scale->GetViewShape()).GetString(),
+            FormatString("The last dimension of x2Scale must be %d when the quant mode is mx.",
+                MXFP_MULTI_BASE_SIZE).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -342,37 +347,37 @@ static aclnnStatus CheckExpectedShapes(
 
     if (params.x1->GetViewShape() != x1ExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1", op::ToString(params.x1->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetViewShape()).GetString(),
             FormatString("The shape of x1 must be %s.", op::ToString(x1ExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetViewShape() != x1ScaleExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale", op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
             FormatString("The shape of x1Scale must be %s.", op::ToString(x1ScaleExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2->GetViewShape() != x2ExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(params.x2->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetViewShape()).GetString(),
             FormatString("The shape of x2 must be %s.", op::ToString(x2ExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetViewShape() != x2ScaleExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", op::ToString(params.x2Scale->GetViewShape()).GetString(),
             FormatString("The shape of x2Scale must be %s.", op::ToString(x2ScaleExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.yRef->GetViewShape() != yExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "yRef", op::ToString(params.yRef->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetViewShape()).GetString(),
             FormatString("The shape of yRef must be %s.", op::ToString(yExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.yRef->GetViewShape() != yExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), "yRef", op::ToString(params.yRef->GetViewShape()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetViewShape()).GetString(),
             FormatString("The shape of yRef must be %s.", op::ToString(yExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -384,7 +389,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
     if (params.transposeX1 != true || params.transposeX2 != false) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            GetOpName().c_str(), "transposeX1, transposeX2",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "transposeX1, transposeX2",
             FormatString("%s, %s", BoolToString(params.transposeX1), BoolToString(params.transposeX2)).c_str(),
             "transposeX1 must be true and transposeX2 must be false.");
         return ACLNN_ERR_PARAM_INVALID;
@@ -411,12 +416,12 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3： 倒数第3维
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 鍊掓暟绗?缁?
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3锛?鍊掓暟绗?缁?
         mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
-        // 4：batch维度从倒数第4维起
+        // 4锛歜atch缁村害浠庡€掓暟绗?缁磋捣
         for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
             if (mxScaleTensor->GetViewStrides()[batchDim] != tmpNxD) {
                 transposeFlag = false;
@@ -431,7 +436,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3： 倒数第3维
+        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3锛?鍊掓暟绗?缁?
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -444,33 +449,35 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
 {
     if (!CheckType(params.x1->GetDataType(), x1_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x1", op::ToString(params.x1->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetDataType()).GetString(),
             FormatString("The dtype of x1 must be in dtype support list %s.",
                 op::ToString(x1_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.x2->GetDataType(), x2_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(params.x2->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetDataType()).GetString(),
             FormatString("The dtype of x2 must be in dtype support list %s.",
                 op::ToString(x2_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
-            "The dtype of x1Scale must be FLOAT8_E8M0 in mx quant mode.");
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
+            op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
+            "The dtype of x1Scale must be FLOAT8_E8M0 when the quant mode is mx.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "The dtype of x2Scale must be FLOAT8_E8M0 in mx quant mode.");
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
+            op::ToString(params.x2Scale->GetDataType()).GetString(),
+            "The dtype of x2Scale must be FLOAT8_E8M0 when the quant mode is mx.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.yRef->GetDataType(), YREF_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "yRef", op::ToString(params.yRef->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetDataType()).GetString(),
             FormatString("The dtype of yRef must be in dtype support list %s.",
                 op::ToString(YREF_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
@@ -483,43 +490,45 @@ static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInp
 {
     if (!CheckType(params.x1->GetDataType(), x1_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x1", op::ToString(params.x1->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetDataType()).GetString(),
             FormatString("The dtype of x1 must be in dtype support list %s.",
                 op::ToString(x1_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.x2->GetDataType(), x2_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x2", op::ToString(params.x2->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetDataType()).GetString(),
             FormatString("The dtype of x2 must be in dtype support list %s.",
                 op::ToString(x2_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetDataType() != op::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x1Scale", op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
-            "The dtype of x1Scale must be FLOAT32 in HiFloat8 per-tensor quant mode.");
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale",
+            op::ToString(params.x1ScaleOptional->GetDataType()).GetString(),
+            "The dtype of x1Scale must be FLOAT32 when the quant mode is HiFloat8 per-tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "x2Scale", op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "The dtype of x2Scale must be FLOAT32 in HiFloat8 per-tensor quant mode.");
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale",
+            op::ToString(params.x2Scale->GetDataType()).GetString(),
+            "The dtype of x2Scale must be FLOAT32 when the quant mode is HiFloat8 per-tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!CheckType(params.yRef->GetDataType(), YREF_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            GetOpName().c_str(), "yRef", op::ToString(params.yRef->GetDataType()).GetString(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetDataType()).GetString(),
             FormatString("The dtype of yRef must be in dtype support list %s.",
                 op::ToString(YREF_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (IsPerTensorDim(params) != ACLNN_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            GetOpName().c_str(), "x1Scale, x2Scale",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1Scale, x2Scale",
             FormatString("%s, %s", op::ToString(params.x1ScaleOptional->GetViewShape()).GetString(),
                 op::ToString(params.x2Scale->GetViewShape()).GetString()).c_str(),
-            "The shapes of x1Scale and x2Scale must be [1] in HiFloat8 per-tensor quant mode.");
+            "The shapes of x1Scale and x2Scale must be [1] when the quant mode is HiFloat8 per-tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -539,7 +548,7 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         return CheckHif8DtypeValid(params);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            GetOpName().c_str(), "x1, x2, x1Scale, x2Scale",
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
             FormatString("%s, %s, %s, %s", op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                 op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString()).c_str(),
             "The dtype combination of x1, x2, x1Scale and x2Scale must be supported.");
@@ -564,7 +573,7 @@ bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize
     if (scaleSize == 0UL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            GetOpName().c_str(), scaleName.c_str(), std::to_string(scaleSize).c_str(),
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", scaleName.c_str(), std::to_string(scaleSize).c_str(),
             FormatString("The %s dimension of %s must be a positive number.", dimensionName, scaleName.c_str()).c_str());
         return false;
     }
@@ -577,7 +586,7 @@ bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize
                 inputName = "x2";
             }
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                GetOpName().c_str(), inputName.c_str(), std::to_string(inputSize).c_str(),
+                "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", inputName.c_str(), std::to_string(inputSize).c_str(),
                 FormatString(
                     "When groupSize in %s dimension is 0, the %s dimension of %s must be divisible by the %s dimension of %s to infer the real groupSize.",
                     dimensionName, dimensionName, inputName.c_str(), dimensionName, scaleName.c_str()).c_str());
@@ -647,7 +656,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
-    // 对于torch的场景，NZ情况两维某一维度为1的场景无法正确判断是否转置，资料呈现不支持非连续，代码默认连续
+    // 瀵逛簬torch鐨勫満鏅紝NZ鎯呭喌涓ょ淮鏌愪竴缁村害涓?鐨勫満鏅棤娉曟纭垽鏂槸鍚﹁浆缃紝璧勬枡鍛堢幇涓嶆敮鎸侀潪杩炵画锛屼唬鐮侀粯璁よ繛缁?
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ &&
         (tensor->GetViewShape().GetDim(dim2) == 1 || tensor->GetViewShape().GetDim(dim1) == 1)) {
         return transpose;
@@ -657,7 +666,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
         (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
         OP_LOGD("QuantBatchMatmulInplaceAdd GetTransposeAttrValue, find tensor is not contiguous.");
         const_cast<aclTensor*>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
-        // 如果不需要校验特殊case，则直接返回
+        // 濡傛灉涓嶉渶瑕佹牎楠岀壒娈奵ase锛屽垯鐩存帴杩斿洖
         if (!isSpecialCase) {
             return !transpose;
         }
@@ -671,7 +680,7 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
-    // torch非连续转连续处理
+    // torch闈炶繛缁浆杩炵画澶勭悊
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1ScaleOptional = SetTensorToNDFormat(params.x1ScaleOptional);
     TensorContiguousProcess(params.x1, params.transposeX1, executor);
@@ -681,12 +690,12 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
-    // 固定写法，参数检查
+    // 鍥哄畾鍐欐硶锛屽弬鏁版鏌?
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
-    // 空tensor校验
+    // 绌簍ensor鏍￠獙
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         auto x1DimNum = params.x1->GetViewShape().GetDimNum();
         auto inputSizeM = transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
@@ -732,7 +741,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize(
         aclnnQuantBatchMatmulInplaceAdd, DFX_IN(x1, x2, x1ScaleOptional, x2Scale, yRef, transposeX1, transposeX2, groupSize),
         DFX_OUT(yRef));
 
-    // 固定写法，创建OpExecutor
+    // 鍥哄畾鍐欐硶锛屽垱寤篛pExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
