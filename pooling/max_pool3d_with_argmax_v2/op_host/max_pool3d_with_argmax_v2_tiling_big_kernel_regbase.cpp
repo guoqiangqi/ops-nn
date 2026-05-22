@@ -218,7 +218,7 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
         maxCount_ = maxCount_ / dtypeSize;
     }
     if (dtype == ge::DataType::DT_FLOAT16) {
-        maxCount_ = maxCount_ / 2;
+        maxCount_ = maxCount_ / TWO;
     }
 
     if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 && maxCount_ > MIN_COUNT &&
