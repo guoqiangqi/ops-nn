@@ -56,6 +56,9 @@ protected:
     void CopyV3BasicApiTilingData(
         const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
         QMMIA::QuantBatchMatmulInplaceAddTilingData& dst);
+    void CopyV3BasicApiTilingData(
+        const DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData& src,
+        QMMIA::QuantBatchMatmulInplaceAddTilingData& dst);
 };
 
 template <typename BaseT>
@@ -398,6 +401,59 @@ void QuantBatchMatmulInplaceAddHelper<BaseT>::CopyV3BasicApiTilingData(
     OP_TILING_CHECK(
         memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
         CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Fail to copy basic-api tiling data"), return);
+}
+
+template <typename BaseT>
+void QuantBatchMatmulInplaceAddHelper<BaseT>::CopyV3BasicApiTilingData(
+    const DequantBmm::QuantBatchMatmulV3MxBasicAPITilingData& src,
+    QMMIA::QuantBatchMatmulInplaceAddTilingData& dst)
+{
+    dst = QMMIA::QuantBatchMatmulInplaceAddTilingData();
+
+    dst.params.batchA = 1;
+    dst.params.batchB = 1;
+    dst.params.batchC = 1;
+    dst.params.batchA1 = 1;
+    dst.params.batchA2 = 1;
+    dst.params.batchA3 = 1;
+    dst.params.batchA4 = 1;
+    dst.params.batchB1 = 1;
+    dst.params.batchB2 = 1;
+    dst.params.batchB3 = 1;
+    dst.params.batchB4 = 1;
+    dst.params.batchC1 = 1;
+    dst.params.batchC2 = 1;
+    dst.params.batchC3 = 1;
+    dst.params.batchC4 = 1;
+    dst.params.x1QuantMode = src.params.x1QuantMode;
+    dst.params.x2QuantMode = src.params.x2QuantMode;
+    dst.params.biasDtype = src.params.biasDtype;
+    dst.params.groupSizeM = src.params.groupSizeM;
+    dst.params.groupSizeN = src.params.groupSizeN;
+    dst.params.groupSizeK = src.params.groupSizeK;
+
+    dst.matmulTiling.m = src.matmulTiling.m;
+    dst.matmulTiling.n = src.matmulTiling.n;
+    dst.matmulTiling.k = src.matmulTiling.k;
+    dst.matmulTiling.baseM = src.matmulTiling.baseM;
+    dst.matmulTiling.baseN = src.matmulTiling.baseN;
+    dst.matmulTiling.baseK = src.matmulTiling.baseK;
+    dst.matmulTiling.scaleKL1 = src.matmulTiling.scaleKL1;
+    dst.matmulTiling.stepKa = src.matmulTiling.stepKa;
+    dst.matmulTiling.stepKb = src.matmulTiling.stepKb;
+    dst.matmulTiling.scaleFactorA = src.matmulTiling.scaleFactorA;
+    dst.matmulTiling.scaleFactorB = src.matmulTiling.scaleFactorB;
+    dst.matmulTiling.nBufferNum = src.matmulTiling.nBufferNum;
+    dst.matmulTiling.isBias = src.matmulTiling.isBias;
+    dst.matmulTiling.dbL0C = src.matmulTiling.dbL0C;
+    dst.matmulTiling.reserved = src.matmulTiling.reserved;
+
+    dst.adaptiveSlidingWin.mTailTile = src.adaptiveSlidingWin.mTailTile;
+    dst.adaptiveSlidingWin.nTailTile = src.adaptiveSlidingWin.nTailTile;
+    dst.adaptiveSlidingWin.mBaseTailSplitCnt = src.adaptiveSlidingWin.mBaseTailSplitCnt;
+    dst.adaptiveSlidingWin.nBaseTailSplitCnt = src.adaptiveSlidingWin.nBaseTailSplitCnt;
+    dst.adaptiveSlidingWin.mTailMain = src.adaptiveSlidingWin.mTailMain;
+    dst.adaptiveSlidingWin.nTailMain = src.adaptiveSlidingWin.nTailMain;
 }
 
 } // namespace optiling
