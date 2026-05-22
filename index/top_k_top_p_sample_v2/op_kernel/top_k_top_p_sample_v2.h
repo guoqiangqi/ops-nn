@@ -133,6 +133,9 @@ public:
                     oriMaxValue = rowMax;
                     SoftMaxFstCompute(rowId, rowMax, &reduceSumMax, true); // 将exp(x - max)结果存储到logitsGlobalUser里，更新reduceSumMax
                     SoftMaxFullCompute(rowId, reduceSumMax); // 将softmax结果存储到logitsGlobalUser里
+                    if (noTopKPMinP && this->ifQSampleCompute) {
+                        continue;
+                    }
                 } else {
                     LogitsCast(rowId);
                 }
@@ -671,9 +674,12 @@ private:
         uint32_t innerCopyLen = INNER_LOOP_ELE;
         uint32_t countLen = INNER_LOOP_ELE;
         uint32_t startIndex = rowId * this->rowLen;
+        uint32_t indexOffset = 0;
+        float maxValue{0};
+        uint32_t maxIndextemp{0};
 
         LocalTensor<float> localValueCast = buf3.Get<float>();
-
+        LocalTensor<float> sampleDist = buf4.Get<float>();
         uint32_t gmOffset = startIndex;
         for (int32_t innerLoopCount = 0; innerLoopCount < this->innerLoopTime; ++innerLoopCount) {
             if (this->innerLoopEleTail > 0 && innerLoopCount == this->innerLoopTime - 1) {
@@ -682,11 +688,41 @@ private:
                 countLen = this->innerLoopEleTail;
             }
             SoftMaxSecCompute(localValueCast, reduceSumMax, gmOffset, innerCopyLen, countLen); // localValueCast存放归一化后的softmax值
-            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); // It should be ok to use SetWaitFlag for flows share the same EVENT_ID.
-            DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0,0});
-            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            if (!(noTopKPMinP && this->ifQSampleCompute)) {
+                SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); // It should be ok to use SetWaitFlag for flows share the same EVENT_ID.
+                DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0,0});
+                SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            } else{
+                DataCopy(sampleDist, qGlobal[gmOffset], innerCopyLen);
+                SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
+                Abs(sampleDist, sampleDist, countLen);
+                PipeBarrier<PIPE_V>();
+                Adds(sampleDist, sampleDist, this->eps, countLen);
+                PipeBarrier<PIPE_V>();
+                Div(localValueCast, localValueCast, sampleDist, countLen);
+                PipeBarrier<PIPE_V>();
+                ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+                PipeBarrier<PIPE_V>();
+                SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+                float value = localValueCast.GetValue(0);
+                float index = localValueCast.GetValue(1);
+                auto tempIndex = *reinterpret_cast<uint32_t*>(&index);
+                if (value > maxValue){
+                    maxIndextemp = indexOffset + tempIndex;
+                }
+                maxValue = maxValue > value ? maxValue : value;
+                SetWaitFlag<HardEvent::S_MTE2>(HardEvent::S_MTE2);
+                indexOffset += countLen;
+            }
             // 将softmax结果存储到logitsGlobalUser里
             gmOffset += innerCopyLen;
+        }
+        if (noTopKPMinP && this->ifQSampleCompute) {
+            LocalTensor<uint64_t> sampleIndexLocal = buf4.Get<uint64_t>();
+            sampleIndexLocal.SetValue(0, maxIndextemp);
+            SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
+            DataCopyExtParams copyIndexOutParams{1, (uint32_t)sizeof(uint64_t), 0, 0, 0};
+            DataCopyPad(dstIndexGlobal[rowId], sampleIndexLocal, copyIndexOutParams);
         }
     }
 
