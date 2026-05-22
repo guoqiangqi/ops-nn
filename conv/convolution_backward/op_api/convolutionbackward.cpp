@@ -1214,19 +1214,15 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
       }
   }
 
-  if (CheckWeightPreTransposeEnable(weight, input, stride5, groups)) {
-      OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
-      // transpose weight NCDHW -> NDHWC
-      auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
-      CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      weight = l0op::Transpose(weight, permAfter, executor);
+  auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
+  CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  weight = l0op::Transpose(weight, permAfter, executor);
 
-      // change weight format
-      CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
-      const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
-      const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
-  }
+  // change weight format
+  CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+  const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+  const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
 
   L0_DFX(Conv3DBackpropInputWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output);
   if (useV2Flag) {
