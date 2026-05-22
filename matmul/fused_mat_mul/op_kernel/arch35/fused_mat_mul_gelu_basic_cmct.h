@@ -58,7 +58,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
     using LayoutC = C_LAYOUT;
     using BlockScheduler = BuiltInAswtScheduler<MAT_MUL_NO_FULL_LOAD>;
     using DispatchPolicy =
-        MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, MAT_MUL_NO_FULL_LOAD, OP_TYPE_EMPTY>;
+        MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, MAT_MUL_NO_FULL_LOAD, GELU_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
         BlockScheduler, DispatchPolicy>;

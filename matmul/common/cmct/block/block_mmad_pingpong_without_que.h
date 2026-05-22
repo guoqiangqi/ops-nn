@@ -49,6 +49,12 @@ class BlockMmad<
             DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_GELU_ERF>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_GELU_TANH>,
             DispatchPolicy_>>> {
 public:
     using L0cType = typename GetL0CAndBtType::Type;
@@ -558,7 +564,11 @@ public:
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
-        fixpipeParams.dstStride = Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>());
+        if constexpr (DispatchPolicy::enableGelu) {
+            fixpipeParams.dstStride = Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>());
+        } else {
+            fixpipeParams.dstStride = fixpipeParams.nSize;
+        }
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
         fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
         fixpipeParams.unitFlag = 0;
@@ -1052,4 +1062,3 @@ private:
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-

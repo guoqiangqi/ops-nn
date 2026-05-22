@@ -123,7 +123,7 @@ public:
 
     __aicore__ inline bool IsGmWorkspace() const
     {
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
             return Get<MNK_M>(problemShape_) >= GM_WORKSPACE_BASE_M_LIMIT &&
                    Get<MNK_N>(problemShape_) < GM_WORKSPACE_SMALL_N_LIMIT &&
                    Get<MNK_K>(problemShape_) < GM_WORKSPACE_K_LIMIT;
@@ -136,7 +136,7 @@ public:
         bool useWorkspace)
     {
         BlockShape epilogueShape = {Get<0>(blockShape), Get<1>(blockShape), 1, 1};
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
             if (useWorkspace) {
                 epilogueOp.RunFromWorkspace(epilogueShape, offsetC, workspaceGlobal_, offsetC, flagId);
                 return;
@@ -149,7 +149,7 @@ public:
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
         int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
     {
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
+        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
             if (useWorkspace) {
                 blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
