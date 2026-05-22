@@ -109,7 +109,7 @@ __aicore__ inline void CeluV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
     LocalTensor<float> tmpTensor1 = tmpBuffer1.Get<float>();
     LocalTensor<float> tmpTensor2 = tmpBuffer2.Get<float>();
-    if constexpr (std::is_same_v<T, half>) {
+    if constexpr (!std::is_same_v<T, float>) {
         AscendC::Cast(tmpTensor2, xLocal, RoundMode::CAST_NONE, this->tileDataNum);
         AscendC::PipeBarrier<PIPE_V>();
     } else {
@@ -127,7 +127,7 @@ __aicore__ inline void CeluV2<T>::Compute(int32_t progress)
     AscendC::Maxs(tmpTensor2, tmpTensor2, 0.0f, this->tileDataNum);
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Add(tmpTensor1, tmpTensor2, tmpTensor1, this->tileDataNum);
-    if constexpr (std::is_same_v<T, half>) {
+    if constexpr (!std::is_same_v<T, float>) {
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Cast(yLocal, tmpTensor1, RoundMode::CAST_ROUND, this->tileDataNum);
     } else {

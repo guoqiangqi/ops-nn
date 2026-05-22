@@ -37,8 +37,8 @@ namespace ge {
 * Compatible with the PyTorch operator CELU.
 */
 REG_OP(CeluV2)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(alpha, Float, 1.0)
     .OP_END_FACTORY_REG(CeluV2)
 
