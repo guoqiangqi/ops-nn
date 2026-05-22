@@ -150,13 +150,13 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
 {
     IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
     tilingData->p = static_cast<int64_t>(inputData.P);
-    tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
+    tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
     tilingData->coreNum = coreNum_;
     tilingData->usedCoreNum = usedCoreNum_;
-    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
     tilingData->simtUsedCoreNum = simtUsedCoreNum_;
+    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
     tilingData->frontCoreNum = inputData.frontCoreNum;
     tilingData->blockSize = inputData.blockSize;
     tilingData->tailBlockSize = inputData.tailBlockSize;

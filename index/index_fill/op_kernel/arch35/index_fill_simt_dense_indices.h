@@ -193,14 +193,15 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
         offset_ = (tilingData_->frontCoreNum * tilingData_->loopsPerFrontCore * tilingData_->blockSize) + ((blockIdx_ - tilingData_->frontCoreNum) * tilingData_->loopsPerTailCore * tilingData_->blockSize);
     }
 
+    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
     xGm_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
     yGm_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
-    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyIn(int64_t offset, int64_t dataLen)
 {
+  DataCopyPadExtParams<T> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0) };
   DataCopyExtParams inParams = {
     static_cast<uint16_t>(1),
     static_cast<uint32_t>(dataLen * sizeof(T)),
@@ -208,7 +209,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     static_cast<uint32_t>(0),
     static_cast<uint32_t>(0)
   };
-  DataCopyPadExtParams<T> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0) };
   LocalTensor<T> xLocal = dataQueue_.AllocTensor<T>();
   DataCopyPad(xLocal, xGm_[offset], inParams, padParams);
   dataQueue_.EnQue(xLocal);
@@ -217,6 +217,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOut(int64_t offset, int64_t dataLen)
 {
+  LocalTensor<T> yLocal = dataQueue_.DeQue<T>();
   DataCopyExtParams outParams = {
     static_cast<uint16_t>(1),
     static_cast<uint32_t>(dataLen * sizeof(T)),
@@ -224,7 +225,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     static_cast<uint32_t>(0),
     static_cast<uint32_t>(0)
   };
-  LocalTensor<T> yLocal = dataQueue_.DeQue<T>();
   DataCopyPad(yGm_[offset], yLocal, outParams);
   dataQueue_.FreeTensor(yLocal);
 }
@@ -236,8 +236,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
         return;
     }
 
-    int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
     int64_t offset = 0;
+    int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
     for (int64_t idx = 0; idx < loopSize - 1; idx++) {
         offset = idx * tilingData_->blockSize;
         CopyIn(offset, tilingData_->blockSize);
@@ -245,8 +245,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     }
 
     // 尾块搬运
-    offset = (loopSize - 1) * tilingData_->blockSize;
     int64_t dataLen = tilingData_->blockSize;
+    offset = (loopSize - 1) * tilingData_->blockSize;
     if (blockIdx_ == tilingData_->simdUsedCoreNum - 1) {
         dataLen = tilingData_->tailBlockSize;
     }
@@ -287,17 +287,16 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T n,
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* maskAddr, T value, COM_T total_num, COM_T n,
     COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q)
 {
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
     COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
-
+    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
     for (COM_T i = threadIdx; i < total_num; i += threadNum) {
         COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
         COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
         COM_T nIdx = pnIdx - (pIdx * n);
-        if (mask[nIdx] == 0) {
+        if (maskAddr[nIdx] == 0) {
             continue;
         }
         y[i] = value;

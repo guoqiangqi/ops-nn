@@ -71,6 +71,9 @@ __aicore__ inline void ZeroMemory(GlobalTensor<int8_t>& tensor, uint64_t length)
     }
 
     uint64_t usedCoreNum = GetBlockNum();
+    if (usedCoreNum == 0) {
+        return;
+    }
     uint64_t numelPerCore = length / usedCoreNum;
     uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
     if (numelPerCore <= 0) {
