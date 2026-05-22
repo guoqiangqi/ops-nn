@@ -31,13 +31,8 @@ inline std::string FormatString(const char *format, ...)
     return std::string(buffer);
 }
 
-inline const char *BoolToString(bool value)
-{
-    return value ? "true" : "false";
-}
 } // namespace NN
 } // namespace Ops
 
 using Ops::NN::FormatString;
-using Ops::NN::BoolToString;
 
