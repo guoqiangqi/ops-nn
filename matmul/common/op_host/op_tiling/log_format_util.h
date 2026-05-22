@@ -37,3 +37,7 @@ inline const char *BoolToString(bool value)
 }
 } // namespace NN
 } // namespace Ops
+
+using Ops::NN::FormatString;
+using Ops::NN::BoolToString;
+

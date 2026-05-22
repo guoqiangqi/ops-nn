@@ -110,7 +110,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
 }
 
 ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
-                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
+                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM], const char* opName = "MatMulV3")
 {
     const size_t dimNum = storageShape.GetDimNum();
     const size_t oriDimNum = oriShape.GetDimNum();
@@ -128,7 +128,7 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
         if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args_.opName, "x",
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "x",
             FormatString("(%ld, %ld)", dims[0], dims[1]).c_str(),
             FormatString("when the format of %s is %s, The shape of %s must be %s",
                 "x", "FRACTAL_NZ", "x", FormatString("(%ld, %ld)", storageShape0, storageShape1).c_str()).c_str());
