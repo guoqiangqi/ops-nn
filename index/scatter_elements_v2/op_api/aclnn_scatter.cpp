@@ -96,6 +96,7 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* 
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
+    deterministicValue = 1;
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
     if (!(isAscend950 && deterministicValue != 0)) {
         return false;
