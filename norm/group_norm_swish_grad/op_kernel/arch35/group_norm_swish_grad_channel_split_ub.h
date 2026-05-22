@@ -86,10 +86,10 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeDgammaDbet
     LocalTensor<float> dyNew = outTbufDyNew.Get<float>(Ceil(this->channelTileCapacityEle, tPerBlock));
     LocalTensor<float> dswishRes = outTbufDswish.Get<float>(Ceil(this->channelTileCapacityEle, tPerBlock));
 
-    float scaleFactor = this->swishScale * float(-1.0);
+    float swishScaleValue = this->swishScale;
     uint32_t cGIdx = static_cast<uint32_t>(iterCGIdx / this->channelTileIterationNum);
     SwishGradMulXReduceTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal, dyLocal, gammaLocal, betaLocal,
-        cGIdx, scaleFactor, processNum);
+        cGIdx, swishScaleValue, processNum);
     inQueueDy.FreeTensor(dyLocal);
     inQueueX.FreeTensor(xLocal);
 }
@@ -126,7 +126,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelSpl
         }
     }
     ModeSelection(taskIdx, temp2Local, temp1Local);
-    float scaleFactor = this->swishScale * float(-1.0);
+    float swishScaleValue = this->swishScale;
     MulReduceSumTemplate(temp1Local, temp2Local, gammaLocal, cG);
     for (int32_t iterCGIdx = 0; iterCGIdx < this->cG * this->channelTileIterationNum; iterCGIdx++) {
         uint32_t offset = taskIdx * this->eleNumPerGroup +
@@ -139,7 +139,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelSpl
             LocalTensor<float> xLocal = inQueueX.DeQue<float>();
             LocalTensor<float> dyLocal = inQueueDy.DeQue<float>();
             SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local,
-                meanRstdLocal, cGIdx, scaleFactor, this->channelTileCapacityEle);
+                meanRstdLocal, cGIdx, swishScaleValue, this->channelTileCapacityEle);
             inQueueX.FreeTensor(xLocal);
             inQueueDy.FreeTensor(dyLocal);
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -153,7 +153,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelSpl
             LocalTensor<float> xLocal = inQueueX.DeQue<float>();
             LocalTensor<float> dyLocal = inQueueDy.DeQue<float>();
             SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local,
-                meanRstdLocal, cGIdx, scaleFactor, this->channelTileTailNum);
+                meanRstdLocal, cGIdx, swishScaleValue, this->channelTileTailNum);
             inQueueX.FreeTensor(xLocal);
             inQueueDy.FreeTensor(dyLocal);
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
