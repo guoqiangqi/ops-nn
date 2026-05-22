@@ -90,25 +90,25 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeGroupFitUb
     LocalTensor<float> temp2Local = outQueueDgamma.AllocTensor<float>();
     LocalTensor<float> tempHxwLocal = tempQueueHxw.AllocTensor<float>();
     LocalTensor<float> meanRstdLocal = inTbufMeanRstd.Get<float>(meanRstdAlignedFloatEleCount);
-    LocalTensor<float> dyNew = outTbufDyNew.Get<float>(this->eleNumPerGroup);
-    LocalTensor<float> dswishRes = outTbufDswish.Get<float>(this->eleNumPerGroup);
+    LocalTensor<float> dyNew = outTbufDyNew.Get<float>(this->eleNumPerChannel);
+    LocalTensor<float> dswishRes = outTbufDswish.Get<float>(this->eleNumPerChannel);
     Duplicate(temp1Local, 0.0f, this->cG);
     Duplicate(temp2Local, 0.0f, this->cG);
     PipeBarrier<PIPE_V>();
 
     CustomDataCopyIn(gammaLocal, inTbufGammaT, gammaGm, channelIdx, this->cG);
     CustomDataCopyIn(betaLocal, inTbufBetaT, betaGm, channelIdx, this->cG);
-    float scaleFactor = this->swishScale * float(-1.0);
+    float swishScaleValue = this->swishScale;
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
         int32_t isAlign = (cGIdx * this->eleNumPerChannel) % this->floatPerBlock;
         if (isAlign == 0) {
             uint32_t offset = cGIdx * this->eleNumPerChannel;
             SwishGradMulXReduceTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal[offset], dyLocal[offset],
-                gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
+                gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
         } else {
             uint32_t offset = cGIdx * this->eleNumPerChannel;
             SwishGradMulXReduceUnAlignTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal[offset],
-                dyLocal[offset], gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), scaleFactor,
+                dyLocal[offset], gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), swishScaleValue,
                 this->eleNumPerChannel);
         }
     }
@@ -126,7 +126,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeGroupFitUb
         if (isAlign == 0) {
             uint32_t offset = cGIdx * this->eleNumPerChannel;
             SwishDxTemplate(tempHxwLocal, xLocal[offset], dyLocal[offset], gammaLocal, betaLocal, temp1Local,
-                temp2Local, meanRstdLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
+                temp2Local, meanRstdLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
@@ -134,7 +134,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeGroupFitUb
         } else {
             uint32_t offset = cGIdx * this->eleNumPerChannel;
             SwishDxUnAlignTemplate(tempHxwLocal, xLocal[offset], dyLocal[offset], gammaLocal, betaLocal, temp1Local,
-                temp2Local, meanRstdLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
+                temp2Local, meanRstdLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
@@ -159,7 +159,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRedu
     const LocalTensor<float>& temp1Local, const LocalTensor<float>& temp2Local,
     const LocalTensor<float>& dyNewSumLocal, const LocalTensor<float>& xMulDySumLocal,
     const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal,
-    const LocalTensor<float>& betaLocal, uint32_t cGIdx, float scaleFactor, uint32_t calCount)
+    const LocalTensor<float>& betaLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount)
 {
     __ubuf__ float* temp1Ptr = (__ubuf__ float*)temp1Local.GetPhyAddr();
     __ubuf__ float* temp2Ptr = (__ubuf__ float*)temp2Local.GetPhyAddr();
@@ -170,8 +170,8 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRedu
     __ubuf__ float* gammaPtr = (__ubuf__ float*)gammaLocal.GetPhyAddr();
     __ubuf__ float* betaPtr = (__ubuf__ float*)betaLocal.GetPhyAddr();
     PipeBarrier<PIPE_V>();
-    SwishGradMulXReduceUnAlignVf(
-        temp1Ptr, temp2Ptr, dyNewSumPtr, xMulDySumPtr, xPtr, dyPtr, gammaPtr, betaPtr, cGIdx, scaleFactor, calCount);
+    SwishGradMulXReduceUnAlignVf(temp1Ptr, temp2Ptr, dyNewSumPtr, xMulDySumPtr, xPtr, dyPtr, gammaPtr, betaPtr,
+        cGIdx, swishScaleValue, calCount);
     PipeBarrier<PIPE_V>();
 }
 
@@ -179,7 +179,8 @@ template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishDxUnAlignTemplate(
     const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
     const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, const LocalTensor<float>& c1Local,
-    const LocalTensor<float>& c2Local, const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float scaleFactor,
+    const LocalTensor<float>& c2Local, const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx,
+    float swishScaleValue,
     uint32_t calCount)
 {
     __ubuf__ float* dxPtr = (__ubuf__ float*)dxLocal.GetPhyAddr();
@@ -192,7 +193,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishDxUnAlignTem
     __ubuf__ float* meanRstdPtr = (__ubuf__ float*)meanRstdLocal.GetPhyAddr();
     PipeBarrier<PIPE_V>();
     SwishDxUnAlignVf(
-        dxPtr, xPtr, dyPtr, gammaPtr, betaPtr, c1Ptr, c2Ptr, meanRstdPtr, cGIdx, scaleFactor, calCount);
+        dxPtr, xPtr, dyPtr, gammaPtr, betaPtr, c1Ptr, c2Ptr, meanRstdPtr, cGIdx, swishScaleValue, calCount);
     PipeBarrier<PIPE_V>();
 }
 
@@ -206,7 +207,7 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishDxUnAlignVf
                                                                                  __ubuf__ float* c2Ptr,
                                                                                  __ubuf__ float* meanRstdPtr,
                                                                                  uint32_t cGIdx,
-                                                                                 float scaleFactor,
+                                                                                 float swishScaleValue,
                                                                                  uint32_t calCount)
 {
     AscendC::MicroAPI::MaskReg maskFull0;
@@ -243,16 +244,18 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishDxUnAlignVf
         AscendC::MicroAPI::Mul(vYMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Add(vY0, vYMul0, vBeta, maskFull0);
         AscendC::MicroAPI::Add(vY1, vYMul1, vBeta, maskFull1);
-        AscendC::MicroAPI::Muls(vDenScaled0, vY0, scaleFactor, maskFull0);
-        AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
+        AscendC::MicroAPI::Muls(vYMul0, vY0, swishScaleValue, maskFull0);
+        AscendC::MicroAPI::Muls(vYMul1, vY1, swishScaleValue, maskFull1);
+        AscendC::MicroAPI::Muls(vDenScaled0, vYMul0, float(-1.0), maskFull0);
+        AscendC::MicroAPI::Muls(vDenScaled1, vYMul1, float(-1.0), maskFull1);
         AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
         AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
         AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
-        AscendC::MicroAPI::Div(vDenScaled0, vY0, vDen0, maskFull0);
-        AscendC::MicroAPI::Div(vDenScaled1, vY1, vDen1, maskFull1);
-        AscendC::MicroAPI::Sub(vDenExp0, vY0, vDenScaled0, maskFull0);
-        AscendC::MicroAPI::Sub(vDenExp1, vY1, vDenScaled1, maskFull1);
+        AscendC::MicroAPI::Div(vDenScaled0, vYMul0, vDen0, maskFull0);
+        AscendC::MicroAPI::Div(vDenScaled1, vYMul1, vDen1, maskFull1);
+        AscendC::MicroAPI::Sub(vDenExp0, vYMul0, vDenScaled0, maskFull0);
+        AscendC::MicroAPI::Sub(vDenExp1, vYMul1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vYMul0, vDenExp0, float(1.0), maskFull0);
         AscendC::MicroAPI::Adds(vYMul1, vDenExp1, float(1.0), maskFull1);
         AscendC::MicroAPI::Div(vDswish0, vYMul0, vDen0, maskFull0);
@@ -280,7 +283,7 @@ template <typename T, bool isDeterministic>
 __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXReduceUnAlignVf(
     __ubuf__ float* temp1Ptr, __ubuf__ float* temp2Ptr, __ubuf__ float* dyNewSumPtr,
     __ubuf__ float* xMulDySumPtr, __ubuf__ float* xPtr, __ubuf__ float* dyPtr, __ubuf__ float* gammaPtr,
-    __ubuf__ float* betaPtr, uint32_t cGIdx, float scaleFactor, uint32_t calCount)
+    __ubuf__ float* betaPtr, uint32_t cGIdx, float swishScaleValue, uint32_t calCount)
 {
     AscendC::MicroAPI::MaskReg maskFull0;
     AscendC::MicroAPI::MaskReg maskFull1;
@@ -324,16 +327,18 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRed
         AscendC::MicroAPI::Mul(vYMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Add(vY0, vYMul0, vBeta, maskFull0);
         AscendC::MicroAPI::Add(vY1, vYMul1, vBeta, maskFull1);
-        AscendC::MicroAPI::Muls(vDenScaled0, vY0, scaleFactor, maskFull0);
-        AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
+        AscendC::MicroAPI::Muls(vYMul0, vY0, swishScaleValue, maskFull0);
+        AscendC::MicroAPI::Muls(vYMul1, vY1, swishScaleValue, maskFull1);
+        AscendC::MicroAPI::Muls(vDenScaled0, vYMul0, float(-1.0), maskFull0);
+        AscendC::MicroAPI::Muls(vDenScaled1, vYMul1, float(-1.0), maskFull1);
         AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
         AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
         AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
-        AscendC::MicroAPI::Div(vDenScaled0, vY0, vDen0, maskFull0);
-        AscendC::MicroAPI::Div(vDenScaled1, vY1, vDen1, maskFull1);
-        AscendC::MicroAPI::Sub(vDenExp0, vY0, vDenScaled0, maskFull0);
-        AscendC::MicroAPI::Sub(vDenExp1, vY1, vDenScaled1, maskFull1);
+        AscendC::MicroAPI::Div(vDenScaled0, vYMul0, vDen0, maskFull0);
+        AscendC::MicroAPI::Div(vDenScaled1, vYMul1, vDen1, maskFull1);
+        AscendC::MicroAPI::Sub(vDenExp0, vYMul0, vDenScaled0, maskFull0);
+        AscendC::MicroAPI::Sub(vDenExp1, vYMul1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vYMul0, vDenExp0, float(1.0), maskFull0);
         AscendC::MicroAPI::Adds(vYMul1, vDenExp1, float(1.0), maskFull1);
         AscendC::MicroAPI::Div(vDswish0, vYMul0, vDen0, maskFull0);

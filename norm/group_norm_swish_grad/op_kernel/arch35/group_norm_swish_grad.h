@@ -46,13 +46,14 @@ private:
                                                                  __ubuf__ float* gammaPtr,
                                                                  __ubuf__ float* betaPtr,
                                                                  uint32_t cGIdx,
-                                                                 float scaleFactor,
+                                                                 float swishScaleValue,
                                                                  uint32_t calCount);
 
     __aicore__ inline void SwishGradMulXReduceUnAlignTemplate(const LocalTensor<float>& temp1Local,
         const LocalTensor<float>& temp2Local, const LocalTensor<float>& dyNewSumLocal,
         const LocalTensor<float>& xMulDySumLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
-        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx, float scaleFactor,
+        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx,
+        float swishScaleValue,
         uint32_t calCount);
 
     static __simd_vf__ inline void SwishDxUnAlignVf(__ubuf__ float* dxPtr,
@@ -64,13 +65,13 @@ private:
                                                     __ubuf__ float* c2Ptr,
                                                     __ubuf__ float* meanRstdPtr,
                                                     uint32_t cGIdx,
-                                                    float scaleFactor,
+                                                    float swishScaleValue,
                                                     uint32_t calCount);
 
     __aicore__ inline void SwishDxUnAlignTemplate(const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal,
         const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
         const LocalTensor<float>& c1Local, const LocalTensor<float>& c2Local,
-        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float scaleFactor, uint32_t calCount);
+        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
 
     // UB can hold one complete channel HxW, but not the whole group.
     __aicore__ inline void ComputeChannelFitUb(int32_t taskIdx);
@@ -147,13 +148,14 @@ private:
                                                           __ubuf__ float* gammaPtr,
                                                           __ubuf__ float* betaPtr,
                                                           uint32_t cGIdx,
-                                                          float scaleFactor,
+                                                          float swishScaleValue,
                                                           uint32_t calCount);
 
     __aicore__ inline void SwishGradMulXReduceTemplate(const LocalTensor<float>& temp1Local,
         const LocalTensor<float>& temp2Local, const LocalTensor<float>& dyNewSumLocal,
         const LocalTensor<float>& xMulDySumLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
-        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx, float scaleFactor,
+        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx,
+        float swishScaleValue,
         uint32_t calCount);
 
     static __simd_vf__ inline void SwishDxVf(__ubuf__ float* dxPtr,
@@ -165,13 +167,13 @@ private:
                                              __ubuf__ float* c2Ptr,
                                              __ubuf__ float* meanRstdPtr,
                                              uint32_t cGIdx,
-                                             float scaleFactor,
+                                             float swishScaleValue,
                                              uint32_t calCount);
 
     __aicore__ inline void SwishDxTemplate(const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal,
         const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
         const LocalTensor<float>& c1Local, const LocalTensor<float>& c2Local,
-        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float scaleFactor, uint32_t calCount);
+        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
 
     static __simd_vf__ inline void DualMulReduceSumVf(__ubuf__ float* src0Ptr,
                                              __ubuf__ float* src1Ptr,

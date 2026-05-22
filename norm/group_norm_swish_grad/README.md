@@ -22,11 +22,15 @@ dYTemp_i = \hat{x_i} \cdot gamma + beta
 $$
 
 $$
-dSwishTemp_i = dYTemp_i  - \frac{dYTemp_i}{ \exp {dYTemp_i * (-swishScale)} + 1} + 1
+z_i = dYTemp_i * swishScale
 $$
 
 $$
-dYNew_i = \frac{dSwishTemp_i}{ \exp (- dYTemp_i * swishScale) + 1} * dy
+dSwishTemp_i = z_i  - \frac{z_i}{ \exp {-z_i} + 1} + 1
+$$
+
+$$
+dYNew_i = \frac{dSwishTemp_i}{ \exp {-z_i} + 1} * dy
 $$
 
 $$

@@ -81,7 +81,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     CopyMeanRstdToUb(meanRstdLocal, taskIdx);
     CustomDataCopyIn(gammaLocal, inTbufGammaT, gammaGm, channelIdx, this->cG);
     CustomDataCopyIn(betaLocal, inTbufBetaT, betaGm, channelIdx, this->cG);
-    float scaleFactor = this->swishScale * float(-1.0);
+    float swishScaleValue = this->swishScale;
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
         uint32_t offset = baseOffset + cGIdx * this->eleNumPerChannel;
         xLocal = inQueueX.AllocTensor<float>();
@@ -90,7 +90,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
         CustomDataCopyIn(dyLocal, inTbufDyT, dyGm, offset, onceProcessEleNum);
         MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
         SwishGradMulXReduceTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal, dyLocal,
-            gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
+            gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
     }
@@ -108,7 +108,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
         CustomDataCopyIn(dyLocal, inTbufDyT, dyGm, offset, onceProcessEleNum);
         MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
         SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local,
-            meanRstdLocal, static_cast<uint32_t>(cGIdx), scaleFactor, this->eleNumPerChannel);
+            meanRstdLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
