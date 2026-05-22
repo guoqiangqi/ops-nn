@@ -49,6 +49,10 @@ using namespace op;
 extern "C" {
 #endif
 
+static constexpr size_t MIN_INDICES_FOR_SORTED = 20;
+static constexpr size_t MIN_UPDATES_FOR_SORTED = 100;
+static constexpr size_t MIN_REPETITION_TATIO_FOR_SORTED = 5;
+
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT8,  op::DataType::DT_INT8,      op::DataType::DT_INT16,     op::DataType::DT_INT32,
     op::DataType::DT_INT64,  op::DataType::DT_BOOL,      op::DataType::DT_FLOAT16,   op::DataType::DT_FLOAT,
@@ -84,7 +88,7 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* 
 {
     int64_t indexSize = static_cast<int64_t>(indices->Size());
     int64_t updatesSize = static_cast<int64_t>(updates->Size());
-    int64_t varDim0 = static_cast<int64_t>(varRef.GetDim(0));
+    int64_t varDim0 = static_cast<int64_t>(varRef->GetViewShape().GetDim(0));
     if (indexSize < MIN_INDICES_FOR_SORTED && updatesSize < MIN_UPDATES_FOR_SORTED) {
         if (indexSize / varDim0 <= MIN_REPETITION_TATIO_FOR_SORTED) {
             return false;
@@ -96,6 +100,7 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* 
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
+    deterministicValue = 1;
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
     if (!(isAscend950 && deterministicValue != 0)) {
         return false;
