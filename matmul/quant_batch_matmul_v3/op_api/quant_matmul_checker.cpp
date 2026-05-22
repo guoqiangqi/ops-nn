@@ -46,6 +46,8 @@ static const int64_t PERGROUP_GROUP_SIZE = 32;
 static const int64_t PERGROUP_GROUPSIZEK_SIZE = 256;
 static const int64_t MXFP_DIVISOR_SIZE = 64;
 static const int64_t MXFP_MULTI_BASE_SIZE = 2;
+static const int64_t MX_SCALE_NZ_C0_SIZE = 16;
+static const int64_t MX_SCALE_NZ_DIM = 5;
 static const uint64_t PERBLOCK_BLOCK_SIZE = 128;
 static const int32_t GROUP_M_OFFSET = 32;
 static const int32_t GROUP_N_OFFSET = 16;
@@ -467,40 +469,96 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
     return true;
 }
 
+bool QuantMatmulChecker::IsX2ScaleNz() const
+{
+    return x2Scale_ != nullptr &&
+           static_cast<ge::Format>(ge::GetPrimaryFormat(x2Scale_->GetStorageFormat())) ==
+               op::Format::FORMAT_FRACTAL_NZ;
+}
+
+bool QuantMatmulChecker::CheckMXScaleNzStorageShape() const
+{
+    const op::Shape x2ScaleStorageShape = x2Scale_->GetStorageShape();
+    const auto x2ScaleStorageDim = x2ScaleStorageShape.GetDimNum();
+    if (x2ScaleStorageDim < MX_SCALE_NZ_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, x2Scale(scale)'s NZ storage dimension should be at least %ld, but is %zu.",
+                MX_SCALE_NZ_DIM, x2ScaleStorageDim);
+        return false;
+    }
+    const int64_t expectN1 = CeilDiv(x2NDim_, MX_SCALE_NZ_C0_SIZE);
+    const int64_t expectK1 = CeilDiv(CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE), MX_SCALE_NZ_C0_SIZE);
+    if (x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 1) != MXFP_MULTI_BASE_SIZE ||
+        x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 2) != MX_SCALE_NZ_C0_SIZE ||
+        x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 3) != MX_SCALE_NZ_C0_SIZE ||
+        x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 4) != expectK1 ||
+        x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 5) != expectN1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, x2Scale(scale)'s NZ storage shape should end with [%ld, %ld, 16, 16, 2], "
+                "but actual tail is [%ld, %ld, %ld, %ld, %ld].",
+                expectN1, expectK1, x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 5),
+                x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 4),
+                x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 3),
+                x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 2),
+                x2ScaleStorageShape.GetDim(x2ScaleStorageDim - 1));
+        return false;
+    }
+    return true;
+}
+
 bool QuantMatmulChecker::CheckDimValueMicroScaling() const
 {
     auto x1ScaleMDimIndex = transposeX1_ ? 1 : 0;
-    auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
-    if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_ ||
-        x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
+    if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "In mx quantification, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
-x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %ld, n of x2Scale is %ld.",
-                GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex),
-                GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
+x1Scale is %ld.",
+                GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex));
         return false;
     }
     auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
-    auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
-    if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex) ||
-        CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
+    if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In mx quantification, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, and \
-the k-dimension of x2 and %s need to satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
-actual k_x2 is %ld, k_x2Scale is %ld.",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
-                x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex),
-                x2KDim_, x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex));
+                "In mx quantification, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, \
+actual k_x1 is %ld, k_x1Scale is %ld.",
+                GetX1ScaleName().c_str(), x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex));
         return false;
     }
-    if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
-        x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
+    if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In mx quantification, the last dimension of %s and %s should be 2, \
-actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
-                GetX1ScaleName().c_str(), x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
-                GetX2ScaleName().c_str(), x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
+                "In mx quantification, the last dimension of %s should be 2, actual last dimension of %s is %ld.",
+                GetX1ScaleName().c_str(), GetX1ScaleName().c_str(),
+                x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
+        return false;
+    }
+    if (IsX2ScaleNz()) {
+        CHECK_RET(CheckMXScaleNzStorageShape(), false);
+        if (IsFp4Input(x1_, x2_)) {
+            CHECK_RET(CheckMXFP4FP8ParamsNDOrNZ(), false);
+        }
+        return true;
+    }
+    auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
+    if (x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, the n-dimension of x2 and %s should be same, actual n of x2 is %ld, \
+n of x2Scale is %ld.",
+                GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
+        return false;
+    }
+    auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
+    if (CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, the k-dimension of x2 and %s need to satisfy ceil(k_x2, 64) = k_x2Scale, \
+actual k_x2 is %ld, k_x2Scale is %ld.",
+                GetX2ScaleName().c_str(), x2KDim_, x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex));
+        return false;
+    }
+    if (x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, the last dimension of %s should be 2, actual last dimension of %s is %ld.",
+                GetX2ScaleName().c_str(), GetX2ScaleName().c_str(),
+                x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
         return false;
     }
     if (IsFp4Input(x1_, x2_)) {
@@ -629,6 +687,13 @@ bool QuantMatmulChecker::InferGroupSizeN(
         transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
+        if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2Scale->GetStorageFormat())) ==
+            op::Format::FORMAT_FRACTAL_NZ) {
+            if (groupSizeN == 0ULL) {
+                groupSizeN = 1ULL;
+            }
+            return true;
+        }
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
     } else {
         if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
@@ -953,7 +1018,7 @@ the dimension of %s should be %zu. Actual dimension of %s: %zu.",
                         GetX1ScaleName().c_str(), MX_SCALE_DIM, GetX1ScaleName().c_str(), x1ScaleDim);
                 return false;
             }
-            if (x2ScaleDim != MX_SCALE_DIM) {
+            if (!IsX2ScaleNz() && x2ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In mx quantification, \
 the dimension of %s should be %zu. Actual dimension of %s: %zu.",
                         GetX2ScaleName().c_str(), MX_SCALE_DIM, GetX2ScaleName().c_str(), x2ScaleDim);
@@ -1130,7 +1195,13 @@ bool QuantMatmulChecker::CheckFormat() const
     if (x1Scale_ != nullptr) {
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    auto x2ScaleStorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()));
+    if (IsMicroScaling(x1Scale_, x2Scale_) && x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ) {
+        CHECK_RET(x2ScaleStorageFormat == op::Format::FORMAT_ND ||
+                  x2ScaleStorageFormat == op::Format::FORMAT_FRACTAL_NZ, false);
+    } else {
+        CHECK_RET(x2ScaleStorageFormat == op::Format::FORMAT_ND, false);
+    }
     if (x2Offset_ != nullptr) {
         CHECK_RET(x2Offset_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }

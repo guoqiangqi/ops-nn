@@ -21,7 +21,8 @@
 using namespace Cmct;
 using namespace Cmct::Gemm;
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
+    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class scaleBLayout, class cLayout,
+    uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxBasicApiKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
@@ -47,43 +48,41 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
     using BlockMmad = Block::BlockMmadMx<
-        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout,
-        void>;
+        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, scaleBLayout, OutType, cLayout,
+        BiasType, cLayout, void>;
 
     // 定义Kernel类型
     using MatmulKernel =
         Cmct::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
-    DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
-    using QBMMTiling = typename MatmulKernel::QBMMTiling;
-    QBMMTiling qbmmParams{quantBmmTilingData_->params.batchA1,
-                          quantBmmTilingData_->params.batchA2,
-                          quantBmmTilingData_->params.batchA3,
-                          quantBmmTilingData_->params.batchA4,
-                          quantBmmTilingData_->params.batchB1,
-                          quantBmmTilingData_->params.batchB2,
-                          quantBmmTilingData_->params.batchB3,
-                          quantBmmTilingData_->params.batchB4,
-                          quantBmmTilingData_->params.batchC1,
-                          quantBmmTilingData_->params.batchC2,
-                          quantBmmTilingData_->params.batchC3,
-                          quantBmmTilingData_->params.batchC4,
-                          quantBmmTilingData_->params.biasThreeDim,
-                          matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                          static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C)};
-    Params params = {
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData =
+        static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
+    const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams& dataParams = quantBmmTilingData->params;
+    const DequantBmm::BasicAPICubeTiling& matmulTiling = quantBmmTilingData->matmulTiling;
+    const DequantBmm::SlidingWindowParams& slidingWindowParams = quantBmmTilingData->adaptiveSlidingWin;
+    MatmulKernel{}(Params{
+        {matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
         {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
-        qbmmParams};
-    MatmulKernel qbmm;
-    qbmm(params);
+        {dataParams.batchA1,
+         dataParams.batchA2,
+         dataParams.batchA3,
+         dataParams.batchA4,
+         dataParams.batchB1,
+         dataParams.batchB2,
+         dataParams.batchB3,
+         dataParams.batchB4,
+         dataParams.batchC1,
+         dataParams.batchC2,
+         dataParams.batchC3,
+         dataParams.batchC4,
+         dataParams.biasThreeDim,
+         matmulTiling.baseM,
+         matmulTiling.baseN,
+         matmulTiling.baseK,
+         matmulTiling.isBias,
+         matmulTiling.dbL0C}});
 }
-
