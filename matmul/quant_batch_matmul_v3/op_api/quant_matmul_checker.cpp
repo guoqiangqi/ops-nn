@@ -567,7 +567,7 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", scaleName.c_str(), FormatString("%s=%ld", dimensionName, scaleSize).c_str(),
-            FormatString("The %s dimension of %s must be a positive number.", dimensionName, scaleName.c_str())
+            FormatString("The %s dimension of %s must be positive.", dimensionName, scaleName.c_str())
                 .c_str());
         return false;
     }
@@ -1176,7 +1176,7 @@ bool QuantMatmulChecker::CheckL0c2outPertensorPerchannel() const
     if (!(x2Scale_->GetDataType() == op::DataType::DT_FLOAT || x2Scale_->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            FormatString("When out dtype is INT32, the dtype of %s must be FLOAT or BF16.",
+            FormatString("When out dtype is INT32, the dtype of %s must be FLOAT or BFLOAT16.",
                 GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1262,7 +1262,7 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
             RemoveDtInDtype(op::ToString(outType_).GetString()).c_str(),
-            FormatString("When x1/x2 are INT8/INT4 and %s, %s are FLOAT, the dtype of out must be BF16 or FLOAT16.",
+            FormatString("When x1/x2 are INT8/INT4 and %s, %s are FLOAT, the dtype of out must be BFLOAT16 or FLOAT16.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1308,7 +1308,7 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
             op::ToString(out_->GetDataType()).GetString(),
-            "In a4w4 scenario, the dtype of out must be FLOAT16 or BF16.");
+            "In a4w4 scenario, the dtype of out must be FLOAT16 or BFLOAT16.");
         return false;
     }
     return true;

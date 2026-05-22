@@ -551,7 +551,10 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
             FormatString("%s, %s, %s, %s", op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                 op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString()).c_str(),
-            "The dtype combination of x1, x2, x1Scale and x2Scale must be supported.");
+            FormatString("When the dtypes of x1 and x2 are %s and %s, and the dtypes of x1Scale and x2Scale are %s "
+                         "and %s, this dtype combination can not be supported.",
+                op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
+                op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -574,7 +577,7 @@ bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", scaleName.c_str(), std::to_string(scaleSize).c_str(),
-            FormatString("The %s dimension of %s must be a positive number.", dimensionName, scaleName.c_str()).c_str());
+            FormatString("The %s dimension of %s must be positive.", dimensionName, scaleName.c_str()).c_str());
         return false;
     }
     if (groupSize == 0L) {

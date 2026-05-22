@@ -269,7 +269,7 @@ static inline bool CheckDtypeValidOnOnlyL0c2outForA4W4(TupleTensor mandatoryTens
         }
     }
     if (out->GetDataType() != op::DataType::DT_FLOAT16 && out->GetDataType() != op::DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be FLOAT16 or BF16 in a4w4 scenario, actual dtype is %s.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be FLOAT16 or BFLOAT16 in a4w4 scenario, actual dtype is %s.",
                 op::ToString(out->GetDataType()).GetString());
         return false;
     }
@@ -293,7 +293,7 @@ actual dtype is %s.", op::ToString(out->GetDataType()).GetString());
         }
         if (out->GetDataType() != op::DataType::DT_FLOAT16 && out->GetDataType() != op::DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "When pertokenScaleOptional is not nullptr, out dtype should be FLOAT16 or BF16, actual dtype is %s.",
+                    "When pertokenScaleOptional is not nullptr, out dtype should be FLOAT16 or BFLOAT16, actual dtype is %s.",
                     op::ToString(out->GetDataType()).GetString());
             return false;
         }
@@ -313,7 +313,7 @@ or UINT64, actual dtype is %s.", op::ToString(scale->GetDataType()).GetString())
         if (bias != nullptr && bias->GetDataType() == op::DataType::DT_FLOAT &&
             out->GetDataType() != op::DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "When pertokenScaleOptional is nullptr and bias dtype is FLOAT, out dtype should be BF16, \
+                    "When pertokenScaleOptional is nullptr and bias dtype is FLOAT, out dtype should be BFLOAT16, \
 actual dtype is %s.", op::ToString(out->GetDataType()).GetString());
             return false;
         }
@@ -337,14 +337,14 @@ static inline bool CheckDtypeValidInBf16OutScenario(TupleTensor mandatoryTensors
         scale->GetDataType() == op::DataType::DT_FLOAT || scale->GetDataType() == op::DataType::DT_UINT64);
     if (passScaleCheckA8W4) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is BF16, scale dtype should be BF16/FLOAT/UINT64 in A8W4 scenario, actual dtype is %s.",
+                "When out dtype is BFLOAT16, scale dtype should be BFLOAT16/FLOAT/UINT64 in A8W4 scenario, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
     bool passScaleCheckOthers = !isA8W4 && !(scale->GetDataType() == op::DataType::DT_BF16 || scale->GetDataType() == op::DataType::DT_FLOAT);
     if (passScaleCheckOthers) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is BF16, scale dtype should be BF16/FLOAT in A4W4/A8W8 scenario, actual dtype is %s.",
+                "When out dtype is BFLOAT16, scale dtype should be BFLOAT16/FLOAT in A4W4/A8W8 scenario, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
@@ -358,14 +358,14 @@ static inline bool CheckDtypeValidOnOnlyL0c2outForUnclassified(TupleTensor manda
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     if (bias != nullptr && bias->GetDataType() == op::DataType::DT_BF16 &&
         out->GetDataType() != op::DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When bias dtype is BF16, out dtype should be BF16, actual dtype is %s.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When bias dtype is BFLOAT16, out dtype should be BFLOAT16, actual dtype is %s.",
                 op::ToString(out->GetDataType()).GetString());
         return false;
     }
     if (scale->GetDataType() == op::DataType::DT_BF16 && out->GetDataType() != op::DataType::DT_BF16 &&
         out->GetDataType() != op::DataType::DT_INT32) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When scale dtype is BF16, out dtype should be BF16 or INT32, actual dtype is %s",
+                "When scale dtype is BFLOAT16, out dtype should be BFLOAT16 or INT32, actual dtype is %s",
                 op::ToString(out->GetDataType()).GetString());
         return false;
     }
@@ -382,7 +382,7 @@ static inline bool CheckDtypeValidOnOnlyL0c2outForUnclassified(TupleTensor manda
     if (out->GetDataType() == op::DataType::DT_INT32 &&
         !(scale->GetDataType() == op::DataType::DT_FLOAT || scale->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is INT32, scale dtype should be FLOAT or BF16, actual dtype is %s.",
+                "When out dtype is INT32, scale dtype should be FLOAT or BFLOAT16, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
@@ -846,7 +846,7 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale",
                 x2Scale == nullptr ? "null" : op::ToString(x2Scale->GetDataType()).GetString(),
-                "In A8W4 mode, the dtype of x2Scale must be BF16 or FLOAT16.");
+                "In A8W4 mode, the dtype of x2Scale must be BFLOAT16 or FLOAT16.");
             return false;
         }
 
@@ -864,7 +864,7 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
             if (bias->GetDataType() != DataType::DT_BF16 && bias->GetDataType() != DataType::DT_FLOAT16) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                     "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias", op::ToString(bias->GetDataType()).GetString(),
-                    "When the quant mode is A8W4 mx, the dtype of bias must be BF16 or FLOAT16.");
+                    "When the quant mode is A8W4 mx, the dtype of bias must be BFLOAT16 or FLOAT16.");
                 return false;
             }
             // 检查2：bias dtype 必须与 out dtype 一致
@@ -1152,7 +1152,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
         if (out->GetDataType() != op::DataType::DT_BF16 && out->GetDataType() != op::DataType::DT_FLOAT16) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out", op::ToString(out->GetDataType()).GetString(),
-                "In A8W4 scenario, the dtype of out must be BF16 or FLOAT16.");
+                "In A8W4 scenario, the dtype of out must be BFLOAT16 or FLOAT16.");
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
