@@ -237,15 +237,6 @@ static ge::graphStatus Tiling4ForeachLog2Tiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachLog10Tiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -563,10 +554,6 @@ IMPL_OP_OPTILING(ForeachLog1p)
 
 IMPL_OP_OPTILING(ForeachLog2)
     .Tiling(Tiling4ForeachLog2Tiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLog10)
-    .Tiling(Tiling4ForeachLog10Tiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachMulScalar)
