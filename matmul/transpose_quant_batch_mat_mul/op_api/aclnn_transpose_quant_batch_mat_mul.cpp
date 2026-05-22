@@ -405,6 +405,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    //不支持x1Format、 outFormat为NZ
+    if (ge::GetPrimaryFormat(x1->GetStorageFormat()) != Format::FORMAT_ND ||
+        ge::GetPrimaryFormat(out->GetStorageFormat()) != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of x1 or out must be FORMAT_ND.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     // 构建matmul计算图
     const aclTensor* tqbmmOut = nullptr;
     tqbmmOut = BuildTransposeQuantBatchMatMulGraph(x1, x2, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
