@@ -44,7 +44,7 @@ constexpr uint32_t PAD_DISABLE = 0;
 constexpr uint32_t PAD_ENABLE = 1;
 constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;
-constexpr uint32_t THREAD_NUM_256 = 512;
+constexpr uint32_t THREAD_NUM_256 = 256;
 constexpr uint32_t THREAD_NUM_512 = 512;
 
 using namespace AscendC;
