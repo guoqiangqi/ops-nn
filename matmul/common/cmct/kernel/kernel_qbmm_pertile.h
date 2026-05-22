@@ -73,7 +73,7 @@ public:
 
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = typename BlockSchedulerOp::BlockCoord;
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
 
@@ -141,8 +141,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessWithoutBatch(
-        const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound);
+    __aicore__ inline void ProcessWithoutBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline void UpdateOffset(uint64_t batchA4Offset, uint64_t batchB4Offset, uint64_t batchC4Offset);
     __aicore__ inline void UpdateMMGlobalAddr();
@@ -167,7 +166,6 @@ private:
     bool isBias_{false};
     bool isBiasThreeDim_{false};
     bool isPertile_;
-    bool needUpdateTail_{false};
 };
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
@@ -177,7 +175,7 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     BlockSchedulerOp bs(params.problemShape, params.schParams);
 
     if (params.problemShape.b == 1UL) {
-        ProcessWithoutBatch(params, bs, 0, true);
+        ProcessWithoutBatch(params, bs);
         End();
         return;
     }
@@ -270,9 +268,6 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     uint64_t batchC1Offset = 0;
     uint64_t batchA1Offset = 0;
     uint64_t batchB1Offset = 0;
- 	uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
-    uint64_t nonTailRoundCnt = (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
-    uint64_t curBatchC = 1UL;
     for (uint32_t b1Index = 0; b1Index < p.batchC1; ++b1Index) {
         uint64_t batchC2Offset = batchC1Offset;
         uint64_t batchA2Offset = batchA1Offset;
@@ -289,10 +284,8 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
                 uint64_t batchB4Offset = batchB3Offset;
 
                 for (uint32_t b4Index = 0; b4Index < p.batchC4; ++b4Index) {
-                    bool isTailRound = curBatchC * bs.GetTotalCnt() > nonTailRoundCnt;
                     UpdateOffset(batchA4Offset, batchB4Offset, batchC4Offset);
-                    ProcessWithoutBatch(params, bs, params.problemShape.b - curBatchC, isTailRound);
-                    curBatchC++;
+                    ProcessWithoutBatch(params, bs);
                     batchC4Offset += 1;
                     batchA4Offset += multiA4C4;
                     batchB4Offset += multiB4C4;
@@ -313,21 +306,13 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::ProcessWithoutBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
+    const Params& params, BlockSchedulerOp& bs)
 {
     UpdateMMGlobalAddr();
     CoordClass coord(
         Get<MNK_M>(problemShape_), Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_), params.epilogueParams.baseM,
         params.epilogueParams.baseN, params.epilogueParams.baseK);
     BlockCoord tileIdx;
-    // both tail of current batch and rest batch are tail round
-    if (needUpdateTail_ || (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) *
-                                                   params.schParams.mTailTile * params.schParams.nTailTile <=
-                                               AscendC::GetBlockNum())) {
-        needUpdateTail_ = true;
-        bs.UpdateTailTile(params.schParams.mTailTile, params.schParams.nTailTile);
-    }
-
     while (bs.GetTileIdx(tileIdx)) {
         BlockShape singleShape;
         if (isPertile_) {
@@ -411,4 +396,3 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-

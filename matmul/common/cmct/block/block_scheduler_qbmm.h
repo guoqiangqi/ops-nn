@@ -51,7 +51,7 @@ public:
     int64_t mainRow_{0};
 
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = AscendC::Coord<int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
     using AType = AType_;
 
@@ -105,6 +105,9 @@ public:
         } else {
             nBaseTailMain_ = n - (nCnt_ - 1) * baseN_;
         }
+        if ((endBlockIdx_ + 1) * params.mTailTile * params.nTailTile <= blockNum_) {
+            UpdateTailTile(params.mTailTile, params.nTailTile);
+        }
     }
 
     __aicore__ inline void UpdateTailTile(uint32_t mTailTile, uint32_t nTailTile)
@@ -128,11 +131,6 @@ public:
     __aicore__ inline int64_t GetTotalCnt()
     {
         return totalCnt_;
-    }
-
-    __aicore__ inline int64_t GetEndBlockIdx()
-    {
-        return endBlockIdx_;
     }
 
     /**
