@@ -175,7 +175,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
     bool transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     if (transposeX1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true", "only transposeX1=false is supported");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support transposeX1 is false.");
         return false;
     }
 
@@ -631,8 +631,8 @@ static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     if (bias != nullptr) {
         if (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != x2NDim) {
-            OP_LOGE_FOR_INVALID_SHAPE(
-                    kOpName, "bias", op::ToString(bias->GetViewShape()).GetString(), "[1, n]");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias shape must be [1, %ld], which are [%ld, %ld]", x2NDim,
+                    bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1));
             return false;
         }
     }
@@ -644,8 +644,8 @@ static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_
         }
     }
     if (out->GetViewShape().GetDim(0) != x1MDim || out->GetViewShape().GetDim(1) != x2NDim) {
-        OP_LOGE_FOR_INVALID_SHAPE(
-                kOpName, "out", op::ToString(out->GetViewShape()).GetString(), "[m, n]");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The out shape must be [%ld, %ld], which are [%ld, %ld]", x1MDim, x2NDim,
+                out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1));
         return false;
     }
     return true;
