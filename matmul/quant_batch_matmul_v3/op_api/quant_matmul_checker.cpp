@@ -526,8 +526,7 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
     auto x2KDimNum = x2DimNum - (transposeX2_ ? 1 : PENULTIMATE_DIM);
     // m dim
     if (CeilDiv(x1Shape.GetDim(mDimNum), static_cast<int64_t>(groupSizeM)) != x1ScaShape.GetDim(mDimNum)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
             FormatString("x1, %s", GetX1ScaleName().c_str()).c_str(),
             FormatString("m_x1=%ld, m_%s=%ld, groupSizeM=%lu",
                 x1Shape.GetDim(mDimNum), GetX1ScaleName().c_str(), x1ScaShape.GetDim(mDimNum), groupSizeM).c_str(),
@@ -535,11 +534,8 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
                 "ceil(m_x1 / groupSizeM).", GetX1ScaleName().c_str()).c_str());
         return false;
     }
-
-    if (CeilDiv(x1Shape.GetDim(x1KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
-        x1ScaShape.GetDim(x1KDimNum)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+    if (CeilDiv(x1Shape.GetDim(x1KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x1ScaShape.GetDim(x1KDimNum)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
             FormatString("x1, %s", GetX1ScaleName().c_str()).c_str(),
             FormatString("k_x1=%ld, k_%s=%ld",
                 x1Shape.GetDim(x1KDimNum), GetX1ScaleName().c_str(), x1ScaShape.GetDim(x1KDimNum)).c_str(),
@@ -548,8 +544,7 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(nDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(nDimNum)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
             FormatString("x2, %s", GetX2ScaleName().c_str()).c_str(),
             FormatString("n_x2=%ld, n_%s=%ld",
                 x2Shape.GetDim(nDimNum), GetX2ScaleName().c_str(), x2ScaShape.GetDim(nDimNum)).c_str(),
@@ -557,11 +552,8 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
                 "ceil(n_x2 / 128).", GetX2ScaleName().c_str()).c_str());
         return false;
     }
-
-    if (CeilDiv(x2Shape.GetDim(x2KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
-        x2ScaShape.GetDim(x2KDimNum)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+    if (CeilDiv(x2Shape.GetDim(x2KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(x2KDimNum)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
             FormatString("x2, %s", GetX2ScaleName().c_str()).c_str(),
             FormatString("k_x2=%ld, k_%s=%ld",
                 x2Shape.GetDim(x2KDimNum), GetX2ScaleName().c_str(), x2ScaShape.GetDim(x2KDimNum)).c_str(),
