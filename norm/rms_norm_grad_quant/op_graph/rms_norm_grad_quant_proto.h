@@ -43,7 +43,7 @@ namespace ge {
         Defaults to DT_HIFLOAT8.
 * @par Outputs
 * @li dx: The gradient of input "x", Has the same type and shape as "x".
-*     A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
+*     A Tensor. Support dtype: [float32, float16, bfloat16, hifloat8, int8], support format: [ND].
 * @li dgamma: The gradient of input "gamma". Has the same type and shape as "gamma".
 *     A Tensor. Support dtype: [float32], support format: [ND].
 */
