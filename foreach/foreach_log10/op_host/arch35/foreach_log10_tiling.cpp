@@ -31,6 +31,7 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
+constexpr int32_t MAX_TENSOR_NUM = 256;
 
 struct ForeachLog10CompileInfo {};
 
@@ -72,6 +73,10 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        tensorNum > MAX_TENSOR_NUM,
+        OP_LOGE(context, "tensorNum should be less than or equal to 256"),
+        return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
