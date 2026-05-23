@@ -526,35 +526,47 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
     auto x2KDimNum = x2DimNum - (transposeX2_ ? 1 : PENULTIMATE_DIM);
     // m dim
     if (CeilDiv(x1Shape.GetDim(mDimNum), static_cast<int64_t>(groupSizeM)) != x1ScaShape.GetDim(mDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
-matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the m-dimension of x1Scale(pertoken_scale) \
-and x1 must satisfy the relationship: ceil(m_x1, groupSizeM) == m_x1Scale, actual m_x1 is %ld, m_x1Scale is %ld, \
-groupSizeM is %lu.", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupSizeM);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1, %s", GetX1ScaleName().c_str()).c_str(),
+            FormatString("m_x1=%ld, m_%s=%ld, groupSizeM=%lu",
+                x1Shape.GetDim(mDimNum), GetX1ScaleName().c_str(), x1ScaShape.GetDim(mDimNum), groupSizeM).c_str(),
+            FormatString("When the quant mode is G-B or B-B, the m dimension of %s must be equal to "
+                "ceil(m_x1 / groupSizeM).", GetX1ScaleName().c_str()).c_str());
         return false;
     }
 
     if (CeilDiv(x1Shape.GetDim(x1KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
         x1ScaShape.GetDim(x1KDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
-matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x1Scale(pertoken_scale) \
-and x1 must satisfy the relationship: ceil(k_x1, 128) == k_x1Scale, actual k_x1 is %ld, k_x1Scale is %ld.",
-                x1Shape.GetDim(x1KDimNum), x1ScaShape.GetDim(x1KDimNum));
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1, %s", GetX1ScaleName().c_str()).c_str(),
+            FormatString("k_x1=%ld, k_%s=%ld",
+                x1Shape.GetDim(x1KDimNum), GetX1ScaleName().c_str(), x1ScaShape.GetDim(x1KDimNum)).c_str(),
+            FormatString("When the quant mode is G-B or B-B, the k dimension of %s must be equal to "
+                "ceil(k_x1 / 128).", GetX1ScaleName().c_str()).c_str());
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(nDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(nDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
-matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the n-dimension of x2Scale(scale) and \
-x2 must satisfy the relationship: ceil(n_x2, 128) == n_x2Scale, actual n_x2 is %ld, n_x2Scale is %ld.",
-               x2Shape.GetDim(nDimNum), x2ScaShape.GetDim(nDimNum));
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x2, %s", GetX2ScaleName().c_str()).c_str(),
+            FormatString("n_x2=%ld, n_%s=%ld",
+                x2Shape.GetDim(nDimNum), GetX2ScaleName().c_str(), x2ScaShape.GetDim(nDimNum)).c_str(),
+            FormatString("When the quant mode is G-B or B-B, the n dimension of %s must be equal to "
+                "ceil(n_x2 / 128).", GetX2ScaleName().c_str()).c_str());
         return false;
     }
 
     if (CeilDiv(x2Shape.GetDim(x2KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) !=
         x2ScaShape.GetDim(x2KDimNum)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode is G-B or B-B, \
-matrix multiplication is (batchx1, m, k) @ (batchX2, k, n) = (batch, m, n), the k-dimension of x2Scale(scale) and \
-x2 must satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 is %ld, k_x2Scale is %ld.",
-               x2Shape.GetDim(x2KDimNum), x2ScaShape.GetDim(x2KDimNum));
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x2, %s", GetX2ScaleName().c_str()).c_str(),
+            FormatString("k_x2=%ld, k_%s=%ld",
+                x2Shape.GetDim(x2KDimNum), GetX2ScaleName().c_str(), x2ScaShape.GetDim(x2KDimNum)).c_str(),
+            FormatString("When the quant mode is G-B or B-B, the k dimension of %s must be equal to "
+                "ceil(k_x2 / 128).", GetX2ScaleName().c_str()).c_str());
         return false;
     }
     return true;
@@ -770,9 +782,11 @@ bool QuantMatmulChecker::CheckDimValue() const
     bool isA4W4PergroupNonSymmetric = IsA4W4PergroupNonSymmetric(groupSizeK);
     if (!isA4W4PergroupNonSymmetric && x2Scale_->GetViewShape().GetDim(0) != x2NDim_ &&
         x2Scale_->GetViewShape().GetDim(0) != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the quant mode of x2 is pertensor or perchannel, \
-the size of %s's last dimension must be equal to the size of x2's n dimension %ld or 1, but actual is %ld.",
-                GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(0));
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
+            std::to_string(x2Scale_->GetViewShape().GetDim(0)).c_str(),
+            FormatString("When the quant mode of x2 is pertensor or perchannel, the last dimension of %s must be "
+                "%ld or 1.", GetX2ScaleName().c_str(), x2NDim_).c_str());
         return false;
     }
 
@@ -1113,7 +1127,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
-            "When format of x2 is FRACTAL_NZ, the dtypes of x1 and x2 must be "
+            "When the format of x2 is FRACTAL_NZ, the dtypes of x1 and x2 must be "
             "INT8/HIFLOAT8/FLOAT8_E4M3FN/FLOAT4_E2M1.");
         return false;
     }
@@ -1126,7 +1140,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", op::ToString(x1Scale_->GetDataType()).GetString(),
                 op::ToString(x2Scale_->GetDataType()).GetString()).c_str(),
-            "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, the dtypes of x1Scale and x2Scale "
+            "When the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, the dtypes of x1Scale and x2Scale "
             "must be FLOAT8_E8M0.");
         return false;
     }
@@ -1138,7 +1152,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", op::ToString(x1Scale_->GetDataType()).GetString(),
                 op::ToString(x2Scale_->GetDataType()).GetString()).c_str(),
-            "When format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, the dtypes of x1Scale and x2Scale "
+            "When the format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, the dtypes of x1Scale and x2Scale "
             "must be FLOAT8_E8M0.");
         return false;
     }
@@ -1148,7 +1162,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
           x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, the dtype of x2Scale must be UINT64 or "
+            "When the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, the dtype of x2Scale must be UINT64 or "
             "INT64.");
         return false;
     }
@@ -1189,7 +1203,7 @@ bool QuantMatmulChecker::CheckL0c2outPertensorPerchannel() const
     if (!(x2Scale_->GetDataType() == op::DataType::DT_FLOAT || x2Scale_->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            FormatString("When out dtype is INT32, the dtype of %s must be FLOAT or BFLOAT16.",
+            FormatString("When the dtype of out is INT32, the dtype of %s must be FLOAT or BFLOAT16.",
                 GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1197,7 +1211,7 @@ bool QuantMatmulChecker::CheckL0c2outPertensorPerchannel() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(BIAS_NAME, interfaceType_).c_str(),
             op::ToString(bias_->GetDataType()).GetString(),
-            "When out dtype is INT32, the dtype of bias must be INT32.");
+            "When the dtype of out is INT32, the dtype of bias must be INT32.");
         return false;
     }
     return true;
@@ -1211,7 +1225,7 @@ bool QuantMatmulChecker::CheckFloat16OutBiasAndOffset() const
     if (x2Offset_ != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-            FormatString("When out dtype is FLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
+            FormatString("When the dtype of out is FLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
         return false;
     }
     return true;
@@ -1234,7 +1248,7 @@ bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
         if (x2Offset_ != nullptr) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("When out dtype is BFLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
+                FormatString("When the dtype of out is BFLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
             return false;
         }
     } else if (outType_ == op::DataType::DT_INT8) {
@@ -1380,7 +1394,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel4Int8Input() con
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(BIAS_NAME, interfaceType_).c_str(),
                 op::ToString(bias_->GetDataType()).GetString(),
-                "When out dtype is INT32, the dtype of bias must be INT32.");
+                "When the dtype of out is INT32, the dtype of bias must be INT32.");
             return false;
         }
         if (outType_ == op::DataType::DT_BF16 &&
@@ -1414,7 +1428,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
-            "When out dtype is INT32, the dtypes of x1 and x2 must be INT8.");
+            "When the dtype of out is INT32, the dtypes of x1 and x2 must be INT8.");
         return false;
     }
     if (IsInt8Input(x1_, x2_) || IsInt4Input(x1_, x2_)) {
@@ -1577,7 +1591,7 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     if (outType_ == op::DataType::DT_INT32 && x1Scale_ != nullptr) { 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(), "not null",
-            "When out dtype is INT32, pertokenScaleOptional/x1Scale(pertokenScale) must be null.");
+            "When the dtype of out is INT32, pertokenScaleOptional/x1Scale(pertokenScale) must be null.");
         return ACLNN_ERR_PARAM_INVALID; 
     }
     if (x1Scale_ == nullptr) { // pertensor/perchannel

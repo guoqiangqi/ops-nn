@@ -337,14 +337,14 @@ static inline bool CheckDtypeValidInBf16OutScenario(TupleTensor mandatoryTensors
         scale->GetDataType() == op::DataType::DT_FLOAT || scale->GetDataType() == op::DataType::DT_UINT64);
     if (passScaleCheckA8W4) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is BFLOAT16, scale dtype should be BFLOAT16/FLOAT/UINT64 in A8W4 scenario, actual dtype is %s.",
+                "When the dtype of out is BFLOAT16, scale dtype should be BFLOAT16/FLOAT/UINT64 in A8W4 scenario, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
     bool passScaleCheckOthers = !isA8W4 && !(scale->GetDataType() == op::DataType::DT_BF16 || scale->GetDataType() == op::DataType::DT_FLOAT);
     if (passScaleCheckOthers) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is BFLOAT16, scale dtype should be BFLOAT16/FLOAT in A4W4/A8W8 scenario, actual dtype is %s.",
+                "When the dtype of out is BFLOAT16, scale dtype should be BFLOAT16/FLOAT in A4W4/A8W8 scenario, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
@@ -375,20 +375,20 @@ static inline bool CheckDtypeValidOnOnlyL0c2outForUnclassified(TupleTensor manda
     if (out->GetDataType() == op::DataType::DT_INT8 &&
         !(scale->GetDataType() == op::DataType::DT_INT64 || scale->GetDataType() == op::DataType::DT_UINT64)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is INT8, scale dtype should be INT64 or UINT64, actual dtype is %s.",
+                "When the dtype of out is INT8, scale dtype should be INT64 or UINT64, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
     if (out->GetDataType() == op::DataType::DT_INT32 &&
         !(scale->GetDataType() == op::DataType::DT_FLOAT || scale->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When out dtype is INT32, scale dtype should be FLOAT or BFLOAT16, actual dtype is %s.",
+                "When the dtype of out is INT32, scale dtype should be FLOAT or BFLOAT16, actual dtype is %s.",
                 op::ToString(scale->GetDataType()).GetString());
         return false;
     }
     if (out->GetDataType() == op::DataType::DT_INT32 && bias != nullptr &&
         bias->GetDataType() != op::DataType::DT_INT32) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When out dtype is INT32, bias dtype should be INT32, actual dtype is %s.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the dtype of out is INT32, bias dtype should be INT32, actual dtype is %s.",
                 op::ToString(bias->GetDataType()).GetString());
         return false;
     }
@@ -831,7 +831,7 @@ static bool CheckA8W4TcGDtype(const aclTensor *x2Scale, const aclTensor *bias, c
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias, yScale",
             FormatString("bias=%s, yScale=%s", bias == nullptr ? "null" : "not null",
                 yScale == nullptr ? "null" : "not null").c_str(),
-            "When the quant mode is A8W4 t-cg, bias must be null and yScale cannot be null.");
+            "When the quant mode is A8W4 t-cg, bias must be null and yScale can not be null.");
         return false;
     }
     if (x2Scale == nullptr ||
@@ -995,7 +995,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out",
             FormatString("[%ld, %ld]", out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1)).c_str(),
-            FormatString("The shape of out must be within the range [%ld, %ld].", x1MDim, x2NDim).c_str());
+            FormatString("The shape of out must be [%ld, %ld].", x1MDim, x2NDim).c_str());
         return false;
     }
 
@@ -1005,7 +1005,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "yScale",
                 FormatString("[%ld, %ld]", yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1))
                     .c_str(),
-                FormatString("The shape of yScale must be within the range [1, %ld].", x2NDim).c_str());
+                FormatString("The shape of yScale must be [1, %ld].", x2NDim).c_str());
             return false;
         }
     }
@@ -1177,7 +1177,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2",
             FormatString("k=%ld, n=%ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
-            "When the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 must not be 1.");
+            "When the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1.");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
