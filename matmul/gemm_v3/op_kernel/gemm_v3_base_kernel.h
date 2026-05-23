@@ -30,6 +30,7 @@
 #include "../transpose_batch_mat_mul/pp_matmul_common.h"
 #include "gemm_v3_tiling_data.h"
 #include "kernel_tensor.h"
+#include <type_traits>
 
 namespace PpMatMulNS {
 
@@ -42,6 +43,7 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA = DataFormat::ND,
@@ -186,7 +188,7 @@ private:
 private:
     AscendC::GlobalTensor<InDtype> gmA_;
     AscendC::GlobalTensor<InDtype> gmB_;
-    AscendC::GlobalTensor<OutDtype> gmC_;
+    AscendC::GlobalTensor<BiasDtype> gmC_;
     AscendC::GlobalTensor<OutDtype> gmY_;
     AscendC::GlobalTensor<AccumDtype> gmWorkspace_;
     AscendC::LocalTensor<InDtype> l1BaseA_;
@@ -195,7 +197,7 @@ private:
     AscendC::LocalTensor<InDtype> l0BaseB_;
     AscendC::LocalTensor<AccumDtype> l0BaseC_;
     AscendC::LocalTensor<AccumDtype> ubSum_;
-    AscendC::LocalTensor<OutDtype> ubC_;
+    AscendC::LocalTensor<BiasDtype> ubC_;
     AscendC::LocalTensor<OutDtype> ubY_;
     AscendC::LocalTensor<AccumDtype> ubProd_;
 
@@ -226,12 +228,13 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::Init(
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::Init(
     __gm__ uint8_t* __restrict__ a,
     __gm__ uint8_t* __restrict__ b,
     __gm__ uint8_t* __restrict__ c,
@@ -269,7 +272,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 
     gmA_.SetGlobalBuffer(reinterpret_cast<__gm__ InDtype*>(a));
     gmB_.SetGlobalBuffer(reinterpret_cast<__gm__ InDtype*>(b));
-    gmC_.SetGlobalBuffer(reinterpret_cast<__gm__ OutDtype*>(c));
+    gmC_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasDtype*>(c));
     gmY_.SetGlobalBuffer(reinterpret_cast<__gm__ OutDtype*>(y));
     gmWorkspace_.SetGlobalBuffer(reinterpret_cast<__gm__ AccumDtype*>(workspace) +
                                  coreIdx_ * mTile_ * nTile_ * NUM_BUFFER);
@@ -283,12 +286,21 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::GetBlockIdx(
+GemmV3BaseKernel<swizzleDirect,
+                 transA,
+                 transB,
+                 InDtype,
+                 BiasDtype,
+                 OutDtype,
+                 AccumDtype,
+                 formatA,
+                 formatB>::GetBlockIdx(
     const uint64_t index, MatCoord& tidx)
 {
     uint64_t in_batch_idx = index % (tileDim_.m * tileDim_.n);
@@ -327,12 +339,13 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::RunCube()
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::RunCube()
 {
 #ifdef __DAV_C220_CUBE__
     using LocalTensor = AscendC::LocalTensor<InDtype>;
@@ -575,12 +588,13 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::RunVector()
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::RunVector()
 {
 #ifdef __DAV_C220_VEC__
     using namespace AscendC;
@@ -602,24 +616,30 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
         uint64_t count = CeilDiv<VEC_ITER_NUMEL>(numel);
         if (mTileHalfActual != 0) {
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            CopyGmToUbufAlign<OutDtype>(ubC_,                                  // dst
+            CopyGmToUbufAlign<BiasDtype>(ubC_,                                  // dst
                                         gmC_[offsetCy],                        // src
                                         0,                                     // sid
                                         mTileHalfActual,                       // nBurst
-                                        nTileActual * sizeof(OutDtype),        // lenBurst
+                                        nTileActual * sizeof(BiasDtype),        // lenBurst
                                         0,                                     // leftPaddingNum
                                         0,                                     // rightPaddingNum
-                                        (n_ - nTileActual) * sizeof(OutDtype), // srcGap
+                                        (n_ - nTileActual) * sizeof(BiasDtype), // srcGap
                                         0);                                    // dstGap
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             for (uint32_t i = 0; i < count; ++i) {
-                AscendC::Cast<AccumDtype, OutDtype, false>(ubSum_[i * VEC_ITER_NUMEL],
-                                                           ubC_[i * VEC_ITER_NUMEL],
-                                                           AscendC::RoundMode::CAST_NONE,
-                                                           (uint64_t)0,
-                                                           VEC_ITER_REPEAT,
-                                                           AscendC::UnaryRepeatParams(1, 1, 8, 4));
+                if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
+                    AscendC::DataCopy(ubY_[i * VEC_ITER_NUMEL],      // dst
+                                     ubSum_[i * VEC_ITER_NUMEL],    // src
+                                     VEC_ITER_REPEAT);
+                } else {
+                    AscendC::Cast<AccumDtype, BiasDtype, false>(ubSum_[i * VEC_ITER_NUMEL],
+                                                                ubC_[i * VEC_ITER_NUMEL],
+                                                                AscendC::RoundMode::CAST_NONE,
+                                                                (uint64_t)0,
+                                                                VEC_ITER_REPEAT,
+                                                                AscendC::UnaryRepeatParams(1, 1, 8, 4));
+                }
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
                                                  ubSum_[i * VEC_ITER_NUMEL], // src
@@ -654,12 +674,18 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                                                              VEC_ITER_REPEAT,             // repeat
                                                              AscendC::UnaryRepeatParams(1, 1, 8, 8));
                 AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
-                                                           ubSum_[i * VEC_ITER_NUMEL],    // src
-                                                           AscendC::RoundMode::CAST_RINT, // mode
-                                                           (uint64_t)0,                   // mask (disabled)
-                                                           VEC_ITER_REPEAT,               // repeat
-                                                           AscendC::UnaryRepeatParams(1, 1, 4, 8));
+                if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
+                    AscendC::DataCopy(ubY_[i * VEC_ITER_NUMEL],      // dst
+                                     ubSum_[i * VEC_ITER_NUMEL],    // src
+                                     VEC_ITER_REPEAT);
+                } else {
+                    AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
+                                                               ubSum_[i * VEC_ITER_NUMEL],    // src
+                                                               AscendC::RoundMode::CAST_RINT, // mode
+                                                               (uint64_t)0,                   // mask (disabled)
+                                                               VEC_ITER_REPEAT,               // repeat
+                                                               AscendC::UnaryRepeatParams(1, 1, 4, 8));
+                }
                 AscendC::PipeBarrier<PIPE_V>();
             }
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
@@ -687,13 +713,21 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferCube(
-    const OcBuffer& buf)
+GemmV3BaseKernel<swizzleDirect,
+                 transA,
+                 transB,
+                 InDtype,
+                 BiasDtype,
+                 OutDtype,
+                 AccumDtype,
+                 formatA,
+                 formatB>::InitBufferCube(const OcBuffer& buf)
 {
 #ifdef __DAV_C220_CUBE__
     l1BaseA_ = buf.template GetBuffer<BufferType::ASCEND_CB, InDtype>(0);
@@ -707,13 +741,21 @@ template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
           typename InDtype,
+          typename BiasDtype,
           typename OutDtype,
           typename AccumDtype,
           DataFormat formatA,
           DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferVector(
-    const OcBuffer& buf)
+GemmV3BaseKernel<swizzleDirect,
+                 transA,
+                 transB,
+                 InDtype,
+                 BiasDtype,
+                 OutDtype,
+                 AccumDtype,
+                 formatA,
+                 formatB>::InitBufferVector(const OcBuffer& buf)
 {
 #ifdef __DAV_C220_VEC__
     uint64_t sizeUbProd = 65536;
@@ -721,7 +763,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     uint64_t sizeUbC = 32768;
     ubProd_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(0);
     ubSum_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(sizeUbProd);
-    ubC_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum);
+    ubC_ = buf.template GetBuffer<BufferType::ASCEND_UB, BiasDtype>(sizeUbProd + sizeUbSum);
     ubY_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum + sizeUbC);
 #endif
 }
