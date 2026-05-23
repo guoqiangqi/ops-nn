@@ -923,18 +923,21 @@ static bool CheckXDtypeValidForNormal(
 {
     if (antiquantScale->GetDataType() != DataType::DT_FLOAT8_E8M0 &&
         x->GetDataType() != antiquantScale->GetDataType()) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            kOpName, "x, antiquantScale",
-            "x_dtype, antiquantScale_dtype",
-            "x dtype must be same as antiquantScale dtype");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x's dtype must be same as antiquantScale's dtype, actual x's "
+            "dtype is [%s], antiquantScale's dtype is [%s].",
+            op::ToString(x->GetDataType()).GetString(), op::ToString(antiquantScale->GetDataType()).GetString());
         return false;
     }
 
     if (antiquantOffsetOptional != nullptr && antiquantOffsetOptional->GetDataType() != antiquantScale->GetDataType()) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            kOpName, "antiquantOffsetOptional, antiquantScale",
-            "offset_dtype, scale_dtype",
-            "antiquantOffsetOptional dtype must be same as antiquantScale dtype");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "antiquantOffsetOptional's dtype must be same as antiquantScale's dtype, actual antiquantOffsetOptional's "
+            "dtype is [%s], antiquantScale's dtype is [%s].",
+            op::ToString(antiquantOffsetOptional->GetDataType()).GetString(),
+            op::ToString(antiquantScale->GetDataType()).GetString());
         return false;
     }
     return true;
@@ -968,9 +971,9 @@ static bool CheckBiasWithXBf16(const aclTensor* weight, const aclTensor* biasOpt
         }
     } else {
         if (biasOptional->GetDataType() != DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE(
-                kOpName, "biasOptional", op::ToString(biasOptional->GetDataType()).GetString(),
-                "DT_FLOAT");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "biasOptional's dtype should be [DT_FLOAT], actual is [%s].",
+                op::ToString(biasOptional->GetDataType()).GetString());
             return false;
         }
     }
@@ -985,9 +988,10 @@ static bool CheckBiasDtypeValid(const aclTensor* x, const aclTensor* weight, con
     }
 
     if (x->GetDataType() == DataType::DT_FLOAT16 && biasOptional->GetDataType() != DataType::DT_FLOAT16) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "biasOptional", op::ToString(biasOptional->GetDataType()).GetString(),
-            "must be DT_FLOAT16 when x dtype is DT_FLOAT16");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "When x dtype is [DF_FLOAT16], biasOptional's dtype should be [DT_FLOAT16], actual is [%s].",
+            op::ToString(biasOptional->GetDataType()).GetString());
         return false;
     }
     if (x->GetDataType() == DataType::DT_BF16) {
@@ -1018,42 +1022,23 @@ static bool CheckDtypeValid(
     const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale, const aclTensor* quantScaleOptional,
     const aclTensor* y)
 {
-    if (!CheckType(x->GetDataType(), GetXDtypeSupportList())) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x", op::ToString(x->GetDataType()).GetString(),
-            op::ToString(GetXDtypeSupportList()).GetString());
-        return false;
-    }
-    if (!CheckType(weight->GetDataType(), GetWeightDtypeSupportList())) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "weight", op::ToString(weight->GetDataType()).GetString(),
-            op::ToString(GetWeightDtypeSupportList()).GetString());
-        return false;
-    }
-    if (!CheckType(antiquantScale->GetDataType(), GetAntiQuantScaleDtypeSupportList())) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "antiquantScale", op::ToString(antiquantScale->GetDataType()).GetString(),
-            op::ToString(GetAntiQuantScaleDtypeSupportList()).GetString());
-        return false;
-    }
-    if (!CheckType(y->GetDataType(), GetYDtypeSupportList())) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "y", op::ToString(y->GetDataType()).GetString(),
-            op::ToString(GetYDtypeSupportList()).GetString());
-        return false;
-    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, GetXDtypeSupportList(), return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(weight, GetWeightDtypeSupportList(), return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(antiquantScale, GetAntiQuantScaleDtypeSupportList(), return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y, GetYDtypeSupportList(), return false);
 
     if (quantScaleOptional != nullptr && y->GetDataType() != DataType::DT_INT8) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "y", op::ToString(y->GetDataType()).GetString(),
-            "must be DT_INT8 when quantScaleOptional is not null");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "when quantScaleOptional is not null, y's dtype should be [DT_INT8], actual is [%s].",
+            op::ToString(y->GetDataType()).GetString());
         return false;
     }
     if (quantScaleOptional == nullptr && y->GetDataType() != x->GetDataType()) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            kOpName, "y, x",
-            "y_dtype, x_dtype",
-            "y dtype must be same as x when quantScaleOptional is null");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "when quantScaleOptional is null, y's dtype should be same as x [%s], actual is [%s].",
+            op::ToString(x->GetDataType()).GetString(), op::ToString(y->GetDataType()).GetString());
         return false;
     }
 
