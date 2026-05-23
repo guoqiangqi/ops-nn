@@ -445,7 +445,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     return true;
 }
 
-static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+static aclnnStatus CheckInputDtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     if (!CheckType(params.x1->GetDataType(), x1_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -459,6 +459,14 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetDataType()).GetString(),
             FormatString("The dtype of x2 must be in dtype support list %s.",
                 op::ToString(x2_DTYPE_SUPPORT_LIST).GetString()).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+{
+    if (CheckInputDtypeValid(params) != ACLNN_SUCCESS) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
@@ -488,18 +496,7 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
 
 static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    if (!CheckType(params.x1->GetDataType(), x1_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetDataType()).GetString(),
-            FormatString("The dtype of x1 must be in dtype support list %s.",
-                op::ToString(x1_DTYPE_SUPPORT_LIST).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (!CheckType(params.x2->GetDataType(), x2_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetDataType()).GetString(),
-            FormatString("The dtype of x2 must be in dtype support list %s.",
-                op::ToString(x2_DTYPE_SUPPORT_LIST).GetString()).c_str());
+    if (CheckInputDtypeValid(params) != ACLNN_SUCCESS) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1ScaleOptional->GetDataType() != op::DataType::DT_FLOAT) {

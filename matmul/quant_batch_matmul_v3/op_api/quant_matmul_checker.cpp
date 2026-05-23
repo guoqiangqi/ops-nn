@@ -1190,6 +1190,20 @@ bool QuantMatmulChecker::CheckL0c2outPertensorPerchannel() const
     return true;
 }
 
+bool QuantMatmulChecker::CheckFloat16OutBiasAndOffset() const
+{
+    if (bias_ != nullptr) {
+        CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_INT32), false);
+    }
+    if (x2Offset_ != nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
+            FormatString("When out dtype is FLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
+        return false;
+    }
+    return true;
+}
+
 bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
 {
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X1_NAME, x1_, op::DataType::DT_INT8), false);
@@ -1222,15 +1236,7 @@ bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
     } else if (outType_ == op::DataType::DT_FLOAT16) {
         CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2SCALE_NAME,
                                          x2Scale_, UINT64_X2_SCALE_TYPE_SUPPORT_LIST), false);
-        if (bias_ != nullptr) {
-            CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_INT32), false);
-        }
-        if (x2Offset_ != nullptr) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("When out dtype is FLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
-            return false;
-        }
+        CHECK_RET(CheckFloat16OutBiasAndOffset(), false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
@@ -1591,15 +1597,7 @@ bool QuantMatmulChecker::CheckOnlyL0c2ubPertoken() const
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X1SCALE_NAME, x1Scale_, op::DataType::DT_FLOAT), false);
     if (outType_ == op::DataType::DT_FLOAT16) {
         CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2SCALE_NAME, x2Scale_, op::DataType::DT_FLOAT), false);
-        if (bias_ != nullptr) {
-            CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_,  op::DataType::DT_INT32), false);
-        }
-        if (x2Offset_ != nullptr) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("When out dtype is FLOAT16, %s must be null.", GetX2OffsetName().c_str()).c_str());
-            return false;
-        }
+        CHECK_RET(CheckFloat16OutBiasAndOffset(), false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
