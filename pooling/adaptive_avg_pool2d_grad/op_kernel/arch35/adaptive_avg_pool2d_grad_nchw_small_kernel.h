@@ -457,11 +457,13 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
     const uint16_t wLoopCount = static_cast<uint16_t>(edW - stW);
     const int64_t hRowBase0 = stH * wOutputAligned_;
 
+    uint32_t total = static_cast<uint32_t>(highAxisActual_);
+    uint32_t fullLoops = total / static_cast<uint32_t>(COMPUTE_VF_LEN);
+    uint32_t tail = total % static_cast<uint32_t>(COMPUTE_VF_LEN);
     uint32_t processed = 0;
-    while (processed < static_cast<uint32_t>(highAxisActual_)) {
-        uint32_t remain = static_cast<uint32_t>(highAxisActual_) - processed;
-        uint32_t curCount =
-            remain > static_cast<uint32_t>(COMPUTE_VF_LEN) ? static_cast<uint32_t>(COMPUTE_VF_LEN) : remain;
+
+    for (uint32_t loop = 0; loop < fullLoops; ++loop) {
+        const uint32_t curCount = static_cast<uint32_t>(COMPUTE_VF_LEN);
 
         __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
@@ -492,6 +494,37 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
 
         processed += curCount;
     }
+
+    if (tail > 0) {
+        const uint32_t curCount = tail;
+
+        __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<COMPUTE_TYPE> srcReg;
+            MicroAPI::RegTensor<COMPUTE_TYPE> scaledReg;
+            MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
+            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
+
+            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
+
+            for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
+                const int64_t hRowBase = hRowBase0 + static_cast<int64_t>(oh) * wOutputAligned_;
+                for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
+                    const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
+                    const int64_t outBase = outRow * highAxisAligned_;
+                    __local_mem__ COMPUTE_TYPE* dstAddr =
+                        (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
+
+                    MicroAPI::DataCopy(dstReg, dstAddr);
+                    MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
+                    MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                }
+            }
+        }
+    }
 }
 
 template <typename T, typename INDEX>
@@ -499,7 +532,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
     LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal, uint32_t dstElemCount)
 {
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
-    __VEC_SCOPE__ { MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>(); }
 
     LocalTensor<INDEX> stWLocal = stWRegBuf_.DeQue<INDEX>();
     LocalTensor<INDEX> edWLocal = edWRegBuf_.DeQue<INDEX>();
@@ -620,19 +652,21 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
         LocalTensor<COMPUTE_TYPE> srcLocal = srcLocalT.template ReinterpretCast<COMPUTE_TYPE>();
         LocalTensor<COMPUTE_TYPE> dstLocal = transOutQue_.AllocTensor<COMPUTE_TYPE>();
 
-        uint32_t castOffset = srcElemCount;
-        while (castOffset > 0) {
-            const uint32_t curCount =
-                castOffset > static_cast<uint32_t>(COMPUTE_VF_LEN) ? static_cast<uint32_t>(COMPUTE_VF_LEN) : castOffset;
-            castOffset -= curCount;
-            Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
+        uint32_t fullCastLoops = srcElemCount / static_cast<uint32_t>(COMPUTE_VF_LEN);
+        uint32_t castTail = srcElemCount % static_cast<uint32_t>(COMPUTE_VF_LEN);
+
+        for (uint32_t loop = 0; loop < fullCastLoops; ++loop) {
+            uint32_t offset = loop * static_cast<uint32_t>(COMPUTE_VF_LEN);
+            Cast(srcLocal[offset], srcLocalT[offset], RoundMode::CAST_NONE, static_cast<uint32_t>(COMPUTE_VF_LEN));
         }
-        PipeBarrier<PIPE_ALL>();
+        if (castTail > 0) {
+            uint32_t offset = fullCastLoops * static_cast<uint32_t>(COMPUTE_VF_LEN);
+            Cast(srcLocal[offset], srcLocalT[offset], RoundMode::CAST_NONE, castTail);
+        }
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
         Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
-        PipeBarrier<PIPE_ALL>();
         PIPE_V_S();
 
         transQue_.FreeTensor(srcLocalT);
