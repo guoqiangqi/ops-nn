@@ -15,6 +15,11 @@
 
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
+
+#include "add_rms_norm_dynamic_quant_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
+
+namespace AddRmsNormDynamicQuant {
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int32_t ROW_FACTOR = 128;
 constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
@@ -31,10 +36,46 @@ public:
         Ppipe = pipe;
     }
 
+    __aicore__ inline void InitBaseParams(const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+    {
+        this->numFirstDim = tilingData->numM;
+        this->numCore = GetBlockNum();
+        this->numLastDim = tilingData->numN;
+        this->numLastDimAligned = CeilAlign(this->numLastDim, BLOCK_SIZE);
+
+        this->firstDimPerCore = tilingData->mPerCore;
+        this->firstDimPerCoreTail = tilingData->mLastCore;
+        this->firstDimPerLoop = tilingData->baseM;
+
+        this->lastDimLoopNum = 1;
+        this->lastDimSliceLen = this->numLastDimAligned;
+        this->lastDimSliceLenTail = 0;
+        this->betaFlag = tilingData->hasBeta;
+        this->aveNum = tilingData->avgFactor;
+        this->eps = tilingData->epsilon;
+
+        this->blockIdx_ = GetBlockIdx();
+        if (this->blockIdx_ == (this->numCore - 1)) {
+            this->rowWork = this->firstDimPerCoreTail;
+            this->rowStep = this->firstDimPerLoop <= this->rowWork ? this->firstDimPerLoop : this->rowWork;
+
+        } else {
+            this->rowWork = this->firstDimPerCore;
+            this->rowStep = this->firstDimPerLoop;
+        }
+        this->rowTail_ = (this->rowWork % this->rowStep == 0) ? this->rowStep : (this->rowWork % this->rowStep);
+        this->gmOffset_ = this->firstDimPerCore * this->numLastDim;
+        
+        this->smooth1Exist = tilingData->hasSmoothScale1;
+        this->smooth2Exist = tilingData->hasSmoothScale2;
+        this->betaExist = tilingData->hasBeta;
+        this->y2Scale2Exist = tilingData->hasSmoothScale2_;
+    }
+
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
         GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
-        const AddRmsNormDynamicQuantTilingData* tiling)
+        const AddRmsNormDynamicQuantRegbaseTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
@@ -314,7 +355,6 @@ private:
     GlobalTensor<float> outScale1Gm;
     GlobalTensor<float> outScale2Gm;
 
-    uint32_t betaFlag;
     uint64_t numFirstDim;
     uint64_t numCore;
     uint64_t numLastDim;
@@ -337,14 +377,10 @@ private:
 
     bool smooth1Exist;
     bool smooth2Exist;
-    int32_t outQuant1Flag;
-    int32_t outQuant2Flag;
-
-    bool isOld;
-    bool oldDouble;
-    bool newSingleFirst;
-    bool newSingleSecond;
-    float quantMaxVal;
+    bool betaExist;
+    bool y2Scale2Exist;
 };
+
+} // namespace AddRmsNormDynamicQuant
 
 #endif // __ADD_RMS_NORM_DYNAMIC_QUANT_SINGLE_ROW_KERNEL_H_
