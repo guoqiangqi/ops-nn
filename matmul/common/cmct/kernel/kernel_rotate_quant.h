@@ -132,7 +132,8 @@ public:
         alphaRawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(blockMmadParams_.cGmAddr));
         alpha_ = alphaGlobal_.GetValue(0);
         uint16_t alphaRaw = alphaRawGlobal_.GetValue(0);
-        needClamp_ = (alphaRaw != 0x0000 && alphaRaw != 0x3f80);
+        // alpha大于0（不等于1）时，需要做截断
+        needClamp_ = (alphaRaw != 0x0000 && alphaRaw != 0x3f80 && (alphaRaw & 0x8000) == 0);
     }
 
     __aicore__ inline void Run(const Params& params)
