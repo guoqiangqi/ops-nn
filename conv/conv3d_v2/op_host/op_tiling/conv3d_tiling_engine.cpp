@@ -1431,28 +1431,19 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
 
-    /**
-     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is
-     * used as fully as possible on the kernel side.
-     * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
-     * the following two constraints are implemented:
-     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of
-     *       data that each core needs to process (such as singleCoreDo)
-     * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
-    */
-    InitNumBlocksRes(numBlocksResTmp);
-    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
-    NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
-    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
-    NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
-    if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
-        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions",
+    // Default to baseline (safe)
+    numBlocksResOpt_ = numBlocksRes_;
+
+    // Only attempt do-only optimization when doDim is small enough
+    if (numBlocksRes_.doDim <= DO_DIM_FILTER_THRESHOLD) {
+        OP_LOGD(logTag_.c_str(),
+                "Attempting do-only optimization: doDim (%u) <= threshold (%u)",
                 numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
-        numBlocksResOpt_ = numBlocksRes_;
+        OptimizeDoDimOnly();
     } else {
-        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)",
-                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
-        numBlocksResOpt_ = numBlocksResTmp;
+        OP_LOGD(logTag_.c_str(),
+                "Skipping do-only optimization: doDim (%u) > threshold (%u)",
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
     }
 }
 
@@ -1559,6 +1550,77 @@ uint64_t Conv3dTilingEngine::CalcTotalCost(uint32_t batchDim, uint32_t mDim, uin
         cubeCalcCost = cubeCalcCost * static_cast<double>(attrInfo_.groupOpt) / static_cast<double>(groupDim);
     }
     return static_cast<uint64_t>(loadFeatureMapCost + loadWeightCost + loadOutputCost + cubeCalcCost);
+}
+
+uint64_t Conv3dTilingEngine::CalcTotalBlocks(
+    const optiling::Conv3dOpsTiling::NumBlocksRes &res) const
+{
+    return static_cast<uint64_t>(res.batchDim) * res.mDim * res.nDim * res.doDim * res.groupDim;
+}
+
+void Conv3dTilingEngine::OptimizeDoDimOnly()
+{
+    auto base = numBlocksRes_;
+    auto best = base;
+
+    const uint64_t baseBlocks = CalcTotalBlocks(base);
+    const uint64_t baseCost = CalcTotalCost(
+        base.batchDim, base.mDim, base.nDim, base.doDim, base.groupDim);
+
+    OP_LOGD(logTag_.c_str(),
+            "Do-only optimization baseline: batch=%u, m=%u, n=%u, do=%u, group=%u, blocks=%lu, cost=%lu",
+            base.batchDim, base.mDim, base.nDim, base.doDim, base.groupDim, baseBlocks, baseCost);
+
+    std::vector<uint32_t> filteredDoRange = numBlocksRanges_.doRange;
+    NumBlocksRangesFilter(shapeInfo_.dOut, filteredDoRange);
+
+    uint64_t bestCost = baseCost;
+
+    for (uint32_t doDim : filteredDoRange) {
+        optiling::Conv3dOpsTiling::NumBlocksRes candidate = base;
+        candidate.doDim = doDim;
+        candidate.minCost = CalcTotalCost(
+            candidate.batchDim, candidate.mDim, candidate.nDim,
+            candidate.doDim, candidate.groupDim);
+
+        uint64_t candidateBlocks = CalcTotalBlocks(candidate);
+
+        // Guard 1: Must not exceed platform core count
+        if (candidateBlocks > platformInfo_.aicoreNum) {
+            continue;
+        }
+
+        // Guard 2: Conservative - do not reduce parallelism
+        if (candidateBlocks < baseBlocks) {
+            OP_LOGD(logTag_.c_str(),
+                    "Reject do-only candidate: do=%u, blocks=%lu < baseBlocks=%lu",
+                    candidate.doDim, candidateBlocks, baseBlocks);
+            continue;
+        }
+
+        // Guard 3: Do not increase cost
+        if (candidate.minCost > baseCost) {
+            OP_LOGD(logTag_.c_str(),
+                    "Reject do-only candidate: do=%u, cost=%lu > baseCost=%lu",
+                    candidate.doDim, candidate.minCost, baseCost);
+            continue;
+        }
+
+        // Tie-breaker: prefer lower cost, then larger doDim
+        if (candidate.minCost < bestCost ||
+            (candidate.minCost == bestCost && candidate.doDim > best.doDim)) {
+            best = candidate;
+            bestCost = candidate.minCost;
+        }
+    }
+
+    numBlocksResOpt_ = best;
+
+    OP_LOGD(logTag_.c_str(),
+            "Do-only optimization result: batch=%u, m=%u, n=%u, do=%u, group=%u, blocks=%lu, cost=%lu",
+            numBlocksResOpt_.batchDim, numBlocksResOpt_.mDim, numBlocksResOpt_.nDim,
+            numBlocksResOpt_.doDim, numBlocksResOpt_.groupDim,
+            CalcTotalBlocks(numBlocksResOpt_), numBlocksResOpt_.minCost);
 }
 
 bool Conv3dTilingEngine::GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata)

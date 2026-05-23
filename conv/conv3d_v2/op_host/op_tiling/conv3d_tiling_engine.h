@@ -144,6 +144,8 @@ public:
     void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
     void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
     void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
+    void OptimizeDoDimOnly();
+    uint64_t CalcTotalBlocks(const optiling::Conv3dOpsTiling::NumBlocksRes &res) const;
 
     // Checks and computations (return bool for success/failure)
     bool GetGroupConvOpt();

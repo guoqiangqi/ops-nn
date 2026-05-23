@@ -1951,4 +1951,82 @@ TEST(TestConv3dTilingEngine, CheckDims_PositiveZeroNegative)
     EXPECT_FALSE(engine.CheckDims(negShape));
 }
 
+TEST(TestConv3dTilingEngine, DoOnlyOptRejectsPrecisionErrorCase)
+{
+    // Test case from precision_error_case.txt
+    // Input: [7, 15, 8, 8, 9], Weight: [17, 15, 7, 1, 6]
+    // Output: [7, 17, 6, 2, 1]
+    // This case should NOT change nDim/batchDim/mDim/groupDim
+
+    using Conv3dApiTiling::ConvDtype;
+    using Conv3dApiTiling::ConvFormat;
+
+    Conv3dTilingEngine engine;
+    FillPlatformInfoForTest(engine, 1048576, 1048576, 1048576, 1048576, 1048576, 1048576, 110, 24);
+
+    // Set up the problematic case
+    engine.SetOrgFmapShape({7, 15, 8, 8, 9});
+    engine.SetOrgWeightShape({17, 15, 7, 1, 6});
+    engine.SetOrgOutputShape({7, 17, 6, 2, 1});
+    engine.SetStride({1, 8, 15});
+    engine.SetPadding({2, 2, 1, 1, 4, 4});
+    engine.SetDilation({1, 17, 3});
+    engine.SetGroups(1);
+    engine.SetDataType(ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32);
+    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+    engine.SetBias(true, ConvDtype::FLOAT32);
+    engine.SetBiasShape({17});
+    engine.SetScale(false, ConvDtype::FLOAT32);
+    engine.SetHF32(false);
+
+    ASSERT_TRUE(engine.CheckAllParams());
+    ASSERT_TRUE(engine.InitOutputOrder());
+    ASSERT_TRUE(engine.ComputeNumBlocks());
+
+    // Verify that numBlocksResOpt_ matches numBlocksRes_ for all dimensions
+    // (do-only optimization should reject the candidate that reduces blocks)
+    EXPECT_EQ(engine.numBlocksResOpt_.batchDim, engine.numBlocksRes_.batchDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.mDim, engine.numBlocksRes_.mDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.nDim, engine.numBlocksRes_.nDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.groupDim, engine.numBlocksRes_.groupDim);
+
+    // For this specific case, doDim should also match (candidate rejected)
+    EXPECT_EQ(engine.numBlocksResOpt_.doDim, engine.numBlocksRes_.doDim);
+}
+
+TEST(TestConv3dTilingEngine, DoOnlyOptPreservesNonDoDimensions)
+{
+    // Generic test to ensure do-only optimization never changes
+    // batchDim, mDim, nDim, or groupDim
+
+    using Conv3dApiTiling::ConvDtype;
+    using Conv3dApiTiling::ConvFormat;
+
+    Conv3dTilingEngine engine;
+    FillPlatformInfoForTest(engine);
+
+    // Use a case where doDim <= threshold
+    engine.SetOrgFmapShape({4, 16, 6, 6, 6});
+    engine.SetOrgWeightShape({32, 16, 3, 3, 3});
+    engine.SetOrgOutputShape({4, 32, 6, 6, 6});
+    engine.SetStride({1, 1, 1});
+    engine.SetPadding({1, 1, 1, 1, 1, 1});
+    engine.SetDilation({1, 1, 1});
+    engine.SetGroups(1);
+    engine.SetDataType(ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16);
+    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+    engine.SetBias(false, ConvDtype::FLOAT32);
+    engine.SetScale(false, ConvDtype::FLOAT32);
+    engine.SetHF32(false);
+
+    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    ASSERT_TRUE(engine.GetConv3DV2TilingData(tilingData));
+
+    // Verify non-do dimensions are preserved
+    EXPECT_EQ(engine.numBlocksResOpt_.batchDim, engine.numBlocksRes_.batchDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.mDim, engine.numBlocksRes_.mDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.nDim, engine.numBlocksRes_.nDim);
+    EXPECT_EQ(engine.numBlocksResOpt_.groupDim, engine.numBlocksRes_.groupDim);
+}
+
 } // namespace
