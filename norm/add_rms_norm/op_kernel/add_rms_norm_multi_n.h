@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -61,7 +61,7 @@ public:
         Ppipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, numColAlign * sizeof(T));
         Ppipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if __CCE_AICORE__ == 220
         Ppipe->InitBuffer(outQueueRstd, BUFFER_NUM, rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
 #else
         Ppipe->InitBuffer(rstdBuf, rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
@@ -90,15 +90,15 @@ public:
 
     __aicore__ inline void SubProcessHalf(uint32_t i_o, uint32_t calc_row_num, LocalTensor<T>& gammaLocal)
     {
-        int64_t gm_bias = static_cast<int64_t>(i_o) * static_cast<int64_t>(rowFactor) * static_cast<int64_t>(numCol);
+        uint32_t gm_bias = i_o * rowFactor * numCol;
         CopyInX(gm_bias, calc_row_num);
         LocalTensor<T> xLocal = ComputeX(calc_row_num);
         CopyOutX(gm_bias, calc_row_num);
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if __CCE_AICORE__ == 220
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num);
         outQueueRstd.EnQue<float>(rstdLocal);
-        CopyOutRstd(static_cast<int64_t>(i_o) * static_cast<int64_t>(rowFactor), calc_row_num);
+        CopyOutRstd(i_o * rowFactor, calc_row_num);
 #else
         LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num);
@@ -108,7 +108,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInX(int64_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyInX(uint32_t gm_bias, uint32_t calc_row_num)
     {
         LocalTensor<T> x1Local = inQueueX.AllocTensor<T>();
         DataCopyCustom<T>(x1Local, x1Gm[gm_bias], calc_row_num * numCol);
@@ -124,16 +124,17 @@ private:
         LocalTensor<T> x1Local = inQueueX.DeQue<T>();
         LocalTensor<T> x2Local = inQueueX.DeQue<T>();
         LocalTensor<T> xLocal = outQueueY.AllocTensor<T>();
+        
+        LocalTensor<float> x1Fp32 = xFp32Buf.Get<float>();
+        LocalTensor<float> x2Fp32 = sqxBuf.Get<float>();
+        Cast(x1Fp32, x1Local, RoundMode::CAST_NONE, calc_num);
+        Cast(x2Fp32, x2Local, RoundMode::CAST_NONE, calc_num);
+        PipeBarrier<PIPE_V>();
+        Add(x1Fp32, x1Fp32, x2Fp32, calc_num);
+        PipeBarrier<PIPE_V>();
         if constexpr (!is_same<T, bfloat16_t>::value) {
-            Add(xLocal, x1Local, x2Local, calc_num);
+            Cast(xLocal, x1Fp32, RoundMode::CAST_NONE, calc_num);
         } else {
-            LocalTensor<float> x1Fp32 = xFp32Buf.Get<float>();
-            LocalTensor<float> x2Fp32 = sqxBuf.Get<float>();
-            Cast(x1Fp32, x1Local, RoundMode::CAST_NONE, calc_num);
-            Cast(x2Fp32, x2Local, RoundMode::CAST_NONE, calc_num);
-            PipeBarrier<PIPE_V>();
-            Add(x1Fp32, x1Fp32, x2Fp32, calc_num);
-            PipeBarrier<PIPE_V>();
             Cast(xLocal, x1Fp32, RoundMode::CAST_RINT, calc_num);
         }
         inQueueX.FreeTensor(x1Local);
@@ -143,7 +144,7 @@ private:
         return xLocal;
     }
 
-    __aicore__ inline void CopyOutX(int64_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutX(uint32_t gm_bias, uint32_t calc_row_num)
     {
         // CopyOut x1 + x2
         auto x_out = outQueueY.DeQue<T>();
@@ -218,41 +219,31 @@ private:
         }
         PipeBarrier<PIPE_V>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
+        LocalTensor<float> gammaFp32 = sqxBuf.Get<float>();
+        Cast(gammaFp32, gammaLocal, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+        for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
+            Mul(x_fp32[i_i * numColAlign], gammaFp32, x_fp32[i_i * numColAlign], numCol);
+        }
+        PipeBarrier<PIPE_V>();
         if constexpr (is_same<T, half>::value) {
-          Cast(yLocal, x_fp32, RoundMode::CAST_NONE, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-
-          for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
-              Mul(yLocal[i_i * numColAlign], gammaLocal, yLocal[i_i * numColAlign], numCol);
-          }
+            Cast(yLocal, x_fp32, RoundMode::CAST_NONE, calc_row_num * numColAlign);
         } else {
-          Cast(yLocal, x_fp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-          LocalTensor<float> yfp32 = xFp32Buf.Get<float>();
-          Cast(yfp32, yLocal, RoundMode::CAST_NONE, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-          LocalTensor<float> gammaFp32 = sqxBuf.Get<float>();
-          Cast(gammaFp32, gammaLocal, RoundMode::CAST_NONE, numCol);
-          PipeBarrier<PIPE_V>();
-          for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
-              Mul(yfp32[i_i * numColAlign], gammaFp32, yfp32[i_i * numColAlign], numCol);
-          }
-          PipeBarrier<PIPE_V>();
-          Cast(yLocal, yfp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
+            Cast(yLocal, x_fp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
         }
         PipeBarrier<PIPE_V>();
         outQueueY.EnQue<T>(yLocal);
     }
 
-    __aicore__ inline void CopyOutY(int64_t progress, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutY(uint32_t progress, uint32_t calc_row_num)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         DataCopyCustom<T>(yGm[progress], yLocal, calc_row_num * numCol);
         outQueueY.FreeTensor(yLocal);
     }
 
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-    __aicore__ inline void CopyOutRstd(int64_t outer_progress, uint32_t num)
+#if __CCE_AICORE__ == 220
+    __aicore__ inline void CopyOutRstd(uint32_t outer_progress, uint32_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
         DataCopyParams copyParams;
@@ -269,7 +260,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueGamma;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
     // create queues for output, in this case depth is equal to buffer num
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if __CCE_AICORE__ == 220
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueRstd;
 #else
     TBuf<TPosition::VECCALC> rstdBuf;
