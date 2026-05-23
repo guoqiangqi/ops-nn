@@ -189,9 +189,8 @@ public:
         fixpipeParams.unitFlag = 0;
         fixpipeParams.subBlockId = (subBlockId_++) & 0x1;
         fixpipeParams.params.ndNum = 1;
-        uint64_t alignBaseM = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-        fixpipeParams.params.srcNdStride = alignBaseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
-        fixpipeParams.params.dstNdStride = alignBaseM * Cmct::Gemm::Align(baseN, c0);
+        fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
+        fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
     }
 
@@ -203,10 +202,11 @@ public:
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
         uint64_t curKL1 = Get<MNK_K>(tileShape);
+        uint64_t mL1 = Get<MNK_B>(tileShape);
         uint64_t curML0 = Get<MNK_M0>(tileShape);
         uint64_t curNL0 = Get<MNK_N0>(tileShape);
 
-        aL1OneBuffer_ = Cmct::Gemm::Align(curML1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE);
+        aL1OneBuffer_ = Cmct::Gemm::Align(mL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE);
 
         uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
         uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);

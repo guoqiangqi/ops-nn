@@ -164,7 +164,7 @@ public:
             blkM = tailML1_;
         }
 
-        return {blkM, blkN, blkK, 1, baseM_, baseN_};
+        return {blkM, blkN, blkK, mL1_, baseM_, baseN_};
     }
 
     __aicore__ inline int64_t GetOffset(int64_t tileIdx)
