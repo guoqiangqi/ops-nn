@@ -20,7 +20,7 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNormDynamicQuant {
-constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
 constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
 constexpr uint32_t ELEM_PER_BLK_FP16 = 16;
@@ -36,12 +36,43 @@ public:
         Ppipe = pipe;
     }
 
+    __aicore__ inline void Init(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
+        GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
+        const AddRmsNormDynamicQuantRegbaseTilingData* tiling)
+    {
+        this->InitBaseParams(tiling);
+        this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
+        this->InitOutGlobalTensors(y1, y2, x, outScale1, outScale2);
+
+        /*
+          UB = 3 * alignedCol * sizeof(T)
+              + 2 * alignedCol * sizeof(float)
+              + Count(bias) * alignedCol * sizeof(T)
+              + 512Btyes(256 + reduceOut)
+        */
+        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T_X)); // 2 * D * 2
+        Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T_X));          // D * 2
+
+        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
+        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
+        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T_X));    // D * 2
+
+        // 2 dynamic quant operator required 2 scale buffer.
+        Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {   
+    }
+
+private:
     __aicore__ inline void InitBaseParams(const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
         this->numFirstDim = tilingData->numM;
         this->numCore = GetBlockNum();
         this->numLastDim = tilingData->numN;
-        this->numLastDimAligned = CeilAlign(this->numLastDim, BLOCK_SIZE);
+        this->numLastDimAligned = CeilAlign(this->numLastDim, BLOCK_SIZE / sizeof(T_Y));
 
         this->firstDimPerCore = tilingData->mPerCore;
         this->firstDimPerCoreTail = tilingData->mLastCore;
@@ -50,7 +81,6 @@ public:
         this->lastDimLoopNum = 1;
         this->lastDimSliceLen = this->numLastDimAligned;
         this->lastDimSliceLenTail = 0;
-        this->betaFlag = tilingData->hasBeta;
         this->aveNum = tilingData->avgFactor;
         this->eps = tilingData->epsilon;
 
@@ -69,14 +99,12 @@ public:
         this->smooth1Exist = tilingData->hasSmoothScale1;
         this->smooth2Exist = tilingData->hasSmoothScale2;
         this->betaExist = tilingData->hasBeta;
-        this->y2Scale2Exist = tilingData->hasSmoothScale2_;
+        this->y2Scale2Exist = tilingData->hasSmoothScale2;
     }
 
     __aicore__ inline void InitInGlobalTensors(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta)
     {
-        uint64_t gmOffset = blockIdx_ * firstDimPerCore * numLastDim;
-        uint64_t gmLen = rowWork * numLastDim;
         x1Gm.SetGlobalBuffer((__gm__ T_X*)(x1) + this->blockIdx_ * this->gmOffset_);
         x2Gm.SetGlobalBuffer((__gm__ T_X*)(x2) + this->blockIdx_ * this->gmOffset_);
         gammaGm.SetGlobalBuffer((__gm__ T_X*)(gamma));
@@ -95,38 +123,6 @@ public:
         outScale2Gm.SetGlobalBuffer((__gm__ float*)(outScale2) + this->blockIdx_ * this->firstDimPerCore);
     }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
-        const AddRmsNormDynamicQuantRegbaseTilingData* tiling)
-    {
-        this->InitBaseParams(tiling);
-        this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
-        this->InitOutGlobalTensors(y1, y2, x, outScale1, outScale2);
-
-        /*
-          UB = 3 * alignedCol * sizeof(T)
-              + 2 * alignedCol * sizeof(float)
-              + Count(bias) * alignedCol * sizeof(T)
-              + 512Btyes(256 + reduceOut)
-        */
-        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T)); // 2 * D * 2
-        Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T));          // D * 2
-
-        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
-        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
-        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T));    // D * 2
-
-        // 2 dynamic quant operator required 2 scale buffer.
-        Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
-    }
-
-    __aicore__ inline void Process()
-    {   
-    }
-
-private:
-
 private:
     TPipe* Ppipe = nullptr;
     TQue<QuePosition::VECIN, BUFFER_NUM> inRowsQue;
@@ -136,15 +132,15 @@ private:
     TBuf<TPosition::VECCALC> yBufFp32;
     TBuf<TPosition::VECCALC> smoothBuf;
 
-    GlobalTensor<T> x2Gm;
-    GlobalTensor<T> x1Gm;
-    GlobalTensor<T> smooth1Gm;
-    GlobalTensor<T> gammaGm;
-    GlobalTensor<T> smooth2Gm;
-    GlobalTensor<T> betaGm;
+    GlobalTensor<T_X> x2Gm;
+    GlobalTensor<T_X> x1Gm;
+    GlobalTensor<T_X> smooth1Gm;
+    GlobalTensor<T_X> gammaGm;
+    GlobalTensor<T_X> smooth2Gm;
+    GlobalTensor<T_X> betaGm;
     GlobalTensor<T_Y> y1Gm;
     GlobalTensor<T_Y> y2Gm;
-    GlobalTensor<T> xGm;
+    GlobalTensor<T_X> xGm;
     GlobalTensor<float> outScale1Gm;
     GlobalTensor<float> outScale2Gm;
 
