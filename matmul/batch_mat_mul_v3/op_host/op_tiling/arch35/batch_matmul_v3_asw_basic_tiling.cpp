@@ -56,8 +56,8 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(args_.opName, "b",
             Ops::Base::ToString(args_.bFormat).c_str(),
-            FormatString("When the dtype of %s is not %s, the formats of %s must be %s", "a/b/c",
-                "{FLOAT16, BF16, FLOAT}", "b", "ND").c_str());
+            FormatString("When the dtype of %s is %s, the format of %s cannot be %s", "input",
+                "FP32", "b", "FRACTAL_NZ").c_str());
         return false;
     }
     return true;
