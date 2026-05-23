@@ -54,8 +54,10 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormGradQuant");
 
+    // 1. 设置第一个输出dx的数据类型
     auto scaleXDtype = context->GetOptionalInputDataType(RMS_NORM_GRAD_QUANT_IDX_SCALE_X);
     if (scaleXDtype != ge::DT_UNDEFINED) {
+        // 量化场景，根据dst_type这个attr的值进行设置，默认是INT8
         ge::DataType dxDtype = ge::DT_INT8;
         const auto* attrs = context->GetAttrs();
         if (attrs != nullptr) {
@@ -71,8 +73,11 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
         }
         context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, dxDtype);
     } else {
+        // 非量化场景，根据第一个输入dy的类型直接设置
         context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, context->GetInputDataType(RMS_NORM_GRAD_QUANT_IDX_DY));
     }
+
+    // 2. 设置第二个输出dx的数据类型
     context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA, DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormGradQuant");
     return GRAPH_SUCCESS;
