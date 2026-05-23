@@ -15,6 +15,8 @@
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -38,6 +40,7 @@ class multi_scale_deformable_attention_grad_test : public testing::Test {
     }
     static void TearDownTestCase() {
         cout << "multi_scale_deformable_attention_grad_test TearDown\n" << endl;
+        kernel_ut::CleanGeneratedBinFiles("./multi_scale_deformable_attention_grad_data");
     }
 };
 
@@ -78,14 +81,11 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32) {
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system("cp -rf ../../../../vfusion/multi_scale_deformable_attention_grad/tests/ut/op_kernel/multi_scale_deformable_attention_grad_data/ ./");
-    system("chmod -R 755 ./multi_scale_deformable_attention_grad_data/");
-    system("cd ./multi_scale_deformable_attention_grad_data/ && rm -rf ./*bin");
-    system("cd ./multi_scale_deformable_attention_grad_data/ && python3 gen_data.py 1 8 8 1 2 100");
-    system("cd ./multi_scale_deformable_attention_grad_data/ && python3 gen_tiling.py 1 8 8 1 2 100");
+    kernel_ut::SetupTestEnvironment("vfusion/multi_scale_deformable_attention_grad/tests/ut/op_kernel/multi_scale_deformable_attention_grad_data", "multi_scale_deformable_attention_grad_data");
+    kernel_ut::RunGenData("./multi_scale_deformable_attention_grad_data", {"1", "8", "8", "1", "2", "100"});
+    kernel_ut::RunGenTiling("./multi_scale_deformable_attention_grad_data", "1 8 8 1 2 100");
 
-    char * path_ = get_current_dir_name();
-    string path(path_);
+    string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/value.bin", value_size, value, value_size);
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/value_spatial_shape.bin", value_spatial_shape_size, value_spatial_shape, value_spatial_shape_size);
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/level_start_index.bin", level_start_index_size, level_start_index, level_start_index_size);
@@ -113,6 +113,4 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32) {
     AscendC::GmFree(grad_attn_weight);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-
-    free(path_);
 }
