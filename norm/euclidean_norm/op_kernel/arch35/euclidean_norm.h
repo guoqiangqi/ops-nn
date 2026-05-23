@@ -99,7 +99,6 @@ private:
     // ─── VF ───
     __aicore__ inline void CastSquareVf(AscendC::LocalTensor<D_T>& preIn, uint32_t slot);
     __aicore__ inline void ClearChunkExtensionVf(uint32_t slot, int64_t rLen);
-    __aicore__ inline void ClearLastRPadVf(int64_t validR);
     __aicore__ inline void MergeTmpBufVf();
     __aicore__ inline void ReduceRPattern();
     __aicore__ inline void ClearCacheTreeVf();
@@ -109,7 +108,6 @@ private:
     __aicore__ inline int32_t LastAAxis() const;
     __aicore__ inline int32_t LastRAxis() const;
     __aicore__ inline int64_t RLenOfChunk(int64_t rChunkIdx) const;
-    __aicore__ inline int64_t MaxRLenOfPair(int64_t i, int64_t j) const;
     __aicore__ inline int64_t UnravelOuterR(int64_t rIdx, int64_t& rChunkIdxOut, int64_t& rLenOut) const;
     __aicore__ inline uint16_t GetCacheID(int64_t idx) const;
     __aicore__ inline uint64_t FindNearestPower2(uint64_t v) const;
@@ -226,15 +224,6 @@ __aicore__ inline int64_t EuclideanNormKernel<DType, isTailR>::RLenOfChunk(int64
     const int64_t rAxisSize = axisShape_[rSplit_];
     const int64_t start = rChunkIdx * rUbFactor_;
     return (start + rUbFactor_ > rAxisSize) ? (rAxisSize - start) : rUbFactor_;
-}
-
-template <typename DType, bool isTailR>
-__aicore__ inline int64_t EuclideanNormKernel<DType, isTailR>::MaxRLenOfPair(int64_t i, int64_t j) const
-{
-    int64_t li, lj, dummy;
-    UnravelOuterR(i, dummy, li);
-    UnravelOuterR(j, dummy, lj);
-    return (li > lj) ? li : lj;
 }
 
 // rIdx → 多维 (外层 R axis indices, rSplit 上的 chunk idx)；返回外层 R 贡献的 GM 偏移
@@ -451,9 +440,6 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunk(
             if (rLen < rUbFactor_) ClearChunkExtensionVf(1U, rLen);
         }
         MergeTmpBufVf();
-        if constexpr (isTailR) {
-            ClearLastRPadVf(MaxRLenOfPair(i, i + bisectionPos_));
-        }
         ReduceRPattern();
         DoCachingVf(GetCacheID(i));
     }
@@ -468,9 +454,6 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunk(
         CastSquareVf(deq, /*slot=*/0U);
         preInQue_.FreeTensor(deq);
         if (rLen < rUbFactor_) ClearChunkExtensionVf(0U, rLen);
-        if constexpr (isTailR) {
-            ClearLastRPadVf(rLen);
-        }
         ReduceRPattern();
         DoCachingVf(GetCacheID(i));
     }
@@ -795,61 +778,6 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
                 int32_t off = static_cast<int32_t>(startElem) +
                               static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
                 mask = AscendC::Reg::UpdateMask<float>(remaining);
-                AscendC::Reg::StoreAlign(base + off, idReg, mask);
-            }
-        }
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// §11.3 ClearLastRPadVf：tail R only；专清「内层 LastR 整根 CeilAlign 行内 padding」
-//
-// 几何：rSplit < LastR 时 LastR 整根在 UB 内，每个 LastR 切片占 CeilAlign(axisShape[LastR], bsElem) lanes
-//       行宽 = CeilAlign(axisShape[LastR], bsElem)；valid 列 = axisShape[LastR]
-//       行数 = total_elems / rowAlign
-//
-// rSplit == LastR 时：rSplit 自身就是 burst tail，行内 padding 概念跟 ClearChunkExt 重合
-//       且 rLen 不一定 bsElem 对齐 → StoreAlign 会越界。早退由 ClearChunkExt 兜底。
-// ════════════════════════════════════════════════════════════════════════════
-template <typename DType, bool isTailR>
-__aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearLastRPadVf(int64_t validR)
-{
-    if constexpr (!isTailR) {
-        (void)validR;
-        return;
-    }
-    const int32_t lastR = LastRAxis();
-    if (rSplit_ == lastR) {
-        (void)validR;
-        return;     // 由 ClearChunkExtensionVf 兜底
-    }
-
-    auto tmpAll = tmpBuf_.Get<float>();
-    __ubuf__ float* base = reinterpret_cast<__ubuf__ float*>(tmpAll.GetPhyAddr());
-
-    const int64_t lastRActive = axisShape_[lastR];
-    const int64_t bsElem = static_cast<int64_t>(kBlockBytes) / static_cast<int64_t>(sizeof(D_T));
-    const int64_t rowAlignElems = (lastRActive + bsElem - 1) / bsElem * bsElem;
-    if (lastRActive >= rowAlignElems) return;       // 行宽刚好对齐，无 padding
-
-    const uint32_t totalElems = static_cast<uint32_t>(
-        aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
-    const uint32_t rowAlign  = static_cast<uint32_t>(rowAlignElems);
-    const uint32_t rowCnt    = totalElems / rowAlign;
-    const uint32_t validCols = static_cast<uint32_t>(lastRActive);
-    const uint32_t extLanes  = rowAlign - validCols;
-    const uint32_t repPerR   = (extLanes + kRepF32 - 1) / kRepF32;
-
-    __VEC_SCOPE__ {
-        AscendC::Reg::RegTensor<float> idReg;
-        AscendC::Reg::Duplicate(idReg, 0.0f);
-
-        for (uint16_t row = 0; row < static_cast<uint16_t>(rowCnt); ++row) {
-            int32_t rowOff = static_cast<int32_t>(row) * static_cast<int32_t>(rowAlign);
-            uint32_t remaining = extLanes;
-            for (uint16_t r = 0; r < static_cast<uint16_t>(repPerR); ++r) {
-                int32_t off = rowOff + static_cast<int32_t>(validCols) + static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
-                auto mask  = AscendC::Reg::UpdateMask<float>(remaining);
                 AscendC::Reg::StoreAlign(base + off, idReg, mask);
             }
         }
