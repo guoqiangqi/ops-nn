@@ -17,6 +17,8 @@
 #include <iostream>
 #include <string>
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 #include "dynamic_rnn_tiling_def.h"
 #include "string.h"
 #endif
@@ -41,6 +43,7 @@ class dynamic_r_n_n_test : public testing::Test {
     }
     static void TearDownTestCase() {
         cout << "dynamic_r_n_n_test TearDown\n" << endl;
+        kernel_ut::CleanGeneratedBinFiles("./rnn_data");
     }
 };
 
@@ -52,12 +55,10 @@ TEST_F(dynamic_r_n_n_test, test_case_1) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data", "rnn_data");
+    kernel_ut::RunGenData("./rnn_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
-    system("chmod -R 755 ./rnn_data/");
-    system("cd ./rnn_data/ && rm -rf ./*bin");
-    system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t bGMByteSize = (input_size + hidden_size) * 4 * hidden_size * sizeof(float);
@@ -245,12 +246,10 @@ TEST_F(dynamic_r_n_n_test, test_case_2) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data", "rnn_data");
+    kernel_ut::RunGenData("./rnn_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
-    system("chmod -R 755 ./rnn_data/");
-    system("cd ./rnn_data/ && rm -rf ./*bin");
-    system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t bGMByteSize = (input_size + hidden_size) * 4 * hidden_size * sizeof(float);
@@ -441,12 +440,10 @@ TEST_F(dynamic_r_n_n_test, test_case_3) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data", "rnn_data");
+    kernel_ut::RunGenData("./rnn_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
-    system("chmod -R 755 ./rnn_data/");
-    system("cd ./rnn_data/ && rm -rf ./*bin");
-    system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t bGMByteSize = (input_size + hidden_size) * 4 * hidden_size * sizeof(float);
@@ -634,12 +631,10 @@ TEST_F(dynamic_r_n_n_test, test_case_4) {
 
     int32_t block_dim = 24;
 
-    string path = get_current_dir_name();
+    kernel_ut::SetupTestEnvironment("rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data", "rnn_data");
+    kernel_ut::RunGenData("./rnn_data", {"1", "16", "512", "512"});
 
-    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
-    system("chmod -R 755 ./rnn_data/");
-    system("cd ./rnn_data/ && rm -rf ./*bin");
-    system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
+    string path = kernel_ut::GetTestWorkDir();
 
     size_t aGMByteSize = time * batch * input_size * sizeof(float);
     size_t bGMByteSize = (input_size + hidden_size) * 4 * hidden_size * sizeof(float);
