@@ -905,11 +905,15 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoCachingVf(uint16_t
 // ════════════════════════════════════════════════════════════════════════════
 // PostElewiseAndCopyOut：读树根 → vSqrt → Cast→D_T → outBuf → DataCopyPad
 //
-// CopyOut 通用字段映射（reduce-normal-pattern-design §8.2.2）：
-//   blockLen   = axisShape[LastA] * sizeof(D_T)
-//   blockCount = (aLen × innerAProd) / axisShape[LastA]   // 用 actual，外层 A 多根塌成一维
-//   srcStride  = 0（UB 行间距自动 = blockLen 向上 32B 对齐 = aUbFactorAlign × innerAProdAlign）
-//   dstStride  = 0
+// CopyOut 字段映射（按 isTailR 拆两路径）：
+//   tail-R: blockLen = aLen × innerAProd × sizeof,  blockCount = 1
+//           UB outBuf 是 dense (a0,...,lastA)，单 burst 一次搬完
+//   tail-A + aSplit==lastA: blockLen = aLen × sizeof, blockCount = 1
+//           单 A 轴，整段连续
+//   tail-A + aSplit!=lastA: blockLen = lastA × sizeof,
+//                            blockCount = aLen × innerAProd / lastA
+//           UB per-a0 含 CeilAlign(lastA,bsElem) padding，HW 按 32B 跨过
+//   srcStride = dstStride = 0
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::PostElewiseAndCopyOut(
@@ -953,21 +957,23 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::PostElewiseAndCopyOu
     }
     outQue_.EnQue(outLocal);
 
-    // MTE3：单次 DataCopyPad（通用 §8.2.2）
+    // MTE3：DataCopyPad（按 isTailR 拆两路径，详见函数头注释）
     auto outDeq = outQue_.DeQue<D_T>();
-    const int32_t lastA      = LastAAxis();
-    const int64_t lastASize  = axisShape_[lastA];
     DataCopyExtParams outParams;
-    outParams.blockLen   = static_cast<uint32_t>(lastASize * static_cast<int64_t>(sizeof(D_T)));
-    // blockCount = (aLen × innerAProd) / axisShape[LastA]
-    //   若 aSplit == LastA: innerAProd=1, aLen 在 LastA 上 → blockCount = aLen / lastASize?
-    //     注意：当 aSplit==LastA 时整个 A bundle 就是 aSplit chunk 自身（一根轴），
-    //           blockCount 应该是 1（UB 上是 aLen 个连续元素，一次搬出）；blockLen 改 aLen × sizeof。
-    if (aSplit_ == lastA) {
-        outParams.blockLen   = static_cast<uint32_t>(aLen * static_cast<int64_t>(sizeof(D_T)));
+    if constexpr (isTailR) {
+        outParams.blockLen   = static_cast<uint32_t>(
+            aLen * innerAProd_ * static_cast<int64_t>(sizeof(D_T)));
         outParams.blockCount = 1;
     } else {
-        outParams.blockCount = static_cast<uint16_t>(aLen * innerAProd_ / lastASize);
+        const int32_t lastA     = LastAAxis();
+        const int64_t lastASize = axisShape_[lastA];
+        if (aSplit_ == lastA) {
+            outParams.blockLen   = static_cast<uint32_t>(aLen * static_cast<int64_t>(sizeof(D_T)));
+            outParams.blockCount = 1;
+        } else {
+            outParams.blockLen   = static_cast<uint32_t>(lastASize * static_cast<int64_t>(sizeof(D_T)));
+            outParams.blockCount = static_cast<uint16_t>(aLen * innerAProd_ / lastASize);
+        }
     }
     outParams.srcStride  = 0;
     outParams.dstStride  = 0;
