@@ -48,7 +48,7 @@ public:
 
         powerOfTwo_ = 1;
         while (powerOfTwo_ < COLS_PER_LOOP_) {
-            powerOfTwo_ *= AddLayerNorm::TWO;
+            powerOfTwo_ *= AddLayerNorm::NUM_TWO;
         }
 
         int32_t rem = COLS_PER_LOOP_ % blockSize_;
@@ -130,44 +130,21 @@ public:
 
     __aicore__ inline void CopyBiasToUB(LocalTensor<X1_TYPE> biasLocal, int32_t copyLen)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
-        biasQueue_.EnQue(biasLocal);
+        DataCopyPadExtParams<X1_TYPE> biasPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams biasCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+        DataCopyPadEnQue(biasQueue_, biasLocal, biasGm_, 0, biasCopyParams, biasPadParams);
     }
 
     __aicore__ inline void CopyInputsToUB(
         LocalTensor<X1_TYPE> x1Local, LocalTensor<X1_TYPE> x2Local, LocalTensor<X1_TYPE> biasLocal, int64_t inputOffset,
         int32_t copyLen, int32_t rowsCount)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = rowsCount;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = dmaStride_;
-        DataCopyPad(x1Local, x1Gm_[inputOffset], dataCopyParams, padParams);
-        x1Queue_.EnQue(x1Local);
-        DataCopyPad(x2Local, x2Gm_[inputOffset], dataCopyParams, padParams);
-        x2Queue_.EnQue(x2Local);
+        DataCopyPadExtParams<X1_TYPE> inputPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams inputCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen, rowsCount, dmaStride_);
+        DataCopyPadEnQue(x1Queue_, x1Local, x1Gm_, inputOffset, inputCopyParams, inputPadParams);
+        DataCopyPadEnQue(x2Queue_, x2Local, x2Gm_, inputOffset, inputCopyParams, inputPadParams);
         if constexpr (IS_BIAS_ELEWISE) {
-            DataCopyPad(biasLocal, biasGm_[inputOffset], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
+            DataCopyPadEnQue(biasQueue_, biasLocal, biasGm_, inputOffset, inputCopyParams, inputPadParams);
         }
     }
 
@@ -218,20 +195,10 @@ public:
     __aicore__ inline void CopyGammaAndBetaToUB(
         LocalTensor<X1_TYPE> gammaLocal, LocalTensor<X1_TYPE> betaLocal, int64_t offset, int32_t copyLen)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(betaLocal, betaGm_[offset], dataCopyParams, padParams);
-        betaQueue_.EnQue(betaLocal);
-        DataCopyPad(gammaLocal, gammaGm_[offset], dataCopyParams, padParams);
-        gammaQueue_.EnQue(gammaLocal);
+        DataCopyPadExtParams<X1_TYPE> gammaBetaPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams gammaBetaCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+        DataCopyPadEnQue(betaQueue_, betaLocal, betaGm_, offset, gammaBetaCopyParams, gammaBetaPadParams);
+        DataCopyPadEnQue(gammaQueue_, gammaLocal, gammaGm_, offset, gammaBetaCopyParams, gammaBetaPadParams);
     }
 
     __aicore__ inline void CopyQuantParams2UB(
