@@ -96,10 +96,10 @@ void UpdateTensorDescs(const IndexPutV2InputInfo &info,
     for (int32_t i = 0; i < info.indicesDims[0].size(); i++) {
         indexShapeSize *= info.indicesDims[0][i];
         if (info.indicesDims[0][i] == -1) {
-            flag = true;
+            unKnowFlag = true;
         }
     }
-    indexShapeSize = flag ? -1 : indexShapeSize;
+    indexShapeSize = unKnowFlag ? -1 : indexShapeSize;
     std::vector<int64_t> linearIndexDims{indexShapeSize};
     
     // LinearIndexV2 输入输出描述
