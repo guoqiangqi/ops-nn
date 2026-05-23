@@ -55,8 +55,8 @@ inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
 ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(
     ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName)
 {
-    for (const auto& supportedDtype : supportDtypeList) {
-        if (supportedDtype == srcDtype) {
+    for (const auto& quantSupportedDtype : supportDtypeList) {
+        if (quantSupportedDtype == srcDtype) {
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -434,10 +434,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
     uint64_t numM = 1;
-    uint64_t numN = 1;
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         numM *= x1Shape.GetDim(i);
     }
+    uint64_t numN = 1;
     for (size_t i = 0; i < gammaDimNum; i++) {
         numN *= gammaShape.GetDim(i);
     }
@@ -647,13 +647,13 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
             tmpPowerSize *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerSize;
+        tilingParams.baseM = 1;
+        tilingParams.baseN = tilingParams.powerSplit;
         uint64_t tmpLoop = 1;
         while (tmpLoop * MULTI_FACTOR_2 * tilingParams.powerSplit <= tilingParams.numN) {
             tmpLoop *= MULTI_FACTOR_2;
         }
         tilingParams.powerLoop = tmpLoop;
-        tilingParams.baseM = 1;
-        tilingParams.baseN = tilingParams.powerSplit;
         tilingParams.tilingType = TILING_TYPE_SPILT;
         return ge::GRAPH_SUCCESS;
     }
@@ -667,8 +667,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::DoOpTiling()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling DoOpTiling.");
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
     }
 
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
@@ -706,10 +706,10 @@ void AddRmsNormQuantRegbaseTiling::SetTilingData()
     tilingData.set_baseNReduceAlign(tilingParams.baseNReduceAlign);
     tilingData.set_powerSplit(tilingParams.powerSplit);
     tilingData.set_powerLoop(tilingParams.powerLoop);
-    tilingData.set_mPerCore(tilingParams.mPerCore);
-    tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_mPerCore(tilingParams.mPerCore);
+    tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_divMode(tilingParams.divMode ? 1 : 0);
 }
 
