@@ -72,7 +72,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CopyMeanRstdToUb(
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     } else {
         uint32_t rstdTOffset = b16EleNumPerBlock;
-        LocalTensor<T> meanTemp = inTbufMeanRstdT.Get<T>(meanRstdTempEleCount);
+        LocalTensor<T> meanTemp = inQueueMeanRstdT.AllocTensor<T>();
         LocalTensor<T> rstdTemp = meanTemp[rstdTOffset];
         DataCopyPad(meanTemp, meanGm[taskIdx], copyParams, padParams);
         DataCopyPad(rstdTemp, rstdGm[taskIdx], copyParams, padParams);
@@ -83,13 +83,14 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CopyMeanRstdToUb(
         PipeBarrier<PIPE_V>();
         Cast(meanRstdLocal[rstdValueOffset], rstdTemp, RoundMode::CAST_NONE, 1);
         PipeBarrier<PIPE_V>();
+        inQueueMeanRstdT.FreeTensor(meanTemp);
     }
 }
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyIn(
-    const LocalTensor<float>& inLocal, TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<T>& gm, const uint32_t offset,
-    const uint32_t count)
+    const LocalTensor<float>& inLocal, TQue<QuePosition::VECIN, 1>& inQue, const GlobalTensor<T>& gm,
+    const uint32_t offset, const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
@@ -99,69 +100,75 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyIn(
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     } else {
-        LocalTensor<T> temp = tbuf.Get<T>(count);
+        LocalTensor<T> temp = inQue.AllocTensor<T>();
         DataCopyPad(temp, gm[offset], copyParams, padParams);
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         Cast(inLocal, temp, RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
+        inQue.FreeTensor(temp);
     }
 }
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut(
-    LocalTensor<float>& outLocal, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf, const uint32_t count)
+    LocalTensor<float>& outLocal, const uint32_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
+    const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(dxGm[gmOffset], outLocal, copyParams);
     } else {
-        LocalTensor<T> temp = tbuf.Get<T>(count);
+        LocalTensor<T> temp = outQue.AllocTensor<T>();
         Cast(temp, outLocal, RoundMode::CAST_ROUND, count);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyPad(dxGm[gmOffset], temp, copyParams);
         SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        outQue.FreeTensor(temp);
     }
 }
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut(
-    LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf,
-    const uint32_t count)
+    LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint32_t gmOffset,
+    TQue<QuePosition::VECOUT, 1>& outQue, const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(dxGm[gmOffset], outLocal[ubOffset], copyParams);
     } else {
-        LocalTensor<T> temp = tbuf.Get<T>(count);
+        LocalTensor<T> temp = outQue.AllocTensor<T>();
         Cast(temp, outLocal[ubOffset], RoundMode::CAST_ROUND, count);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyPad(dxGm[gmOffset], temp, copyParams);
         SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        outQue.FreeTensor(temp);
     }
 }
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut(
-    LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf,
+    LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint32_t gmOffset,
+    TQue<QuePosition::VECOUT, 1>& outQue,
     const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(gmOut[gmOffset], outLocal, copyParams);
     } else {
-        LocalTensor<T> temp = tbuf.Get<T>(count);
+        LocalTensor<T> temp = outQue.AllocTensor<T>();
         Cast(temp, outLocal, RoundMode::CAST_ROUND, count);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyPad(gmOut[gmOffset], temp, copyParams);
         SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        outQue.FreeTensor(temp);
     }
 }
 
@@ -198,27 +205,29 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Fp32DgammaDbeta2G
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::NonFp32DgammaDbeta2Gm(
     uint32_t channelIdx, GlobalTensor<T>& dgammaOut, const LocalTensor<float>& dgammaUb,
-    GlobalTensor<T>& dbetaOut, const LocalTensor<float>& dbetaUb, TBuf<TPosition::VECCALC>& dgammaTbuf,
-    TBuf<TPosition::VECCALC>& dbetaTbuf)
+    GlobalTensor<T>& dbetaOut, const LocalTensor<float>& dbetaUb,
+    TQue<QuePosition::VECOUT, 1>& dgammaOutQue, TQue<QuePosition::VECOUT, 1>& dbetaOutQue)
 {
     DataCopyParams copyParams{1, (uint16_t)(this->cG * sizeof(T)), 0, 0};
     if (dbetaIsRequire) {
-        LocalTensor<T> dbetaTemp = dbetaTbuf.Get<T>(this->cG);
+        LocalTensor<T> dbetaTemp = dbetaOutQue.AllocTensor<T>();
         PipeBarrier<PIPE_V>();
         Cast(dbetaTemp, dbetaUb, RoundMode::CAST_ROUND, this->cG);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyPad(dbetaOut[channelIdx], dbetaTemp, copyParams);
+        dbetaOutQue.FreeTensor(dbetaTemp);
     }
     if (dgammaIsRequire) {
-        LocalTensor<T> dgammaTemp = dgammaTbuf.Get<T>(this->cG);
+        LocalTensor<T> dgammaTemp = dgammaOutQue.AllocTensor<T>();
         PipeBarrier<PIPE_V>();
         Cast(dgammaTemp, dgammaUb, RoundMode::CAST_ROUND, this->cG);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyPad(dgammaOut[channelIdx], dgammaTemp, copyParams);
+        dgammaOutQue.FreeTensor(dgammaTemp);
     }
 }
 
@@ -235,7 +244,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ModeSelection(
         outChannelIdx = (taskIdx % this->g) * this->cG;
         if (n == 1) {
             NonFp32DgammaDbeta2Gm(
-                outChannelIdx, dgammaGm, dgammaUb, dbetaGm, dbetaUb, outTbufDgammaT, outTbufDbetaT);
+                outChannelIdx, dgammaGm, dgammaUb, dbetaGm, dbetaUb, outQueueDgammaT, outQueueDbetaT);
         } else {
             Fp32DgammaDbeta2Gm(outChannelIdx, dgammaWorkspace, dgammaUb, dbetaWorkspace, dbetaUb);
         }
@@ -350,8 +359,8 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::InitBufferForStag
 {
     pipe.InitBuffer(inQueueDgammaChannel, 1, castEleNum * sizeof(float));
     pipe.InitBuffer(inQueueDbetaChannel, 1, castEleNum * sizeof(float));
-    pipe.InitBuffer(outTbufDgammaChannelT, castEleNum * sizeof(T));
-    pipe.InitBuffer(outTbufDbetaChannelT, castEleNum * sizeof(T));
+    pipe.InitBuffer(outQueueDgammaChannelT, 1, castEleNum * sizeof(T));
+    pipe.InitBuffer(outQueueDbetaChannelT, 1, castEleNum * sizeof(T));
 }
 
 template <typename T, bool isDeterministic>
@@ -372,8 +381,8 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::InitBufferForStag
     pipe.InitBuffer(calQueueDbetaReduce, 1, castEleNum * sizeof(float));
     pipe.InitBuffer(inQueueDgammaChannel, 1, coreBatchParts * castEleNum * sizeof(float));
     pipe.InitBuffer(inQueueDbetaChannel, 1, coreBatchParts * castEleNum * sizeof(float));
-    pipe.InitBuffer(outTbufDgammaChannelT, castEleNum * sizeof(T));
-    pipe.InitBuffer(outTbufDbetaChannelT, castEleNum * sizeof(T));
+    pipe.InitBuffer(outQueueDgammaChannelT, 1, castEleNum * sizeof(T));
+    pipe.InitBuffer(outQueueDbetaChannelT, 1, castEleNum * sizeof(T));
 }
 
 template <typename T, bool isDeterministic>
@@ -385,7 +394,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CastDgammaDbetaWs
     if (dgammaIsRequire) {
         LocalTensor<float> dgammaLocal = inQueueDgammaChannel.AllocTensor<float>();
         DataCopyPad(dgammaLocal, dgammaWorkspace[channelIdx], copyParamsFp32, padParams);
-        LocalTensor<T> dgammaTemp = outTbufDgammaChannelT.Get<T>(count);
+        LocalTensor<T> dgammaTemp = outQueueDgammaChannelT.AllocTensor<T>();
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -395,11 +404,12 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CastDgammaDbetaWs
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyPad(dgammaGm[channelIdx], dgammaTemp, copyParamsFp16);
+        outQueueDgammaChannelT.FreeTensor(dgammaTemp);
     }
     if (dbetaIsRequire) {
         LocalTensor<float> dbetaLocal = inQueueDbetaChannel.AllocTensor<float>();
         DataCopyPad(dbetaLocal, dbetaWorkspace[channelIdx], copyParamsFp32, padParams);
-        LocalTensor<T> dbetaTemp = outTbufDbetaChannelT.Get<T>(count);
+        LocalTensor<T> dbetaTemp = outQueueDbetaChannelT.AllocTensor<T>();
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -409,6 +419,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CastDgammaDbetaWs
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyPad(dbetaGm[channelIdx], dbetaTemp, copyParamsFp16);
+        outQueueDbetaChannelT.FreeTensor(dbetaTemp);
     }
 }
 
@@ -522,11 +533,11 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ReduceCastDgammaD
     PipeBarrier<PIPE_ALL>();
     DataCopyExtParams copyParamsOut{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     if (dgammaIsRequire) {
-        CustomDataCopyOut(dgammaSumLocal, dgammaGm, channelIdx, outTbufDgammaChannelT, count);
+        CustomDataCopyOut(dgammaSumLocal, dgammaGm, channelIdx, outQueueDgammaChannelT, count);
     }
     calQueueDgammaReduce.FreeTensor(dgammaSumLocal);
     if (dbetaIsRequire) {
-        CustomDataCopyOut(dbetaSumLocal, dbetaGm, channelIdx, outTbufDbetaChannelT, count);
+        CustomDataCopyOut(dbetaSumLocal, dbetaGm, channelIdx, outQueueDbetaChannelT, count);
     }
     calQueueDbetaReduce.FreeTensor(dbetaSumLocal);
 }
