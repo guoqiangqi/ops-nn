@@ -278,19 +278,16 @@ private:
         PipeBarrier<PIPE_V>();
         Muls(sqxLocal, sqxLocal, avgFactor, numCol);
         PipeBarrier<PIPE_V>();
-        ReduceSumCustom(sqxLocal, sqxLocal, tmpLocal, numCol);
-        PipeBarrier<PIPE_V>();
-        Adds(sqxLocal, sqxLocal, epsilon, 1);
-        PipeBarrier<PIPE_V>();
-        Sqrt(sqxLocal, sqxLocal, 1);
-        Duplicate(tmpLocal, ONE, 1);
-        PipeBarrier<PIPE_V>();
-        Div(sqxLocal, tmpLocal, sqxLocal, 1);
-        PipeBarrier<PIPE_V>();
-        event_t eventVS_BF16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventVS_BF16_0);
-        WaitFlag<HardEvent::V_S>(eventVS_BF16_0);
-        float rstdValue = sqxLocal.GetValue(0);
+        event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        float reduceOut = ReduceSumHalfInterval(sqxLocal, numCol);
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
+
+        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        float rstdValue = 1 / sqrt(reduceOut * avgFactor + epsilon);
+        sqxLocal.SetValue(0, rstdValue);
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
         event_t eventSV_BF16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV_BF16_0);
         WaitFlag<HardEvent::S_V>(eventSV_BF16_0);
@@ -308,10 +305,6 @@ private:
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
-        // Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
-        // PipeBarrier<PIPE_V>();
-        // Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
-        // PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2_BF16_1);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V2_BF16_0);
