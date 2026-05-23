@@ -20,7 +20,7 @@
  */
 
 #include "glu_tiling.hpp"
-#include "arch35/swiglu_gated_mlp_impl.hpp"
+#include "swiglu_gated_mlp_impl.hpp"
 
 using namespace AscendC;
 

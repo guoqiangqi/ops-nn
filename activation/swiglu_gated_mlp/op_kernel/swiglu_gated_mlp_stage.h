@@ -14,9 +14,15 @@
  * limitations under the License.
  */
 
-/*!
- * \file swiglu_gated_mlp_apt.cpp
- * \brief Regbase entry forwards to the common SwigluGatedMlp implementation.
- */
+#ifndef OP_KERNEL_SWIGLU_GATED_MLP_STAGE_H_
+#define OP_KERNEL_SWIGLU_GATED_MLP_STAGE_H_
 
-#include "swiglu_gated_mlp.cpp"
+#include <cstdint>
+
+constexpr int64_t WG_MLP_STAGE_MM1 = 101;
+constexpr int64_t WG_MLP_STAGE_SWIGLU = 102;
+constexpr int64_t WG_MLP_STAGE_MM2 = 103;
+constexpr int64_t WG_MLP_STAGE_FUSED = 104;
+constexpr int64_t WG_MLP_STAGE_DTYPE_STRIDE = 1000;
+
+#endif  // OP_KERNEL_SWIGLU_GATED_MLP_STAGE_H_

@@ -25,20 +25,12 @@
 #include <type_traits>
 
 #include "kernel_operator.h"
-#include "lib/matmul_intf.h"
 #include "common/matmul_act/matmul/kernel/kernel_matmul.h"
 #include "glu_tiling_kernel.hpp"
 
 namespace swiglu_gated_mlp_kernel {
 
 constexpr uint64_t WG_MLP_SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
-
-__aicore__ inline constexpr MatmulConfig GetSwigluGatedMlpMmConfig()
-{
-    return GetMDLConfig(false, false, 0, false, false, false, true);
-}
-
-constexpr MatmulConfig WG_MLP_MM_CFG = GetSwigluGatedMlpMmConfig();
 
 template <typename T>
 __aicore__ inline T ZeroValue()

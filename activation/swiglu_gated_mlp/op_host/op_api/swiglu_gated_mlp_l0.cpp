@@ -26,6 +26,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "../../op_kernel/swiglu_gated_mlp_stage.h"
 
 using namespace op;
 
@@ -42,12 +43,6 @@ namespace l0op {
 OP_TYPE_REGISTER(SwigluGatedMlp);
 
 namespace {
-constexpr int64_t WG_MLP_STAGE_MM1 = 101;
-constexpr int64_t WG_MLP_STAGE_SWIGLU = 102;
-constexpr int64_t WG_MLP_STAGE_MM2 = 103;
-constexpr int64_t WG_MLP_STAGE_FUSED = 104;
-constexpr int64_t WG_MLP_STAGE_DTYPE_STRIDE = 1000;
-
 op::Shape Make2DShape(int64_t dim0, int64_t dim1)
 {
     op::Shape shape;
