@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -80,9 +80,19 @@ private:
         event_t eventMTE2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V2);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Add(x1Local, x1Local, x2Local, numCol);
+        Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
+
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
+        Cast(sqxLocal, x2Local, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+
+        Add(xFp32Local, xFp32Local, sqxLocal, numCol);
+        PipeBarrier<PIPE_V>();
+
+        Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+
 
         // copy gamma
         event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -117,7 +127,7 @@ private:
         PipeBarrier<PIPE_V>();
 
         // copyout rstd
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
         DataCopyCustom<float>(rstdGm, sqxLocal, 1);
@@ -133,10 +143,13 @@ private:
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+        // Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+        // PipeBarrier<PIPE_V>();
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
+        Mul(xFp32Local, xFp32Local, x2Local, numCol);
+        PipeBarrier<PIPE_V>();
         Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Mul(x1Local, x1Local, x2Local, numCol);
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
         DataCopyCustom<T>(yGm, x1Local, numCol);
@@ -192,7 +205,7 @@ private:
         PipeBarrier<PIPE_V>();
 
         // copyout rstd
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
         DataCopyCustom<float>(rstdGm, sqxLocal, 1);
@@ -281,7 +294,7 @@ private:
         SetFlag<HardEvent::S_V>(eventSV_BF16_0);
         WaitFlag<HardEvent::S_V>(eventSV_BF16_0);
         // copyout rstd
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         event_t eventVMTE3_BF16_1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3_BF16_1);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3_BF16_1);
@@ -294,12 +307,12 @@ private:
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
-        Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
-        PipeBarrier<PIPE_V>();
-        Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
-        PipeBarrier<PIPE_V>();
+        // Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
+        // PipeBarrier<PIPE_V>();
+        // Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
+        // PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2_BF16_1);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V2_BF16_0);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3V2_BF16_0);
 #endif
