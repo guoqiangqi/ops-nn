@@ -769,7 +769,9 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(
         !(weight->GetDataType() == DataType::DT_FLOAT4_E2M1 &&
           antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0 &&
           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && transposeWeight),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeWeight", "true", "only transposeWeight=false is supported on fp4 micro-scaling condition"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "transposeWeight", "true",
+            "only transposeWeight=false is supported on fp4 micro-scaling condition"),
         return false);
 
     return true;
@@ -866,9 +868,11 @@ static bool CheckAntiquantForFixpipe(const aclTensor* antiquantScale, const aclT
 
         if (antiquantScale->GetDataType() != DataType::DT_UINT64 &&
             antiquantScale->GetDataType() != DataType::DT_INT64) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                kOpName, "antiquantScale", op::ToString(antiquantScale->GetDataType()).GetString(),
-                "must be DT_UINT64 or DT_INT64 when antiquantOffset is DT_INT32");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "antiquantScale's dtype must be DT_UINT64 or DT_INT64 when antiquantOffset's dtype is DT_INT32, "
+                "actual antiquantScale's dtype is [%s].",
+                op::ToString(antiquantScale->GetDataType()).GetString());
             return false;
         }
     }
@@ -879,29 +883,36 @@ static bool CheckXYDtypeValidForFixpipe(
     const aclTensor* x, const aclTensor* antiquantOffsetOptional, const aclTensor* weight, const aclTensor* y)
 {
     if (x->GetDataType() != DataType::DT_FLOAT16) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x", op::ToString(x->GetDataType()).GetString(),
-            "must be DT_FLOAT16 when antiquantScale is DT_UINT64/DT_INT64");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x's dtype must be DT_FLOAT16 when antiquantScale's dtype is DT_UINT64/DT_INT64, actual x's dtype is [%s].",
+            op::ToString(x->GetDataType()).GetString());
         return false;
     }
     if (weight->GetDataType() != DataType::DT_INT8) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "weight", op::ToString(weight->GetDataType()).GetString(),
-            "must be DT_INT8 when antiquantScale is DT_UINT64/DT_INT64");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "weight's dtype must be DT_INT8 when antiquantScale's dtype is DT_UINT64/DT_INT64,"
+            "actual weight's dtype is [%s].",
+            op::ToString(weight->GetDataType()).GetString());
         return false;
     }
     if (antiquantOffsetOptional != nullptr) {
         if (antiquantOffsetOptional->GetDataType() != DataType::DT_INT32) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                kOpName, "antiquantOffsetOptional", op::ToString(antiquantOffsetOptional->GetDataType()).GetString(),
-                "must be DT_INT32 when antiquantScale is DT_UINT64/DT_INT64");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "antiquantOffset's dtype must be DT_INT32 when antiquantScale's dtype is DT_UINT64/DT_INT64, "
+                "actual antiquantOffset's dtype is [%s].",
+                op::ToString(antiquantOffsetOptional->GetDataType()).GetString());
             return false;
         }
     }
     if (y->GetDataType() != DataType::DT_FLOAT16) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "y", op::ToString(y->GetDataType()).GetString(),
-            "must be DT_FLOAT16 when antiquantScale is DT_UINT64/DT_INT64");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "y's dtype should be [DT_FLOAT16] when antiquantScale's dtype is [DT_UINT64/DT_INT64], actual y's "
+            "dtype is [%s].",
+            op::ToString(y->GetDataType()).GetString());
         return false;
     }
     return true;
