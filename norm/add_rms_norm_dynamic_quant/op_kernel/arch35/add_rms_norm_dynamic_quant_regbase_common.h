@@ -34,8 +34,8 @@ using RmsNorm::GetOverflowMode;
 using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
-using RmsNorm::CopyInX;
 using RmsNorm::CopyOutX;
+using RmsNorm::CopyInX;
 using RmsNorm::CopyOutY;
 using RmsNorm::YCopyOutImpl;
 
@@ -138,11 +138,11 @@ __aicore__ inline void ComputeYScale(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
-            }
             if constexpr (HAS_BETA) {
                 NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+            }
+            if constexpr (HAS_SMOOTH_SCALE) {
+                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
@@ -239,11 +239,11 @@ __aicore__ inline void ComputeReduceMax(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
-            }
             if constexpr (HAS_SMOOTH_SCALE) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+            }
+            if constexpr (HAS_BETA) {
+                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);

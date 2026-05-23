@@ -23,12 +23,11 @@ class LayerNormGradV3RecomputeGammaBeta : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3RecomputeGammaBeta() : LayerNormGradV3Base(){};
     __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
+        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR,
         const LayerNormGradV3TilingDataRecompute* tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void DoTiling();
     __aicore__ inline void Prologue();
     __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent);
     __aicore__ inline void ProcessMainBlock(
@@ -36,15 +35,8 @@ private:
     __aicore__ inline void ProcessFoldBlock(
         const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void ProcessSummation(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
+        const int64_t, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
 
-private:
-    __aicore__ inline void ComputeGamma(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
-        const int64_t colSize);
-
-private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
     int64_t Ntail = 0;
     int64_t NTotalloop = 0;
@@ -97,11 +89,6 @@ private:
     __aicore__ inline void ProcessSummation(
         const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ComputeDx(
-        const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
-        const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-        const int64_t colSize, const int64_t stride);
     __aicore__ inline void Epilogue();
 
 private:
