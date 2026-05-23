@@ -41,7 +41,7 @@ $$
     <td>x</td>
     <td>输入</td>
     <td>公式中的'x'，表示CELU激活函数的输入张量。支持空Tensor，支持非连续Tensor，维度支持0-8。</td>
-    <td>FLOAT16、FLOAT32</td>
+    <td>FLOAT16、FLOAT32、DT_BF16</td>
     <td>ND</td>
     </tr>
     <tr>
@@ -55,7 +55,7 @@ $$
     <td>y</td>
     <td>输出</td>
     <td>表示x经CELU计算得到的输出张量，shape和dtype与输入x一致。支持非连续Tensor。</td>
-    <td>FLOAT16、FLOAT32</td>
+    <td>FLOAT16、FLOAT32、DT_BF16</td>
     <td>ND</td>
     </tr>
 </tbody></table>
