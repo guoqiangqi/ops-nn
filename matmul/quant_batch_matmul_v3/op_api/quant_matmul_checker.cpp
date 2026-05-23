@@ -949,59 +949,72 @@ bool QuantMatmulChecker::CheckShapeInt4() const
     return true;
 }
 
+bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
+{
+    if (x1ScaleDim != MX_SCALE_DIM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
+            std::to_string(x1ScaleDim).c_str(),
+            FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
+                GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
+        return false;
+    }
+    if (x2ScaleDim != MX_SCALE_DIM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
+            std::to_string(x2ScaleDim).c_str(),
+            FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
+                GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
+        return false;
+    }
+    return true;
+}
+
+bool QuantMatmulChecker::CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
+{
+    bool isPerblock = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
+    if ((isPerblock && x1ScaleDim != x1_->GetViewShape().GetDimNum()) || (!isPerblock && x1ScaleDim != 1)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
+            FormatString("%zu, %zu", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
+            FormatString(
+                "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
+                "as the shape dim of x1; otherwise, the shape dim of %s must be 1.",
+                GetX1ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
+        return false;
+    }
+    if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
+            FormatString("%zu, %zu", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
+            FormatString(
+                "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
+                "as the shape dim of x2; otherwise, the shape dim of %s must be 1.",
+                GetX2ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+        return false;
+    }
+    return true;
+}
+
 bool QuantMatmulChecker::CheckScaleDimRange() const
 {
-    if (x1Scale_ != nullptr) {
-        auto x1ScaleDim = x1Scale_->GetViewShape().GetDimNum();
-        auto x2ScaleDim = x2Scale_->GetViewShape().GetDimNum();
-        const uint64_t groupSizeK = static_cast<uint64_t>(groupSize_ & GROUP_MNK_BIT_SIZE);
-        bool isA4W4PergroupNonSymmetric = IsA4W4PergroupNonSymmetric(groupSizeK);
-        if (IsMicroScaling(x1Scale_, x2Scale_)) {
-            if (x1ScaleDim != MX_SCALE_DIM) {
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
-                    std::to_string(x1ScaleDim).c_str(),
-                    FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
-                        GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
-                return false;
-            }
-            if (x2ScaleDim != MX_SCALE_DIM) {
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
-                    std::to_string(x2ScaleDim).c_str(),
-                    FormatString("When the quant mode is mx, the shape dim of %s must be %zu.",
-                        GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
-                return false;
-            }
-        } else if (isA4W4PergroupNonSymmetric) {
-            return true;
-        } else {
-            bool isPerblock = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
-            if ((isPerblock && x1ScaleDim != x1_->GetViewShape().GetDimNum()) || (!isPerblock && x1ScaleDim != 1)) {
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    "aclnnQuantMatmulWeightNzGetWorkspaceSize",
-                    FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
-                    FormatString("%zu, %zu", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
-                    FormatString(
-                        "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
-                        "as the shape dim of x1; otherwise, the shape dim of %s must be 1.",
-                        GetX1ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
-                return false;
-            }
-            if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    "aclnnQuantMatmulWeightNzGetWorkspaceSize",
-                    FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
-                    FormatString("%zu, %zu", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
-                    FormatString(
-                        "When the quant mode is G-B or B-B, the shape dim of %s must be the same "
-                        "as the shape dim of x2; otherwise, the shape dim of %s must be 1.",
-                        GetX2ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
-                return false;
-            }
-        }
-    } else { // pertensor / perchannel
+    if (x1Scale_ == nullptr) { // pertensor / perchannel
         OP_CHECK_WRONG_DIMENSION(x2Scale_, 1, return false);
+        OP_LOGD("QuantMatmul check dimension range success.");
+        return true;
+    }
+
+    auto x1ScaleDim = x1Scale_->GetViewShape().GetDimNum();
+    auto x2ScaleDim = x2Scale_->GetViewShape().GetDimNum();
+    const uint64_t groupSizeK = static_cast<uint64_t>(groupSize_ & GROUP_MNK_BIT_SIZE);
+    if (IsMicroScaling(x1Scale_, x2Scale_)) {
+        CHECK_RET(CheckMxScaleDimRange(x1ScaleDim, x2ScaleDim), false);
+    } else if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
+        return true;
+    } else {
+        CHECK_RET(CheckNormalScaleDimRange(x1ScaleDim, x2ScaleDim), false);
     }
     OP_LOGD("QuantMatmul check dimension range success.");
     return true;
