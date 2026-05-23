@@ -17,6 +17,7 @@
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "ge/compliant_node_builder.h"
+#include "ge/fusion/pass/fusion_pass_utils.h"
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/indexbytensor_static_fusion_pass.h"
 #include "register/register_custom_pass.h"
