@@ -105,22 +105,34 @@ private:
     __aicore__ inline void InitInGlobalTensors(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta)
     {
-        x1Gm.SetGlobalBuffer((__gm__ T_X*)(x1) + this->blockIdx_ * this->gmOffset_);
-        x2Gm.SetGlobalBuffer((__gm__ T_X*)(x2) + this->blockIdx_ * this->gmOffset_);
-        gammaGm.SetGlobalBuffer((__gm__ T_X*)(gamma));
-        smooth1Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth1));
-        smooth2Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth2));
-        betaGm.SetGlobalBuffer((__gm__ T_X*)(beta));
+        uint64_t gmLen = this->rowWork * this->numLastDim;
+        x1Gm.SetGlobalBuffer((__gm__ T_X*)(x1) + this->blockIdx_ * this->gmOffset_, gmLen);
+        x2Gm.SetGlobalBuffer((__gm__ T_X*)(x2) + this->blockIdx_ * this->gmOffset_, gmLen);
+        gammaGm.SetGlobalBuffer((__gm__ T_X*)(gamma), this->numLastDim);
+        if (this->smooth1Exist) {
+            smooth1Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth1), this->numLastDim);
+        }
+        if (this->smooth2Exist) {
+            smooth2Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth2), this->numLastDim);
+        }
+        if (this->betaExist) {
+            betaGm.SetGlobalBuffer((__gm__ T_X*)(beta), this->numLastDim);
+        }
     }
 
     __aicore__ inline void InitOutGlobalTensors(
         GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2)
     {
-        y1Gm.SetGlobalBuffer((__gm__ T_Y*)(y1) + this->blockIdx_ * this->gmOffset_);
-        y2Gm.SetGlobalBuffer((__gm__ T_Y*)(y2) + this->blockIdx_ * this->gmOffset_);
-        xGm.SetGlobalBuffer((__gm__ T_X*)(x) + this->blockIdx_ * this->gmOffset_);
-        outScale1Gm.SetGlobalBuffer((__gm__ float*)(outScale1) + this->blockIdx_ * this->firstDimPerCore);
-        outScale2Gm.SetGlobalBuffer((__gm__ float*)(outScale2) + this->blockIdx_ * this->firstDimPerCore);
+        uint64_t gmLen = this->rowWork * this->numLastDim;
+        y1Gm.SetGlobalBuffer((__gm__ T_Y*)(y1) + this->blockIdx_ * this->gmOffset_, gmLen);
+        if (this->y2Scale2Exist) {
+            y2Gm.SetGlobalBuffer((__gm__ T_Y*)(y2) + this->blockIdx_ * this->gmOffset_, gmLen);
+        }
+        xGm.SetGlobalBuffer((__gm__ T_X*)(x) + this->blockIdx_ * this->gmOffset_, gmLen);
+        outScale1Gm.SetGlobalBuffer((__gm__ float*)(outScale1) + this->blockIdx_ * this->firstDimPerCore, this->rowWork);
+        if (this->y2Scale2Exist) {
+            outScale2Gm.SetGlobalBuffer((__gm__ float*)(outScale2) + this->blockIdx_ * this->firstDimPerCore, this->rowWork);
+        }
     }
 
 private:
