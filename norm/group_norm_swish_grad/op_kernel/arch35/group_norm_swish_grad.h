@@ -99,18 +99,20 @@ private:
     __aicore__ inline void CopyMeanRstdToUb(LocalTensor<float>& meanRstdLocal, int32_t taskIdx);
 
     __aicore__ inline void CustomDataCopyIn(
-        const LocalTensor<float>& inLocal, TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<T>& gm, const uint32_t offset,
+        const LocalTensor<float>& inLocal, TQue<QuePosition::VECIN, 1>& inQue, const GlobalTensor<T>& gm,
+        const uint32_t offset, const uint32_t count);
+
+    __aicore__ inline void CustomDataCopyOut(
+        LocalTensor<float>& outLocal, const uint32_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
         const uint32_t count);
 
     __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf, const uint32_t count);
+        LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint32_t gmOffset,
+        TQue<QuePosition::VECOUT, 1>& outQue, const uint32_t count);
 
     __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf,
-        const uint32_t count);
-
-    __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint32_t gmOffset, TBuf<TPosition::VECCALC>& tbuf,
+        LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint32_t gmOffset,
+        TQue<QuePosition::VECOUT, 1>& outQue,
         const uint32_t count);
 
     __aicore__ inline void Fp32DgammaDbeta2Gm(
@@ -119,8 +121,8 @@ private:
 
     __aicore__ inline void NonFp32DgammaDbeta2Gm(
         uint32_t channelIdx, GlobalTensor<T>& dgammaOut, const LocalTensor<float>& dgammaUb,
-        GlobalTensor<T>& dbetaOut, const LocalTensor<float>& dbetaUb, TBuf<TPosition::VECCALC>& dgammaTbuf,
-        TBuf<TPosition::VECCALC>& dbetaTbuf);
+        GlobalTensor<T>& dbetaOut, const LocalTensor<float>& dbetaUb,
+        TQue<QuePosition::VECOUT, 1>& dgammaOutQue, TQue<QuePosition::VECOUT, 1>& dbetaOutQue);
 
     __aicore__ inline void ModeSelection(
         int32_t taskIdx, const LocalTensor<float>& dgammaUb, const LocalTensor<float>& dbetaUb);
@@ -211,12 +213,12 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueGamma, inQueueBeta;
     TQue<QuePosition::VECIN, 1> inQueueDgammaChannel, inQueueDbetaChannel;
     TQue<QuePosition::VECIN, 1> calQueueDgammaReduce, calQueueDbetaReduce;
-    TBuf<TPosition::VECCALC> inTbufDyT, inTbufXT;
-    TBuf<TPosition::VECCALC> inTbufGammaT, inTbufBetaT;
-    TBuf<TPosition::VECCALC> inTbufMeanRstd, inTbufMeanRstdT;
+    TQue<QuePosition::VECIN, 1> inQueueDyT, inQueueXT, inQueueGammaT, inQueueBetaT, inQueueMeanRstdT;
+    TQue<QuePosition::VECOUT, 1> outQueueDxT;
+    TQue<QuePosition::VECOUT, 1> outQueueDgammaT, outQueueDbetaT;
+    TQue<QuePosition::VECOUT, 1> outQueueDgammaChannelT, outQueueDbetaChannelT;
+    TBuf<TPosition::VECCALC> inTbufMeanRstd;
     TBuf<TPosition::VECCALC> outTbufDyNew, outTbufDswish;
-    TBuf<TPosition::VECCALC> outTbufDgammaT, outTbufDbetaT;
-    TBuf<TPosition::VECCALC> outTbufDgammaChannelT, outTbufDbetaChannelT;
     // Que for output
     TQue<QuePosition::VECOUT, 1> outQueueDgamma, outQueueDbeta, tempQueueHxw;
     // Global Memory

@@ -61,9 +61,16 @@ constexpr uint64_t EIGHT_BLOCK = 8;
 constexpr uint64_t SPLIT_COUNT = 2;
 constexpr uint64_t STEP_SIZE = 64;
 constexpr uint32_t BATCH_MODE = 1;
+constexpr uint64_t DATA_COPY_MAX_BLOCK_COUNT = 65535;
 } // namespace
 
 namespace optiling {
+
+static bool IsArch3510(gert::TilingContext* tilingContext)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
 
 class GroupNormSwishGradTiling
 {
@@ -225,8 +232,9 @@ ge::graphStatus GroupNormSwishGradTiling::ComputeAllocUBStage2(uint64_t coreBatc
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Error:[ComputeAllocUBStage2] castEleNum is zero!"),
         return ge::GRAPH_FAILED);
-    tilingParams->coreBatchParts =
-        std::min(availableSpace / (tilingParams->castEleNum * FLOAT_DTYPE_BYTES), coreBatchCounts);
+    uint64_t coreBatchCapacity = availableSpace / (tilingParams->castEleNum * FLOAT_DTYPE_BYTES);
+    coreBatchCapacity = std::min(coreBatchCapacity, DATA_COPY_MAX_BLOCK_COUNT);
+    tilingParams->coreBatchParts = std::min(coreBatchCapacity, coreBatchCounts);
     OP_CHECK_IF(
         tilingParams->coreBatchParts == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
@@ -487,8 +495,14 @@ ge::graphStatus GroupNormSwishGradTiling::Init()
         CalStage1TilingInfo(reserveSpace) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to calculate Stage1 TilingInfo"),
         return ge::GRAPH_FAILED);
-    // Because the accumulation axis is the N axis, there is no deterministic problem when N<=2
-    uint64_t isDeterministicKey = (tilingContext->GetDeterministic() == 1 && tilingParams->n > 2) ? 1 : 0;
+    // Because the accumulation axis is the N axis, there is no deterministic problem when N<=2.
+    // On A5, use deterministic accumulation by default; an explicit deterministic=0 keeps the fast path.
+    uint64_t isDeterministicKey = 0;
+    if (tilingParams->n > 2) {
+        const auto deterministic = tilingContext->GetDeterministic();
+        isDeterministicKey = IsArch3510(tilingContext) ? (deterministic == 0 ? 0 : 1) :
+                                                         (deterministic == 1 ? 1 : 0);
+    }
     OP_CHECK_IF(
         !(isDeterministicKey == 0 || isDeterministicKey == 1),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error: isDeterministicKey must be 0 or 1!"),
