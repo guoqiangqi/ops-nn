@@ -837,3 +837,69 @@ ComputeDynamicQuant(rowIdx, scaleOut, gmOffset):
 
 Tiling 数据结构体无需修改。
 
+
+---
+
+## 九、910B 与 arch35 Tiling 参数逐字段映射
+
+### 9.1 完全等价（仅名称不同）
+
+| 910B (`AddRmsNormDynamicQuantTilingData`) | arch35 (`AddRmsNormDynamicQuantRegbaseTilingData`) | 语义 |
+|---|---|---|
+| `numFirstDim` | `numM` | M 方向总行数 |
+| `numLastDim` | `numN` | N 方向总列数 |
+| `firstDimPerCore` | `mPerCore` | 每个 core 分配的 M 行数 |
+| `firstDimPerCoreTail` | `mLastCore` | 最后一个 core 的 M tail 行数 |
+| `epsilon` | `epsilon` | RMS norm 的 epsilon |
+| `avgFactor` | `avgFactor` | `1.0f / numN`，均值计算因子 |
+| `smoothNum1` | `hasSmoothScale1` | 是否存在 smoothScale1 可选输入 |
+| `smoothNum2` | `hasSmoothScale2` | 是否存在 smoothScale2 可选输入 |
+| `betaFlag` | `hasBeta` | 是否存在 beta 可选输入 |
+
+### 9.2 概念等价但粒度/用途不同
+
+| 910B 参数 | arch35 对应参数 | 本质共性 | 差异 |
+|---|---|---|---|
+| `firstDimPerLoop` | `baseM` | UB 内一次处理的 M 行数 | 910B 作为循环步长（Normal=1~16, SingleRow=1）；arch35 作为 M 方向 UB 分块大小（Normal=1, Perf=fullLoadM） |
+| `lastDimLoopNum` | `powerLoop` | N 维度的循环迭代次数 | 910B SliceD 用 `sliceLen` 切 D；arch35 SplitReduce 用 `powerSplit` 二分切 N |
+| `lastDimSliceLen` | `baseN` (`powerSplit`) | N 维度每次迭代处理的元素数 | 910B 固定 8864/8832；arch35 动态选择最大 power-of-2 |
+| `numLastDimAligned` | `baseNDtypeAlign` | N 的对齐值 | 910B 是全局对齐（在 tiling 层计算）；arch35 是 per-block 对齐（在 kernel 内自行 `CeilAlign`），不通过 tiling 传递 |
+
+### 9.3 仅在 910B 存在的参数
+
+| 参数 | 说明 | arch35 为何不需要 |
+|---|---|---|
+| `useCore` | 使用的 core 数量 | arch35 通过 `SetBlockDim` + kernel 内 `GetBlockNum()` 获取，无需 tiling 字段 |
+| `lastDimSliceLenTail` | SliceD kernel 的 N 尾块大小 | arch35 SplitReduce 的 tail 在 kernel 内动态计算 `tailN_ = numN_ - (nCnt_-1) * baseN_` |
+| `outQuant1Flag` / `outQuant2Flag` | 旧版量化模式标志（-1=旧模式） | arch35 只支持新模式（fp8 输出），不再需要旧版兼容标志 |
+
+### 9.4 仅在 arch35 存在的参数
+
+| 参数 | 说明 | 910B 为何不需要 |
+|---|---|---|
+| `baseN` | UB N 方向分块大小 | 910B 用全局 `numLastDimAligned` 或 `lastDimSliceLen`，不区分 per-block baseN |
+| `baseNDtypeAlign` | dtype 对齐后的 N（`CeilAlign(baseN, 16)`） | 910B 全局对齐 `numLastDimAligned` 等效 |
+| `baseNReduceAlign` | reduce 对齐后的 N（`CeilAlign(baseN, 256)`） | 910B Normal/SingleRow 用标量 reduce（不求二分对齐），SliceD 隐式用 `sliceLen` |
+| `powerSplit` | 递归二分 reduce 的 pow2 因子 | 910B Normal/SingleRow 用单次 `ReduceSumHalfInterval` 标量 reduce，不做二分 |
+| `powerLoop` | N 维度二分循环次数 | 910B 等效于 `lastDimLoopNum`，但语义是二分而非简单切片 |
+
+### 9.5 差异根源
+
+两套参数的核心分歧在于 **UB buffer 管理策略的演进**：
+
+```
+910B 模式: "先选 kernel → 填固定参数"
+  ├─ Normal:   UB 布局硬编码，firstDimPerLoop 描述循环步长
+  ├─ SingleRow: UB 布局硬编码，buffer 重度复用
+  └─ SliceD:   UB 布局硬编码，lastDimSliceLen 描述切 D 长度
+  所有 kernel 的 buffer 尺寸直接写死在 kernel 代码中
+
+arch35 模式: "先算 UB 容量 → 动态决定分块 → 选 kernel"
+  ├─ PERF:     baseM/baseN 由 UB 预算反算
+  ├─ SingleRow (100): baseM=1, baseN=numN
+  └─ SPLIT:    powerSplit 由 UB 容量反算
+  buffer 尺寸 = f(baseM, baseN, baseNDtypeAlign, ...)，在 kernel InitBuffer 中动态计算
+```
+
+核心变化：910B 把 buffer 大小**硬编码**在 kernel 代码中；arch35 把 buffer 大小**参数化**，通过 tiling 字段 `baseM`/`baseN`/`baseNDtypeAlign`/`baseNReduceAlign` 传递给 kernel，kernel 据此动态初始化 buffer。这使得 arch35 能用同一套 kernel 代码适配不同的 UB 容量（不同芯片），而不需要像 910B 那样为每种 buffer 布局写一个独立的 kernel class。
+
