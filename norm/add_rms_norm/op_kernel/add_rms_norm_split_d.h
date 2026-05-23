@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -118,15 +118,7 @@ private:
 
         LocalTensor<T> xLocal = outQueueY.AllocTensor<T>();
 
-        if constexpr (is_same<T, half>::value) {
-            LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
-
-            Add(xLocal, x1Local, x2Local, num);
-            PipeBarrier<PIPE_V>();
-            Cast(x1_fp32, xLocal, RoundMode::CAST_NONE, num);
-            PipeBarrier<PIPE_V>();
-            // x1+x2 saved in x1_fp32
-        } else if constexpr (is_same<T, bfloat16_t>::value) {
+        if constexpr (!is_same<T, float>::value) {
             LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
             LocalTensor<float> x2_fp32 = x1x2Local.template ReinterpretCast<float>();
 
@@ -137,9 +129,14 @@ private:
 
             Add(x1_fp32, x1_fp32, x2_fp32, num);
             PipeBarrier<PIPE_V>();
-            Cast(xLocal, x1_fp32, RoundMode::CAST_RINT, num);
+            if constexpr (is_same<T, bfloat16_t>::value) {
+                Cast(xLocal, x1_fp32, RoundMode::CAST_RINT, num);
+            } else {
+                Cast(xLocal, x1_fp32, RoundMode::CAST_NONE, num);
+            }
             PipeBarrier<PIPE_V>();
-            // x1+x2 saved in x1_fp32
+            Cast(x1_fp32, xLocal, RoundMode::CAST_NONE, num);
+            PipeBarrier<PIPE_V>();
         } else {
             Add(x1Local, x1Local, x2Local, num);
             PipeBarrier<PIPE_V>();
@@ -251,9 +248,13 @@ private:
         Muls(x_fp32, x_fp32, rstdValue, num);
         PipeBarrier<PIPE_V>();
         LocalTensor<half> yLocal = outQueueY.AllocTensor<half>();
-        Cast(yLocal, x_fp32, RoundMode::CAST_NONE, num);
+        // Cast(yLocal, x_fp32, RoundMode::CAST_NONE, num);
+        // PipeBarrier<PIPE_V>();
+        Cast(sqx, gammaLocal, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
-        Mul(yLocal, gammaLocal, yLocal, num);
+        Mul(x_fp32, sqx, x_fp32, num);
+        PipeBarrier<PIPE_V>();
+        Cast(yLocal, x_fp32, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
         outQueueY.EnQue<half>(yLocal);
     }
@@ -295,10 +296,6 @@ private:
         Muls(x_fp32, x_fp32, rstdValue, num);
         PipeBarrier<PIPE_V>();
         LocalTensor<bfloat16_t> yLocal = outQueueY.AllocTensor<bfloat16_t>();
-        Cast(yLocal, x_fp32, RoundMode::CAST_RINT, num);
-        PipeBarrier<PIPE_V>();
-        Cast(x_fp32, yLocal, RoundMode::CAST_NONE, num);
-        PipeBarrier<PIPE_V>();
         Cast(sqx, gammaLocal, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
         Mul(x_fp32, x_fp32, sqx, num);
@@ -318,8 +315,8 @@ private:
     __aicore__ inline void CopyOutRstd(uint32_t i_o_idx, uint32_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        DataCopyCustom<float>(rstdGm[static_cast<int64_t>(i_o_idx) * static_cast<int64_t>(rowFactor)], rstdLocal, num);
+#if __CCE_AICORE__ == 220
+        DataCopyCustom<float>(rstdGm[i_o_idx * rowFactor], rstdLocal, num);
 #endif
         outQueueRstd.FreeTensor(rstdLocal);
     }
