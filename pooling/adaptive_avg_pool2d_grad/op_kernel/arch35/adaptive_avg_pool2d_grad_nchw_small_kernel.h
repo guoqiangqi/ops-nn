@@ -29,35 +29,8 @@ using namespace ops;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
-constexpr uint32_t BUFFER_NUM = 2;
 
 using COMPUTE_TYPE = float;
-
-template <typename T>
-__aicore__ inline T GetStartFromOutputInputSize(T idx, T sizeA, T sizeB)
-{
-    return (idx * sizeA) / sizeB;
-}
-
-template <typename T>
-__aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
-{
-    return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
-}
-
-__aicore__ inline void PIPE_S_V()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
-
-__aicore__ inline void PIPE_V_S()
-{
-    event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIDVToS);
-    WaitFlag<HardEvent::V_S>(eventIDVToS);
-}
 
 template <typename T, typename INDEX>
 class AdaptiveAvgPool2dGradNCHWSmallKernel {
@@ -463,7 +436,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
     uint32_t processed = 0;
 
     for (uint32_t loop = 0; loop < fullLoops; ++loop) {
-        const uint32_t curCount = static_cast<uint32_t>(COMPUTE_VF_LEN);
+        uint32_t curCount = static_cast<uint32_t>(COMPUTE_VF_LEN);
 
         __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
@@ -472,7 +445,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
             MicroAPI::RegTensor<COMPUTE_TYPE> srcReg;
             MicroAPI::RegTensor<COMPUTE_TYPE> scaledReg;
             MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
-            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
+            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<float>(curCount);
 
             MicroAPI::DataCopy(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
@@ -496,7 +469,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
     }
 
     if (tail > 0) {
-        const uint32_t curCount = tail;
+        uint32_t curCount = tail;
 
         __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
@@ -505,7 +478,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
             MicroAPI::RegTensor<COMPUTE_TYPE> srcReg;
             MicroAPI::RegTensor<COMPUTE_TYPE> scaledReg;
             MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
-            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
+            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<float>(curCount);
 
             MicroAPI::DataCopy(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
