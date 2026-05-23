@@ -31,8 +31,8 @@ public:
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
+        baseM_ = tilingData->baseM;
         baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
         powerSplit_ = tilingData->powerSplit;
@@ -334,8 +334,8 @@ private:
     TBuf<TPosition::VECCALC> tempBuf_;
     TBuf<TPosition::VECCALC> xOutTmpBuf_;
     // Tiling data
-    uint64_t numN_{0};
     uint64_t numM_{0};
+    uint64_t numN_{0};
     uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseNDtypeAlign_{0};

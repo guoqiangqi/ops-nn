@@ -50,7 +50,6 @@ constexpr uint32_t HALF_NUM_BLOCK = 16;
 constexpr uint32_t FLOAT_NUM_2VL = 128;
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
-constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
 constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
 
@@ -60,6 +59,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
+
+constexpr uint32_t NUM_TWO = 2;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -112,8 +113,8 @@ __aicore__ inline void LevelMerge(
     LocalTensor<float>& dstLocal, LocalTensor<float> srcLocal, uint64_t offset, uint32_t count)
 {
     uint64_t calCount = count / 4;
-    uint32_t sreg = (uint32_t)(calCount);
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
+    uint32_t sreg = (uint32_t)(calCount);
     uint32_t meanTile = repeatTimes;
 
     __local_mem__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;

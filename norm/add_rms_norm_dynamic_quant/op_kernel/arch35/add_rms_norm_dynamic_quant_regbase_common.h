@@ -34,8 +34,8 @@ using RmsNorm::GetOverflowMode;
 using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
-using RmsNorm::CopyInX;
 using RmsNorm::CopyOutX;
+using RmsNorm::CopyInX;
 using RmsNorm::CopyOutY;
 using RmsNorm::YCopyOutImpl;
 

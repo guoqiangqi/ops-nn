@@ -33,13 +33,13 @@ public:
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
         __gm__ uint8_t* dgamma)
     {
-        usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
+        usedCoreNum_ = tiling_->usedCoreNumDx;
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        rows_ = tiling_->rows;
         cols_ = tiling_->cols;
+        rows_ = tiling_->rows;
         blockFactor_ = tiling_->blockFactorDx;
 
         colsAlignBlock_ =
