@@ -30,6 +30,7 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/ge_utils.h"
 #include "ge/fusion/pass/decompose_pass.h"
+#include "ge/fusion/pass/fusion_pass_utils.h"
 #include "common/inc/error_util.h"
 #include "indexbytensor_static_fusion_pass.h"
 
@@ -278,10 +279,8 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
 {
     OPS_LOG_D(kPassName.c_str(), "Enter IndexByTensorStaticFusionPass::Run");
 
-    // 备份原图用于回退
     Graph originGraph = *graph;
 
-    // 遍历节点获取符合条件的 IndexByTensor 节点
     std::vector<GNode> matchedNodes;
     if (!FindIndexByTensorNodes(graph, matchedNodes)) {
         OPS_LOG_E(kPassName.c_str(), "FindIndexByTensorNodes failed.");
@@ -294,16 +293,25 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
         return GRAPH_NOT_CHANGED;
     }
 
-    // 遍历每个符合条件的节点进行替换
+    bool anyReplaced = false;
     for (auto& node : matchedNodes) {
+        AscendString failedReason;
+        if (!FusionPassUtils::CanFuse({node}, failedReason)) {
+            OPS_LOG_D(kPassName.c_str(), "CanFuse failed: %s", failedReason.GetString());
+            continue;
+        }
+
+        FusionPassUtils::ReportFuse({node}, AscendString(kPassName.c_str()));
+
         if (!ReplaceIndexByTensor(node)) {
             OPS_LOG_E(kPassName.c_str(), "ReplaceIndexByTensor failed.");
             *graph = originGraph;
             return FAILED;
         }
+        anyReplaced = true;
     }
 
-    return SUCCESS;
+    return anyReplaced ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
 REG_FUSION_PASS(IndexByTensorStaticFusionPass).Stage(CustomPassStage::kCompatibleInherited);
