@@ -12,8 +12,8 @@ import os
 import math
 import numpy as np
 import random
-import torch
 import tensorflow as tf
+import torch
 bf16 = tf.bfloat16.as_numpy_dtype
 np.random.seed(5)
 
