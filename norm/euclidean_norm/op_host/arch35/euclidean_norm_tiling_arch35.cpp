@@ -525,7 +525,13 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, Eucli
             totalA *= ctx.axisShape[static_cast<size_t>(i)];
         }
     }
-    const int64_t atmpNew   = std::min(SolveAFromUbBudget(ctx), totalA);
+    // cacheBuf 硬约束（reduce-normal-pattern-design §5.3 / reduce-ub-partition-rules §3.4）：
+    //   cacheCount × aTotal × sizeof(float) ≤ cacheBufUbSize
+    // R 全载是进入本函数的前提（RIsFullyLoaded），此时 cacheCount = 1（rLoopCnt=1 → log2(1)+1=1）
+    // 因此 aTotal ≤ cacheBufUbSize / sizeof(float)，直接卡在 atmpNew 上
+    const int64_t cacheLaneLimit = kCacheBufBytes / kFp32Bytes;
+    int64_t atmpNew = std::min(SolveAFromUbBudget(ctx), totalA);
+    atmpNew = std::min(atmpNew, cacheLaneLimit);
     const int64_t curATotal = ctx.aUbFactorAlign * ctx.innerAProdAlign;
     if (atmpNew <= curATotal) return ge::GRAPH_SUCCESS;
 
