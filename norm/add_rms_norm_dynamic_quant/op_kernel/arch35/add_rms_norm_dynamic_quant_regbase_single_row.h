@@ -63,9 +63,82 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (this->smooth1Exist) {
+            AscendC::LocalTensor<T_SMOOTH_SCALE> smooth1Local = smoothBuf.Get<T_SMOOTH_SCALE>();
+            DataCopyPad(smooth1Local, this->smooth1Gm, {1, this->numLastDim * sizeof(T_SMOOTH_SCALE), 0, 0}, {});
+        }
+        int32_t outLoopTail = this->rowWork % ROW_FACTOR;
+        int32_t outLoopCount = this->rowWork / ROW_FACTOR;
+        uint32_t gmOffset = 0;
+        uint32_t gmOffsetReduce = 0;
+        for (int32_t loopIdx = 0; loopIdx < outLoopCount; ++loopIdx) {
+            // AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
+            for (int32_t innerIdx = 0; innerIdx < ROW_FACTOR; ++innerIdx) {
+                CopyInX1X2(gmOffset);
+                AddSingleRow(gmOffset);
+                // CopyInGamma();
+                // ComputeRmsNorm(gmOffset);
+                // CopyInSmooth();
+                // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
+                // CopyOut(gmOffset);
+                gmOffset += this->numLastDim;
+            }
+            // scalesQue.EnQue(scalesLocalOut1);
+            // CopyOutScale(gmOffsetReduce, ROW_FACTOR);
+            gmOffsetReduce += ROW_FACTOR;
+        }
+        {
+            // AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
+            for (int32_t innerIdx1 = 0; innerIdx1 < outLoopTail; ++innerIdx1) {
+                CopyInX1X2(gmOffset);
+                AddSingleRow(gmOffset);
+                // CopyInGamma();
+                // ComputeRmsNorm(gmOffset);
+                // CopyInSmooth();
+                // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
+                // CopyOut(gmOffset);
+                gmOffset += this->numLastDim;
+            }
+            // scalesQue.EnQue(scalesLocalOut1);
+            // CopyOutScale(gmOffsetReduce, outLoopTail);
+        }
     }
 
 private:
+    __aicore__ inline void AddSingleRow(int32_t gmOffset1)
+    {
+        auto x1x2Local = inRowsQue.template DeQue<T_X>();
+        auto x1Local = x1x2Local[0];
+        auto x2Local = x1x2Local[this->numLastDimAligned];
+
+        auto xBufLocal = xBufFp32.Get<float>();
+        auto yBufLocal1 = yBufFp32.Get<float>();
+
+        // never have fp32 input here. All fp16/bf16 should cast to fp32 before Add
+        Cast(xBufLocal, x1Local, RoundMode::CAST_NONE, this->numLastDim);
+        Cast(yBufLocal1, x2Local, RoundMode::CAST_NONE, this->numLastDim);
+        inRowsQue.FreeTensor(x1x2Local);
+        PipeBarrier<PIPE_V>();
+        Add(xBufLocal, yBufLocal1, xBufLocal, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        auto xLocal = yQue.template AllocTensor<T_X>();
+        Cast(xLocal, xBufLocal, RoundMode::CAST_RINT, this->numLastDim);
+        yQue.template EnQue<T_X>(xLocal);
+
+        PipeBarrier<PIPE_V>();
+        auto x = yQue.template DeQue<T_X>();
+        DataCopyPad(this->xGm[gmOffset1], x, {1, this->numLastDim * sizeof(T_X), 0, 0});
+        yQue.FreeTensor(x);
+    }
+
+    __aicore__ inline void CopyInX1X2(int32_t gmOffset1)
+    {
+        AscendC::LocalTensor<T_X> x1x2LocalIn = inRowsQue.template AllocTensor<T_X>();
+        DataCopyPad(x1x2LocalIn[0], this->x1Gm[gmOffset1], {1, this->numLastDim * sizeof(T_X), 0, 0}, {});
+        DataCopyPad(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset1], {1, this->numLastDim * sizeof(T_X), 0, 0}, {});
+        inRowsQue.EnQue(x1x2LocalIn);
+    }
+    
     __aicore__ inline void InitBaseParams(const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
         this->numFirstDim = tilingData->numM;
