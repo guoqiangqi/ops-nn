@@ -219,8 +219,10 @@ bool GetShape(const gert::TilingContext& context, int64_t& m, int64_t& n, int64_
     uint64_t kIdxB = isBTrans ? 1ULL : 0ULL;
     k = mkDims[kIdxA];
     if (k != knDims[kIdxB]) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context.GetNodeName(), "k-axis of x1, k-axis of x2",
-            FormatString("%ld, %ld", k, knDims[kIdxB]).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context.GetNodeName(), "x1, x2",
+            FormatString("%s, %s",
+                Ops::Base::ToString(context.GetInputShape(0)->GetStorageShape()).c_str(),
+                Ops::Base::ToString(context.GetInputShape(1)->GetStorageShape()).c_str()).c_str(),
             FormatString("%s of %s must be equal", "k-axis", "x1, x2").c_str());
         return false;
     }
@@ -242,9 +244,12 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
 
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context.GetNodeName(), "m, k, n",
-            FormatString("%ld, %ld, %ld", m, k, n).c_str(),
-            FormatString("%s must be within the range %s", "m, k, n", "(0, INT32_MAX]").c_str());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context.GetNodeName(), "x1, x2",
+            FormatString("%s, %s",
+                Ops::Base::ToString(context.GetInputShape(0)->GetStorageShape()).c_str(),
+                Ops::Base::ToString(context.GetInputShape(1)->GetStorageShape()).c_str()).c_str(),
+            FormatString("%s of %s must be within the range %s",
+                "m, k, n", "x1, x2", "(0, INT32_MAX]").c_str());
         return false;
     }
     // check output dim num
