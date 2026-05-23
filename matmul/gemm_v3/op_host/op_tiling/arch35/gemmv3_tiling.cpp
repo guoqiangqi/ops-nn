@@ -99,8 +99,10 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     int64_t kb = bShape[args.isBTrans ? 1 : 0];
     if (ka != kb) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "a, b",
-            FormatString("[%ld, %ld]", ka, kb).c_str(),
-            FormatString("%s of %s must be the same", "Shape[k-axis]", "a, b").c_str());
+            FormatString("%s, %s",
+                Ops::Base::ToString(aShape).c_str(),
+                Ops::Base::ToString(bShape).c_str()).c_str(),
+            FormatString("%s of %s must be equal", "k-axis", "a, b").c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t m = aShape[args.isATrans ? 1 : 0];
@@ -113,9 +115,12 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
         return (dim > 0) && (dim <= INT32_MAX);
     };
     if (!isValidDimValue(args.mValue) || !isValidDimValue(args.kValue) || !isValidDimValue(args.nValue)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "a",
-            FormatString("[%lu, %lu, %lu]", args.mValue, args.kValue, args.nValue).c_str(),
-            FormatString("All axes of %s must be within the range [%d, %d]", "a", 1, INT32_MAX).c_str());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "a, b",
+            FormatString("%s, %s",
+                Ops::Base::ToString(aShape).c_str(),
+                Ops::Base::ToString(bShape).c_str()).c_str(),
+            FormatString("%s of %s must be within the range %s",
+                "m, k, n", "a, b", "(0, INT32_MAX]").c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -190,7 +195,9 @@ ge::graphStatus GemmV3Tiling::GetShape()
         // c和y相同shape
         if (cShape[0] != yShape[0] || cShape[1] != yShape[1]) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args_.opName, "c, y",
-                FormatString("[%ld, %ld], [%ld, %ld]", cShape[0], cShape[1], yShape[0], yShape[1]).c_str(),
+                FormatString("%s, %s",
+                    Ops::Base::ToString(cShape).c_str(),
+                    Ops::Base::ToString(yShape).c_str()).c_str(),
                 FormatString("The shapes of %s must be the same", "c, y").c_str());
             return ge::GRAPH_FAILED;
         }

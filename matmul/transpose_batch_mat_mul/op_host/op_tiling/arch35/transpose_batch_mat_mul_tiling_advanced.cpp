@@ -82,7 +82,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             Ops::Base::ToString(args.cType).c_str()).c_str(),
         FormatString("The dtypes of %s must be within the range %s",
             "x1, x2, y",
-            "(FP16,FP16,FP16), (FP16,FP16,FP32), (FP16,FP16,INT8), (FP32,FP32,FP32), (BF16,BF16,BF16), (BF16,BF16,BF32)").c_str());
+            "(FLOAT16,FLOAT16,FLOAT16), (FLOAT16,FLOAT16,INT8), (FLOAT,FLOAT,FLOAT), (BF16,BF16,BF16)").c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -132,15 +132,19 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
     }
     if (kA != kB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x1, x2",
-            FormatString("%ld, %ld", kA, kB).c_str(),
-            FormatString("%s of %s must be the same", "k-axis", "x1, x2").c_str());
+            FormatString("%s, %s",
+                Ops::Base::ToString(aShape).c_str(),
+                Ops::Base::ToString(bShape).c_str()).c_str(),
+            FormatString("%s of %s must be equal", "k-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
     if ((m <= 0) || (kA <= 0) || (n <= 0)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "x1",
-            FormatString("[%ld, %ld, %ld]", m, kA, n).c_str(),
-            FormatString("All axes of %s must be positive numbers", "x1").c_str());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x1, x2",
+            FormatString("%s, %s",
+                Ops::Base::ToString(aShape).c_str(),
+                Ops::Base::ToString(bShape).c_str()).c_str(),
+            FormatString("%s of %s must be positive numbers", "m, k, n", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -214,8 +218,9 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             aShape[static_cast<const int64_t*>(aPermList->GetData())[0]] % batchSplitFactor == 0;
         if (!batchSplitFactorPermCheck) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "x1",
-                FormatString("%ld", aShape[static_cast<const int64_t*>(aPermList->GetData())[0]]).c_str(),
-                FormatString("%s of %s must be exactly divisible by attribute %s", "batch axis", "x1", "batch_split_factor").c_str());
+                Ops::Base::ToString(aShape).c_str(),
+                FormatString("%s of %s must be exactly divisible by attribute %s (%u)",
+                    "batch-axis", "x1", "batch_split_factor", batchSplitFactor).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -255,10 +260,10 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
         int64_t n = bShape[bPerm[N_IDX]];
         int64_t b = bShape[bPerm[BATCH_IDX]];
         if (shape_scale.GetDim(0) != b * n) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args_.opName, "scale, x2",
-                FormatString("%ld, %ld", shape_scale.GetDim(0), b * n).c_str(),
-                FormatString("%s of %s must be equal to %s of %s multiplied by %s of %s",
-                    "Shape[0]", "scale", "batch-axis", "x2", "n-axis", "x2").c_str());
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args_.opName, "scale",
+                FormatString("%ld", shape_scale.GetDim(0)).c_str(),
+                FormatString("%s of %s must be equal to %s of %s multiplied by %s of %s (%ld)",
+                    "Shape[0]", "scale", "batch-axis", "x2", "n-axis", "x2", b * n).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -364,8 +369,10 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
     }
     if (batchA != batchB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x1, x2",
-            FormatString("%lu, %lu", batchA, batchB).c_str(),
-            FormatString("%s of %s must be the same", "batch-axis", "x1, x2").c_str());
+            FormatString("%s, %s",
+                Ops::Base::ToString(aShape).c_str(),
+                Ops::Base::ToString(bShape).c_str()).c_str(),
+            FormatString("%s of %s must be equal", "batch-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = batchA;
