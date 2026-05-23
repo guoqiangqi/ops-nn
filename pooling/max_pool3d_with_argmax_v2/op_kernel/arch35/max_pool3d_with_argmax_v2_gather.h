@@ -318,6 +318,33 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
 }
 
+// template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+// __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
+//     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows,
+//     uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride,
+//     uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride, uint32_t
+//     dstDepOffset, uint32_t dstRowOffset, uint32_t dstColOffset)
+// {
+//     MicroAPI::RegTensor<T1> v0;
+//     MicroAPI::UnalignReg u0;
+//     for (uint16_t i = 0; i < batch; i++) {
+//         for (uint16_t t = 0; t < deps; t++) {
+//             for (uint16_t j = 0; j < rows; j++) {
+//                 __local_mem__ T1* curSrcAddr = srcAddr + i * srcBatchStride + t * srcDepStride + j * srcRowStride;
+//                 __local_mem__ T1* curDstAddr = dstAddr + i * dstBatchStride + (t + dstDepOffset) * dstDepStride +
+//                                                (j + dstRowOffset) * dstRowStride + dstColOffset;
+//                 for (uint16_t k = 0; k < loopCols; k++) {
+//                     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+//                     MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+//                 }
+//                 MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
+//                 MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
+//                 MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+//             }
+//         }
+//     }
+// }
+
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows,
@@ -327,12 +354,24 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 {
     MicroAPI::RegTensor<T1> v0;
     MicroAPI::UnalignReg u0;
+
+    // 预计算 dst 的固定偏移
+    uint32_t dstFixedOffset = dstDepOffset * dstDepStride + dstRowOffset * dstRowStride + dstColOffset;
     for (uint16_t i = 0; i < batch; i++) {
+        __local_mem__ T1* batchSrcBase = srcAddr + i * srcBatchStride;
+        __local_mem__ T1* batchDstBase = dstAddr + i * dstBatchStride + dstFixedOffset;
+
         for (uint16_t t = 0; t < deps; t++) {
+            __local_mem__ T1* depSrcBase = batchSrcBase + t * srcDepStride;
+            __local_mem__ T1* depDstBase = batchDstBase + t * dstDepStride;
+
+            __local_mem__ T1* rowSrcBase = depSrcBase;
+            __local_mem__ T1* rowDstBase = depDstBase;
+
             for (uint16_t j = 0; j < rows; j++) {
-                __local_mem__ T1* curSrcAddr = srcAddr + i * srcBatchStride + t * srcDepStride + j * srcRowStride;
-                __local_mem__ T1* curDstAddr = dstAddr + i * dstBatchStride + (t + dstDepOffset) * dstDepStride +
-                                               (j + dstRowOffset) * dstRowStride + dstColOffset;
+                __local_mem__ T1* curSrcAddr = rowSrcBase;
+                __local_mem__ T1* curDstAddr = rowDstBase;
+
                 for (uint16_t k = 0; k < loopCols; k++) {
                     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
                     MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
@@ -340,51 +379,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
                 MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
                 MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+                rowSrcBase += srcRowStride;
+                rowDstBase += dstRowStride;
             }
         }
     }
 }
-
-// template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-// __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
-//     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows,
-//     uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride,
-//     uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset,
-//     uint32_t dstRowOffset, uint32_t dstColOffset)
-// {
-//     MicroAPI::RegTensor<T1> v0;
-//     MicroAPI::UnalignReg u0;
-
-//     // 预计算 dst 的固定偏移
-//     uint32_t dstFixedOffset = dstDepOffset * dstDepStride + dstRowOffset * dstRowStride + dstColOffset;
-//     for (uint16_t i = 0; i < batch; i++) {
-//         __local_mem__ T1* batchSrcBase = srcAddr + i * srcBatchStride;
-//         __local_mem__ T1* batchDstBase = dstAddr + i * dstBatchStride + dstFixedOffset;
-
-//         for (uint16_t t = 0; t < deps; t++) {
-//             __local_mem__ T1* depSrcBase = batchSrcBase + t * srcDepStride;
-//             __local_mem__ T1* depDstBase = batchDstBase + t * dstDepStride;
-
-//             __local_mem__ T1* rowSrcBase = depSrcBase;
-//             __local_mem__ T1* rowDstBase = depDstBase;
-
-//             for (uint16_t j = 0; j < rows; j++) {
-//                 __local_mem__ T1* curSrcAddr = rowSrcBase;
-//                 __local_mem__ T1* curDstAddr = rowDstBase;
-
-//                 for (uint16_t k = 0; k < loopCols; k++) {
-//                     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-//                     MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
-//                 }
-//                 MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
-//                 MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
-//                 MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
-//                 rowSrcBase += srcRowStride;
-//                 rowDstBase += dstRowStride;
-//             }
-//         }
-//     }
-// }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupAndCopyToCalcBuffer(
