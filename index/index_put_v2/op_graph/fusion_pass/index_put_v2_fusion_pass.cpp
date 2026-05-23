@@ -91,7 +91,16 @@ void UpdateTensorDescs(const IndexPutV2InputInfo &info,
     TensorDesc strideDesc(Shape({static_cast<int64_t>(strideVec.size())}), FORMAT_ND, DT_INT32);
     std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
     TensorDesc xShapeSizeDesc(Shape({static_cast<int64_t>(xShapeSizeVec.size())}), FORMAT_ND, DT_INT32);
-    std::vector<int64_t> linearIndexDims = info.indicesDims.empty() ? std::vector<int64_t>{1} : info.indicesDims[0];
+    int64_t indexShapeSize = 1;
+    bool unKnowFlag = false;
+    for (int32_t i = 0; i < info.indicesDims[0].size(); i++) {
+        indexShapeSize *= info.indicesDims[0][i];
+        if (info.indicesDims[0][i] == -1) {
+            flag = true;
+        }
+    }
+    indexShapeSize = flag ? -1 : indexShapeSize;
+    std::vector<int64_t> linearIndexDims{indexShapeSize};
     
     // LinearIndexV2 输入输出描述
     TensorDesc linearIndexOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
@@ -254,12 +263,7 @@ bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
     if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
         return false;
     }
-    auto xDimNum = static_cast<int32_t>(xDesc.GetShape().GetDimNum());
-    if (xDimNum > kMaxDimBound || xDimNum < 1) {
-        OP_LOGI(kPassName.c_str(), "x dim should be [1~8], actual: %d", xDimNum);
-        return false;
-    }
-    
+ 
     return true;
 }
 
@@ -275,19 +279,19 @@ IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
     
     TensorDesc valueDesc;
     node.GetInputDesc(kIdxValue, valueDesc);
-    info.valueDims = GetDimsFromShape(valueDesc.GetShape());
+    info.valueDims = valueDesc.GetShape().GetDims();
     info.valueDtype = valueDesc.GetDataType();
     info.valueFmt = valueDesc.GetFormat();
 
     TensorDesc indexedSizeDesc;
     node.GetInputDesc(kIdxIndexedSizes, indexedSizeDesc);
-    info.indexedSizeDims = GetDimsFromShape(indexedSizeDesc.GetShape());
+    info.indexedSizeDims = indexedSizeDesc.GetShape().GetDims();
     info.indexedSizeDtype = indexedSizeDesc.GetDataType();
     info.indexedSizeFmt = indexedSizeDesc.GetFormat();
 
     TensorDesc indexedStridesDesc;
     node.GetInputDesc(kIdxIndexedStrides, indexedStridesDesc);
-    info.indexedStridesDims = GetDimsFromShape(indexedStridesDesc.GetShape());
+    info.indexedStridesDims = indexedStridesDesc.GetShape().GetDims();
     info.indexedStridesDtype = indexedStridesDesc.GetDataType();
     info.indexedStridesFmt = indexedStridesDesc.GetFormat();
 
@@ -295,7 +299,7 @@ IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
     for (int64_t i = 0; i < info.indicesNum; ++i) {
         TensorDesc indicesDesc;
         node.GetInputDesc(kFixedInputNum + i, indicesDesc);
-        info.indicesDims.push_back(GetDimsFromShape(indicesDesc.GetShape()));
+        info.indicesDims.push_back(indicesDesc.GetShape().GetDims());
         info.indicesDtypes.push_back(indicesDesc.GetDataType());
         info.indicesFmt = indicesDesc.GetFormat();
         info.indicesShape.push_back(indicesDesc.GetShape());
@@ -323,7 +327,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
     for (int64_t i = 0; i < info.indicesNum; ++i) {
         std::string name = "indices" + std::to_string(i);
         rIndices.emplace_back(builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
-        if (info.indicesShape[i].GetShapeSize() > 0) {  //索引不为空，则置1
+        if (info.indicesShape[i].GetShapeSize() != 0) {  //索引不为空，则置1
             indexedSizes[i] = 1;
         }
     }

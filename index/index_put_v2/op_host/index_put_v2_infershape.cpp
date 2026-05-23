@@ -14,45 +14,17 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "util/shape_util.h"
 
 using namespace ge;
-using namespace Ops::Base;
 namespace ops {
 [[maybe_unused]] static ge::graphStatus InferShapeForIndexPutV2(gert::InferShapeContext* context) {
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-
-    if (IsUnknownRank(*in_shape)) {
-        SetUnknownRank(*out_shape);
-        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN RANK)");
-        return ge::GRAPH_SUCCESS;
-    }
-    if (IsUnknownShape(*in_shape)) {
-        auto rankNum = in_shape->GetDimNum();
-        SetUnknownShape(rankNum, *out_shape);
-        OP_LOGI(context->GetNodeName(), "End InferShapeForIndexPutV2 (UNKNOWN SHAPE)");
-        return ge::GRAPH_SUCCESS;
-    }
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataTypeForIndexPutV2(gert::InferDataTypeContext* context)
-{
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
-
-    const ge::DataType xDtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, xDtype);
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(IndexPutV2).InferShape(InferShapeForIndexPutV2).InferDataType(InferDataTypeForIndexPutV2);
+IMPL_OP_INFERSHAPE(IndexPutV2).InferShape(InferShapeForIndexPutV2);
 }  // namespace ops
