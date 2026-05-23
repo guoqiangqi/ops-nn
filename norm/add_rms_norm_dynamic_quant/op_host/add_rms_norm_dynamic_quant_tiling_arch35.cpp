@@ -449,29 +449,20 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         return ge::GRAPH_SUCCESS;
     }
 
-    // 2.全载性能模版未覆盖到的部分走原来的模版
-    tmpUBSize = CalUBTotalSize(1, tilingParams.numN);
-    if (tmpUBSize <= tilingParams.maxUbSize) {
-        tilingParams.baseN = tilingParams.numN;
-        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN);
-        uint64_t rstdCount = tilingParams.hasY2Scale2 ? 3 : 2; // rstd/scale1/scale2
-        uint64_t rstdRemainUBSize = rstdCount * BLOCK_SIZE;
-        // Note: CalUBTotalSize(M, N) can be see as:
-        //       CalUBTotalSize(M, N) = rstdCount*AlignB32(M) + b*Align1(N) + c*M*Align2(N)
-        //       CalUBTotalSize(1, N) = rstdCount*BLOCK_SIZE + b*Align1(N) + c*Align2(N)
-        //       CalUBTotalSize(0, N) = b*Align1(N)
-        // Note:
-        //       rstdCount*M*sizeof(float) + b*Align1(N) + c*M*Align2(N) ~= UBSize - rstdCount*BLOCK_SIZE
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - b*Align1(N)) / (c*Align2(N) + rstdCount*sizeof(float))
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - CalUBTotalSize(1, N)) /
-        //                (CalUBTotalSize(1, N) - rstdCount*BLOCK_SIZE - CalUBTotalSize(0, N) + rstdCount*sizeof(float))
-        tilingParams.baseM = 1;
-        if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
-            tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
-                                 (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
+    // 2. SingleRow: 910B-style buffer reuse for baseM=1 scenarios
+    // UB = 16 * D_aligned + 1024 (1024 = 2 * ROW_FACTOR * sizeof(float), ROW_FACTOR=128)
+    {
+        auto yDataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+        uint64_t yDtypeSize = GetSizeByDataType(yDataType);
+        uint64_t outputAlign = BLOCK_SIZE / yDtypeSize;
+        uint64_t D_aligned = Ops::Base::CeilAlign(tilingParams.numN, outputAlign);
+        uint64_t singleRowUbSize = 16 * D_aligned + 1024;
+        if (singleRowUbSize <= tilingParams.maxUbSize) {
+            tilingParams.baseN = tilingParams.numN;
+            tilingParams.baseM = 1;
+            tilingParams.tilingType = TILING_TYPE_NORMAL;
+            return ge::GRAPH_SUCCESS;
         }
-        tilingParams.tilingType = TILING_TYPE_NORMAL;
-        return ge::GRAPH_SUCCESS;
     }
 
     // 3. Cut n
