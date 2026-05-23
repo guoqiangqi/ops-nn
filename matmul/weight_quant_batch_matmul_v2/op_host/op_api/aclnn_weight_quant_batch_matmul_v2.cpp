@@ -1072,9 +1072,9 @@ static bool CheckFormatValid(
     weight = SetTensorToNDFormat(weight);
     if (weight != nullptr && weight->GetStorageFormat() != Format::FORMAT_ND &&
         weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE_FOR_INVALID_FORMAT(
-            kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-            "ND or FRACTAL_NZ");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "weight's format should be ND or FRACTAL_NZ. actual is [%s].",
+            op::ToString(weight->GetStorageFormat()).GetString());
         return false;
     }
 
@@ -1122,9 +1122,9 @@ static bool CheckDimRangeOptionalInputValid(
 static bool CheckQuantScale(const aclTensor* quantScaleOptional, const aclTensor* quantOffsetOptional)
 {
     if (quantScaleOptional == nullptr && quantOffsetOptional != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "quantScaleOptional, quantOffsetOptional", "null, not null",
-            "quantScaleOptional is null but quantOffsetOptional is not null is not supported");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The sence quantScaleOptional is null and quantOffsetOptional is't null can't support.");
         return false;
     }
     if (quantScaleOptional == nullptr) {
@@ -1132,9 +1132,12 @@ static bool CheckQuantScale(const aclTensor* quantScaleOptional, const aclTensor
     }
 
     if (quantScaleOptional->GetDataType() != DataType::DT_UINT64) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "quantScaleOptional", op::ToString(quantScaleOptional->GetDataType()).GetString(),
-            "only supports UINT64, call aclnnTransQuantParam() to convert");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The type of quantScaleOptional only supports [UINT64], actual is [%s]. You should call the "
+            "aclnnTransQuantParam() "
+            "interface.",
+            op::ToString(quantScaleOptional->GetDataType()).GetString());
         return false;
     }
     return true;
@@ -1184,16 +1187,16 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
     } else {
         OP_CHECK(
             transposeWeight || IsContiguous(antiquantScale),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "antiquantScale", "not contiguous and not transposed",
-                "antiquantScale must be contiguous or transposed"),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "only support antiquantScale tensor is contiguous or transpose last two dims."),
             return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK(
             antiquantOffsetOptional == nullptr || transposeWeight ||
                 (!transposeWeight && IsContiguous(antiquantOffsetOptional)),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "antiquantOffsetOptional", "not contiguous and not transposed",
-                "antiquantOffsetOptional must be contiguous or transposed"),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "only support antiquantOffsetOptional tensor is contiguous or transpose last two dims."),
             return ACLNN_ERR_PARAM_INVALID);
     }
 
@@ -1207,24 +1210,24 @@ static aclnnStatus ContiguousCheck(
     bool transposeX = IsTransposeLastTwoDims(x);
     OP_CHECK(
         transposeX || IsContiguous(x),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x", "not contiguous and not transposed", "x must be contiguous or transposed"),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x tensor is contiguous or transpose last two dims."),
         return ACLNN_ERR_PARAM_INVALID);
 
     bool transposeWeight = IsTransposeLastTwoDims(weight);
     OP_CHECK(
         transposeWeight || IsContiguous(weight),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "weight", "not contiguous and not transposed", "weight must be contiguous or transposed"),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support weight tensor is contiguous or transpose last two dims."),
         return ACLNN_ERR_PARAM_INVALID);
 
     if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         OP_CHECK(
             IsContiguous(antiquantScale),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantScale", "not contiguous", "antiquantScale must be contiguous"),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support antiquantScale tensor is contiguous."),
             return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK(
             antiquantOffsetOptional == nullptr || IsContiguous(antiquantOffsetOptional),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not contiguous", "antiquantOffsetOptional must be contiguous"),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support antiquantOffsetOptional tensor is contiguous."),
             return ACLNN_ERR_PARAM_INVALID);
     } else {
         aclnnStatus antiQuantRes =
@@ -1244,16 +1247,16 @@ static aclnnStatus OptionalContiguousCheck(
 {
     OP_CHECK(
         quantScaleOptional == nullptr || IsContiguous(quantScaleOptional),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "quantScaleOptional", "not contiguous", "quantScaleOptional must be contiguous"),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support quantScaleOptional tensor is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
         quantOffsetOptional == nullptr || IsContiguous(quantOffsetOptional),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "quantOffsetOptional", "not contiguous", "quantOffsetOptional must be contiguous"),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support quantOffsetOptional tensor is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
 
     OP_CHECK(
         biasOptional == nullptr || IsContiguous(biasOptional),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "biasOptional", "not contiguous", "biasOptional must be contiguous"),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support biasOptional tensor is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
