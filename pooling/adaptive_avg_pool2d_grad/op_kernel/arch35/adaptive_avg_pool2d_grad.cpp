@@ -15,6 +15,7 @@
 #include "adaptive_avg_pool2d_grad_simt.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
 #include "adaptive_avg_pool2d_grad_big_kernel.h"
+#include "adaptive_avg_pool2d_grad_nchw_small_kernel.h"
 
 using namespace AdaptiveAvgPool2dGradOp;
 
