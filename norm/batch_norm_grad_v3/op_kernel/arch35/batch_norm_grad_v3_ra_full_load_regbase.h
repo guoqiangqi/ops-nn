@@ -177,9 +177,9 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
-                AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
+                AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
@@ -221,8 +221,8 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -287,9 +287,9 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg3, dyReg3;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -375,10 +375,10 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, dyReg;
                 AscendC::MicroAPI::RegTensor<float> xReg2, dyReg2;
                 AscendC::MicroAPI::RegTensor<float> xReg3, dyReg3;
+                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg4, dyReg4;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
@@ -492,7 +492,7 @@ public:
                 AscendC::MicroAPI::MaskReg pMask;
                 uint32_t count = factor;
 
-                AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
+                AscendC::MicroAPI::RegTensor<float> dgammaReg, dbetaReg;
                 AscendC::MicroAPI::RegTensor<float> xReg, yReg;
                 AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {

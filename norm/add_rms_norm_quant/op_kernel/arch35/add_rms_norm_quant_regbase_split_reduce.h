@@ -30,7 +30,7 @@ class KernelAddRmsNormQuantRegbaseSpiltReduce {
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbaseSpiltReduce(TPipe* pipe)
     {
-        pipe_ = pipe;
+        this->pipe_ = pipe;
     }
 
     __aicore__ inline void Init(
@@ -39,10 +39,10 @@ public:
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
-        baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
+        baseM_ = tilingData->baseM;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
+        baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         powerSplit_ = tilingData->powerSplit;
         powerLoop_ = tilingData->powerLoop;
         mPerCore_ = tilingData->mPerCore;
@@ -344,9 +344,9 @@ private:
     // GM Buffer
     GlobalTensor<T_X> x1Gm_;
     GlobalTensor<T_X> x2Gm_;
+    GlobalTensor<T_X> xGm_;
     GlobalTensor<T_X> gammaGm_;
     GlobalTensor<T_X> betaGm_;
-    GlobalTensor<T_X> xGm_;
     GlobalTensor<T_SCALES> scales1Gm_, scales2Gm_;
     GlobalTensor<T_ZEROPOINTS> zeroPoints1Gm_, zeroPoints2Gm_;
     GlobalTensor<T_Y> y1Gm_, y2Gm_;
