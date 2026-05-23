@@ -373,10 +373,11 @@ static bool CheckAntiquantParamShape(
     // 非per_group场景antiquantScale支持(1),(n),(1,n), 且group size应该为0
     if (antiquantScale->GetViewShape().GetDimNum() == 1) {
         if (antiquantGroupSize > 0 || (nAntiquantScale != 1 && nAntiquantScale != nWeight)) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                kOpName, "antiquantScale",
-                op::ToString(antiquantScale->GetViewShape()).GetString(),
-                "shape must be [1] or [n] and group size is 0 when the size is 1");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "antiquantScale shape must be [1] or [%ld] and group size is 0 "
+                "when the size is 1, but it is %s and group size is [%d]",
+                nWeight, op::ToString(antiquantScale->GetViewShape()).GetString(), antiquantGroupSize);
             return false;
         }
     }
@@ -385,29 +386,35 @@ static bool CheckAntiquantParamShape(
                                        antiquantScale->GetViewShape().GetDim(nDimAntiquantScale - 1);
         nAntiquantScale = isWeightNk ? antiquantScale->GetViewShape().GetDim(nDimAntiquantScale - 1) : nAntiquantScale;
         if (antiquantGroupSize == 0 && (kAntiquantScale != 1 || (nAntiquantScale != nWeight && nAntiquantScale != 1))) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                kOpName, "antiquantScale",
-                op::ToString(antiquantScale->GetViewShape()).GetString(),
-                "shape must be [1, n] or [1, 1] when the size is 2 and without group size");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "antiquantScale shape must be [%ld, %ld] or [1, 1]"
+                "when the size is 2 and without group size, but it is %s",
+                (isWeightNk ? nWeight : static_cast<long int>(1)), (isWeightNk ? static_cast<long int>(1) : nWeight),
+                op::ToString(antiquantScale->GetViewShape()).GetString());
             return false;
         }
         if (antiquantGroupSize > 0) {
             int64_t kAntiquantScaleValue =
                 (kWeight + static_cast<int64_t>(antiquantGroupSize - 1)) / static_cast<int64_t>(antiquantGroupSize);
             if (kAntiquantScale != kAntiquantScaleValue || nAntiquantScale != nWeight) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    kOpName, "antiquantScale",
-                    op::ToString(antiquantScale->GetViewShape()).GetString(),
-                    "shape must be [k_antiquant_scale, n] when the size is 2 and with group size");
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID,
+                    "antiquantScale shape must be [%ld, %ld] "
+                    "when the size is 2 and with group size, but it is %s",
+                    (isWeightNk ? nWeight : kAntiquantScaleValue), (isWeightNk ? kAntiquantScaleValue : nWeight),
+                    op::ToString(antiquantScale->GetViewShape()).GetString());
                 return false;
             }
         }
     }
     if (!IsViewShapeSame(antiquantOffsetOptional, antiquantScale)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            kOpName, "antiquantOffsetOptional, antiquantScale",
-            "antiquantOffsetOptional_shape, antiquantScale_shape",
-            "The ViewShape of antiquant offset must same with scale when it is not null");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The ViewShape of antiquant offset must same with scale when it is not null, "
+            "but they are %s and %s",
+            op::ToString(antiquantOffsetOptional->GetViewShape()).GetString(),
+            op::ToString(antiquantScale->GetViewShape()).GetString());
         return false;
     }
     return true;
