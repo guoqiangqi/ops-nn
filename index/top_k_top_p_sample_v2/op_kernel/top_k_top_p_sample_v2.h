@@ -93,7 +93,7 @@ public:
             this->ifFind = 0;
             this->topPNum = 0;
             uint32_t maxIndex{0};
-            float maxValue{0.0f};
+            float maxValue{FLOAT_MIN};
             params.softmaxLoopTime = this->softmaxLoopTime;
             params.softmaxLoopEleTail = this->softmaxLoopEleTail;
             params.softmaxLoopEleTailPad = this->softmaxLoopEleTailPad;
@@ -128,7 +128,7 @@ public:
                     maxValue = sampleLogitsLocal.GetValue(static_cast<uint32_t>(0));
                 } else if(!doTopPSample) {
                     // 从logitsGlobal copyin进来，cast完后，SoftMax一整行，存放在logitsGlobalUser里
-                    float rowMax{0};
+                    float rowMax{FLOAT_MIN};
                     float reduceSumMax{0};
                     GetRowMax(rowId, &rowMax, logitsGlobal); // 将cast后未做排序的logits存入logitsGlobalUser，更新rowMax
                     oriMaxValue = rowMax;
@@ -201,7 +201,7 @@ public:
                     params.rowLen = this->rowLen;
                     params.rowId = rowId;
 
-                    float rowMax{0};
+                    float rowMax{FLOAT_MIN};
                     float reduceSumMax{0};
                     GetRowMax(rowId, &rowMax, logitsGlobal); // 将cast后未做排序的logits存入logitsGlobalUser，更新rowMax
                     oriMaxValue = rowMax;
@@ -679,7 +679,7 @@ private:
         uint32_t countLen = INNER_LOOP_ELE;
         uint32_t startIndex = rowId * this->rowLen;
         uint32_t indexOffset = 0;
-        float maxValueTemp{0};
+        float maxValueTemp{FLOAT_MIN};
 
         LocalTensor<float> localValueCast = buf3.Get<float>();
         LocalTensor<float> sampleDistTemp = buf4.Get<float>();
@@ -954,7 +954,7 @@ private:
         uint32_t gmOffset = startIndex;
         LocalTensor<float> localValueCast = buf2.Get<float>();
         LocalTensor<float> sampleDist = buf4.Get<float>();
-        float maxValue{0};
+        float maxValue{FLOAT_MIN};
         params.softmaxLoopTime = SafeCeil(this->topPNum, SOFTMAX_PER_LEN); //(params.toppNum + SOFTMAX_PER_LEN - 1) / SOFTMAX_PER_LEN;
         params.softmaxLoopEleTail = this->topPNum % SOFTMAX_PER_LEN;
         params.softmaxLoopEleTailPad = (params.softmaxLoopEleTail + THIRTY_ONE) / THIRTY_TWO * THIRTY_TWO;
