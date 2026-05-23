@@ -430,28 +430,31 @@ static bool CheckQuantParamShape(
     if (quantScaleOptional->GetViewShape().GetDimNum() == OPTIONAL_INPUT_DIM_MIN_VALUE) {
         if (quantScaleOptional->GetViewShape().GetDim(0) != 0 && quantScaleOptional->GetViewShape().GetDim(0) != 1 &&
             quantScaleOptional->GetViewShape().GetDim(0) != nWeight) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                kOpName, "quantScaleOptional",
-                op::ToString(quantScaleOptional->GetViewShape()).GetString(),
-                "when shape size is 1, shape should be [0], [1] or [n]");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when quantScaleOptional's shape size is 1, it's shape should be [%d], [%d] or [%ld], actual is "
+                "%s",
+                0, 1, nWeight, op::ToString(quantScaleOptional->GetViewShape()).GetString());
             return false;
         }
     }
     if (quantScaleOptional->GetViewShape().GetDimNum() == OPTIONAL_INPUT_DIM_MAX_VALUE) {
         if (quantScaleOptional->GetViewShape().GetDim(0) != 1 ||
             quantScaleOptional->GetViewShape().GetDim(1) != nWeight) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                kOpName, "quantScaleOptional",
-                op::ToString(quantScaleOptional->GetViewShape()).GetString(),
-                "when shape size is 2, shape should be [1, n]");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when quantScaleOptional's shape size is 2, it's shape should be [%d, %ld], actual is %s.", 1, nWeight,
+                op::ToString(quantScaleOptional->GetViewShape()).GetString());
             return false;
         }
     }
     if (!IsViewShapeSame(quantOffsetOptional, quantScaleOptional)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            kOpName, "quantOffsetOptional, quantScaleOptional",
-            "quantOffsetOptional_shape, quantScaleOptional_shape",
-            "quantOffsetOptional must have same size as quantScaleOptional");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "expected tensor for quantOffsetOptional to have same size as tensor for "
+            "quantScaleOptional, but %s does not equal %s.",
+            op::ToString(quantOffsetOptional->GetViewShape()).GetString(),
+            op::ToString(quantScaleOptional->GetViewShape()).GetString());
         return false;
     }
     return true;
@@ -465,16 +468,16 @@ static bool CheckBiasShape(const aclTensor* biasOptional, int64_t nWeight)
     // 支持(0),（n）或者(1,n)
     if (biasOptional->GetViewShape().GetDimNum() == 1 && biasOptional->GetViewShape().GetDim(0) != 0 &&
         biasOptional->GetViewShape().GetDim(0) != nWeight) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            kOpName, "biasOptional", op::ToString(biasOptional->GetViewShape()).GetString(),
-            "when shape size is 1, shape should be [0] or [n]");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 1, it's shape should be [%d], or [%ld], actual is %s.",
+            0, nWeight, op::ToString(biasOptional->GetViewShape()).GetString());
         return false;
     }
     if (biasOptional->GetViewShape().GetDimNum() == BIAS_DIM_MAX_VALUE &&
         (biasOptional->GetViewShape().GetDim(0) != 1 || biasOptional->GetViewShape().GetDim(1) != nWeight)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            kOpName, "biasOptional", op::ToString(biasOptional->GetViewShape()).GetString(),
-            "when shape size is 2, shape should be [1, n]");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 2, it's shape should be [%d, %ld], actual is %s.", 1,
+            nWeight, op::ToString(biasOptional->GetViewShape()).GetString());
         return false;
     }
     return true;
@@ -487,10 +490,11 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P &&
         op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 &&
         (kX > M_K_N_MAX_VALUE || nWeight > M_K_N_MAX_VALUE || (transposeX && (mX > M_K_N_MAX_VALUE)))) {
-        std::string valuesStr =
-            "k=" + std::to_string(kX) + ", n=" + std::to_string(nWeight) + ", m=" + std::to_string(mX);
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            kOpName, "k, n, m", valuesStr.c_str(), "k/n/m should not be larger than max value");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "k,n shouldn't be larger than %ld, actual k is %ld, n is %ld. When x is transposed, "
+            "m shouldn't be larger than %ld, actual m is %ld.",
+            M_K_N_MAX_VALUE, kX, nWeight, M_K_N_MAX_VALUE, mX);
         return false;
     }
 
@@ -508,15 +512,15 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
 
     if (weight->GetDataType() == DataType::DT_INT4) {
         if (transposeWeight && ((static_cast<uint64_t>(kWeight) & 1) != 0)) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "weight.k", std::to_string(kWeight).c_str(),
-                "In the int4 scenario, if weight is transposed, k should be an even number");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In the int4 scenario, if weight is transposed, k[%ld] should be an even number.", kWeight);
             return false;
         }
         if (!transposeWeight && ((static_cast<uint64_t>(nWeight) & 1) != 0)) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "weight.n", std::to_string(nWeight).c_str(),
-                "In the int4 scenario, if weight is not transposed, n should be an even number");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In the int4 scenario, if weight is not transposed, n[%ld] should be an even number ", nWeight);
             return false;
         }
 
@@ -542,18 +546,16 @@ static bool CheckXWeight(const aclTensor* x, const aclTensor* weight, bool trans
     bool transposeX = IsTransposeLastTwoDims(x);
 
     if (kX != kWeight) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            kOpName, "x, weight",
-            ("x.k=" + std::to_string(kX) + ", weight.k=" + std::to_string(kWeight)).c_str(),
-            "k-axis values must be equal");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "x's k and weight's k should be equal, actual x'k is %ld, weight's k is %ld.", kX,
+            kWeight);
         return false;
     }
 
     if (kX < 1 || mX < 1 || nWeight < 1) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            kOpName, "m, k, n",
-            ("m=" + std::to_string(mX) + ", k=" + std::to_string(kX) + ", n=" + std::to_string(nWeight)).c_str(),
-            "m, k, n must be >= 1");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "m,k,n shouldn't be smaller than %d, actual m is %ld, k is %ld, n is %ld.", 1, mX,
+            kX, nWeight);
         return false;
     }
 
