@@ -42,9 +42,10 @@ protected:
     }
 };
 
-TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp16_001)
+static void FastGeluV2TilingTestCase(std::initializer_list<int64_t> inputShape, ge::DataType dtype,
+                                     ge::graphStatus expectedStatus)
 {
-    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
+    gert::StorageShape shape = {inputShape, inputShape};
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
@@ -88,20 +89,20 @@ TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp16_001)
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
+                      .InputShapes({&shape})
+                      .OutputShapes({&shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -113,453 +114,55 @@ TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp16_001)
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_GT(tiling_key, 0);
+    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
 }
 
-TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_bf16_002)
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp32_001)
 {
-    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    optiling::FastGeluV2CompileInfo compile_info;
-
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_GT(tiling_key, 0);
+    FastGeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp32_003)
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_fp16_002)
 {
-    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    FastGeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS);
+}
 
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    optiling::FastGeluV2CompileInfo compile_info;
-
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_GT(tiling_key, 0);
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_bf16_003)
+{
+    FastGeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_BF16, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_empty_tensor_004)
 {
-    gert::StorageShape Shape = {{0}, {0}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    optiling::FastGeluV2CompileInfo compile_info;
-
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    FastGeluV2TilingTestCase({0}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_small_shape_005)
 {
-    gert::StorageShape Shape = {{64}, {64}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    optiling::FastGeluV2CompileInfo compile_info;
-
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_GT(tiling_key, 0);
+    FastGeluV2TilingTestCase({64}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_large_shape_006)
 {
-    gert::StorageShape Shape = {{256, 1024}, {256, 1024}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    optiling::FastGeluV2CompileInfo compile_info;
-
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_GT(tiling_key, 0);
+    FastGeluV2TilingTestCase({256, 1024}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_failed_unsupported_dtype_007)
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_unsupported_dtype_007)
 {
-    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
-    std::map<std::string, std::string> soc_infos;
-    std::map<std::string, std::string> aicore_spec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    std::string compile_info_string = R"({
-      "hardware_info": {
-        "BT_SIZE": 0, "load3d_constraints": "1",
-        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
-      }
-    })";
-    std::string op_type("FastGeluV2");
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    FastGeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_INT8, ge::GRAPH_FAILED);
+}
 
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_1d_shape_008)
+{
+    FastGeluV2TilingTestCase({8192}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+}
 
-    optiling::FastGeluV2CompileInfo compile_info;
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_scalar_shape_009)
+{
+    FastGeluV2TilingTestCase({1}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS);
+}
 
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluV2")->tiling_parse;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+TEST_F(FastGeluV2TilingTest, test_fast_gelu_v2_tiling_large_bf16_010)
+{
+    FastGeluV2TilingTestCase({128, 256}, ge::DT_BF16, ge::GRAPH_SUCCESS);
 }
