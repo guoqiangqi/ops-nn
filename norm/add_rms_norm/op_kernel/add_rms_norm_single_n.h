@@ -276,8 +276,6 @@ private:
         PipeBarrier<PIPE_V>();
         Mul(sqxLocal, xFp32Local, xFp32Local, numCol);
         PipeBarrier<PIPE_V>();
-        Muls(sqxLocal, sqxLocal, avgFactor, numCol);
-        PipeBarrier<PIPE_V>();
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         float reduceOut = ReduceSumHalfInterval(sqxLocal, numCol);
         SetFlag<HardEvent::V_S>(eventVS);
