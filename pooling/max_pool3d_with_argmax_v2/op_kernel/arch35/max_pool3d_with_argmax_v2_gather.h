@@ -345,6 +345,48 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     }
 }
 
+// template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+// __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
+//     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows,
+//     uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride,
+//     uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride, uint32_t
+//     dstDepOffset, uint32_t dstRowOffset, uint32_t dstColOffset)
+// {
+//     MicroAPI::RegTensor<T1> v0;
+//     MicroAPI::UnalignReg u0;
+
+//     // 预计算 dst 的固定偏移（与 j 无关的部分）
+//     uint32_t dstFixedOffset = dstDepOffset * dstDepStride + dstRowOffset * dstRowStride + dstColOffset;
+
+//     for (uint16_t i = 0; i < batch; i++) {
+//         __local_mem__ T1* batchSrcBase = srcAddr + i * srcBatchStride;
+//         __local_mem__ T1* batchDstBase = dstAddr + i * dstBatchStride + dstFixedOffset;
+
+//         for (uint16_t t = 0; t < deps; t++) {
+//             // dep 层基地址
+//             __local_mem__ T1* depSrcBase = batchSrcBase + t * srcDepStride;
+//             __local_mem__ T1* depDstBase = batchDstBase + t * dstDepStride;
+
+//             // j 循环用累加替代乘法
+//             __local_mem__ T1* curSrcAddr = depSrcBase;
+//             __local_mem__ T1* curDstAddr = depDstBase;
+
+//             for (uint16_t j = 0; j < rows; j++) {
+//                 for (uint16_t k = 0; k < loopCols; k++) {
+//                     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+//                     MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+//                 }
+//                 MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
+//                 MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
+//                 MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+
+//                 curSrcAddr += srcRowStride; // 累加替代 j*srcRowStride
+//                 curDstAddr += dstRowStride; // 累加替代 j*dstRowStride
+//             }
+//         }
+//     }
+// }
+
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupAndCopyToCalcBuffer(
     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr)
