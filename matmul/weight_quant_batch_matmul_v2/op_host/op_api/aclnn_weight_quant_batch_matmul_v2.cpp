@@ -586,33 +586,25 @@ static bool CheckXWeightY(const aclTensor* x, const aclTensor* weight, const acl
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && antiquantGroupSize > 0) {
         OP_CHECK(
             !CheckMultiplyOverflow(mX, kX),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "m, k",
-                ("m=" + std::to_string(mX) + ", k=" + std::to_string(kX)).c_str(),
-                "m * k overflow of int64"),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m * k (%ld * %ld) is overflow of int64.", mX, kX),
         return false);
         if (mX * kX > MAX_MK_VALUE) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                kOpName, "m, k",
-                ("m=" + std::to_string(mX) + ", k=" + std::to_string(kX)).c_str(),
-                "m*k should not be larger than max value");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "m*k shouldn't be larger than %ld, actual m is %ld, k is %ld.", MAX_MK_VALUE,
+                mX, kX);
             return false;
         }
     }
 
     if (mY != mX) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            kOpName, "y, x",
-            ("y.m=" + std::to_string(mY) + ", x.m=" + std::to_string(mX)).c_str(),
-            "m-axis values must be equal");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y's m and x's m should be equal, actual y's m is %ld, x's m is %ld.", mY, mX);
         return false;
     }
 
     if (nY != nWeight) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            kOpName, "y, weight",
-            ("y.n=" + std::to_string(nY) + ", weight.n=" + std::to_string(nWeight)).c_str(),
-            "n-axis values must be equal");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "y's n and weight's n should be equal, actual y's n is %ld, weight's n is %ld.",
+            nY, nWeight);
         return false;
     }
     return true;
@@ -625,16 +617,20 @@ static bool CheckShapeForPerGrp(const aclTensor* weight, int antiquantGroupSize)
     // DAV3510 nz没有该限制
     if ((antiquantGroupSize != 0) && (kWeight % antiquantGroupSize) != 0 &&
         op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "kWeight, antiquantGroupSize",
-            ("k=" + std::to_string(kWeight) + ", groupSize=" + std::to_string(antiquantGroupSize)).c_str(),
-            "k should be an integer multiple of antiquantGroupSize for int4 FRACTAL_NZ per-group");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], antiquantGroupSize is larger than 0,"
+            "k should be an integer multiple of antiquantGroupSize, "
+            "actual k is [%ld], antiquantGroupSize is [%d].",
+            kWeight, antiquantGroupSize);
         return false;
     }
     if ((nWeight % N_ALIGN_VALUE) != 0 && op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "nWeight", std::to_string(nWeight).c_str(),
-            "n should be an integer multiple of 64 for int4 FRACTAL_NZ per-group");
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], antiquantGroupSize is larger than 0,"
+            "n should be an integer multiple of %ld, actual n is [%ld].",
+            N_ALIGN_VALUE, nWeight);
         return false;
     }
     return true;
@@ -652,33 +648,39 @@ static bool CheckValForWeightInt4Nz(
     if (antiquantGroupSize > 0) {
         bool transposeX = IsTransposeLastTwoDims(x);
         if (transposeX || transposeWeight) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "x, weight",
-                "transposed, transposed",
-                "for int4 FRACTAL_NZ per-group, x and weight should not be transposed");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], and antiquantGroupSize is "
+                "larger than 0, x and weight should not be transposed, "
+                "actual x is [%s], weight is [%s].",
+                (transposeX ? "transposed" : "not transposed"), (transposeWeight ? "transposed" : "not transposed"));
             return false;
         }
         if ((antiquantGroupSize != ANTIQUANT_GRP_SIZE128) && (antiquantGroupSize != ANTIQUANT_GRP_SIZE64) &&
             (npuArch != NpuArch::DAV_3510)) {
-            OP_LOGE_FOR_INVALID_VALUE(
-                kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
-                "64 or 128");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], antiquantGroupSize should be "
+                "%ld or %ld, but actual antiquantGroupSize is [%d].",
+                ANTIQUANT_GRP_SIZE128, ANTIQUANT_GRP_SIZE64, antiquantGroupSize);
             return false;
         }
         CHECK_RET(CheckShapeForPerGrp(weight, antiquantGroupSize), false);
     } else {
         // per-tensor场景
         if (antiquantScale->GetViewShape().GetShapeSize() == 1) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "antiquantScale", "per-tensor",
-                "for int4 FRACTAL_NZ, antiquant mode should not be per-tensor");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], "
+                "antiquant mode should not be per-tensor.");
             return false;
         }
         // per-channel场景
         if (!transposeWeight && (npuArch != NpuArch::DAV_3510)) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "transposeWeight", "false",
-                "for int4 FRACTAL_NZ per-channel, weight should be transposed");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], and antiquantGroupSize is 0, "
+                "weight should be transposed.");
             return false;
         }
     }
