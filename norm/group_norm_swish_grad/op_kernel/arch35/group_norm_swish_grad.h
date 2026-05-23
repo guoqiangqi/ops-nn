@@ -183,6 +183,11 @@ private:
                                              float normFactor,
                                              uint32_t calCount);
 
+    static __simd_vf__ inline void KahanAccumulateVf(__ubuf__ float* sumPtr,
+                                                     __ubuf__ float* compensationPtr,
+                                                     __ubuf__ float* chunkPtr,
+                                                     uint32_t calCount);
+
     __aicore__ inline void MulReduceSumTemplate(const LocalTensor<float>& dstLocal1,
         const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal, uint32_t calCount);
 
@@ -197,7 +202,8 @@ private:
 
     __aicore__ inline void ReduceAxisNWsp2Ub(
         TQue<QuePosition::VECIN, 1>& vecInQue, const GlobalTensor<float>& workspace, uint32_t workspaceOffset,
-        uint32_t repeatTime, uint32_t count, const LocalTensor<float>& dstLocal);
+        uint32_t repeatTime, uint32_t count, const LocalTensor<float>& sumLocal,
+        const LocalTensor<float>& compensationLocal);
 
     __aicore__ inline void ReduceDgammaDbetaWsp2Gm(
         uint32_t startOffset, uint32_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
@@ -286,6 +292,8 @@ private:
     const int32_t channelSplitUbTilingKey = 3; // One channel is split by HxW segments.
     const int doubleBuffer = 2;
     const int32_t vectorOnceBytes = 256;
+    // sum + compensation + guard. The guard keeps the second issue lane in-bounds when its mask is empty.
+    static constexpr uint32_t stage2KahanBufferCount = 3;
 };
 
 template <typename T, bool isDeterministic>
