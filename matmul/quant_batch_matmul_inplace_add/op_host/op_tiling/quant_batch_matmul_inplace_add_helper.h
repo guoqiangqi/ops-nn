@@ -108,7 +108,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeAttrs()
     OP_CHECK_IF(
         attrs == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "attrs", "null", "attrs must not be null."),
+            this->inputParams_.opName, "attrs", "null", "attrs can not be null."),
         return false);
     OP_CHECK_IF(
         attrs->GetAttrNum() < ATTR_INDEX_NUMBERS,
@@ -120,19 +120,19 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeAttrs()
     OP_CHECK_IF(
         transposeXPtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "transposeX1", "null", "transposeX1 must not be null."),
+            this->context_->GetNodeName(), "transposeX1", "null", "transposeX1 can not be null."),
         return false);
     const bool* transposeWeightPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2);
     OP_CHECK_IF(
         transposeWeightPtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "transposeX2", "null", "transposeX2 must not be null."),
+            this->context_->GetNodeName(), "transposeX2", "null", "transposeX2 can not be null."),
         return false);
     const int64_t* groupSizePtr = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE);
     OP_CHECK_IF(
         groupSizePtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "groupSize", "null", "groupSize must not be null."),
+            this->context_->GetNodeName(), "groupSize", "null", "groupSize can not be null."),
         return false);
     this->inputParams_.groupSize = *groupSizePtr;
     this->inputParams_.transA = *transposeXPtr;
@@ -151,13 +151,13 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeDtype()
     auto xDesc = this->context_->GetInputDesc(X1_INDEX);
     OP_CHECK_IF(
         xDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x1", "null", "x1 must not be null."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x1", "null", "x1 can not be null."),
         return false);
     this->inputParams_.aDtype = xDesc->GetDataType();
     auto wDesc = this->context_->GetInputDesc(X2_INDEX);
     OP_CHECK_IF(
         wDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x2", "null", "x2 must not be null."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x2", "null", "x2 can not be null."),
         return false);
     this->inputParams_.bDtype = wDesc->GetDataType();
     auto scaleDesc = this->context_->GetInputDesc(X2_SCALE_INDEX);
@@ -169,7 +169,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeDtype()
     OP_CHECK_IF(
         outDesc == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "output", "null", "output must not be null."),
+            this->context_->GetNodeName(), "output", "null", "output can not be null."),
         return false);
     this->inputParams_.cDtype = outDesc->GetDataType();
     return CheckDtype();
@@ -361,12 +361,12 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
     const gert::StorageShape* x1StorageShape = this->context_->GetInputShape(X1_INDEX);
     OP_CHECK_IF(
         x1StorageShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 must not be null."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null."),
         return false);
     const gert::StorageShape* x2StorageShape = this->context_->GetInputShape(X2_INDEX);
     OP_CHECK_IF(
         x2StorageShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 must not be null."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null."),
         return false);
     auto x1Shape = x1StorageShape->GetOriginShape();
     auto x2Shape = x2StorageShape->GetOriginShape();
@@ -375,7 +375,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
     OP_CHECK_IF(
         pertokenShape == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "x1Scale", "null", "x1Scale must not be null."),
+            this->inputParams_.opName, "x1Scale", "null", "x1Scale can not be null."),
         return false);
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = true;

@@ -210,7 +210,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
             isFp4,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "pertokenScale", "null",
-                "When the dtype of input is FLOAT4, pertokenScale must not be null."),
+                "When the dtype of input is FLOAT4, pertokenScale can not be null."),
             return false);
         OP_TILING_CHECK(
             inputParams_.aDtype != ge::DT_INT8 &&
@@ -295,19 +295,19 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
             inputParams_.cDtype == ge::DT_INT8,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-            "When the dtype of input is FLOAT8/FLOAT4, the dtype of output must not be INT8."),
+            "When the dtype of input is FLOAT8/FLOAT4, the dtype of output can not be INT8."),
         return false);
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.cDtype == ge::DT_INT8,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "output",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "When the dtype of input is HIFLOAT8, the dtype of output must not be INT8."),
+                        "When the dtype of input is HIFLOAT8, the dtype of output can not be INT8."),
                     return false);
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && inputParams_.cDtype == ge::DT_INT32,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "output",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "When the dtype of input is INT4, the dtype of output must not be INT32."),
+                        "When the dtype of input is INT4, the dtype of output can not be INT32."),
                     return false);
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     bool isFp8 = inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
@@ -718,7 +718,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shap
     if (pertokenShape == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "pertokenScale", "null",
-            "When the quant mode is mx, pertokenScale must not be null.");
+            "When the quant mode is mx, pertokenScale can not be null.");
         return false;
     }
     OP_TILING_CHECK(!MxPertokenScaleShapeCheck(pertokenShape),
