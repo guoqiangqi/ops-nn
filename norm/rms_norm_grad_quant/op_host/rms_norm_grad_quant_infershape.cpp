@@ -19,26 +19,31 @@
 using namespace ge;
 
 namespace ops {
-
+static constexpr int RMS_NORM_GRAD_QUANT_IDX_DY = 0;
+static constexpr int RMS_NORM_GRAD_QUANT_IDX_GAMMA = 3;
 static constexpr int RMS_NORM_GRAD_QUANT_IDX_SCALE_X = 4;
-static constexpr int RMS_NORM_GRAD_QUANT_ATTR_DST_TYPE = 2;
+static constexpr int RMS_NORM_GRAD_QUANT_ATTR_IDX_DST_TYPE = 2;
+
+static constexpr int RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX = 0;
+static constexpr int RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA = 1;
+
 static const std::initializer_list<ge::DataType> RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST = {
     ge::DT_HIFLOAT8, ge::DT_INT8};
     
 static ge::graphStatus InferShape4RmsNormGradQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4RmsNormGradQuant.");
-    const gert::Shape* x_shape = context->GetInputShape(1);
-    const gert::Shape* gamma_shape = context->GetInputShape(3);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    const gert::Shape* dy_shape = context->GetInputShape(RMS_NORM_GRAD_QUANT_IDX_DY);
+    const gert::Shape* gamma_shape = context->GetInputShape(RMS_NORM_GRAD_QUANT_IDX_GAMMA);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dy_shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
 
     // get output shapes
-    gert::Shape* dx_shape = context->GetOutputShape(0);
-    gert::Shape* dgamma_shape = context->GetOutputShape(1);
+    gert::Shape* dx_shape = context->GetOutputShape(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX);
+    gert::Shape* dgamma_shape = context->GetOutputShape(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, dx_shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, dgamma_shape);
-    *dx_shape = *x_shape;
+    *dx_shape = *dy_shape;
     *dgamma_shape = *gamma_shape;
 
     OP_LOGD(context, "End to do InferShape4RmsNormGradQuant.");
@@ -54,7 +59,7 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
         ge::DataType dxDtype = ge::DT_INT8;
         const auto* attrs = context->GetAttrs();
         if (attrs != nullptr) {
-            const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(RMS_NORM_GRAD_QUANT_ATTR_DST_TYPE);
+            const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(RMS_NORM_GRAD_QUANT_ATTR_IDX_DST_TYPE);
             if (dstTypePtr != nullptr) {
                 dxDtype = static_cast<ge::DataType>(*dstTypePtr);
                 OP_CHECK_IF(
@@ -64,11 +69,11 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
                     return ge::GRAPH_FAILED);
             }
         }
-        context->SetOutputDataType(0, dxDtype);
+        context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, dxDtype);
     } else {
-        context->SetOutputDataType(0, context->GetInputDataType(0));
+        context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, context->GetInputDataType(RMS_NORM_GRAD_QUANT_IDX_DY));
     }
-    context->SetOutputDataType(1, DT_FLOAT);
+    context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA, DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormGradQuant");
     return GRAPH_SUCCESS;
 }
