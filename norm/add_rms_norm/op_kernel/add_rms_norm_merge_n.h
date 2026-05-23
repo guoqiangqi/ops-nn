@@ -229,10 +229,6 @@ private:
             LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
             LocalTensor<float> sqx = sqxBuf.Get<float>();
             repeatByRow<float>(x_fp32, x_fp32, tmpLocal, calc_row_num, ONE_UINT);
-            if constexpr (is_same<T, half>::value) {
-                Cast(yLocal, x_fp32, RoundMode::CAST_NONE, elementNum);
-            }
-            PipeBarrier<PIPE_V>();
             Cast(sqx, gammaLocal, RoundMode::CAST_NONE, elementNum);
             PipeBarrier<PIPE_V>();
             repeatByRow<float>(x_fp32, x_fp32, sqx, calc_row_num, THREE_UINT);
@@ -244,7 +240,7 @@ private:
         } else {
             repeatByRow<float>(xLocal, xLocal, tmpLocal, calc_row_num, ONE_UINT);
             PipeBarrier<PIPE_V>();
-            repeatByRow<half>(yLocal, xLocal, gammaLocal, calc_row_num, TWO_UINT);
+            repeatByRow<float>(yLocal, xLocal, gammaLocal, calc_row_num, THREE_UINT);
         }
         PipeBarrier<PIPE_V>();
         outQueueY.EnQue<T>(yLocal);

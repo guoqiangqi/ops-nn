@@ -143,10 +143,11 @@ private:
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
-        // Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
-        // PipeBarrier<PIPE_V>();
+        
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Mul(xFp32Local, xFp32Local, x2Local, numCol);
+        Cast(sqxLocal, x2Local, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+        Mul(xFp32Local, xFp32Local, sqxLocal, numCol);
         PipeBarrier<PIPE_V>();
         Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
