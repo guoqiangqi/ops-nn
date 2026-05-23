@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -667,7 +667,7 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
 
 bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
 {
-    if (inputParams_.kSize <= 2UL) { // K dimension must be greater than 2 in 4B case
+    if (inputParams_.kSize <= 2UL) { // FLOAT4 input requires K to be greater than 2.
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "k", std::to_string(inputParams_.kSize).c_str(),
             "When the dtype of input is FLOAT4_E2M1, the K dimension must be greater than 2.");

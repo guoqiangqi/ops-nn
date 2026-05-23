@@ -42,7 +42,10 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_CHECK_IF(
         IsInputTensorNull(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "Some of the required inputs are null."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "x1, x2, x2Scale, y, x1Scale", "null",
+            "x1, x2, x2Scale, y and x1Scale can not be null."),
+        return ge::GRAPH_FAILED);
 
     auto shape_x1 = context->GetInputShape(X1_INDEX);
     auto shape_x2 = context->GetInputShape(X2_INDEX);

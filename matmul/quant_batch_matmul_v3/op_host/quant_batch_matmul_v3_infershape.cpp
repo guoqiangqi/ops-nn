@@ -28,7 +28,7 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* 
     auto dim_a = shape_x1->GetDimNum();
     auto dim_b = shape_x2->GetDimNum();
     if (scale == nullptr) {
-        OP_LOGE(context->GetNodeName(), "[InferShape] scale is null");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale", "null", "scale can not be null.");
         return ge::GRAPH_FAILED;
     }
     bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);

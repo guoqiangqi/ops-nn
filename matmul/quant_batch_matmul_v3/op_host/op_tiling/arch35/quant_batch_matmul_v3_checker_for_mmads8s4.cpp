@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -39,19 +39,19 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                         "The dtype of x1 must be INT8/INT4."), return false);
-    // x2可取INT8, INT4, INT32
+    // x2 supports INT8, INT4, and INT32.
     OP_TILING_CHECK(std::find(legalInputX2Dtypes.begin(), legalInputX2Dtypes.end(), inputParams_.bDtype) ==
                         legalInputX2Dtypes.end(),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                         "The dtype of x2 must be INT8/INT4/INT32."), return false);
-    // output可取INT8, FLOAT16
+    // Output supports INT8 and FLOAT16.
     OP_TILING_CHECK(
         std::find(legalOutputDtypes.begin(), legalOutputDtypes.end(), inputParams_.cDtype) == legalOutputDtypes.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
             "The dtype of output must be INT8/FLOAT16."), return false);
-    // offset可取FLOAT
+    // offset supports FLOAT only.
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
     OP_TILING_CHECK((offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
                         offsetDesc->GetDataType() != ge::DT_FLOAT,
@@ -59,23 +59,25 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                         inputParams_.opName, "offset",
                         ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
                         "The dtype of offset must be FLOAT."), return false);
-    // scale可取UINT64, INT64
+    // scale supports UINT64 and INT64 only.
     OP_TILING_CHECK(
         !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
             "The dtype of scale must be UINT64/INT64."), return false);
-    // bias可取INT32
+    // bias supports INT32 only.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
                         inputParams_.biasDtype != ge::DT_INT32,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
                         "The dtype of bias must be INT32."), return false);
-    // pertokenScale不存在
+    // pertokenScale is not supported in the mmad S8S4 path.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "PertokenScale must be null."), return false);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "pertokenScale", "not null", "pertokenScale must be null."),
+                    return false);
     return true;
 }
 
@@ -133,8 +135,9 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
     if (offsetShape != nullptr) {
         // offset is only allowed when the output dtype is INT8.
         OP_TILING_CHECK(inputParams_.cDtype != ge::DT_INT8,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                               "When the dtype of output is not INT8, offset must be null."),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "offset", "not null",
+                            "When the dtype of output is not INT8, offset must be null."),
                         return false);
         // offset must be 1D.
         OP_TILING_CHECK(
@@ -142,7 +145,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 inputParams_.opName, "offset",
                 std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(),
-                "The shape dimension of offset must be 1."),
+                "The shape dim of offset must be 1."),
             return false);
     }
     return true;
@@ -202,9 +205,9 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && x2Format != ge::Format::FORMAT_FRACTAL_NZ,
-                    OP_LOGE_FOR_INVALID_FORMAT(
-                        inputParams_.opName, "x2",
-                        ge::TypeUtils::FormatToSerialString(x2Format).c_str(), "FRACTAL_NZ"),
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                        inputParams_.opName, "x2", ge::TypeUtils::FormatToSerialString(x2Format).c_str(),
+                        "When the dtype of x1 is INT4, the format of x2 must be FRACTAL_NZ."),
                     return false);
     return true;
 }
@@ -250,7 +253,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
             inputParams_.opName, "scale", std::to_string(scaleShape.GetDimNum()).c_str(),
             "The shape dim of scale must be 1."),
         return false);
-    // 当x1为INT8时，支持pertensor和perchannel量化模式
+    // INT8 x1 supports PerTensor and PerChannel.
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT8 && !(inputParams_.isPerTensor || inputParams_.isPerChannel),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
