@@ -275,5 +275,5 @@ void MaxPool3DWithArgmaxV2TilingSIMT::DumpTilingInfo()
     str += " ceilMode:" + std::to_string(tilingData_->ceilMode);
     OP_LOGI(context_, "%s", str.c_str());
 }
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2TilingSIMT, 2);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2TilingSIMT, 3);
 }  // namespace optiling
