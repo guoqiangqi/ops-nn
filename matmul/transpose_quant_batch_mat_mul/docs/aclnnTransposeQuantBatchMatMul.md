@@ -106,7 +106,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
         <td>ND</td>
         <td>3</td>
-        <td>√</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>bias（aclTensor*）</td>
@@ -130,8 +130,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>FLOAT32、FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
       <td>x2Scale（aclTensor*）</td>
@@ -145,8 +145,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>FLOAT32、FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>dtype（int32_t）</td>
@@ -230,7 +230,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>3</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       </tbody>
       </table>
