@@ -313,7 +313,7 @@ protected:
         return ret;
     };
 
-    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
+    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData &tilingData) const
     {
         tilingData.aBatchDimAll = batchInfo_->batchA;
         tilingData.bBatchDimAll = batchInfo_->batchB;
@@ -336,7 +336,7 @@ protected:
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
-    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulV3BroadcastTilingData& tilingData) const
+    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulV3BroadcastTilingData &tilingData) const
     {
         tilingData.mL1 = std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM);
         tilingData.nL1 = std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN);
