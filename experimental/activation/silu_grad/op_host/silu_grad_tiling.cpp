@@ -17,13 +17,17 @@
 #include "../op_kernel/silu_grad_tiling_key.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 
-#define BLOCK_SIZE 256U
-#define UB_NUM_FLOAT 8U
-#define UB_NUM_FLOAT16_BF16 16U
-constexpr uint32_t BUFFER_NUM = 2;
+using Ops::Base::GetUbBlockSize;
+// 单缓冲 UB 常数
+#define UB_NUM_FLOAT_SINGLE 5U
+#define UB_NUM_FLOAT16_SINGLE 13U
+// 双缓冲 UB 常数
+#define UB_NUM_FLOAT_DOUBLE 8U
+#define UB_NUM_FLOAT16_DOUBLE 16U
 constexpr uint32_t WS_SYS_SIZE = 0;
 
 struct SiluGradCompileInfo {};
@@ -61,8 +65,9 @@ static ge::graphStatus TilingParseForSiluGrad([[maybe_unused]] gert::TilingParse
 }
 
 static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,
-    uint64_t& tileDataNum, uint64_t& inputLengthAlgin)
+    gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes,
+    uint64_t& singleTileDataNum, uint64_t& doubleTileDataNum, uint64_t& inputLengthAlgin,
+    uint64_t& ubBlockSize)
 {
     if (context == nullptr || context->GetInputShape(0) == nullptr) {
         return ge::GRAPH_FAILED;
@@ -81,41 +86,45 @@ static ge::graphStatus GetShapeAttrsInfo(
     if (inputBytes == 0) {
         return ge::GRAPH_FAILED;
     }
-    uint64_t ubDataNumber = UB_NUM_FLOAT16_BF16;
-    if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
-        ubDataNumber = UB_NUM_FLOAT;
+    ubBlockSize = static_cast<uint64_t>(GetUbBlockSize(context));
+    // 单缓冲 tileDataNum
+    uint64_t singleUbDataNumber = UB_NUM_FLOAT16_SINGLE;
+    if (dt == ge::DT_FLOAT) {
+        singleUbDataNumber = UB_NUM_FLOAT_SINGLE;
     }
-    if (BLOCK_SIZE == 0 || ubDataNumber == 0) {
+    if (ubBlockSize == 0 || singleUbDataNumber == 0) {
         return ge::GRAPH_FAILED;
     }
-    tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
-    tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
-    inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    uint64_t singleTileBlockNum = (ubSize / ubBlockSize) / singleUbDataNumber;
+    singleTileDataNum = (singleTileBlockNum * ubBlockSize) / inputBytes;
+    // 双缓冲 tileDataNum
+    uint64_t doubleUbDataNumber = UB_NUM_FLOAT16_DOUBLE;
+    if (dt == ge::DT_FLOAT) {
+        doubleUbDataNumber = UB_NUM_FLOAT_DOUBLE;
+    }
+    if (doubleUbDataNumber == 0) {
+        return ge::GRAPH_FAILED;
+    }
+    uint64_t doubleTileBlockNum = (ubSize / ubBlockSize) / doubleUbDataNumber;
+    doubleTileDataNum = (doubleTileBlockNum * ubBlockSize) / inputBytes;
+    inputLengthAlgin = (((inputLength + ubBlockSize - 1) / ubBlockSize) * ubBlockSize);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus CalculateCoreBlockNums(
-    gert::TilingContext* context, uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
-    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum,
-    uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+    gert::TilingContext* context, uint64_t inputLengthAlgin, int64_t coreNum, uint64_t inputBytes,
+    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& tailBlockNum,
+    uint64_t ubBlockSize)
 {
-    if (0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
+    if (0 == ubBlockSize || 0 == coreNum || 0 == inputBytes) {
         return ge::GRAPH_FAILED;
     }
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE / coreNum;
-    tailBlockNum = (inputLengthAlgin / BLOCK_SIZE) % coreNum;
-    smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
-    uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
-    finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
-    smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
-    smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin / ubBlockSize / coreNum;
+    tailBlockNum = (inputLengthAlgin / ubBlockSize) % coreNum;
+    smallCoreDataNum = everyCoreInputBlockNum * ubBlockSize / inputBytes;
 
     everyCoreInputBlockNum += 1;
-    bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
-    uint64_t bigTileNum = everyCoreInputBlockNum / tileBlockNum;
-    finalBigTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
-    bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
-    bigTailDataNum = bigTailDataNum == 0 ? tileDataNum : bigTailDataNum;
+    bigCoreDataNum = everyCoreInputBlockNum * ubBlockSize / inputBytes;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -130,8 +139,8 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     // 2、获取shape、属性信息
-    uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin;
-    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin);
+    uint64_t inputNum, inputBytes, singleTileDataNum, doubleTileDataNum, inputLengthAlgin, ubBlockSize;
+    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, singleTileDataNum, doubleTileDataNum, inputLengthAlgin, ubBlockSize);
     if (ret != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -149,34 +158,45 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 计算coreNum
-    if (tileDataNum >= inputNum) {
+    // 计算coreNum：目标每核约1024个元素，避免过度并行
+    constexpr uint64_t TARGET_ELEM_PER_CORE = 1024;
+    uint64_t calcCoreNum = (inputNum + TARGET_ELEM_PER_CORE - 1) / TARGET_ELEM_PER_CORE;
+    uint64_t maxBlockCoreNum = inputLengthAlgin / ubBlockSize;
+    uint64_t platformCoreNum = static_cast<uint64_t>(coreNum);
+
+    uint64_t finalCoreNum = platformCoreNum < calcCoreNum ? platformCoreNum : calcCoreNum;
+    finalCoreNum = finalCoreNum < maxBlockCoreNum ? finalCoreNum : maxBlockCoreNum;
+    coreNum = static_cast<int64_t>(finalCoreNum);
+    if (coreNum <= 0) {
         coreNum = 1;
-    } else {
-        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin / BLOCK_SIZE) ? coreNum : inputLengthAlgin / BLOCK_SIZE;
     }
     // 计算每个core处理的数据块数
-    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
-    uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
+    uint64_t smallCoreDataNum, bigCoreDataNum, tailBlockNum;
     ret = CalculateCoreBlockNums(
-        context, inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
-        smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
+        context, inputLengthAlgin, coreNum, inputBytes, smallCoreDataNum, bigCoreDataNum, tailBlockNum, ubBlockSize);
     if (ret != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    // 决定 schMode：单核 tile 数 <= 2 时走单缓冲（增大 tile 消除 tail），否则走双缓冲流水线
+    uint64_t schMode;
+    uint64_t tileDataNum;
+    if (smallCoreDataNum <= 2 * singleTileDataNum) {
+        schMode = SILU_GRAD_TPL_SCH_MODE_SINGLE;
+        tileDataNum = singleTileDataNum;
+    } else {
+        schMode = SILU_GRAD_TPL_SCH_MODE_DOUBLE;
+        tileDataNum = doubleTileDataNum;
+    }
+
     // 设置tiling数据
     tiling->smallCoreDataNum = static_cast<uint64_t>(smallCoreDataNum);
     tiling->bigCoreDataNum = static_cast<uint64_t>(bigCoreDataNum);
     tiling->tileDataNum = static_cast<uint64_t>(tileDataNum);
-    tiling->smallTailDataNum = static_cast<uint64_t>(smallTailDataNum);
-    tiling->bigTailDataNum = static_cast<uint64_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<uint64_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
 
     context->SetBlockDim(coreNum);
     uint64_t tilingKey = 0;
-    tilingKey = GET_TPL_TILING_KEY(0);
+    tilingKey = GET_TPL_TILING_KEY(schMode);
     context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
