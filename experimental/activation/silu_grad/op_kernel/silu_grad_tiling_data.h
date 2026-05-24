@@ -19,11 +19,7 @@
 struct SiluGradTilingData {
     uint64_t smallCoreDataNum;
     uint64_t bigCoreDataNum;
-    uint64_t finalBigTileNum;
-    uint64_t finalSmallTileNum;
     uint64_t tileDataNum;
-    uint64_t smallTailDataNum;
-    uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
 };
 
