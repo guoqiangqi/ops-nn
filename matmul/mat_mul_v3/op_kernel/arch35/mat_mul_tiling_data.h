@@ -83,12 +83,6 @@ struct BatchMatMulV3TilingData {
     uint32_t iterBatch = 1;
     uint32_t batchOutNum = 1;
     uint32_t batchSplitFactor = 1;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-struct BatchMatMulV3BroadcastTilingData {
-    BatchMatMulV3TilingData batchMatMulTilingData;
     uint32_t mL1 = 0;
     uint32_t nL1 = 0;
     uint32_t kL1 = 0;

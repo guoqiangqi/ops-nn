@@ -28,7 +28,7 @@ template <
     uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void BatchMatMulBroadcastKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
-    const BatchMatMulV3BroadcastTilingData& tilingData)
+    const BatchMatMulV3TilingData& tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -60,38 +60,33 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
         Blaze::Gemm::Kernel::KernelBatchMatmulBroadCast<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.M,
-         tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.N,
-         tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.Ka,
-         tilingData.batchMatMulTilingData.cBatchDimAll}, // shape
-        {aGM, bGM, cGM, biasGM},                         // gm addr
-        {},                                              // epilogue args
-        {tilingData.mL1,                                 // bs
+        {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
+         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // shape
+        {aGM, bGM, cGM, biasGM},                                               // gm addr
+        {},                                                                    // epilogue args
+        {tilingData.mL1,                                                       // bs
          tilingData.nL1,
          tilingData.kL1,
-         static_cast<uint32_t>(tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.baseM),
-         static_cast<uint32_t>(tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.baseN),
-         static_cast<uint32_t>(tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.baseK),
-         tilingData.batchMatMulTilingData.matMulTilingData.mTailCnt,
-         tilingData.batchMatMulTilingData.matMulTilingData.nTailCnt,
-         tilingData.batchMatMulTilingData.matMulTilingData.mBaseTailSplitCnt,
-         tilingData.batchMatMulTilingData.matMulTilingData.nBaseTailSplitCnt,
-         tilingData.batchMatMulTilingData.matMulTilingData.mTailMain,
-         tilingData.batchMatMulTilingData.matMulTilingData.nTailMain,
-         static_cast<uint8_t>(tilingData.batchMatMulTilingData.matMulTilingData.isHf32),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK),
+         tilingData.matMulTilingData.mTailCnt,
+         tilingData.matMulTilingData.nTailCnt,
+         tilingData.matMulTilingData.mBaseTailSplitCnt,
+         tilingData.matMulTilingData.nBaseTailSplitCnt,
+         tilingData.matMulTilingData.mTailMain,
+         tilingData.matMulTilingData.nTailMain,
+         static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
          static_cast<uint8_t>(tilingData.l1BufferNum),
-         static_cast<uint8_t>(tilingData.batchMatMulTilingData.matMulTilingData.tCubeTiling.dbL0C),
+         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C),
          static_cast<uint8_t>(tilingData.ubDB),
-         tilingData.batchMatMulTilingData.matMulTilingData.l2CacheDisable,
+         tilingData.matMulTilingData.l2CacheDisable,
          tilingData.sliceM,
          tilingData.srcNdStride,
          tilingData.innerBatch},
-        {tilingData.batchMatMulTilingData.aBatchDim0, tilingData.batchMatMulTilingData.bBatchDim0,
-         tilingData.batchMatMulTilingData.aBatchDim1, tilingData.batchMatMulTilingData.bBatchDim1,
-         tilingData.batchMatMulTilingData.cBatchDim1, tilingData.batchMatMulTilingData.aBatchDim2,
-         tilingData.batchMatMulTilingData.bBatchDim2, tilingData.batchMatMulTilingData.cBatchDim2,
-         tilingData.batchMatMulTilingData.aBatchDim3, tilingData.batchMatMulTilingData.bBatchDim3,
-         tilingData.batchMatMulTilingData.cBatchDim3, tilingData.batchMatMulTilingData.biasBatchDimAll}};
+        {tilingData.aBatchDim0, tilingData.bBatchDim0, tilingData.aBatchDim1, tilingData.bBatchDim1,
+         tilingData.cBatchDim1, tilingData.aBatchDim2, tilingData.bBatchDim2, tilingData.cBatchDim2,
+         tilingData.aBatchDim3, tilingData.bBatchDim3, tilingData.cBatchDim3, tilingData.biasBatchDimAll}};
     MatmulKernel mm;
     mm(params);
 }

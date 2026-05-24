@@ -57,7 +57,7 @@ __aicore__ inline void BatchMatMulBasicKernel(
 
     // 定义Kernel类型
     using MatmulKernel =
-        Blaze::Gemm::Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape

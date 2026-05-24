@@ -198,8 +198,8 @@ __global__ __aicore__ void batch_mat_mul_v3(
     } else if constexpr (
         BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
         BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3TilingData, tilingData, tilingGM);
 #if IS_BLAZE
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BroadcastTilingData, tilingData, tilingGM);
         // C GM layout
         using layoutC = AscendC::Te::NDExtLayoutPtn;
         BatchMatMulV3Advanced::BatchMatMulBroadcastKernel<
