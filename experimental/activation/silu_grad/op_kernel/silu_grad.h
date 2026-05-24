@@ -24,27 +24,26 @@
 namespace NsSiluGrad {
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
-
 template <typename T>
 class KernelSiluGrad {
 public:
     __aicore__ inline KernelSiluGrad() {}
 
-    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t tileDataNum, uint64_t tailBlockNum, uint64_t schMode);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int32_t progress);
-    __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Compute(int32_t progress);
+    __aicore__ inline void CopyIn(uint64_t offset, uint32_t processDataNum);
+    __aicore__ inline void CopyOut(uint64_t offset, uint32_t processDataNum);
+    __aicore__ inline void Compute(uint32_t processDataNum);
+    __aicore__ inline void ProcessSingleBuffer();
+    __aicore__ inline void ProcessDoubleBuffer();
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueDY_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueDX_;
+    TQue<QuePosition::VECIN, 2> inQueueDY_;
+    TQue<QuePosition::VECIN, 2> inQueueX_;
+    TQue<QuePosition::VECOUT, 2> outQueueDX_;
 
     TBuf<QuePosition::VECCALC> tmpBuf1_;
     TBuf<QuePosition::VECCALC> tmpBuf2_;
@@ -58,28 +57,22 @@ private:
     GlobalTensor<T> dxGm_;
 
     uint64_t coreDataNum;
-    uint64_t tileNum;
     uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
+    uint64_t schMode;
 };
 
 template <typename T>
-__aicore__ inline void KernelSiluGrad<T>::Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum)
+__aicore__ inline void KernelSiluGrad<T>::Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t tileDataNum, uint64_t tailBlockNum, uint64_t schMode)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = GetBlockIdx();
     uint64_t globalBufferIndex = bigCoreDataNum * coreId;
     this->tileDataNum = tileDataNum;
+    this->schMode = schMode;
     if (coreId < tailBlockNum) {
         this->coreDataNum = bigCoreDataNum;
-        this->tileNum = finalBigTileNum;
-        this->tailDataNum = bigTailDataNum;
     } else {
         this->coreDataNum = smallCoreDataNum;
-        this->tileNum = finalSmallTileNum;
-        this->tailDataNum = smallTailDataNum;
         globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
     }
     dyGm_.SetGlobalBuffer((__gm__ T*)dy + globalBufferIndex, this->coreDataNum);
@@ -91,36 +84,46 @@ __aicore__ inline void KernelSiluGrad<T>::Init(GM_ADDR dy, GM_ADDR x, GM_ADDR dx
         pipe_.InitBuffer(castXBuf_, this->tileDataNum * sizeof(float));
         pipe_.InitBuffer(castDXBuf_, this->tileDataNum * sizeof(float));
     }
-    pipe_.InitBuffer(inQueueDY_, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe_.InitBuffer(outQueueDX_, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    uint64_t bufferNum = (schMode == 0) ? 1 : 2;
+    pipe_.InitBuffer(inQueueDY_, bufferNum, this->tileDataNum * sizeof(T));
+    pipe_.InitBuffer(inQueueX_, bufferNum, this->tileDataNum * sizeof(T));
+    pipe_.InitBuffer(outQueueDX_, bufferNum, this->tileDataNum * sizeof(T));
     pipe_.InitBuffer(tmpBuf1_, this->tileDataNum * sizeof(float));
     pipe_.InitBuffer(tmpBuf2_, this->tileDataNum * sizeof(float));
 }
 
 template <typename T>
-__aicore__ inline void KernelSiluGrad<T>::CopyIn(int32_t progress)
+__aicore__ inline void KernelSiluGrad<T>::CopyIn(uint64_t offset, uint32_t processDataNum)
 {
     LocalTensor<T> dyLocal = inQueueDY_.AllocTensor<T>();
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-    DataCopy(dyLocal, dyGm_[progress * this->tileDataNum], this->processDataNum);
-    DataCopy(xLocal, xGm_[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = processDataNum * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    AscendC::DataCopyPad(dyLocal, dyGm_[offset], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(xLocal, xGm_[offset], copyParams, {false, 0, 0, 0});
     inQueueDY_.EnQue(dyLocal);
     inQueueX_.EnQue(xLocal);
 }
 
 template <typename T>
-__aicore__ inline void KernelSiluGrad<T>::CopyOut(int32_t progress)
+__aicore__ inline void KernelSiluGrad<T>::CopyOut(uint64_t offset, uint32_t processDataNum)
 {
     LocalTensor<T> dxLocal = outQueueDX_.DeQue<T>();
-    DataCopy(dxGm_[progress * this->tileDataNum], dxLocal, this->processDataNum);
+    AscendC::DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = processDataNum * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    AscendC::DataCopyPad(dxGm_[offset], dxLocal, copyParams);
     outQueueDX_.FreeTensor(dxLocal);
 }
 
 template <typename T>
-__aicore__ inline void KernelSiluGrad<T>::Compute(int32_t progress)
+__aicore__ inline void KernelSiluGrad<T>::Compute(uint32_t processDataNum)
 {
-    (void)progress;
     if constexpr (std::is_same_v<T, float>) {
         LocalTensor<float> dyLocal = inQueueDY_.DeQue<float>();
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
@@ -129,17 +132,16 @@ __aicore__ inline void KernelSiluGrad<T>::Compute(int32_t progress)
         LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
 
         // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
-        Muls(tmp1, xLocal, -1.0f, this->processDataNum);
-        Exp(tmp1, tmp1, this->processDataNum);
-        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
-        Duplicate(dxLocal, 1.0f, this->processDataNum);
-        Div(tmp2, dxLocal, tmp1, this->processDataNum);
-        Duplicate(dxLocal, 1.0f, this->processDataNum);
-        Sub(tmp1, dxLocal, tmp2, this->processDataNum);
-        Mul(tmp1, xLocal, tmp1, this->processDataNum);
-        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
-        Mul(tmp1, tmp2, tmp1, this->processDataNum);
-        Mul(dxLocal, dyLocal, tmp1, this->processDataNum);
+        Muls(tmp1, xLocal, -1.0f, processDataNum);
+        Exp(tmp1, tmp1, processDataNum);
+        Adds(tmp1, tmp1, 1.0f, processDataNum);
+        Duplicate(dxLocal, 1.0f, processDataNum);
+        Div(tmp2, dxLocal, tmp1, processDataNum);
+        Sub(tmp1, dxLocal, tmp2, processDataNum);
+        Mul(tmp1, xLocal, tmp1, processDataNum);
+        Adds(tmp1, tmp1, 1.0f, processDataNum);
+        Mul(tmp1, tmp2, tmp1, processDataNum);
+        Mul(dxLocal, dyLocal, tmp1, processDataNum);
 
         outQueueDX_.EnQue<float>(dxLocal);
         inQueueDY_.FreeTensor(dyLocal);
@@ -154,23 +156,22 @@ __aicore__ inline void KernelSiluGrad<T>::Compute(int32_t progress)
         LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
         LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
 
-        Cast(dyCalc, dyLocal, RoundMode::CAST_NONE, this->processDataNum);
-        Cast(xCalc, xLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Cast(dyCalc, dyLocal, RoundMode::CAST_NONE, processDataNum);
+        Cast(xCalc, xLocal, RoundMode::CAST_NONE, processDataNum);
 
         // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
-        Muls(tmp1, xCalc, -1.0f, this->processDataNum);
-        Exp(tmp1, tmp1, this->processDataNum);
-        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
-        Duplicate(dxCalc, 1.0f, this->processDataNum);
-        Div(tmp2, dxCalc, tmp1, this->processDataNum);
-        Duplicate(dxCalc, 1.0f, this->processDataNum);
-        Sub(tmp1, dxCalc, tmp2, this->processDataNum);
-        Mul(tmp1, xCalc, tmp1, this->processDataNum);
-        Adds(tmp1, tmp1, 1.0f, this->processDataNum);
-        Mul(tmp1, tmp2, tmp1, this->processDataNum);
-        Mul(dxCalc, dyCalc, tmp1, this->processDataNum);
+        Muls(tmp1, xCalc, -1.0f, processDataNum);
+        Exp(tmp1, tmp1, processDataNum);
+        Adds(tmp1, tmp1, 1.0f, processDataNum);
+        Duplicate(dxCalc, 1.0f, processDataNum);
+        Div(tmp2, dxCalc, tmp1, processDataNum);
+        Sub(tmp1, dxCalc, tmp2, processDataNum);
+        Mul(tmp1, xCalc, tmp1, processDataNum);
+        Adds(tmp1, tmp1, 1.0f, processDataNum);
+        Mul(tmp1, tmp2, tmp1, processDataNum);
+        Mul(dxCalc, dyCalc, tmp1, processDataNum);
 
-        Cast(dxLocal, dxCalc, RoundMode::CAST_RINT, this->processDataNum);
+        Cast(dxLocal, dxCalc, RoundMode::CAST_RINT, processDataNum);
         outQueueDX_.EnQue<T>(dxLocal);
         inQueueDY_.FreeTensor(dyLocal);
         inQueueX_.FreeTensor(xLocal);
@@ -180,17 +181,64 @@ __aicore__ inline void KernelSiluGrad<T>::Compute(int32_t progress)
 template <typename T>
 __aicore__ inline void KernelSiluGrad<T>::Process()
 {
-    int32_t loopCount = this->tileNum;
-    this->processDataNum = this->tileDataNum;
-    for (int32_t i = 0; i < loopCount - 1; i++) {
-        CopyIn(i);
-        Compute(i);
-        CopyOut(i);
+    if (this->schMode == 0) {
+        ProcessSingleBuffer();
+    } else {
+        ProcessDoubleBuffer();
     }
-    this->processDataNum = this->tailDataNum;
-    CopyIn(loopCount - 1);
-    Compute(loopCount - 1);
-    CopyOut(loopCount - 1);
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::ProcessSingleBuffer()
+{
+    // 单循环优化：只有 1 个 tile 时直接串行执行，跳过循环开销
+    if (coreDataNum <= tileDataNum) {
+        uint32_t processDataNum = static_cast<uint32_t>(coreDataNum);
+        CopyIn(0, processDataNum);
+        Compute(processDataNum);
+        CopyOut(0, processDataNum);
+        return;
+    }
+    for (uint64_t offset = 0; offset < coreDataNum; offset += tileDataNum) {
+        uint32_t processDataNum = static_cast<uint32_t>(AscendC::Std::min(tileDataNum, coreDataNum - offset));
+        CopyIn(offset, processDataNum);
+        Compute(processDataNum);
+        CopyOut(offset, processDataNum);
+    }
+}
+
+template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::ProcessDoubleBuffer()
+{
+    // 单循环优化：只有 1 个 tile 时直接串行执行，不启用流水线
+    if (coreDataNum <= tileDataNum) {
+        uint32_t processDataNum = static_cast<uint32_t>(coreDataNum);
+        CopyIn(0, processDataNum);
+        Compute(processDataNum);
+        CopyOut(0, processDataNum);
+        return;
+    }
+
+    uint64_t offset = 0;
+    uint32_t processDataNum = static_cast<uint32_t>(AscendC::Std::min(tileDataNum, coreDataNum - offset));
+    // 预加载第一个 tile
+    CopyIn(offset, processDataNum);
+    offset += tileDataNum;
+
+    uint64_t outOffset = 0;
+    // 主循环：CopyIn 下一个 tile 与 Compute 当前 tile 重叠（DMA + Vector 并行）
+    while (offset < coreDataNum) {
+        uint32_t nextProcessDataNum = static_cast<uint32_t>(AscendC::Std::min(tileDataNum, coreDataNum - offset));
+        CopyIn(offset, nextProcessDataNum);
+        Compute(processDataNum);
+        CopyOut(outOffset, processDataNum);
+        processDataNum = nextProcessDataNum;
+        offset += tileDataNum;
+        outOffset += tileDataNum;
+    }
+    // 排空最后一个 tile
+    Compute(processDataNum);
+    CopyOut(outOffset, processDataNum);
 }
 
 } // namespace NsSiluGrad
