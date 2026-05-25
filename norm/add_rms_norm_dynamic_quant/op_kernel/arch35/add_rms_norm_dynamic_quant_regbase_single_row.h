@@ -120,7 +120,7 @@ private:
     * only support count in (128, 255 * 64)
     * about 20us faster than above in case fp16:(1024, 11264) on 910B
     */
-    __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& srcLocal1, int32_t count)
+    __aicore__ inline void ReduceMaxInplace(const AscendC::LocalTensor<float>& srcLocal1, int32_t count)
     {
         uint64_t repsFp32 = count >> 6;       // 6 is cound / ELEM_PER_REP_FP32
         uint64_t offsetsFp32 = repsFp32 << 6; // 6 is repsFp32 * ELEM_PER_REP_FP32
@@ -142,7 +142,7 @@ private:
     }
     // srcTensor <- srcTensor / max(abs(srcTensor))
     __aicore__ inline void ScaleTensor(
-        LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor1, LocalTensor<float>& scaleTensor, int32_t idx)
+        AscendC::LocalTensor<float>& srcTensor, AscendC::LocalTensor<float>& tmpTensor1, AscendC::LocalTensor<float>& scaleTensor, int32_t idx)
     {
         AscendC::Abs(tmpTensor1, srcTensor, this->numLastDim); // tmpLocal <-- |y * smooth|
         PipeBarrier<PIPE_V>();
@@ -189,11 +189,14 @@ private:
             PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
             PipeBarrier<PIPE_V>();
-            ScaleTensor(
-                yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+        } else {
+            Muls(yLocalFp32, xLocalFp32, (float)1.0, this->numLastDim); // yLocalFp32 <-- y * smooth1
             PipeBarrier<PIPE_V>();
-            RoundFloat2IntQuant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
         }
+        ScaleTensor(
+            yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+        PipeBarrier<PIPE_V>();
+        RoundFloat2IntQuant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
         PipeBarrier<PIPE_V>();
         yQue.EnQue(yLocal);
     }
