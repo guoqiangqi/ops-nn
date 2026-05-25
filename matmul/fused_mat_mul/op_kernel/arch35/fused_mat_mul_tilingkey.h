@@ -16,6 +16,7 @@
 #pragma once
 
 #include "ascendc/host_api/tiling/template_argument.h"
+#include "fused_mat_mul_tiling_data.h"
 #include "fused_mat_mul_tiling_key_public.h"
 #if defined(__CCE_AICORE__)
 #if ASC_DEVKIT_MAJOR >= 9
@@ -106,7 +107,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_GELU_ERF, F_OPTYPE_GELU_TANH),
-        ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+        ASCENDC_TPL_TILING_STRUCT_SEL(FusedMatMulBasicTilingData)),
 #endif
     // streamk
     ASCENDC_TPL_ARGS_SEL(

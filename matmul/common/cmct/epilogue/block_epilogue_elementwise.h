@@ -33,7 +33,7 @@ namespace Gemm {
 namespace Block {
 
 template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_,
-          bool SUPPORT_GM_WORKSPACE_ = false>
+          bool USE_GM_WORKSPACE_ = false>
 class BlockEpilogueElementwise {
 public:
     using FusionArguments = typename FusionOp_::Arguments;
@@ -54,7 +54,7 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
-    static constexpr bool SUPPORT_GM_WORKSPACE = SUPPORT_GM_WORKSPACE_;
+    static constexpr bool USE_GM_WORKSPACE = USE_GM_WORKSPACE_;
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();

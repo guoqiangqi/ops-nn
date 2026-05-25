@@ -83,6 +83,8 @@ struct TilingTestParam {
   ge::DataType y_dtype = DT_FLOAT16;
   ge::DataType bias_dtype = DT_FLOAT16;
   ge::graphStatus expected_status = ge::GRAPH_SUCCESS;
+  size_t workspace_size = static_cast<size_t>(-1);
+  int32_t use_gm_workspace = -1;
 };
 
 class FusedMatMulTilingRuntime : public testing::TestWithParam<TilingTestParam> {
@@ -189,11 +191,27 @@ static void TestOneParamCase(const TilingTestParam &param) {
   ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
   uint64_t tiling_key = tiling_context->GetTilingKey();
   uint32_t block_dim = tiling_context->GetBlockDim();
-  auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+  auto raw_tiling_data = tiling_context->GetRawTilingData();
+  auto tiling_data_result = TilingData2Str(raw_tiling_data);
   cout<<"===== "<<tiling_key<<" === "<<tiling_data_result<<std::endl;
   EXPECT_EQ(tiling_key, param.tiling_key);
   EXPECT_EQ(block_dim, param.block_dim);
-  EXPECT_EQ(tiling_data_result, param.tiling_data);
+  if (!param.tiling_data.empty()) {
+    EXPECT_EQ(tiling_data_result, param.tiling_data);
+  }
+  if (param.workspace_size != static_cast<size_t>(-1)) {
+    ASSERT_EQ(tiling_context->GetWorkspaceNum(), 1);
+    auto workspace_sizes = tiling_context->GetWorkspaceSizes(1);
+    ASSERT_NE(workspace_sizes, nullptr);
+    EXPECT_EQ(workspace_sizes[0], param.workspace_size);
+  }
+  if (param.use_gm_workspace >= 0) {
+    ASSERT_GE(raw_tiling_data->GetDataSize(), sizeof(int32_t) * 2);
+    auto tiling_values = reinterpret_cast<const int32_t*>(raw_tiling_data->GetData());
+    size_t value_count = raw_tiling_data->GetDataSize() / sizeof(int32_t);
+    EXPECT_EQ(tiling_values[value_count - 2], param.use_gm_workspace);
+    EXPECT_EQ(tiling_values[value_count - 1], 0);
+  }
 }
 
 TEST_P(FusedMatMulTilingRuntime, general_cases) {
@@ -263,7 +281,7 @@ static TilingTestParam ascend950_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {1280, 8192}, {4096, 1280}, {4096, 8192}, {1280, 8192}, {4096, 1280}, false, 0, 0, 32, 50331681UL,
-    "32 4096 1280 8192 256 256 256 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 0 "
+    "32 4096 1280 8192 256 256 256 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 0 0 0 "
   },
   {
     "FusedMatMul_950_basic_07", "FusedMatMul", "gelu_tanh", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
@@ -272,7 +290,17 @@ static TilingTestParam ascend950_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 32, 67108897UL,
-    "32 4096 128 8192 128 128 512 128 128 128 8192 1 1 1 1 0 0 16908800 0 128 1 0 "
+    "32 4096 128 8192 128 128 512 128 128 128 8192 1 1 1 1 0 0 16908800 0 128 1 0 0 0 "
+  },
+  {
+    "FusedMatMul_950_gelu_erf_small_n_use_gm", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{2048, 64}, {8, 64}, {2048, 8}, {2048, 64}, {8, 64}, {2048, 8}, false, 0, 0, 2, 50331681UL,
+    "",
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, 2048 * 8 * sizeof(float), 1
   },
   {
     "FusedMatMul_950_gelu_erf_k_eq_zero", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},

@@ -31,6 +31,7 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
     ge::graphStatus PostTiling() override;
     bool CheckBatch() const;
 

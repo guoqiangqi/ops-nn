@@ -19,6 +19,7 @@
 #include "cmct/epilogue/block_epilogue_elementwise.h"
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"
 #include "cmct/tile/tile_copy.h"
+#include "fused_mat_mul_tiling_data.h"
 #include "../../mat_mul_v3/arch35/block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
@@ -42,7 +43,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
           uint64_t GELU_OP_TYPE>
 __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+    const FusedMatMulBasicTilingData& tilingData, int64_t batch = 0)
 {
     static_assert(
         GELU_OP_TYPE == OP_TYPE_GELU_ERF || GELU_OP_TYPE == OP_TYPE_GELU_TANH, "unsupported gelu op type");
@@ -67,12 +68,14 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
     using ProblemShape = MatmulShape;
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    const MatMulV3BasicTilingData& matMulTilingData = tilingData.matMulTilingData;
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch},
+        {matMulTilingData.m, matMulTilingData.n, matMulTilingData.k, batch},
         {aGM, bGM, yGM, biasGM},
         {yGM, {nullptr}},
-        {&tilingData},
-        workspaceGM};
+        {&matMulTilingData},
+        workspaceGM,
+        tilingData.useGmWorkspace != 0U};
     MatmulKernel mm;
     mm(params);
 }

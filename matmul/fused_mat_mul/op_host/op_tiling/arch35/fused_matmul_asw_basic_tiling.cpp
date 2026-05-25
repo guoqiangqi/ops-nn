@@ -15,6 +15,7 @@
 #include "fused_matmul_asw_basic_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
+#include "../../../op_kernel/arch35/fused_mat_mul_tiling_data.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
 
@@ -234,6 +235,29 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
+}
+
+ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling) const
+{
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType != "gelu_erf" && opType != "gelu_tanh") {
+        return MatMulV3BasicAswtTiling::GetTilingData(tiling);
+    }
+
+    std::shared_ptr<FusedMatMulBasicTilingData> tilingDataPtr;
+    try {
+        tilingDataPtr = std::make_shared<FusedMatMulBasicTilingData>();
+    } catch (const std::bad_alloc& e) {
+        OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for fused tilingData");
+        return ge::GRAPH_FAILED;
+    }
+    ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
+    tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_) ? 1U : 0U;
+    tiling.tilingData = tilingDataPtr;
+    tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);
+    return ret;
 }
 
 ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()

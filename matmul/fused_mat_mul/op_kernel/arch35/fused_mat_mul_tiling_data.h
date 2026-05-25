@@ -14,6 +14,14 @@
  */
 #pragma once
 
+#if __has_include("matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h")
+#include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
+#elif __has_include("../../../mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h")
+#include "../../../mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
+#else
+#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#endif
+
 #ifndef __CCE_AICORE__
 #include <cstdint>
 #endif
@@ -25,5 +33,10 @@ struct FusedMatMulTilingData {
     uint32_t K;
     uint32_t hasBias = 0;
 };
-#pragma pack(pop)
 
+struct FusedMatMulBasicTilingData {
+    MatMulV3BasicTilingData matMulTilingData;
+    uint32_t useGmWorkspace = 0;
+    uint32_t reserved = 0;
+};
+#pragma pack(pop)

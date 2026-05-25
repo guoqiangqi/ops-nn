@@ -54,9 +54,6 @@ public:
     const static int16_t FLAG_ID_MAX = 16;
     const static int16_t COUNT_ID_MAX = 15;
     const static int16_t COUNT_FLAG = 3;
-    const static int64_t GM_WORKSPACE_SMALL_N_LIMIT = 16;
-    const static int64_t GM_WORKSPACE_BASE_M_LIMIT = 1024;
-    const static int64_t GM_WORKSPACE_K_LIMIT = 1024;
     __aicore__ inline KernelMatmulMixWithoutQue()
     {}
     __aicore__ inline ~KernelMatmulMixWithoutQue()
@@ -113,6 +110,7 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         GM_ADDR workspaceGmAddr{nullptr};
+        bool useGmWorkspace = false;
         Params() = default;
     };
 
@@ -121,22 +119,12 @@ public:
         return {shape.m, shape.n, shape.k, shape.b};
     }
 
-    __aicore__ inline bool IsGmWorkspace() const
-    {
-        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
-            return Get<MNK_M>(problemShape_) >= GM_WORKSPACE_BASE_M_LIMIT &&
-                   Get<MNK_N>(problemShape_) < GM_WORKSPACE_SMALL_N_LIMIT &&
-                   Get<MNK_K>(problemShape_) < GM_WORKSPACE_K_LIMIT;
-        }
-        return false;
-    }
-
     __aicore__ inline void RunEpilogue(
         BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetC, int64_t flagId,
         bool useWorkspace)
     {
         BlockShape epilogueShape = {Get<0>(blockShape), Get<1>(blockShape), 1, 1};
-        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
             if (useWorkspace) {
                 epilogueOp.RunFromWorkspace(epilogueShape, offsetC, workspaceGlobal_, offsetC, flagId);
                 return;
@@ -149,7 +137,7 @@ public:
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
         int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
     {
-        if constexpr (BlockEpilogue::SUPPORT_GM_WORKSPACE) {
+        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
             if (useWorkspace) {
                 blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
@@ -234,7 +222,7 @@ public:
 
         bool enableCVSync = false;
         int64_t n = Get<MNK_N>(problemShape_);
-        bool useWorkspace = IsGmWorkspace();
+        bool useWorkspace = params.useGmWorkspace;
         int64_t count = 0;
         int64_t countId = 0;
         // Process tiles in ping-pong mode
