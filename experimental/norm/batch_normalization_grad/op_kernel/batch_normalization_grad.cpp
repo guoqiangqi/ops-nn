@@ -25,11 +25,13 @@
  */
 
 #include "batch_normalization_grad.h"
+#include "batch_normalization_grad_bf16.h"
 
 enum class BatchNormalizationGradTilingKey : uint32_t
 {
     TILING_KEY_FLOAT = 0,
     TILING_KEY_FLOAT16 = 1,
+    TILING_KEY_BF16 = 2,
 };
 
 template <uint32_t schMode>
@@ -57,6 +59,12 @@ __global__ __aicore__ void batch_normalization_grad(
     }
     if constexpr (schMode == static_cast<uint32_t>(BatchNormalizationGradTilingKey::TILING_KEY_FLOAT16)) {
         NsBatchNormalizationGrad::KernelBatchNormalizationGrad<half> op;
+        op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
+                grad_input, grad_weight, grad_bias, workspace, &tilingData);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(BatchNormalizationGradTilingKey::TILING_KEY_BF16)) {
+        NsBatchNormalizationGrad::KernelBatchNormalizationGrad<bfloat16_t> op;
         op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
                 grad_input, grad_weight, grad_bias, workspace, &tilingData);
         op.Process();

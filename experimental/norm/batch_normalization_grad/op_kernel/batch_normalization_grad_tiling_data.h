@@ -34,6 +34,7 @@ struct BatchNormalizationGradTilingData {
     uint32_t coreNum = 0;
     uint32_t channelsPerCore = 0;
     uint32_t tailChannels = 0;
+    uint32_t spatialSplitMode = 0;
     uint32_t spatialTileSize = 0;
     uint32_t spatialTileNum = 0;
     uint32_t spatialTailSize = 0;

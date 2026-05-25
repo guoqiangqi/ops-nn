@@ -26,6 +26,10 @@
  * grad_input = weight * save_invstd / m * (m * grad_output - sum(grad_output) - xhat * sum(grad_output * xhat))
  * grad_weight = sum(grad_output * xhat)
  * grad_bias = sum(grad_output)
+ *
+ * 支持两种计算模式：
+ *   - 整空间模式：numSpatial 较小时完整空间装入 UB
+ *   - 空间分块模式：numSpatial 过大时按 spatialTileSize 分块处理
  */
 
 #ifndef BATCH_NORMALIZATION_GRAD_H_
@@ -42,6 +46,20 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
+__aicore__ inline void WaitVectorScalarSync()
+{
+    int32_t eventId = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventId);
+    WaitFlag<HardEvent::V_S>(eventId);
+}
+
+__aicore__ inline void WaitVectorToMte3Sync()
+{
+    int32_t eventId = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventId);
+    WaitFlag<HardEvent::V_MTE3>(eventId);
+}
+
 template <typename T>
 class KernelBatchNormalizationGrad {
 public:
@@ -54,66 +72,406 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline uint32_t GetGmIdx(uint32_t batch, uint32_t channel, uint32_t spatialOffset);
-    __aicore__ inline float ReadScalar(GlobalTensor<T>& t, uint32_t idx);
-    __aicore__ inline void CastToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n);
-    __aicore__ inline void CastFromFloat(LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n);
+    __aicore__ inline uint32_t GetGmIdx(uint32_t batch, uint32_t channel, uint32_t spatialOffset)
+    {
+        return batch * this->numChannels * this->numSpatial + channel * this->numSpatial + spatialOffset;
+    }
+
+    __aicore__ inline float ReadScalar(GlobalTensor<T>& t, uint32_t idx)
+    { return static_cast<float>(t.GetValue(idx)); }
+
+    __aicore__ inline void CastToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n)
+    {
+        if constexpr (Std::is_same<T, float>::value) {
+            Adds(dst, src, 0.0f, n);
+        } else {
+            Cast(dst, src, RoundMode::CAST_NONE, n);
+        }
+    }
+
+    __aicore__ inline void CastFromFloat(LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n)
+    {
+        if constexpr (Std::is_same<T, float>::value) {
+            Adds(dst, src, 0.0f, n);
+        } else {
+            Cast(dst, src, RoundMode::CAST_NONE, n);
+        }
+    }
+
+    __aicore__ inline uint32_t GetSpatialCount(uint32_t tileIdx)
+    { return (tileIdx + 1 == this->spatialTileNum) ? this->spatialTailSize : this->spatialTileSize; }
+
     __aicore__ inline void LoadBatch(LocalTensor<T>& gradOutLoc, LocalTensor<T>& inputLoc,
-                                     uint32_t batchIdx, uint32_t ch);
+                                      uint32_t batchIdx, uint32_t ch)
+    {
+        uint32_t gmBaseB  = GetGmIdx(batchIdx, ch, 0);
+        uint32_t blockLen = static_cast<uint32_t>(this->numSpatial * this->typeLength);
+        int32_t  rightPad = static_cast<int32_t>(this->paddedSpatial - this->numSpatial);
+        DataCopyExtParams cp{1, blockLen, 0, 0, 0};
+        if (rightPad > 0) {
+            DataCopyPadExtParams<T> pp{true, 0, static_cast<uint8_t>(rightPad), 0};
+            DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
+            DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+        } else {
+            DataCopyPadExtParams<T> pp{false, 0, 0, 0};
+            DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
+            DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+        }
+    }
+
+    __aicore__ inline void LoadSpatialTile(LocalTensor<T>& gradOutLoc, LocalTensor<T>& inputLoc,
+                                            uint32_t batchIdx, uint32_t ch, uint32_t tileIdx, uint32_t spatialCount)
+    {
+        uint32_t spatialStart = tileIdx * this->spatialTileSize;
+        uint32_t gmBaseB = GetGmIdx(batchIdx, ch, spatialStart);
+        uint32_t alignElems = 32u / sizeof(T);
+        uint32_t tileAligned = ((spatialCount + alignElems - 1) / alignElems) * alignElems;
+        uint32_t padElems = tileAligned - spatialCount;
+        DataCopyExtParams cp{1, spatialCount * static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pp{padElems != 0, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
+        DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
+        DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+    }
+
+    // ========== 整空间 AccumulateChannel ==========
     __aicore__ inline void AccumulateChannel(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                             float& sumG, float& sumGXhat);
+                                              float& sumG, float& sumGXhat)
+    {
+        sumG = 0.0f; sumGXhat = 0.0f;
+        float cG = 0.0f, cX = 0.0f; // Kahan
+        for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
+            uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
+            uint32_t grpStart = grp * this->batchesPerTile;
+            for (uint32_t b = 0; b < numB; ++b) {
+                LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
+                LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
+                LoadBatch(gLoc, iLoc, grpStart + b, ch);
+                inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
+                LocalTensor<T> iDq = inQueueInput.DeQue<T>();
+                LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
+                LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
+                LocalTensor<float> xhat     = xhatBuf.Get<float>();
+                LocalTensor<float> t1       = tmpBuf.Get<float>();
+                LocalTensor<float> reduceWs = reduceBuf.Get<float>();
+                LocalTensor<float> scalar   = scalarBuf.Get<float>();
+
+                CastToFloat(gFloat, gDq, this->numSpatial);
+                CastToFloat(iFloat, iDq, this->numSpatial);
+                Adds(xhat, iFloat, -saveMeanVal, this->numSpatial);
+                Muls(xhat, xhat, saveInvstdVal, this->numSpatial);
+                Mul(t1, gFloat, xhat, this->numSpatial);
+                PipeBarrier<PIPE_V>();
+
+                ReduceSum<float>(scalar, gFloat, reduceWs, this->numSpatial);
+                PipeBarrier<PIPE_V>(); WaitVectorScalarSync();
+                { float y = scalar.GetValue(0) - cG; float t = sumG + y; cG = (t - sumG) - y; sumG = t; }
+
+                ReduceSum<float>(scalar, t1, reduceWs, this->numSpatial);
+                PipeBarrier<PIPE_V>(); WaitVectorScalarSync();
+                { float y = scalar.GetValue(0) - cX; float t = sumGXhat + y; cX = (t - sumGXhat) - y; sumGXhat = t; }
+
+                inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+            }
+        }
+    }
+
+    // ========== 整空间 WriteGradInput ==========
     __aicore__ inline void WriteGradInput(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                          float weightVal, float gBar, float gXhatBar);
-    __aicore__ inline void ProcessSingleCore();
-    __aicore__ inline void ProcessMultiCore();
-    __aicore__ inline void WriteWeightBiasAccum(LocalTensor<float>& accumLocal, uint32_t alignedCPC);
+                                           float weightVal, float gBar, float gXhatBar)
+    {
+        float weightInvstd = weightVal * saveInvstdVal;
+        for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
+            uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
+            uint32_t grpStart = grp * this->batchesPerTile;
+            for (uint32_t b = 0; b < numB; ++b) {
+                LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
+                LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
+                LoadBatch(gLoc, iLoc, grpStart + b, ch);
+                inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
+                LocalTensor<T> iDq = inQueueInput.DeQue<T>();
+                LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
+                LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
+                LocalTensor<float> xhat     = xhatBuf.Get<float>();
+                LocalTensor<float> t1       = tmpBuf.Get<float>();
+
+                CastToFloat(gFloat, gDq, this->numSpatial);
+                CastToFloat(iFloat, iDq, this->numSpatial);
+                Adds(xhat, iFloat, -saveMeanVal, this->numSpatial);
+                Muls(xhat, xhat, saveInvstdVal, this->numSpatial);
+                Muls(t1, xhat, gXhatBar, this->numSpatial);
+                Adds(t1, t1, gBar, this->numSpatial);
+                Sub(t1, gFloat, t1, this->numSpatial);
+                Muls(t1, t1, weightInvstd, this->numSpatial);
+                PipeBarrier<PIPE_V>();
+
+                LocalTensor<T> dxLoc = outQueueGradInput.AllocTensor<T>();
+                CastFromFloat(dxLoc, t1, this->numSpatial);
+                outQueueGradInput.EnQue(dxLoc);
+                LocalTensor<T> dxDq = outQueueGradInput.DeQue<T>();
+                uint32_t gmBaseB = GetGmIdx(grpStart + b, ch, 0);
+                DataCopyExtParams cp{1, static_cast<uint32_t>(this->numSpatial * this->typeLength), 0, 0, 0};
+                DataCopyPad(gradInputGm[gmBaseB], dxDq, cp);
+                outQueueGradInput.FreeTensor(dxDq);
+
+                inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+            }
+        }
+    }
+
+    // ========== 空间分块 AccumulateChannelTiled ==========
+    __aicore__ inline void AccumulateChannelTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal,
+                                                   float weightVal, float& sumG, float& sumGXhat)
+    {
+        sumG = 0.0f; sumGXhat = 0.0f;
+        float cG = 0.0f, cX = 0.0f;
+        for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
+            uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
+            uint32_t grpStart = grp * this->batchesPerTile;
+            for (uint32_t tileIdx = 0; tileIdx < this->spatialTileNum; ++tileIdx) {
+                uint32_t spCnt = GetSpatialCount(tileIdx);
+                for (uint32_t b = 0; b < numB; ++b) {
+                    LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
+                    LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
+                    LoadSpatialTile(gLoc, iLoc, grpStart + b, ch, tileIdx, spCnt);
+                    inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                    LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
+                    LocalTensor<T> iDq = inQueueInput.DeQue<T>();
+                    LocalTensor<float> gF = gradOutFloatBuf.Get<float>();
+                    LocalTensor<float> iF = inputFloatBuf.Get<float>();
+                    LocalTensor<float> xh = xhatBuf.Get<float>();
+                    LocalTensor<float> t1 = tmpBuf.Get<float>();
+                    LocalTensor<float> rw = reduceWsBuf.Get<float>();
+                    LocalTensor<float> sc = scalarBuf.Get<float>();
+
+                    CastToFloat(gF, gDq, spCnt);
+                    CastToFloat(iF, iDq, spCnt);
+                    Adds(xh, iF, -saveMeanVal, spCnt);
+                    Muls(xh, xh, saveInvstdVal, spCnt);
+
+                    ReduceSum<float>(sc, gF, rw, spCnt);
+                    PipeBarrier<PIPE_V>(); WaitVectorScalarSync();
+                    { float y = sc.GetValue(0) - cG; float t = sumG + y; cG = (t - sumG) - y; sumG = t; }
+
+                    Mul(t1, gF, xh, spCnt);
+                    ReduceSum<float>(sc, t1, rw, spCnt);
+                    PipeBarrier<PIPE_V>(); WaitVectorScalarSync();
+                    { float y = sc.GetValue(0) - cX; float t = sumGXhat + y; cX = (t - sumGXhat) - y; sumGXhat = t; }
+
+                    inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                }
+            }
+        }
+    }
+
+    // ========== 空间分块 WriteGradInputTiled ==========
+    __aicore__ inline void WriteGradInputTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal,
+                                                float weightVal, float gBar, float gXhatBar)
+    {
+        float weightInvstd = weightVal * saveInvstdVal;
+        for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
+            uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
+            uint32_t grpStart = grp * this->batchesPerTile;
+            for (uint32_t tileIdx = 0; tileIdx < this->spatialTileNum; ++tileIdx) {
+                uint32_t spCnt = GetSpatialCount(tileIdx);
+                for (uint32_t b = 0; b < numB; ++b) {
+                    LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
+                    LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
+                    LoadSpatialTile(gLoc, iLoc, grpStart + b, ch, tileIdx, spCnt);
+                    inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                    LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
+                    LocalTensor<T> iDq = inQueueInput.DeQue<T>();
+                    LocalTensor<float> gF = gradOutFloatBuf.Get<float>();
+                    LocalTensor<float> iF = inputFloatBuf.Get<float>();
+                    LocalTensor<float> xh = xhatBuf.Get<float>();
+                    LocalTensor<float> t1 = tmpBuf.Get<float>();
+
+                    CastToFloat(gF, gDq, spCnt);
+                    CastToFloat(iF, iDq, spCnt);
+                    Adds(xh, iF, -saveMeanVal, spCnt);
+                    Muls(xh, xh, saveInvstdVal, spCnt);
+                    Muls(t1, xh, gXhatBar, spCnt);
+                    Adds(t1, t1, gBar, spCnt);
+                    Sub(t1, gF, t1, spCnt);
+                    Muls(t1, t1, weightInvstd, spCnt);
+                    PipeBarrier<PIPE_V>();
+
+                    LocalTensor<T> dxLoc = outQueueGradInput.AllocTensor<T>();
+                    CastFromFloat(dxLoc, t1, spCnt);
+                    outQueueGradInput.EnQue(dxLoc);
+                    LocalTensor<T> dxDq = outQueueGradInput.DeQue<T>();
+                    uint32_t gmBaseB = GetGmIdx(grpStart + b, ch, tileIdx * this->spatialTileSize);
+                    DataCopyExtParams cp{1, spCnt * static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+                    DataCopyPad(gradInputGm[gmBaseB], dxDq, cp);
+                    outQueueGradInput.FreeTensor(dxDq);
+
+                    inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                }
+            }
+        }
+    }
+
+    // ========== 单核 ==========
+    __aicore__ inline void ProcessSingleCore()
+    {
+        for (uint32_t c = 0; c < this->numChannels; ++c) {
+            float sm = ReadScalar(saveMeanGm, c), iv = ReadScalar(saveInvstdGm, c), wv = ReadScalar(weightGm, c);
+            float sg = 0.0f, sx = 0.0f;
+            AccumulateChannel(c, sm, iv, sg, sx);
+            float gB = sg / this->mFloat, gXB = sx / this->mFloat;
+            WriteGradInput(c, sm, iv, wv, gB, gXB);
+            if constexpr (Std::is_same<T, float>::value) {
+                gradWeightGm.SetValue(c, static_cast<T>(sx));
+                gradBiasGm.SetValue(c, static_cast<T>(sg));
+            } else {
+                gradWeightGm.SetValue(c, ScalarCast<float, T, RoundMode::CAST_ODD>(sx));
+                gradBiasGm.SetValue(c, ScalarCast<float, T, RoundMode::CAST_ODD>(sg));
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessSingleCoreTiled()
+    {
+        for (uint32_t c = 0; c < this->numChannels; ++c) {
+            float sm = ReadScalar(saveMeanGm, c), iv = ReadScalar(saveInvstdGm, c), wv = ReadScalar(weightGm, c);
+            float sg = 0.0f, sx = 0.0f;
+            AccumulateChannelTiled(c, sm, iv, wv, sg, sx);
+            float gB = sg / this->mFloat, gXB = sx / this->mFloat;
+            WriteGradInputTiled(c, sm, iv, wv, gB, gXB);
+            if constexpr (Std::is_same<T, float>::value) {
+                gradWeightGm.SetValue(c, static_cast<T>(sx));
+                gradBiasGm.SetValue(c, static_cast<T>(sg));
+            } else {
+                gradWeightGm.SetValue(c, ScalarCast<float, T, RoundMode::CAST_ODD>(sx));
+                gradBiasGm.SetValue(c, ScalarCast<float, T, RoundMode::CAST_ODD>(sg));
+            }
+        }
+    }
+
+    // ========== 多核输出 ==========
+    __aicore__ inline void WriteGradOutputs(LocalTensor<float>& acc)
+    {
+        uint32_t pcb = this->numChannelsPerCore * this->typeLength;
+        uint32_t alignedOff = ((pcb + 31) / 32) * (32 / this->typeLength);
+
+        LocalTensor<T> t = tmpBuf.Get<T>();
+        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
+            float wv = acc.GetValue(c);
+            float bv = acc.GetValue(this->alignedCPC + c);
+            if constexpr (Std::is_same<T, float>::value) {
+                t.SetValue(c, static_cast<T>(wv));
+                t.SetValue(alignedOff + c, static_cast<T>(bv));
+            } else {
+                t.SetValue(c, ScalarCast<float, T, RoundMode::CAST_ODD>(wv));
+                t.SetValue(alignedOff + c, ScalarCast<float, T, RoundMode::CAST_ODD>(bv));
+            }
+        }
+        PipeBarrier<PIPE_V>(); WaitVectorToMte3Sync();
+        DataCopyExtParams cp{1, pcb, 0, 0, 0};
+        DataCopyPad(gradWeightGm[this->channelStart], t, cp);
+        PipeBarrier<PIPE_MTE3>();
+        DataCopyPad(gradBiasGm[this->channelStart], t[alignedOff], cp);
+        PipeBarrier<PIPE_MTE3>();
+    }
+
+    __aicore__ inline void ProcessMultiCore()
+    {
+        LocalTensor<float> acc = accumBuf.Get<float>();
+
+        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
+            uint32_t ch = this->channelStart + c;
+            float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch);
+            float sg = 0.0f, sx = 0.0f;
+            AccumulateChannel(ch, sm, iv, sg, sx);
+            acc.SetValue(c, sx);
+            acc.SetValue(this->alignedCPC + c, sg);
+        }
+        for (uint32_t c = this->numChannelsPerCore; c < this->alignedCPC; ++c) {
+            acc.SetValue(c, 0.0f);
+            acc.SetValue(this->alignedCPC + c, 0.0f);
+        }
+        PipeBarrier<PIPE_V>();
+
+        WriteGradOutputs(acc);
+        SyncAll();
+
+        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
+            uint32_t ch = this->channelStart + c;
+            float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch), wv = ReadScalar(weightGm, ch);
+            float gXB = acc.GetValue(c) / this->mFloat;
+            float gB  = acc.GetValue(this->alignedCPC + c) / this->mFloat;
+            WriteGradInput(ch, sm, iv, wv, gB, gXB);
+        }
+        SyncAll();
+    }
+
+    __aicore__ inline void ProcessMultiCoreTiled()
+    {
+        LocalTensor<float> acc = accumBuf.Get<float>();
+
+        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
+            uint32_t ch = this->channelStart + c;
+            float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch), wv = ReadScalar(weightGm, ch);
+            float sg = 0.0f, sx = 0.0f;
+            AccumulateChannelTiled(ch, sm, iv, wv, sg, sx);
+            acc.SetValue(c, sx);
+            acc.SetValue(this->alignedCPC + c, sg);
+        }
+        for (uint32_t c = this->numChannelsPerCore; c < this->alignedCPC; ++c) {
+            acc.SetValue(c, 0.0f);
+            acc.SetValue(this->alignedCPC + c, 0.0f);
+        }
+        PipeBarrier<PIPE_V>();
+
+        WriteGradOutputs(acc);
+        SyncAll();
+
+        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
+            uint32_t ch = this->channelStart + c;
+            float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch), wv = ReadScalar(weightGm, ch);
+            float gXB = acc.GetValue(c) / this->mFloat;
+            float gB  = acc.GetValue(this->alignedCPC + c) / this->mFloat;
+            WriteGradInputTiled(ch, sm, iv, wv, gB, gXB);
+        }
+        SyncAll();
+    }
 
 private:
     TPipe pipe;
-
     TQue<QuePosition::VECIN, BUFFER_NUM>  inQueueGradOut;
     TQue<QuePosition::VECIN, BUFFER_NUM>  inQueueInput;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueGradInput;
-
     TBuf<TPosition::VECCALC> gradOutFloatBuf;
     TBuf<TPosition::VECCALC> inputFloatBuf;
     TBuf<TPosition::VECCALC> xhatBuf;
     TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> tmp2Buf;
     TBuf<TPosition::VECCALC> reduceBuf;
+    TBuf<TPosition::VECCALC> reduceWsBuf;
     TBuf<TPosition::VECCALC> scalarBuf;
+    TBuf<TPosition::VECCALC> batchGBuf;
+    TBuf<TPosition::VECCALC> batchGXhatBuf;
     TBuf<TPosition::VECCALC> accumBuf;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> inputGm;
-    GlobalTensor<T> gradInputGm;
     GlobalTensor<T> weightGm;
     GlobalTensor<T> saveMeanGm;
     GlobalTensor<T> saveInvstdGm;
+    GlobalTensor<T> gradInputGm;
     GlobalTensor<T> gradWeightGm;
     GlobalTensor<T> gradBiasGm;
-    GlobalTensor<float> workspaceGmWeight;
-    GlobalTensor<float> workspaceGmBias;
 
-    uint32_t channelStart = 0;
-    uint32_t channelEnd = 0;
-    uint32_t numChannelsPerCore = 0;
-    uint32_t numChannels = 0;
-    uint32_t numBatches = 0;
-    uint32_t numSpatial = 0;
-    float mFloat = 0.0f;
-    uint32_t coreNum = 0;
-    uint32_t channelsPerCore = 0;
-    uint32_t tailChannels = 0;
-    uint32_t blockSize = 0;
-    uint32_t typeLength = 0;
-    uint32_t elementsPerBlock = 0;
-    uint32_t batchesPerTile = 0;
-    uint32_t batchGroups = 0;
-    uint32_t tailBatches = 0;
-    uint32_t paddedSpatial = 0;
-    uint32_t alignedMaxCPC = 0;
-    bool needPerBatchLoad = false;
+    uint32_t channelStart, channelEnd, numChannelsPerCore;
+    uint32_t numChannels, numBatches, numSpatial;
+    float    mFloat;
+    uint32_t coreNum, channelsPerCore, tailChannels;
+    uint32_t typeLength, elementsPerBlock;
+    uint32_t spatialSplitMode;
+    uint32_t spatialTileSize, spatialTileNum, spatialTailSize;
+    uint32_t batchesPerTile, batchGroups, tailBatches, paddedSpatial;
+    uint32_t alignedCPC;
+    bool     needPerBatchLoad;
 };
 
 template <typename T>
@@ -123,25 +481,28 @@ __aicore__ inline void KernelBatchNormalizationGrad<T>::Init(
     GM_ADDR grad_input, GM_ADDR grad_weight, GM_ADDR grad_bias,
     GM_ADDR workspace, const BatchNormalizationGradTilingData* tilingData)
 {
-    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+    ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-    this->numChannels      = tilingData->numChannels;
-    this->numBatches       = tilingData->numBatches;
-    this->numSpatial       = tilingData->numSpatial;
-    this->mFloat           = tilingData->mFloat;
-    this->coreNum          = tilingData->coreNum;
-    this->channelsPerCore  = tilingData->channelsPerCore;
-    this->tailChannels     = tilingData->tailChannels;
-    this->blockSize        = tilingData->blockSize;
-    this->typeLength       = tilingData->typeLength;
-    this->elementsPerBlock = tilingData->elementsPerBlock;
-    this->batchesPerTile   = tilingData->batchesPerTile;
-    this->batchGroups      = tilingData->batchGroups;
-    this->tailBatches      = tilingData->tailBatches;
-    this->paddedSpatial    = tilingData->paddedSpatial;
-    this->needPerBatchLoad = (tilingData->needPerBatchLoad != 0);
+    this->numChannels       = tilingData->numChannels;
+    this->numBatches        = tilingData->numBatches;
+    this->numSpatial        = tilingData->numSpatial;
+    this->mFloat            = tilingData->mFloat;
+    this->coreNum           = tilingData->coreNum;
+    this->channelsPerCore   = tilingData->channelsPerCore;
+    this->tailChannels      = tilingData->tailChannels;
+    this->typeLength        = tilingData->typeLength;
+    this->elementsPerBlock  = tilingData->elementsPerBlock;
+    this->spatialSplitMode  = tilingData->spatialSplitMode;
+    this->spatialTileSize   = tilingData->spatialTileSize;
+    this->spatialTileNum    = tilingData->spatialTileNum;
+    this->spatialTailSize   = tilingData->spatialTailSize;
+    this->batchesPerTile    = tilingData->batchesPerTile;
+    this->batchGroups       = tilingData->batchGroups;
+    this->tailBatches       = tilingData->tailBatches;
+    this->paddedSpatial     = tilingData->paddedSpatial;
+    this->needPerBatchLoad  = (tilingData->needPerBatchLoad != 0);
 
-    uint32_t coreIdx = AscendC::GetBlockIdx();
+    uint32_t coreIdx = GetBlockIdx();
     if (coreIdx < this->tailChannels) {
         this->channelStart = coreIdx * (this->channelsPerCore + 1);
         this->channelEnd = this->channelStart + this->channelsPerCore + 1;
@@ -150,340 +511,85 @@ __aicore__ inline void KernelBatchNormalizationGrad<T>::Init(
                              (coreIdx - this->tailChannels) * this->channelsPerCore;
         this->channelEnd = this->channelStart + this->channelsPerCore;
     } else {
-        this->channelStart = 0;
-        this->channelEnd = 0;
+        this->channelStart = 0; this->channelEnd = 0;
     }
     this->numChannelsPerCore = this->channelEnd - this->channelStart;
+    this->alignedCPC = ((this->numChannelsPerCore + 7) / 8) * 8;
+    if (this->alignedCPC == 0) this->alignedCPC = 8;
 
     uint32_t totalElements = this->numBatches * this->numChannels * this->numSpatial;
     gradOutputGm.SetGlobalBuffer((__gm__ T*)grad_output, totalElements);
     inputGm.SetGlobalBuffer((__gm__ T*)input, totalElements);
-    gradInputGm.SetGlobalBuffer((__gm__ T*)grad_input, totalElements);
     weightGm.SetGlobalBuffer((__gm__ T*)weight, this->numChannels);
     saveMeanGm.SetGlobalBuffer((__gm__ T*)save_mean, this->numChannels);
     saveInvstdGm.SetGlobalBuffer((__gm__ T*)save_invstd, this->numChannels);
+
+    gradInputGm.SetGlobalBuffer((__gm__ T*)grad_input, totalElements);
     gradWeightGm.SetGlobalBuffer((__gm__ T*)grad_weight, this->numChannels);
     gradBiasGm.SetGlobalBuffer((__gm__ T*)grad_bias, this->numChannels);
 
-    if (this->coreNum > 1) {
-        uint32_t maxCPC = this->channelsPerCore + (this->tailChannels > 0 ? 1 : 0);
-        this->alignedMaxCPC = ((maxCPC + 7) / 8) * 8;
-        uint32_t paddedWsCh = this->numChannels + this->alignedMaxCPC;
-        workspaceGmWeight.SetGlobalBuffer((__gm__ float*)workspace, paddedWsCh);
-        workspaceGmBias.SetGlobalBuffer((__gm__ float*)workspace + paddedWsCh, paddedWsCh);
-    }
+    if (this->spatialSplitMode) {
+        uint32_t alignElems = 32u / sizeof(T);
+        uint32_t tileAligned = ((this->spatialTileSize + alignElems - 1) / alignElems) * alignElems;
+        if (tileAligned < alignElems) tileAligned = alignElems;
 
-    // compute buffer sizes
-    uint32_t perBatchAlignElems = ((this->numSpatial + this->elementsPerBlock - 1) / this->elementsPerBlock) * this->elementsPerBlock;
-    uint32_t bufByteSize = ((perBatchAlignElems * sizeof(float) + 31) / 32) * 32;
-    if (bufByteSize < 32) bufByteSize = 32;
+        pipe.InitBuffer(inQueueGradOut, BUFFER_NUM, tileAligned * sizeof(T));
+        pipe.InitBuffer(inQueueInput,   BUFFER_NUM, tileAligned * sizeof(T));
+        pipe.InitBuffer(outQueueGradInput, BUFFER_NUM, tileAligned * sizeof(T));
+        pipe.InitBuffer(gradOutFloatBuf, tileAligned * sizeof(float));
+        pipe.InitBuffer(inputFloatBuf,   tileAligned * sizeof(float));
+        pipe.InitBuffer(xhatBuf,         tileAligned * sizeof(float));
+        uint32_t tBufSz1 = tileAligned * sizeof(float);
+        uint32_t outAl1  = 32 / this->typeLength;
+        uint32_t outNd1  = ((this->numChannelsPerCore + outAl1 - 1) / outAl1) * outAl1;
+        uint32_t outBt1  = 2 * outNd1 * this->typeLength;
+        pipe.InitBuffer(tmpBuf, (tBufSz1 > outBt1) ? tBufSz1 : outBt1);
+        pipe.InitBuffer(reduceBuf,       tileAligned * sizeof(float));
+        pipe.InitBuffer(scalarBuf,       8 * sizeof(float));
+        pipe.InitBuffer(batchGBuf,    this->batchesPerTile * sizeof(float));
+        pipe.InitBuffer(batchGXhatBuf, this->batchesPerTile * sizeof(float));
 
-    pipe.InitBuffer(inQueueGradOut, BUFFER_NUM, perBatchAlignElems * sizeof(T));
-    pipe.InitBuffer(inQueueInput,   BUFFER_NUM, perBatchAlignElems * sizeof(T));
-    pipe.InitBuffer(outQueueGradInput, BUFFER_NUM, perBatchAlignElems * sizeof(T));
+        uint64_t epR = 256u / sizeof(float), epB = 32u / sizeof(float);
+        uint64_t fr = (tileAligned + epR - 1u) / epR;
+        uint64_t ar = ((fr + epB - 1u) / epB) * epB;
+        pipe.InitBuffer(reduceWsBuf, static_cast<uint32_t>(ar * epB * sizeof(float)));
 
-    pipe.InitBuffer(gradOutFloatBuf, bufByteSize);
-    pipe.InitBuffer(inputFloatBuf,   bufByteSize);
-    pipe.InitBuffer(xhatBuf,         bufByteSize);
-    pipe.InitBuffer(tmpBuf,          bufByteSize);
-    pipe.InitBuffer(tmp2Buf,         bufByteSize);
-    pipe.InitBuffer(reduceBuf,       bufByteSize);
-    pipe.InitBuffer(scalarBuf,       8 * sizeof(float));
+        if (this->coreNum > 1) pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
+    } else {
+        pipe.InitBuffer(inQueueGradOut, BUFFER_NUM, this->paddedSpatial * sizeof(T));
+        pipe.InitBuffer(inQueueInput,   BUFFER_NUM, this->paddedSpatial * sizeof(T));
+        pipe.InitBuffer(outQueueGradInput, BUFFER_NUM, this->paddedSpatial * sizeof(T));
 
-    if (this->coreNum > 1) {
-        uint32_t accumElem = this->alignedMaxCPC * 2;
-        uint32_t accumBytes = ((accumElem * sizeof(float) + 31) / 32) * 32;
-        pipe.InitBuffer(accumBuf, accumBytes);
+        uint32_t bufBS = this->paddedSpatial * sizeof(float);
+        uint32_t outAlign = 32 / this->typeLength;
+        uint32_t outNeed = ((this->numChannelsPerCore + outAlign - 1) / outAlign) * outAlign;
+        uint32_t outBytes = 2 * outNeed * this->typeLength;
+        uint32_t tmpBufSz = (bufBS > outBytes) ? bufBS : outBytes;
+        pipe.InitBuffer(gradOutFloatBuf, bufBS);
+        pipe.InitBuffer(inputFloatBuf,   bufBS);
+        pipe.InitBuffer(xhatBuf,         bufBS);
+        pipe.InitBuffer(tmpBuf,          tmpBufSz);
+        pipe.InitBuffer(reduceBuf,       bufBS);
+        pipe.InitBuffer(scalarBuf,       8 * sizeof(float));
+
+        if (this->coreNum > 1) pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
     }
 }
 
 template <typename T>
 __aicore__ inline void KernelBatchNormalizationGrad<T>::Process()
 {
-    if (this->coreNum > 1) {
-        ProcessMultiCore();
+    if (this->spatialSplitMode) {
+        if (this->coreNum > 1) ProcessMultiCoreTiled();
+        else ProcessSingleCoreTiled();
     } else {
-        ProcessSingleCore();
-    }
-}
-
-template <typename T>
-__aicore__ inline uint32_t KernelBatchNormalizationGrad<T>::GetGmIdx(uint32_t batch, uint32_t channel, uint32_t spatialOffset)
-{
-    return batch * this->numChannels * this->numSpatial
-         + channel * this->numSpatial
-         + spatialOffset;
-}
-
-template <typename T>
-__aicore__ inline float KernelBatchNormalizationGrad<T>::ReadScalar(GlobalTensor<T>& t, uint32_t idx)
-{
-    return static_cast<float>(t.GetValue(idx));
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::CastToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n)
-{
-    if constexpr (Std::is_same<T, float>::value) {
-        Adds(dst, src, 0.0f, n);
-    } else {
-        Cast(dst, src, RoundMode::CAST_NONE, n);
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::CastFromFloat(LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n)
-{
-    if constexpr (Std::is_same<T, float>::value) {
-        Adds(dst, src, 0.0f, n);
-    } else {
-        Cast(dst, src, RoundMode::CAST_NONE, n);
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::LoadBatch(LocalTensor<T>& gradOutLoc, LocalTensor<T>& inputLoc,
-                                                                  uint32_t batchIdx, uint32_t ch)
-{
-    uint32_t gmBaseB  = GetGmIdx(batchIdx, ch, 0);
-    uint32_t blockLen = static_cast<uint32_t>(this->numSpatial * this->typeLength);
-    int32_t  rightPad = static_cast<int32_t>(this->paddedSpatial - this->numSpatial);
-
-    DataCopyExtParams cp{1, blockLen, 0, 0, 0};
-    if (rightPad > 0) {
-        DataCopyPadExtParams<T> pp{true, 0, static_cast<uint8_t>(rightPad), 0};
-        DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
-        DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
-    } else {
-        DataCopyPadExtParams<T> pp{false, 0, 0, 0};
-        DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
-        DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::AccumulateChannel(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                                                          float& sumG, float& sumGXhat)
-{
-    sumG = 0.0f;
-    sumGXhat = 0.0f;
-
-    for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
-        uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
-        uint32_t grpStart = grp * this->batchesPerTile;
-
-        for (uint32_t b = 0; b < numB; ++b) {
-            LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
-            LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
-            LoadBatch(gLoc, iLoc, grpStart + b, ch);
-            inQueueGradOut.EnQue(gLoc);
-            inQueueInput.EnQue(iLoc);
-
-            LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
-            LocalTensor<T> iDq = inQueueInput.DeQue<T>();
-
-            LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
-            LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
-            LocalTensor<float> xhat     = xhatBuf.Get<float>();
-            LocalTensor<float> t1       = tmpBuf.Get<float>();
-            LocalTensor<float> reduceWs = reduceBuf.Get<float>();
-            LocalTensor<float> scalar   = scalarBuf.Get<float>();
-
-            CastToFloat(gFloat, gDq, this->numSpatial);
-            CastToFloat(iFloat, iDq, this->numSpatial);
-
-            Adds(xhat, iFloat, -saveMeanVal, this->numSpatial);
-            Muls(xhat, xhat, saveInvstdVal, this->numSpatial);
-            Mul(t1, gFloat, xhat, this->numSpatial);
-            PipeBarrier<PIPE_V>();
-
-            ReduceSum<float>(scalar, gFloat, reduceWs, this->numSpatial);
-            PipeBarrier<PIPE_V>();
-            sumG += scalar.GetValue(0);
-
-            ReduceSum<float>(scalar, t1, reduceWs, this->numSpatial);
-            PipeBarrier<PIPE_V>();
-            sumGXhat += scalar.GetValue(0);
-
-            inQueueGradOut.FreeTensor(gDq);
-            inQueueInput.FreeTensor(iDq);
-        }
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::WriteGradInput(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                                                       float weightVal, float gBar, float gXhatBar)
-{
-    float weightInvstd = weightVal * saveInvstdVal;
-
-    for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
-        uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
-        uint32_t grpStart = grp * this->batchesPerTile;
-
-        for (uint32_t b = 0; b < numB; ++b) {
-            LocalTensor<T> gLoc = inQueueGradOut.AllocTensor<T>();
-            LocalTensor<T> iLoc = inQueueInput.AllocTensor<T>();
-            LoadBatch(gLoc, iLoc, grpStart + b, ch);
-            inQueueGradOut.EnQue(gLoc);
-            inQueueInput.EnQue(iLoc);
-
-            LocalTensor<T> gDq = inQueueGradOut.DeQue<T>();
-            LocalTensor<T> iDq = inQueueInput.DeQue<T>();
-
-            LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
-            LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
-            LocalTensor<float> xhat     = xhatBuf.Get<float>();
-            LocalTensor<float> t1       = tmpBuf.Get<float>();
-            LocalTensor<float> scalar   = scalarBuf.Get<float>();
-
-            CastToFloat(gFloat, gDq, this->numSpatial);
-            CastToFloat(iFloat, iDq, this->numSpatial);
-
-            // x_hat = (input - mean) * invstd
-            Adds(xhat, iFloat, -saveMeanVal, this->numSpatial);
-            Muls(xhat, xhat, saveInvstdVal, this->numSpatial);
-
-            // t1 = grad_out - gBar - x_hat * gXhatBar
-            Muls(t1, xhat, gXhatBar, this->numSpatial);
-            Adds(t1, t1, gBar, this->numSpatial);
-            Sub(t1, gFloat, t1, this->numSpatial);
-            Muls(t1, t1, weightInvstd, this->numSpatial);
-            PipeBarrier<PIPE_V>();
-
-            // Output via TQue
-            LocalTensor<T> dxLoc = outQueueGradInput.AllocTensor<T>();
-            CastFromFloat(dxLoc, t1, this->numSpatial);
-            outQueueGradInput.EnQue(dxLoc);
-
-            // CopyOut
-            LocalTensor<T> dxDq = outQueueGradInput.DeQue<T>();
-            uint32_t gmBaseB = GetGmIdx(grpStart + b, ch, 0);
-            DataCopyExtParams cp{1, static_cast<uint32_t>(this->numSpatial * this->typeLength), 0, 0, 0};
-            DataCopyPad(gradInputGm[gmBaseB], dxDq, cp);
-            outQueueGradInput.FreeTensor(dxDq);
-
-            inQueueGradOut.FreeTensor(gDq);
-            inQueueInput.FreeTensor(iDq);
-        }
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::ProcessSingleCore()
-{
-    for (uint32_t c = 0; c < this->numChannels; ++c) {
-        float saveMeanVal   = ReadScalar(saveMeanGm, c);
-        float saveInvstdVal = ReadScalar(saveInvstdGm, c);
-        float weightVal     = ReadScalar(weightGm, c);
-
-        float sumG = 0.0f, sumGXhat = 0.0f;
-        AccumulateChannel(c, saveMeanVal, saveInvstdVal, sumG, sumGXhat);
-        float gBar = sumG / this->mFloat;
-        float gXhatBar = sumGXhat / this->mFloat;
-        WriteGradInput(c, saveMeanVal, saveInvstdVal, weightVal, gBar, gXhatBar);
-
-        gradWeightGm.SetValue(c, static_cast<T>(sumGXhat));
-        gradBiasGm.SetValue(c, static_cast<T>(sumG));
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::ProcessMultiCore()
-{
-    uint32_t alignedCPC = ((this->numChannelsPerCore + 7) / 8) * 8;
-    LocalTensor<float> accumLocal = accumBuf.Get<float>();
-
-    // Phase 1: accumulate per-channel
-    for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-        uint32_t ch = this->channelStart + c;
-        float saveMeanVal   = ReadScalar(saveMeanGm, ch);
-        float saveInvstdVal = ReadScalar(saveInvstdGm, ch);
-
-        float sumG = 0.0f, sumGXhat = 0.0f;
-        AccumulateChannel(ch, saveMeanVal, saveInvstdVal, sumG, sumGXhat);
-        accumLocal.SetValue(c, sumGXhat);
-        accumLocal.SetValue(alignedCPC + c, sumG);
-    }
-    for (uint32_t c = this->numChannelsPerCore; c < alignedCPC; ++c) {
-        accumLocal.SetValue(c, 0.0f);
-        accumLocal.SetValue(alignedCPC + c, 0.0f);
-    }
-    PipeBarrier<PIPE_V>();
-
-    // Write weight/bias/workspace BEFORE SyncAll
-    WriteWeightBiasAccum(accumLocal, alignedCPC);
-
-    SyncAll();
-
-    // Phase 2: write grad_input
-    for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-        uint32_t ch = this->channelStart + c;
-        float saveMeanVal   = ReadScalar(saveMeanGm, ch);
-        float saveInvstdVal = ReadScalar(saveInvstdGm, ch);
-        float weightVal     = ReadScalar(weightGm, ch);
-        float gXhatBar = workspaceGmWeight.GetValue(ch) / this->mFloat;
-        float gBar     = workspaceGmBias.GetValue(ch) / this->mFloat;
-        WriteGradInput(ch, saveMeanVal, saveInvstdVal, weightVal, gBar, gXhatBar);
-    }
-    SyncAll();
-}
-
-template <typename T>
-__aicore__ inline void KernelBatchNormalizationGrad<T>::WriteWeightBiasAccum(LocalTensor<float>& accumLocal, uint32_t alignedCPC)
-{
-    // Use TQue buffers as temporary UB for DataCopyPad -> GM
-    LocalTensor<T> tmpBuf = inQueueInput.AllocTensor<T>();
-    for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-        tmpBuf.SetValue(c, static_cast<T>(accumLocal.GetValue(c)));
-    }
-    for (uint32_t c = this->numChannelsPerCore; c < alignedCPC; ++c) {
-        tmpBuf.SetValue(c, static_cast<T>(0.0f));
-    }
-    PipeBarrier<PIPE_V>();
-    DataCopyExtParams cpW{1, static_cast<uint32_t>(this->numChannelsPerCore * this->typeLength), 0, 0, 0};
-    DataCopyPad(gradWeightGm[this->channelStart], tmpBuf, cpW);
-    PipeBarrier<PIPE_MTE3>();
-    inQueueInput.FreeTensor(tmpBuf);
-
-    tmpBuf = inQueueInput.AllocTensor<T>();
-    for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-        tmpBuf.SetValue(c, static_cast<T>(accumLocal.GetValue(alignedCPC + c)));
-    }
-    for (uint32_t c = this->numChannelsPerCore; c < alignedCPC; ++c) {
-        tmpBuf.SetValue(c, static_cast<T>(0.0f));
-    }
-    PipeBarrier<PIPE_V>();
-    DataCopyExtParams cpB{1, static_cast<uint32_t>(this->numChannelsPerCore * this->typeLength), 0, 0, 0};
-    DataCopyPad(gradBiasGm[this->channelStart], tmpBuf, cpB);
-    PipeBarrier<PIPE_MTE3>();
-    inQueueInput.FreeTensor(tmpBuf);
-
-    // Write to workspace for cross-core reduction
-    if (this->coreNum > 1) {
-        LocalTensor<float> wsTmp = gradOutFloatBuf.Get<float>();
-        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-            wsTmp.SetValue(c, accumLocal.GetValue(c));
-        }
-        for (uint32_t c = this->numChannelsPerCore; c < alignedCPC; ++c) {
-            wsTmp.SetValue(c, 0.0f);
-        }
-        PipeBarrier<PIPE_V>();
-        DataCopyExtParams cpWs{1, static_cast<uint32_t>(this->numChannelsPerCore * sizeof(float)), 0, 0, 0};
-        DataCopyPad(workspaceGmWeight[this->channelStart], wsTmp, cpWs);
-        PipeBarrier<PIPE_MTE3>();
-
-        for (uint32_t c = 0; c < this->numChannelsPerCore; ++c) {
-            wsTmp.SetValue(c, accumLocal.GetValue(alignedCPC + c));
-        }
-        for (uint32_t c = this->numChannelsPerCore; c < alignedCPC; ++c) {
-            wsTmp.SetValue(c, 0.0f);
-        }
-        PipeBarrier<PIPE_V>();
-        DataCopyPad(workspaceGmBias[this->channelStart], wsTmp, cpWs);
-        PipeBarrier<PIPE_MTE3>();
+        if (this->coreNum > 1) ProcessMultiCore();
+        else ProcessSingleCore();
     }
 }
 
 } // namespace NsBatchNormalizationGrad
+
+#include "batch_normalization_grad_bf16.h"
+
 #endif // BATCH_NORMALIZATION_GRAD_H_
