@@ -21,7 +21,7 @@ using namespace AscendC;
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
 {
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradWithArgmaxNCDHWFullLoadKernel
 {
 public:
@@ -130,8 +130,8 @@ public:
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 };
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, T3, IS_CHECK_RANGE>::Init(
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
     const MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData& tilingData)
 {
@@ -139,8 +139,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, T3, IS
 }
 
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, T3, IS_CHECK_RANGE>::Process()
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::Process()
 {
     if (blockIdx_ >= usedCoreNum_) {
         return;
