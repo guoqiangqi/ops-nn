@@ -563,7 +563,7 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
       (ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype) + ", " +
        ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype) + " and " +
        ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype)).c_str(),
-      ("The dtypes of these parameters support only the following combinations: " + dtypeCheckLog).c_str()),
+      ("The dtypes of out_backprop, filter and y must be within the range " + dtypeCheckLog).c_str()),
     return false);
 
   runInfoV2.a_dtype_bytes = ge::GetSizeByDataType(otherParams.a_dtype);
@@ -652,7 +652,11 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
   OP_CHECK_IF(kDtypeBlockReduceMap.find(otherParams.a_dtype) == kDtypeBlockReduceMap.end() ||
               kDtypeBlockReduceMap.find(otherParams.c_dtype) == kDtypeBlockReduceMap.end() ||
               kDtypeBlockReduceMap.find(otherParams.b_dtype) == kDtypeBlockReduceMap.end(),
-            OP_LOGE(op_name, "dtype is invalid!"),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(op_name, "out_backprop, filter and y",
+              (ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype) + ", " +
+              ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype) + " and " +
+              ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype)).c_str(),
+              "The dtypes of out_backprop, filter and y must be within the range {HIFLOAT8, FLOAT8_E4M3FN, FLOAT16, FLOAT, INT8}."),
             return false);                         
   // a_shape means out_backprop shape
   otherParams.a_shape.c = out_backprop_shape_ncdhw.c;
@@ -863,8 +867,8 @@ static void ReCalDilation(const gert::TilingContext *context, Conv3dBpInputV2Run
 
 static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Conv3dBpInputV2RunInfo &runInfoV2) {
   if (otherParams.b_shape.c == 0 || otherParams.c_shape.c % otherParams.b_shape.c != 0) {
-    OP_LOGE(context, "fmap_channel(%ld) mod filter_channel(%ld) != 0", otherParams.c_shape.c,
-            otherParams.b_shape.c);
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "fmap_channel", std::to_string(otherParams.c_shape.c).c_str(), 
+      FormatString("The channel of fmap must be exactly divisible by filter_channel %ld.", otherParams.b_shape.c).c_str());
     return false;
   }
 
@@ -872,13 +876,15 @@ static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Co
   if (runInfoV2.groups == 1) {
     runInfoV2.groups = groups;
   } else if (groups != runInfoV2.groups) {
-    OP_LOGE(context, "fmap_channel(%ld) / filter_channel(%ld) != groups(%d)", otherParams.c_shape.c,
-            otherParams.b_shape.c, runInfoV2.groups);
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "fmap_channel and filter_channel", 
+      (std::to_string(otherParams.c_shape.c) + " and " + std::to_string(otherParams.b_shape.c)).c_str(),
+      FormatString("The channel of fmap must be equal to filter_channel multiplied by group %ld.", runInfoV2.groups).c_str());
     return false;
   }
 
   OP_CHECK_IF(otherParams.a_shape.c % runInfoV2.groups != 0,
-              OP_LOGE(context, "out_backprop's C(%ld) %% groups(%d) != 0", otherParams.a_shape.c, runInfoV2.groups),
+              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "out_backprop's C", std::to_string(otherParams.a_shape.c).c_str(), 
+                FormatString("The C of out_backprop must be exactly divisible by group %ld.", runInfoV2.groups).c_str()),
               return false);
 
   if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
@@ -1119,11 +1125,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
   OP_CHECK_IF(dy_c_ori == 0,
               OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "out_backporp C and group",
                 (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(), 
-                FormatString("The value of out_backporp of size must be at least %d at dimension 1.", runInfoV2.groups).c_str()), 
-              // OP_LOGE(context, "Given groups %d , expected out_backporp to be at least %d at dimension 1, but got out_backporp of size %ld  instead",
-              //         runInfoV2.groups,
-              //         runInfoV2.groups,
-              //         otherParams.a_shape.c),
+                FormatString("The value of out_backporp of C must be at least group(%d).", runInfoV2.groups).c_str()), 
               return false);
   int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, otherParams.c_shape.c0) / otherParams.b_shape.c;
   int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
@@ -1441,7 +1443,7 @@ static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingCont
       << "B, fill_zero_size is " << fill_zero_size << "B, L1size is " << context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->l1_size
       << "B, width may exceed limits, actual width: " << std::max(otherParams.c_shape.w, w_value)
       << ", width limit: " << kDimWNormalUp;
-    OP_LOGE(context->GetNodeName(), "Error msg: %s", ss.str().c_str());
+    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Error msg: %s", ss.str().c_str());
     return false;
   }
 
