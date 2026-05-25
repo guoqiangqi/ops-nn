@@ -476,6 +476,28 @@ aclnnStatus aclnnIndexGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+        int64_t indicesSize = static_cast<int64_t>(indices->Size());
+        if (indicesSize <= MAX_SUPPORT_DIMS_NUMS) {
+            FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
+            for (int64_t i = 0; i < indicesSize; ++i) {
+                const aclTensor* curIndices = (*indices)[i];
+                aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
+                CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                indicesTensors.emplace_back(curIndicesTensor);
+            }
+            aclTensorList *IndicesTensorList = executor->AllocTensorList(indicesTensors.data(), indicesSize);
+            FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+            for (size_t i = 0; i < self->GetViewShape().GetDimNum(); i++) {
+                boundsVec.emplace_back(self->GetViewShape().GetDim(i));
+            }
+            aclIntArray *boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+            aclTensor *boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
+        }
+    }
+    
     bool isNonContiguous = IsUseNonContiguous(self, indices);
     OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
 
