@@ -473,16 +473,6 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
     tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
-            n |= n >> 32;
-            tilingParams.powerSplit = (n + 1) >> 1;
-            return ge::GRAPH_SUCCESS;
-        }
-    }
-
-    // 3. Cut n
-    tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
-    if (tmpUBSize <= tilingParams.maxUbSize) {
-        uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
         while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerCutN *= MULTI_FACTOR_2;
         }
