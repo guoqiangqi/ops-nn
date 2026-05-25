@@ -48,16 +48,19 @@ bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
     if (inputDim == CONV1DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_ND || inputFormat == op::Format::FORMAT_NCL,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 1D scenes, the %s format only supports ND and NCL, but received %s.",
-              tensorName.c_str(), inputFormatStr.c_str()), return false);
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+                inputFormatStr.c_str(),"ND or NCL"),
+            return false);
     } else if (inputDim == CONV2DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCHW,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 2D scenes, the %s format only supports NCHW, but received %s.",
-              tensorName.c_str(), inputFormatStr.c_str()), return false);
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+                inputFormatStr.c_str(),"NCHW"),
+            return false);
     } else if (inputDim == CONV3DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCDHW,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 3D scenes, the %s format only supports NCDHW, but received %s.",
-              tensorName.c_str(), inputFormatStr.c_str()), return false);
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+                inputFormatStr.c_str(),"NCDHW"),
+            return false);
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
           std::to_string(inputDim).c_str(), "3, 4, 5"
@@ -755,8 +758,9 @@ aclnnStatus ConvolutionBackwardChecker::CheckParams() {
     if (!params_.transposed && outputTensor_.gradBias != nullptr) {
       if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == op::Format::FORMAT_ND,
-          OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradBias format only supports ND, but get [%s].",
-            op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString()), return ACLNN_ERR_PARAM_INVALID);
+          OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, "gradBias",
+                op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString(),"ND"),
+            return ACLNN_ERR_PARAM_INVALID);
       }
     }
 
@@ -844,10 +848,12 @@ bool ConvolutionBackwardChecker::CheckShapeTransposed() {
   int64_t inputC = inputTensor_.input->GetViewShape().GetDim(1);
   int64_t weightCo = inputTensor_.weight->GetViewShape().GetDim(0);
   OP_CHECK(weightCo > 0,
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Weight Cout should be greater than 0."),
+          OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_DEFORMABLE_NAME, "weightCo", std::to_string(weightCo).c_str()
+             , "0"),
            return false);
   OP_CHECK(weightCo == inputC,
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight Cout should be %ld, but get %ld", inputC, weightCo),
+          OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inputC, weightCo", 
+              (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str() , "inputC"),
            return false);
   return true;
 }

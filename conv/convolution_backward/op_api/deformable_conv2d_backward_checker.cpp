@@ -76,33 +76,61 @@ bool DeformableConv2dBackwardChecker::CheckDtypeValid()
 bool DeformableConv2dBackwardChecker::CheckFormat()
 {
     OP_CHECK(inputTensor_.gradOutput->GetStorageFormat() == Format::FORMAT_NCHW,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput Format only supports NCHW, but got [%s].",
-             op::ToString(inputTensor_.gradOutput->GetStorageFormat()).GetString()), return false);
+             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradOutput",
+                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"),
+                return false);
+
     OP_CHECK(inputTensor_.input->GetStorageFormat() == Format::FORMAT_NCHW,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input Format only supports NCHW, but got [%s].",
-             op::ToString(inputTensor_.input->GetStorageFormat()).GetString()), return false);
-   
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "input",
+                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"),
+                return false);
+
     OP_CHECK(inputTensor_.weight->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of weight and input should be equal."), return false);
-    
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "weight, input",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of weight and input must be the same"),
+                return false);
+
     OP_CHECK(inputTensor_.offsetOut->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offsetOut and input should be equal."), return false);
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offsetOut, input",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of offsetOut and input must be the same"),
+             return false);
     
     OP_CHECK(inputTensor_.offset->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset and input should be equal."), return false);
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offset, input",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of offset and input must be the same"),
+             return false);
     
     OP_CHECK(outputTensor_.gradInput->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradInput and input should be equal."), return false);
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradInput, input",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of gradInput and input must be the same"),
+             return false);
     
     OP_CHECK(outputTensor_.gradWeight->GetStorageFormat() == inputTensor_.weight->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradWeight and weight should be equal."), return false);
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradWeight, weight",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of gradWeight and weight must be the same"),
+             return false);
     
     OP_CHECK(outputTensor_.gradOffset->GetStorageFormat() == inputTensor_.offsetOut->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradOffset and offsetOut should be equal."), return false);
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradOffset, offsetOut",
+                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                    "The formats of gradOffset and offsetOut must be the same"),
+             return false);
     
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradBias Format only supports ND, but got [%s].",
+                 OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradBias",
+                    std::to_string(outputTensor_.gradBias->GetStorageFormat()).c_str(), "ND"),
                  op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString()), return false);
     }
     
@@ -111,8 +139,10 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 
 bool DeformableConv2dBackwardChecker::CheckAttrs()
 {
-    OP_CHECK(params_.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize length should be 2, but got %ld.", params_.kernelSize->Size()), return false);
+    OP_CHECK(params_.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,             
+             OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_DEFORMABLE_NAME, "kernelSize", std::to_string(STRIDE_ARRAY_DIM_SIZE).c_str()
+             , std::to_string(KERNEL_ARRAY_DIM_SIZE).c_str()),
+              return false);
     OP_CHECK(params_.stride->Size() == STRIDE_ARRAY_DIM_SIZE,
              OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "stride", std::to_string(params_.stride->Size()).c_str(), 
                 std::to_string(STRIDE_ARRAY_DIM_SIZE).c_str()), return false);

@@ -50,16 +50,16 @@ bool ConvTbcBackwardChecker::CheckDtypeValidBf16Allowed(const aclTensor *inputTe
 bool ConvTbcBackwardChecker::CheckTbcFormat(const aclTensor *inputTensor, const string &tensorName) const {
     OP_CHECK(inputTensor->GetStorageFormat() == op::Format::FORMAT_ND ||
                  inputTensor->GetStorageFormat() == op::Format::FORMAT_NCL,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s format only supports ND or NCL, but got %s.", tensorName.c_str(),
-                     op::ToString(inputTensor->GetStorageFormat()).GetString()),
+             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+                op::ToString(inputTensor->GetStorageFormat()).GetString(),"ND or NCL"),
              return false);
     return true;
 }
 
 bool ConvTbcBackwardChecker::CheckTbcBiasFormat(const aclTensor *inputTensor, const string &tensorName) const {
     OP_CHECK(inputTensor->GetStorageFormat() == op::Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s format only supports ND, but got %s.", tensorName.c_str(),
-                     op::ToString(inputTensor->GetStorageFormat()).GetString()),
+             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+                op::ToString(inputTensor->GetStorageFormat()).GetString(),"ND"),
              return false);
     return true;
 }
