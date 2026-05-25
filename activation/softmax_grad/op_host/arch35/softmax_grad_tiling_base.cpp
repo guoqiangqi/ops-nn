@@ -59,7 +59,6 @@ ge::graphStatus SoftmaxGradTilingBase::GetAndCheckDtypes()
     auto yDesc = context_->GetOutputDesc(CONST_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     yDtype_ = yDesc->GetDataType();
-
     if (xDtype_ != yDtype_ || xDtype_ != xDtype1) {
         std::string dtypeMsg = ToString(xDtype_) + ", " + ToString(xDtype1) + " and " + ToString(yDtype_);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(

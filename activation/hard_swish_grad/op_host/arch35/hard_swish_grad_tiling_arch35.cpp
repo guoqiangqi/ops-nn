@@ -39,6 +39,9 @@ using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr int64_t SIZE_5 = 5;
+constexpr int64_t SIZE_8 = 8;
+constexpr int64_t SIZE_11 = 11;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -143,9 +146,9 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t bufferNum;
     if (dataType == ge::DT_FLOAT) {
-        bufferNum = useDoubleBuffer ? 8 : 5;
+        bufferNum = useDoubleBuffer ? SIZE_8 : SIZE_5;
     } else {
-        bufferNum = useDoubleBuffer ? 11 : 8;
+        bufferNum = useDoubleBuffer ? SIZE_11 : SIZE_8;
     }
 
     constexpr int64_t VECTOR_ALIGN_ELEM = 256 / static_cast<int64_t>(sizeof(float));
