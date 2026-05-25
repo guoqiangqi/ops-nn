@@ -160,8 +160,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     int32_t Batch = 16;
     std::vector<int64_t> x1Shape = {M, Batch, K};
     std::vector<int64_t> x2Shape = {Batch, K, N};
-    std::vector<int64_t> x1ScaleShape = {M, Batch, static_cast<int64_t>(K/64), 2};
-    std::vector<int64_t> x2ScaleShape = {Batch, static_cast<int64_t>(K/64), N, 2};
+    std::vector<int64_t> x1ScaleShape = {M, Batch, static_cast<int64_t>(K / 64), 2};
+    std::vector<int64_t> x2ScaleShape = {Batch, static_cast<int64_t>(K / 64), N, 2};
     std::vector<int64_t> outShape = {M, Batch, N};
     std::vector<int64_t> permX1Series = {1, 0, 2};
     std::vector<int64_t> permX2Series = {0, 1, 2};
@@ -266,10 +266,12 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnTransposeQuantBatchMatMulWeightNz第一段接口
     ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
-        x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY, batchSplitFactor,
-        out, &tqbmmWorkspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+        x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
+        batchSplitFactor, out, &tqbmmWorkspaceSize, &executor);
+    CHECK_RET(
+        ret == ACL_SUCCESS,
+        LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+        return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (tqbmmWorkspaceSize > 0) {
@@ -279,7 +281,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     }
     // 调用aclnnTransposeQuantBatchMatMulWeightNz第二段接口
     ret = aclnnTransposeQuantBatchMatMulWeightNz(workspaceAddr, tqbmmWorkspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
@@ -308,8 +311,9 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = AclnnTransposeQuantBatchMatMulWeightNzTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzTest failed. ERROR: %d\n", ret);
-                   return ret);
+    CHECK_FREE_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzTest failed. ERROR: %d\n", ret);
+        return ret);
     Finalize(deviceId, stream);
     return 0;
 }
