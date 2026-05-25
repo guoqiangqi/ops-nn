@@ -22,6 +22,8 @@
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
+using namespace optiling::conv_ops_tiling;
+
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -212,53 +214,53 @@ bool CheckAttrRangeDilations(const gert::TilingContext *context, const int64_t *
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_N_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_n", std::to_string(dilations[K_N_DIM_NCDHW]).c_str(),
-          FormatString("The value of dilation_n must be range [%d, %d].", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
+          FormatString("The value of dilation_n must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_C_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_c", std::to_string(dilations[K_C_DIM_NCDHW]).c_str(),
-          FormatString("The value of dilation_c must be range [%d, %d].", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
+          FormatString("The value of dilation_c must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(dilations[K_D_DIM_NCDHW]).c_str(),
-          FormatString("The value of dilation_d must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(dilations[K_H_DIM_NCDHW]).c_str(),
-          FormatString("The value of dilation_h must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(dilations[K_W_DIM_NCDHW]).c_str(),
-          FormatString("The value of dilation_w must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
     } else {
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_N_DIM_NDHWC], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_n", std::to_string(dilations[K_N_DIM_NDHWC]).c_str(),
-          FormatString("The value of dilation_n must be range [%d, %d].", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
+          FormatString("The value of dilation_n must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_C_DIM_NDHWC], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_c", std::to_string(dilations[K_C_DIM_NDHWC]).c_str(),
-          FormatString("The value of dilation_c must be range [%d, %d].", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
+          FormatString("The value of dilation_c must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(dilations[K_D_DIM_NDHWC]).c_str(),
-          FormatString("The value of dilation_d must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(dilations[K_H_DIM_NDHWC]).c_str(),
-          FormatString("The value of dilation_h must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(dilations[K_W_DIM_NDHWC]).c_str(),
-          FormatString("The value of dilation_w must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+          FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
         return false);
     }
 
@@ -272,53 +274,53 @@ bool CheckAttrRangeStrides(const gert::TilingContext *context, const int64_t *st
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_N_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_n", std::to_string(strides[K_N_DIM_NCDHW]).c_str(),
-          FormatString("The value of stride_n must be range [%d, %d].", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
+          FormatString("The value of stride_n must be range [%d, %d]", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_C_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_c", std::to_string(strides[K_C_DIM_NCDHW]).c_str(),
-          FormatString("The value of stride_c must be range [%d, %d].", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
+          FormatString("The value of stride_c must be range [%d, %d]", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_D_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(strides[K_D_DIM_NCDHW]).c_str(),
-          FormatString("The value of stride_d must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_H_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(strides[K_H_DIM_NCDHW]).c_str(),
-          FormatString("The value of stride_h must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_W_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(strides[K_W_DIM_NCDHW]).c_str(),
-          FormatString("The value of stride_w must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
     } else {
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_N_DIM_NDHWC], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_n", std::to_string(strides[K_N_DIM_NDHWC]).c_str(),
-          FormatString("The value of stride_n must be range [%d, %d].", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
+          FormatString("The value of stride_n must be range [%d, %d]", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_C_DIM_NDHWC], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_c", std::to_string(strides[K_C_DIM_NDHWC]).c_str(),
-          FormatString("The value of stride_c must be range [%d, %d].", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
+          FormatString("The value of stride_c must be range [%d, %d]", K_DEFAULT_STRIDES, K_DEFAULT_STRIDES).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_D_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(strides[K_D_DIM_NDHWC]).c_str(),
-          FormatString("The value of stride_d must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_H_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(strides[K_H_DIM_NDHWC]).c_str(),
-          FormatString("The value of stride_h must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_W_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(strides[K_W_DIM_NDHWC]).c_str(),
-          FormatString("The value of stride_w must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
     }
 
@@ -341,32 +343,32 @@ bool CheckAttrRangePads(const gert::TilingContext *context, const int64_t *pads)
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_HEAD_IDX], 0, padDUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_h", std::to_string(pads[K_CONV3D_PAD_HEAD_IDX]).c_str(),
-        FormatString("The value of pad_h must be range [%d, %d].", 0, padDUp).c_str()),
+        FormatString("The value of pad_h must be range [%d, %d]", 0, padDUp).c_str()),
       return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_TAIL_IDX], 0, padDUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_t", std::to_string(pads[K_CONV3D_PAD_TAIL_IDX]).c_str(),
-        FormatString("The value of pad_t must be range [%d, %d].", 0, padDUp).c_str()),
+        FormatString("The value of pad_t must be range [%d, %d]", 0, padDUp).c_str()),
       return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_UP_IDX], 0, padHwUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_u", std::to_string(pads[K_CONV3D_PAD_UP_IDX]).c_str(),
-        FormatString("The value of pad_u must be range [%d, %d].", 0, padHwUp).c_str()),
+        FormatString("The value of pad_u must be range [%d, %d]", 0, padHwUp).c_str()),
       return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_DOWN_IDX], 0, padHwUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_d", std::to_string(pads[K_CONV3D_PAD_DOWN_IDX]).c_str(),
-        FormatString("The value of pad_d must be range [%d, %d].", 0, padHwUp).c_str()),
+        FormatString("The value of pad_d must be range [%d, %d]", 0, padHwUp).c_str()),
       return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_LEFT_IDX], 0, padHwUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_l", std::to_string(pads[K_CONV3D_PAD_LEFT_IDX]).c_str(),
-        FormatString("The value of pad_l must be range [%d, %d].", 0, padHwUp).c_str()),
+        FormatString("The value of pad_l must be range [%d, %d]", 0, padHwUp).c_str()),
       return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_RIGHT_IDX], 0, padHwUp),
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_r", std::to_string(pads[K_CONV3D_PAD_RIGHT_IDX]).c_str(),
-        FormatString("The value of pad_r must be range [%d, %d].", 0, padHwUp).c_str()),
+        FormatString("The value of pad_r must be range [%d, %d]", 0, padHwUp).c_str()),
       return false);
 
     return true;
@@ -397,7 +399,7 @@ bool CheckAttrRange(gert::TilingContext *context,
     if (groups != nullptr) {
       OP_CHECK_IF(!CheckRangeInt64(*groups, kDimLow, kDimUp),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "group", std::to_string(*groups).c_str(),
-          FormatString("The value of group must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+          FormatString("The value of group must be range [%d, %d]", kDimLow, kDimUp).c_str()),
         return false);
     }
 
@@ -408,7 +410,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     auto yDesc = context->GetOutputDesc(Y_INDEX);
     auto attrs = context->GetAttrs();
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
-    OP_CHECK_IF(outputPadding == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs"), return false);
+    OP_CHECK_IF(outputPadding == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
       OP_LOGE_WITH_INVALID_ATTR_SIZE(context_->GetNodeName(), "output_padding", 
         std::to_string(outputPadding->GetSize()).c_str(), "5"), return false);
@@ -417,7 +419,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NCDHW] != 0 || outputPaddingData[K_C_DIM_NCDHW] != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "output_padding N and C",
           (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NCDHW])).c_str(), 
-          "The value of output_padding N and C must be zero."), 
+          "The value of output_padding N and C must be zero"), 
         return false);
       otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NCDHW];
       otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NCDHW];
@@ -426,7 +428,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NDHWC] != 0 || outputPaddingData[K_C_DIM_NDHWC] != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "output_padding N and C",
           (std::to_string(outputPaddingData[K_N_DIM_NDHWC]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NDHWC])).c_str(), 
-          "The value of output_padding N and C must be zero."), 
+          "The value of output_padding N and C must be zero"), 
         return false);
       otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NDHWC];
       otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NDHWC];
@@ -492,19 +494,19 @@ static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBp
     (otherParams.output_padding.output_padding_d >= runInfoV2.stride_d && otherParams.output_padding.output_padding_d >= runInfoV2.dilation_d),
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_d", 
       std::to_string(otherParams.output_padding.output_padding_d).c_str(),
-      FormatString("The value of output_padding_d must be smaller than dilation_d[%d] or stride_d[%d].", runInfoV2.dilation_d, runInfoV2.stride_d).c_str()),
+      FormatString("The value of output_padding_d must be smaller than dilation_d[%d] or stride_d[%d]", runInfoV2.dilation_d, runInfoV2.stride_d).c_str()),
     return false);
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_h >= runInfoV2.stride_h && otherParams.output_padding.output_padding_h >= runInfoV2.dilation_h),
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_h", 
       std::to_string(otherParams.output_padding.output_padding_h).c_str(),
-      FormatString("The value of output_padding_h must be smaller than dilation_h[%d] or stride_h[%d].", runInfoV2.dilation_h, runInfoV2.stride_h).c_str()),
+      FormatString("The value of output_padding_h must be smaller than dilation_h[%d] or stride_h[%d]", runInfoV2.dilation_h, runInfoV2.stride_h).c_str()),
     return false);
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_w >= runInfoV2.stride_w && otherParams.output_padding.output_padding_w >= runInfoV2.dilation_w),
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_w", 
       std::to_string(otherParams.output_padding.output_padding_w).c_str(),
-      FormatString("The value of output_padding_w must be smaller than dilation_w[%d] or stride_w[%d].", runInfoV2.dilation_w, runInfoV2.stride_w).c_str()),
+      FormatString("The value of output_padding_w must be smaller than dilation_w[%d] or stride_w[%d]", runInfoV2.dilation_w, runInfoV2.stride_w).c_str()),
     return false);
 
   return true;
@@ -570,17 +572,17 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
   runInfoV2.a_dtype_bytes = ge::GetSizeByDataType(otherParams.a_dtype);
   OP_CHECK_IF(runInfoV2.a_dtype_bytes == -1,
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "out_backprop", ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype).c_str(),
-      "The dtype size of out_backprop must be not equal to -1."), 
+      "The dtype size of out_backprop must be not equal to -1"), 
     return false);
   runInfoV2.b_dtype_bytes = ge::GetSizeByDataType(otherParams.b_dtype);
   OP_CHECK_IF(runInfoV2.b_dtype_bytes == -1,
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "filter", ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype).c_str(),
-      "The dtype size of filter must be not equal to -1."), 
+      "The dtype size of filter must be not equal to -1"), 
     return false);
   runInfoV2.c_dtype_bytes = ge::GetSizeByDataType(otherParams.c_dtype);
   OP_CHECK_IF(runInfoV2.c_dtype_bytes == -1,
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "y", ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype).c_str(),
-      "The dtype size of y must be not equal to -1."), 
+      "The dtype size of y must be not equal to -1"), 
     return false);
 
   return true;
@@ -639,7 +641,7 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
       ge::TypeUtils::FormatToSerialString(filter_format);
     OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop, y and filter", formatsStr.c_str(), 
       ("The formats of out_backprop and y must be within the range {" + FormatSetToString(valid_out_bp_format) + 
-      "}, the format of filter must be within the range {" + FormatSetToString(valid_filter_format) + "}.").c_str());
+      "}, the format of filter must be within the range {" + FormatSetToString(valid_filter_format) + "}").c_str());
     return false;
   }
 
@@ -657,7 +659,7 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
               (ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype) + ", " +
               ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype) + " and " +
               ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype)).c_str(),
-              "The dtypes of out_backprop, filter and y must be within the range {HIFLOAT8, FLOAT8_E4M3FN, FLOAT16, FLOAT, INT8}."),
+              "The dtypes of out_backprop, filter and y must be within the range {HIFLOAT8, FLOAT8_E4M3FN, FLOAT16, FLOAT, INT8}"),
             return false);                         
   // a_shape means out_backprop shape
   otherParams.a_shape.c = out_backprop_shape_ncdhw.c;
@@ -729,7 +731,7 @@ static bool ValidateOriginShapeDims(const gert::TilingContext *context,
   if (IsSocVersionFuse(context)) {
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D && filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_2D,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(), 
-                  "The shape dim of filter must be 5 or 4."), 
+                  "The shape dim of filter must be 5 or 4"), 
                 return false);
   } else {
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
@@ -809,7 +811,7 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
   OP_CHECK_IF(out_backprop_ori_format != y_ori_format,
               OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and y",
                 (ge::TypeUtils::FormatToSerialString(out_backprop_ori_format) + " and " + ge::TypeUtils::FormatToSerialString(y_ori_format)).c_str(),
-                "The formats of out_backprop and y must be the same."), 
+                "The formats of out_backprop and y must be the same"), 
               return false);
   OP_CHECK_IF(out_backprop_ori_format != ge::FORMAT_NDHWC && out_backprop_ori_format != ge::FORMAT_NCDHW,
               OP_LOGE_FOR_INVALID_FORMAT(op_name, "out_backprop", ge::TypeUtils::FormatToSerialString(out_backprop_ori_format).c_str(), "NDHWC or NCDHW"), 
@@ -830,7 +832,7 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
     OP_CHECK_IF(out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D,
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and filter",
                   (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " + ge::TypeUtils::FormatToSerialString(filter_format)).c_str(),
-                  "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D."),
+                  "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
                 return false);
     if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
       OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
@@ -867,7 +869,7 @@ static void ReCalDilation(const gert::TilingContext *context, Conv3dBpInputV2Run
 static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Conv3dBpInputV2RunInfo &runInfoV2) {
   if (otherParams.b_shape.c == 0 || otherParams.c_shape.c % otherParams.b_shape.c != 0) {
     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "fmap_channel", std::to_string(otherParams.c_shape.c).c_str(), 
-      FormatString("The channel of fmap must be exactly divisible by filter_channel %ld.", otherParams.b_shape.c).c_str());
+      FormatString("The channel of fmap must be exactly divisible by filter_channel %ld", otherParams.b_shape.c).c_str());
     return false;
   }
 
@@ -877,13 +879,13 @@ static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Co
   } else if (groups != runInfoV2.groups) {
     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "fmap_channel and filter_channel", 
       (std::to_string(otherParams.c_shape.c) + " and " + std::to_string(otherParams.b_shape.c)).c_str(),
-      FormatString("The channel of fmap must be equal to filter_channel multiplied by group %ld.", runInfoV2.groups).c_str());
+      FormatString("The channel of fmap must be equal to filter_channel multiplied by group %ld", runInfoV2.groups).c_str());
     return false;
   }
 
   OP_CHECK_IF(otherParams.a_shape.c % runInfoV2.groups != 0,
               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "out_backprop's C", std::to_string(otherParams.a_shape.c).c_str(), 
-                FormatString("The C of out_backprop must be exactly divisible by group %ld.", runInfoV2.groups).c_str()),
+                FormatString("The C of out_backprop must be exactly divisible by group %ld", runInfoV2.groups).c_str()),
               return false);
 
   if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
@@ -928,7 +930,7 @@ static bool CheckInputSizeAllZero(gert::TilingContext *context, bool &allzero) {
   size_t input_size_dim_num = static_cast<size_t>(input_size->GetOriginShape().GetShapeSize());
   OP_CHECK_IF(input_size_dim_num != K_ORI_SHAPE_DIM_3D && input_size_dim_num != K_ORI_SHAPE_DIM_2D, 
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input_size", std::to_string(input_size_dim_num).c_str(), 
-              "The shape dim of input size must be 4d or 5d."), 
+              "The shape dim of input size must be 4d or 5d"), 
             return false);
   auto dtype = context->GetInputDesc(INPUT_SIZE_INDEX)->GetDataType();
   if (dtype == ge::DT_INT32) {
@@ -939,7 +941,7 @@ static bool CheckInputSizeAllZero(gert::TilingContext *context, bool &allzero) {
     allzero = CheckAllZero(tensor_data, input_size_dim_num);
   } else {
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input_size", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), 
-      "The dtype of input_size must be int32 or int64.");
+      "The dtype of input_size must be int32 or int64");
     return false;
   }
   return true;
@@ -992,15 +994,15 @@ static bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInput
   std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) ? "x" : "out_backprop";
   OP_CHECK_IF(do_expect != otherParams.a_shape.d, 
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s D").c_str(), std::to_string(otherParams.a_shape.d).c_str(),
-                FormatString("The value of %s's D must be equal to inferred D = %d.", check_input_name.c_str(), do_expect).c_str()),
+                FormatString("The value of %s's D must be equal to inferred D = %d", check_input_name.c_str(), do_expect).c_str()),
               return false);
   OP_CHECK_IF(ho_expect != otherParams.a_shape.h, 
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s H").c_str(), std::to_string(otherParams.a_shape.h).c_str(),
-                FormatString("The value of %s's H must be equal to inferred H = %d.", check_input_name.c_str(), ho_expect).c_str()),
+                FormatString("The value of %s's H must be equal to inferred H = %d", check_input_name.c_str(), ho_expect).c_str()),
               return false);
   OP_CHECK_IF(wo_expect != otherParams.a_shape.w, 
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s W").c_str(), std::to_string(otherParams.a_shape.w).c_str(),
-                FormatString("The value of %s's W must be equal to inferred W = %d.", check_input_name.c_str(), wo_expect).c_str()),
+                FormatString("The value of %s's W must be equal to inferred W = %d", check_input_name.c_str(), wo_expect).c_str()),
               return false);
   return true;
 }
@@ -1065,7 +1067,7 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
 
     int64_t dedx_w = otherParams.c_shape.w;
     OP_CHECK_IF(dedx_w == 0, 
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dedx_w", std::to_string(dedx_w).c_str(), "The value of dedx_w cannot be 0."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dedx_w", std::to_string(dedx_w).c_str(), "The value of dedx_w cannot be 0"),
                 return 0);
 
     constexpr int32_t FMAP_H_NUM = 2;
@@ -1094,7 +1096,7 @@ static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2
     uint64_t l1_size  = 0;
 
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"), return false);
+    OP_CHECK_IF(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null."), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1_size);
 
@@ -1123,7 +1125,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
   OP_CHECK_IF(dy_c_ori == 0,
               OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "out_backporp C and group",
                 (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(), 
-                FormatString("The value of out_backporp of C must be at least group(%d).", runInfoV2.groups).c_str()), 
+                FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()), 
               return false);
   int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, otherParams.c_shape.c0) / otherParams.b_shape.c;
   int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
@@ -1215,7 +1217,7 @@ static bool CalModifyBackpropPadD(gert::TilingContext *context, Conv3dBpInputV2R
   OP_CHECK_IF(IsOverflowInt32(pad_tail_after) || !CheckRange(static_cast<int32_t>(pad_tail_after), -kDimUp, kDimUp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pad_tail_after = (inputD - outputD * strideD + padHead)", 
                 std::to_string(pad_tail_after).c_str(), 
-                FormatString("The value of pad_tail_after must be range [%d, %d].", -kDimUp, kDimUp).c_str()), 
+                FormatString("The value of pad_tail_after must be range [%d, %d]", -kDimUp, kDimUp).c_str()), 
               return false);
   pad_tail_after = (pad_tail_after + abs(pad_tail_after)) / kNumTwo;
   otherParams.pad_tail_after = pad_tail_after;
@@ -1275,27 +1277,27 @@ bool CheckPadParamsWithLog(const Conv3dBpInputV2RunInfo &runInfoV2, const gert::
   }
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_h, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_h", std::to_string(runInfoV2.pad_h).c_str(),
-                FormatString("The value of pad_h must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_h must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_t, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_t", std::to_string(runInfoV2.pad_t).c_str(),
-                FormatString("The value of pad_t must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_t must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_u, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_u", std::to_string(runInfoV2.pad_u).c_str(),
-                FormatString("The value of pad_u must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_u must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_d, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_d", std::to_string(runInfoV2.pad_d).c_str(),
-                FormatString("The value of pad_d must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_d must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_l, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_l", std::to_string(runInfoV2.pad_l).c_str(),
-                FormatString("The value of pad_l must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_l must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, 0, kPadUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_r", std::to_string(runInfoV2.pad_r).c_str(),
-                FormatString("The value of pad_r must be range [%d, %d].", 0, kPadUpTmp).c_str()),
+                FormatString("The value of pad_r must be range [%d, %d]", 0, kPadUpTmp).c_str()),
               return false);
   return true;
 }
@@ -1310,27 +1312,27 @@ bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *
   }
   OP_CHECK_IF(!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(runInfoV2.dilation_h).c_str(),
-                FormatString("The value of dilation_h must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+                FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(runInfoV2.dilation_w).c_str(),
-                FormatString("The value of dilation_w must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+                FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(runInfoV2.dilation_d).c_str(),
-                FormatString("The value of dilation_d must be range [%d, %d].", kDilationLow, kDilationUpTmp).c_str()),
+                FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.stride_h, kDimLow, kStrideHWUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(runInfoV2.stride_h).c_str(),
-                FormatString("The value of stride_h must be range [%d, %d].", kDimLow, kStrideHWUpTmp).c_str()),
+                FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.stride_w, kDimLow, kStrideHWUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(runInfoV2.stride_w).c_str(),
-                FormatString("The value of stride_w must be range [%d, %d].", kDimLow, kStrideHWUpTmp).c_str()),
+                FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.stride_d, kDimLow, kStrideDUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(runInfoV2.stride_d).c_str(),
-                FormatString("The value of stride_d must be range [%d, %d].", kDimLow, kStrideHWUpTmp).c_str()),
+                FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckPadParamsWithLog(runInfoV2, context),
               OP_LOGE(op_name, "check pad params failed"),
@@ -1338,27 +1340,27 @@ bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *
   OP_CHECK_IF((otherParams.filter_d_dilation > otherParams.fmap_d_padding),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "filter_d_dilation = ((filter_d - 1) * dilation_d + 1)", 
                 std::to_string(otherParams.filter_d_dilation).c_str(),
-                FormatString("The value of filter_d_dilation must be less than or equal to (fmap_d + pad_h + pad_t)=[%ld].", otherParams.fmap_d_padding).c_str()),
+                FormatString("The value of filter_d_dilation must be less than or equal to (fmap_d + pad_h + pad_t)=[%ld]", otherParams.fmap_d_padding).c_str()),
               return false);
   OP_CHECK_IF((otherParams.filter_h_dilation > otherParams.fmap_h_padding),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "filter_h_dilation = ((filter_h - 1) * dilation_h + 1)", 
                 std::to_string(otherParams.filter_h_dilation).c_str(),
-                FormatString("The value of filter_h_dilation must be less than or equal to (fmap_h + pad_u + pad_d)=[%ld].", otherParams.fmap_h_padding).c_str()),
+                FormatString("The value of filter_h_dilation must be less than or equal to (fmap_h + pad_u + pad_d)=[%ld]", otherParams.fmap_h_padding).c_str()),
               return false);
   OP_CHECK_IF((otherParams.filter_w_dilation > otherParams.fmap_w_padding),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "filter_w_dilation = ((filter_w - 1) * dilation_w + 1)", 
                 std::to_string(otherParams.filter_w_dilation).c_str(),
-                FormatString("The value of filter_w_dilation must be less than or equal to (fmap_w + pad_l + pad_r)=[%ld].", otherParams.fmap_w_padding).c_str()),
+                FormatString("The value of filter_w_dilation must be less than or equal to (fmap_w + pad_l + pad_r)=[%ld]", otherParams.fmap_w_padding).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(otherParams.a_shape.w * runInfoV2.stride_w, kDimLow, kDimUp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "out_backprop's W after expands", 
                 std::to_string(otherParams.a_shape.w * runInfoV2.stride_w).c_str(),
-                FormatString("The value of out_backprop's W after expands must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+                FormatString("The value of out_backprop's W after expands must be range [%d, %d]", kDimLow, kDimUp).c_str()),
               return false);
   OP_CHECK_IF(!CheckRange(otherParams.a_shape.h * runInfoV2.stride_h, kDimLow, kDimUp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "out_backprop's H after expands", 
                 std::to_string(otherParams.a_shape.h * runInfoV2.stride_h).c_str(),
-                FormatString("The value of out_backprop's H after expands must be range [%d, %d].", kDimLow, kDimUp).c_str()),
+                FormatString("The value of out_backprop's H after expands must be range [%d, %d]", kDimLow, kDimUp).c_str()),
               return false);
   return true;
 }
