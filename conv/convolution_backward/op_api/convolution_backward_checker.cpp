@@ -497,7 +497,8 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
              return false);
     // 检查gradOutput和weight是否为空tensor
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gradOutput and weight cannot be empty tensor."),
+             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
+              (std::to_string(params_.stride->Size()) + "," +std::to_string(params_.stride->Size())).c_str() , "0"),
              return false);
     if (outputTensor_.gradInput != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.input, outputTensor_.gradInput, return false);
@@ -861,19 +862,23 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
                  OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", "nullptr", "not nullptr"),
                  return false);
         OP_CHECK(params_.biasSizes->Size() == 1,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The biasSizes size must be 1, actually is %ld.",
-                         params_.biasSizes->Size()),
+                 OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
+                    std::to_string(params_.biasSizes->Size()).c_str() , "1"),
                  return false);
         int64_t channelOutDim = 1;  // NCHW
         int64_t Cout = inputTensor_.gradOutput->GetViewShape().GetDim(channelOutDim);
         if (!params_.transposed) {
           OP_CHECK((*params_.biasSizes)[0] == Cout,
-                   OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The biasSizes should be equal %ld.", Cout), return false);
+                  OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", 
+                    std::to_string((*params_.biasSizes)[0]).c_str(), std::to_string(Cout).c_str()),
+                 return false);
         } else {
           // transposed=true: bias = weight[Cin] * group
           auto size = inputTensor_.weight->GetViewShape().GetDim(1) * params_.groups;
           OP_CHECK((*params_.biasSizes)[0] == size,
-                   OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When transposed=true, the biasSizes should be equal %ld.", size), return false);
+                   OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", 
+                    std::to_string((*params_.biasSizes)[0]).c_str(), std::to_string(size).c_str()),
+                  return false);
         }
     }
 

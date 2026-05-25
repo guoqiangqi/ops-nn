@@ -467,7 +467,6 @@ static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *exec
 
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
-    
     return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
                            Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, newStorageFormat, executor);
 }
@@ -537,13 +536,18 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecut
   } else if (params.padding->Size() == CONV2DINPUTDIM) {
     params.padding = ViewPad4dAs6d(params.padding, 0, executor);
   }
-  OP_CHECK(params.stride != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
+  OP_CHECK(params.stride != nullptr, 
+      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride",
+              std::to_string(params.stride->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
            return ACLNN_ERR_INNER_NULLPTR);
-  OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
+  OP_CHECK(params.padding != nullptr, 
+      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding",
+              std::to_string(params.padding->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
            return ACLNN_ERR_INNER_NULLPTR);
-  OP_CHECK(params.dilation != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
+  OP_CHECK(params.dilation != nullptr, 
+      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation",
+              std::to_string(params.dilation->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
            return ACLNN_ERR_INNER_NULLPTR);
-
   return ACLNN_SUCCESS;
 }
 
