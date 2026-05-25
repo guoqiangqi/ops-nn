@@ -265,15 +265,6 @@ static ge::graphStatus Tiling4ForeachMulScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachNegTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_NEG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachPowListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -301,15 +292,6 @@ static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* co
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachReciprocalTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_NEG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -317,15 +299,6 @@ static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* c
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigScalarKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachSigmoidTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIGMOID_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachSinTiling(gert::TilingContext* context)
@@ -590,10 +563,6 @@ IMPL_OP_OPTILING(ForeachMulScalarList)
     .Tiling(Tiling4ForeachMulScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachNeg)
-    .Tiling(Tiling4ForeachNegTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachPowList)
     .Tiling(Tiling4ForeachPowListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
@@ -606,17 +575,9 @@ IMPL_OP_OPTILING(ForeachPowScalarList)
     .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachReciprocal)
-    .Tiling(Tiling4ForeachReciprocalTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachRoundOffNumber)
     .Tiling(Tiling4ForeachRoundOffNumberTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
-IMPL_OP_OPTILING(ForeachSigmoid)
-    .Tiling(Tiling4ForeachSigmoidTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSin)
     .Tiling(Tiling4ForeachSinTiling)
