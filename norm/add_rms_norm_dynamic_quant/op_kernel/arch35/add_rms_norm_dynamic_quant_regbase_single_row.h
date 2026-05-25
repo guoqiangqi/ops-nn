@@ -354,31 +354,22 @@ private:
     
     __aicore__ inline void InitBaseParams(const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
-        this->numFirstDim = tilingData->numM;
         this->numCore = GetBlockNum();
         this->numLastDim = tilingData->numN;
         this->numLastDimAligned = CeilAlign(this->numLastDim, BLOCK_SIZE / sizeof(T_Y));
 
         this->firstDimPerCore = tilingData->mPerCore;
         this->firstDimPerCoreTail = tilingData->mLastCore;
-        this->firstDimPerLoop = tilingData->baseM;
 
-        this->lastDimLoopNum = 1;
-        this->lastDimSliceLen = this->numLastDimAligned;
-        this->lastDimSliceLenTail = 0;
         this->aveNum = tilingData->avgFactor;
         this->eps = tilingData->epsilon;
 
         this->blockIdx_ = GetBlockIdx();
         if (this->blockIdx_ == (this->numCore - 1)) {
             this->rowWork = this->firstDimPerCoreTail;
-            this->rowStep = this->firstDimPerLoop <= this->rowWork ? this->firstDimPerLoop : this->rowWork;
-
         } else {
             this->rowWork = this->firstDimPerCore;
-            this->rowStep = this->firstDimPerLoop;
         }
-        this->rowTail_ = (this->rowWork % this->rowStep == 0) ? this->rowStep : (this->rowWork % this->rowStep);
         this->gmOffset_ = this->firstDimPerCore * this->numLastDim;
         
         this->smooth1Exist = tilingData->hasSmoothScale1;
@@ -450,16 +441,11 @@ private:
     GlobalTensor<float> outScale1Gm;
     GlobalTensor<float> outScale2Gm;
 
-    uint64_t numFirstDim;
     uint64_t numCore;
     uint64_t numLastDim;
     uint64_t firstDimPerCore;
     uint64_t numLastDimAligned;
     uint64_t firstDimPerCoreTail;
-    uint64_t firstDimPerLoop;
-    uint64_t lastDimLoopNum;
-    uint64_t lastDimSliceLen;
-    uint64_t lastDimSliceLenTail;
 
     float aveNum;
     float eps;
@@ -467,8 +453,6 @@ private:
 
     uint64_t gmOffset_;
     uint64_t blockIdx_;
-    uint64_t rowTail_;
-    uint64_t rowStep;
     uint64_t rowWork;
     uint64_t powerSplit_{0};
 
