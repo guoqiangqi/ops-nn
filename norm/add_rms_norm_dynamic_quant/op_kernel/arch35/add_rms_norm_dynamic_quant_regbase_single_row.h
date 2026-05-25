@@ -192,19 +192,7 @@ private:
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
         float maxTemp = tmpTensor1.GetValue(0);
-
-        float quantMax;
-        if constexpr (IsSameType<T_Y, int8_t>::value) {
-            quantMax = 1.0f / DIV_FACTOR_INT8;
-        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
-            quantMax = 1.0f / DIV_FACTOR_FP8E4M3FN;
-        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
-            quantMax = 1.0f / DIV_FACTOR_FP8E5M2;
-        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-            quantMax = 1.0f / DIV_FACTOR_HIFP8;
-        }
-
-        float scaleTemp = quantMax / maxTemp;
+        float scaleTemp = this->quantMax / maxTemp;
         scaleTensor.SetValue(idx, 1 / scaleTemp);
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
@@ -255,7 +243,7 @@ private:
 
     __aicore__ inline void CopyInSmooth()
     {
-        if (this->y2Scale2Exist) {
+        if (this->smooth2Exist) {
             AscendC::LocalTensor<T_X> smoothCopyIn1 = inRowsQue.template AllocTensor<T_X>();
             AscendC::DataCopyPad(smoothCopyIn1[0], this->smooth2Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
             inRowsQue.EnQue(smoothCopyIn1);
@@ -411,7 +399,15 @@ private:
         this->smooth1Exist = tilingData->hasSmoothScale1;
         this->smooth2Exist = tilingData->hasSmoothScale2;
         this->betaExist = tilingData->hasBeta;
-        this->y2Scale2Exist = tilingData->hasSmoothScale2;
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            this->quantMax = 1.0f / DIV_FACTOR_INT8;
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            this->quantMax = 1.0f / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            this->quantMax = 1.0f / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            this->quantMax = 1.0f / DIV_FACTOR_HIFP8;
+        }
     }
 
     __aicore__ inline void InitInGlobalTensors(
@@ -437,12 +433,12 @@ private:
     {
         uint64_t gmLen = this->rowWork * this->numLastDim;
         y1Gm.SetGlobalBuffer((__gm__ T_Y*)(y1) + this->blockIdx_ * this->gmOffset_, gmLen);
-        if (this->y2Scale2Exist) {
+        if (this->smooth2Exist) {
             y2Gm.SetGlobalBuffer((__gm__ T_Y*)(y2) + this->blockIdx_ * this->gmOffset_, gmLen);
         }
         xGm.SetGlobalBuffer((__gm__ T_X*)(x) + this->blockIdx_ * this->gmOffset_, gmLen);
         outScale1Gm.SetGlobalBuffer((__gm__ float*)(outScale1) + this->blockIdx_ * this->firstDimPerCore, this->rowWork);
-        if (this->y2Scale2Exist) {
+        if (this->smooth2Exist) {
             outScale2Gm.SetGlobalBuffer((__gm__ float*)(outScale2) + this->blockIdx_ * this->firstDimPerCore, this->rowWork);
         }
     }
@@ -481,6 +477,7 @@ private:
 
     float aveNum;
     float eps;
+    float quantMax;
 
     uint64_t gmOffset_;
     uint64_t blockIdx_;
@@ -491,7 +488,6 @@ private:
     bool smooth1Exist;
     bool smooth2Exist;
     bool betaExist;
-    bool y2Scale2Exist;
 };
 
 } // namespace AddRmsNormDynamicQuant
