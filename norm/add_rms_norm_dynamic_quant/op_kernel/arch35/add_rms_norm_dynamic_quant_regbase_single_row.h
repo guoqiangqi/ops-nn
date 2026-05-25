@@ -65,7 +65,7 @@ public:
     {
         if (this->smooth1Exist) {
             AscendC::LocalTensor<T_SMOOTH_SCALE> smooth1Local = smoothBuf.Get<T_SMOOTH_SCALE>();
-            DataCopyPad(smooth1Local, this->smooth1Gm, {1, this->numLastDim * sizeof(T_SMOOTH_SCALE), 0, 0}, {});
+            DataCopyPad(smooth1Local, this->smooth1Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_SMOOTH_SCALE)), 0, 0}, {});
         }
         int32_t outLoopTail = this->rowWork % ROW_FACTOR;
         int32_t outLoopCount = this->rowWork / ROW_FACTOR;
@@ -127,15 +127,15 @@ private:
 
         PipeBarrier<PIPE_V>();
         auto x = yQue.template DeQue<T_X>();
-        DataCopyPad(this->xGm[gmOffset1], x, {1, this->numLastDim * sizeof(T_X), 0, 0});
+        DataCopyPad(this->xGm[gmOffset1], x, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0});
         yQue.FreeTensor(x);
     }
 
     __aicore__ inline void CopyInX1X2(int32_t gmOffset1)
     {
         AscendC::LocalTensor<T_X> x1x2LocalIn = inRowsQue.template AllocTensor<T_X>();
-        DataCopyPad(x1x2LocalIn[0], this->x1Gm[gmOffset1], {1, this->numLastDim * sizeof(T_X), 0, 0}, {});
-        DataCopyPad(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset1], {1, this->numLastDim * sizeof(T_X), 0, 0}, {});
+        DataCopyPad(x1x2LocalIn[0], this->x1Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        DataCopyPad(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
         inRowsQue.EnQue(x1x2LocalIn);
     }
     
