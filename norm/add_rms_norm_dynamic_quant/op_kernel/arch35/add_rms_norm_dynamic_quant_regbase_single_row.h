@@ -77,7 +77,7 @@ public:
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
-                ComputeRmsNorm(gmOffset);
+                ComputeRmsNorm();
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
@@ -93,7 +93,7 @@ public:
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
-                ComputeRmsNorm(gmOffset);
+                ComputeRmsNorm();
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
@@ -149,10 +149,10 @@ private:
         return src_local1.GetValue(0);
     }
 
-    __aicore__ inline void ComputeRmsNorm(int32_t gmOffset2)
+    __aicore__ inline void ComputeRmsNorm()
     {
         AscendC::LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
-        LocalTensor<float> yLocalFp32V1 = yBufFp32.Get<float>();
+        AscendC::LocalTensor<float> yLocalFp32V1 = yBufFp32.Get<float>();
 
         AscendC::Mul(yLocalFp32V1, xLocalFp32, xLocalFp32, this->numLastDim); // yLocalFp32 <- x ** 2
         PipeBarrier<PIPE_V>();
