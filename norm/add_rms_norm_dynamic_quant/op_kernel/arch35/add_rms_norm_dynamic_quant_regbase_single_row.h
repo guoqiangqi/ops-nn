@@ -48,20 +48,11 @@ public:
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
         this->InitOutGlobalTensors(y1, y2, x, outScale1, outScale2);
-
-        /*
-          UB = 3 * alignedCol * sizeof(T_X)
-              + 2 * alignedCol * sizeof(float)
-              + Count(bias) * alignedCol * sizeof(T_X)
-              + 512Btyes(256 + reduceOut)
-        */
         Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T_X)); // 2 * D * 2
         Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T_X));          // D * 2
-
         Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
         Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
         Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T_X));    // D * 2
-
         // 2 dynamic quant operator required 2 scale buffer.
         Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
     }
@@ -85,11 +76,11 @@ public:
                 ComputeRmsNorm();
                 CopyInSmooth();
                 ComputeDynamicQuant(innerIdx, scalesLocalOut1);
-                // CopyOut(gmOffset);
+                CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
             }
             scalesQue.EnQue(scalesLocalOut1);
-            // CopyOutScale(gmOffsetReduce, ROW_FACTOR);
+            CopyOutScale(gmOffsetReduce, ROW_FACTOR);
             gmOffsetReduce += ROW_FACTOR;
         }
         {
@@ -101,15 +92,39 @@ public:
                 ComputeRmsNorm();
                 CopyInSmooth();
                 ComputeDynamicQuant(innerIdx1, scalesLocalOut1);
-                // CopyOut(gmOffset);
+                CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
             }
             scalesQue.EnQue(scalesLocalOut1);
-            // CopyOutScale(gmOffsetReduce, outLoopTail);
+            CopyOutScale(gmOffsetReduce, outLoopTail);
         }
     }
 
 private:
+    __aicore__ inline void CopyOutScale(int32_t gmOffset, int32_t copyInNums)
+    {
+        AscendC::LocalTensor<float> outScalesLocal = scalesQue.template DeQue<float>();
+        AscendC::LocalTensor<float> outScales1Local = outScalesLocal[0];
+        AscendC::LocalTensor<float> outScales2Local = outScalesLocal[ROW_FACTOR];
+        AscendC::DataCopyPad(this->outScale1Gm[gmOffset], outScales1Local, {1, static_cast<uint16_t>(copyInNums * sizeof(float)), 0, 0});
+        if (this->smooth2Exist) {
+            AscendC::DataCopyPad(this->outScale2Gm[gmOffset], outScales2Local, {1, static_cast<uint16_t>(copyInNums * sizeof(float)), 0, 0});
+        }
+        scalesQue.FreeTensor(outScalesLocal);
+    }
+
+    __aicore__ inline void CopyOut(int32_t gmOffset)
+    {
+        AscendC::LocalTensor<T_Y> res12 = yQue.template DeQue<T_Y>();
+        auto res1 = res12[0];
+        auto res2 = res12[this->numLastDimAligned];
+        AscendC::DataCopyPad(this->y1Gm[gmOffset], res1, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_Y)), 0, 0});
+        if (this->smooth2Exist) {
+            AscendC::DataCopyPad(this->y2Gm[gmOffset], res2, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_Y)), 0, 0});
+        }
+        yQue.FreeTensor(res12);
+    }
+
     __aicore__ inline void RoundFloat2Quant(AscendC::LocalTensor<T_Y>& dstTensor, AscendC::LocalTensor<float>& srcTensor, int32_t count)
     {
         uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(count, V_LENGTH));
@@ -191,7 +206,7 @@ private:
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<T_Y> yLocal = yQue.template AllocTensor<T_Y>();
+        AscendC::LocalTensor<T_Y> yLocal = yQue.template AllocTensor<T_Y>();
         auto y1Local = yLocal[0];
         auto y2Local = yLocal[this->numLastDimAligned];
 
