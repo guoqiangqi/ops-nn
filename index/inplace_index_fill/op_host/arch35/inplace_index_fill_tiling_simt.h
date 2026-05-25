@@ -25,7 +25,6 @@ namespace optiling {
 // SIMT 线程数常量
 const uint64_t MAX_THREAD_NUM = 2048;   // 最大线程数（每核）
 const uint64_t MIN_THREAD_NUM = 128;    // 最小线程数（每核）
-const uint64_t N_BUFFER = 2;            // 双缓冲数量
 
 class InplaceIndexFillTilingSimt : public InplaceIndexFillTilingBase {
 public:
@@ -43,16 +42,12 @@ protected:
     void SetTilingData();
     void DumpTilingInfo() override;
 
-    // UB 切分：计算 blockSize、loopsPerCore 等搬运参数
-    void DoUBTiling();
-
-private:
+protected:
     // 计算 SIMT 计算侧需要的核数
     int64_t CalcSimtUsedCoreNum();
 
 protected:
     int64_t coreNum_ = 0;
-    int64_t simdUsedCoreNum_ = 0;   // SIMD 搬运估算核数
     int64_t simtUsedCoreNum_ = 0;   // SIMT 计算估算核数
 };
 

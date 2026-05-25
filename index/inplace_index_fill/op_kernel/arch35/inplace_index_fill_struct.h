@@ -30,14 +30,8 @@ public:
     int64_t q = 0;                   // x 在 dim 轴后面所有维度的乘积（postDimProduct）
     int64_t indicesNum = 0;          // indices 数组的长度
     int64_t coreNum = 0;             // 平台总核数
-    int64_t usedCoreNum = 0;         // 实际使用的核数 = max(simdUsedCoreNum, simtUsedCoreNum)
-    int64_t simdUsedCoreNum = 0;     // SIMD 搬运（x→y 拷贝）估算需要的核数
+    int64_t usedCoreNum = 0;         // 实际使用的核数
     int64_t simtUsedCoreNum = 0;     // SIMT 计算估算需要的核数
-    int64_t frontCoreNum = 0;        // 前 frontCoreNum 个核每个多处理一个 block 分片
-    int64_t blockSize = 0;           // 每个 block 分片的元素数（UB 切分后的块大小）
-    int64_t tailBlockSize = 0;       // 最后一个 block 分片的元素数（尾块）
-    int64_t loopsPerFrontCore = 0;   // 前 frontCoreNum 个核的单核循环次数
-    int64_t loopsPerTailCore = 0;    // 尾部核的单核循环次数
 };
 
 // DenseIndices 模板的 tiling 数据，继承自 SIMT tiling 数据

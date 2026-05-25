@@ -24,11 +24,6 @@ using namespace InplaceIndexFill;
 
 namespace optiling {
 
-// DCache 预留大小：128KB，SIMT 模式下 UB 需要预留给 DCache 使用
-constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
-// 最小 block 大小阈值：1KB，如果每核数据量小于此值则以此为准
-constexpr uint64_t BLOCK_SPLIT_THRESHOLD = 1024;
-
 // ============================================================================
 // IsCapable：SIMT 模板是兜底模板，无条件接受
 // ============================================================================
@@ -60,68 +55,6 @@ int64_t InplaceIndexFillTilingSimt::CalcSimtUsedCoreNum()
 }
 
 // ============================================================================
-// DoUBTiling：UB 切分策略
-// 将 x 的 numel 个元素切分为多个 block，分配给各核搬运
-// 考虑 UB 容量限制和双缓冲
-// ============================================================================
-void InplaceIndexFillTilingSimt::DoUBTiling()
-{
-    int64_t simdUsedCoreNum = coreNum_;
-    int64_t numel = inputData.numel;
-    // 平均每核要处理的元素数
-    int64_t numelPerCore = (numel + simdUsedCoreNum - 1) / simdUsedCoreNum;
-    int64_t blockSize = 0;
-    int64_t tailBlockSize = 0;
-
-    // 如果每核数据量小于阈值（1KB），以阈值大小为 block，重新计算核数
-    if (numelPerCore * inputData.xDtypeSize <= static_cast<int64_t>(BLOCK_SPLIT_THRESHOLD)) {
-        int64_t numelMinThreshold = BLOCK_SPLIT_THRESHOLD / inputData.xDtypeSize;
-        numelPerCore = numelMinThreshold;
-        blockSize = numelPerCore;
-
-        int64_t totalSliceNum = (numel + blockSize - 1) / blockSize;
-        simdUsedCoreNum = totalSliceNum;
-        tailBlockSize = numel - numelPerCore * (simdUsedCoreNum - 1);
-
-        inputData.frontCoreNum = 0;
-        inputData.blockSize = blockSize;
-        inputData.tailBlockSize = tailBlockSize;
-        inputData.loopsPerFrontCore = 1;
-        inputData.loopsPerTailCore = 1;
-    } else {
-        // UB 容量计算：(ubSize - DCache预留) / 双缓冲数 / 元素字节数
-        int64_t maxUbAvailable = static_cast<int64_t>((ubSize - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.xDtypeSize);
-        // 向下对齐到 32 字节边界（确保 DMA 对齐）
-        int64_t oneBlockNum = 32 / inputData.xDtypeSize;
-        maxUbAvailable = (maxUbAvailable / oneBlockNum) * oneBlockNum;
-
-        // blockSize = min(每核数据量, UB 最大容量)
-        int64_t ubFactor = std::min(numelPerCore, maxUbAvailable);
-        blockSize = ubFactor;
-
-        // 根据 blockSize 计算总切片数
-        int64_t totalSliceNum = (numel + blockSize - 1) / blockSize;
-        tailBlockSize = numel - (totalSliceNum - 1) * blockSize;
-
-        // 将切片分配给各核
-        int64_t frontCoreNum = totalSliceNum % simdUsedCoreNum;
-        int64_t loopsPerFrontCore = (totalSliceNum + simdUsedCoreNum - 1) / simdUsedCoreNum;
-        int64_t loopsPerTailCore = totalSliceNum / simdUsedCoreNum;
-
-        inputData.frontCoreNum = frontCoreNum;
-        inputData.blockSize = blockSize;
-        inputData.tailBlockSize = tailBlockSize;
-        inputData.loopsPerFrontCore = loopsPerFrontCore;
-        inputData.loopsPerTailCore = loopsPerTailCore;
-    }
-
-    // 使用的核数取 SIMD 搬运核数和 SIMT 计算核数的最大值
-    simdUsedCoreNum_ = simdUsedCoreNum;
-    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
-    usedCoreNum = numel == 0 ? coreNum_ : std::max(simdUsedCoreNum_, simtUsedCoreNum_);
-}
-
-// ============================================================================
 // DoOpTiling：主 tiling 入口
 // ============================================================================
 ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
@@ -131,13 +64,13 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     // 空 tensor 处理
     if (inputData.preDimProduct == 0 || inputData.dimSize == 0 || inputData.postDimProduct == 0) {
         usedCoreNum = 1;
-        simdUsedCoreNum_ = 1;
         simtUsedCoreNum_ = 1;
         SetTilingData();
         return ge::GRAPH_SUCCESS;
     }
 
-    DoUBTiling();
+    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
+    usedCoreNum = inputData.numel == 0 ? coreNum_ : simtUsedCoreNum_;
     SetTilingData();
 
     return ge::GRAPH_SUCCESS;
@@ -171,19 +104,11 @@ ge::graphStatus InplaceIndexFillTilingSimt::GetWorkspaceSize()
 // ============================================================================
 uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 {
-    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_SIMT);
-    uint64_t addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT32);
-
-    // 如果总数据量超过 INT32_MAX，使用 64 位地址模式
-    uint64_t processNum = static_cast<uint64_t>(inputData.indicesNum) *
-                          static_cast<uint64_t>(inputData.preDimProduct) *
-                          static_cast<uint64_t>(inputData.postDimProduct);
-    if (static_cast<uint64_t>(inputData.numel) > static_cast<uint64_t>(INT32_MAX) ||
-        processNum > static_cast<uint64_t>(INT32_MAX)) {
-        addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT64);
-    }
-
-    return GET_TPL_TILING_KEY(templateMode, addrMode);
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT);
+    uint64_t dtypeMode = (inputData.xDtypeSize <= 4)
+        ? static_cast<uint64_t>(TPL_MODE_DTYPE_B32)
+        : static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
+    return GET_TPL_TILING_KEY(templateMode, dtypeMode);
 }
 
 // ============================================================================
@@ -199,13 +124,7 @@ void InplaceIndexFillTilingSimt::SetTilingData()
     tilingData->indicesNum = inputData.indicesNum;
     tilingData->coreNum = coreNum_;
     tilingData->usedCoreNum = usedCoreNum;
-    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
     tilingData->simtUsedCoreNum = simtUsedCoreNum_;
-    tilingData->frontCoreNum = inputData.frontCoreNum;
-    tilingData->blockSize = inputData.blockSize;
-    tilingData->tailBlockSize = inputData.tailBlockSize;
-    tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
-    tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
 }
 
 // ============================================================================
@@ -221,13 +140,7 @@ void InplaceIndexFillTilingSimt::DumpTilingInfo()
          << ", q: " << tilingData->q
          << ", indicesNum: " << tilingData->indicesNum
          << ", usedCoreNum: " << tilingData->usedCoreNum
-         << ", simdUsedCoreNum: " << tilingData->simdUsedCoreNum
-         << ", simtUsedCoreNum: " << tilingData->simtUsedCoreNum
-         << ", frontCoreNum: " << tilingData->frontCoreNum
-         << ", blockSize: " << tilingData->blockSize
-         << ", tailBlockSize: " << tilingData->tailBlockSize
-         << ", loopsPerFrontCore: " << tilingData->loopsPerFrontCore
-         << ", loopsPerTailCore: " << tilingData->loopsPerTailCore;
+         << ", simtUsedCoreNum: " << tilingData->simtUsedCoreNum;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

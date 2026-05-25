@@ -38,6 +38,8 @@ constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
 constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
 // DCache 预留
 constexpr uint64_t DENSE_DCACHE_SIZE = 128 * 1024;
+// indices 队列缓冲数量
+constexpr uint64_t N_BUFFER = 2;
 
 // ============================================================================
 // IsCapable：判断是否适合使用 DenseIndices 模板
@@ -118,9 +120,11 @@ ge::graphStatus InplaceIndexFillTilingSimtDenseIndices::DoOpTiling()
 {
     coreNum_ = coreNum;
 
-    // 先做 UB 切分（继承自 SIMT tiling）
-    DoUBTiling();
-    // 再做 indices 的 UB 切分
+    // 计算 SIMT 核数
+    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
+    usedCoreNum = inputData.numel == 0 ? coreNum_ : simtUsedCoreNum_;
+
+    // indices 的 UB 切分
     DoIndicesTilingTask();
     SetTilingData();
 
@@ -165,14 +169,11 @@ ge::graphStatus InplaceIndexFillTilingSimtDenseIndices::PostTiling()
 // ============================================================================
 uint64_t InplaceIndexFillTilingSimtDenseIndices::GetTilingKey() const
 {
-    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_SIMT_DENSE_INDICES);
-    uint64_t addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT32);
-
-    if (static_cast<uint64_t>(inputData.numel) > static_cast<uint64_t>(INT32_MAX)) {
-        addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT64);
-    }
-
-    return GET_TPL_TILING_KEY(templateMode, addrMode);
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
+    uint64_t dtypeMode = (inputData.xDtypeSize <= 4)
+        ? static_cast<uint64_t>(TPL_MODE_DTYPE_B32)
+        : static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
+    return GET_TPL_TILING_KEY(templateMode, dtypeMode);
 }
 
 // ============================================================================
@@ -188,13 +189,7 @@ void InplaceIndexFillTilingSimtDenseIndices::SetTilingData()
     tilingData->indicesNum = inputData.indicesNum;
     tilingData->coreNum = coreNum_;
     tilingData->usedCoreNum = usedCoreNum;
-    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
     tilingData->simtUsedCoreNum = simtUsedCoreNum_;
-    tilingData->frontCoreNum = inputData.frontCoreNum;
-    tilingData->blockSize = inputData.blockSize;
-    tilingData->tailBlockSize = inputData.tailBlockSize;
-    tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
-    tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
     tilingData->indicesUbFactor = inputData.indicesUbFactor;
 }
 

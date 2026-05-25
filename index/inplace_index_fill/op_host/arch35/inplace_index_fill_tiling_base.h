@@ -41,13 +41,6 @@ struct InplaceIndexFIllInputInfo {
     int64_t indicesDtypeSize;
     ge::DataType indicesDtype = ge::DT_INT32;  // indices 的数据类型
 
-    // UB 切分结果（由 DoUBTiling 填充）
-    int64_t frontCoreNum = 0;       // 前 frontCoreNum 个核多处理一个 block
-    int64_t blockSize = 0;          // 每个 block 分片的元素数
-    int64_t tailBlockSize = 0;      // 尾块的元素数
-    int64_t loopsPerFrontCore = 0;  // 前部核的循环次数
-    int64_t loopsPerTailCore = 0;   // 尾部核的循环次数
-
     // DenseIndices 模板参数
     int64_t indicesUbFactor = 0;    // UB 中每次加载的 indices 数量
 };

@@ -41,7 +41,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void SetMaskSimt(
 // DenseIndicesCompute: 最终计算核函数（与路径B的ComputeByN相同）
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCompute(
-    __gm__ T_X* y, __gm__ int8_t* mask, T_X value,
+    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
     COM_T total_num, COM_T n,
     COM_T shift_n, COM_T magic_n,
     COM_T shift_q, COM_T magic_q);
@@ -57,22 +57,17 @@ public:
         : pipe_(pipe), tilingData_(tilingData),
           blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
-    __aicore__ inline void Process(__gm__ T_X* y);
+    __aicore__ inline void Init(GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
+    __aicore__ inline void Process(__gm__ T_X* x);
 
 private:
     __aicore__ inline void InitMask(GM_ADDR workspace);
-    __aicore__ inline void CopyTensor();
-    __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
-    __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
     __aicore__ inline void BuildIndicesMask();
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t length);
 
 private:
     TPipe* pipe_;
-    // 双缓冲队列：x→y 搬运
-    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, SIMT_DB_BUFFER> dataQueue_;
     // indices 搬运队列
     TQue<QuePosition::VECIN, SIMT_DB_BUFFER> indicesQueue_;
     // Sort 输出 buffer
@@ -80,30 +75,36 @@ private:
     // Unique ID 输出 buffer
     TBuf<QuePosition::VECCALC> uniqueIdBuff_;
 
-    GlobalTensor<T_X> xGm_;
-    GlobalTensor<T_X> yGm_;
     GlobalTensor<T_X> valueGm_;
     GlobalTensor<INDEX_TYPE> indicesGm_;
     GlobalTensor<int8_t> maskGm_;
 
     const InplaceIndexFill::InplaceIndexFillSimtDenseIndicesTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
-    uint64_t offset_ = 0;
     uint32_t blockNum_ = 0;
     T_X fillValue;
 };
 
 // ============================================================================
-// InitMask：初始化 mask 位图为全 0
+// InitMask：初始化 mask 位图为全 0（多核并行）
 // ============================================================================
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::InitMask(GM_ADDR workspace)
 {
-    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
-    // 只有核 0 初始化 mask
-    if (blockIdx_ == 0) {
-        InitOutput<int8_t>(maskGm_, tilingData_->n, int8_t(0));
+    int64_t n = tilingData_->n;
+    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), n * sizeof(int8_t));
+
+    // 多核并行将 mask 初始化为全 0
+    constexpr int64_t ALIGN_SIZE = 32;
+    int64_t perCore = ((n + blockNum_ - 1) / blockNum_ + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
+    int64_t start = blockIdx_ * perCore;
+    if (start < n) {
+        int64_t len = (start + perCore <= n) ? perCore : ((n - start + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE);
+        GlobalTensor<int8_t> maskSlice;
+        maskSlice.SetGlobalBuffer((__gm__ int8_t*)(workspace) + start, len);
+        InitOutput<int8_t>(maskSlice, len, int8_t(0));
     }
+
     // 核间同步
     SyncAll();
 }
@@ -263,93 +264,12 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 // ============================================================================
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
+    GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     valueGm_.SetGlobalBuffer((__gm__ T_X*)(value));
     indicesGm_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     InitMask(workspace);
     fillValue = valueGm_.GetValue(0);
-
-    if (blockIdx_ >= static_cast<uint32_t>(tilingData_->simdUsedCoreNum)) {
-        return;
-    }
-
-    if (blockIdx_ < static_cast<uint32_t>(tilingData_->frontCoreNum)) {
-        offset_ = blockIdx_ * tilingData_->loopsPerFrontCore * tilingData_->blockSize;
-    } else {
-        offset_ = (tilingData_->frontCoreNum * tilingData_->loopsPerFrontCore * tilingData_->blockSize)
-                + ((blockIdx_ - tilingData_->frontCoreNum) * tilingData_->loopsPerTailCore * tilingData_->blockSize);
-    }
-
-    xGm_.SetGlobalBuffer((__gm__ T_X*)(x) + offset_);
-    yGm_.SetGlobalBuffer((__gm__ T_X*)(y) + offset_);
-    pipe_->InitBuffer(dataQueue_, SIMT_DB_BUFFER, tilingData_->blockSize * sizeof(T_X));
-}
-
-// ============================================================================
-// CopyIn / CopyOut：x→y 搬运
-// ============================================================================
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::CopyIn(
-    int64_t offset, int64_t dataLen)
-{
-    DataCopyExtParams inParams = {
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(dataLen * sizeof(T_X)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
-    DataCopyPadExtParams<T_X> padParams = {
-        false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0)
-    };
-    LocalTensor<T_X> xLocal = dataQueue_.AllocTensor<T_X>();
-    DataCopyPad(xLocal, xGm_[offset], inParams, padParams);
-    dataQueue_.EnQue(xLocal);
-}
-
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::CopyOut(
-    int64_t offset, int64_t dataLen)
-{
-    DataCopyExtParams outParams = {
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(dataLen * sizeof(T_X)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
-    LocalTensor<T_X> yLocal = dataQueue_.DeQue<T_X>();
-    DataCopyPad(yGm_[offset], yLocal, outParams);
-    dataQueue_.FreeTensor(yLocal);
-}
-
-// ============================================================================
-// CopyTensor：x→y 完整拷贝
-// ============================================================================
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::CopyTensor()
-{
-    if (blockIdx_ >= static_cast<uint32_t>(tilingData_->simdUsedCoreNum)) {
-        return;
-    }
-
-    int64_t loopSize = blockIdx_ < static_cast<uint32_t>(tilingData_->frontCoreNum)
-        ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
-    int64_t offset = 0;
-    for (int64_t idx = 0; idx < loopSize - 1; idx++) {
-        offset = idx * tilingData_->blockSize;
-        CopyIn(offset, tilingData_->blockSize);
-        CopyOut(offset, tilingData_->blockSize);
-    }
-
-    offset = (loopSize - 1) * tilingData_->blockSize;
-    int64_t dataLen = tilingData_->blockSize;
-    if (blockIdx_ == static_cast<uint32_t>(tilingData_->simdUsedCoreNum - 1)) {
-        dataLen = tilingData_->tailBlockSize;
-    }
-    CopyIn(offset, dataLen);
-    CopyOut(offset, dataLen);
 }
 
 // ============================================================================
@@ -357,7 +277,7 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 // ============================================================================
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCompute(
-    __gm__ T_X* y, __gm__ int8_t* mask, T_X value,
+    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
     COM_T total_num, COM_T n,
     COM_T shift_n, COM_T magic_n,
     COM_T shift_q, COM_T magic_q)
@@ -375,7 +295,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCom
             continue;
         }
         // 顺序写
-        y[i] = value;
+        x[i] = value;
     }
 }
 
@@ -383,17 +303,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCom
 // Process：主流程
 // ============================================================================
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::Process(__gm__ T_X* y)
+__aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::Process(__gm__ T_X* x)
 {
-    // 第一步：x→y 搬运
-    CopyTensor();
-    SyncAll();
-
-    // 第二步：Sort+Unique 去重构建 mask
+    // Sort+Unique 去重构建 mask
     BuildIndicesMask();
     SyncAll();
 
-    // 第三步：顺序遍历 N*P*Q，按 mask 填充
+    // 顺序遍历 N*P*Q，按 mask 填充
     COM_T p = static_cast<COM_T>(tilingData_->p);
     COM_T q = static_cast<COM_T>(tilingData_->q);
     COM_T n = static_cast<COM_T>(tilingData_->n);
@@ -409,7 +325,7 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 
     Simt::VF_CALL<DenseIndicesCompute<T_X, INDEX_TYPE, COM_T>>(
         Simt::Dim3{SIMT_THREAD_NUM},
-        y, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
+        x, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
         fillValue, process_num, n,
         shift_n, magic_n, shift_q, magic_q);
 }

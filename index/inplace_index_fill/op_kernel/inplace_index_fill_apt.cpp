@@ -28,7 +28,7 @@ struct ComputeTypeGet {
     using type = typename std::conditional<sizeof(T) == B64, int64_t, T>::type;
 };
 
-template <uint64_t TEMPLATE_MODE, uint64_t ADDR_MODE>
+template <uint64_t TEMPLATE_MODE, uint64_t DTYPE_MODE>
 __global__ __aicore__ void inplace_index_fill(
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -37,49 +37,76 @@ __global__ __aicore__ void inplace_index_fill(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(InplaceIndexFillSimtTilingData);
 
-    if constexpr (TEMPLATE_MODE == TPL_MODE_SIMD && ADDR_MODE == TPL_MODE_ADDR_INT64) {
+    // ========================================================================
+    // SIMD 模板（B32）
+    // ========================================================================
+    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DTYPE_MODE == TPL_MODE_DTYPE_B32) {
         REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_SIMD && ADDR_MODE == TPL_MODE_ADDR_INT64",
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DTYPE_MODE == TPL_MODE_DTYPE_B32",
             InplaceIndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimdTilingData, tilingData, tiling);
         InplaceIndexFillSimd<xType, DTYPE_INDICES> op(tilingData, pipe);
         op.Init(x, indices, value, workspace);
         op.Process();
     }
-    else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMT && ADDR_MODE == TPL_MODE_ADDR_INT32) {
+    // ========================================================================
+    // SIMD 模板（B64）
+    // ========================================================================
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DTYPE_MODE == TPL_MODE_DTYPE_B64) {
         REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_SIMT && ADDR_MODE == TPL_MODE_ADDR_INT32",
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DTYPE_MODE == TPL_MODE_DTYPE_B64",
+            InplaceIndexFillSimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimdTilingData, tilingData, tiling);
+        InplaceIndexFillSimd<xType, DTYPE_INDICES> op(tilingData, pipe);
+        op.Init(x, indices, value, workspace);
+        op.Process();
+    }
+    // ========================================================================
+    // SIMT 模板（B32）
+    // ========================================================================
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DTYPE_MODE == TPL_MODE_DTYPE_B32) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DTYPE_MODE == TPL_MODE_DTYPE_B32",
             InplaceIndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingData, tiling);
-        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<xType, DTYPE_INDICES, uint32_t> op(&tilingData, &pipe);
-        op.Init(x, y, indices, value, workspace);
-        op.Process((__gm__ xType*)(y), workspace);
+        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<xType, DTYPE_INDICES, uint32_t> op(&tilingData);
+        op.Init(indices, value, workspace);
+        op.Process((__gm__ xType*)(x), workspace);
     }
-    else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMT && ADDR_MODE == TPL_MODE_ADDR_INT64) {
+    // ========================================================================
+    // SIMT 模板（B64）
+    // ========================================================================
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DTYPE_MODE == TPL_MODE_DTYPE_B64) {
         REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_SIMT && ADDR_MODE == TPL_MODE_ADDR_INT64",
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DTYPE_MODE == TPL_MODE_DTYPE_B64",
             InplaceIndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingData, tiling);
-        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<xType, DTYPE_INDICES, uint64_t> op(&tilingData, &pipe);
-        op.Init(x, y, indices, value, workspace);
-        op.Process((__gm__ xType*)(y), workspace);
+        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<xType, DTYPE_INDICES, uint64_t> op(&tilingData);
+        op.Init(indices, value, workspace);
+        op.Process((__gm__ xType*)(x), workspace);
     }
-    else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMT_DENSE_INDICES && ADDR_MODE == TPL_MODE_ADDR_INT32) {
+    // ========================================================================
+    // DenseIndices 模板（B32）
+    // ========================================================================
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES && DTYPE_MODE == TPL_MODE_DTYPE_B32) {
         REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_SIMT_DENSE_INDICES && ADDR_MODE == TPL_MODE_ADDR_INT32",
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES && DTYPE_MODE == TPL_MODE_DTYPE_B32",
             InplaceIndexFillSimtDenseIndicesTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtDenseIndicesTilingData, tilingData, tiling);
         InplaceIndexFillDenseIndices::InplaceIndexFillDenseIndicesImpl<xType, DTYPE_INDICES, uint32_t> op(&tilingData, &pipe);
-        op.Init(x, y, indices, value, workspace);
-        op.Process((__gm__ xType*)(y));
+        op.Init(indices, value, workspace);
+        op.Process((__gm__ xType*)(x));
     }
-    else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMT_DENSE_INDICES && ADDR_MODE == TPL_MODE_ADDR_INT64) {
+    // ========================================================================
+    // DenseIndices 模板（B64）
+    // ========================================================================
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES && DTYPE_MODE == TPL_MODE_DTYPE_B64) {
         REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_SIMT_DENSE_INDICES && ADDR_MODE == TPL_MODE_ADDR_INT64",
+            "TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES && DTYPE_MODE == TPL_MODE_DTYPE_B64",
             InplaceIndexFillSimtDenseIndicesTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtDenseIndicesTilingData, tilingData, tiling);
         InplaceIndexFillDenseIndices::InplaceIndexFillDenseIndicesImpl<xType, DTYPE_INDICES, uint64_t> op(&tilingData, &pipe);
-        op.Init(x, y, indices, value, workspace);
-        op.Process((__gm__ xType*)(y));
+        op.Init(indices, value, workspace);
+        op.Process((__gm__ xType*)(x));
     }
 }
