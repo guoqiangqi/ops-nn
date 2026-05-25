@@ -27,6 +27,9 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTili
 
 bool FusedMatMulBatchAswBL1FullLoadBasicTiling::IsCapable()
 {
+    if (!IsFusedMatMulBmmShape(context_)) {
+        return false;
+    }
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         return BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable();
     }
