@@ -212,7 +212,6 @@ protected:
     virtual int64_t Compute() = 0;
     void SetFinalTilingBasicInfo(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     void SetFinalTilingDecisionInfo(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
-    void ResetSingleCoreInfo(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     void SetFinalTiling(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     void PrintTilingDataBasicInfo() const;
     void PrintTilingDataDecision() const;

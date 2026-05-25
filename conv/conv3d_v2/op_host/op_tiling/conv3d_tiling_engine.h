@@ -137,6 +137,7 @@ public:
                                    const std::vector<std::vector<uint32_t>> &inputRanges,
                                    uint32_t rangeIdx,
                                    std::vector<uint32_t> &record);
+    bool ValidateOptimizedTilingContract(const optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes) const;
     uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim,
                            uint32_t doDim, uint32_t groupDim);
     void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
@@ -151,7 +152,7 @@ public:
     bool ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     bool GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     void SetSingleOutputShapeByMode();
-    void SetSingleOutputShapeByModeOpt();
+    void SetSingleOutputShapeByMode(const optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes);
     void GetConv3dApiTilingPartSetAttrAndShape();
     void GetConv3dApiTilingSetGroupsInfo();
     bool InitOutputOrder();
