@@ -20,6 +20,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
@@ -71,10 +72,10 @@ inline void OpForeachErfcSimtKernel(
     GM_ADDR yList)
 {
     for (IDX_T flatIdx = static_cast<IDX_T>(
-            Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+            blockIdx.x * blockDim.x + threadIdx.x);
          flatIdx < totalElements;
          flatIdx += static_cast<IDX_T>(
-            Simt::GetThreadNum() * Simt::GetBlockNum())) {
+            blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         IDX_T prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -110,14 +111,14 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
-        Simt::VF_CALL<OpForeachErfcSimtKernel<T, IDX_T>>(
-            Simt::Dim3(THREAD_NUM_VF<IDX_T>),
+        asc_vf_call<OpForeachErfcSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>),
             static_cast<IDX_T>(totalElements), tensorCount,
             cumOffsets, x, y);
     } else {
         using IDX_T = int64_t;
-        Simt::VF_CALL<OpForeachErfcSimtKernel<T, IDX_T>>(
-            Simt::Dim3(THREAD_NUM_VF<IDX_T>),
+        asc_vf_call<OpForeachErfcSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>),
             totalElements, tensorCount,
             cumOffsets, x, y);
     }
