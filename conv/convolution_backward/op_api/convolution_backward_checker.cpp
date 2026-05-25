@@ -16,7 +16,7 @@ using namespace Ops::NN;
 #ifdef __cplusplus
 extern "C" {
 #endif
-static constexpr const char* ACLNN_NAME = "aclnnConvolutionBackward";
+static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackward";
 // 工具方法----------------------------------------------------------------------------------------------------------
 bool CheckDtypeValid(const aclTensor *inputTensor, bool transposed) {
   // 检查输入aclTensor的数据类型是否在ConvolutionBackward支持列表内
@@ -858,7 +858,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
     // 空tensor场景且需要计算gradBias, biasSizes不能为nullptr
     if ((*params_.outputMask)[2]) {
         OP_CHECK(params_.biasSizes != nullptr,
-                 OP_LOGE_WITH_INVALID_ATTR(ACLNN_NAME, "biasSizes", "nullptr", "not nullptr"),
+                 OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", "nullptr", "not nullptr"),
                  return false);
         OP_CHECK(params_.biasSizes->Size() == 1,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The biasSizes size must be 1, actually is %ld.",

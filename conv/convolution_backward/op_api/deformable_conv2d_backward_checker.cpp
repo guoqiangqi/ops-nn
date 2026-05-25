@@ -27,6 +27,7 @@ static size_t PADDING_ARRAY_DIM_SIZE = 4;
 static size_t DILATION_ARRAY_DIM_SIZE = 4;
 static size_t DIM_FOUR = 4;
 static size_t DIM_ONE = 1;
+static constexpr const char* ACLNN_DEFORMABLE_NAME = "aclnnDeformableConv2dBackward";
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                                         op::DataType::DT_BF16};
@@ -113,11 +114,11 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
     OP_CHECK(params_.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize length should be 2, but got %ld.", params_.kernelSize->Size()), return false);
     OP_CHECK(params_.stride->Size() == STRIDE_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride length should be 4, but got %ld.", params_.stride->Size()), return false);
+             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "stride", op::ToString(params_.stride->Size()).GetString(), op::ToString(STRIDE_ARRAY_DIM_SIZE).GetString()), return false);
     OP_CHECK(params_.padding->Size() == PADDING_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding length should be 4, but got %ld.", params_.padding->Size()), return false);
+             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "padding", op::ToString(params_.padding->Size()).GetString(), op::ToString(PADDING_ARRAY_DIM_SIZE).GetString()), return false);
     OP_CHECK(params_.dilation->Size() == DILATION_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation length should be 4, but got %ld.", params_.dilation->Size()), return false);
+             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "dilation", op::ToString(params_.dilation->Size()).GetString(), op::ToString(DILATION_ARRAY_DIM_SIZE).GetString()), return false);
     
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
