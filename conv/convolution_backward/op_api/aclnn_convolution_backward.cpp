@@ -735,8 +735,8 @@ static aclIntArray *View1dAs2d(const aclIntArray *intArray, int64_t expendValue,
   int64_t data[newDimSize];
   uint64_t arraySize = intArray->Size();
   OP_CHECK(arraySize == 1,
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The %s's dimension can only be set to 1 with Conv1D, actually is %ld.",
-                   tensorName.c_str(), arraySize),
+           OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+                   std::to_string(arraySize).c_str(), "1"),
            return nullptr);
 
   data[0] = expendValue;
@@ -807,8 +807,8 @@ static aclIntArray* View1dAs2dWithGroups(
     uint64_t arraySize = intArray->Size();
     OP_CHECK(
         arraySize == 1,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The %s's dimension must be set to 1 for Conv1D, but the current value is %ld",
-                tensorName.c_str(), arraySize),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+                   std::to_string(arraySize).c_str(), "1"),
                 return nullptr);
     if (groups == 1) {
         data[0] = expendValue;
@@ -3030,8 +3030,8 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
     auto ret = CalculateConv3DBp(inputTensor, resultTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
   } else {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "aclnnConvolutionBackward only supports input with dimensions 3, 4, or 5, Actually is %ld.", inputDim);
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", 
+            std::to_string(inputDim).c_str(), "3, 4, 5");
     return ACLNN_ERR_PARAM_INVALID;
   }
   auto ret = OutputViewProcess(resultTensor, outputTensor, params.outputMask, executor);
@@ -3110,8 +3110,8 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     }
   } else {
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-            "ConvolutionTbcBackward only supports input with dimensions 3, Actually is %ld.", inputDim);
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", 
+            std::to_string(inputDim).c_str(), "3");
     return ACLNN_ERR_INNER_NULLPTR;
   }
   // recover NCL to TBC

@@ -59,9 +59,9 @@ bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 3D scenes, the %s format only supports NCDHW, but received %s.",
               tensorName.c_str(), inputFormatStr.c_str()), return false);
     } else {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The %s tensor dimension of this API only supports 3~5 dimensions.",
-              tensorName.c_str());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+          std::to_string(inputDim).c_str(), "3, 4, 5"
+        );
         return false;
     }
     return true;
@@ -513,7 +513,9 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     int64_t cOut = inputTensor_.gradOutput->GetViewShape().GetDim(channelOutIdx);
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK(outputTensor_.gradBias->GetViewShape().GetDimNum() == 1,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of gradBias only supports 1."), return false);
+                 OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias", 
+                    std::to_string(outputTensor_.gradBias->GetViewShape().GetDimNum()).c_str(), "1"),
+                 return false);
         OP_CHECK(outputTensor_.gradBias->GetViewShape().GetDim(0) == cOut,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gradBias shape should be equal [%ld].", cOut), return false);
     }
@@ -681,7 +683,9 @@ inline bool ConvolutionBackwardChecker::CheckNotNull() {
 
     int64_t outputMaskDim = params_.outputMask->Size();
     // outputMask的维度必须为3
-    OP_CHECK(outputMaskDim == 3, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of outputMask must be equal 3."),
+    OP_CHECK(outputMaskDim == 3, 
+            OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputMask", 
+                    std::to_string(outputMaskDim).c_str(), "3"),
              return false);
     if ((*params_.outputMask)[0]) {
         OP_CHECK_NULL(outputTensor_.gradInput, return false);
