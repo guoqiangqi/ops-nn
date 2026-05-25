@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -24,300 +24,208 @@ using namespace ge::es;
 using namespace fusion;
 using namespace Conv3DBackpropInputToV2;
 
-bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode &convBpInputNode)
+void Conv3DBackpropInputToV2FusionPass::InitMember()
 {
-    // Log node info for matching trace
-    AscendString nodeName;
-    convBpInputNode.GetName(nodeName);
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-            "[MATCH TRACE] DecomposePass matched Conv3DBackpropInput node: %s", nodeName.GetString());
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Enter MeetRequirements for Conv3DBackpropInputToV2FusionPass");
-    
-    // Check platform support - only Ascend950 is supported
+    npuArch = NpuArch::DAV_RESV;
+    inputSizeDescD = TensorDesc();
+    filterDescD = TensorDesc();
+    outBackpropDescD = TensorDesc();
+    outputDescD = TensorDesc();
+    isDynamic = false;
+}
+
+bool Conv3DBackpropInputToV2FusionPass::CheckSocAndIntrinsic()
+{
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(
             platformInfo, optionalInfo) != SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Get platform info failed.");
         return false;
     }
     
-    // Check SOC version
     const std::string socVersion = platformInfo.str_info.short_soc_version;
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Current SOC version: %s", socVersion.c_str());
-    
     if (SUPPORT_SOC_LIST.find(socVersion) == SUPPORT_SOC_LIST.end()) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-                "Conv3DBackpropInputToV2FusionPass only support soc version Ascend950.");
         return false;
     }
     
-    // Check intrinsic support (Ascend950 specific)
-    bool supportOut2L1Dn2Nz = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_out2l1_dn2nz") !=
-                              platformInfo.ai_core_intrinsic_dtype_map.end();
-    if (!supportOut2L1Dn2Nz) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-                "Platform does not support Intrinsic_data_move_out2l1_dn2nz.");
+    if (platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_out2l1_dn2nz") ==
+        platformInfo.ai_core_intrinsic_dtype_map.end()) {
         return false;
     }
     
     npuArch = SUPPORT_SOC_LIST.at(socVersion);
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Platform check passed for SOC: %s", socVersion.c_str());
-    
-    // Check dtype support - filter and out_backprop must be supported
-    TensorDesc filterDesc;
-    if (convBpInputNode.GetInputDesc(FILTER_INDEX, filterDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get filter desc.");
-        return false;
-    }
-    
-    DataType filterDtype = filterDesc.GetDataType();
-    TensorDesc outBackpropDesc;
-    if (convBpInputNode.GetInputDesc(OUT_BACKPROP_INDEX, outBackpropDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get out_backprop desc.");
-        return false;
-    }
-    
-    DataType outBackpropDtype = outBackpropDesc.GetDataType();
-    TensorDesc outputDesc;
-    if (convBpInputNode.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get output desc.");
-        return false;
-    }
-    
-    DataType outputDtype = outputDesc.GetDataType();
-    
-    // Check dtype combination
-    std::vector<DataType> dtypeCombination = {filterDtype, outBackpropDtype, outputDtype};
-    bool dtypeSupported = false;
-    for (const auto &supportedDtypes : CONV_BP_INPUT_SUPPORT_DTYPES) {
-        if (dtypeCombination == supportedDtypes) {
-            dtypeSupported = true;
-            break;
-        }
-    }
-    
-    if (!dtypeSupported) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-                "Dtype combination not supported: filter=%s, out_backprop=%s, output=%s.",
-                ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(outBackpropDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str());
-        return false;
-    }
-    
-    // Note: Dynamic shape is supported for fusion, but transpose nodes won't be inserted
-    // This matches the original Conv3DBackpropInputToV2FusionPass logic
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "MeetRequirements check passed.");
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-            "[MATCH SUCCESS] Node %s will be fused to Conv3DBackpropInputV2", nodeName.GetString());
     return true;
 }
 
-bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode &node)
+bool Conv3DBackpropInputToV2FusionPass::CheckDtypeAndSaveDescs(const GNode& node)
 {
-    // Reset isDynamic flag
+    if (node.GetInputDesc(INPUT_SIZE_INDEX, inputSizeDescD) != GRAPH_SUCCESS ||
+        node.GetInputDesc(FILTER_INDEX, filterDescD) != GRAPH_SUCCESS ||
+        node.GetInputDesc(OUT_BACKPROP_INDEX, outBackpropDescD) != GRAPH_SUCCESS ||
+        node.GetOutputDesc(OUTPUT_INDEX, outputDescD) != GRAPH_SUCCESS) {
+        return false;
+    }
+    
+    std::string dtypeKey = DtypeToShortString(filterDescD.GetDataType()) + "_" +
+                           DtypeToShortString(outBackpropDescD.GetDataType()) + "_" +
+                           DtypeToShortString(outputDescD.GetDataType());
+    
+    return SUPPORTED_DTYPE_KEYS.find(dtypeKey) != SUPPORTED_DTYPE_KEYS.end();
+}
+
+bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode& convBpInputNode)
+{
+    InitMember();
+    
+    if (!CheckSocAndIntrinsic()) {
+        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "SOC or intrinsic check failed");
+        return false;
+    }
+    
+    if (!CheckDtypeAndSaveDescs(convBpInputNode)) {
+        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Dtype check failed");
+        return false;
+    }
+    
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "MeetRequirements passed");
+    return true;
+}
+
+bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
+{
     isDynamic = false;
     
-    // Get filter format
     TensorDesc filterDesc;
     if (node.GetInputDesc(FILTER_INDEX, filterDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get filter desc.");
         return false;
     }
     
-    Format filterFormat = filterDesc.GetOriginFormat();
-    if (filterFormat != FORMAT_DHWCN) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Filter format is not DHWCN, no transpose needed.");
+    if (filterDesc.GetOriginFormat() != FORMAT_DHWCN) {
         return false;
     }
     
-    // Check dynamic shape
-    Shape filterShape = filterDesc.GetShape();
-    isDynamic = (filterShape.GetShapeSize() == -1);
+    isDynamic = filterDesc.GetShape().GetShapeSize() == -1;
     
-    // Get out_backprop format
     TensorDesc outBackpropDesc;
     if (node.GetInputDesc(OUT_BACKPROP_INDEX, outBackpropDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get out_backprop desc.");
         return false;
     }
     
-    Format outBackpropFormat = outBackpropDesc.GetOriginFormat();
-    if (outBackpropFormat != FORMAT_NDHWC) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Out_backprop format is not NDHWC, no transpose needed.");
+    if (outBackpropDesc.GetOriginFormat() != FORMAT_NDHWC) {
         return false;
     }
     
-    Shape outBackpropShape = outBackpropDesc.GetShape();
-    isDynamic = isDynamic || (outBackpropShape.GetShapeSize() == -1);
+    isDynamic = isDynamic || outBackpropDesc.GetShape().GetShapeSize() == -1;
     
-    // Get shape
-    std::vector<int64_t> outBackpropShapeVec = outBackpropShape.GetDims();
+    std::vector<int64_t> outBackpropShapeVec = outBackpropDesc.GetShape().GetDims();
     if (outBackpropShapeVec.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Out_backprop shape size is not 5.");
         return false;
     }
     
-    // Get strides and dilations
     std::vector<int64_t> strides;
     std::vector<int64_t> dilations;
-    if (!node.GetAttr("strides", strides) || strides.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get strides or size mismatch.");
+    if (!node.GetAttr("strides", strides) || strides.size() != CONV3D_DIM_LENGTH ||
+        !node.GetAttr("dilations", dilations) || dilations.size() != CONV3D_DIM_LENGTH) {
         return false;
     }
     
-    if (!node.GetAttr("dilations", dilations) || dilations.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get dilations or size mismatch.");
+    if (strides[H_DIM_NDHWC_INDEX] != 2 || strides[W_DIM_NDHWC_INDEX] != 2 ||
+        dilations[H_DIM_NDHWC_INDEX] != 1 || dilations[W_DIM_NDHWC_INDEX] != 1) {
         return false;
     }
     
-    // Check stride_h = 2 and stride_w = 2
-    if (strides[H_DIM_NDHWC_INDEX] != 2 || strides[W_DIM_NDHWC_INDEX] != 2) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Stride h or w is not 2.");
-        return false;
-    }
-    
-    // Check dilation_h = 1 and dilation_w = 1
-    if (dilations[H_DIM_NDHWC_INDEX] != 1 || dilations[W_DIM_NDHWC_INDEX] != 1) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Dilation h or w is not 1.");
-        return false;
-    }
-    
-    // Check groups
     int64_t groups = 0;
     if (!node.GetAttr("groups", groups) || groups != 1) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Groups is not 1.");
         return false;
     }
     
-    // Check output shape
     TensorDesc outputDesc;
     if (node.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get output desc.");
         return false;
     }
     
-    Shape outputShape = outputDesc.GetShape();
-    isDynamic = isDynamic || (outputShape.GetShapeSize() == -1);
-    std::vector<int64_t> outputShapeVec = outputShape.GetDims();
-    std::vector<int64_t> filterShapeVec = filterShape.GetDims();
+    isDynamic = isDynamic || outputDesc.GetShape().GetShapeSize() == -1;
+    if (isDynamic) {
+        return false;
+    }
+    
+    std::vector<int64_t> outputShapeVec = outputDesc.GetShape().GetDims();
+    std::vector<int64_t> filterShapeVec = filterDesc.GetShape().GetDims();
     
     if (outputShapeVec.size() != CONV3D_DIM_LENGTH || filterShapeVec.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Output or filter shape size is not 5.");
         return false;
     }
     
-    if (isDynamic) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Dynamic shape, no transpose needed.");
-        return false;
-    }
-    
-    // Check shape whitelist
-    if (!CheckShapeWhitelist(outputShapeVec, filterShapeVec, outBackpropShapeVec)) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Shape not in whitelist.");
-        return false;
-    }
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Transpose needed for this node.");
-    return true;
+    return CheckShapeWhitelist(outputShapeVec, filterShapeVec, outBackpropShapeVec);
 }
 
 bool Conv3DBackpropInputToV2FusionPass::CheckShapeWhitelist(
-    const std::vector<int64_t> &outputShape,
-    const std::vector<int64_t> &filterShape,
-    const std::vector<int64_t> &dedyShape)
+    const std::vector<int64_t>& outputShape,
+    const std::vector<int64_t>& filterShape,
+    const std::vector<int64_t>& dedyShape)
 {
-    // Check output shape
-    bool outputMatch = false;
-    for (const auto &whitelistShape : OUTPUT_SHAPE_WHITELIST) {
-        if (outputShape == whitelistShape) {
-            outputMatch = true;
-            break;
+    auto checkWhitelist = [](const std::vector<int64_t>& shape,
+                             const std::vector<std::vector<int64_t>>& whitelist) {
+        for (const auto& w : whitelist) {
+            if (shape == w) return true;
         }
-    }
+        return false;
+    };
     
-    // Check filter shape
-    bool filterMatch = false;
-    for (const auto &whitelistShape : FILTER_SHAPE_WHITELIST) {
-        if (filterShape == whitelistShape) {
-            filterMatch = true;
-            break;
-        }
-    }
-    
-    // Check dedy shape
-    bool dedyMatch = false;
-    for (const auto &whitelistShape : DEDY_SHAPE_WHITELIST) {
-        if (dedyShape == whitelistShape) {
-            dedyMatch = true;
-            break;
-        }
-    }
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-            "Shape whitelist check: outputMatch=%d, filterMatch=%d, dedyMatch=%d",
-            outputMatch, filterMatch, dedyMatch);
-    
-    return outputMatch && filterMatch && dedyMatch;
+    return checkWhitelist(outputShape, OUTPUT_SHAPE_WHITELIST) &&
+           checkWhitelist(filterShape, FILTER_SHAPE_WHITELIST) &&
+           checkWhitelist(dedyShape, DEDY_SHAPE_WHITELIST);
 }
 
 bool Conv3DBackpropInputToV2FusionPass::GetNodeAttrs(
-    const GNode &node,
-    std::vector<int64_t> &strides,
-    std::vector<int64_t> &pads,
-    std::vector<int64_t> &dilations,
-    int64_t &groups,
-    std::string &dataFormat,
-    int64_t &opImplModeEnum)
+    const GNode& node,
+    std::vector<int64_t>& strides,
+    std::vector<int64_t>& pads,
+    std::vector<int64_t>& dilations,
+    int64_t& groups,
+    std::string& dataFormat,
+    int64_t& opImplModeEnum)
 {
     AscendString nodeName;
     node.GetName(nodeName);
     
-    if (node.GetAttr("strides", strides) != GRAPH_SUCCESS) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Get strides from %s failed.", nodeName.GetString());
-        return false;
-    }
+    const AscendString STRIDES_ATTR = "strides";
+    const AscendString PADS_ATTR = "pads";
+    const AscendString DILATIONS_ATTR = "dilations";
+    const AscendString GROUPS_ATTR = "groups";
+    const AscendString DATA_FORMAT_ATTR = "data_format";
+    const AscendString OP_IMPL_MODE_ENUM_ATTR = "_op_impl_mode_enum";
     
-    if (node.GetAttr("pads", pads) != GRAPH_SUCCESS) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Get pads from %s failed.", nodeName.GetString());
-        return false;
-    }
-    
-    if (node.GetAttr("dilations", dilations) != GRAPH_SUCCESS) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Get dilations from %s failed.", nodeName.GetString());
-        return false;
-    }
-    
-    if (node.GetAttr("groups", groups) != GRAPH_SUCCESS) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Get groups from %s failed.", nodeName.GetString());
+    if (node.GetAttr(STRIDES_ATTR, strides) != GRAPH_SUCCESS ||
+        node.GetAttr(PADS_ATTR, pads) != GRAPH_SUCCESS ||
+        node.GetAttr(DILATIONS_ATTR, dilations) != GRAPH_SUCCESS ||
+        node.GetAttr(GROUPS_ATTR, groups) != GRAPH_SUCCESS) {
+        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Get attrs from %s failed", nodeName.GetString());
         return false;
     }
     
     AscendString dataFormatAscend;
-    if (node.GetAttr("data_format", dataFormatAscend) != GRAPH_SUCCESS) {
-        dataFormat = "NDHWC";
-    } else {
+    if (node.GetAttr(DATA_FORMAT_ATTR, dataFormatAscend) == GRAPH_SUCCESS) {
         dataFormat = dataFormatAscend.GetString();
+    } else {
+        dataFormat = "NDHWC";
     }
     
-    node.GetAttr("_op_impl_mode_enum", opImplModeEnum);
-    
+    node.GetAttr(OP_IMPL_MODE_ENUM_ATTR, opImplModeEnum);
     return true;
 }
 
 EsTensorHolder Conv3DBackpropInputToV2FusionPass::CreateTransposeNode(
-    EsGraphBuilder &builder,
-    const EsTensorHolder &input,
-    const std::vector<int32_t> &perm,
-    const std::string &nodeName)
+    EsGraphBuilder& builder,
+    const EsTensorHolder& input,
+    const std::vector<int32_t>& perm,
+    const std::string& nodeName)
 {
-    auto *graph = builder.GetCGraphBuilder()->GetGraph();
+    auto* graph = builder.GetCGraphBuilder()->GetGraph();
+    if (graph == nullptr) {
+        return {};
+    }
     
     auto transposeNode = CompliantNodeBuilder(graph)
         .OpType("Transpose")
@@ -331,164 +239,126 @@ EsTensorHolder Conv3DBackpropInputToV2FusionPass::CreateTransposeNode(
         })
         .Build();
     
-    // Add edge from input to Transpose node
-    AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), transposeNode, 0);
+    if (AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(),
+                                 transposeNode, 0) != GRAPH_SUCCESS) {
+        return {};
+    }
     
-    // Create perm const node and connect
     auto permNode = builder.CreateVector(perm);
-    AddEdgeAndUpdatePeerDesc(*graph, *permNode.GetProducer(), permNode.GetProducerOutIndex(), transposeNode, 1);
+    if (AddEdgeAndUpdatePeerDesc(*graph, *permNode.GetProducer(), permNode.GetProducerOutIndex(),
+                                 transposeNode, 1) != GRAPH_SUCCESS) {
+        return {};
+    }
     
-    // Get output tensor holder
-    auto *yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 0);
-    return EsTensorHolder(yHolder);
+    auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 0);
+    return (yHolder != nullptr) ? EsTensorHolder(yHolder) : EsTensorHolder();
 }
 
-GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode &convBpInputNode)
+GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpInputNode)
 {
-    AscendString nodeName;
-    convBpInputNode.GetName(nodeName);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Replacement start");
     
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-            "[REPLACEMENT START] Creating Conv3DBackpropInputV2 for node: %s", nodeName.GetString());
+    std::vector<int64_t> stridesAttr;
+    std::vector<int64_t> padsAttr;
+    std::vector<int64_t> dilationsAttr;
+    int64_t groupsAttr = 0;
+    std::string dataFormatAttr;
+    int64_t opImplModeEnumAttr = 0;
     
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Enter Replacement for Conv3DBackpropInputToV2FusionPass");
-    
-    // Get attributes
-    std::vector<int64_t> strides;
-    std::vector<int64_t> pads;
-    std::vector<int64_t> dilations;
-    int64_t groups = 1;
-    std::string dataFormat;
-    int64_t opImplModeEnum = 0;
-    
-    if (!GetNodeAttrs(convBpInputNode, strides, pads, dilations, groups, dataFormat, opImplModeEnum)) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Failed to get node attributes.");
+    if (!GetNodeAttrs(convBpInputNode, stridesAttr, padsAttr, dilationsAttr,
+                      groupsAttr, dataFormatAttr, opImplModeEnumAttr)) {
         return nullptr;
     }
     
-    // Check if need transpose
-    bool needTranspose = CheckTransposeNeeded(convBpInputNode);
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Need transpose: %d", needTranspose);
+    bool needTranspose = false;
     
-    // Build replacement graph
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
+    auto [inputSizeInput, filterInput, outBackpropInput] = replaceGraphBuilder.CreateInputs<3>();
     
-    // Create inputs with proper dtype
-    // input_size must be DT_INT32, not DT_FLOAT
-    auto inputSizeInput = replaceGraphBuilder.CreateInput(INPUT_SIZE_INDEX, "input_size", DataType::DT_INT32, Format::FORMAT_ND, {5});
-    auto filterInput = replaceGraphBuilder.CreateInput(FILTER_INDEX);
-    auto outBackpropInput = replaceGraphBuilder.CreateInput(OUT_BACKPROP_INDEX);
-    
-    // Prepare final inputs for Conv3DBackpropInputV2
     EsTensorHolder finalFilter = filterInput;
     EsTensorHolder finalOutBackprop = outBackpropInput;
-    std::vector<int64_t> finalStrides = strides;
-    std::vector<int64_t> finalDilations = dilations;
-    std::string finalDataFormat = dataFormat;
+    std::vector<int64_t> finalStrides = stridesAttr;
+    std::vector<int64_t> finalDilations = dilationsAttr;
+    std::string finalDataFormat = dataFormatAttr;
     
-    // Create transpose nodes if needed
     if (needTranspose) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Creating transpose nodes.");
+        finalFilter = CreateTransposeNode(replaceGraphBuilder, filterInput,
+                                          FILTER_TRANSPOSE_PERM, "filter_transpose");
+        finalOutBackprop = CreateTransposeNode(replaceGraphBuilder, outBackpropInput,
+                                               DEDY_TRANSPOSE_PERM, "dedy_transpose");
         
-        // Filter transpose: DHWCN -> NCDHW
-        auto filterTranspose = CreateTransposeNode(replaceGraphBuilder, filterInput, 
-            FILTER_TRANSPOSE_PERM, "filter_transpose");
-        finalFilter = filterTranspose;
-        
-        // Out_backprop transpose: NDHWC -> NCDHW
-        auto outBackpropTranspose = CreateTransposeNode(replaceGraphBuilder, outBackpropInput, 
-            DEDY_TRANSPOSE_PERM, "dedy_transpose");
-        finalOutBackprop = outBackpropTranspose;
-        
-        // Adjust strides and dilations: NDHWC -> NCDHW
         if (finalStrides.size() == CONV3D_DIM_LENGTH) {
             std::rotate(finalStrides.begin() + 1, finalStrides.begin() + 4, finalStrides.end());
         }
         if (finalDilations.size() == CONV3D_DIM_LENGTH) {
             std::rotate(finalDilations.begin() + 1, finalDilations.begin() + 4, finalDilations.end());
         }
-        
         finalDataFormat = "NCDHW";
     }
     
-    // Calculate enable_hf32
-    TensorDesc outBackpropDesc;
-    convBpInputNode.GetInputDesc(OUT_BACKPROP_INDEX, outBackpropDesc);
-    DataType outBackpropDtype = outBackpropDesc.GetDataType();
-    bool isFloat32 = outBackpropDtype == DataType::DT_FLOAT;
-    bool isHf32OpImplMode = opImplModeEnum == HF32_PRECISION_MODE_INT;
-    bool enableHf32 = isFloat32 && isHf32OpImplMode;
+    bool enableHf32Attr = (outBackpropDescD.GetDataType() == DataType::DT_FLOAT) &&
+                          (opImplModeEnumAttr == HF32_PRECISION_MODE_INT);
     
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Set enableHf32=%d for Conv3DBackpropInputV2.", enableHf32);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "=== Conv3DBackpropInputV2 Parameters ===");
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "inputSizeInput: producer=%p, outIndex=%d",
+            inputSizeInput.GetProducer(), inputSizeInput.GetProducerOutIndex());
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "finalFilter: producer=%p, outIndex=%d",
+            finalFilter.GetProducer(), finalFilter.GetProducerOutIndex());
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "finalOutBackprop: producer=%p, outIndex=%d",
+            finalOutBackprop.GetProducer(), finalOutBackprop.GetProducerOutIndex());
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "finalStrides: size=%zu, values=[%ld,%ld,%ld,%ld,%ld]",
+            finalStrides.size(),
+            finalStrides.size() > 0 ? finalStrides[0] : 0,
+            finalStrides.size() > 1 ? finalStrides[1] : 0,
+            finalStrides.size() > 2 ? finalStrides[2] : 0,
+            finalStrides.size() > 3 ? finalStrides[3] : 0,
+            finalStrides.size() > 4 ? finalStrides[4] : 0);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "padsAttr: size=%zu, values=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]",
+            padsAttr.size(),
+            padsAttr.size() > 0 ? padsAttr[0] : 0, padsAttr.size() > 1 ? padsAttr[1] : 0,
+            padsAttr.size() > 2 ? padsAttr[2] : 0, padsAttr.size() > 3 ? padsAttr[3] : 0,
+            padsAttr.size() > 4 ? padsAttr[4] : 0, padsAttr.size() > 5 ? padsAttr[5] : 0,
+            padsAttr.size() > 6 ? padsAttr[6] : 0, padsAttr.size() > 7 ? padsAttr[7] : 0,
+            padsAttr.size() > 8 ? padsAttr[8] : 0, padsAttr.size() > 9 ? padsAttr[9] : 0);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "finalDilations: size=%zu, values=[%ld,%ld,%ld,%ld,%ld]",
+            finalDilations.size(),
+            finalDilations.size() > 0 ? finalDilations[0] : 0,
+            finalDilations.size() > 1 ? finalDilations[1] : 0,
+            finalDilations.size() > 2 ? finalDilations[2] : 0,
+            finalDilations.size() > 3 ? finalDilations[3] : 0,
+            finalDilations.size() > 4 ? finalDilations[4] : 0);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "groupsAttr: %ld", groupsAttr);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "finalDataFormat: %s", finalDataFormat.c_str());
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "enableHf32Attr: %d", enableHf32Attr);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "opImplModeEnumAttr: %ld", opImplModeEnumAttr);
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "filterDescD dtype: %s, format: %d",
+            ge::TypeUtils::DataTypeToSerialString(filterDescD.GetDataType()).c_str(),
+            static_cast<int>(filterDescD.GetFormat()));
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "outBackpropDescD dtype: %s, format: %d",
+            ge::TypeUtils::DataTypeToSerialString(outBackpropDescD.GetDataType()).c_str(),
+            static_cast<int>(outBackpropDescD.GetFormat()));
+    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "=== End Parameters ===");
     
-    // Create Conv3DBackpropInputV2
     auto conv3dBpInputV2 = Conv3DBackpropInputV2(
         inputSizeInput, finalFilter, finalOutBackprop,
-        finalStrides, pads, finalDilations, groups, finalDataFormat.c_str(), enableHf32);
+        finalStrides, padsAttr, finalDilations, groupsAttr,
+        finalDataFormat.c_str(), enableHf32Attr);
     
-    // Get the created node
-    GNode conv3dBpInputV2Node = *conv3dBpInputV2.GetProducer();
+    auto conv3dBpInputV2Node = conv3dBpInputV2.GetProducer();
     
-    // Copy additional attributes that might not be set by Conv3DBackpropInputV2 API
-    // Based on Conv3DBackpropInput definition and original code
-    int64_t offsetX = 0;
-    if (convBpInputNode.GetAttr("offset_x", offsetX) == GRAPH_SUCCESS) {
-        if (conv3dBpInputV2Node.SetAttr("offset_x", offsetX) != GRAPH_SUCCESS) {
-            OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to set offset_x, but continue.");
-        }
-    }
-    
-    AscendString padding;
-    if (convBpInputNode.GetAttr("padding", padding) == GRAPH_SUCCESS) {
-        if (conv3dBpInputV2Node.SetAttr("padding", padding) != GRAPH_SUCCESS) {
-            OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to set padding, but continue.");
-        }
-    }
-    
-    AscendString autoPad;
-    if (convBpInputNode.GetAttr("auto_pad", autoPad) == GRAPH_SUCCESS) {
-        if (conv3dBpInputV2Node.SetAttr("auto_pad", autoPad) != GRAPH_SUCCESS) {
-            OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to set auto_pad, but continue.");
-        }
-    }
-    
-    // Set _op_impl_mode_enum
-    int64_t finalOpImplModeEnum = enableHf32 ? opImplModeEnum : 0x1;
-    if (conv3dBpInputV2Node.SetAttr("_op_impl_mode_enum", finalOpImplModeEnum) != GRAPH_SUCCESS) {
-        OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Failed to set _op_impl_mode_enum, but continue.");
-    }
-    
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "All attributes copied successfully.");
-    
-    // Create output transpose if needed: NCDHW -> NDHWC
-    EsTensorHolder finalOutput = conv3dBpInputV2;
-    if (needTranspose) {
-        finalOutput = CreateTransposeNode(replaceGraphBuilder, conv3dBpInputV2, 
-            OUTPUT_TRANSPOSE_PERM, "output_transpose");
-    }
-    
-    // Build graph
-    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({finalOutput});
-    
-    if (replaceGraph == nullptr) {
-        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Failed to build replacement graph.");
+    if (conv3dBpInputV2Node->UpdateInputDesc(INPUT_SIZE_INDEX, inputSizeDescD) != GRAPH_SUCCESS ||
+        conv3dBpInputV2Node->UpdateInputDesc(FILTER_INDEX, filterDescD) != GRAPH_SUCCESS ||
+        conv3dBpInputV2Node->UpdateInputDesc(OUT_BACKPROP_INDEX, outBackpropDescD) != GRAPH_SUCCESS ||
+        conv3dBpInputV2Node->UpdateOutputDesc(OUTPUT_INDEX, outputDescD) != GRAPH_SUCCESS) {
         return nullptr;
     }
     
-    // Update output desc
-    GNode outputNode = *finalOutput.GetProducer();
-    TensorDesc outputDesc;
-    convBpInputNode.GetOutputDesc(OUTPUT_INDEX, outputDesc);
-    outputNode.UpdateOutputDesc(OUTPUT_INDEX, outputDesc);
+    conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", opImplModeEnumAttr);
     
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Replacement completed successfully.");
-    OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), 
-            "[REPLACEMENT SUCCESS] Node %s fused to Conv3DBackpropInputV2", nodeName.GetString());
-    return replaceGraph;
+    return replaceGraphBuilder.BuildAndReset({conv3dBpInputV2});
 }
 
-// Register as DecomposePass matching Conv3DBackpropInput
 REG_DECOMPOSE_PASS(Conv3DBackpropInputToV2FusionPass, {Conv3DBackpropInputToV2::CONV3D_BACKPROP_INPUT})
-    .Stage(CustomPassStage::kAfterInferShape);
+    .Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
