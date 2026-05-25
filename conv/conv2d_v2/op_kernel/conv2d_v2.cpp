@@ -20,6 +20,7 @@
 #include "arch35/conv2d_v2.h"
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
+#include "arch35/conv2d_v2_group_opt_simplify.h"
 
 using namespace AscendC;
 using namespace Conv2DV2Key;
@@ -141,10 +142,19 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous>> baseConv2d;
         baseConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
     } else {
-        GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
-            Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
-                          EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous>> groupConv2d;
-        groupConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
+        if constexpr (GroupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
+            Conv2dGroupKernel<Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
+                              GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous>>
+                              kernel;
+            kernel.Init(x, filter, bias, y, &tilingData);
+            kernel.Process();
+            return;
+        } else {
+            GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
+                Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
+                              EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous>> groupConv2d;
+            groupConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
+        }
     }
 #endif
 
