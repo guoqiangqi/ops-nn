@@ -48,17 +48,17 @@ bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
     if (inputDim == CONV1DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_ND || inputFormat == op::Format::FORMAT_NCL,
-            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(),
                 inputFormatStr.c_str(),"ND or NCL"),
             return false);
     } else if (inputDim == CONV2DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCHW,
-            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(),
                 inputFormatStr.c_str(),"NCHW"),
             return false);
     } else if (inputDim == CONV3DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCDHW,
-            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, tensorName.c_str(),
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(),
                 inputFormatStr.c_str(),"NCDHW"),
             return false);
     } else {
@@ -758,7 +758,7 @@ aclnnStatus ConvolutionBackwardChecker::CheckParams() {
     if (!params_.transposed && outputTensor_.gradBias != nullptr) {
       if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == op::Format::FORMAT_ND,
-          OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONV_TBC_BACKWARD_NAME, "gradBias",
+          OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias",
                 op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString(),"ND"),
             return ACLNN_ERR_PARAM_INVALID);
       }
@@ -848,11 +848,11 @@ bool ConvolutionBackwardChecker::CheckShapeTransposed() {
   int64_t inputC = inputTensor_.input->GetViewShape().GetDim(1);
   int64_t weightCo = inputTensor_.weight->GetViewShape().GetDim(0);
   OP_CHECK(weightCo > 0,
-          OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_DEFORMABLE_NAME, "weightCo", std::to_string(weightCo).c_str()
+          OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "weightCo", std::to_string(weightCo).c_str()
              , "0"),
            return false);
   OP_CHECK(weightCo == inputC,
-          OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inputC, weightCo", 
+          OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputC, weightCo", 
               (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str() , "inputC"),
            return false);
   return true;
@@ -902,7 +902,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
        auto inputShape = inputTensor_.input->GetViewShape();
       // 确保input的shape大于2
       OP_CHECK(inputShape.GetDimNum() > 2,
-              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "inputShape", 
+              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape", 
                   std::to_string(inputShape.GetDimNum()).c_str(), "Dim of inputshape must be greater than 2"),
               return false);
 

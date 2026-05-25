@@ -172,10 +172,11 @@ aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
       // 检查输入输出是否类型一致
       OP_CHECK(
           outputTensor_.gradInput->GetDataType() == inputTensor_.input->GetDataType(),
-          OP_LOGE(
-              ACLNN_ERR_INNER_NULLPTR, "gradInput data type[%s] should be equal to input data type[%s]",
-              op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
-              op::ToString(inputTensor_.input->GetDataType()).GetString()),
+          
+          OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "gradInput, input", 
+          op::ToString(outputTensor_.gradInput->GetDataType()).GetString() + "," 
+          + op::ToString(inputTensor_.input->GetDataType()).GetString(),
+          "the dtypes of [gradInput, input] must be the same"),
           return ACLNN_ERR_PARAM_INVALID);
 
       OP_CHECK(
