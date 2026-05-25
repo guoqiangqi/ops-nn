@@ -1958,17 +1958,17 @@ static bool CheckOutputShapeMatch(const char* opName, const OtherParams& otherPa
     int64_t wo_temp = (otherParams.fmap_w_padding - otherParams.filter_w_dilation) / runInfoV2.stride_w + 1;
     if (do_temp != otherParams.a_shape.d) {
         OP_LOGE(opName, "fmap_d does not match out_backprop_d");
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "dout", std::to_string(otherParams.a_shape.d), ("the value of dout must be equal to (fmap_d + pad_h + pad_t - filter_d_dilation) / stride_d + 1").c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "dout", std::to_string(otherParams.a_shape.d), FormatString("the value of dout must be equal to (fmap_d + pad_h + pad_t - filter_d_dilation) / stride_d + 1").c_str());
         return false;
     }
     if (ho_temp != otherParams.a_shape.h) {
         OP_LOGE(opName, "fmap_h does not match out_backprop_h");
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "hout", std::to_string(otherParams.a_shape.h), ("the value of hout must be equal to (fmap_h + pad_u + pad_d - filter_h_dilation) / stride_h + 1").c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "hout", std::to_string(otherParams.a_shape.h), FormatString("the value of hout must be equal to (fmap_h + pad_u + pad_d - filter_h_dilation) / stride_h + 1").c_str());
         return false;
     }
     if (wo_temp != otherParams.a_shape.w) {
         OP_LOGE(opName, "fmap_w does not match out_backprop_w");
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "wout", std::to_string(otherParams.a_shape.w), ("the value of wout must be equal to (fmap_w + pad_l + pad_r - filter_w_dilation) / stride_w + 1").c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "wout", std::to_string(otherParams.a_shape.w), FormatString("the value of wout must be equal to (fmap_w + pad_l + pad_r - filter_w_dilation) / stride_w + 1").c_str());
         return false;
     }
     return true;
@@ -1981,7 +1981,7 @@ static bool CheckAlignAndSizeLimits(const char* opName, int64_t dedy_c_align, in
         OP_LOGE(opName, "ci or co is invalid");
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "{dedy_c_align, dedx_c_align, filter_c_align, filter_n_align}", 
             "{"+std::to_string(dedy_c_align)+", "+std::to_string(dedx_c_align)+", "+std::to_string(filter_c_align)+", "+std::to_string(filter_n_align)+"}",
-            ("{dedy_c_align, dedx_c_align, filter_c_align, filter_n_align} cannot be 0").c_str());
+            FormatString("{dedy_c_align, dedx_c_align, filter_c_align, filter_n_align} cannot be 0").c_str());
         return false;
     }
     if (dedy_size > kDataSizeMax) {
