@@ -22,7 +22,7 @@ template <typename xType, typename yType, typename biasType>
 class Fp4PairAccumBasicBlock {
 public:
     __aicore__ inline Fp4PairAccumBasicBlock() {}
-    __aicore__ inline void Init(const Fp4PairAccumTiling* tiling, TPipe* pipe)
+    __aicore__ inline void Init(const Fp4PairAccumTiling& tiling, TPipe* pipe)
     {
         if ASCEND_IS_AIC {
             cubeCompute_.Init(tiling, pipe);

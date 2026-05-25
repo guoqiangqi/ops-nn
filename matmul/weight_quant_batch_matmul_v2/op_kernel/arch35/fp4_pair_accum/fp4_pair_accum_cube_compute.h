@@ -28,7 +28,7 @@ template <typename xType, typename yType, typename biasType,
 class Fp4PairAccumCubeCompute {
 public:
     __aicore__ inline Fp4PairAccumCubeCompute() {}
-    __aicore__ inline void Init(const Fp4PairAccumTiling* tiling, TPipe* pipe);
+    __aicore__ inline void Init(const Fp4PairAccumTiling& tiling, TPipe* pipe);
     __aicore__ inline void UpdateGlobalAddr(__gm__ xType* a, __gm__ xType* b, __gm__ fp8_e8m0_t* scaleA,
                                             __gm__ fp8_e8m0_t* scaleB, __gm__ biasType* bias, __gm__ yType* y);
     __aicore__ inline void Compute(const Fp4PairAccumOffsetParam& param);
@@ -66,12 +66,12 @@ private:
 
 template <typename xType, typename yType, typename biasType, typename BasicApi>
 __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::Init(
-    const Fp4PairAccumTiling* tiling, TPipe* pipe)
+    const Fp4PairAccumTiling& tiling, TPipe* pipe)
 {
     (void)pipe;
-    hasBias_ = tiling->hasBias;
+    hasBias_ = tiling.hasBias;
 
-    uint64_t kL1Size = tiling->kL1Size == 0 ? FP4_PAIR_ACCUM_DEFAULT_K_L1 : tiling->kL1Size;
+    uint64_t kL1Size = tiling.kL1Size == 0 ? FP4_PAIR_ACCUM_DEFAULT_K_L1 : tiling.kL1Size;
     uint64_t aElems = FP4_PAIR_ACCUM_L1_M * kL1Size;
     uint64_t bElems = FP4_PAIR_ACCUM_L1_N * kL1Size;
     uint64_t scaleK = CeilDiv(kL1Size, static_cast<uint64_t>(MX_GROUPSIZE));

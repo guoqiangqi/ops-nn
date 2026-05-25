@@ -42,6 +42,11 @@ static constexpr uint64_t FP4_PAIR_ACCUM_L0_OFFSET_B8 = 32 * 1024;
 static constexpr uint64_t FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32 = 2 * 256;
 static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE = 2;
 static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE = 3;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_M = FP4_PAIR_ACCUM_L1_M;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_N = FP4_PAIR_ACCUM_L1_N;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_K = FP4_PAIR_ACCUM_DEFAULT_K_L1;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_CORE_NUM = 1;
+static constexpr bool FP4_PAIR_ACCUM_MOCK_HAS_BIAS = false;
 
 struct Fp4PairAccumTiling {
     uint64_t mSize;
@@ -78,6 +83,18 @@ struct Fp4PairAccumApiParams {
     uint64_t scaleAL1Stride;
     uint64_t scaleBL1Stride;
 };
+
+__aicore__ inline Fp4PairAccumTiling GetFp4PairAccumMockTiling()
+{
+    Fp4PairAccumTiling tiling = {};
+    tiling.mSize = FP4_PAIR_ACCUM_MOCK_M;
+    tiling.nSize = FP4_PAIR_ACCUM_MOCK_N;
+    tiling.kSize = FP4_PAIR_ACCUM_MOCK_K;
+    tiling.coreNum = FP4_PAIR_ACCUM_MOCK_CORE_NUM;
+    tiling.kL1Size = FP4_PAIR_ACCUM_DEFAULT_K_L1;
+    tiling.hasBias = FP4_PAIR_ACCUM_MOCK_HAS_BIAS;
+    return tiling;
+}
 
 template <typename T>
 __aicore__ constexpr bool IsFp4Packed()
