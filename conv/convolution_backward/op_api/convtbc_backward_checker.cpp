@@ -172,27 +172,26 @@ aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
       // 检查输入输出是否类型一致
       OP_CHECK(
           outputTensor_.gradInput->GetDataType() == inputTensor_.input->GetDataType(),
-          
           OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "gradInput, input", 
-          (op::ToString(outputTensor_.gradInput->GetDataType()) + "," 
-          + op::ToString(inputTensor_.input->GetDataType())).GetString(),
+          (std::to_string(outputTensor_.gradInput->GetDataType()) + "," 
+          + std::to_string(inputTensor_.input->GetDataType())).c_str(),
           "the dtypes of [gradInput, input] must be the same"),
           return ACLNN_ERR_PARAM_INVALID);
 
       OP_CHECK(
           outputTensor_.gradWeight->GetDataType() == inputTensor_.weight->GetDataType(),
-          OP_LOGE(
-              ACLNN_ERR_INNER_NULLPTR, "gradWeight data type[%s] should be equal to weight data type[%s]",
-              op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
-              op::ToString(inputTensor_.weight->GetDataType()).GetString()),
+          OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "gradWeight, weight", 
+          (std::to_string(outputTensor_.gradWeight->GetDataType()) + "," 
+          + std::to_string(inputTensor_.weight->GetDataType())).c_str(),
+          "the dtypes of [gradWeight, weight] must be the same"),
           return ACLNN_ERR_PARAM_INVALID);
 
       OP_CHECK(
           outputTensor_.gradBias->GetDataType() == inputTensor_.bias->GetDataType(),
-          OP_LOGE(
-              ACLNN_ERR_INNER_NULLPTR, "gradBias data type[%s] should be equal to bias data type[%s]",
-              op::ToString(outputTensor_.gradBias->GetDataType()).GetString(),
-              op::ToString(inputTensor_.bias->GetDataType()).GetString()),
+          OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "gradBias, bias", 
+            (std::to_string(outputTensor_.gradBias->GetDataType()) + "," 
+            + std::to_string(inputTensor_.bias->GetDataType())).c_str(),
+            "the dtypes of [gradBias, bias] must be the same"),
           return ACLNN_ERR_PARAM_INVALID);
     }
     return ACLNN_SUCCESS;
