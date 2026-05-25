@@ -506,8 +506,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     int32_t Batch = 16;
     std::vector<int64_t> x1Shape = {M, Batch, K};
     std::vector<int64_t> x2Shape = {Batch, K, N};
-    std::vector<int64_t> x1ScaleShape = {M, Batch, static_cast<int64_t>(K/64), 2};
-    std::vector<int64_t> x2ScaleShape = {Batch, static_cast<int64_t>(K/64), N, 2};
+    std::vector<int64_t> x1ScaleShape = {M, Batch, static_cast<int64_t>(K / 64), 2};
+    std::vector<int64_t> x2ScaleShape = {Batch, static_cast<int64_t>(K / 64), N, 2};
     std::vector<int64_t> outShape = {M, Batch, N};
     std::vector<int64_t> permX1Series = {1, 0, 2};
     std::vector<int64_t> permX2Series = {0, 1, 2};
