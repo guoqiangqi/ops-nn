@@ -1047,7 +1047,7 @@ aclnnStatus CreateMatmulOpInfo(
         mmOpInfo.shapeInfo.dtypeBSize);
 
     // 解析当前规格matmulop支持的dtype能力
-    std::shared_ptr<NpuArchMatMulRuleBase> archRule = NpuArchMatMulRule::getInstance();
+    std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
     aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
@@ -2457,9 +2457,7 @@ op::DataType DefaultMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDty
         return op::DataType::DT_FLOAT16;
 }
 
-std::shared_ptr<NpuArchMatMulRuleBase> NpuArchMatMulRule::instance = nullptr;
-
-std::shared_ptr<NpuArchMatMulRuleBase> NpuArchMatMulRule::BuildRule() {
+std::shared_ptr<NpuArchMatMulRuleBase> BuildRule() {
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
             return std::make_shared<Dav2201MatMulRule>(npuArch);
