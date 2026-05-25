@@ -64,8 +64,8 @@ public:
     using ProblemShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // GM ADDR
-    AscendC::LocalTensor<DataTypeIn> cLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    AscendC::LocalTensor<DataTypeIn> cLocalTmp_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<DataTypeIn> cLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
+    AscendC::LocalTensor<DataTypeIn> cLocalTmp_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
     // vector核一次最多计算多少个元素
     int64_t stageSize_ = 0;
