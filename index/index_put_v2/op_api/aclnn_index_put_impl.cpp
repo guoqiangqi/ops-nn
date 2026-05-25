@@ -13,7 +13,8 @@
  * \brief IndexPut Aclnn file
  */
 #include "aclnn_index_put_impl.h"
-#include "index/index_put/op_host/op_api/index_put.h"
+#include "op_api/index_put.h"
+#include "index/index_check/op_api/index_check.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
