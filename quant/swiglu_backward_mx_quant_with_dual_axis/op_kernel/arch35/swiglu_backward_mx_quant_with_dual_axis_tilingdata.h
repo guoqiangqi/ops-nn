@@ -30,6 +30,7 @@ struct SwigluBackwardMxQuantWithDualAxisTilingData {
     int64_t dimNTail;               // N 方向尾块列数
     int64_t yGradRowStride;         // yGrad 在 GM 中的行 stride (= N)
     int64_t dimGradX;               // grad_x 列数 = 2N
+    int64_t dimBatch;               // 非group模式下的batch数量
 };
 
 #endif // OPS_NN_SWIGLU_BACKWARD_MX_QUANT_WITH_DUAL_AXIS_TILINGDATA_H

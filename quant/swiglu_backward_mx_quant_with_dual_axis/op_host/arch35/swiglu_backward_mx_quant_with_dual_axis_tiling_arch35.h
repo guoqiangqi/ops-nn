@@ -54,6 +54,7 @@ struct SwigluBackwardMxQuantWithDualAxisTilingParam {
     int64_t dimNTail{0};
     int64_t workspaceSize{0};
     int64_t dtypeSize{2}; // 输入是fp16/bf16
+    int64_t dimBatch{1}; // 非group模式下batch数量
     ge::DataType yDtype{ge::DT_UNDEFINED};
 };
 

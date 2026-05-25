@@ -187,50 +187,84 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
     const gert::Shape &mxScale2Shape, const gert::Shape &xShape)
 {
     // 开始校验mxScale1和mxScale2的shape是否正确
+    int64_t xDimNum = xShape.GetDimNum();
+    int64_t expectScaleDimNum = xDimNum + 1;
     std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum()) + " and " + std::to_string(mxScale2Shape.GetDimNum());
-    OP_CHECK_IF(mxScale1Shape.GetDimNum() != DIGIT_HTREE || mxScale2Shape.GetDimNum() != DIGIT_HTREE,
+    OP_CHECK_IF(mxScale1Shape.GetDimNum() != expectScaleDimNum || mxScale2Shape.GetDimNum() != expectScaleDimNum,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", dimMsg.c_str(),
-        "mx_scale1 and mx_scale2 shape dims must be three"),
+        ("mx_scale1 and mx_scale2 shape dims must be " + std::to_string(expectScaleDimNum)).c_str()),
         return ge::GRAPH_FAILED);
+    
+    int64_t scaleLastIdx = expectScaleDimNum - 1;
     std::string dimMsgScale =
         Ops::Base::ToString(mxScale1Shape) + " and " + Ops::Base::ToString(mxScale2Shape);
-    OP_CHECK_IF((mxScale1Shape.GetDim(DIGIT_TWO) != DIGIT_TWO) || (mxScale2Shape.GetDim(DIGIT_TWO) != DIGIT_TWO),
+    OP_CHECK_IF((mxScale1Shape.GetDim(scaleLastIdx) != DIGIT_TWO) || (mxScale2Shape.GetDim(scaleLastIdx) != DIGIT_TWO),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", dimMsgScale.c_str(),
         "mx_scale1 and mx_scale2 shape last dim must be 2"),
         return ge::GRAPH_FAILED);
-    std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) +
-        ", the 0th dimension of mx_scale1 shape must be the same as the 0th dimension of x shape.";
-    OP_CHECK_IF(mxScale1Shape.GetDim(0) != tilingParams_.dimM,
+    
+    int64_t dimGradx = tilingParams_.dimN * DIGIT_TWO;
+    int64_t batchDimCount = xDimNum - 2;
+    if (batchDimCount > 0) {
+        for (int i = 0; i < batchDimCount; i++) {
+            std::string reasonMsgBatch = "x shape is " + Ops::Base::ToString(xShape) +
+                ", the " + std::to_string(i) + "th dim of mx_scale1 must match x";
+            OP_CHECK_IF(mxScale1Shape.GetDim(i) != xShape.GetDim(i),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mx_scale1", dimMsg.c_str(),
+            Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsgBatch.c_str()),
+            return ge::GRAPH_FAILED);
+        }
+    }
+
+    int64_t mxscale1MDimIdx = batchDimCount;
+    std::string reasonMsgM = "x shape is " + Ops::Base::ToString(xShape) +
+        ", dimM = " + std::to_string(tilingParams_.dimM) +
+        ", the m-dimension of mx_scale1 shape must equal dimM";
+    OP_CHECK_IF(mxScale1Shape.GetDim(mxscale1MDimIdx) != tilingParams_.dimM,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1",
-        Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsg.c_str()),
+        Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsgM.c_str()),
         return ge::GRAPH_FAILED);
-    int64_t dimGradX = tilingParams_.dimN * DIGIT_TWO;
+    
     int64_t mxScaleShapeDim1 = Ops::Base::CeilDiv(dimGradX, SPLIT_BLOCK_H);
+    int64_t mxScaleShapeDimIdx = batchDimCount + 1;
     std::string reasonMsgDim1 = "x shape is " + Ops::Base::ToString(xShape) +
         ", grad_x column count = " + std::to_string(dimGradX) +
-        ", the value of the 1st dimension of mx_scale1 shape must be equal to Ceil(grad_x_col / 64)";
-    OP_CHECK_IF(mxScale1Shape.GetDim(1) != mxScaleShapeDim1,
+        ", the value of m-dimension of mx_scale1 shape must be equal to Ceil(grad_x_col / 64)";
+    OP_CHECK_IF(mxScale1Shape.GetDim(mxScaleShapeDimIdx) != mxScaleShapeDim1,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1",
         Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsgDim1.c_str()),
         return ge::GRAPH_FAILED);
 
+    if (batchDimCount > 0) {
+        for (int i = 0; i < batchDimCount; i++) {
+            std::string reasonMsgBatch = "x shape is " + Ops::Base::ToString(xShape) +
+                ", the " + std::to_string(i) + "th dim of mx_scale2 must match x";
+            OP_CHECK_IF(mxScale2Shape.GetDim(i) != xShape.GetDim(i),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mx_scale2", dimMsg.c_str(),
+            Ops::Base::ToString(mxScale2Shape).c_str(), reasonMsgBatch.c_str()),
+            return ge::GRAPH_FAILED);
+        }
+    }
+
+    int64_t mxScale2NDimIdx = expectScaleDimNum - 2;
     std::string reasonScale2MsgDim1 =
         "x shape is " + Ops::Base::ToString(xShape) + ", grad_x column count = " + std::to_string(dimGradX) +
-        ", mx_scale2 shape[1] must be equal to grad_x column count";
-    OP_CHECK_IF(mxScale2Shape.GetDim(1) != dimGradX,
+        ", mx_scale2 shape["+ std::to_string(mxScale2NDimIdx) +"] must be equal to grad_x column count";
+    OP_CHECK_IF(mxScale2Shape.GetDim(mxScale2NDimIdx) != dimGradX,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale2",
         Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim1.c_str()),
         return ge::GRAPH_FAILED);
+    
+    int64_t mxScale2MDimIdx = batchDimCount;
     int64_t mxScaleShapeDim2 = tilingParams_.isGroupIdx == 1 ?
         tilingParams_.dimM / SPLIT_BLOCK_H + tilingParams_.numGroups :
         Ops::Base::CeilDiv(tilingParams_.dimM, SPLIT_BLOCK_H);
     std::string reasonScale2MsgDim0 = "x shape is " + Ops::Base::ToString(xShape) + " isGroupIdx is " +
         std::to_string(tilingParams_.isGroupIdx) + " numGroups is " +
-        std::to_string(tilingParams_.numGroups) +
-        " M represents the 0th dimension of x shape, numGroups represents the 0th dimension of group_index shape, "
-        "isGroupIdx indicates whether input group_index exists, when group_index exists, dim0 = CeilDiv(M, 64) + "
-        "numGroups, when not exists, dim0 = FloorDiv(M, 64)";
-    OP_CHECK_IF(mxScale2Shape.GetDim(0) != mxScaleShapeDim2,
+        std::to_string(tilingParams_.numGroups) + "dimM is " + std::to_string(tilingParams_.dimM) +
+        ", mx_scale2 shape m-dim must be " + 
+        (tilingParams_.isGroupIdx == 1 ? "FloorDiv(M, 64) + numGroups" : "CeilDiv(M, 64)");
+    OP_CHECK_IF(mxScale2Shape.GetDim(mxScale2MDimIdx) != mxScaleShapeDim2,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale2",
         Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim0.c_str()),
         return ge::GRAPH_FAILED);
@@ -240,8 +274,16 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
 ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert::Shape &xShape, const gert::Shape &y1Shape,
     const gert::Shape &y2Shape)
 {
+    int64_t xDimNum = xShape.GetDimNum();
+    int64_t y1DimNum = y1Shape.GetDimNum();
+
+    OP_CHECK_IF(xDimNum != y1DimNum,
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x and y1 should have same dim num, actully x dim num is ",
+    (std::to_string(xDimNum) + "and y1 dim num is " + std::to_string(y1DimNum))).c_str(),
+    return ge::GRAPH_FAILED);
+    
     // Last dim must be even (for SwiGLU split)
-    int64_t lastDim = xShape.GetDim(1);
+    int64_t lastDim = xShape.GetDim(xDimNum - 1);
     OP_CHECK_IF(lastDim % DIGIT_TWO != 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
         "input x's last dim must be a multiple of two."),
