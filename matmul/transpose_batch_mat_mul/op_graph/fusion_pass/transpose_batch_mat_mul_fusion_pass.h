@@ -33,13 +33,13 @@ protected:
     std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& matchResult) override;
 
 private:
-    bool CheckPattern1Condition(const std::unique_ptr<MatchResult>& matchResult);
-    bool CheckPattern2Condition(const std::unique_ptr<MatchResult>& matchResult);
+    bool MeetRequirementsPattern1(const std::unique_ptr<MatchResult>& matchResult, GNode& bmmNode);
+    // bool MeetRequirementsPattern2(const std::unique_ptr<MatchResult>& matchResult);
     bool IsTargetPlatform();
     std::string GetPlatform();
     
-    bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, bool& hasTransNode1);
-    bool CheckBatchMatMulNodePattern2(const GNode& bmmNode);
+    bool CheckBmmTranspose(GNode* inNode0, GNode* inNode1);
+    bool CheckBatchMatMulNodePattern1(const GNode& bmmNode);
     bool CheckTransposeNode(const GNode& transNode, const std::vector<int64_t>& expectedPerm);
     bool CheckTransposeNodeFor950(const GNode& transNode, const std::vector<int64_t>& expectedPerm);
     bool GetTransposePermFor950(const GNode& transNode, std::vector<int64_t>& perm);
@@ -60,11 +60,10 @@ private:
     
     bool SetTbmmAttrs(GNode& tbmmNode, const TbmmPerms& perms, int64_t batchSplitFactor);
 
-    std::string nodeName_;
     std::string currentPlatform_;
     int64_t batchSplitFactor_ = 1;
     int64_t batch_ = 1;
-    bool x1TransFlag_ = false;
+    
     bool x2TransFlag_ = false;
     std::vector<int64_t> tbmmShapeX1_;
     std::vector<int64_t> tbmmShapeX2_;
@@ -73,17 +72,9 @@ private:
     Shape x2Shape_;
     Shape yShape_;
     
-    GNode transNode1_;
-    GNode transNode2_;
     GNode transNode3_;
     bool hasTransNode1_ = false;
     bool hasTransNode2_ = false;
-
-    static const std::vector<int64_t> kPerm012;
-    static const std::vector<int64_t> kPerm102;
-    static const std::vector<int64_t> kPerm021;
-    static const int32_t kPattern1InputDim = 3;
-    static const int32_t kPattern2InputDim = 4;
 };
 
 }  // namespace ops
