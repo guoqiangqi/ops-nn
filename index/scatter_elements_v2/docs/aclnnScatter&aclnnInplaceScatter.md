@@ -16,6 +16,10 @@
 ## 功能说明
 
 - 接口功能：将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。
+- 接口职责边界：
+  - `aclnnScatter/aclnnInplaceScatter` 用于通用 scatter 语义，不显式暴露 `include_self`。
+  - `aclnnScatterAdd` 是单独保留的 add 快捷接口，固定为 `reduce=add` 且不暴露 `include_self`。
+  - 凡是调用侧需要显式传入 `include_self` 的规约场景，统一使用 `aclnnScatterReduce/aclnnInplaceScatterReduce`，不再通过 `aclnnScatterAdd` 或本页接口承接。
 
 - 示例：
   对于一个3D tensor，self会按照如下的规则进行更新：
@@ -40,6 +44,7 @@ aclnnScatter和aclnnInplaceScatter实现相同的功能，使用区别如下，�
 
 - aclnnScatter：需新建一个输出张量对象存储计算结果。
 - aclnnInplaceScatter：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
+- 若需要显式配置 `include_self`，请不要使用本页接口，应改用 `aclnnScatterReduce/aclnnInplaceScatterReduce`。
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScatterGetWorkspaceSize”或者“aclnnInplaceScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScatter”或者“aclnnInplaceScatter”接口执行计算。
 
@@ -469,6 +474,10 @@ aclnnStatus aclnnInplaceScatter(
 
 - 确定性计算：
   - aclnnScatter&aclnnInplaceScatter默认确定性实现。
+- 接口边界约束：
+  - 本页接口不显式透传 `include_self`。
+  - `aclnnScatterAdd` 为单独保留接口，但其公共签名中同样不透传 `include_self`。
+  - 所有显式依赖 `include_self` 的 `add/mul/min/max/mean` 路径，统一归 `aclnnScatterReduce/aclnnInplaceScatterReduce` 管理。
 
 ## 调用示例
 

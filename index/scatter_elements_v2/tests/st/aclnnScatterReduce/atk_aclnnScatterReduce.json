@@ -1,0 +1,180 @@
+[{
+  "id": 0,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 1,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 2,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 3,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 2, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 4,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 3, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 5,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 4, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 6,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 5, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 7,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 8,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 2, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 9,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 3, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 10,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 4, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+},
+{
+  "id": 11,
+  "name": "torch.scatter_reduce",
+  "api_type": "function_scatter_reduce_for_aclnn_scatter_reduce",
+  "standard": {"acc": "single_bm", "perf": "not_key"},
+  "inputs": [
+    {"name": "self", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "dim", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 1, "backward": false},
+    {"name": "index", "type": "tensor", "required": true, "dtype": "int64", "shape": [2, 3], "range_values": [0, 2], "backward": false},
+    {"name": "src", "type": "tensor", "required": true, "dtype": "fp32", "shape": [2, 3], "range_values": [-5, 5], "backward": false},
+    {"name": "reduce", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 5, "backward": false},
+    {"name": "include_self", "type": "attr", "required": true, "dtype": "int", "shape": null, "range_values": 0, "backward": false}
+  ],
+  "aclnn_name": "ScatterReduce"
+}]
