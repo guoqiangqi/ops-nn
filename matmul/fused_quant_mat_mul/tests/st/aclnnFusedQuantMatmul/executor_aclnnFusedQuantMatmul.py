@@ -88,50 +88,6 @@ class AclnnFusedQuantMatmul(BaseApi):
                 
             return out.to(self.out_dtype)
 
-        if self.device == "gpu":
-            # 仅 matmul 不支持 int，只把 x1, x2 搬到 CPU 计算
-            x1_cpu = self.x1.cpu()
-            x2_cpu = self.x2.cpu()
-
-            target_device = self.x1.device
-
-            if self.bias == None:
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU 场景 0:  bias - 无")
-                out = torch.matmul(x1_cpu.to(torch.int32), x2_cpu.to(torch.int32)).to(target_device)
-                out = out.to(torch.float32) * self.x2scale.to(torch.float32)
-                out = out.to(torch.float32) * self.x1scale.unsqueeze(-1).to(torch.float32)
-
-            elif self.bias.dtype == torch.int32:
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU 场景 1: bias - INT32")
-                out = torch.matmul(x1_cpu.to(torch.int32), x2_cpu.to(torch.int32)).to(target_device)
-                out = (out + self.bias).to(torch.float32) * self.x2scale.to(torch.float32)
-                out = out.to(torch.float32) * self.x1scale.unsqueeze(-1).to(torch.float32)
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU after matmul x1scale")
-
-            elif self.bias.dtype in [torch.bfloat16, torch.float16, torch.float32]:
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU 场景 2: bias - BFLOAT16/FLOAT16/FLOAT32")
-                out = torch.matmul(x1_cpu.to(torch.int32), x2_cpu.to(torch.int32)).to(target_device)
-                out = out.to(torch.float32) * self.x2scale.to(torch.float32)
-                out = out.to(torch.float32) * self.x1scale.unsqueeze(-1).to(torch.float32)
-                out = out.to(torch.float32) + self.bias.to(torch.float32)
-
-            else:
-                logging.error("输入 dtype 组合无效.")
-                raise ValueError
-            
-            logging.info(f"用例 id: {self.task_result.case_config.id} | GPU before gelu")
-
-            # gelu 全部在GPU上计算
-            if self.fusedoptype == "gelu_erf":
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU 后处理 gelu_erf")
-                out = torch.nn.functional.gelu(out, approximate='none')
-            elif self.fusedoptype == "gelu_tanh":
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU 后处理 gelu_tanh")
-                out = torch.nn.functional.gelu(out, approximate='tanh')
-                logging.info(f"用例 id: {self.task_result.case_config.id} | GPU after gelutanh")
-                
-            return out.to(self.out_dtype)
-
         if self.device == "npu":
             pass
 
