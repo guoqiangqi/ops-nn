@@ -73,6 +73,6 @@ const aclTensor* GemmV3NdNzWithAlphaBeta(const aclTensor* x1,
                                          bool transposeX2,
                                          bool enableHf32,
                                          aclOpExecutor* executor,
-                                         bool need16In32Out = false);
+                                         bool enable16In32Out = false);
 } // namespace l0op
 

@@ -785,7 +785,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     } else if (enable16In32Out && !addmmNeedBroadcast) {
         OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
         // 16in32out场景优先走gemmV3通路
-        castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, beta, alpha, uniqueExecutor.get(), enable16In32Out);
+        castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, alpha, beta, uniqueExecutor.get(), enable16In32Out);
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
         auto biasMmOut = ExecMmOpWithBias(

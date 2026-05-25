@@ -199,10 +199,10 @@ const aclTensor* GemmV3NdNzWithAlphaBeta(const aclTensor* x1,
                                        bool transposeX2,
                                        bool enableHf32,
                                        aclOpExecutor* executor,
-                                       bool need16In32Out)
+                                       bool enable16In32Out)
 {
     L0_DFX(GemmV3NdNzWithAlphaBeta, x1, x2, self, alpha, beta, transposeX1, transposeX2, enableHf32);
-    op::DataType outDtype = need16In32Out ? DataType::DT_FLOAT : self->GetDataType();
+    op::DataType outDtype = enable16In32Out ? DataType::DT_FLOAT : self->GetDataType();
     aclTensor* out = executor->AllocTensor(outDtype, Format::FORMAT_ND, Format::FORMAT_ND);
     auto ret = INFER_SHAPE(
         GemmV3, OP_INPUT(x1, x2, self), OP_OUTPUT(out), OP_ATTR(alpha, beta, transposeX1, transposeX2, enableHf32));

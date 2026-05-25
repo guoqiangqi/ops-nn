@@ -69,10 +69,34 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
+#if defined (FORMAT_A) && (FORMAT_A == FORMAT_FRACTAL_NZ)
+constexpr PpMatMulNS::DataFormat formatA = PpMatMulNS::DataFormat::NZ;
+#else
+constexpr PpMatMulNS::DataFormat formatA = PpMatMulNS::DataFormat::ND;
+#endif
+
+#if defined (FORMAT_B) && (FORMAT_B == FORMAT_FRACTAL_NZ)
+constexpr PpMatMulNS::DataFormat formatB = PpMatMulNS::DataFormat::NZ;
+#else
+constexpr PpMatMulNS::DataFormat formatB = PpMatMulNS::DataFormat::ND;
+#endif
+
 #if defined(ORIG_DTYPE_Y) && (ORIG_DTYPE_Y == DT_FLOAT)
 #define IS_FP32_OUT 1
 #else
 #define IS_FP32_OUT 0
+#endif
+
+#if defined(ORIG_DTYPE_C) && (ORIG_DTYPE_C == DT_FLOAT)
+    #define IS_FP32_BIAS 1
+#else
+    #define IS_FP32_BIAS 0
+#endif
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+    #define IS_A2_A3 1
+#else
+    #define IS_A2_A3 0
 #endif
 
 #define MMV3_IMPL_ACCU(templateFunc, cFormat, ...)                                                                   \
@@ -196,18 +220,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                                            \
     } while (0)
 
-#if defined (FORMAT_A) && (FORMAT_A == FORMAT_NZ)
-constexpr PpMatMulNS::DataFormat formatA = PpMatMulNS::DataFormat::NZ;
-#else
-constexpr PpMatMulNS::DataFormat formatA = PpMatMulNS::DataFormat::ND;
-#endif
-
-#if defined (FORMAT_A) && (FORMAT_A == FORMAT_NZ)
-constexpr PpMatMulNS::DataFormat formatB = PpMatMulNS::DataFormat::NZ;
-#else
-constexpr PpMatMulNS::DataFormat formatB = PpMatMulNS::DataFormat::ND;
-#endif
-
 #define INVOKE_GEMM_V3_BASE_KERNEL(transA, transB, swizzleDirect...)                                                \
     do {                                                                                                            \
         using PpMatMulNS::GemmV3BaseKernel;                                                                         \
@@ -281,7 +293,7 @@ template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIA
 __global__ __aicore__ void gemm_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
-#if (defined(ORIG_DTYPE_C) && (ORIG_DTYPE_C == DT_FLOAT) && !IS_FP32_OUT)
+#if ((IS_FP32_BIAS && !IS_A2_A3) || (IS_A2_A3 && IS_FP32_BIAS && !IS_FP32_OUT))
     REGISTER_TILING_DEFAULT(MatmulTilingData);
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
     GM_ADDR biasGM = nullptr;
