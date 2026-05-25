@@ -157,9 +157,12 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
     int64_t tileDataNum = tileBlockNum * blockElemNum;
     // 输入元素数量对应的block数量
     int64_t inputBlockNum = (inputDataNum + blockElemNum - 1) / blockElemNum;//向上取整
-    int64_t kTileBlockNum = tileBlockNum*0.5;
-    // int64_t maxCoreNum = (inputBlockNum + tileBlockNum - 1) / tileBlockNum;//向上取整
-    int64_t maxCoreNum = (inputBlockNum + kTileBlockNum - 1) / kTileBlockNum;//向上取整
+    
+    // int64_t kTileBlockNum = tileBlockNum*0.5;
+    // int64_t maxCoreNum = (inputBlockNum + kTileBlockNum - 1) / kTileBlockNum;//向上取整
+
+    int64_t maxCoreNum = (inputBlockNum + tileBlockNum - 1) / tileBlockNum;//向上取整
+
     int64_t usedCoreNum = (coreNum < maxCoreNum) ? coreNum : maxCoreNum;
     usedCoreNum = (usedCoreNum >= 1) ? usedCoreNum : 1;
 
