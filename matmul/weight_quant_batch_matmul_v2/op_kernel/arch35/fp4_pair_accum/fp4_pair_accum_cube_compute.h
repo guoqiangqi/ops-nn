@@ -165,7 +165,7 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyAPat
 {
     uint64_t gmOffset = path * param.mSize * param.kSize + param.mOffset * param.kSize + kOffset;
     LocalTensor<xType> dst = (path == 0) ? a0L1_ : a1L1_;
-    CopyGm2L1Direct2D(dst, aGlobal_[gmOffset], param.mL1Size, kReal, kReal, param.kSize);
+    CopyGm2L1Nd2Nz(dst, aGlobal_, gmOffset, param.mL1Size, kReal, param.kSize);
 }
 
 template <typename xType, typename yType, typename biasType>
@@ -213,13 +213,15 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadAL1T
     uint64_t realK, uint64_t l0aOffset, uint64_t l1KOffset, uint64_t mL0Size, uint64_t aL1Stride,
     uint64_t scaleAL1Stride, const LocalTensor<xType>& aL1, const LocalTensor<fp8_e8m0_t>& scaleAL1)
 {
+    (void)aL1Stride;
     LoadData2DParamsV2 loadParams;
     loadParams.mStartPosition = 0;
-    loadParams.kStartPosition = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
+    loadParams.kStartPosition = Fp4PairAccumCeilDiv(l1KOffset, Fp4PairAccumC0Size<xType>());
     loadParams.mStep = Fp4PairAccumCeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
-    loadParams.kStep = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
-    loadParams.srcStride = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(aL1Stride), static_cast<uint64_t>(512));
-    loadParams.dstStride = loadParams.srcStride;
+    loadParams.kStep = Fp4PairAccumCeilDiv(realK, Fp4PairAccumC0Size<xType>());
+    loadParams.srcStride = loadParams.mStep;
+    loadParams.dstStride = loadParams.mStep;
+    loadParams.ifTranspose = false;
 
     LoadData2DMxParams mxParams;
     mxParams.xStartPosition = 0;

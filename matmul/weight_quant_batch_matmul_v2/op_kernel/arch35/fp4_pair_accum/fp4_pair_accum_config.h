@@ -120,6 +120,53 @@ __aicore__ constexpr uint64_t PackedElemToBytes(uint64_t elemCount)
 }
 
 template <typename T>
+__aicore__ constexpr uint64_t Fp4PairAccumC0Size()
+{
+    if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
+        return static_cast<uint64_t>(64);
+    } else if constexpr (IsSameType<T, int8_t>::value || IsSameType<T, uint8_t>::value) {
+        return static_cast<uint64_t>(32);
+    } else {
+        return static_cast<uint64_t>(BLOCK_CUBE);
+    }
+}
+
+template <typename T>
+__aicore__ constexpr bool UseByteDataCopyPad()
+{
+    return IsFp4Packed<T>() || IsSameType<T, int4b_t>::value || IsSameType<T, fp8_e8m0_t>::value;
+}
+
+template <typename T>
+__aicore__ inline void CopyGm2L1Nd2Nz(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint64_t srcOffset,
+                                      uint64_t rows, uint64_t cols, uint64_t srcStride)
+{
+    if (rows == 0 || cols == 0) {
+        return;
+    }
+
+    AscendC::Nd2NzParams nd2nzParams = {};
+    nd2nzParams.ndNum = 1;
+    nd2nzParams.nValue = rows;
+    nd2nzParams.srcNdMatrixStride = 0;
+    nd2nzParams.dstNzC0Stride = Fp4PairAccumCeilAlign(rows, static_cast<uint64_t>(BLOCK_CUBE));
+    nd2nzParams.dstNzNStride = 1;
+    nd2nzParams.dstNzMatrixStride = 0;
+    if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
+        GlobalTensor<int8_t> srcI8;
+        srcI8.SetGlobalBuffer((__gm__ int8_t*)src.GetPhyAddr());
+        auto dstI8 = dst.template ReinterpretCast<int8_t>();
+        nd2nzParams.dValue = PackedElemToBytes<T>(cols);
+        nd2nzParams.srcDValue = PackedElemToBytes<T>(srcStride);
+        AscendC::DataCopy(dstI8, srcI8[PackedElemToBytes<T>(srcOffset)], nd2nzParams);
+    } else {
+        nd2nzParams.dValue = cols;
+        nd2nzParams.srcDValue = srcStride;
+        AscendC::DataCopy(dst, src[srcOffset], nd2nzParams);
+    }
+}
+
+template <typename T>
 __aicore__ inline void CopyGm2L1Direct2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint64_t rows,
                                          uint64_t cols, uint64_t dstStride, uint64_t srcStride)
 {
@@ -135,18 +182,27 @@ __aicore__ inline void CopyGm2L1Direct2D(const LocalTensor<T>& dst, const Global
     copyParams.dstStride = static_cast<uint32_t>(
         Fp4PairAccumCeilDiv(PackedElemToBytes<T>(dstStride - cols), static_cast<uint64_t>(ONE_BLK_SIZE)));
 
-    DataCopyPadExtParams<T> padParams = {};
     uint64_t alignedBlockBytes = Fp4PairAccumCeilAlign(blockBytes, static_cast<uint64_t>(ONE_BLK_SIZE));
-    if (alignedBlockBytes != blockBytes) {
-        padParams.isPad = true;
-        if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
-            padParams.rightPadding = static_cast<uint8_t>((alignedBlockBytes - blockBytes) * 2);
-        } else {
-            padParams.rightPadding = static_cast<uint8_t>((alignedBlockBytes - blockBytes) / sizeof(T));
+    if constexpr (UseByteDataCopyPad<T>()) {
+        GlobalTensor<uint8_t> srcU8;
+        srcU8.SetGlobalBuffer((__gm__ uint8_t*)src.GetPhyAddr());
+        auto dstU8 = dst.template ReinterpretCast<uint8_t>();
+        DataCopyPadExtParams<uint8_t> padParamsU8 = {};
+        if (alignedBlockBytes != blockBytes) {
+            padParamsU8.isPad = true;
+            padParamsU8.rightPadding = static_cast<uint8_t>(alignedBlockBytes - blockBytes);
+            padParamsU8.paddingValue = 0;
         }
-        padParams.paddingValue = 0;
+        DataCopyPad(dstU8, srcU8, copyParams, padParamsU8);
+    } else {
+        DataCopyPadExtParams<T> padParams = {};
+        if (alignedBlockBytes != blockBytes) {
+            padParams.isPad = true;
+            padParams.rightPadding = static_cast<uint8_t>((alignedBlockBytes - blockBytes) / sizeof(T));
+            padParams.paddingValue = 0;
+        }
+        DataCopyPad(dst, src, copyParams, padParams);
     }
-    DataCopyPad(dst, src, copyParams, padParams);
 }
 
 template <typename T>
