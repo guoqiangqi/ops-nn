@@ -30,6 +30,7 @@ enum class HuberLossGradTilingKey : uint32_t
 {
     TILING_KEY_FLOAT = 0,
     TILING_KEY_FLOAT16 = 1,
+    TILING_KEY_BF16 = 2,
 };
 
 template <uint32_t schMode>
@@ -46,6 +47,11 @@ __global__ __aicore__ void huber_loss_grad(GM_ADDR predictions, GM_ADDR targets,
     }
     if constexpr (schMode == static_cast<uint32_t>(HuberLossGradTilingKey::TILING_KEY_FLOAT16)) {
         NsHuberLossGrad::KernelHuberLossGrad<half> op;
+        op.Init(predictions, targets, grad_output, workspace, &tilingData);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(HuberLossGradTilingKey::TILING_KEY_BF16)) {
+        NsHuberLossGrad::KernelHuberLossGrad<bfloat16_t> op;
         op.Init(predictions, targets, grad_output, workspace, &tilingData);
         op.Process();
     }

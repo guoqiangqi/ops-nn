@@ -47,6 +47,10 @@ constexpr uint32_t NUM_QUEUES = 3;
 constexpr uint32_t NUM_TMP_T = 5;
 constexpr uint32_t NUM_TMP_U8 = 1;
 
+// bf16特化 UB 布局: Queue用bf16(2B), 临时缓冲用float(4B)+uint8_t
+constexpr uint32_t NUM_TMP_FLOAT_BF16 = 7;
+constexpr uint32_t NUM_TMP_U8_BF16 = 2;
+
 static uint32_t CalcUbUsage(uint32_t tileLen, uint32_t typeBytes) {
     uint32_t alignT = ((tileLen * typeBytes + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
     uint32_t alignU8 = ((tileLen + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
@@ -72,6 +76,42 @@ static uint32_t FindOptimalTileLength(uint64_t ubSize, uint32_t typeBytes) {
         if (mid < lo) mid = lo;
 
         if (CalcUbUsage(mid, typeBytes) <= ubSize) {
+            best = mid;
+            lo = mid + alignUnit;
+        } else {
+            if (mid <= lo) break;
+            hi = mid - alignUnit;
+        }
+    }
+    return best;
+}
+
+static uint32_t CalcUbUsageBf16(uint32_t tileLen) {
+    uint32_t alignBf16 = ((tileLen * 2 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    uint32_t alignFloat = ((tileLen * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    uint32_t alignU8 = ((tileLen + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+
+    uint32_t total = 0;
+    total += NUM_QUEUES * BUFFER_NUM * alignBf16;
+    total += NUM_TMP_FLOAT_BF16 * alignFloat;
+    total += NUM_TMP_U8_BF16 * alignU8;
+    return total;
+}
+
+static uint32_t FindOptimalTileLengthBf16(uint64_t ubSize) {
+    constexpr uint32_t alignUnit = 32;
+
+    uint32_t lo = alignUnit;
+    uint32_t hi = ubSize / (NUM_QUEUES * BUFFER_NUM * 2 + NUM_TMP_FLOAT_BF16 * 4 + NUM_TMP_U8_BF16);
+    hi = (hi / alignUnit) * alignUnit;
+    if (hi < lo) hi = lo;
+
+    uint32_t best = lo;
+    while (lo <= hi) {
+        uint32_t mid = ((lo + hi) / 2 / alignUnit) * alignUnit;
+        if (mid < lo) mid = lo;
+
+        if (CalcUbUsageBf16(mid) <= ubSize) {
             best = mid;
             lo = mid + alignUnit;
         } else {
@@ -131,7 +171,12 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     // 4. 求解最优tile长度
-    uint32_t tileDataNum = FindOptimalTileLength(ubSize, typeLength);
+    uint32_t tileDataNum;
+    if (dt == ge::DT_BF16) {
+        tileDataNum = FindOptimalTileLengthBf16(ubSize);
+    } else {
+        tileDataNum = FindOptimalTileLength(ubSize, typeLength);
+    }
     uint32_t tileBlockNum = (tileDataNum * typeLength) / BLOCK_SIZE;
 
     // 5. 核间负载均衡
@@ -200,6 +245,9 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
         context->SetTilingKey(tilingKey);
     } else if (dt == ge::DT_FLOAT16) {
         tilingKey = GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_FLOAT16);
+        context->SetTilingKey(tilingKey);
+    } else if (dt == ge::DT_BF16) {
+        tilingKey = GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_BF16);
         context->SetTilingKey(tilingKey);
     } else {
         OP_LOGE(context, "get dtype error");
