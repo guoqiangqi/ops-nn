@@ -67,8 +67,8 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   auto validDim = [](const aclTensor *tensor, int64_t dims, const char* paramName) -> bool {
     int64_t curDims = tensor->GetViewShape().GetDimNum();
     OP_CHECK(curDims == dims,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dimension of %s should be %ld, but get %ld.",
-                paramName, dims, curDims),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, paramName, 
+        std::to_string(curDims).c_str(), std::to_string(dims).c_str()),
         return false);
     return true;
   };

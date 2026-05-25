@@ -643,8 +643,8 @@ static void GetConv3DBackpropAdapterParam(const aclTensor *input, const aclIntAr
     params->adaptPad = executor->AllocIntArray(newPad.data(), 6); // conv3D Pad dim = 6;
     OP_CHECK(params->adaptPad != nullptr, OP_LOGD("newPad alloc failed."), return);
   } else {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GetConv3DBackpropAdapterParam not support: %s with input dim:%ld",
-            op::ToString(socVersion).GetString(), stride->Size());
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "stride", 
+        std::to_string(stride->Size()).c_str(), std::to_string(DIM_3).c_str()),
   }
 }
 

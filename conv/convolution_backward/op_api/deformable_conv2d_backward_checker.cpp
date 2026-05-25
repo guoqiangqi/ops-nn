@@ -126,9 +126,15 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
     OP_CHECK(kH > 0 && kW > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize should be greater than 0, but got KH = %ld, KW = %ld.", kH, kW), return false);
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
+             (std::to_string(kH) + "," + std::to_string(kW)).c_str, 
+             "all axis of [kH, kW] should be greater than 0"),
+             return false);
     OP_CHECK(kH * kW <= MAX_KERNEL_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH[%ld] * kW[%ld] should not exceed 2048.", kH, kW), return false);
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
+             (std::to_string(kH) + "," + std::to_string(kW)).c_str, 
+             "all axis of [kH, kW] should be less than 2048"),
+             return false);
     // stride >= 1
     OP_CHECK((*params_.stride)[INDEX_ZERO] == 1 && (*params_.stride)[INDEX_ONE] == 1 && CheckParamsValue(params_.stride, false),
               OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
@@ -183,9 +189,15 @@ bool DeformableConv2dBackwardChecker::CheckShape()
              "inC must be exactly divisible by deformableGroups"),
              return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC[%ld] and outC[%ld] needs to be divisible by groups[%ld].", inC, outC, params_.groups), return false);
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC,outC", 
+             (std::to_string(inC) + "," + std::to_string(outC)).c_str, 
+             "all axis of [inC, outC] should be divisible by groups"),
+             return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inH[%ld] multiplied by inW[%ld] should not exceed 2147483647.", inH, inW), return false);
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
+             (std::to_string(inC) + "," + std::to_string(outC)).c_str, 
+             "inH * inW should not greater than 2147483647"),
+              return false);
 
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
@@ -216,8 +228,10 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     
     int64_t matmulK = kH * kW * inC / params_.groups;
     OP_CHECK(matmulK <= MAX_MATMUL_K,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,"kH[%ld] multiplied by kW[%ld] multiplied by inC[%ld] divided by groups[%ld] should not exceed 65535.",
-             kH, kW, inC, params_.groups),return false);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "(kH * kW * inC) / params_.groups", 
+             (std::to_string(matmulK)).c_str, 
+             "kH * kW * inC / params_.groups should not greater than 65535"),
+             return false);
     return true;
 }
 
