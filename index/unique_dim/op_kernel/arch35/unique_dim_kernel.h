@@ -121,10 +121,10 @@ public:
         Phase1_BlockSort();
         SyncAll();
 
-        Phase2_CrossCoreMerge();
+        // Phase2_CrossCoreMerge();
 
-        Phase3_AdjacentDiff();
-        SyncAll();
+        // Phase3_AdjacentDiff();
+        // SyncAll();
 
         // Phase4_PrefixSum();
 
