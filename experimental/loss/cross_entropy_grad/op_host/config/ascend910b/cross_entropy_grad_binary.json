@@ -50,7 +50,7 @@
         {
           "name": "target",
           "index": 1,
-          "dtype": "int16",
+          "dtype": "int32",
           "format": "ND",
           "paramType": "required",
           "shape": [-2],
@@ -62,6 +62,40 @@
           "name": "grad_input",
           "index": 0,
           "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ]
+    },
+    {
+      "bin_filename": "CrossEntropyGrad_22243837238e1555db7b997c7bce2928",
+      "inputs": [
+        {
+          "name": "logits",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "target",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "grad_input",
+          "index": 0,
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
           "shape": [-2],

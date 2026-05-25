@@ -45,21 +45,21 @@ $$
       <td>logits</td>
       <td>输入</td>
       <td>预测 logits，形状为 [*, num_classes]。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>target</td>
       <td>输入</td>
       <td>目标类别索引，形状与 logits 的 batch 维度一致。</td>
-      <td>INT32、INT16</td>
+      <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_input</td>
       <td>输出</td>
       <td>CrossEntropy 梯度计算结果。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -67,7 +67,8 @@ $$
 ## 约束说明
 
 - logits: FLOAT 仅可与 target: INT32 搭配使用。
-- logits: FLOAT16 仅可与 target: INT16 搭配使用。
+- logits: FLOAT16 仅可与 target: INT32 搭配使用。
+- logits: BFLOAT16 仅可与 target: INT32 搭配使用。
 - 当 logits 最后维度（num_classes）过大导致 UB 无法容纳完整行时，自动启用列分割模式。
 
 ## 调用说明

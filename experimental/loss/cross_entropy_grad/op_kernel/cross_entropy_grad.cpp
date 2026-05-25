@@ -29,7 +29,8 @@
 enum class CrossEntropyGradTilingKey : uint32_t
 {
     TILING_KEY_FLOAT_INT32 = 0,
-    TILING_KEY_FLOAT16_INT16 = 1,
+    TILING_KEY_FLOAT16_INT32 = 1,
+    TILING_KEY_BF16_INT32 = 2,
 };
 
 template <uint32_t schMode>
@@ -44,8 +45,13 @@ __global__ __aicore__ void cross_entropy_grad(GM_ADDR logits, GM_ADDR target,
         op.Init(logits, target, grad_input, workspace, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_FLOAT16_INT16)) {
-        KernelCrossEntropyGrad<half, int16_t> op;
+    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_FLOAT16_INT32)) {
+        KernelCrossEntropyGrad<half, int32_t> op;
+        op.Init(logits, target, grad_input, workspace, &tilingData);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_BF16_INT32)) {
+        KernelCrossEntropyGrad<bfloat16_t, int32_t> op;
         op.Init(logits, target, grad_input, workspace, &tilingData);
         op.Process();
     }

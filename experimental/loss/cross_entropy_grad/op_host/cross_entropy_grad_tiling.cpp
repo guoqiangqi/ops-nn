@@ -77,6 +77,32 @@ static uint32_t CalcUbUsageFull(uint32_t trn, uint32_t effectiveColLen, uint32_t
     return total;
 }
 
+// bf16 UB计算：Queue用bf16(2B)，临时缓冲用float(4B)
+static uint32_t CalcUbUsageBf16(uint32_t trn, uint32_t effectiveColLen)
+{
+    uint32_t colBytesAlignBf16 = ((effectiveColLen * 2 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    uint32_t colBytesAlignF32 = ((effectiveColLen * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    uint32_t colAlign32F32 = colBytesAlignF32 / 4;
+
+    uint32_t elementsPerBlock = BLOCK_SIZE / 4;
+    uint32_t elementsPerRepeat = 256 / 4;
+    uint32_t firstMaxRepeat = (colAlign32F32 + elementsPerRepeat - 1) / elementsPerRepeat;
+    uint32_t iter1OutputCount = firstMaxRepeat * 2;
+    uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
+    uint32_t workLocalSize = ((workLocalElements * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    uint32_t fixed = workLocalSize * 2;
+
+    uint32_t total = fixed;
+    total += 2u * trn * colBytesAlignBf16;                                         // logits queue bf16 (双缓冲)
+    total += 2u * trn * colBytesAlignBf16;                                         // grad queue bf16 (双缓冲)
+    total += 2u * ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;         // target queue int32 (双缓冲)
+    total += trn * colBytesAlignF32;                                               // logitsFloatBuf (单缓冲)
+    total += trn * colBytesAlignF32;                                               // gradFloatBuf (单缓冲)
+    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;              // maxBuf float (单缓冲)
+    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;              // sumBuf float (单缓冲)
+    return total;
+}
+
 struct CrossEntropyGradCompileInfo {
 };
 
@@ -147,8 +173,10 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     uint32_t tilingKeyVal = 0;
     if (dt == ge::DT_FLOAT && targetDt == ge::DT_INT32) {
         tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_FLOAT_INT32);
-    } else if (dt == ge::DT_FLOAT16 && targetDt == ge::DT_INT16) {
-        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_FLOAT16_INT16);
+    } else if (dt == ge::DT_FLOAT16 && targetDt == ge::DT_INT32) {
+        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_FLOAT16_INT32);
+    } else if (dt == ge::DT_BF16 && targetDt == ge::DT_INT32) {
+        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_BF16_INT32);
     } else {
         OP_LOGE(context, "unsupported dtype combination");
         return ge::GRAPH_FAILED;
@@ -171,16 +199,19 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     }
 
     // 5. Step 1: 正常模式 — 全行宽二分搜索最大 tileRowNum
+    bool isBf16 = (dt == ge::DT_BF16);
     uint32_t tileRowNum = 0;
     {
         uint32_t lo = 1, hi = totalRows;
         while (lo < hi) {
             uint32_t mid = lo + (hi - lo + 1) / 2;
-            if (CalcUbUsageFull(mid, rowLen, typeBytes, targetBytes) <= ubSize) lo = mid;
+            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, rowLen) : CalcUbUsageFull(mid, rowLen, typeBytes, targetBytes);
+            if (ubUsed <= ubSize) lo = mid;
             else hi = mid - 1;
         }
         tileRowNum = lo;
-        if (CalcUbUsageFull(tileRowNum, rowLen, typeBytes, targetBytes) > ubSize) {
+        uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(tileRowNum, rowLen) : CalcUbUsageFull(tileRowNum, rowLen, typeBytes, targetBytes);
+        if (ubUsed > ubSize) {
             tileRowNum = 0;
         }
     }
@@ -196,12 +227,13 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         uint32_t clo = 1, chi = rowLen;
         while (clo < chi) {
             uint32_t cmid = clo + (chi - clo + 1) / 2;
-            if (CalcUbUsageFull(1, cmid, typeBytes, targetBytes) <= ubSize) clo = cmid;
+            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(1, cmid) : CalcUbUsageFull(1, cmid, typeBytes, targetBytes);
+            if (ubUsed <= ubSize) clo = cmid;
             else chi = cmid - 1;
         }
         tileCols = clo;
 
-        uint32_t alignUnit = BLOCK_SIZE / typeBytes;
+        uint32_t alignUnit = isBf16 ? (BLOCK_SIZE / 2) : (BLOCK_SIZE / typeBytes);
         tileCols = (tileCols / alignUnit) * alignUnit;
         if (tileCols == 0) tileCols = alignUnit;
 
@@ -210,7 +242,8 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         uint32_t lo = 1, hi = totalRows;
         while (lo < hi) {
             uint32_t mid = lo + (hi - lo + 1) / 2;
-            if (CalcUbUsageFull(mid, tileCols, typeBytes, targetBytes) <= ubSize) lo = mid;
+            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, tileCols) : CalcUbUsageFull(mid, tileCols, typeBytes, targetBytes);
+            if (ubUsed <= ubSize) lo = mid;
             else hi = mid - 1;
         }
         tileRowNum = lo;
