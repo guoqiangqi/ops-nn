@@ -1112,7 +1112,7 @@ private:
                                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
             if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
-                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2) * (BYTE_BLOCK_FOR_BF16 * 2);
+                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
             }
         }
     }
