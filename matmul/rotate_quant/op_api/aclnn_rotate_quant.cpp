@@ -148,6 +148,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
     OP_CHECK(N % K == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by K."), return false);
     int64_t nKRatio = N / K;
     if (scaleDtype == op::DataType::DT_FLOAT8_E8M0) {
+        OP_CHECK(K == 32 || K == 64 || K == 128, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation last dim size must be in [32, 64, 128]."), return false);
         auto xDimNum = xShape.GetDimNum();
         OP_CHECK(xDimNum >= 1 && xDimNum <= MAX_X_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor dim num should be in range [1, 7]."), return false);
         auto rotDimNum = rotShape.GetDimNum();
@@ -222,17 +223,36 @@ static bool CheckAxisValid(int64_t axis, const aclTensor* x)
     return true;
 }
 
+static bool CheckRoundModeValid(const char* roundModeValue, const aclTensor* yOut)
+{
+    const std::string roundMode = std::string(roundModeValue);
+    OP_CHECK(roundMode == "rint" || roundMode == "floor" || roundMode == "round", 
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "round_mode should be one of {rint, floor, round}."), return false);
+    if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
+        OP_CHECK(roundMode == "rint", 
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When yOut's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."), return false);
+    }
+    return true;
+}
+
 static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 {
     OP_CHECK(scaleAlg >= 0 && scaleAlg <= 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be in range [0, 2], scaleAlg [%ld].", scaleAlg), return false);
     if (yOut->GetDataType() == op::DataType::DT_FLOAT4_E2M1) {
         OP_CHECK(scaleAlg == 0 || scaleAlg == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 2 for MXFP4 output."), return false);
+    } else if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
+        OP_CHECK(scaleAlg == 0 || scaleAlg == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 1 for MXFP8 output."), return false);
     }
     return true;
 }
 
-static bool CheckDstTypeMaxValid(double dstTypeMax)
+static bool CheckDstTypeMaxValid(double dstTypeMax, const aclTensor* yOut, int64_t scaleAlg)
 {
+    if (yOut->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
+        OP_CHECK(dstTypeMax >= SIX && dstTypeMax <= TWELVE,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When yOut's data type is FLOAT4_E2M1 and scaleAlg is 2, dstTypeMax must be in [6.0, 12.0], dstTypeMax [%f].", dstTypeMax),
+                 return false);
+    }
     OP_CHECK(dstTypeMax == ZERO || (dstTypeMax >= SIX && dstTypeMax <= TWELVE),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6, 12], dstTypeMax [%f].", dstTypeMax),
              return false);
@@ -285,8 +305,9 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
 
     CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
     const char* roundModeValue = (round_mode != nullptr) ? round_mode : "rint";
+    CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckScaleAlgValid(scale_alg, yOut), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckDstTypeMaxValid(dst_type_max), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDstTypeMaxValid(dst_type_max, yOut, scale_alg), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTransValid(trans), ACLNN_ERR_PARAM_INVALID);
 
     if (x->IsEmpty() || rotation->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
