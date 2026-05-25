@@ -14,18 +14,27 @@
  */
 #pragma once
 
-#include "basic_api/fp4_pair_accum_basic_api_v1.h"
+#include "fp4_pair_accum_config.h"
 
+using AscendC::FixpipeParamsC310;
 using AscendC::GlobalTensor;
+using AscendC::HardEvent;
+using AscendC::LoadData2DMxParams;
+using AscendC::LoadData2DParamsV2;
 using AscendC::LocalTensor;
+using AscendC::MmadParams;
 using AscendC::PipeBarrier;
+using AscendC::SetFlag;
+using AscendC::TEventID;
 using AscendC::TPosition;
+using AscendC::WaitFlag;
 
 namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum {
 
-template <typename xType, typename yType, typename biasType,
-          typename BasicApi = Fp4PairAccumBasicApiV1<xType, yType, biasType>>
+template <typename xType, typename yType, typename biasType>
 class Fp4PairAccumCubeCompute {
+    using L0DataType = typename AscendC::GetL0DataType<xType, true>::Type;
+
 public:
     __aicore__ inline Fp4PairAccumCubeCompute() {}
     __aicore__ inline void Init(const Fp4PairAccumTiling& tiling, TPipe* pipe);
@@ -43,7 +52,23 @@ private:
     __aicore__ inline void CopyScaleBGmToL1(const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal);
     __aicore__ inline void CopyBiasGmToL1(const Fp4PairAccumOffsetParam& param);
     __aicore__ inline void LaunchPairAccum(const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal);
-    __aicore__ inline void GetTensorC(const Fp4PairAccumOffsetParam& param);
+    __aicore__ inline void LoadAL1ToL0A(uint64_t realK, uint64_t l0aOffset, uint64_t l1KOffset, uint64_t mL0Size,
+                                        uint64_t aL1Stride, uint64_t scaleAL1Stride,
+                                        const LocalTensor<xType>& aL1,
+                                        const LocalTensor<fp8_e8m0_t>& scaleAL1);
+    __aicore__ inline void LoadBL1ToL0B(uint64_t realK, uint64_t l0bOffset, uint64_t l1KOffset, uint64_t nL0Size,
+                                        uint64_t bL1Stride, uint64_t scaleBL1Stride,
+                                        const LocalTensor<xType>& bL1,
+                                        const LocalTensor<fp8_e8m0_t>& scaleBL1);
+    __aicore__ inline void LoadBiasToBt(uint64_t nL0Size);
+    __aicore__ inline void DoMmadCompute(bool firstAccum, bool finalAccum, bool useBias, uint64_t realK,
+                                         uint64_t l0aOffset, uint64_t l0bOffset, uint64_t mL0Size,
+                                         uint64_t nL0Size);
+    __aicore__ inline void FixL0CToGm(const Fp4PairAccumOffsetParam& param);
+
+    TEventID eventIdMToMte1A0_ = 3;
+    TEventID eventIdMToMte1A1B_ = 4;
+    TEventID eventIdMte1ToM_ = 3;
 
     GlobalTensor<xType> aGlobal_;
     GlobalTensor<xType> bGlobal_;
@@ -60,12 +85,16 @@ private:
     LocalTensor<fp8_e8m0_t> scaleBL1_;
     LocalTensor<biasType> biasL1_;
 
-    BasicApi basicApi_;
+    LocalTensor<L0DataType> l0a_{TPosition::A2, 0, 64 * 1024 / sizeof(L0DataType)};
+    LocalTensor<L0DataType> l0b_{TPosition::B2, 0, 64 * 1024 / sizeof(L0DataType)};
+    LocalTensor<float> l0c_{TPosition::CO1, 0, FP4_PAIR_ACCUM_L1_M * FP4_PAIR_ACCUM_L1_N};
+    LocalTensor<float> biasTable_{TPosition::C2, 0, 4 * 1024 / sizeof(float)};
+
     bool hasBias_ = false;
 };
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::Init(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Init(
     const Fp4PairAccumTiling& tiling, TPipe* pipe)
 {
     (void)pipe;
@@ -105,11 +134,13 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
         KERNEL_LOG(KERNEL_ERROR, "fp4 pair accum L1 usage[%lu] exceeds 512KB.", offsetBytes);
     });
 #endif
-    basicApi_.Init();
+
+    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
+    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::UpdateGlobalAddr(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::UpdateGlobalAddr(
     __gm__ xType* a, __gm__ xType* b, __gm__ fp8_e8m0_t* scaleA, __gm__ fp8_e8m0_t* scaleB, __gm__ biasType* bias,
     __gm__ yType* y)
 {
@@ -123,8 +154,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
     yGlobal_.SetGlobalBuffer(y);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::CopyAPathGmToL1(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyAPathGmToL1(
     uint64_t path, const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t gmOffset = path * param.mSize * param.kSize + param.mOffset * param.kSize + kOffset;
@@ -132,16 +163,16 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
     CopyGm2L1Direct2D(dst, aGlobal_[gmOffset], param.mL1Size, kReal, kReal, param.kSize);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::CopyBGmToL1(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyBGmToL1(
     const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t gmOffset = param.nOffset * param.kSize + kOffset;
     CopyGm2L1Direct2D(bL1_, bGlobal_[gmOffset], param.nL1Size, kReal, kReal, param.kSize);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::CopyScaleAPathGmToL1(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyScaleAPathGmToL1(
     uint64_t path, const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t scaleKOffset = kOffset / MX_GROUPSIZE;
@@ -151,8 +182,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
     CopyGm2L1Direct2D(dst, scaleAGlobal_[gmOffset], param.mL1Size, scaleRealK, scaleRealK, param.scaleKSize);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::CopyScaleBGmToL1(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyScaleBGmToL1(
     const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t scaleKOffset = kOffset / MX_GROUPSIZE;
@@ -161,8 +192,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
     CopyGm2L1Direct2D(scaleBL1_, scaleBGlobal_[gmOffset], param.nL1Size, scaleRealK, scaleRealK, param.scaleKSize);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::CopyBiasGmToL1(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyBiasGmToL1(
     const Fp4PairAccumOffsetParam& param)
 {
     if (!hasBias_) {
@@ -172,36 +203,144 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
                       CeilAlign(param.nL1Size, static_cast<uint64_t>(BLOCK_CUBE)));
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::LaunchPairAccum(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadAL1ToL0A(
+    uint64_t realK, uint64_t l0aOffset, uint64_t l1KOffset, uint64_t mL0Size, uint64_t aL1Stride,
+    uint64_t scaleAL1Stride, const LocalTensor<xType>& aL1, const LocalTensor<fp8_e8m0_t>& scaleAL1)
+{
+    LoadData2DParamsV2 loadParams;
+    loadParams.mStartPosition = 0;
+    loadParams.kStartPosition = CeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
+    loadParams.mStep = CeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    loadParams.kStep = CeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
+    loadParams.srcStride = CeilDiv(PackedElemToBytes<xType>(aL1Stride), static_cast<uint64_t>(512));
+    loadParams.dstStride = loadParams.srcStride;
+
+    LoadData2DMxParams mxParams;
+    mxParams.xStartPosition = 0;
+    mxParams.yStartPosition = l1KOffset / MX_GROUPSIZE;
+    mxParams.xStep = CeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    mxParams.yStep = CeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
+    mxParams.srcStride = scaleAL1Stride;
+    mxParams.dstStride = mxParams.yStep;
+
+    AscendC::LoadData(l0a_[l0aOffset], aL1, scaleAL1, loadParams, mxParams);
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadBL1ToL0B(
+    uint64_t realK, uint64_t l0bOffset, uint64_t l1KOffset, uint64_t nL0Size, uint64_t bL1Stride,
+    uint64_t scaleBL1Stride, const LocalTensor<xType>& bL1, const LocalTensor<fp8_e8m0_t>& scaleBL1)
+{
+    LoadData2DParamsV2 loadParams;
+    loadParams.mStartPosition = 0;
+    loadParams.kStartPosition = CeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
+    loadParams.mStep = CeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    loadParams.kStep = CeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
+    loadParams.srcStride = CeilDiv(PackedElemToBytes<xType>(bL1Stride), static_cast<uint64_t>(512));
+    loadParams.dstStride = loadParams.srcStride;
+
+    LoadData2DMxParams mxParams;
+    mxParams.xStartPosition = 0;
+    mxParams.yStartPosition = l1KOffset / MX_GROUPSIZE;
+    mxParams.xStep = CeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    mxParams.yStep = CeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
+    mxParams.srcStride = scaleBL1Stride;
+    mxParams.dstStride = mxParams.yStep;
+
+    AscendC::LoadData(l0b_[l0bOffset], bL1, scaleBL1, loadParams, mxParams);
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadBiasToBt(
+    uint64_t nL0Size)
+{
+    AscendC::DataCopy(biasTable_[FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32], biasL1_,
+                      {1, static_cast<uint16_t>(CeilDiv(nL0Size * sizeof(float), static_cast<uint64_t>(64))), 0, 0});
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoMmadCompute(
+    bool firstAccum, bool finalAccum, bool useBias, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset,
+    uint64_t mL0Size, uint64_t nL0Size)
+{
+    MmadParams mmParams;
+    mmParams.m = mL0Size;
+    mmParams.n = nL0Size;
+    mmParams.k = realK;
+    mmParams.disableGemv = true;
+    mmParams.cmatrixSource = false;
+    mmParams.cmatrixInitVal = firstAccum && !useBias;
+    mmParams.unitFlag = finalAccum ? FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE : FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE;
+
+    SetFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    WaitFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    if (useBias) {
+        AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset],
+                      biasTable_[FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32], mmParams);
+    } else {
+        AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset], mmParams);
+    }
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LaunchPairAccum(
     const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
-    Fp4PairAccumApiParams apiParams;
-    apiParams.isBias = hasBias_;
-    apiParams.isFirstGmK = (kOffset == 0);
-    apiParams.isLastGmK = (kOffset + kReal >= param.kSize);
-    apiParams.l0MSize = param.mL1Size;
-    apiParams.l0NSize = param.nL1Size;
-    apiParams.l1KSize = kReal;
-    apiParams.l0KSize = FP4_PAIR_ACCUM_L0_K;
-    apiParams.aL1Stride = kReal;
-    apiParams.bL1Stride = kReal;
-    apiParams.scaleAL1Stride = CeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
-    apiParams.scaleBL1Stride = apiParams.scaleAL1Stride;
+    uint64_t scaleL1Stride = CeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
+    for (uint64_t l1KOffset = 0; l1KOffset < kReal; l1KOffset += FP4_PAIR_ACCUM_L0_K) {
+        uint64_t realL0K =
+            (l1KOffset + FP4_PAIR_ACCUM_L0_K) > kReal ? kReal - l1KOffset : FP4_PAIR_ACCUM_L0_K;
+        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+        LoadBL1ToL0B(realL0K, FP4_PAIR_ACCUM_L0B_OFFSET_B8, l1KOffset, param.nL1Size, kReal, scaleL1Stride, bL1_,
+                     scaleBL1_);
 
-    basicApi_.Iterate(a0L1_, a1L1_, bL1_, scaleA0L1_, scaleA1L1_, scaleBL1_, biasL1_, apiParams);
+        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
+        LoadAL1ToL0A(realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8, l1KOffset, param.mL1Size, kReal, scaleL1Stride,
+                     a0L1_, scaleA0L1_);
+        bool firstAccum = (kOffset == 0) && (l1KOffset == 0);
+        bool useBias = hasBias_ && firstAccum;
+        if (useBias) {
+            LoadBiasToBt(param.nL1Size);
+        }
+        DoMmadCompute(firstAccum, false, useBias, realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8,
+                      FP4_PAIR_ACCUM_L0B_OFFSET_B8, param.mL1Size, param.nL1Size);
+        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
+
+        LoadAL1ToL0A(realL0K, FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8, l1KOffset, param.mL1Size, kReal, scaleL1Stride,
+                     a1L1_, scaleA1L1_);
+        bool finalAccum = (kOffset + kReal >= param.kSize) && (l1KOffset + realL0K >= kReal);
+        DoMmadCompute(false, finalAccum, false, realL0K, FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8,
+                      FP4_PAIR_ACCUM_L0B_OFFSET_B8, param.mL1Size, param.nL1Size);
+        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+    }
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::GetTensorC(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::FixL0CToGm(
     const Fp4PairAccumOffsetParam& param)
 {
+    constexpr uint64_t FP32_64_AS_UINT64 = 0x42800000;
+
     uint64_t outOffset = param.mOffset * param.nSize + param.nOffset;
-    basicApi_.GetTensorC(param.mL1Size, param.nL1Size, param.nSize, yGlobal_[outOffset]);
+    FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
+    fixParams.mSize = param.mL1Size;
+    fixParams.nSize = param.nL1Size;
+    fixParams.srcStride = CeilAlign(param.mL1Size, static_cast<uint64_t>(BLOCK_CUBE));
+    fixParams.dstStride = param.nSize;
+    if constexpr (IsSameType<yType, bfloat16_t>::value) {
+        fixParams.quantPre = QuantMode_t::QF322BF16_PRE;
+    } else {
+        fixParams.quantPre = QuantMode_t::QF322F16_PRE;
+    }
+    fixParams.deqScalar = FP32_64_AS_UINT64;
+    fixParams.unitFlag = FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE;
+    fixParams.params.ndNum = 1;
+    AscendC::Fixpipe<yType, float, AscendC::CFG_ROW_MAJOR>(yGlobal_[outOffset], l0c_, fixParams);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::Compute(
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Compute(
     const Fp4PairAccumOffsetParam& param)
 {
     if (hasBias_) {
@@ -221,13 +360,14 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>
         LaunchPairAccum(param, kOffset, kReal);
     }
 
-    GetTensorC(param);
+    FixL0CToGm(param);
 }
 
-template <typename xType, typename yType, typename biasType, typename BasicApi>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType, BasicApi>::End()
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::End()
 {
-    basicApi_.End();
+    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
+    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum

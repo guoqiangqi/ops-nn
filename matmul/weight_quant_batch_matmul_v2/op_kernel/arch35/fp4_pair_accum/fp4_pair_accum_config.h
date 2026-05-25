@@ -39,7 +39,10 @@ static constexpr uint64_t FP4_PAIR_ACCUM_DEFAULT_K_L1 = 512;
 static constexpr uint64_t FP4_PAIR_ACCUM_L1_SIZE_BYTES = 512 * 1024;
 static constexpr uint64_t FP4_PAIR_ACCUM_L0_BUFFER_NUM = 2;
 static constexpr uint64_t FP4_PAIR_ACCUM_L0_OFFSET_B8 = 32 * 1024;
-static constexpr uint64_t FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32 = 2 * 256;
+static constexpr uint64_t FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8 = 0;
+static constexpr uint64_t FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8 = FP4_PAIR_ACCUM_L0_OFFSET_B8;
+static constexpr uint64_t FP4_PAIR_ACCUM_L0B_OFFSET_B8 = 0;
+static constexpr uint64_t FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32 = 0;
 static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE = 2;
 static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE = 3;
 static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_M = FP4_PAIR_ACCUM_L1_M;
@@ -68,20 +71,6 @@ struct Fp4PairAccumOffsetParam {
     uint64_t nL1Size;
     uint64_t kL1Size;
     uint64_t scaleKSize;
-};
-
-struct Fp4PairAccumApiParams {
-    bool isBias;
-    bool isFirstGmK;
-    bool isLastGmK;
-    uint64_t l0MSize;
-    uint64_t l0NSize;
-    uint64_t l1KSize;
-    uint64_t l0KSize;
-    uint64_t aL1Stride;
-    uint64_t bL1Stride;
-    uint64_t scaleAL1Stride;
-    uint64_t scaleBL1Stride;
 };
 
 __aicore__ inline Fp4PairAccumTiling GetFp4PairAccumMockTiling()
