@@ -18,6 +18,7 @@ using namespace AscendC;
 constexpr int32_t SIMT_BLOCK_DIM = 256;
 constexpr int32_t ITEMS_PER_THREAD = 2;
 constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 512
+constexpr int32_t GM_BLOCK_DIM = 2048; // more threads for GM-bound ops (transpose, copy)
 
 // ============================================================
 // Scalar compare helper: bf16/double use totalOrder via unsigned integer
@@ -130,7 +131,7 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
 // For dim=0 (outerSize=1), this is a no-op (identity layout).
 // ============================================================
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+__simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
 inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSize,
                               __gm__ T *src, __gm__ T *dst)
 {
@@ -160,7 +161,7 @@ inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSiz
 // Simt flat copy: dst[i] = src[i] for i in [0, total)
 // ============================================================
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+__simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
 inline void SimtCopyFlat(int64_t total, __gm__ T *src, __gm__ T *dst)
 {
     if (Simt::GetThreadIdx() == 0) {

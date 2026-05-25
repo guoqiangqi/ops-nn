@@ -187,7 +187,7 @@ private:
             return;
         }
         Simt::VF_CALL<SimtTransposeDim<T>>(
-            Simt::Dim3(blockDimX_),
+            Simt::Dim3(GM_BLOCK_DIM),
             outerSize_, numInp_, innerSize_,
             effectiveInputFlat_,
             (__gm__ T *)(ws_ + transposeDstOffset_));
@@ -209,7 +209,7 @@ private:
         int64_t numOut = numOut_;
         // valueOut [numOut, outerSize, innerSize] → workspace [outerSize, numOut, innerSize]
         Simt::VF_CALL<SimtTransposeDim<T>>(
-            Simt::Dim3(blockDimX_),
+            Simt::Dim3(GM_BLOCK_DIM),
             numOut, outerSize_, innerSize_,
             (__gm__ T *)valueOutGm_.GetPhyAddr(),
             (__gm__ T *)(ws_ + transposeDstOffset_));
@@ -218,7 +218,7 @@ private:
         // Copy workspace → valueOut
         int64_t totalCopy = numOut * rowLen_;
         Simt::VF_CALL<SimtCopyFlat<T>>(
-            Simt::Dim3(blockDimX_),
+            Simt::Dim3(GM_BLOCK_DIM),
             totalCopy,
             (__gm__ T *)(ws_ + transposeDstOffset_),
             (__gm__ T *)valueOutGm_.GetPhyAddr());
