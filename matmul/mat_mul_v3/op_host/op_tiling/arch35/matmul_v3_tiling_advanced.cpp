@@ -60,6 +60,15 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
+    size_t SHIFT_VALUE_INDEX = 4;
+    int64_t fixed_shift_value = -2;
+    auto attrs = context->GetAttrs();
+    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
+        fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
+    }
+    
+    OP_LOGD("hhhhhhhhhhhhhh", "fixed_shift_value is %ld", fixed_shift_value);
 }
 
 ge::graphStatus IsValidDtype(const MatMulV3Args &args)
