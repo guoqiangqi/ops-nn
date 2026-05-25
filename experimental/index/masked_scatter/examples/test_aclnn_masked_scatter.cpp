@@ -74,10 +74,10 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. Create input and output tensors.
-    std::vector<int64_t> selfShape = {8};
-    std::vector<int64_t> maskShape = {8};
-    std::vector<int64_t> sourceShape = {4};
-    std::vector<int64_t> outShape = {8};
+    constexpr int64_t dataSize = 1024;
+    std::vector<int64_t> selfShape = {dataSize};
+    std::vector<int64_t> maskShape = {dataSize};
+    std::vector<int64_t> outShape = {dataSize};
     void* selfDeviceAddr = nullptr;
     void* maskDeviceAddr = nullptr;
     void* sourceDeviceAddr = nullptr;
@@ -86,10 +86,29 @@ int main()
     aclTensor* mask = nullptr;
     aclTensor* source = nullptr;
     aclTensor* out = nullptr;
-    std::vector<float> selfHostData = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f};
-    std::vector<uint8_t> maskHostData = {1, 0, 1, 0, 1, 0, 1, 0};
-    std::vector<float> sourceHostData = {10.0f, 20.0f, 30.0f, 40.0f};
-    std::vector<float> outHostData(8, 0.0f);
+    std::vector<float> selfHostData(dataSize, 0.0f);
+    std::vector<uint8_t> maskHostData(dataSize, 0);
+    int64_t sourceSize = 0;
+    for (int64_t i = 0; i < dataSize; ++i) {
+        selfHostData[i] = static_cast<float>(i);
+        if (i % 3 == 0 || i % 7 == 0) {
+            maskHostData[i] = 1;
+            ++sourceSize;
+        }
+    }
+    std::vector<int64_t> sourceShape = {sourceSize};
+    std::vector<float> sourceHostData(sourceSize, 0.0f);
+    for (int64_t i = 0; i < sourceSize; ++i) {
+        sourceHostData[i] = 10000.0f + static_cast<float>(i);
+    }
+    std::vector<float> expectedHostData = selfHostData;
+    int64_t sourceIdx = 0;
+    for (int64_t i = 0; i < dataSize; ++i) {
+        if (maskHostData[i] != 0) {
+            expectedHostData[i] = sourceHostData[sourceIdx++];
+        }
+    }
+    std::vector<float> outHostData(dataSize, 0.0f);
 
     // Create self aclTensor.
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -130,8 +149,21 @@ int main()
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    int64_t mismatch = 0;
+    int64_t firstMismatch = -1;
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        if (resultData[i] != expectedHostData[i]) {
+            if (firstMismatch < 0) {
+                firstMismatch = i;
+            }
+            ++mismatch;
+        }
+    }
+    LOG_PRINT("dataSize: %ld, sourceSize: %ld, mismatch: %ld\n", dataSize, sourceSize, mismatch);
+    if (firstMismatch >= 0) {
+        LOG_PRINT("first mismatch index: %ld, result: %f, expected: %f\n",
+                  firstMismatch, resultData[firstMismatch], expectedHostData[firstMismatch]);
+        return 1;
     }
 
     // 6. Release aclTensor.
