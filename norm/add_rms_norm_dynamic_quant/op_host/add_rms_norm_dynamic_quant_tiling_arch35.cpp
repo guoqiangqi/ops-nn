@@ -322,7 +322,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable()
  * @return Bytes of UBSize
  */
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
-    uint64_t baseM, uint64_t baseN, const uint32_t tilingType = TILING_TYPE_NORMAL)
+    uint64_t baseM, uint64_t baseN, const uint32_t tilingType = TILING_TYPE_SINGLE_ROW)
 {
     uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
@@ -350,7 +350,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
         totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
     }
 
-    if (TILING_TYPE_NORMAL == tilingType) {
+    if (TILING_TYPE_SINGLE_ROW == tilingType) {
         totalSize += NUM_TWO * baseMB32Align * sizeof(float); // rstd/scale1
         if (tilingParams.hasY2Scale2) {
             totalSize += 1 * baseMB32Align * sizeof(float); // scale2
@@ -460,7 +460,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         if (singleRowUbSize <= tilingParams.maxUbSize) {
             tilingParams.baseN = tilingParams.numN;
             tilingParams.baseM = 1;
-            tilingParams.tilingType = TILING_TYPE_NORMAL;
+            tilingParams.tilingType = TILING_TYPE_SINGLE_ROW;
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -511,9 +511,15 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
     tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
 
-    if (TILING_TYPE_NORMAL == tilingParams.tilingType) {
-        uint64_t tmpPower = std::floor(std::log(tilingParams.baseNReduceAlign) / std::log(LOG_2));
-        tilingParams.powerSplit = std::pow(LOG_2, tmpPower);
+    if (TILING_TYPE_SINGLE_ROW == tilingParams.tilingType) {
+        uint64_t n = tilingParams.numN;
+        n |= n >> 1;
+        n |= n >> 2;
+        n |= n >> 4;
+        n |= n >> 8;
+        n |= n >> 16;
+        n |= n >> 32;
+        tilingParams.powerSplit = (n + 1) >> 1;
     }
 
     SetTilingData();

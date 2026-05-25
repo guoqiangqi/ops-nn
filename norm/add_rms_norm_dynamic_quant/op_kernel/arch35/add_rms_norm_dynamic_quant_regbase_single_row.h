@@ -24,10 +24,6 @@ constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
 constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 constexpr int32_t HALf_INTERVAL = 2;
-constexpr int32_t INDEX_TWO = 2;
-constexpr int32_t INDEX_FOUR = 4;
-constexpr int32_t INDEX_SIXTEEN = 16;
-constexpr int32_t INDEX_EIGHT = 8;
 
 template <typename T_X, typename T_Y>
 class KernelAddRmsNormDynamicQuantRegbaseSingleRow {
@@ -257,21 +253,10 @@ private:
         inRowsQue.EnQue(betaCopyIn);
     }
 
-    __aicore__ inline int32_t findPowerTwo(int32_t n3)
-    {
-        // find max power of 2 no more than n (32 bit)
-        n3 |= n3 >> 1; // Set the first digit of n's binary to 1
-        n3 |= n3 >> INDEX_TWO;
-        n3 |= n3 >> INDEX_FOUR;
-        n3 |= n3 >> INDEX_EIGHT;
-        n3 |= n3 >> INDEX_SIXTEEN;
-        return (n3 + 1) >> 1;
-    }
-
     __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_local1, int32_t count)
     {
         if (likely(count > ELEM_PER_REP_FP32)) {
-            int32_t bodyCount = findPowerTwo(count);
+            int32_t bodyCount = static_cast<int32_t>(this->powerSplit_);
             int32_t tailCount = count - bodyCount;
             if (tailCount > 0) {
                 AscendC::Add(src_local1, src_local1, src_local1[bodyCount], tailCount);
@@ -399,6 +384,7 @@ private:
         this->smooth1Exist = tilingData->hasSmoothScale1;
         this->smooth2Exist = tilingData->hasSmoothScale2;
         this->betaExist = tilingData->hasBeta;
+        this->powerSplit_ = tilingData->powerSplit;
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             this->quantMax = 1.0f / DIV_FACTOR_INT8;
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
@@ -484,6 +470,7 @@ private:
     uint64_t rowTail_;
     uint64_t rowStep;
     uint64_t rowWork;
+    uint64_t powerSplit_{0};
 
     bool smooth1Exist;
     bool smooth2Exist;
