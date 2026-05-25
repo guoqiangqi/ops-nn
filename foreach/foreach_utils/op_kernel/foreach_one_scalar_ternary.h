@@ -41,12 +41,12 @@ public:
 };
 
 #if __CCE_AICORE__ >= 220
-template <OneScalarTernaryOp<float>* op>
-class InnerComputer<bfloat16_t, float, op>
+template <typename T, typename P, OneScalarTernaryOp<P>* op>
+class InnerComputerCastBase
 {
 public:
     __aicore__ inline void Compute(
-        LocalTensor<bfloat16_t>& inLocal_1, LocalTensor<bfloat16_t>& inLocal_2, LocalTensor<bfloat16_t>& outLocal,
+        LocalTensor<T>& inLocal_1, LocalTensor<T>& inLocal_2, LocalTensor<T>& outLocal,
         LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
     {
         uint32_t castTimes = dataCount / maxCastDataCount;
@@ -66,142 +66,44 @@ public:
 
 private:
     __aicore__ inline void ComputePerCast(
-        LocalTensor<bfloat16_t>& inLocal_1, LocalTensor<bfloat16_t>& inLocal_2, LocalTensor<bfloat16_t>& outLocal,
+        LocalTensor<T>& inLocal_1, LocalTensor<T>& inLocal_2, LocalTensor<T>& outLocal,
         LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
         int64_t dataCount)
     {
-        PipeBarrier<PIPE_V>();
-        Cast(float32Tensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(float32Tensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        op(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], scalarVal, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], float32Tensor, RoundMode::CAST_RINT, dataCount);
+        if constexpr (std::is_same_v<P, float>) {
+            PipeBarrier<PIPE_V>();
+            Cast(float32Tensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(float32Tensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            op(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], scalarVal, dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(outLocal[index * maxCastDataCount], float32Tensor, RoundMode::CAST_RINT, dataCount);
+        } else if constexpr (std::is_same_v<P, half>) {
+            LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
+            PipeBarrier<PIPE_V>();
+            Cast(halfTensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(halfTensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            op(halfTensor, halfTensor, halfTensor[maxCastDataCount], static_cast<half>(scalarVal), dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(outLocal[index * maxCastDataCount], halfTensor, RoundMode::CAST_RINT, dataCount);
+        }
     }
 };
 
 template <OneScalarTernaryOp<float>* op>
-class InnerComputer<int16_t, float, op>
-{
-public:
-    __aicore__ inline void Compute(
-        LocalTensor<int16_t>& inLocal_1, LocalTensor<int16_t>& inLocal_2, LocalTensor<int16_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
-    {
-        uint32_t castTimes = dataCount / maxCastDataCount;
-        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+class InnerComputer<bfloat16_t, float, op> : public InnerComputerCastBase<bfloat16_t, float, op> {};
 
-        for (uint32_t i = 0; i < castTimes; i++) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
-        }
-
-        if (castTimesRemainder > 0) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes,
-                castTimesRemainder);
-        }
-    }
-
-private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<int16_t>& inLocal_1, LocalTensor<int16_t>& inLocal_2, LocalTensor<int16_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
-        int64_t dataCount)
-    {
-        PipeBarrier<PIPE_V>();
-        Cast(float32Tensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(float32Tensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        op(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], scalarVal, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], float32Tensor, RoundMode::CAST_RINT, dataCount);
-    }
-};
+template <OneScalarTernaryOp<float>* op>
+class InnerComputer<int16_t, float, op> : public InnerComputerCastBase<int16_t, float, op> {};
 
 template <OneScalarTernaryOp<half>* op>
-class InnerComputer<int8_t, half, op>
-{
-public:
-    __aicore__ inline void Compute(
-        LocalTensor<int8_t>& inLocal_1, LocalTensor<int8_t>& inLocal_2, LocalTensor<int8_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
-    {
-        uint32_t castTimes = dataCount / maxCastDataCount;
-        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
-
-        for (uint32_t i = 0; i < castTimes; i++) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
-        }
-
-        if (castTimesRemainder > 0) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes,
-                castTimesRemainder);
-        }
-    }
-
-private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<int8_t>& inLocal_1, LocalTensor<int8_t>& inLocal_2, LocalTensor<int8_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
-        int64_t dataCount)
-    {
-        LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
-        PipeBarrier<PIPE_V>();
-        Cast(halfTensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(halfTensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        op(halfTensor, halfTensor, halfTensor[maxCastDataCount], static_cast<half>(scalarVal), dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], halfTensor, RoundMode::CAST_RINT, dataCount);
-    }
-};
+class InnerComputer<int8_t, half, op> : public InnerComputerCastBase<int8_t, half, op> {};
 
 template <OneScalarTernaryOp<half>* op>
-class InnerComputer<uint8_t, half, op>
-{
-public:
-    __aicore__ inline void Compute(
-        LocalTensor<uint8_t>& inLocal_1, LocalTensor<uint8_t>& inLocal_2, LocalTensor<uint8_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
-    {
-        uint32_t castTimes = dataCount / maxCastDataCount;
-        uint32_t castTimesRemainder = dataCount % maxCastDataCount;
-
-        for (uint32_t i = 0; i < castTimes; i++) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, i, maxCastDataCount);
-        }
-
-        if (castTimesRemainder > 0) {
-            ComputePerCast(
-                inLocal_1, inLocal_2, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes,
-                castTimesRemainder);
-        }
-    }
-
-private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<uint8_t>& inLocal_1, LocalTensor<uint8_t>& inLocal_2, LocalTensor<uint8_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
-        int64_t dataCount)
-    {
-        LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
-        PipeBarrier<PIPE_V>();
-        Cast(halfTensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(halfTensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        op(halfTensor, halfTensor, halfTensor[maxCastDataCount], static_cast<half>(scalarVal), dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], halfTensor, RoundMode::CAST_RINT, dataCount);
-    }
-};
+class InnerComputer<uint8_t, half, op> : public InnerComputerCastBase<uint8_t, half, op> {};
 #endif
 
 template <
