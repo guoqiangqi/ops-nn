@@ -32,7 +32,7 @@ namespace ge {
 *     A Tensor. Support dtype: [float32], support format: [ND].
 * @li gamma: The input of the forward operator.
 *     A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
-* @li scales_x: An optional input tensor. Describing the weight of the quant operation.
+* @li scales_x: A required input tensor. Describing the weight of the quant operation.
 *              Support dtype: float32/float16/bfloat16, support format: ND.
 * @li zero_points_x: An optional input tensor. Describing the bias of the quant operation.
 *                   Support dtype: int32, support format: ND.
@@ -52,7 +52,7 @@ REG_OP(RmsNormGradQuant)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(rstd, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OPTIONAL_INPUT(zero_points_x, TensorType({DT_INT32}))
     .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_INT8}))
     .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))

@@ -217,7 +217,6 @@ uint64_t RmsNormGradQuantBigMTiling::GetTilingKey() const
 
     tilingKey.SetComputeModeDx(computeModeDx_);
     tilingKey.SetComputeModeDgamma(computeModeDgamma_);
-    tilingKey.SetComputeModeScalesX(hasScalesX_);
     tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
     tilingKey.SetComputeModeDivMode(divMode_);
 

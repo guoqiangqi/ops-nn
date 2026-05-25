@@ -169,10 +169,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
         return ge::GRAPH_FAILED;
     }
 
-    // check scalesX
+    // check scalesX (required input)
     inputShape = context_->GetInputShape(INPUT_INDEX_4);
-    if (inputShape != nullptr) {
-        hasScalesX_ = ComputeModeScalesX::WITH_SCALES_X;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    {
         auto storageShape4 = inputShape->GetStorageShape();
         if (CheckShapeBeSameWithOne(storageShape4) != ge::GRAPH_SUCCESS) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -180,8 +180,6 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
                 "The shape of input scalesX should be same with [1]");
             return ge::GRAPH_FAILED;
         }
-    } else {
-        hasScalesX_ = ComputeModeScalesX::WITHOUT_SCALES_X;
     }
 
     // check zeroPintX
@@ -259,9 +257,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         return ge::GRAPH_FAILED;
     }
 
-    // check scaleX
+    // check scaleX (required input)
     auto scaleXDesc = context_->GetInputDesc(INPUT_INDEX_4);
-    if (scaleXDesc != nullptr) {
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleXDesc);
+    {
         auto scaleXDtype = scaleXDesc->GetDataType();
         if (scaleXDtype != ge::DataType::DT_FLOAT && scaleXDtype != dyDtype_) {
             std::string dtypeMsg = ToString(scaleXDtype);
@@ -288,19 +287,11 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
     auto dxDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
     auto dxDtype = dxDesc->GetDataType();
-    if (hasScalesX_ == ComputeModeScalesX::WITH_SCALES_X) {
-        OP_CHECK_IF(
-            (dxDtype != ge::DataType::DT_HIFLOAT8 && dxDtype != ge::DataType::DT_INT8),
-            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8 or INT8"),
-            return ge::GRAPH_FAILED);
-    } else {
-        if (dyDtype_ != dxDtype) {
-            std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype_);
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
-                "The dtypes of output dx and input dy should be the same");
-            return ge::GRAPH_FAILED;
-        }
-    }
+    // scales_x is required, always quant mode
+    OP_CHECK_IF(
+        (dxDtype != ge::DataType::DT_HIFLOAT8 && dxDtype != ge::DataType::DT_INT8),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8 or INT8"),
+        return ge::GRAPH_FAILED);
 
     auto dgammaDesc = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
@@ -361,7 +352,6 @@ uint64_t RmsNormGradQuantRegbaseTiling::GetTilingKey() const
     
     tilingKey.SetComputeModeDx(computeModeDx_);
     tilingKey.SetComputeModeDgamma(computeModeDgamma_);
-    tilingKey.SetComputeModeScalesX(hasScalesX_);
     tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
     tilingKey.SetComputeModeDivMode(divMode_);
 

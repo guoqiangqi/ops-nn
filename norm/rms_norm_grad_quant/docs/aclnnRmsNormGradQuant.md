@@ -59,7 +59,7 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *rstd,
   const aclTensor *gamma,
-  const aclTensor *scalesXOptional,
+  const aclTensor *scalesX,
   const aclTensor *zeroPointXOptional,
   const bool divModeOptional,
   const aclTensor *dxOut,
@@ -143,10 +143,10 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalesXOptional（aclTensor*）</td>
+      <td>scalesX（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入梯度量化缩放因子，对应公式中的`scales_x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>固定为标量Tensor，shape为[1]</li><li>若为None，则不作量化</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>固定为标量Tensor，shape为[1]</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -300,13 +300,8 @@ aclnnStatus aclnnRmsNormGradQuant(
 - 各产品支持数据类型说明：
   - <term>Ascend 950PR/Ascend 950DT</term>：
     
-    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesXOptional`数据类型 | `zeroPointXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
+    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesX`数据类型 | `zeroPointXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
     | ------------ | ----------- | -------------- | --------------- | ------------------------- | ---------------------------- | --------------- | ------------------- |
-    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | -                         | -                            | FLOAT16         | FLOAT32             |
-    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | -                         | -                            | BFLOAT16        | FLOAT32             |
-    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | -                         | -                            | FLOAT16         | FLOAT32             |
-    | FLOAT32      | FLOAT32     | FLOAT32        | FLOAT32         | -                         | -                            | FLOAT32         | FLOAT32             |
-    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | -                         | -                            | BFLOAT16        | FLOAT32             |
     | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
     | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
     | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |

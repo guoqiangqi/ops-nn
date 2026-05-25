@@ -22,7 +22,7 @@
 
 namespace RmsNormGradQuant {
 using namespace AscendC;
-template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_ZERO_POINT_X, bool HAS_SCALES_X, bool HAS_ZERO_POINT_X, bool DIV_MODE>
+template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_ZERO_POINT_X, bool HAS_ZERO_POINT_X, bool DIV_MODE>
 class RegbaseDxFullLoad {
 public:
      __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradQuantRegbaseDxTilingData* tilingData)
@@ -67,10 +67,8 @@ public:
         Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
-        if constexpr (HAS_SCALES_X) {
-            scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
-            Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
-        }
+        scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
+        Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
         if constexpr (HAS_ZERO_POINT_X) {
             zeroPointXGm_.SetGlobalBuffer((__gm__ T_ZERO_POINT_X*)zero_point_x);
             Ppipe_->InitBuffer(zeroPointXBuf_, sizeof(T_ZERO_POINT_X));
@@ -83,9 +81,7 @@ public:
             return;
         }
         // copyInScalesX
-        if constexpr (HAS_SCALES_X) {
-            CopyInScalesX();
-        }
+        CopyInScalesX();
         if constexpr (HAS_ZERO_POINT_X) {
             CopyInZeroPointX();
         }
@@ -151,10 +147,8 @@ public:
         __local_mem__ T_SCALES_X* scalesXAddr;
         __local_mem__ T_ZERO_POINT_X* zeroPointXAddr;
 
-        if constexpr (HAS_SCALES_X) {
-            scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
-            scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
-        }
+        scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+        scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
         if constexpr (HAS_ZERO_POINT_X) {
             zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
             zeroPointXAddr = (__ubuf__ T_ZERO_POINT_X*)zeroPointXLocal.GetPhyAddr();
@@ -185,17 +179,15 @@ public:
                     Sub(subReg, mulReg2, mulReg4, maskReg);
                     Mul(dxReg, subReg, rstdReg, maskReg);
                     // cal quant
-                    if constexpr (HAS_SCALES_X) {
-                        LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
-                        if constexpr (DIV_MODE) {
-                            Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                        } else {
-                            Mul(scalesXResultReg, dxReg, scalesXReg, maskReg); 
-                        }
-                        if constexpr (HAS_ZERO_POINT_X){
-                            LoadTensorForDtypeTIn(zeroPointXAddr, zeroPointXReg, maskReg);
-                            Add(scalesXResultReg, scalesXResultReg, zeroPointXReg, maskReg); 
-                        }
+                    LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
+                    if constexpr (DIV_MODE) {
+                        Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                    } else {
+                        Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                    }
+                    if constexpr (HAS_ZERO_POINT_X){
+                        LoadTensorForDtypeTIn(zeroPointXAddr, zeroPointXReg, maskReg);
+                        Add(scalesXResultReg, scalesXResultReg, zeroPointXReg, maskReg);
                     }
                     if constexpr (IsSameType<T_DX, float>::value) {
                         DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);

@@ -42,11 +42,6 @@ enum class ComputeModeDgamma : uint64_t {
     EMPTY = 3,
 };
 
-enum class ComputeModeScalesX : uint64_t {
-    WITH_SCALES_X = 0,
-    WITHOUT_SCALES_X = 1,
-};
-
 enum class ComputeModeZeroPointX : uint64_t {
     WITH_ZERO_POINT_X = 0,
     WITHOUT_ZERO_POINT_X = 1,
@@ -71,12 +66,6 @@ public:
         return *this;
     }
 
-    RmsNormGradQuantTilingKey& SetComputeModeScalesX(ComputeModeScalesX computeModeScalesX)
-    {
-        computeModeScalesX_ = computeModeScalesX;
-        return *this;
-    }
-
     RmsNormGradQuantTilingKey& SetComputeModeZeroPointX(ComputeModeZeroPointX computeModeZeroPointX)
     {
         computeModeZeroPointX_ = computeModeZeroPointX;
@@ -93,14 +82,13 @@ public:
     {
         return GET_TPL_TILING_KEY(
             static_cast<uint64_t>(computeModeDx_), static_cast<uint64_t>(computeModeDgamma_),
-            static_cast<uint64_t>(computeModeScalesX_), static_cast<uint64_t>(computeModeZeroPointX_),
+            static_cast<uint64_t>(computeModeZeroPointX_),
             static_cast<uint64_t>(computeDivMode_));
     }
 
 private:
     ComputeModeDx computeModeDx_ = ComputeModeDx::FULL_LOAD;
     ComputeModeDgamma computeModeDgamma_ = ComputeModeDgamma::FULL_LOAD;
-    ComputeModeScalesX computeModeScalesX_ = ComputeModeScalesX::WITH_SCALES_X;
     ComputeModeZeroPointX computeModeZeroPointX_ = ComputeModeZeroPointX::WITH_ZERO_POINT_X;
     ComputeModeDivMode computeDivMode_ = ComputeModeDivMode::DIV_MODE;
 };
@@ -160,7 +148,6 @@ protected:
     int32_t binaryAddKDG_{0};
     int64_t tailCoreNumDG_{0};
     // quant
-    rms_norm_grad_quant::ComputeModeScalesX hasScalesX_;
     rms_norm_grad_quant::ComputeModeZeroPointX hasZeroPointX_;
     rms_norm_grad_quant::ComputeModeDivMode divMode_;
     int64_t quantMode_{0};
@@ -219,7 +206,6 @@ private:
     uint32_t tilingKey_{0};
     RmsNormGradQuantRegbaseEmptyTilingData tilingData_;
 
-    rms_norm_grad_quant::ComputeModeScalesX hasScalesX_;
     rms_norm_grad_quant::ComputeModeZeroPointX hasZeroPointX_;
     rms_norm_grad_quant::ComputeModeDivMode divMode_;
     rms_norm_grad_quant::ComputeModeDx computeModeDx_;

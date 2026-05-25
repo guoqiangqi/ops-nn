@@ -54,28 +54,22 @@ static graphStatus InferDataType4RmsNormGradQuant(gert::InferDataTypeContext* co
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormGradQuant");
 
-    // 1. 设置第一个输出dx的数据类型
-    auto scaleXDtype = context->GetOptionalInputDataType(RMS_NORM_GRAD_QUANT_IDX_SCALE_X);
-    if (scaleXDtype != ge::DT_UNDEFINED) {
-        // 量化场景，根据dst_type这个attr的值进行设置，默认是INT8
-        ge::DataType dxDtype = ge::DT_INT8;
-        const auto* attrs = context->GetAttrs();
-        if (attrs != nullptr) {
-            const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(RMS_NORM_GRAD_QUANT_ATTR_IDX_DST_TYPE);
-            if (dstTypePtr != nullptr) {
-                dxDtype = static_cast<ge::DataType>(*dstTypePtr);
-                OP_CHECK_IF(
-                    std::find(RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.begin(), RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.end(), dxDtype) == RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.end(),
-                    OP_LOGE(context,
-                            "attr dst_type only support 2(int8), 34(hifloat8)"),
-                    return ge::GRAPH_FAILED);
-            }
+    // 1. 设置第一个输出dx的数据类型 (scales_x为必选输入，始终走量化场景)
+    // 量化场景，根据dst_type这个attr的值进行设置，默认是INT8
+    ge::DataType dxDtype = ge::DT_INT8;
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(RMS_NORM_GRAD_QUANT_ATTR_IDX_DST_TYPE);
+        if (dstTypePtr != nullptr) {
+            dxDtype = static_cast<ge::DataType>(*dstTypePtr);
+            OP_CHECK_IF(
+                std::find(RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.begin(), RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.end(), dxDtype) == RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST.end(),
+                OP_LOGE(context,
+                        "attr dst_type only support 2(int8), 34(hifloat8)"),
+                return ge::GRAPH_FAILED);
         }
-        context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, dxDtype);
-    } else {
-        // 非量化场景，根据第一个输入dy的类型直接设置
-        context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, context->GetInputDataType(RMS_NORM_GRAD_QUANT_IDX_DY));
     }
+    context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX, dxDtype);
 
     // 2. 设置第二个输出dx的数据类型
     context->SetOutputDataType(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA, DT_FLOAT);

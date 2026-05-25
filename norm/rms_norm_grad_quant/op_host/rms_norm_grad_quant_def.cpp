@@ -116,7 +116,7 @@ public:
             .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Input("scales_x")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType(scalesXDataType950)
             .Format(format950)
             .UnknownShapeFormat(format950)
