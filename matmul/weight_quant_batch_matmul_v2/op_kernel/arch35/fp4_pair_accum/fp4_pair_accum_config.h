@@ -34,6 +34,7 @@ namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum {
 static constexpr uint64_t FP4_PAIR_ACCUM_PAIR_NUM = 2;
 static constexpr uint64_t FP4_PAIR_ACCUM_L1_M = 224;
 static constexpr uint64_t FP4_PAIR_ACCUM_L1_N = 256; // Tune this to 512 or other N tile sizes when L0C allows it.
+static constexpr uint64_t FP4_PAIR_ACCUM_M_WINDOW = 8;
 static constexpr uint64_t FP4_PAIR_ACCUM_L0_K = 128;
 static constexpr uint64_t FP4_PAIR_ACCUM_DEFAULT_K_L1 = 512;
 static constexpr uint64_t FP4_PAIR_ACCUM_L1_SIZE_BYTES = 512 * 1024;
@@ -50,6 +51,8 @@ static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_M = FP4_PAIR_ACCUM_L1_M;
 static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_N = FP4_PAIR_ACCUM_L1_N;
 static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_K = FP4_PAIR_ACCUM_DEFAULT_K_L1;
 static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_CORE_NUM = 1;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_M_TAIL_TILE = 1;
+static constexpr uint64_t FP4_PAIR_ACCUM_MOCK_N_TAIL_TILE = 1;
 static constexpr bool FP4_PAIR_ACCUM_MOCK_HAS_BIAS = false;
 
 struct Fp4PairAccumTiling {
@@ -58,6 +61,8 @@ struct Fp4PairAccumTiling {
     uint64_t kSize;
     uint64_t coreNum;
     uint64_t kL1Size;
+    uint64_t mTailTile;
+    uint64_t nTailTile;
     bool hasBias;
 };
 
@@ -74,6 +79,16 @@ struct Fp4PairAccumOffsetParam {
     uint64_t scaleKSize;
 };
 
+__aicore__ constexpr uint64_t Fp4PairAccumCeilDiv(uint64_t a, uint64_t b)
+{
+    return (a + b - 1) / b;
+}
+
+__aicore__ constexpr uint64_t Fp4PairAccumCeilAlign(uint64_t a, uint64_t b)
+{
+    return Fp4PairAccumCeilDiv(a, b) * b;
+}
+
 __aicore__ inline Fp4PairAccumTiling GetFp4PairAccumMockTiling()
 {
     Fp4PairAccumTiling tiling = {};
@@ -82,6 +97,8 @@ __aicore__ inline Fp4PairAccumTiling GetFp4PairAccumMockTiling()
     tiling.kSize = FP4_PAIR_ACCUM_MOCK_K;
     tiling.coreNum = FP4_PAIR_ACCUM_MOCK_CORE_NUM;
     tiling.kL1Size = FP4_PAIR_ACCUM_DEFAULT_K_L1;
+    tiling.mTailTile = FP4_PAIR_ACCUM_MOCK_M_TAIL_TILE;
+    tiling.nTailTile = FP4_PAIR_ACCUM_MOCK_N_TAIL_TILE;
     tiling.hasBias = FP4_PAIR_ACCUM_MOCK_HAS_BIAS;
     return tiling;
 }
@@ -96,7 +113,7 @@ template <typename T>
 __aicore__ constexpr uint64_t PackedElemToBytes(uint64_t elemCount)
 {
     if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
-        return CeilDiv(elemCount, static_cast<uint64_t>(2));
+        return Fp4PairAccumCeilDiv(elemCount, static_cast<uint64_t>(2));
     } else {
         return elemCount * sizeof(T);
     }
@@ -115,10 +132,11 @@ __aicore__ inline void CopyGm2L1Direct2D(const LocalTensor<T>& dst, const Global
     copyParams.blockCount = static_cast<uint16_t>(rows);
     copyParams.blockLen = static_cast<uint32_t>(blockBytes);
     copyParams.srcStride = static_cast<uint32_t>(PackedElemToBytes<T>(srcStride - cols));
-    copyParams.dstStride = static_cast<uint32_t>(CeilDiv(PackedElemToBytes<T>(dstStride - cols), ONE_BLK_SIZE));
+    copyParams.dstStride = static_cast<uint32_t>(
+        Fp4PairAccumCeilDiv(PackedElemToBytes<T>(dstStride - cols), static_cast<uint64_t>(ONE_BLK_SIZE)));
 
     DataCopyPadExtParams<T> padParams = {};
-    uint64_t alignedBlockBytes = CeilAlign(blockBytes, static_cast<uint64_t>(ONE_BLK_SIZE));
+    uint64_t alignedBlockBytes = Fp4PairAccumCeilAlign(blockBytes, static_cast<uint64_t>(ONE_BLK_SIZE));
     if (alignedBlockBytes != blockBytes) {
         padParams.isPad = true;
         if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {

@@ -106,14 +106,15 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Init(
     uint64_t kL1Size = tiling.kL1Size == 0 ? FP4_PAIR_ACCUM_DEFAULT_K_L1 : tiling.kL1Size;
     uint64_t aElems = FP4_PAIR_ACCUM_L1_M * kL1Size;
     uint64_t bElems = FP4_PAIR_ACCUM_L1_N * kL1Size;
-    uint64_t scaleK = CeilDiv(kL1Size, static_cast<uint64_t>(MX_GROUPSIZE));
+    uint64_t scaleK = Fp4PairAccumCeilDiv(kL1Size, static_cast<uint64_t>(MX_GROUPSIZE));
     uint64_t scaleAElems = FP4_PAIR_ACCUM_L1_M * scaleK;
     uint64_t scaleBElems = FP4_PAIR_ACCUM_L1_N * scaleK;
     uint64_t aBytes = PackedElemToBytes<xType>(aElems);
     uint64_t bBytes = PackedElemToBytes<xType>(bElems);
     uint64_t scaleABytes = scaleAElems * sizeof(fp8_e8m0_t);
     uint64_t scaleBBytes = scaleBElems * sizeof(fp8_e8m0_t);
-    uint64_t biasBytes = CeilAlign(FP4_PAIR_ACCUM_L1_N, static_cast<uint64_t>(BLOCK_CUBE)) * sizeof(biasType);
+    uint64_t biasBytes =
+        Fp4PairAccumCeilAlign(FP4_PAIR_ACCUM_L1_N, static_cast<uint64_t>(BLOCK_CUBE)) * sizeof(biasType);
 
     uint64_t offsetBytes = 0;
     a0L1_ = LocalTensor<xType>(TPosition::TSCM, offsetBytes, BytesToL1Elements<xType>(aBytes));
@@ -129,7 +130,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Init(
     scaleBL1_ = LocalTensor<fp8_e8m0_t>(TPosition::TSCM, offsetBytes, scaleBElems);
     offsetBytes += scaleBBytes;
     biasL1_ = LocalTensor<biasType>(TPosition::TSCM, offsetBytes,
-                                    CeilAlign(FP4_PAIR_ACCUM_L1_N, static_cast<uint64_t>(BLOCK_CUBE)));
+                                    Fp4PairAccumCeilAlign(
+                                        FP4_PAIR_ACCUM_L1_N, static_cast<uint64_t>(BLOCK_CUBE)));
     offsetBytes += hasBias_ ? biasBytes : 0;
 
 #if defined(__CCE_KT_TEST__)
@@ -179,7 +181,7 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyScal
     uint64_t path, const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t scaleKOffset = kOffset / MX_GROUPSIZE;
-    uint64_t scaleRealK = CeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
+    uint64_t scaleRealK = Fp4PairAccumCeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
     uint64_t gmOffset = path * param.mSize * param.scaleKSize + param.mOffset * param.scaleKSize + scaleKOffset;
     LocalTensor<fp8_e8m0_t> dst = (path == 0) ? scaleA0L1_ : scaleA1L1_;
     CopyGm2L1Direct2D(dst, scaleAGlobal_[gmOffset], param.mL1Size, scaleRealK, scaleRealK, param.scaleKSize);
@@ -190,7 +192,7 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyScal
     const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
     uint64_t scaleKOffset = kOffset / MX_GROUPSIZE;
-    uint64_t scaleRealK = CeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
+    uint64_t scaleRealK = Fp4PairAccumCeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
     uint64_t gmOffset = param.nOffset * param.scaleKSize + scaleKOffset;
     CopyGm2L1Direct2D(scaleBL1_, scaleBGlobal_[gmOffset], param.nL1Size, scaleRealK, scaleRealK, param.scaleKSize);
 }
@@ -203,7 +205,7 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::CopyBias
         return;
     }
     AscendC::DataCopy(biasL1_, biasGlobal_[param.nOffset],
-                      CeilAlign(param.nL1Size, static_cast<uint64_t>(BLOCK_CUBE)));
+                      Fp4PairAccumCeilAlign(param.nL1Size, static_cast<uint64_t>(BLOCK_CUBE)));
 }
 
 template <typename xType, typename yType, typename biasType>
@@ -213,17 +215,17 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadAL1T
 {
     LoadData2DParamsV2 loadParams;
     loadParams.mStartPosition = 0;
-    loadParams.kStartPosition = CeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
-    loadParams.mStep = CeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
-    loadParams.kStep = CeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
-    loadParams.srcStride = CeilDiv(PackedElemToBytes<xType>(aL1Stride), static_cast<uint64_t>(512));
+    loadParams.kStartPosition = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
+    loadParams.mStep = Fp4PairAccumCeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    loadParams.kStep = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
+    loadParams.srcStride = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(aL1Stride), static_cast<uint64_t>(512));
     loadParams.dstStride = loadParams.srcStride;
 
     LoadData2DMxParams mxParams;
     mxParams.xStartPosition = 0;
     mxParams.yStartPosition = l1KOffset / MX_GROUPSIZE;
-    mxParams.xStep = CeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
-    mxParams.yStep = CeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
+    mxParams.xStep = Fp4PairAccumCeilDiv(mL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    mxParams.yStep = Fp4PairAccumCeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
     mxParams.srcStride = scaleAL1Stride;
     mxParams.dstStride = mxParams.yStep;
 
@@ -237,17 +239,17 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadBL1T
 {
     LoadData2DParamsV2 loadParams;
     loadParams.mStartPosition = 0;
-    loadParams.kStartPosition = CeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
-    loadParams.mStep = CeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
-    loadParams.kStep = CeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
-    loadParams.srcStride = CeilDiv(PackedElemToBytes<xType>(bL1Stride), static_cast<uint64_t>(512));
+    loadParams.kStartPosition = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(l1KOffset), static_cast<uint64_t>(32));
+    loadParams.mStep = Fp4PairAccumCeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    loadParams.kStep = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(realK), static_cast<uint64_t>(32));
+    loadParams.srcStride = Fp4PairAccumCeilDiv(PackedElemToBytes<xType>(bL1Stride), static_cast<uint64_t>(512));
     loadParams.dstStride = loadParams.srcStride;
 
     LoadData2DMxParams mxParams;
     mxParams.xStartPosition = 0;
     mxParams.yStartPosition = l1KOffset / MX_GROUPSIZE;
-    mxParams.xStep = CeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
-    mxParams.yStep = CeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
+    mxParams.xStep = Fp4PairAccumCeilDiv(nL0Size, static_cast<uint64_t>(BLOCK_CUBE));
+    mxParams.yStep = Fp4PairAccumCeilDiv(realK, static_cast<uint64_t>(MX_GROUPSIZE));
     mxParams.srcStride = scaleBL1Stride;
     mxParams.dstStride = mxParams.yStep;
 
@@ -259,7 +261,9 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadBias
     uint64_t nL0Size)
 {
     AscendC::DataCopy(biasTable_[FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32], biasL1_,
-                      {1, static_cast<uint16_t>(CeilDiv(nL0Size * sizeof(float), static_cast<uint64_t>(64))), 0, 0});
+                      {1, static_cast<uint16_t>(
+                              Fp4PairAccumCeilDiv(nL0Size * sizeof(float), static_cast<uint64_t>(64))),
+                       0, 0});
 }
 
 template <typename xType, typename yType, typename biasType>
@@ -322,7 +326,7 @@ template <typename xType, typename yType, typename biasType>
 __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LaunchPairAccum(
     const Fp4PairAccumOffsetParam& param, uint64_t kOffset, uint64_t kReal)
 {
-    uint64_t scaleL1Stride = CeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
+    uint64_t scaleL1Stride = Fp4PairAccumCeilDiv(kReal, static_cast<uint64_t>(MX_GROUPSIZE));
     for (uint64_t l1KOffset = 0; l1KOffset < kReal; l1KOffset += FP4_PAIR_ACCUM_L0_K) {
         uint64_t realL0K =
             (l1KOffset + FP4_PAIR_ACCUM_L0_K) > kReal ? kReal - l1KOffset : FP4_PAIR_ACCUM_L0_K;
@@ -362,7 +366,7 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::FixL0CTo
     FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     fixParams.mSize = param.mL1Size;
     fixParams.nSize = param.nL1Size;
-    fixParams.srcStride = CeilAlign(param.mL1Size, static_cast<uint64_t>(BLOCK_CUBE));
+    fixParams.srcStride = Fp4PairAccumCeilAlign(param.mL1Size, static_cast<uint64_t>(BLOCK_CUBE));
     fixParams.dstStride = param.nSize;
     if constexpr (IsSameType<yType, bfloat16_t>::value) {
         fixParams.quantPre = QuantMode_t::QF322BF16_PRE;

@@ -158,6 +158,14 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
+    if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_MX) {
+        if (false) {
+            Fp4PairAccum::GMMFp4PairAccumController<fp4x2_e1m2_t, DTYPE_Y, float> fp4PairAccumOp;
+            fp4PairAccumOp.Init(x, weight, antiquantScale, antiquantScale, bias, y, &tPipe);
+            fp4PairAccumOp.Process();
+            return;
+        }
+    }
     static constexpr QuantType antiquantType = static_cast<QuantType>(ANTIQUANT_TYPE);
     static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
     if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ANTI_REG_SCSC) {
