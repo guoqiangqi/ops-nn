@@ -110,15 +110,37 @@ public:
     }
 
 private:
-    __aicore__ inline void RoundFloat2IntQuant(AscendC::LocalTensor<int8_t>& dstTensor2, AscendC::LocalTensor<float>& srcTensor, int32_t size)
+    __aicore__ inline void RoundFloat2Quant(AscendC::LocalTensor<T_Y>& dstTensor, AscendC::LocalTensor<float>& srcTensor, int32_t count)
     {
-        AscendC::Cast(srcTensor.ReinterpretCast<int32_t>(), srcTensor, RoundMode::CAST_RINT, size);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(srcTensor.ReinterpretCast<half>(), srcTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, size);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(dstTensor2, srcTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, size);
+        uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(count, V_LENGTH));
+        __local_mem__ T_Y* dstAddr = (__ubuf__ T_Y*)dstTensor.GetPhyAddr();
+        __local_mem__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> srcReg;
+            RegTensor<float> tmpReg;
+            RegTensor<half> halfReg;
+            RegTensor<T_Y> dstReg;
+            MaskReg maskReg;
+
+            for (uint16_t idx = 0; idx < repeatTimes; idx++) {
+                maskReg = UpdateMask<float>(count);
+                DataCopy<float>(srcReg, srcAddr + idx * V_LENGTH);
+
+                if constexpr (IsSameType<T_Y, int8_t>::value) {
+                    Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);
+                    Cast<half, float, castTraitFp322Fp16>(halfReg, tmpReg, maskReg);
+                    Cast<T_Y, half, castTraitFp162Int8>(dstReg, halfReg, maskReg);
+                } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Fp8>(dstReg, srcReg, maskReg);
+                } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Hifp8>(dstReg, srcReg, maskReg);
+                }
+
+                DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+            }
+        }
         PipeBarrier<PIPE_V>();
     }
     /*
@@ -185,7 +207,7 @@ private:
                 idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
             PipeBarrier<PIPE_V>();
             inRowsQue.FreeTensor(tmpTensor);
-            RoundFloat2IntQuant<T_Y>(y2Local, yLocalFp32, this->numLastDim);
+            RoundFloat2Quant<T_Y>(y2Local, yLocalFp32, this->numLastDim);
         }
         if (this->smooth1Exist) {
             AscendC::LocalTensor<T_X> smooth1Local = smoothBuf.template Get<T_X>();
@@ -200,7 +222,7 @@ private:
         ScaleTensor(
             yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
         PipeBarrier<PIPE_V>();
-        RoundFloat2IntQuant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
+        RoundFloat2Quant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
         PipeBarrier<PIPE_V>();
         yQue.EnQue(yLocal);
     }
