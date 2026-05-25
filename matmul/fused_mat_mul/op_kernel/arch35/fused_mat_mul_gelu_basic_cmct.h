@@ -64,7 +64,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
         BlockScheduler, DispatchPolicy>;
     using FusionOp = typename GeluFusionOpSelector<GELU_OP_TYPE, MmadOutType>::type;
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp, true>;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
     using ProblemShape = MatmulShape;
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;

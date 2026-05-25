@@ -124,26 +124,18 @@ public:
         bool useWorkspace)
     {
         BlockShape epilogueShape = {Get<0>(blockShape), Get<1>(blockShape), 1, 1};
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
-            if (useWorkspace) {
-                epilogueOp.RunFromWorkspace(epilogueShape, offsetC, workspaceGlobal_, offsetC, flagId);
-                return;
-            }
-        }
-        epilogueOp(epilogueShape, offsetC, flagId);
+        epilogueOp(epilogueShape, offsetC, workspaceGlobal_, offsetC, useWorkspace, flagId);
     }
 
     __aicore__ inline void RunMmad(
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
         int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
     {
-        if constexpr (BlockEpilogue::USE_GM_WORKSPACE) {
-            if (useWorkspace) {
-                blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
-                    workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
-                    blockShape, mOffset, nOffset, false, true);
-                return;
-            }
+        if (useWorkspace) {
+            blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
+                workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
+                blockShape, mOffset, nOffset, false, true);
+            return;
         }
         auto cLocal = epilogueOp.GetTensor();
         blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(

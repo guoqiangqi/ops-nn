@@ -32,8 +32,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_,
-          bool USE_GM_WORKSPACE_ = false>
+template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_>
 class BlockEpilogueElementwise {
 public:
     using FusionArguments = typename FusionOp_::Arguments;
@@ -54,7 +53,6 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
-    static constexpr bool USE_GM_WORKSPACE = USE_GM_WORKSPACE_;
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();
@@ -206,6 +204,17 @@ public:
     {
         Run(blockShape, dstOffset, flagId);
         return;
+    }
+
+    __aicore__ inline void operator()(
+        BlockShape const& blockShape, int64_t dstOffset, AscendC::GlobalTensor<DataTypeIn>& workspaceGlobal,
+        int64_t workspaceOffset, bool useWorkspace, int64_t flagId = 5)
+    {
+        if (useWorkspace) {
+            RunFromWorkspace(blockShape, dstOffset, workspaceGlobal, workspaceOffset, flagId);
+            return;
+        }
+        Run(blockShape, dstOffset, flagId);
     }
 
     // static init
