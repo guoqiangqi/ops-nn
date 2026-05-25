@@ -46,8 +46,6 @@ public:
 
     float dstTypeMax_{0.0};
     float invDstTypeMax_{0.0};
-    uint32_t dataType_{0};
-    uint32_t yDtype_{0};
     int32_t axis_{0};
     int32_t roundMode_{0};
     int32_t scaleAlg_{0};
@@ -84,8 +82,6 @@ public:
 
         dstTypeMax_ = params.tilingData->dstTypeMax;
         invDstTypeMax_ = params.tilingData->invDstTypeMax;
-        dataType_ = params.tilingData->dataType;
-        yDtype_ = params.tilingData->yDtype;
         axis_ = params.tilingData->axis;
         roundMode_ = params.tilingData->roundMode;
         scaleAlg_ = params.tilingData->scaleAlg;

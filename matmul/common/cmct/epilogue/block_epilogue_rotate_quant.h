@@ -77,9 +77,8 @@ public:
     {
         uint32_t mnSize = blkM * k;
         uint64_t yOffset = offset * static_cast<uint64_t>(k);
-        uint64_t inputOffset = 0;
         ComputeMxQuant(xTensor_, yTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_,
-                       mnSize, inputOffset, needClamp_);
+                       mnSize, needClamp_);
         
         uint32_t nScaleSize = RotateQuantCeilDiv(shape_.N, GROUP_SIZE);
         uint32_t isOdd = nScaleSize & 1;
@@ -109,7 +108,7 @@ public:
             CopyOutputFromUbToGm(yOffset, yTensor_, 1, mnSize, 0);
             CopyPadScaleFromUbToGm(scaleOffset, scaleBlockTensor_, nKRatio, nkIdx, blkM);
         } else {
-            uint64_t scaleOffset = offset * RotateQuantCeilDiv(k, MXFP_DIVISOR_SIZE) * BLOCK_SCALE;
+            uint64_t scaleOffset = offset * RotateQuantCeilDiv(k, GROUP_SIZE);
             AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
             AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
             CopyOutputFromUbToGm(yOffset, yTensor_, 1, mnSize, 0);
@@ -288,6 +287,7 @@ private:
         if constexpr (IsSameType<DataTypeOut, fp4x2_e2m1_t>::value) {
             offset = offset >> 1;
             dataSize = dataSize >> 1;
+            dstStride = dstStride >> 1;
         }
         copy_ubuf_to_gm_align_v2(
             cGlobal_[offset].GetPhyAddr(),
@@ -343,7 +343,7 @@ private:
     __aicore__ inline void ComputeMxQuant(
         LocalTensor<bfloat16_t>& xTensor, LocalTensor<int8_t>& yTensor, LocalTensor<uint16_t>& eMaxTensor,
         LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor, uint32_t totalDataInUB,
-        uint64_t inputOffset, bool needClamp)
+        bool needClamp)
     {
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(DataTypeIn);
         uint16_t repeatCount = static_cast<uint16_t>(RotateQuantCeilDiv(totalDataInUB, oneRepeatSize * 2));
@@ -351,7 +351,7 @@ private:
         uint16_t repeatScaleCount = static_cast<uint16_t>(RotateQuantCeilDiv(scaleNum, oneRepeatSize));
         uint16_t repeatScaleHalfCount = static_cast<uint16_t>(RotateQuantCeilDiv(scaleNum, oneRepeatSize / 2));
 
-        __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor.GetPhyAddr() + inputOffset;
+        __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor.GetPhyAddr();
         __ubuf__ bfloat16_t* maxAddr = (__ubuf__ bfloat16_t*)maxTensor_.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)eMaxTensor.GetPhyAddr();
         ComputeExpMax(maxExpAddr, maxAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize, needClamp);

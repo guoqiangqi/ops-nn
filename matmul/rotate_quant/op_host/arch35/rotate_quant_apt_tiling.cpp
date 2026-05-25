@@ -180,13 +180,12 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
             return ge::GRAPH_FAILED);
     }
     
+    tilingData_.invDstTypeMax = 0.0f;
     const float* dstTypeMaxPtr = attrs->GetAttrPointer<float>(4);
     if (dstTypeMaxPtr != nullptr) {
         inputParams_.dstTypeMax = *dstTypeMaxPtr;
         if (inputParams_.dstTypeMax > 0.0) {
             tilingData_.invDstTypeMax = 1.0f / inputParams_.dstTypeMax;
-        } else {
-            tilingData_.invDstTypeMax = 0.0f;
         }
     }
     
@@ -194,6 +193,10 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     if (transPtr != nullptr) {
         inputParams_.trans = *transPtr;
     }
+    OP_TILING_CHECK(
+        inputParams_.trans == true,
+        OP_LOGE(inputParams_.opName, "The trans only support false."),
+        return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, 
             "Attrs: yDtype=%d, axis=%d, roundMode=%d, scaleAlg=%d, dstTypeMax=%f, trans=%d",
@@ -242,6 +245,15 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
             OP_LOGE(inputParams_.opName, "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be 0 or 1."), 
             return ge::GRAPH_FAILED);
     }
+
+    OP_TILING_CHECK(
+            inputParams_.dstTypeMax != 0.0 && (inputParams_.dstTypeMax < 6.0 || inputParams_.dstTypeMax > 12.0),
+            OP_LOGE(inputParams_.opName, "dstTypeMax must be in [6.0, 12.0] or equal 0."), 
+            return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+            yDtype == ge::DT_FLOAT4_E2M1 && inputParams_.scaleAlg == 2 && inputParams_.dstTypeMax == 0.0,
+            OP_LOGE(inputParams_.opName, "When y's data type is FLOAT4_E2M1 and scaleAlg is 2, dstTypeMax must be in [6.0, 12.0]."), 
+            return ge::GRAPH_FAILED);
     
     OP_TILING_CHECK(
         scaleDtype != ge::DT_FLOAT8_E8M0,
@@ -299,6 +311,10 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
         return ge::GRAPH_FAILED);
     
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
+    OP_TILING_CHECK(
+        inputParams_.K != 32 && inputParams_.K != 64 && inputParams_.K != 128,
+        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in [32, 64, 128]."),
+        return ge::GRAPH_FAILED);
 
     // 验证N需要被K整除
     OP_TILING_CHECK(
@@ -357,15 +373,13 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "baseN:        [%u]", tiling.baseN);
     OP_LOGD(inputParams_.opName, "baseK:        [%u]", tiling.baseK);
     OP_LOGD(inputParams_.opName, "tailML1:      [%u]", tiling.tailML1);
-    OP_LOGD(inputParams_.opName, "alpha:        [%f]", tiling.alpha);
     OP_LOGD(inputParams_.opName, "dstTypeMax:   [%f]", tiling.dstTypeMax);
     OP_LOGD(inputParams_.opName, "invDstTypeMax:[%f]", tiling.invDstTypeMax);
-    OP_LOGD(inputParams_.opName, "dataType:     [%u]", tiling.dataType);
-    OP_LOGD(inputParams_.opName, "yDtype:       [%u]", tiling.yDtype);
     OP_LOGD(inputParams_.opName, "axis:         [%d]", tiling.axis);
     OP_LOGD(inputParams_.opName, "roundMode:    [%d]", tiling.roundMode);
     OP_LOGD(inputParams_.opName, "scaleAlg:     [%d]", tiling.scaleAlg);
     OP_LOGD(inputParams_.opName, "trans:        [%u]", tiling.trans);
+    OP_LOGD(inputParams_.opName, "hasAlpha:     [%u]", tiling.hasAlpha);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
@@ -409,18 +423,12 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
         inputParams_.realCoreNum = std::min(mL1LoopNum * tilingData_.B, totalCoreNum);
     }
 
-    // tilingData_.alpha = inputParams_.alpha;
     tilingData_.dstTypeMax = inputParams_.dstTypeMax;
-    tilingData_.invDstTypeMax = 1.0f / tilingData_.dstTypeMax;
-
-    tilingData_.dataType = static_cast<uint32_t>(inputParams_.dataType);
-    tilingData_.yDtype = static_cast<uint32_t>(inputParams_.yDtype);
-
     tilingData_.axis = inputParams_.axis;
     tilingData_.roundMode = inputParams_.roundMode;
     tilingData_.scaleAlg = inputParams_.scaleAlg;
     tilingData_.trans = inputParams_.trans ? 1 : 0;
-
+    tilingData_.hasAlpha = inputParams_.hasAlpha ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
