@@ -23,7 +23,7 @@
 namespace optiling {
 
 const uint32_t BLOCK_SIZE = 256;
-const uint32_t BUFFER_NUM = 2;
+// const uint32_t BUFFER_NUM = 2;
 static const gert::Shape g_vec_1_shape = {1};
 
 struct EluCompileInfo {};
@@ -55,7 +55,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
+ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputDataNum, ge::DataType& dataType)
 {
     // 获取输入x的shape信息
     auto inputX = context->GetInputShape(0);
@@ -79,7 +79,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
         return ge::GRAPH_FAILED);
 
     // 获取shape的维度值
-    totalIdx = inputShapeX.GetShapeSize();
+    inputDataNum = inputShapeX.GetShapeSize();
     
     // 数据类型校验
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
@@ -145,58 +145,41 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
     const float inputScale = *(context->GetAttrs()->GetFloat(2));
 
     int64_t dataTypeLength = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    // 每个block中元素的数量
+    int64_t blockElemNum = BLOCK_SIZE / dataTypeLength;
+    // ub中能容纳的block数量    
+    int64_t ubBlockNum = ubSize / BLOCK_SIZE;
 
-    int64_t inputLength = inputDataNum * dataTypeLength;
+    int64_t ubPartNum = (dataTypeLength == 4) ? 5 : 9;
+    // 单次处理最大的block数量
+    int64_t tileBlockNum = ubBlockNum / ubPartNum;
+    // 单次处理最大的元素数量
+    int64_t tileDataNum = tileBlockNum * blockElemNum;
+    // 输入元素数量对应的block数量
+    int64_t inputBlockNum = (inputDataNum + blockElemNum - 1) / blockElemNum;//向上取整
+    int64_t kTileBlockNum = tileBlockNum*0.5;
+    // int64_t maxCoreNum = (inputBlockNum + tileBlockNum - 1) / tileBlockNum;//向上取整
+    int64_t maxCoreNum = (inputBlockNum + kTileBlockNum - 1) / kTileBlockNum;//向上取整
+    int64_t usedCoreNum = (coreNum < maxCoreNum) ? coreNum : maxCoreNum;
+    usedCoreNum = (usedCoreNum >= 1) ? usedCoreNum : 1;
 
-    int64_t ubPartNum = (dataTypeLength == 4) ? 6 : 11;
+    int64_t smallCoreBlockNum = inputBlockNum / usedCoreNum;
+    int64_t bigCoreNum = inputBlockNum % usedCoreNum;
+    int64_t smallCoreDataNum = smallCoreBlockNum * blockElemNum;
+    int64_t bigCoreDataNum = smallCoreDataNum + blockElemNum;
 
-    int64_t coreProcessBlockNum = ubSize / (ubPartNum * BLOCK_SIZE);
-    int64_t coreProcessDataNum = (coreProcessBlockNum * BLOCK_SIZE) / dataTypeLength;
+    context->SetBlockDim(usedCoreNum);
 
-    int64_t inputLengthAlign256 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
-
-    coreNum = (coreNum <  inputLengthAlign256 / BLOCK_SIZE) ? coreNum : inputLengthAlign256 / BLOCK_SIZE;
-    coreNum = (coreNum >= 1) ? coreNum : 1;
-
-    int64_t everyCoreInputBlockNum = inputLengthAlign256 / BLOCK_SIZE / coreNum;
-    int64_t tailBlockNum = (inputLengthAlign256 / BLOCK_SIZE) % coreNum;
-
-    int64_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / dataTypeLength;
-    int64_t smallCoreTileNum = smallCoreDataNum / coreProcessDataNum;
-    smallCoreTileNum = (everyCoreInputBlockNum % coreProcessBlockNum) == 0 ? smallCoreTileNum : smallCoreTileNum + 1;
-
-    int64_t smallCoreTailDataNum = smallCoreDataNum - coreProcessDataNum * (smallCoreTileNum-1);
-    smallCoreTailDataNum = smallCoreTailDataNum == 0 ? coreProcessDataNum : smallCoreTailDataNum;
-    
-    int64_t bigCoreDataNum = 0;
-    int64_t bigCoreTileNum = 0;
-    int64_t bigCoreTailDataNum = 0;
-    if(0 != tailBlockNum)
-    {
-        everyCoreInputBlockNum += 1;
-        bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / dataTypeLength;
-        bigCoreTileNum = bigCoreDataNum / coreProcessDataNum;
-        bigCoreTileNum = (everyCoreInputBlockNum % coreProcessBlockNum) == 0 ? bigCoreTileNum : bigCoreTileNum + 1;
-        bigCoreTailDataNum = bigCoreDataNum - coreProcessDataNum * (bigCoreTileNum-1);
-        bigCoreTailDataNum = bigCoreTailDataNum == 0 ? coreProcessDataNum : bigCoreTailDataNum;
-    }
-
-    context->SetBlockDim(coreNum);
-
-    tiling->coreProcessDataNum = coreProcessDataNum;
-    tiling->tailBlockNum = tailBlockNum;
-    tiling->smallCoreDataNum = smallCoreDataNum;
-    tiling->smallCoreTileNum = smallCoreTileNum;
-    tiling->smallCoreTailDataNum = smallCoreTailDataNum;
     tiling->bigCoreDataNum = bigCoreDataNum;
-    tiling->bigCoreTileNum = bigCoreTileNum;
-    tiling->bigCoreTailDataNum = bigCoreTailDataNum;
+    tiling->smallCoreDataNum = smallCoreDataNum;
+    tiling->tileDataNum = tileDataNum;
+    tiling->bigCoreNum = bigCoreNum;
 
     tiling->alpha = alpha;
     tiling->scale = scale;
     tiling->inputScale = inputScale;
 
-    // printf("[host/elu.tiling] alpha=%f, scale=%f, inputScale=%f\n", alpha, scale, inputScale);
+    // printf("\n [host/elu.tiling]\n");
 
     return ge::GRAPH_SUCCESS;
 }

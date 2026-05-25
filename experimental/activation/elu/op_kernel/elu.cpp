@@ -23,6 +23,7 @@ __global__ __aicore__ void elu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
     GET_TILING_DATA_WITH_STRUCT(EluTilingData, tilingData, tiling);
 
     NsElu::Elu<DTYPE_X> op;
-    op.Init(x, y, &tilingData);
+    op.Init(x, y, tilingData.bigCoreDataNum, tilingData.smallCoreDataNum,
+            tilingData.tileDataNum, tilingData.bigCoreNum, tilingData.alpha, tilingData.scale, tilingData.inputScale);
     op.Process();
 }

@@ -17,14 +17,10 @@
 #define __ELU_TILLING_DATA_H__
 
 struct EluTilingData {
-    int64_t coreProcessDataNum;
-    int64_t tailBlockNum;
-    int64_t smallCoreDataNum;
-    int64_t smallCoreTileNum;
-    int64_t smallCoreTailDataNum;
-    int64_t bigCoreDataNum;
-    int64_t bigCoreTileNum;
-    int64_t bigCoreTailDataNum;
+    uint32_t bigCoreDataNum;
+    uint32_t smallCoreDataNum;
+    uint32_t tileDataNum;
+    uint32_t bigCoreNum;
     float alpha;
     float scale;
     float inputScale;

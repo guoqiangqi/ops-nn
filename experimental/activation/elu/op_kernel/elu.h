@@ -33,191 +33,139 @@ namespace NsElu
     public:
         __aicore__ inline Elu(){};
 
-        __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const EluTilingData *tilingData);
+        __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, 
+                                    uint32_t bigCoreDataNum,
+                                    uint32_t smallCoreDataNum,
+                                    uint32_t tileDataNum,
+                                    uint32_t bigCoreNum,
+                                    float alpha,
+                                    float scale,
+                                    float inputScale);
         __aicore__ inline void Process();
 
     private:
-        __aicore__ inline void CopyIn(int64_t progress);
-        __aicore__ inline void CopyOut(int64_t progress);
-        __aicore__ inline void Compute(int64_t progress);
-        __aicore__ inline AscendC::LocalTensor<float> DeQueX();
-        __aicore__ inline AscendC::LocalTensor<float> AllocateY();
-        __aicore__ inline void EnQueY(AscendC::LocalTensor<float> &yLocal);
-        __aicore__ inline void elu_compute(AscendC::LocalTensor<float> &y, AscendC::LocalTensor<float> &x, uint32_t length);
+        __aicore__ inline void CopyIn(uint32_t offset, uint32_t processDataNum);
+        __aicore__ inline void CopyOut(uint32_t offset, uint32_t processDataNum);
+        __aicore__ inline void Compute(uint32_t processDataNum);
 
     private:
         AscendC::TPipe pipe;
         AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueX;
         AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueY;
-        AscendC::TBuf<AscendC::QuePosition::VECCALC> tmpBuf;
         AscendC::TBuf<AscendC::QuePosition::VECCALC> selMaskBuf;
         AscendC::TBuf<AscendC::QuePosition::VECCALC> castXBuf, castYBuf;
         AscendC::GlobalTensor<T> xGm;
         AscendC::GlobalTensor<T> yGm;
-        int64_t coreProcessDataNum;
-        int64_t coreDataNum;
-        int64_t tileNum;
-        int64_t tailDataNum;
-        int64_t processDataNum;
+        uint32_t coreDataNum;
+        uint32_t tileDataNum;
         float alpha, scale, inputScale;
         float scale_alpha;
     };
 
     template <typename T>
-    __aicore__ inline void Elu<T>::Init(GM_ADDR x, GM_ADDR y, const EluTilingData *tilingData)
+    __aicore__ inline void Elu<T>::Init(GM_ADDR x, GM_ADDR y, 
+                                        uint32_t bigCoreDataNum,
+                                        uint32_t smallCoreDataNum,
+                                        uint32_t tileDataNum,
+                                        uint32_t bigCoreNum,
+                                        float alpha,
+                                        float scale,
+                                        float inputScale)
     {
-        int64_t coreNum = AscendC::GetBlockIdx();
-        int64_t globalBufferIndex = 0;
-        this->coreProcessDataNum = tilingData->coreProcessDataNum;
-
-        if (tilingData->tailBlockNum != 0)
-        {
-            if (coreNum < tilingData->tailBlockNum)
-            {
-                this->coreDataNum = tilingData->bigCoreDataNum;
-                this->tileNum = tilingData->bigCoreTileNum;
-                this->tailDataNum = tilingData->bigCoreTailDataNum;
-                globalBufferIndex = tilingData->bigCoreDataNum * coreNum;
-            }
-            else
-            {
-                this->coreDataNum = tilingData->smallCoreDataNum;
-                this->tileNum = tilingData->smallCoreTileNum;
-                this->tailDataNum = tilingData->smallCoreTailDataNum;
-                globalBufferIndex = tilingData->smallCoreDataNum * coreNum + (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * tilingData->tailBlockNum;
-            }
+        int64_t coreIdx = AscendC::GetBlockIdx();
+        uint32_t globalBufferIndex = bigCoreDataNum * coreIdx;
+        if (coreIdx < bigCoreNum) {
+            this->coreDataNum = bigCoreDataNum;
+        } else {
+            this->coreDataNum = smallCoreDataNum;
+            globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreIdx - bigCoreNum);
         }
-        else
-        {
-            this->coreDataNum = tilingData->smallCoreDataNum;
-            this->tileNum = tilingData->smallCoreTileNum;
-            this->tailDataNum = tilingData->smallCoreTailDataNum;
-            globalBufferIndex = tilingData->smallCoreDataNum * coreNum;
-        }
+        this->tileDataNum = tileDataNum;
 
         xGm.SetGlobalBuffer((__gm__ T *)x + globalBufferIndex, this->coreDataNum);
         yGm.SetGlobalBuffer((__gm__ T *)y + globalBufferIndex, this->coreDataNum);
 
-        pipe.InitBuffer(inQueueX, BUFFER_NUM, this->coreProcessDataNum * sizeof(T));
-        pipe.InitBuffer(outQueueY, BUFFER_NUM, this->coreProcessDataNum * sizeof(T));
+        pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
+        pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(T));
+        
+        pipe.InitBuffer(selMaskBuf, this->tileDataNum * sizeof(uint8_t));
 
-        pipe.InitBuffer(tmpBuf, this->coreProcessDataNum * sizeof(float));
-
-        pipe.InitBuffer(selMaskBuf, this->coreProcessDataNum * sizeof(uint8_t));
-
-        this->alpha = tilingData->alpha;
-        this->scale = tilingData->scale;
-        this->inputScale = tilingData->inputScale;
+        this->alpha = alpha;
+        this->scale = scale;
+        this->inputScale = inputScale;
         this->scale_alpha = this->scale * this->alpha;
 
         if constexpr (!std::is_same_v<T, float>)
         {
-            pipe.InitBuffer(castXBuf, this->coreProcessDataNum * sizeof(float));
-            pipe.InitBuffer(castYBuf, this->coreProcessDataNum * sizeof(float));
+            pipe.InitBuffer(castXBuf, this->tileDataNum * sizeof(float));
+            pipe.InitBuffer(castYBuf, this->tileDataNum * sizeof(float));
         }
     }
 
     template <typename T>
-    __aicore__ inline void Elu<T>::CopyIn(int64_t progress)
+    __aicore__ inline void Elu<T>::CopyIn(uint32_t offset, uint32_t processDataNum)
     {
         AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
-        AscendC::DataCopy(xLocal, xGm[progress * this->coreProcessDataNum], this->processDataNum);
+        AscendC::DataCopy(xLocal, xGm[offset], processDataNum);
         inQueueX.EnQue(xLocal);
     }
 
     template <typename T>
-    __aicore__ inline void Elu<T>::CopyOut(int64_t progress)
+    __aicore__ inline void Elu<T>::CopyOut(uint32_t offset, uint32_t processDataNum)
     {
         AscendC::LocalTensor<T> yLocal = outQueueY.DeQue<T>();
-        AscendC::DataCopy(yGm[progress * this->coreProcessDataNum], yLocal, this->processDataNum);
+        AscendC::DataCopy(yGm[offset], yLocal, processDataNum);
         outQueueY.FreeTensor(yLocal);
     }
 
     template <typename T>
-    __aicore__ inline void Elu<T>::Compute(int64_t progress)
+    __aicore__ inline void Elu<T>::Compute(uint32_t processDataNum)
     {
-        AscendC::LocalTensor<float> xLocal = DeQueX();
-        AscendC::LocalTensor<float> yLocal = AllocateY();
-        elu_compute(yLocal, xLocal,this->processDataNum);
-        EnQueY(yLocal);
-        if constexpr (std::is_same_v<T, float>) {
-            inQueueX.FreeTensor(xLocal);
-        }
-    }
-    template <typename T>
-    __aicore__ inline AscendC::LocalTensor<float> Elu<T>::DeQueX() {
-        if constexpr (std::is_same_v<T, float>) {
-            AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
-            return xLocal;
-        }else{
-            AscendC::LocalTensor<float> xCast = castXBuf.Get<float>();
-            AscendC::LocalTensor<T> x = inQueueX.DeQue<T>();
-            AscendC::Cast(xCast, x, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            inQueueX.FreeTensor(x);
-            return xCast;
-        }
-    }
-    template <typename T>
-    __aicore__ inline AscendC::LocalTensor<float> Elu<T>::AllocateY()
-    {
-        if constexpr (std::is_same_v<T, float>)
-        {
-            AscendC::LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
-            return yLocal;
-        }
-        else
-        {
-            AscendC::LocalTensor<float> yLocal = castYBuf.Get<float>();
-            return yLocal;
-        }
-    }
-    template <typename T>
-    __aicore__ inline void Elu<T>::EnQueY(AscendC::LocalTensor<float> &yLocal)
-    {
-        if constexpr (std::is_same_v<T, float>)
-        {
-            outQueueY.EnQue(yLocal);
-        }
-        else
-        {
-            AscendC::LocalTensor<T> yCast = outQueueY.AllocTensor<T>();
-            AscendC::Cast(yCast, yLocal, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            outQueueY.EnQue(yCast);
-        }
-    }
-    template <typename T>
-    __aicore__ inline void Elu<T>::elu_compute(AscendC::LocalTensor<float> &y, AscendC::LocalTensor<float> &x, uint32_t length)
-    {
-        AscendC::LocalTensor<float> tmp = tmpBuf.Get<float>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         AscendC::LocalTensor<uint8_t> selMask = selMaskBuf.Get<uint8_t>();
-        
-        // AscendC::printf("kernel/elu.h\n");
-        // AscendC::printf("alpha: %f  scale: %f   inputScale: %f\n", this->alpha, this->scale, this->inputScale);
-        // AscendC::printf("x: %f  %f %f %f\n", x.GetValue(0), x.GetValue(1), x.GetValue(2), x.GetValue(3));
+        // AscendC::printf("[kernel/elu.h/Compute]\n");
+        if constexpr (std::is_same_v<T, float>)
+        {
+            AscendC::CompareScalar(selMask, xLocal, 0.0f, AscendC::CMPMODE::GE, processDataNum);
+            AscendC::Muls(yLocal, xLocal, inputScale, processDataNum);
+            AscendC::Exp(yLocal, yLocal, processDataNum);
+            AscendC::Adds(yLocal, yLocal, -1.0f, processDataNum);
+            AscendC::Muls(yLocal, yLocal, scale_alpha, processDataNum); // yLocal: resNeg
+            AscendC::Muls(xLocal, xLocal, scale, processDataNum);           // xLocal: resPos
+            AscendC::Select(yLocal, selMask, xLocal, yLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, processDataNum);
+        }
+        else
+        {
 
-        AscendC::CompareScalar(selMask, x, 0.0f, AscendC::CMPMODE::GE, length);
-        AscendC::Muls(tmp, x, inputScale, length);
-        AscendC::Exp(tmp, tmp, length);
-        AscendC::Adds(tmp, tmp, -1.0f, length);
-        AscendC::Muls(tmp, tmp, scale_alpha, length); // tmp: resNeg
-        AscendC::Muls(x, x, scale, length);           // x: resPos
-        AscendC::Select(y, selMask, x, tmp, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, length);
+            AscendC::LocalTensor<float> xCast = castXBuf.Get<float>();
+            AscendC::LocalTensor<float> yCast = castYBuf.Get<float>();
+
+            AscendC::Cast(xCast, xLocal, AscendC::RoundMode::CAST_NONE, processDataNum);
+            AscendC::CompareScalar(selMask, xCast, 0.0f, AscendC::CMPMODE::GE, processDataNum);
+            AscendC::Muls(yCast, xCast, inputScale, processDataNum);
+            AscendC::Exp(yCast, yCast, processDataNum);
+            AscendC::Adds(yCast, yCast, -1.0f, processDataNum);
+            AscendC::Muls(yCast, yCast, scale_alpha, processDataNum); // yCast: resNeg
+            AscendC::Muls(xCast, xCast, scale, processDataNum);           // xCast: resPos
+            AscendC::Select(yCast, selMask, xCast, yCast, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, processDataNum);
+            AscendC::Cast(yLocal, yCast, AscendC::RoundMode::CAST_RINT, processDataNum);
+        }
+        outQueueY.EnQue(yLocal);
+        inQueueX.FreeTensor(xLocal);
     }
     template <typename T>
     __aicore__ inline void Elu<T>::Process()
     {
-        int32_t loopCount = this->tileNum;
-        this->processDataNum = this->coreProcessDataNum;
-        for (int32_t i = 0; i < loopCount - 1; i++)
-        {
-            CopyIn(i);
-            Compute(i);
-            CopyOut(i);
+        uint32_t coreDataNum = this->coreDataNum;
+        uint32_t tileDataNum = this->tileDataNum;
+
+        for (uint32_t offset = 0; offset < coreDataNum; offset += tileDataNum) {
+            uint32_t processDataNum = tileDataNum < (coreDataNum - offset) ? tileDataNum : (coreDataNum - offset);
+            CopyIn(offset, processDataNum);
+            Compute(processDataNum);
+            CopyOut(offset, processDataNum);
         }
-        this->processDataNum = this->tailDataNum;
-        CopyIn(loopCount - 1);
-        Compute(loopCount - 1);
-        CopyOut(loopCount - 1);
     }
 
 } // namespace NsElu
