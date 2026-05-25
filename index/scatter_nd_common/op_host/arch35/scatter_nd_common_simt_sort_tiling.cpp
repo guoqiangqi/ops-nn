@@ -90,7 +90,7 @@ void ScatterNdCommonSimtSortTiling::DoOpTilingSimdSplitIndices()
 
     // 单个update行的update相关buffer大小
     int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +                      // dataQueue: 完整afterAxis的一行update数据
-                              Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +                        // updateSumQue: 完整afterAxis的一行累加数据
+                              Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +                      // updateSumQue: 完整afterAxis的一行累加数据
                               GetSortTmpSize(sortTmpType, 1, false);                                          // sort需要的空间大小
     if (indicesAlignSize + updateAlignSize > halfUbSize) {
         int64_t indicesSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesAlignSize);
