@@ -29,7 +29,6 @@ constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 
 template <typename T_X, typename T_Y>
 class KernelAddRmsNormDynamicQuantRegbaseSingleRow {
-using T_SMOOTH_SCALE = T_X;
 public:
     __aicore__ inline KernelAddRmsNormDynamicQuantRegbaseSingleRow(TPipe* pipe)
     {
@@ -64,8 +63,8 @@ public:
     __aicore__ inline void Process()
     {
         if (this->smooth1Exist) {
-            AscendC::LocalTensor<T_SMOOTH_SCALE> smooth1Local = smoothBuf.Get<T_SMOOTH_SCALE>();
-            DataCopyPad(smooth1Local, this->smooth1Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_SMOOTH_SCALE)), 0, 0}, {});
+            AscendC::LocalTensor<T_X> smooth1Local = smoothBuf.Get<T_X>();
+            DataCopyPad(smooth1Local, this->smooth1Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
         }
         int32_t outLoopTail = this->rowWork % ROW_FACTOR;
         int32_t outLoopCount = this->rowWork / ROW_FACTOR;
@@ -108,8 +107,8 @@ private:
     __aicore__ inline void CopyInSmooth()
     {
         if (this->y2Scale2Exist) {
-            AscendC::LocalTensor<T_SMOOTH_SCALE> smoothCopyIn1 = inRowsQue.template AllocTensor<T_SMOOTH_SCALE>();
-            AscendC::DataCopyPad(smoothCopyIn1[0], this->smooth2Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_SMOOTH_SCALE)), 0, 0}, {});
+            AscendC::LocalTensor<T_X> smoothCopyIn1 = inRowsQue.template AllocTensor<T_X>();
+            AscendC::DataCopyPad(smoothCopyIn1[0], this->smooth2Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
             inRowsQue.EnQue(smoothCopyIn1);
         }
     }
@@ -274,10 +273,10 @@ private:
         x2Gm.SetGlobalBuffer((__gm__ T_X*)(x2) + this->blockIdx_ * this->gmOffset_, gmLen);
         gammaGm.SetGlobalBuffer((__gm__ T_X*)(gamma), this->numLastDim);
         if (this->smooth1Exist) {
-            smooth1Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth1), this->numLastDim);
+            smooth1Gm.SetGlobalBuffer((__gm__ T_X*)(smooth1), this->numLastDim);
         }
         if (this->smooth2Exist) {
-            smooth2Gm.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)(smooth2), this->numLastDim);
+            smooth2Gm.SetGlobalBuffer((__gm__ T_X*)(smooth2), this->numLastDim);
         }
         if (this->betaExist) {
             betaGm.SetGlobalBuffer((__gm__ T_X*)(beta), this->numLastDim);
