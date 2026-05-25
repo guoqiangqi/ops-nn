@@ -79,6 +79,18 @@ std::vector<int32_t> GetXShapeSize(const std::vector<int64_t>& xDims)
     return xShapeSize;
 }
 
+bool ShapeIsDynamic(const TensorDesc& Desc)
+{
+    auto shapes = Desc.GetShape().GetDims();
+    for (auto it : shapes) {
+        if (it == -1 || it == -2) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void UpdateTensorDescs(const IndexPutV2InputInfo &info,
                        const es::EsTensorHolder &linearIndex,
                        const es::EsTensorHolder &sortIndex,
@@ -180,6 +192,7 @@ bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext
 bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) const
 {
     std::vector<DataType> dtypes = {DT_BOOL, DT_INT8, DT_UINT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT, DT_INT64};
+    std::vector<DataType> deterDtypes = {DT_FLOAT16, DT_BF16, DT_FLOAT};
     TensorDesc xDesc;
     if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
         OP_LOGI(kPassName.c_str(), "GetInputDesc for x failed");
@@ -238,8 +251,54 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) co
             return false;
         }
     }
-    
+
+    bool accumulate = false;
+    node.GetAttr("accumulate", accumulate);
+    if (accumulate) {
+        if (!CheckDtype(xDtype, deterDtypes)) {
+            OP_LOGI(kPassName.c_str(), "accumulate is true, x dtype do not need Deterministic , actual: %d", static_cast<int>(xDtype));
+            return false;
+        }
+    }
+
     return true;
+}
+
+bool IndexPutV2FusionPass::CheckDynamic(const GNode &node, int64_t indicesNum) const
+{
+    TensorDesc xDesc;
+    if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
+        OP_LOGI(kPassName.c_str(), "GetInputDesc for x failed");
+        return true;
+    }
+    if (ShapeIsDynamic(xDesc)) {
+        OP_LOGI(kPassName.c_str(), "X is Dynamic");
+        return true;
+    }
+
+    TensorDesc valueDesc;
+    if (node.GetInputDesc(kIdxValue, valueDesc) != SUCCESS) {
+        OP_LOGI(kPassName.c_str(), "GetInputDesc for value failed");
+        return true;
+    }
+    if (ShapeIsDynamic(valueDesc)) {
+        OP_LOGI(kPassName.c_str(), "Value is Dynamic");
+        return true;
+    }
+
+    for (int64_t i = 0; i < indicesNum; ++i) {
+        TensorDesc indicesDesc;
+        if (node.GetInputDesc(kFixedInputNum + i, indicesDesc) != SUCCESS) {
+            OP_LOGI(kPassName.c_str(), "GetInputDesc for indices[%ld] failed", i);
+            return true;
+        }
+        if (ShapeIsDynamic(valueDesc)) {
+            OP_LOGI(kPassName.c_str(), "Indices is Dynamic");
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
@@ -251,10 +310,13 @@ bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
     if (std::string(nodeType.GetString()) != "IndexPutV2") {
         return false;
     }
-    
+
     size_t inputSize = node.GetInputsSize();
     int64_t indicesNum = static_cast<int64_t>(inputSize) - kFixedInputNum;
-    
+
+    if (CheckDynamic(node, indicesNum)){
+        return false;
+    }
     if (!CheckDtypes(node, indicesNum)) {
         return false;
     }
@@ -273,7 +335,7 @@ IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
     
     TensorDesc xDesc;
     node.GetInputDesc(kIdxX, xDesc);
-    info.xDims = GetDimsFromShape(xDesc.GetShape());
+    info.xDims = xDesc.GetShape().GetDims();
     info.xDtype = xDesc.GetDataType();
     info.xFmt = xDesc.GetFormat();
     
