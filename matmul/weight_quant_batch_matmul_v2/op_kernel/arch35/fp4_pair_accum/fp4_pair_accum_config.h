@@ -1,0 +1,137 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file fp4_pair_accum_config.h
+ * \brief Initial standalone FP4 E1M2 pair-accum matmul config.
+ */
+#pragma once
+
+#include "../tool_arch35.h"
+#include "../../weight_quant_batch_matmul_v2_constant.h"
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
+#include "lib/matmul_intf.h"
+
+using AscendC::fp8_e8m0_t;
+using AscendC::BLOCK_CUBE;
+using AscendC::int4b_t;
+using AscendC::TPipe;
+
+namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum {
+
+static constexpr uint64_t FP4_PAIR_ACCUM_PAIR_NUM = 2;
+static constexpr uint64_t FP4_PAIR_ACCUM_L1_M = 224;
+static constexpr uint64_t FP4_PAIR_ACCUM_L1_N = 256; // Tune this to 512 or other N tile sizes when L0C allows it.
+static constexpr uint64_t FP4_PAIR_ACCUM_L0_K = 128;
+static constexpr uint64_t FP4_PAIR_ACCUM_DEFAULT_K_L1 = 512;
+static constexpr uint64_t FP4_PAIR_ACCUM_L1_SIZE_BYTES = 512 * 1024;
+static constexpr uint64_t FP4_PAIR_ACCUM_L0_BUFFER_NUM = 2;
+static constexpr uint64_t FP4_PAIR_ACCUM_L0_OFFSET_B8 = 32 * 1024;
+static constexpr uint64_t FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32 = 2 * 256;
+static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE = 2;
+static constexpr uint16_t FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE = 3;
+
+struct Fp4PairAccumTiling {
+    uint64_t mSize;
+    uint64_t nSize;
+    uint64_t kSize;
+    uint64_t coreNum;
+    uint64_t kL1Size;
+    bool hasBias;
+};
+
+struct Fp4PairAccumOffsetParam {
+    uint64_t mSize;
+    uint64_t nSize;
+    uint64_t kSize;
+    uint64_t mOffset;
+    uint64_t nOffset;
+    uint64_t kOffset;
+    uint64_t mL1Size;
+    uint64_t nL1Size;
+    uint64_t kL1Size;
+    uint64_t scaleKSize;
+};
+
+struct Fp4PairAccumApiParams {
+    bool isBias;
+    bool isFirstGmK;
+    bool isLastGmK;
+    uint64_t l0MSize;
+    uint64_t l0NSize;
+    uint64_t l1KSize;
+    uint64_t l0KSize;
+    uint64_t aL1Stride;
+    uint64_t bL1Stride;
+    uint64_t scaleAL1Stride;
+    uint64_t scaleBL1Stride;
+};
+
+template <typename T>
+__aicore__ constexpr bool IsFp4Packed()
+{
+    return IsSameType<T, fp4x2_e2m1_t>::value || IsSameType<T, fp4x2_e1m2_t>::value;
+}
+
+template <typename T>
+__aicore__ constexpr uint64_t PackedElemToBytes(uint64_t elemCount)
+{
+    if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
+        return CeilDiv(elemCount, static_cast<uint64_t>(2));
+    } else {
+        return elemCount * sizeof(T);
+    }
+}
+
+template <typename T>
+__aicore__ inline void CopyGm2L1Direct2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint64_t rows,
+                                         uint64_t cols, uint64_t dstStride, uint64_t srcStride)
+{
+    if (rows == 0 || cols == 0) {
+        return;
+    }
+
+    uint64_t blockBytes = PackedElemToBytes<T>(cols);
+    DataCopyExtParams copyParams = {};
+    copyParams.blockCount = static_cast<uint16_t>(rows);
+    copyParams.blockLen = static_cast<uint32_t>(blockBytes);
+    copyParams.srcStride = static_cast<uint32_t>(PackedElemToBytes<T>(srcStride - cols));
+    copyParams.dstStride = static_cast<uint32_t>(CeilDiv(PackedElemToBytes<T>(dstStride - cols), ONE_BLK_SIZE));
+
+    DataCopyPadExtParams<T> padParams = {};
+    uint64_t alignedBlockBytes = CeilAlign(blockBytes, static_cast<uint64_t>(ONE_BLK_SIZE));
+    if (alignedBlockBytes != blockBytes) {
+        padParams.isPad = true;
+        if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
+            padParams.rightPadding = static_cast<uint8_t>((alignedBlockBytes - blockBytes) * 2);
+        } else {
+            padParams.rightPadding = static_cast<uint8_t>((alignedBlockBytes - blockBytes) / sizeof(T));
+        }
+        padParams.paddingValue = 0;
+    }
+    DataCopyPad(dst, src, copyParams, padParams);
+}
+
+template <typename T>
+__aicore__ constexpr uint64_t BytesToL1Elements(uint64_t bytes)
+{
+    if constexpr (IsFp4Packed<T>() || IsSameType<T, int4b_t>::value) {
+        return bytes * 2;
+    } else {
+        return bytes / sizeof(T);
+    }
+}
+
+} // namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum
