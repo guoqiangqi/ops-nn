@@ -35,8 +35,8 @@ bool CheckBatchDefault(const MatMulV3Args& args)
 bool CheckBatchDav3510(const MatMulV3Args& args)
 {
     if (args.batchInfo->batchC > 1) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "output",
-            FormatString("batch: %lu", args.batchInfo->batchC).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "output", FormatString("batch: %lu", args.batchInfo->batchC).c_str(),
             FormatString("bmm only supports IterBatch shape").c_str());
         return false;
     }
