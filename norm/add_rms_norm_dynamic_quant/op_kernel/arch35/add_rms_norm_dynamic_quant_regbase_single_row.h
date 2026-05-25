@@ -16,6 +16,7 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
 
+#include <cstdint>
 #include "add_rms_norm_dynamic_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
 namespace AddRmsNormDynamicQuant {
@@ -71,39 +72,132 @@ public:
         uint32_t gmOffset = 0;
         uint32_t gmOffsetReduce = 0;
         for (int32_t loopIdx = 0; loopIdx < outLoopCount; ++loopIdx) {
-            // AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
+            AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
             for (int32_t innerIdx = 0; innerIdx < ROW_FACTOR; ++innerIdx) {
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
                 ComputeRmsNorm();
                 CopyInSmooth();
-                // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
+                ComputeDynamicQuant(innerIdx, scalesLocalOut1);
                 // CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
             }
-            // scalesQue.EnQue(scalesLocalOut1);
+            scalesQue.EnQue(scalesLocalOut1);
             // CopyOutScale(gmOffsetReduce, ROW_FACTOR);
             gmOffsetReduce += ROW_FACTOR;
         }
         {
-            // AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
+            AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
             for (int32_t innerIdx1 = 0; innerIdx1 < outLoopTail; ++innerIdx1) {
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
                 ComputeRmsNorm();
                 CopyInSmooth();
-                // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
+                ComputeDynamicQuant(innerIdx1, scalesLocalOut1);
                 // CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
             }
-            // scalesQue.EnQue(scalesLocalOut1);
+            scalesQue.EnQue(scalesLocalOut1);
             // CopyOutScale(gmOffsetReduce, outLoopTail);
         }
     }
 
 private:
+    __aicore__ inline void RoundFloat2IntQuant(AscendC::LocalTensor<int8_t>& dstTensor2, AscendC::LocalTensor<float>& srcTensor, int32_t size)
+    {
+        AscendC::Cast(srcTensor.ReinterpretCast<int32_t>(), srcTensor, RoundMode::CAST_RINT, size);
+        PipeBarrier<PIPE_V>();
+        SetDeqScale((half)1.000000e+00f);
+        PipeBarrier<PIPE_V>();
+        AscendC::Cast(srcTensor.ReinterpretCast<half>(), srcTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, size);
+        PipeBarrier<PIPE_V>();
+        AscendC::Cast(dstTensor2, srcTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, size);
+        PipeBarrier<PIPE_V>();
+    }
+    /*
+    * only support count in (128, 255 * 64)
+    * about 20us faster than above in case fp16:(1024, 11264) on 910B
+    */
+    __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& srcLocal1, int32_t count)
+    {
+        uint64_t repsFp32 = count >> 6;       // 6 is cound / ELEM_PER_REP_FP32
+        uint64_t offsetsFp32 = repsFp32 << 6; // 6 is repsFp32 * ELEM_PER_REP_FP32
+        uint64_t remsFp32 = count & 0x3f;     // 0x3f 63, count % ELEM_PER_REP_FP32
+
+        if (likely(repsFp32 > 1)) {
+            // 8 is rep stride
+            AscendC::Max(srcLocal1, srcLocal1[ELEM_PER_REP_FP32], srcLocal1, ELEM_PER_REP_FP32, repsFp32 - 1, {1, 1, 1, 0, 8, 0});
+            PipeBarrier<PIPE_V>();
+        }
+        if (unlikely(remsFp32 > 0)) {
+            AscendC::Max(srcLocal1, srcLocal1[offsetsFp32], srcLocal1, remsFp32, 1, {1, 1, 1, 0, 8, 0});
+            PipeBarrier<PIPE_V>();
+        }
+        uint32_t mask = (repsFp32 > 0) ? ELEM_PER_REP_FP32 : count;
+        // 8 is rep stride
+        AscendC::WholeReduceMax(srcLocal1, srcLocal1, mask, 1, 8, 1, 8);
+        PipeBarrier<PIPE_V>();
+    }
+    // srcTensor <- srcTensor / max(abs(srcTensor))
+    __aicore__ inline void ScaleTensor(
+        LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor1, LocalTensor<float>& scaleTensor, int32_t idx)
+    {
+        AscendC::Abs(tmpTensor1, srcTensor, this->numLastDim); // tmpLocal <-- |y * smooth|
+        PipeBarrier<PIPE_V>();
+        ReduceMaxInplace(tmpTensor1, this->numLastDim);
+        event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
+        float maxTemp = tmpTensor1.GetValue(0);
+        float scaleTemp = this->quantMaxVal / maxTemp;
+        scaleTensor.SetValue(idx, 1 / scaleTemp);
+        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
+        Muls(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ComputeDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut)
+    {
+        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
+        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
+        LocalTensor<T_Y> yLocal = yQue.template AllocTensor<T_Y>();
+
+        LocalTensor<T_X> smooth1Local = smoothBuf.template Get<T_X>();
+        LocalTensor<T_X> smooth2Local = inRowsQue.template DeQue<T_X>();
+        LocalTensor<float> tmpTensor = smooth2Local.template ReinterpretCast<float>();
+        auto y1Local = yLocal[0];
+        auto y2Local = yLocal[this->numLastDimAligned];
+
+        if (this->smooth2Exist) {
+            AscendC::Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth2
+            PipeBarrier<PIPE_V>();
+            AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth2
+            PipeBarrier<PIPE_V>();
+            ScaleTensor(
+                yLocalFp32, tmpTensor, scalesLocalOut,
+                idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+            PipeBarrier<PIPE_V>();
+            inRowsQue.FreeTensor(tmpTensor);
+            RoundFloat2IntQuant<T_Y>(y2Local, yLocalFp32, this->numLastDim);
+        }
+        if (this->smooth1Exist) {
+            AscendC::Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth1
+            PipeBarrier<PIPE_V>();
+            AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
+            PipeBarrier<PIPE_V>();
+            ScaleTensor(
+                yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+            PipeBarrier<PIPE_V>();
+            RoundFloat2IntQuant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
+        }
+        PipeBarrier<PIPE_V>();
+        yQue.EnQue(yLocal);
+    }
+
     __aicore__ inline void CopyInSmooth()
     {
         if (this->y2Scale2Exist) {

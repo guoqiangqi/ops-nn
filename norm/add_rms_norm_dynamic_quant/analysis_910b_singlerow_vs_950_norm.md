@@ -737,6 +737,45 @@ hasY2Scale2 = hasSmoothScale2
 | 传 | 不传 | y1 用 smoothScale1 量化，无 y2 输出 |
 | 传 | 传 | y1 用 smoothScale1 量化，y2 用 smoothScale2 量化，两路 scale 都输出 |
 
+**输入到输出的完整计算公式**（perf.h 推导）：
+
+```
+// ===== 公共部分（只算一次） =====
+x_fp32 = cast_to_fp32(x1) + cast_to_fp32(x2)
+x      = cast_to_T_X(x_fp32)                                   // → 写 xGm
+
+square_sum = Σ_i x_fp32[i]^2                                   // per-row reduce sum of squares
+rstd = 1 / sqrt(square_sum * avgFactor + epsilon)               // avgFactor = 1/N
+
+base = x_fp32 * rstd * gamma                                   // element-wise, in fp32
+if hasBeta:
+    base = base + beta                                          // element-wise
+
+// ===== y1 路径（始终输出） =====
+temp1 = base [* smoothScale1]                                   // if hasSmoothScale1
+scaley1 = max(|temp1|) * DIV_FACTOR                             // → 写 scale1Gm
+y1 = quantize(temp1 / scaley1)                                  // → 写 y1Gm
+
+// ===== y2 路径（hasSmoothScale2 = true 时存在） =====
+temp2 = base * smoothScale2                                     // y2 必然有 smoothScale
+scaley2 = max(|temp2|) * DIV_FACTOR                             // → 写 scale2Gm
+y2 = quantize(temp2 / scaley2)                                  // → 写 y2Gm
+```
+
+**DIV_FACTOR 对照**：
+
+| 输出类型 T_Y | DIV_FACTOR | 量化后理论范围 |
+|-------------|-----------|--------------|
+| int8 | 1/127 | [-127, 127] |
+| fp8_e4m3fn | 1/448 | [-448, 448] |
+| fp8_e5m2 | 1/57344 | [-57344, 57344] |
+| hifp8 | 1/32768 | [-32768, 32768] |
+
+**公式要点**：
+- y1 和 y2 共享同一个 `x`、`rstd`、`gamma`、`beta`（公共部分只算一次）
+- 两路的 smoothScale 不同，量化 scale 各自独立计算
+- `beta` 在 smoothScale 之前加入（`(x*rstd*gamma + beta) * smoothScale`），不在之后
+
 首要是保证与 950 NORMAL 的 bitwise 一致性。与 910B SingleRow 允许末位 ULP 差异。关键措施：
 - rstd 计算复用 950 Newton-Raphson 路径
 - scale 计算使用 `max * DIV_FACTOR`
