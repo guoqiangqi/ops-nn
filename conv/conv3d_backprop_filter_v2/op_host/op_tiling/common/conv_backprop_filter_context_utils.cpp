@@ -15,10 +15,12 @@
 
 #include <log/log.h>
 #include <util/math_util.h>
+#include <cstdarg>
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv_backprop_filter_context_utils.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "securec.h"
 
 namespace {
     constexpr size_t NCDHW_N_INDEX = 0;

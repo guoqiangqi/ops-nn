@@ -17,9 +17,11 @@
 #include <log/log.h>
 #include <util/math_util.h>
 #include <unordered_set>
+#include <cstdarg>
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "securec.h"
 
 namespace Ops {
 namespace NN {
