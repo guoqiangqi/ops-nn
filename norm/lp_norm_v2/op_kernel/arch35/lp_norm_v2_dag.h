@@ -60,8 +60,8 @@ struct LpNormV2P0Dag {
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, OpSel>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -79,8 +79,8 @@ struct LpNormV2P1Dag {
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -99,8 +99,8 @@ struct LpNormV2P2Dag {
     using Sqrt0 = Bind<Vec::Sqrt<PromoteT>, ReduceOp0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, Sqrt0, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, Sqrt0, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -121,8 +121,8 @@ struct LpNormV2P3Dag {
     using Pow1 = Bind<Vec::Power<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, VAR_INDEX_1>>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, Pow1, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, Pow1, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -140,8 +140,8 @@ struct LpNormV2PInfDag {
     using ReduceOp0 = Bind<Vec::ReduceMaxOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, 1>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, 1>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -159,8 +159,8 @@ struct LpNormV2PNInfDag {
     using ReduceOp0 = Bind<Vec::ReduceMinOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, 1>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, 1>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
@@ -180,8 +180,8 @@ struct LpNormV2POtherDag {
     using Pow1 = Bind<Vec::Power<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, VAR_INDEX_2>>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, Pow1, Placeholder::Var<PromoteT, 0>>;
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, OpMaxs>;
+    //using OpMaxs = Bind<Vec::Maxs<PromoteT>, Pow1, Placeholder::Var<PromoteT, 0>>;
+    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, ReduceOp0>;
 
     using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
