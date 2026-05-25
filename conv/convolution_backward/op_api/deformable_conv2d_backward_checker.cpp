@@ -179,7 +179,9 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t inSize = inH * inW;
     int64_t outC = inputTensor_.weight->GetViewShape()[INDEX_ZERO];
     OP_CHECK(inC % params_.deformableGroups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC[%ld] needs to be divisible by deformable_groups[%ld].", inC, params_.deformableGroups), return false);
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC", std::to_string(inC).c_str(), 
+             "inC must be exactly divisible by deformableGroups"),
+             return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC[%ld] and outC[%ld] needs to be divisible by groups[%ld].", inC, outC, params_.groups), return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,

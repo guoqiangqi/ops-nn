@@ -657,10 +657,14 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus() {
               expectCheck = (expectValue.doExpect == gradOutputDVal) && (expectValue.hoExpect == gradOutputHVal) &&
                             (expectValue.woExpect == gradOutputWVal);
           }
-          OP_CHECK(expectCheck, OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-              "gradOutput's shape%s is not equal to inferred shape[%ld,%ld,%ld,%ld,%ld]",
-              op::ToString(gradOutShape).GetString(), gradOutShape.GetDim(0), gradOutputCout,
-              expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect), return false);
+          
+          std::string reason = "shape of gradOutput should equal to [" + gradOutShape.GetDim(0) + "," + gradOutputCout 
+                                +  "," + expectValue.doExpect + "," + expectValue.hoExpect + ","
+                                +  expectValue.woExpect + "]";
+          OP_CHECK(expectCheck, 
+              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(), 
+              reason.c_str()),
+              return false);
     }
     return true;
 }
@@ -891,9 +895,9 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
               return false);
 
       OP_CHECK(inputShape[0] == 0 || inputShape[1] == 0,
-              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "When the input tensors contain an empty tensor, aclnnConvolutionBackward only supports zero batch or zero channel with input, but got input shape is %s",
-                      op::ToString(inputShape).GetString()),
+              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape[0],inputShape[1]",
+              (std::to_string(inputShape[0]) + "," + std::to_string(inputShape[0]).c_str()), 
+              "inputShape[0] or inputShape[1] should be 0"),
               return false);
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
