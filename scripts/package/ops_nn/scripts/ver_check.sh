@@ -88,9 +88,10 @@ check_version_file () {
 }
 
 check_opp_version_file () {
-    if [ -f "${_CURR_PATH}/../../version.info" ];then
-        ver_info="${_CURR_PATH}/../../version.info"
-    # ops_nn/version.info -> ops_nn
+    if [ -f "${_CURR_PATH}/../version.info" ];then
+        ver_info="${_CURR_PATH}/../version.info"
+    elif [ -f "${_DEFAULT_INSTALL_PATH}/ops_nn/share/info/version.info" ];then
+        ver_info="${_DEFAULT_INSTALL_PATH}/ops_nn/share/info/version.info"
     elif [ -f "${_DEFAULT_INSTALL_PATH}/ops_nn/version.info" ];then
         ver_info="${_DEFAULT_INSTALL_PATH}/ops_nn/version.info"
     else

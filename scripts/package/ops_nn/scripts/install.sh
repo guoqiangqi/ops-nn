@@ -251,6 +251,155 @@ check_install_path() {
   fi
 }
 
+# ----- version check functions for --check -----
+select_last_dir_component() {
+  local path="$1"
+  local last_component=$(basename "${path}")
+  if [ "${last_component}" = "atc" ]; then
+    last_component="atc"
+  elif [ "${last_component}" = "fwkacllib" ]; then
+    last_component="fwkacllib"
+  elif [ "${last_component}" = "compiler" ]; then
+    last_component="compiler"
+  elif [ "${last_component}" = "fwkplugin" ]; then
+    last_component="fwkplugin"
+  fi
+  echo "${last_component}"
+}
+
+check_version_file() {
+  local pkg_path="$1"
+  local component_ret="$2"
+  local run_pkg_path_temp=$(dirname "${pkg_path}")
+  local run_pkg_path="${run_pkg_path_temp}/${component_ret}"
+  local version_file="${run_pkg_path}/version.info"
+  if [ -f "${version_file}" ]; then
+    echo "${version_file}"
+  else
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${component_ret}] version.info in path [${pkg_path}] not exists."
+    exitlog
+    exit 1
+  fi
+}
+
+check_opp_version_file() {
+  if [ -f "${CURR_PATH}/../version.info" ]; then
+    opp_ver_info="${CURR_PATH}/../version.info"
+  elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info" ]; then
+    opp_ver_info="${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info"
+  elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/version.info" ]; then
+    opp_ver_info="${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/version.info"
+  else
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${OPP_PLATFORM_DIR}] version.info not exists."
+    exitlog
+    exit 1
+  fi
+}
+
+check_relation() {
+  local opp_ver_info="$1"
+  local req_pkg_name="$2"
+  local req_pkg_version="$3"
+  if [ -f "${COMMON_INC_FILE}" ]; then
+    . "${COMMON_INC_FILE}"
+    check_pkg_ver_deps "${opp_ver_info}" "${req_pkg_name}" "${req_pkg_version}"
+    local ret_situation=$ver_check_status
+    echo "${ret_situation}"
+  else
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The ${COMMON_INC_FILE} not exists."
+    echo "FAIL"
+  fi
+}
+
+show_relation() {
+  local relation_situation="$1"
+  local req_pkg_name_val="$2"
+  local req_pkg_path="$3"
+  if [ "$relation_situation" = "SUCC" ]; then
+    logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
+  else
+    logandprint "[WARNING]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} check failed."
+  fi
+}
+
+find_version_check() {
+  local ccec_compiler_path=""
+  if [ "$(id -u)" != "0" ]; then
+    local atc_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
+    local fwk_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
+    local comp_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
+    ccec_compiler_path="$atc_res $fwk_res $comp_res"
+  else
+    local atc_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
+    local fwk_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
+    local comp_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
+    ccec_compiler_path="$atc_res $fwk_res $comp_res"
+  fi
+
+  check_opp_version_file
+  local ret_check_opp_version_file=$opp_ver_info
+
+  for var in ${ccec_compiler_path}; do
+    if [ -z "${var}" ]; then
+      continue
+    fi
+    local run_pkg_path_val=$(dirname "${var}")
+    local last_component=$(select_last_dir_component "${run_pkg_path_val}")
+    local ret_pkg_name=$last_component
+
+    local version_file=$(check_version_file "${run_pkg_path_val}" "${ret_pkg_name}")
+    local ret_check_version_file=$version_file
+
+    local ret_check_relation=$(check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}")
+
+    show_relation "${ret_check_relation}" "${ret_pkg_name}" "${run_pkg_path_val}"
+  done
+}
+
+path_version_check() {
+  local path_env_list="$1"
+  check_opp_version_file
+  local ret_check_opp_version_file=$opp_ver_info
+
+  local path_list=$(echo "${path_env_list}" | cut -d"=" -f2)
+  local array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
+
+  for var in ${array}; do
+    local path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
+    if [ "${path_ccec_compile}" != "" ]; then
+      local pkg_path_val=$(dirname $(dirname "${path_ccec_compile}"))
+      local last_component=$(select_last_dir_component "${pkg_path_val}")
+      local ret_pkg_name=$last_component
+
+      local version_file=$(check_version_file "${pkg_path_val}" "${ret_pkg_name}")
+      local ret_check_version_file=$version_file
+
+      local ret_check_relation=$(check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}")
+
+      show_relation "${ret_check_relation}" "${ret_pkg_name}" "${pkg_path_val}"
+    fi
+  done
+}
+
+do_version_check() {
+  if [ "${IS_INPUT_PATH}" = "y" ]; then
+    if [ ! -f "${VERCHECK_FILE}" ]; then
+      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file (${VERCHECK_FILE}) not exists. Please make sure that the ops_nn module installed in (${VERCHECK_FILE}) and then set the correct install path."
+      exitlog
+      exit 1
+    fi
+    bash "${VERCHECK_FILE}" "${TARGET_INSTALL_PATH}"
+  else
+    local path_env_list_val=$(env | grep -w PATH)
+    local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
+    if [ "${path_ccec_compile_val}" != "" ]; then
+      path_version_check "${path_env_list_val}"
+    else
+      find_version_check
+    fi
+  fi
+}
+
 # execute prereq_check file
 exec_pre_check() {
   bash "${PRE_CHECK_FILE}"
@@ -325,7 +474,7 @@ get_opts() {
 
   if [ "$*" = "" ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -347,6 +496,11 @@ get_opts() {
         ;;
       --uninstall)
         IS_UNINSTALL="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        shift
+        ;;
+      --check)
+        IS_CHECK="y"
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
         shift
         ;;
@@ -389,7 +543,7 @@ check_opts() {
 
   if [ "${CONFLICT_CMD_NUMS}" != 1 ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -660,6 +814,12 @@ main() {
   get_opts "$@"
 
   check_opts
+
+  if [ "${IS_CHECK}" = "y" ]; then
+    do_version_check
+    exitlog
+    exit 0
+  fi
 
   init_env
 
