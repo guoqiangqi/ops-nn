@@ -15,6 +15,7 @@ using namespace op;
 namespace Ops {
 namespace NN {
 namespace Conv {
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
 
 inline bool ConvTbcBackwardChecker::CheckTbcNotNull() {
     OP_CHECK_NULL(inputTensor_.self, return false);

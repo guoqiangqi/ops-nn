@@ -127,12 +127,12 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
     OP_CHECK(kH > 0 && kW > 0,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
-             (std::to_string(kH) + "," + std::to_string(kW)).c_str, 
+             (std::to_string(kH) + "," + std::to_string(kW)).c_str(), 
              "all axis of [kH, kW] should be greater than 0"),
              return false);
     OP_CHECK(kH * kW <= MAX_KERNEL_SIZE,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
-             (std::to_string(kH) + "," + std::to_string(kW)).c_str, 
+             (std::to_string(kH) + "," + std::to_string(kW)).c_str(), 
              "all axis of [kH, kW] should be less than 2048"),
              return false);
     // stride >= 1
@@ -190,12 +190,12 @@ bool DeformableConv2dBackwardChecker::CheckShape()
              return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC,outC", 
-             (std::to_string(inC) + "," + std::to_string(outC)).c_str, 
+             (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
              "all axis of [inC, outC] should be divisible by groups"),
              return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
-             (std::to_string(inC) + "," + std::to_string(outC)).c_str, 
+             (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
              "inH * inW should not greater than 2147483647"),
               return false);
 
@@ -229,7 +229,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t matmulK = kH * kW * inC / params_.groups;
     OP_CHECK(matmulK <= MAX_MATMUL_K,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "(kH * kW * inC) / params_.groups", 
-             (std::to_string(matmulK)).c_str, 
+             (std::to_string(matmulK)).c_str(), 
              "kH * kW * inC / params_.groups should not greater than 65535"),
              return false);
     return true;

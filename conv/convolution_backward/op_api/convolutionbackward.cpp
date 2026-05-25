@@ -22,6 +22,7 @@
 #include "runtime/context.h"
 #include "aclnn_kernels/transpose.h"
 #include "acl/acl_rt.h"
+#include "log/log.h"
 
 using namespace op;
 
@@ -65,6 +66,7 @@ constexpr int64_t BATCH_TRANSPOSE_LIMIT = 2;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 256;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
 
 static void AddAclIntArrayToCaseInfo(const aclIntArray &seg, vector<int64_t> &caseInfo)
 {

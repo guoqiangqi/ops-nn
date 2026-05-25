@@ -797,7 +797,7 @@ bool ConvolutionBackwardChecker::CheckParamsGroup() {
   int64_t weightCout = weightShape.GetDim(0);
   OP_CHECK((params_.groups != 0 && weightCout % params_.groups == 0),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups, weightShape.GetDim(0)", 
-             (std::to_string(groups) + "," + std::to_string(weightCout)).c_str, 
+             (std::to_string(params_.groups) + "," + std::to_string(weightCout)).c_str(), 
              "weightShape.GetDim(0) should be divisible by groups"),
         return false);
 
@@ -809,7 +809,7 @@ bool ConvolutionBackwardChecker::CheckParamsGroup() {
     bool channelCheck = (weightCin == 0 || inputChannel % weightCin != 0 || inputChannel / weightCin != params_.groups);
     OP_CHECK(!channelCheck,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape.GetDim(1), weightShape.GetDim(1)", 
-             (std::to_string(inputChannel) + "," + std::to_string(weightCin)).c_str, 
+             (std::to_string(inputChannel) + "," + std::to_string(weightCin)).c_str(), 
              "inputShape.GetDim(1) / weightShape.GetDim(1) should be groups"),
 
         return false);
