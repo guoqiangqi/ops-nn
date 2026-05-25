@@ -360,21 +360,7 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
-// 单例
-class SocMatMulRule {
-public:
-    static std::shared_ptr<SocMatMulRuleBase> getInstance() {
-        if(instance == nullptr) {
-            instance = BuildRule();
-        }
-        return std::move(instance);
-    }
-
-private:
-    static std::shared_ptr<SocMatMulRuleBase> instance;
-
-    static std::shared_ptr<SocMatMulRuleBase> BuildRule() ;
-};
+std::shared_ptr<SocMatMulRuleBase> BuildRule();
 
 // =====================================================================================================
 
