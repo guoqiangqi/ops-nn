@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_mx_quant_with_dual_axis_apt.cpp
+ * \file swiglu_mx_quant_with_dual_axis.cpp
  * \brief SwigluMxQuantWithDualAxis kernel entry (regbase mode)
  */
 
-#include "arch35/swiglu_mx_quant_with_dual_axis_regbase.h"
-#include "arch35/swiglu_mx_quant_with_dual_axis_tilingdata.h"
+#include "swiglu_mx_quant_with_dual_axis_regbase.h"
+#include "swiglu_mx_quant_with_dual_axis_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -47,10 +47,8 @@ struct RoundModeMapper {
 
 template <uint64_t mode, uint64_t roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
 __global__ __aicore__ void swiglu_mx_quant_with_dual_axis(
-    GM_ADDR x, GM_ADDR group_index,
-    GM_ADDR y1, GM_ADDR mx_scale1,
-    GM_ADDR y2, GM_ADDR mx_scale2,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR group_index, GM_ADDR y1, GM_ADDR mx_scale1, GM_ADDR y2, GM_ADDR mx_scale2, GM_ADDR workspace,
+    GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 

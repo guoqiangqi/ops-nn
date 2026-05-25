@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file dynamic_block_quant_apt.cpp
+ * \file dynamic_block_quant.cpp
  * \brief
  */
-#include "arch35/dynamic_block_quant_single_row_kernel.h"
-#include "arch35/dynamic_block_quant_large_blocksize_kernel.h"
-#include "arch35/dynamic_block_quant_small_blocksize_kernel.h"
+#include "dynamic_block_quant_single_row_kernel.h"
+#include "dynamic_block_quant_large_blocksize_kernel.h"
+#include "dynamic_block_quant_small_blocksize_kernel.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -48,10 +48,6 @@
 #define MODE_RINT 1
 #define MODE_ROUND 4
 #define MODE_HYBRID 7
-// 千分位表示 RoundMode 1,4,7 分别是MODE_RINT、MODE_ROUND、MODE_HYBRID
-// 百位数为1、2，分别表示输入类型是float16、bfloat16;
-// 十位数为0、1、2、3，分别表示输出类型是float8_e5m2、float8_e4m3fn、hifloat8
-// 个位数为0、1，2 分别基础模板和特化模板和大blocksize模板
 
 using namespace DynamicBlockQuant;
 

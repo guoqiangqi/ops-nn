@@ -9,21 +9,21 @@
  */
 
 /*!
- * \file quantize_apt.cpp
+ * \file quantize.cpp
  * \brief quantize kernel enter
  */
 
-#include "kernel_operator.h"
-#include "arch35/quantize_per_channel_regbase.h"
-#include "arch35/quantize_per_channel_no_offset_regbase.h"
-#include "arch35/quantize_per_channel_nddma_regbase.h"
-#include "arch35/quantize_per_channel_nddma_no_offset_regbase.h"
-#include "arch35/quantize_per_tensor_regbase.h"
-#include "arch35/quantize_per_tensor_no_offset_regbase.h"
-#include "arch35/quantize_per_head_regbase.h"
-#include "arch35/quantize_per_head_no_offset_regbase.h"
-#include "arch35/quantize_struct.h"
-#include "arch35/quantize_tilingdata.h"
+#include "../kernel_operator.h"
+#include "quantize_per_channel_regbase.h"
+#include "quantize_per_channel_no_offset_regbase.h"
+#include "quantize_per_channel_nddma_regbase.h"
+#include "quantize_per_channel_nddma_no_offset_regbase.h"
+#include "quantize_per_tensor_regbase.h"
+#include "quantize_per_tensor_no_offset_regbase.h"
+#include "quantize_per_head_regbase.h"
+#include "quantize_per_head_no_offset_regbase.h"
+#include "quantize_struct.h"
+#include "quantize_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 namespace {

@@ -14,10 +14,8 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops
-{
-class Quantize : public OpDef
-{
+namespace ops {
+class Quantize : public OpDef {
 public:
     explicit Quantize(const char* name) : OpDef(name)
     {
@@ -194,11 +192,10 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "quantize_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", config_950);
     }
 };
 
 OP_ADD(Quantize);
-}  // namespace ops
+} // namespace ops

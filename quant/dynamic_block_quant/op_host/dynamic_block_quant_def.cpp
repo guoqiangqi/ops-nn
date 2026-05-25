@@ -51,15 +51,14 @@ public:
         this->Attr("row_block_size").AttrType(OPTIONAL).Int(DEFAULT_BLOCK_SIZE_ROW);
         this->Attr("col_block_size").AttrType(OPTIONAL).Int(DEFAULT_BLOCK_SIZE_COL);
         this->Attr("dst_type_max").AttrType(OPTIONAL).Version(DYNAMIC_BLOCK_QUANT_VERSION_V2).Float(0.0);
-        
+
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_block_quant_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
 
         OpAICoreConfig aicoreConfig910b;

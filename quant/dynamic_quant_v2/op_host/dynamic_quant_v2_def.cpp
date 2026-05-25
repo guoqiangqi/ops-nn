@@ -14,8 +14,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class DynamicQuantV2 : public OpDef
-{
+class DynamicQuantV2 : public OpDef {
 public:
     explicit DynamicQuantV2(const char* name) : OpDef(name)
     {
@@ -211,8 +210,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_quant_v2_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", config950);
     }
 };
