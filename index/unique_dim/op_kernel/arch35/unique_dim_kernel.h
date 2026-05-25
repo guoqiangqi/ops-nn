@@ -126,22 +126,22 @@ public:
         Phase3_AdjacentDiff();
         SyncAll();
 
-        Phase4_PrefixSum();
+        // Phase4_PrefixSum();
 
-        if constexpr (RETURN_INVERSE) {
-            Phase5_ScatterInverse();
-            SyncAll();
-        }
+        // if constexpr (RETURN_INVERSE) {
+        //     Phase5_ScatterInverse();
+        //     SyncAll();
+        // }
 
-        Phase6_UniqueDetectAndGather();
+        // Phase6_UniqueDetectAndGather();
 
-        Phase_transpose_back();
+        // Phase_transpose_back();
 
-        if constexpr (RETURN_COUNTS) {
-            Phase7_ComputeCounts();
-        }
+        // if constexpr (RETURN_COUNTS) {
+        //     Phase7_ComputeCounts();
+        // }
 
-        Phase8_OutputShape();
+        // Phase8_OutputShape();
     }
 
 private:
