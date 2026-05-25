@@ -11,7 +11,6 @@
  * \file add_rms_norm_dynamic_quant_apt.cpp
  * \brief
  */
-#include "arch35/add_rms_norm_dynamic_quant_regbase.h"
 #include "arch35/add_rms_norm_dynamic_quant_regbase_perf.h"
 #include "arch35/add_rms_norm_dynamic_quant_regbase_split_reduce.h"
 #include "arch35/add_rms_norm_dynamic_quant_regbase_single_row.h"
