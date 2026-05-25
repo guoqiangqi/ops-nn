@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -84,7 +84,7 @@ ge::graphStatus IndexCheckTiling::Init()
     }
     tilingKey_ = (idxDtype == ge::DT_INT32) ? 1 : 0;
 
-    tensorLens_.resize(tensorId_);
+    tensorLens_.resize(8, 0);
     uint64_t maxTensorLen = 0;
     for (uint64_t i = 0; i < tensorId_; i++) {
         auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(1, i);

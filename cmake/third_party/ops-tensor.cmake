@@ -7,36 +7,12 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 565458d2e4072952339f02037667bcd7e3cee421)
+set(OPTENSOR_TAG_ID f2e975775ca754c04084dece850dd6cc76bfbc5b)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
-  
-  execute_process(
-    COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/find_commit.py 
-                    --repo-path "${PROJECT_SOURCE_DIR}/../ops-tensor" 
-                    --commit "${OPTENSOR_TAG_ID}"
-    OUTPUT_VARIABLE COMMIT_ID
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_VARIABLE SCRIPT_ERROR
-    RESULT_VARIABLE SCRIPT_RESULT
-  )
-  if(NOT SCRIPT_RESULT EQUAL 0)
-    message(FATAL_ERROR "Failed to find commit id: ${SCRIPT_ERROR}")
-  endif()
-
-  execute_process(
-    COMMAND git checkout ${COMMIT_ID}
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE EXEC_RESULT
-    OUTPUT_VARIABLE EXEC_INFO
-    ERROR_VARIABLE EXEC_ERROR
-  )
-  if(${EXEC_RESULT})
-    message(FATAL_ERROR "Git checkout failed! error: ${EXEC_ERROR}")
-  endif()
 elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/ops-tensor REALPATH)
@@ -50,7 +26,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
     ERROR_VARIABLE FETCH_ERROR
     OUTPUT_QUIET
   )
-  
+
   if(FETCH_RESULT EQUAL 0)
     set(CHECKOUT_REF "FETCH_HEAD")
     message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID}")
@@ -58,7 +34,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
     set(CHECKOUT_REF "${OPTENSOR_TAG_ID}")
     message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${OPTENSOR_TAG_ID}")
   endif()
-  
+
   execute_process(
     COMMAND git checkout ${CHECKOUT_REF}
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
