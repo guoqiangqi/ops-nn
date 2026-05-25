@@ -783,7 +783,7 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
 {
     TestGraph testGraphBuilder("print_graph_structure_test");
 
-    auto graph = testGraphBuilder.SetSocMC62CM12A()
+    auto graph = testGraphBuilder.SetSocMC62()
         .AddConv2D(Conv2DConfig::Basic("Conv2D"))
         .AddRelu(ReluConfig::Basic("Relu"))
         .Connect("Conv2D", 0, "Relu", 0)
