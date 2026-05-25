@@ -2008,7 +2008,6 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)
         mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT || mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
     bool tensorBfloat16 =
         mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 || mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
     bool lowPrecisionInput =
         (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
