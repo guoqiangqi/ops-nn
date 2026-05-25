@@ -214,7 +214,7 @@ static bool CheckDilationsRange(const char* op_name, const std::vector<int64_t>&
         OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
             normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(normalized_dilations[NCDHW_H_INDEX]), 
-            "The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit);
+            ("The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit).c_str());
         return false;
     }
     if (!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],

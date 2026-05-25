@@ -1769,22 +1769,22 @@ static void SetFmapPaddingParams(OtherParams& otherParams, const Conv3dBpInputV2
 static bool CheckGroupsAndFilterRange(const char* opName, const Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams, int32_t kFilterDimHWUpTmp)
 {
     if (!CheckRange(runInfoV2.groups, kDimLow, kDimUp)) {
-        OP_LOGE("groups value invalid");
+        OP_LOGE(op_name, "groups value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "groups", std::to_string(runInfoV2.groups), ("groups must be within the range [%d, %d]", kDimLow, kDimUp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUpTmp)) {
-        OP_LOGE("kh value invalid");
+        OP_LOGE(op_name, "kh value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_h", std::to_string(otherParams.b_shape.h), ("filter_h must be within the range [%d, %d]", kDimLow, kFilterDimHWUpTmp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUpTmp)) {
-        OP_LOGE("kw value invalid");
+        OP_LOGE(op_name, "kw value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_w", std::to_string(otherParams.b_shape.w), ("filter_w must be within the range [%d, %d]", kDimLow, kFilterDimHWUpTmp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.d, kDimLow, kDimBatchUp)) {
-        OP_LOGE("kd value invalid");
+        OP_LOGE(op_name, "kd value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_d", std::to_string(otherParams.b_shape.d), ("filter_d must be within the range [%d, %d]", kDimLow, kDimBatchUp).c_str());
         return false;
     }
