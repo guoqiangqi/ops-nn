@@ -320,12 +320,12 @@ static bool ValidateGroupsValue(const char* op_name, int32_t groups, int32_t act
     } else if (actual_groups != static_cast<int64_t>(groups)) {
         OP_LOGE(op_name, "x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "groups", std::to_string(groups),
-            ("x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups).c_str());
+            FormatString("x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups).c_str());
         return false;
     }
     if ((runInfoV2.co % groups) != 0) {
         OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co, groups);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "groups", std::to_string(groups), ("out_channels(%d) %% groups(%d) != 0", runInfoV2.co, groups).c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "groups", std::to_string(groups), FormatString("out_channels(%d) %% groups(%d) != 0", runInfoV2.co, groups).c_str());
         return false;
     }
     if (groups < 1 || groups > UINT16_MAX) {
@@ -621,7 +621,7 @@ static bool ValidateFilterShapeC(const char* op_name, const Conv3dBpFilterV2RunI
     }
     if (runInfoV2.ci % filter_shape_ci != 0) {
         OP_LOGE(op_name, "x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), ("x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci).c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), FormatString("x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci).c_str());
         return false;
     }
     return true;
