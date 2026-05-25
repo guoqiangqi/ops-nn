@@ -130,8 +130,8 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == Format::FORMAT_ND,
                  OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradBias",
-                    std::to_string(outputTensor_.gradBias->GetStorageFormat()).c_str(), "ND"),
-                 op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString()), return false);
+                    op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString(), "ND"),
+                 return false);
     }
     
     return true;
