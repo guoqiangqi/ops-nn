@@ -28,6 +28,7 @@
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
+#include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"       // 3510 K=0 add returns x3
 #endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
@@ -399,7 +400,13 @@ __global__ __aicore__ void fused_mat_mul(
             }
         } else if constexpr (OPTYPE == F_OPTYPE_ADD) { // Add
             // if(GetBlockIdx() == 0) printf("OPTYPE == F_OPTYPE_ADD\n");
-            if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
+            if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                          L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                TPipe pipe;
+                GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
+                // K=0时，MatMul结果为0，Add分支直接返回x3
+                MatmulV3Advanced::MatMulInputKEqZeroCopyX3ToOutput(x3GM, yGM, tilingData);
+            } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     // if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] ITER_BATCH_SINGLE_BIAS | NO_FULL_LOAD | ON_THE_FLY\n");
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
