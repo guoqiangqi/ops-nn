@@ -53,6 +53,22 @@ constexpr uint32_t DEPTH_TWO = 2;
 constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
 constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
 
+template <typename Queue>
+__aicore__ inline void CopyInRstdCommon(
+    Queue& inQueueRstd, GlobalTensor<float>& rstdGm, int64_t rowIdx, int64_t count)
+{
+    LocalTensor<float> rstdLocal = inQueueRstd.template AllocTensor<float>();
+    DataCopyExtParams copyParams{
+        1,                                            // blockCount
+        static_cast<uint32_t>(count * sizeof(float)), // blockLen
+        0,                                            // srcStride
+        0,                                            // dstStride
+        0                                             // rsv
+    };
+    DataCopyPad(rstdLocal, rstdGm[rowIdx], copyParams, {true, 0, 0, 0});
+    inQueueRstd.EnQue(rstdLocal);
+}
+
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::UNKNOWN,

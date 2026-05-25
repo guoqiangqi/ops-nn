@@ -196,17 +196,6 @@ public:
         }
     }
 
-    __aicore__ inline void CopyGammaAndBetaToUB(
-        LocalTensor<X1_TYPE> gammaLocal, LocalTensor<X1_TYPE> betaLocal, int64_t offset, int32_t copyLen)
-    {
-        DataCopyPadExtParams<X1_TYPE> gammaBetaPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
-        DataCopyExtParams gammaBetaCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
-        DataCopyPad(betaLocal, betaGm_[offset], gammaBetaCopyParams, gammaBetaPadParams);
-        betaQueue_.EnQue(betaLocal);
-        DataCopyPad(gammaLocal, gammaGm_[offset], gammaBetaCopyParams, gammaBetaPadParams);
-        gammaQueue_.EnQue(gammaLocal);
-    }
-
     __aicore__ inline void CopyQuantParams2UB(
         LocalTensor<SMOOTH_TYPE> smooth1Local, LocalTensor<SMOOTH_TYPE> smooth2Local, int64_t offset, int32_t copyLen)
     {
@@ -478,7 +467,8 @@ public:
 
             // copy in gamma, beta
             if (unlikely((i == 0))) {
-                CopyGammaAndBetaToUB(gammaLocal, betaLocal, 0, COLS_PER_LOOP_);
+                CopyGammaAndBetaToUBCommon(
+                    gammaLocal, betaLocal, gammaGm_, betaGm_, gammaQueue_, betaQueue_, 0, COLS_PER_LOOP_, blockSize_);
                 CopyQuantParams2UB(smooth1Local, smooth2Local, 0, COLS_PER_LOOP_);
                 gammaLocal = gammaQueue_.template DeQue<X1_TYPE>();
                 betaLocal = betaQueue_.template DeQue<X1_TYPE>();

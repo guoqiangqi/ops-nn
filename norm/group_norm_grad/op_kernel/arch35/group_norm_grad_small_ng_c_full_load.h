@@ -240,8 +240,8 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::ComputeStage1(int32_
         this->inQueDb_.FreeTensor(dbetaTensor);
         this->inQueDs_.FreeTensor(dsTensor);
 
-        LocalTensor<T> xTensor;
-        LocalTensor<T> dyTensor;
+        LocalTensor<T> xLocal;
+        LocalTensor<T> dyLocal;
         uint32_t ubLoopCnt = (this->C_G_ + this->mode1UbCapCNum_ - 1) / this->mode1UbCapCNum_;
         for (uint32_t loopIdx = 0; loopIdx < ubLoopCnt; loopIdx++) {
             int64_t offset = baseOffset + loopIdx * this->mode1UbCapCNum_ * this->eleNumPerC_;
@@ -250,19 +250,19 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::ComputeStage1(int32_
                 curCNum = this->C_G_ % this->mode1UbCapCNum_;
             }
 
-            xTensor = this->inQueX_.template AllocTensor<T>();
-            dyTensor = this->inQueDy_.template AllocTensor<T>();
-            this->CopyInDyAndX(dyTensor, xTensor, offset, this->eleNumPerC_ * curCNum);
-            this->inQueX_.EnQue(xTensor);
-            this->inQueDy_.EnQue(dyTensor);
+            xLocal = this->inQueX_.template AllocTensor<T>();
+            dyLocal = this->inQueDy_.template AllocTensor<T>();
+            this->CopyInDyAndX(dyLocal, xLocal, offset, this->eleNumPerC_ * curCNum);
+            this->inQueX_.EnQue(xLocal);
+            this->inQueDy_.EnQue(dyLocal);
 
-            xTensor = this->inQueX_.template DeQue<T>();
-            dyTensor = this->inQueDy_.template DeQue<T>();
+            xLocal = this->inQueX_.template DeQue<T>();
+            dyLocal = this->inQueDy_.template DeQue<T>();
             LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
             this->VFComputeMode1DxCommon(
-                dxTensor, xTensor, dyTensor, gammaTensor, C2, C3, loopIdx * this->mode1UbCapCNum_, curCNum);
-            this->inQueX_.FreeTensor(xTensor);
-            this->inQueDy_.FreeTensor(dyTensor);
+                dxTensor, xLocal, dyLocal, gammaTensor, C2, C3, loopIdx * this->mode1UbCapCNum_, curCNum);
+            this->inQueX_.FreeTensor(xLocal);
+            this->inQueDy_.FreeTensor(dyLocal);
             this->outQueDx_.EnQue(dxTensor);
             this->StoreDxToGm(this->outQueDx_, offset, this->eleNumPerC_ * curCNum);
         }

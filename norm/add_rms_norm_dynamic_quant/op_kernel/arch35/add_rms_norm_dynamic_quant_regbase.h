@@ -29,8 +29,9 @@ public:
     }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta,
+        GM_ADDR y1, GM_ADDR y2,GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
+        const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
         InitTiling(numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_,
                    mPerCore_, mLastCore_, epsilon_, avgFactor_, tilingData);
@@ -142,22 +143,16 @@ public:
 
     __aicore__ inline void Process()
     {
-        CopyInGamma();
-        CopyInDynamicQuant();
+        CopyInParamToQueue(inQueueGamma_, gammaGm_, numN_);
+        CopyInDynamicQuantCommon(
+            inQueueSmoothScale1_, inQueueSmoothScale2_, smoothScale1Gm_, smoothScale2Gm_, numN_, hasSmoothScale1_,
+            hasSmoothScale2_);
         LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
         LocalTensor<T_SMOOTH_SCALE> smoothScale1Local;
         LocalTensor<T_SMOOTH_SCALE> smoothScale2Local;
         LocalTensor<T_X> betaLocal;
-        if (hasSmoothScale1_) {
-            smoothScale1Local = inQueueSmoothScale1_.DeQue<T_SMOOTH_SCALE>();
-        }
-        if (hasSmoothScale2_) {
-            smoothScale2Local = inQueueSmoothScale2_.DeQue<T_SMOOTH_SCALE>();
-        }
-        if (hasBeta_) {
-            CopyInBeta();
-            betaLocal = inQueueBeta_.DeQue<T_X>();
-        }
+        PrepareOptionalParamLocals(inQueueSmoothScale1_, inQueueSmoothScale2_, inQueueBeta_, betaGm_,
+            smoothScale1Local, smoothScale2Local, betaLocal, numN_, hasSmoothScale1_, hasSmoothScale2_, hasBeta_);
 
         for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
             uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
@@ -216,34 +211,6 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInGamma()
-    {
-        LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
-        RmsNorm::DataCopyImpl<T_X>(gammaLocal, gammaGm_, 1, numN_);
-        inQueueGamma_.EnQue(gammaLocal);
-    }
-
-    __aicore__ inline void CopyInBeta()
-    {
-        LocalTensor<T_X> betaLocal = inQueueBeta_.AllocTensor<T_X>();
-        RmsNorm::DataCopyImpl<T_X>(betaLocal, betaGm_, 1, numN_);
-        inQueueBeta_.EnQue(betaLocal);
-    }
-
-    __aicore__ inline void CopyInDynamicQuant()
-    {
-        if (hasSmoothScale1_) {
-            LocalTensor<T_SMOOTH_SCALE> smoothScale1Local = inQueueSmoothScale1_.AllocTensor<T_SMOOTH_SCALE>();
-            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale1Local, smoothScale1Gm_, 1, numN_);
-            inQueueSmoothScale1_.EnQue(smoothScale1Local);
-        }
-        if (hasSmoothScale2_) {
-            LocalTensor<T_SMOOTH_SCALE> smoothScale2Local = inQueueSmoothScale2_.AllocTensor<T_SMOOTH_SCALE>();
-            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale2Local, smoothScale2Gm_, 1, numN_);
-            inQueueSmoothScale2_.EnQue(smoothScale2Local);
-        }
-    }
-
     __aicore__ inline void Compute(
         LocalTensor<float>& scale1Local, LocalTensor<float>& scale2Local, LocalTensor<T_X>& gammaLocal,
         LocalTensor<T_SMOOTH_SCALE>& smoothScale1Local, LocalTensor<T_SMOOTH_SCALE>& smoothScale2Local,

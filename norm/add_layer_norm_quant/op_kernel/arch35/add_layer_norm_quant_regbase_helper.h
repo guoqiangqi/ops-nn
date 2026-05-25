@@ -189,6 +189,19 @@ __aicore__ inline DataCopyExtParams MakeDataCopyParams(int32_t copyLen, uint16_t
     return dataCopyParams;
 }
 
+template <typename X1_TYPE, typename GammaQueue, typename BetaQueue>
+__aicore__ inline void CopyGammaAndBetaToUBCommon(LocalTensor<X1_TYPE> gammaLocal,
+    LocalTensor<X1_TYPE> betaLocal, GlobalTensor<X1_TYPE>& gammaGm, GlobalTensor<X1_TYPE>& betaGm,
+    GammaQueue& gammaQueue, BetaQueue& betaQueue, int64_t offset, int32_t copyLen, int32_t blockSize)
+{
+    DataCopyPadExtParams<X1_TYPE> padParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize);
+    DataCopyExtParams dataCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+    DataCopyPad(betaLocal, betaGm[offset], dataCopyParams, padParams);
+    betaQueue.EnQue(betaLocal);
+    DataCopyPad(gammaLocal, gammaGm[offset], dataCopyParams, padParams);
+    gammaQueue.EnQue(gammaLocal);
+}
+
 // AddLayerNormCommon
 template <typename X1_TYPE, int32_t TILING_KEY>
 __aicore__ inline void VFCalcMeanVarFast(

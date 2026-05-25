@@ -199,28 +199,6 @@ public:
         }
     }
 
-    __aicore__ inline void CopyMeanToGm(LocalTensor<float> meanLocal, int64_t meanOffset, int32_t rowsCount)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = rowsCount * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(meanGm_[meanOffset], meanLocal, dataCopyParams);
-    }
-
-    __aicore__ inline void CopyRstdToGm(LocalTensor<float> rstdLocal, int64_t rstdOffset, int32_t rowsCount)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = rowsCount * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(rstdGm_[rstdOffset], rstdLocal, dataCopyParams);
-    }
-
     __aicore__ inline void CopyXToGm(LocalTensor<BIAS_TYPE> xLocal, int64_t xOffset, int32_t copyLen)
     {
         DataCopyExtParams dataCopyParams;
@@ -1189,12 +1167,12 @@ public:
             // copy out mean
             meanQueue_.EnQue(meanLocal);
             meanLocal = meanQueue_.template DeQue<float>();
-            CopyMeanToGm(meanLocal, meanOffset, 1);
+            CopyFloatToGm(meanGm_, meanLocal, meanOffset, 1);
 
             // copy out rstd
             rstdQueue_.EnQue(rstdLocal);
             rstdLocal = rstdQueue_.template DeQue<float>();
-            CopyRstdToGm(rstdLocal, meanOffset, 1);
+            CopyFloatToGm(rstdGm_, rstdLocal, meanOffset, 1);
 
             // calc y with VF
             inputOffsetTemp = inputOffset;

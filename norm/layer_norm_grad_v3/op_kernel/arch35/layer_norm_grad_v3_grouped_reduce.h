@@ -203,15 +203,6 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void Prologue();
-    __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent);
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessSummation(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-
     const LayerNormGradV3TilingDataGroupedReduceBigN* __restrict td_;
 
     int64_t NTotalloop = 0;
@@ -265,11 +256,6 @@ private:
     __aicore__ inline void ProcessSummation(
         const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ComputeDx(
-        const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
-        const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-        const int64_t colSize, const int64_t stride);
     __aicore__ inline void Epilogue();
     __aicore__ inline void PostPrologue(const int64_t mi, const int64_t mfactor);
 

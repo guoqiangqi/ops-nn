@@ -176,6 +176,17 @@ __aicore__ inline void CopyInGammaBetaPad(LocalTensor<T_GAMMA>& gammaInUb, Local
     DataCopyPad(gammaInUb, gammaGm[gmOffset], copyInParamsT, dataCopyPadExtParamsT);
 }
 
+template <typename T_GAMMA, typename BetaQueue, typename GammaQueue>
+__aicore__ inline void CopyInGammaBetaCommon(BetaQueue& betaQueue, GammaQueue& gammaQueue,
+    GlobalTensor<T_GAMMA>& betaGm, GlobalTensor<T_GAMMA>& gammaGm, int64_t gmOffset, int64_t currentA)
+{
+    LocalTensor<T_GAMMA> betaInUb = betaQueue.template AllocTensor<T_GAMMA>();
+    LocalTensor<T_GAMMA> gammaInUb = gammaQueue.template AllocTensor<T_GAMMA>();
+    CopyInGammaBetaPad(gammaInUb, betaInUb, gammaGm, betaGm, gmOffset, static_cast<uint32_t>(currentA));
+    betaQueue.EnQue(betaInUb);
+    gammaQueue.EnQue(gammaInUb);
+}
+
 template <typename T_RUNNING_MEAN>
 __aicore__ inline void CopyInRunningMeanVarPad(
     LocalTensor<T_RUNNING_MEAN>& runningMeanInUb, LocalTensor<T_RUNNING_MEAN>& runningVarInUb,
@@ -194,6 +205,19 @@ __aicore__ inline void CopyInRunningMeanVarPad(
     copyInParams.dstStride = 0;
     DataCopyPad(runningMeanInUb, runningMeanGm[gmOffset], copyInParams, dataCopyPadExtParams);
     DataCopyPad(runningVarInUb, runningVarGm[gmOffset], copyInParams, dataCopyPadExtParams);
+}
+
+template <typename T_RUNNING_MEAN, typename MeanQueue, typename VarQueue>
+__aicore__ inline void CopyInRunningMeanVarCommon(MeanQueue& runningMeanInQueue,
+    VarQueue& runningVarInQueue, GlobalTensor<T_RUNNING_MEAN>& runningMeanGm,
+    GlobalTensor<T_RUNNING_MEAN>& runningVarGm, int64_t gmOffset, int64_t currentA)
+{
+    LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanInQueue.template AllocTensor<T_RUNNING_MEAN>();
+    LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningVarInQueue.template AllocTensor<T_RUNNING_MEAN>();
+    CopyInRunningMeanVarPad(
+        runningMeanInUb, runningVarInUb, runningMeanGm, runningVarGm, gmOffset, static_cast<uint32_t>(currentA));
+    runningMeanInQueue.EnQue(runningMeanInUb);
+    runningVarInQueue.EnQue(runningVarInUb);
 }
 
 template <typename T_RUNNING_MEAN>
@@ -274,6 +298,19 @@ __aicore__ inline void CopyOutBatchMeanRstdPad(LocalTensor<float>& batchMeanInUb
     copyInParams.dstStride = 0;
     DataCopyPad(batchMeanGm[gmOffset], batchMeanInUb, copyInParams);
     DataCopyPad(batchRstdGm[gmOffset], batchRstdInUb, copyInParams);
+}
+
+template <typename MeanQueue, typename RstdQueue>
+__aicore__ inline void CopyOutBatchMeanRstdCommon(MeanQueue& batchMeanQueue,
+    RstdQueue& batchRstdQueue, GlobalTensor<float>& batchMeanGm,
+    GlobalTensor<float>& batchRstdGm, int64_t gmOffset, int64_t currentA)
+{
+    LocalTensor<float> batchMeanInUb = batchMeanQueue.template DeQue<float>();
+    LocalTensor<float> batchRstdInUb = batchRstdQueue.template DeQue<float>();
+    CopyOutBatchMeanRstdPad(
+        batchMeanInUb, batchRstdInUb, batchMeanGm, batchRstdGm, gmOffset, static_cast<uint32_t>(currentA));
+    batchMeanQueue.FreeTensor(batchMeanInUb);
+    batchRstdQueue.FreeTensor(batchRstdInUb);
 }
 
 __aicore__ inline void CopyInAllMeanVarPad(LocalTensor<float>& allMeanTensor, LocalTensor<float>& allVarTensor,

@@ -149,8 +149,9 @@ private:
             CalculateMean(xFp32InUbAddr, yInUbAddr, batchMeanOutUbAddr, currentANum);
             CalculateVar(xFp32InUbAddr, yInUbAddr, batchMeanOutUbAddr, batchRstdOutUbAddr, currentANum);
         }
-        CopyInGammaBeta(aOffset, currentANum);
-        CopyInRunningMeanVar(aOffset, currentANum);
+        CopyInGammaBetaCommon(betaQueue, gammaQueue, betaGm, gammaGm, aOffset, currentANum);
+        CopyInRunningMeanVarCommon(
+            runningMeanInQueue, runningVarInQueue, runningMeanGm, runningVarGm, aOffset, currentANum);
 
         LocalTensor<T_BETA> betaInUb = betaQueue.template DeQue<T_BETA>();
         LocalTensor<T_BETA> gammaInUb = gammaQueue.template DeQue<T_BETA>();
@@ -178,7 +179,8 @@ private:
             xFp32InUbAddr, yInUbAddr, betaInUbAddr, gammaInUbAddr, batchMeanOutUbAddr, batchRstdOutUbAddr, currentANum);
         QueueOperateAfterNormalize(xInUb, betaInUb, gammaInUb, yInUb);
         CopyOutY(aOffset, currentANum);
-        CopyOutBatchMeanRstd(aOffset, currentANum);
+        CopyOutBatchMeanRstdCommon(
+            batchMeanQueue, batchRstdQueue, batchMeanGm, batchRstdGm, aOffset, currentANum);
     }
 
     __aicore__ inline void QueueOperateAfterMeanVar(
@@ -241,46 +243,6 @@ private:
         xQueue.EnQue(xInUb);
     }
 
-    __aicore__ inline void CopyInGammaBeta(int64_t offset, int64_t currentANum)
-    {
-        LocalTensor<T_BETA> betaInUb = betaQueue.AllocTensor<T_BETA>();
-        LocalTensor<T_BETA> gammaInUb = gammaQueue.AllocTensor<T_BETA>();
-        DataCopyPadExtParams<T_BETA> dataCopyPadExtParams;
-        dataCopyPadExtParams.isPad = false;
-        dataCopyPadExtParams.rightPadding = 0;
-        dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.paddingValue = 0;
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.srcStride = 0;
-        copyInParams.blockLen = currentANum * sizeof(T_BETA);
-        copyInParams.dstStride = 0;
-        DataCopyPad(betaInUb, betaGm[offset], copyInParams, dataCopyPadExtParams);
-        DataCopyPad(gammaInUb, gammaGm[offset], copyInParams, dataCopyPadExtParams);
-        betaQueue.EnQue(betaInUb);
-        gammaQueue.EnQue(gammaInUb);
-    }
-
-    __aicore__ inline void CopyInRunningMeanVar(int64_t offset, int64_t currentANum)
-    {
-        LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanInQueue.AllocTensor<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningVarInQueue.AllocTensor<T_RUNNING_MEAN>();
-        DataCopyPadExtParams<T_RUNNING_MEAN> dataCopyPadExtParams;
-        dataCopyPadExtParams.isPad = false;
-        dataCopyPadExtParams.rightPadding = 0;
-        dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.paddingValue = 0;
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.srcStride = 0;
-        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
-        copyInParams.dstStride = 0;
-        DataCopyPad(runningMeanInUb, runningMeanGm[offset], copyInParams, dataCopyPadExtParams);
-        DataCopyPad(runningVarInUb, runningVarGm[offset], copyInParams, dataCopyPadExtParams);
-        runningMeanInQueue.EnQue(runningMeanInUb);
-        runningVarInQueue.EnQue(runningVarInUb);
-    }
-
     __aicore__ inline void CopyOutY(int64_t offset, int64_t currentANum)
     {
         LocalTensor<T> yOutUb = yQueue.template DeQue<T>();
@@ -292,21 +254,6 @@ private:
         copyInParams.dstStride = (this->a - currentANum) * sizeof(T);
         DataCopyPad(yGm[offset], yOutUb, copyInParams);
         yQueue.FreeTensor(yOutUb);
-    }
-
-    __aicore__ inline void CopyOutBatchMeanRstd(int64_t offset, int64_t currentANum)
-    {
-        LocalTensor<float> batchMeanInUb = batchMeanQueue.template DeQue<float>();
-        LocalTensor<float> batchRstdInUb = batchRstdQueue.template DeQue<float>();
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.blockLen = currentANum * sizeof(float);
-        copyInParams.srcStride = 0;
-        copyInParams.dstStride = 0;
-        DataCopyPad(batchMeanGm[offset], batchMeanInUb, copyInParams);
-        DataCopyPad(batchRstdGm[offset], batchRstdInUb, copyInParams);
-        batchMeanQueue.FreeTensor(batchMeanInUb);
-        batchRstdQueue.FreeTensor(batchRstdInUb);
     }
 
     __aicore__ inline void CopyOutRunningMeanVar(int64_t offset, int64_t currentANum)

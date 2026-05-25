@@ -126,6 +126,37 @@ public:
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
         const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
         const int64_t colSize, const int64_t outerStride);
+    template <typename T, typename TilingData>
+    __aicore__ inline static void ProcessGammaBetaMainBlockCommon(
+        const TilingData* td, const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+        const int64_t nfactor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain, LocalTensor<float>& rstd,
+        LocalTensor<float>& mean, TQue<QuePosition::VECIN, 1>& inQueueDy,
+        TQue<QuePosition::VECIN, 1>& inQueueX, TQue<QuePosition::VECIN, 1>& inQueueParam,
+        GlobalTensor<T>& dyInTensorGM, GlobalTensor<T>& xInTensorGM, GlobalTensor<float>& rstdInTensorGM,
+        GlobalTensor<float>& meanInTensorGM);
+    template <typename T, typename TilingData>
+    __aicore__ inline static void ProcessGammaBetaFoldBlockCommon(
+        const TilingData* td, const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+        const int64_t nfactor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain,
+        TQue<QuePosition::VECIN, 1>& inQueueDy, TQue<QuePosition::VECIN, 1>& inQueueX,
+        TQue<QuePosition::VECIN, 1>& inQueueParam, GlobalTensor<T>& dyInTensorGM, GlobalTensor<T>& xInTensorGM,
+        GlobalTensor<float>& rstdInTensorGM, GlobalTensor<float>& meanInTensorGM);
+    template <typename PD_GAMMA_TYPE, typename TilingData>
+    __aicore__ inline static void GammaBetaPrologueCommon(
+        const TilingData* td, TQue<QuePosition::VECOUT, 1>& outQueueSum, LocalTensor<PD_GAMMA_TYPE>& beta,
+        LocalTensor<PD_GAMMA_TYPE>& gamma);
+    template <typename PD_GAMMA_TYPE, typename TilingData>
+    __aicore__ inline static void GammaBetaEpilogueCommon(
+        const TilingData* td, const int64_t offset, const int64_t extent,
+        TQue<QuePosition::VECOUT, 1>& outQueueSum, LocalTensor<float>& cacheTensor0,
+        LocalTensor<float>& cacheTensor1, LocalTensor<PD_GAMMA_TYPE>& beta, LocalTensor<PD_GAMMA_TYPE>& gamma,
+        GlobalTensor<PD_GAMMA_TYPE>& pdBetaOutTensorGM, GlobalTensor<PD_GAMMA_TYPE>& pdGammaOutTensorGM);
+    template <typename TilingData>
+    __aicore__ inline static void GammaBetaProcessSummationCommon(
+        const TilingData* td, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor,
+        LocalTensor<float>& tempTensor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain,
+        LocalTensor<float>& cacheTensor0, LocalTensor<float>& cacheTensor1, TQue<QuePosition::VECIN, 1>& inQueueDy,
+        TQue<QuePosition::VECIN, 1>& inQueueX);
     template <typename T>
     __aicore__ inline static void ComputeDxCommon(
         const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
@@ -944,6 +975,188 @@ __aicore__ inline void LayerNormGradV3Base::ComputeGammaCommon(
                 }
             }
         }
+    }
+}
+
+template <typename T, typename TilingData>
+__aicore__ inline void LayerNormGradV3Base::ProcessGammaBetaMainBlockCommon(
+    const TilingData* td, const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+    const int64_t nfactor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain, LocalTensor<float>& rstd,
+    LocalTensor<float>& mean, TQue<QuePosition::VECIN, 1>& inQueueDy, TQue<QuePosition::VECIN, 1>& inQueueX,
+    TQue<QuePosition::VECIN, 1>& inQueueParam, GlobalTensor<T>& dyInTensorGM, GlobalTensor<T>& xInTensorGM,
+    GlobalTensor<float>& rstdInTensorGM, GlobalTensor<float>& meanInTensorGM)
+{
+    int64_t offset = ni * td->gammaBetaNfactor + basicBlockIdx * td->gammaBetaMfactor * td->col;
+    dyMain = inQueueDy.template AllocTensor<float>();
+    if constexpr (IsSameType<T, float>::value) {
+        CopyIn(dyMain, dyInTensorGM[offset], mfactor, nfactor, td->gammaBetaNfactor, td->col);
+        inQueueDy.EnQue(dyMain);
+        dyMain = inQueueDy.template DeQue<float>();
+    } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+        LocalTensor<T> castTempTensor = dyMain.ReinterpretCast<T>()[td->gammaBetaNfactor];
+        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td->gammaBetaNfactor, td->col);
+        inQueueDy.EnQue(dyMain);
+        dyMain = inQueueDy.template DeQue<float>();
+        CastToFp32From<T>(dyMain, castTempTensor, mfactor, nfactor, td->gammaBetaNfactor);
+    }
+
+    if (td->pdgammaIsRequire) {
+        xMain = inQueueX.template AllocTensor<float>();
+        if constexpr (IsSameType<T, float>::value) {
+            CopyIn(xMain.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, td->gammaBetaNfactor, td->col);
+            inQueueX.EnQue(xMain);
+            xMain = inQueueX.template DeQue<float>();
+        } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+            LocalTensor<T> castTempTensor = xMain.ReinterpretCast<T>()[td->gammaBetaNfactor];
+            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td->gammaBetaNfactor, td->col);
+            inQueueX.EnQue(xMain);
+            xMain = inQueueX.template DeQue<float>();
+            CastToFp32From<T>(xMain, castTempTensor, mfactor, nfactor, td->gammaBetaNfactor);
+        }
+
+        offset = basicBlockIdx * td->gammaBetaMfactor;
+        rstd = inQueueParam.template AllocTensor<float>();
+        CopyIn(rstd, rstdInTensorGM[offset], mfactor);
+        inQueueParam.EnQue(rstd);
+        rstd = inQueueParam.template DeQue<float>();
+
+        mean = inQueueParam.template AllocTensor<float>();
+        CopyIn(mean, meanInTensorGM[offset], mfactor);
+        inQueueParam.EnQue(mean);
+        mean = inQueueParam.template DeQue<float>();
+
+        ComputeGammaCommon(xMain, dyMain, xMain, rstd, mean, mfactor, td->gammaBetaNfactor, td->gammaBetaNfactor);
+        inQueueParam.FreeTensor(rstd);
+        inQueueParam.FreeTensor(mean);
+        if (!td->pdbetaIsRequire) {
+            inQueueDy.FreeTensor(dyMain);
+        }
+    }
+}
+
+template <typename T, typename TilingData>
+__aicore__ inline void LayerNormGradV3Base::ProcessGammaBetaFoldBlockCommon(
+    const TilingData* td, const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+    const int64_t nfactor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain,
+    TQue<QuePosition::VECIN, 1>& inQueueDy, TQue<QuePosition::VECIN, 1>& inQueueX,
+    TQue<QuePosition::VECIN, 1>& inQueueParam, GlobalTensor<T>& dyInTensorGM, GlobalTensor<T>& xInTensorGM,
+    GlobalTensor<float>& rstdInTensorGM, GlobalTensor<float>& meanInTensorGM)
+{
+    int64_t offset =
+        ni * td->gammaBetaNfactor + (basicBlockIdx + td->gammaBetaBasicBlockLoop) * td->gammaBetaMfactor * td->col;
+    LocalTensor<float> dyFold = inQueueDy.template AllocTensor<float>();
+    if constexpr (IsSameType<T, float>::value) {
+        CopyIn(dyFold, dyInTensorGM[offset], mfactor, nfactor, td->gammaBetaNfactor, td->col);
+        inQueueDy.EnQue(dyFold);
+        dyFold = inQueueDy.template DeQue<float>();
+    } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+        LocalTensor<T> castTempTensor = dyFold.ReinterpretCast<T>()[td->gammaBetaNfactor];
+        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td->gammaBetaNfactor, td->col);
+        inQueueDy.EnQue(dyFold);
+        dyFold = inQueueDy.template DeQue<float>();
+        CastToFp32From<T>(dyFold, castTempTensor, mfactor, nfactor, td->gammaBetaNfactor);
+    }
+    if (td->pdbetaIsRequire) {
+        VectorAdd(dyMain, dyMain, dyFold, mfactor, nfactor, td->gammaBetaNfactor);
+    }
+
+    if (td->pdgammaIsRequire) {
+        LocalTensor<float> xFold = inQueueX.template AllocTensor<float>();
+        if constexpr (IsSameType<T, float>::value) {
+            CopyIn(xFold.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, td->gammaBetaNfactor, td->col);
+            inQueueX.EnQue(xFold);
+            xFold = inQueueX.template DeQue<float>();
+        } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+            LocalTensor<T> castTempTensor = xFold.ReinterpretCast<T>()[td->gammaBetaNfactor];
+            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td->gammaBetaNfactor, td->col);
+            inQueueX.EnQue(xFold);
+            xFold = inQueueX.template DeQue<float>();
+            CastToFp32From<T>(xFold, castTempTensor, mfactor, nfactor, td->gammaBetaNfactor);
+        }
+
+        offset = (basicBlockIdx + td->gammaBetaBasicBlockLoop) * td->gammaBetaMfactor;
+        LocalTensor<float> rstdFold = inQueueParam.template AllocTensor<float>();
+        CopyIn(rstdFold, rstdInTensorGM[offset], mfactor);
+        inQueueParam.EnQue(rstdFold);
+        rstdFold = inQueueParam.template DeQue<float>();
+
+        LocalTensor<float> meanFold = inQueueParam.template AllocTensor<float>();
+        CopyIn(meanFold, meanInTensorGM[offset], mfactor);
+        inQueueParam.EnQue(meanFold);
+        meanFold = inQueueParam.template DeQue<float>();
+
+        ComputeGammaCommon(xFold, dyFold, xFold, rstdFold, meanFold, mfactor, td->gammaBetaNfactor,
+                           td->gammaBetaNfactor);
+        inQueueParam.FreeTensor(rstdFold);
+        inQueueParam.FreeTensor(meanFold);
+        inQueueDy.FreeTensor(dyFold);
+        VectorAdd(xMain, xMain, xFold, mfactor, nfactor, td->gammaBetaNfactor);
+        inQueueX.FreeTensor(xFold);
+    } else {
+        inQueueDy.FreeTensor(dyFold);
+    }
+}
+
+template <typename PD_GAMMA_TYPE, typename TilingData>
+__aicore__ inline void LayerNormGradV3Base::GammaBetaPrologueCommon(
+    const TilingData* td, TQue<QuePosition::VECOUT, 1>& outQueueSum, LocalTensor<PD_GAMMA_TYPE>& beta,
+    LocalTensor<PD_GAMMA_TYPE>& gamma)
+{
+    if (td->pdbetaIsRequire) {
+        beta = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+    }
+
+    if (td->pdgammaIsRequire) {
+        gamma = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+    }
+}
+
+template <typename PD_GAMMA_TYPE, typename TilingData>
+__aicore__ inline void LayerNormGradV3Base::GammaBetaEpilogueCommon(
+    const TilingData* td, const int64_t offset, const int64_t extent, TQue<QuePosition::VECOUT, 1>& outQueueSum,
+    LocalTensor<float>& cacheTensor0, LocalTensor<float>& cacheTensor1, LocalTensor<PD_GAMMA_TYPE>& beta,
+    LocalTensor<PD_GAMMA_TYPE>& gamma, GlobalTensor<PD_GAMMA_TYPE>& pdBetaOutTensorGM,
+    GlobalTensor<PD_GAMMA_TYPE>& pdGammaOutTensorGM)
+{
+    if (td->pdbetaIsRequire) {
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(beta, cacheTensor0[td->gammaBetaResultCacheID * td->gammaBetaNfactor],
+                                         extent);
+        outQueueSum.EnQue(beta);
+        beta = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGM[offset], beta, extent);
+        outQueueSum.FreeTensor(beta);
+    }
+
+    if (td->pdgammaIsRequire) {
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(gamma, cacheTensor1[td->gammaBetaResultCacheID * td->gammaBetaNfactor],
+                                         extent);
+        outQueueSum.EnQue(gamma);
+        gamma = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGM[offset], gamma, extent);
+        outQueueSum.FreeTensor(gamma);
+    }
+}
+
+template <typename TilingData>
+__aicore__ inline void LayerNormGradV3Base::GammaBetaProcessSummationCommon(
+    const TilingData* td, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor,
+    LocalTensor<float>& tempTensor, LocalTensor<float>& dyMain, LocalTensor<float>& xMain,
+    LocalTensor<float>& cacheTensor0, LocalTensor<float>& cacheTensor1, TQue<QuePosition::VECIN, 1>& inQueueDy,
+    TQue<QuePosition::VECIN, 1>& inQueueX)
+{
+    int64_t cacheID = GetCacheID(basicBlockIdx);
+    uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(td->gammaBetaNfactor)};
+
+    if (td->pdbetaIsRequire) {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, dyMain, srcShape, false);
+        inQueueDy.FreeTensor(dyMain);
+        UpdateCache(cacheTensor0, tempTensor, cacheID, td->gammaBetaNfactor, nfactor);
+    }
+
+    if (td->pdgammaIsRequire) {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, xMain, srcShape, false);
+        inQueueX.FreeTensor(xMain);
+        UpdateCache(cacheTensor1, tempTensor, cacheID, td->gammaBetaNfactor, nfactor);
     }
 }
 

@@ -170,17 +170,6 @@ public:
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, DataCopyPad(y2Gm_[yOffset], y2Local, yCopyParams));
     }
 
-    __aicore__ inline void CopyGammaAndBetaToUB(
-        LocalTensor<X1_TYPE> gammaLocal, LocalTensor<X1_TYPE> betaLocal, int64_t offset, int32_t copyLen)
-    {
-        DataCopyPadExtParams<X1_TYPE> gammaBetaPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
-        DataCopyExtParams gammaBetaCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
-        DataCopyPad(betaLocal, betaGm_[offset], gammaBetaCopyParams, gammaBetaPadParams);
-        betaQueue_.EnQue(betaLocal);
-        DataCopyPad(gammaLocal, gammaGm_[offset], gammaBetaCopyParams, gammaBetaPadParams);
-        gammaQueue_.EnQue(gammaLocal);
-    }
-
     __aicore__ inline void CopyQuantParams2UB(
         LocalTensor<SCALE_TYPE> scale1Local, LocalTensor<SCALE_TYPE> scale2Local, LocalTensor<SCALE_TYPE> offset1Local,
         LocalTensor<SCALE_TYPE> offset2Local, int64_t offset, int32_t copyLen)
@@ -381,7 +370,8 @@ public:
 
             // copy in gamma, beta
             if (i == 0) {
-                CopyGammaAndBetaToUB(gammaLocal, betaLocal, 0, colsPerLoop_);
+                CopyGammaAndBetaToUBCommon(
+                    gammaLocal, betaLocal, gammaGm_, betaGm_, gammaQueue_, betaQueue_, 0, colsPerLoop_, blockSize_);
                 CopyQuantParams2UB(scale1Local, scale2Local, offset1Local, offset2Local, 0, colsPerLoop_);
                 gammaLocal = gammaQueue_.template DeQue<X1_TYPE>();
                 betaLocal = betaQueue_.template DeQue<X1_TYPE>();
