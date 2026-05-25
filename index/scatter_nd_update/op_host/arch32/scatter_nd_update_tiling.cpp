@@ -371,7 +371,6 @@ static ge::graphStatus TilingParseForScatterNdUpdateArch32(gert::TilingParseCont
 
 void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
 {
-    OP_LOGD(tilingContext_, "tiling for Global-------------");
     OP_LOGD(tilingContext_, "coreNum:                   %lu", coreNum_);
     OP_LOGD(tilingContext_, "ubSize:                    %lu", ubSize_);
     OP_LOGD(tilingContext_, "tilingKey:                 %lu", tilingKey_);
@@ -380,12 +379,10 @@ void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "isLinearIndex:             %lu", isLinearIndex_);
     OP_LOGD(tilingContext_, "isSort:                    %lu", isSort_);
 
-    OP_LOGD(tilingContext_, "tiling for View---------------");
     OP_LOGD(tilingContext_, "isViewStride0:             %lu", isViewStride0_);
     OP_LOGD(tilingContext_, "varStride0Elements:        %lu", varStride0Elements_);
     OP_LOGD(tilingContext_, "firstDimStrideRows:        %lu", firstDimStrideRows_);
 
-    OP_LOGD(tilingContext_, "tiling for LinearIndex--------");
     OP_LOGD(tilingContext_, "indexDim:                  %lu", indexDim_);
     OP_LOGD(tilingContext_, "blockLength:               %lu", blockLength_);
     OP_LOGD(tilingContext_, "blockNum:                  %lu", blockNum_);
@@ -399,7 +396,6 @@ void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
         OP_LOGD(tilingContext_, "indicesMask[%zu]:            %lu", i, indicesMask_[i]);
     }
 
-    OP_LOGD(tilingContext_, "tiling for Scatter------------");
     OP_LOGD(tilingContext_, "scatterLength:             %lu", scatterLength_);
     OP_LOGD(tilingContext_, "frontRow:                  %lu", frontRow_);
     OP_LOGD(tilingContext_, "tailRow:                   %lu", tailRow_);
@@ -414,7 +410,6 @@ void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "scatterTileTail:           %lu", scatterTileTail_);
     OP_LOGD(tilingContext_, "scatterTileAlignLength:    %lu", scatterTileAlignLength_);
 
-    OP_LOGD(tilingContext_, "tiling for HighPerformance----");
     OP_LOGD(tilingContext_, "hpCoreNum:                 %lu", hpCoreNum_);
     OP_LOGD(tilingContext_, "hpFrontIndexNum:           %lu", hpFrontIndexNum_);
     OP_LOGD(tilingContext_, "hpTailIndexNum:            %lu", hpTailIndexNum_);
