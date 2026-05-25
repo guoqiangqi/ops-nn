@@ -47,72 +47,28 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
+static ge::graphStatus FillTilingData(
+    gert::TilingContext* context, ForeachTanTilingData* tiling, uint64_t tensorNum,
+    int64_t& maxTensorElements)
 {
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2. Get tensor list info
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
-    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
-
-    // 3. Get dtype for tiling key
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    // 4. Fill tiling data
-    ForeachTanTilingData* tiling = context->GetTilingData<ForeachTanTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(ForeachTanTilingData), 0, sizeof(ForeachTanTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        tensorNum > MAX_TENSOR_NUM,
-        OP_LOGE(context, "tensorNum should be less than or equal to 256"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->tensorNum = static_cast<int32_t>(tensorNum);
-    int64_t maxTensorElements = 0;
-
+    maxTensorElements = 0;
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
-        int64_t numel = storageShape.GetShapeSize();
+        int64_t numel = shapePtr->GetStorageShape().GetShapeSize();
         tiling->tensorElements[i] = numel;
         maxTensorElements = std::max(maxTensorElements, numel);
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 5. Calculate core split
-    if (maxTensorElements == 0) {
-        tiling->needCoreNum = 1;
-        context->SetBlockDim(1);
-    } else {
-        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(maxTensorElements, MIN_PER_CORE));
-        tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
-        context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
-    }
-
-    // 6. Set workspace
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-
-    // 7. Set local memory size
-    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
-
-    // 8. Set tiling key by dtype
-    uint64_t tilingKey = 0;
+static ge::graphStatus SelectTilingKey(
+    gert::TilingContext* context, ge::DataType dataType, uint64_t& tilingKey)
+{
     if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_TAN_SCH_MODE_FLOAT);
     } else if (dataType == ge::DT_FLOAT16) {
@@ -123,6 +79,66 @@ static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "unsupported dtype for foreach_tan");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SetCoreDim(
+    gert::TilingContext* context, ForeachTanTilingData* tiling,
+    int64_t maxTensorElements, int64_t coreNum)
+{
+    if (maxTensorElements == 0) {
+        tiling->needCoreNum = 1;
+        context->SetBlockDim(1);
+    } else {
+        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(maxTensorElements, MIN_PER_CORE));
+        tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
+        context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
+    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
+    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(
+        tensorNum > MAX_TENSOR_NUM,
+        OP_LOGE(context, "tensorNum should be less than or equal to 256"),
+        return ge::GRAPH_FAILED);
+
+    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
+
+    ForeachTanTilingData* tiling = context->GetTilingData<ForeachTanTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    int64_t maxTensorElements = 0;
+    OP_CHECK_IF(
+        FillTilingData(context, tiling, tensorNum, maxTensorElements) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "FillTilingData error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        SetCoreDim(context, tiling, maxTensorElements, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetCoreDim error"), return ge::GRAPH_FAILED);
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
+
+    uint64_t tilingKey = 0;
+    OP_CHECK_IF(
+        SelectTilingKey(context, dataType, tilingKey) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SelectTilingKey error"), return ge::GRAPH_FAILED);
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;

@@ -46,12 +46,74 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static int64_t CeilDiv(int64_t a, int64_t b)
 {
+    if (b <= 0) { return 0; }
     return (a + b - 1) / b;
 }
 
 static int64_t AlignUp(int64_t value, int64_t alignment)
 {
+    if (alignment <= 0) { return value; }
     return (value + alignment - 1) / alignment * alignment;
+}
+
+static int32_t CalcNeedCoreNum(int64_t maxTensorElements, int64_t maxCoreNum)
+{
+    if (maxTensorElements == 0 || maxCoreNum <= 0) { return 1; }
+    int64_t perCore = std::max(MIN_PER_CORE_ELEMENTS, CeilDiv(maxTensorElements, maxCoreNum));
+    perCore = AlignUp(perCore, ALIGN_SIZE);
+    int32_t n = static_cast<int32_t>(std::min(maxCoreNum, CeilDiv(maxTensorElements, perCore)));
+    return std::max(1, n);
+}
+
+static ge::graphStatus GetTensorInfo(
+    gert::TilingContext* context, int32_t tensorNum,
+    int64_t& maxTensorElements, ge::DataType& xDtype)
+{
+    xDtype = ge::DT_FLOAT;
+    if (tensorNum > 0) {
+        auto xDesc = context->GetDynamicInputDesc(0, 0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+        xDtype = xDesc->GetDataType();
+    }
+    maxTensorElements = 0;
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto shapePtr = context->GetDynamicInputShape(0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        maxTensorElements = std::max(maxTensorElements,
+            shapePtr->GetStorageShape().GetShapeSize());
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus FillTilingData(
+    gert::TilingContext* context, ForeachSinhTilingData* tiling, int32_t tensorNum)
+{
+    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachSinhTilingData), 0,
+        sizeof(ForeachSinhTilingData)) != EOK,
+        OP_LOGE(context, "memset_s tiling data failed"), return ge::GRAPH_FAILED);
+    tiling->tensorNum = tensorNum;
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto shapePtr = context->GetDynamicInputShape(0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        tiling->tensorElements[i] = shapePtr->GetStorageShape().GetShapeSize();
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SelectTilingKey(
+    gert::TilingContext* context, ge::DataType xDtype, uint64_t& tilingKey)
+{
+    if (xDtype == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_FLOAT16);
+    } else if (xDtype == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_FLOAT);
+    } else if (xDtype == ge::DT_BF16) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_BF16);
+    } else {
+        OP_LOGE(context, "Unsupported x dtype");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
@@ -68,65 +130,31 @@ static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
-
     OP_CHECK_IF(tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
         OP_LOGE(context, "tensorNum %d must be in [0, 256]", tensorNum),
         return ge::GRAPH_FAILED);
 
-    ge::DataType xDtype = ge::DT_FLOAT;
-    if (tensorNum > 0) {
-        auto xDesc = context->GetDynamicInputDesc(0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-        xDtype = xDesc->GetDataType();
-    }
-
     int64_t maxTensorElements = 0;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        int64_t elemCount = shape.GetShapeSize();
-        maxTensorElements = std::max(maxTensorElements, elemCount);
-    }
+    ge::DataType xDtype = ge::DT_FLOAT;
+    OP_CHECK_IF(GetTensorInfo(context, tensorNum, maxTensorElements, xDtype) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetTensorInfo failed"), return ge::GRAPH_FAILED);
 
-    int64_t perCoreElements = std::max(MIN_PER_CORE_ELEMENTS, CeilDiv(maxTensorElements, maxCoreNum));
-    perCoreElements = AlignUp(perCoreElements, ALIGN_SIZE);
-    int32_t needCoreNum = static_cast<int32_t>(
-        std::min(maxCoreNum, CeilDiv(maxTensorElements, perCoreElements)));
-    needCoreNum = std::max(1, needCoreNum);
+    int32_t needCoreNum = CalcNeedCoreNum(maxTensorElements, maxCoreNum);
 
     ForeachSinhTilingData* tiling = context->GetTilingData<ForeachSinhTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachSinhTilingData), 0,
-        sizeof(ForeachSinhTilingData)) != EOK,
-        OP_LOGE(context, "memset_s tiling data failed"), return ge::GRAPH_FAILED);
-
-    tiling->tensorNum = tensorNum;
+    OP_CHECK_IF(FillTilingData(context, tiling, tensorNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "FillTilingData failed"), return ge::GRAPH_FAILED);
     tiling->needCoreNum = needCoreNum;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        tiling->tensorElements[i] = shape.GetShapeSize();
-    }
 
     uint64_t tilingKey = 0;
-    if (xDtype == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_FLOAT16);
-    } else if (xDtype == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_FLOAT);
-    } else if (xDtype == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_BF16);
-    } else {
-        OP_LOGE(context, "Unsupported x dtype");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(SelectTilingKey(context, xDtype, tilingKey) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SelectTilingKey failed"), return ge::GRAPH_FAILED);
     context->SetTilingKey(tilingKey);
 
     size_t* wsSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, wsSizes);
     wsSizes[0] = static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
-
     context->SetBlockDim(needCoreNum);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
