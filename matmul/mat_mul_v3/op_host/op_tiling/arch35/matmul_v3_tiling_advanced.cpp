@@ -62,7 +62,7 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
     size_t SHIFT_VALUE_INDEX = 4;
     int64_t fixed_shift_value = -2;
-    auto attrs = context->GetAttrs();
+    auto attrs = context.GetAttrs();
     if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
         auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
         fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
