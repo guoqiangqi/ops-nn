@@ -2621,11 +2621,18 @@ const aclTensor* TransposeAndContiguousMat(const aclTensor* mat, aclOpExecutor* 
     auto transpose = Ops::NN::IsTransposeLastTwoDims(mat);
     // 转置并转连续
     auto contiguousMat = mat;
+    auto matStorageShape = mat->GetStorageShape();
     if (transpose) {
         contiguousMat = executor->CreateView(mat, SwapLastTwoDimValue(mat->GetViewShape()), mat->GetViewOffset());
     } else {
         contiguousMat = l0op::Contiguous(mat, executor);
     }
+    if (mat->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("mat GetStorageFormat FORMAT_FRACTAL_NZ.");
+        aclTensor* matShapeSet = const_cast<aclTensor*>(contiguousMat);
+        matShapeSet->SetStorageShape(matStorageShape);  // 对NZ的场景用原来的stroageShape刷新
+    }
+    OP_LOGI("mat storage shape is [%s].", op::ToString(matStorageShape).GetString());
     CHECK_RET(contiguousMat != nullptr, nullptr);
     return contiguousMat;
 }
@@ -2644,9 +2651,7 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
     // reformat, 转成ND
     auto reformatSelf = self;
-    if (!isNdNzInput) {
-        reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
-    }
+    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     // 左输入非连续转连续
     auto contiguousSelf = TransposeAndContiguousMat(reformatSelf, executor);
     CHECK_RET(contiguousSelf != nullptr, nullptr);

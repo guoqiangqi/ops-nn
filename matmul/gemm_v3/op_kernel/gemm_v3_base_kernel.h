@@ -616,31 +616,33 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
         uint64_t count = CeilDiv<VEC_ITER_NUMEL>(numel);
         if (mTileHalfActual != 0) {
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            CopyGmToUbufAlign<BiasDtype>(ubC_,                                  // dst
-                                        gmC_[offsetCy],                        // src
-                                        0,                                     // sid
-                                        mTileHalfActual,                       // nBurst
-                                        nTileActual * sizeof(BiasDtype),        // lenBurst
-                                        0,                                     // leftPaddingNum
-                                        0,                                     // rightPaddingNum
-                                        (n_ - nTileActual) * sizeof(BiasDtype), // srcGap
-                                        0);                                    // dstGap
+            AscendC::LocalTensor<BiasDtype> dstUbC = ubC_;
+            if constexpr (std::is_same_v<BiasDtype, AccumDtype>) {
+                dstUbC = ubSum_;
+            }
+            CopyGmToUbufAlign<BiasDtype>(dstUbC,                                 // dst
+                                         gmC_[offsetCy],                         // src
+                                         0,                                      // sid
+                                         mTileHalfActual,                        // nBurst
+                                         nTileActual * sizeof(BiasDtype),        // lenBurst
+                                         0,                                      // leftPaddingNum
+                                         0,                                      // rightPaddingNum
+                                         (n_ - nTileActual) * sizeof(BiasDtype), // srcGap
+                                         0);                                     // dstGap
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             for (uint32_t i = 0; i < count; ++i) {
-                if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
-                    AscendC::DataCopy(ubY_[i * VEC_ITER_NUMEL],      // dst
-                                     ubSum_[i * VEC_ITER_NUMEL],    // src
-                                     VEC_ITER_REPEAT);
-                } else {
-                    AscendC::Cast<AccumDtype, BiasDtype, false>(ubSum_[i * VEC_ITER_NUMEL],
-                                                                ubC_[i * VEC_ITER_NUMEL],
-                                                                AscendC::RoundMode::CAST_NONE,
-                                                                (uint64_t)0,
-                                                                VEC_ITER_REPEAT,
+                if constexpr (!std::is_same_v<BiasDtype, AccumDtype>) {
+                    AscendC::printf("need cast ubc dtype.\n");
+                    AscendC::Cast<AccumDtype, BiasDtype, false>(ubSum_[i * VEC_ITER_NUMEL],     // dst
+                                                                ubC_[i * VEC_ITER_NUMEL],       // src
+                                                                AscendC::RoundMode::CAST_NONE,  // mode
+                                                                (uint64_t)0,                    // mask
+                                                                VEC_ITER_REPEAT,                // repeat
                                                                 AscendC::UnaryRepeatParams(1, 1, 8, 4));
+                    AscendC::PipeBarrier<PIPE_V>();
                 }
-                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::DumpTensor(ubSum_, 1, 64 * 256);
                 AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
                                                  ubSum_[i * VEC_ITER_NUMEL], // src
                                                  beta_,                      // scalar
@@ -674,24 +676,25 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
                                                              VEC_ITER_REPEAT,             // repeat
                                                              AscendC::UnaryRepeatParams(1, 1, 8, 8));
                 AscendC::PipeBarrier<PIPE_V>();
-                if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
-                    AscendC::DataCopy(ubY_[i * VEC_ITER_NUMEL],      // dst
-                                     ubSum_[i * VEC_ITER_NUMEL],    // src
-                                     VEC_ITER_REPEAT);
-                } else {
+                if constexpr (!std::is_same_v<OutDtype, AccumDtype>) {
+                    AscendC::printf("need cast uby dtype.\n");
                     AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
                                                                ubSum_[i * VEC_ITER_NUMEL],    // src
                                                                AscendC::RoundMode::CAST_RINT, // mode
                                                                (uint64_t)0,                   // mask (disabled)
                                                                VEC_ITER_REPEAT,               // repeat
                                                                AscendC::UnaryRepeatParams(1, 1, 4, 8));
+                    AscendC::PipeBarrier<PIPE_V>();
                 }
-                AscendC::PipeBarrier<PIPE_V>();
             }
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            AscendC::LocalTensor<OutDtype> SrcUbY = ubY_;
+            if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
+                SrcUbY = ubSum_;
+            }
             CopyUbufToGmAlign(gmY_[offsetCy],                         // dst
-                              ubY_,                                   // src
+                              SrcUbY,                                 // src
                               0,                                      // sid
                               mTileHalfActual,                        // nBurst
                               nTileActual * sizeof(OutDtype),         // lenBurst
