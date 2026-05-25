@@ -68,19 +68,19 @@ __global__ __aicore__ void max_pool3d_grad_with_argmax(
     } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 0 && IS_FULL == 0) {
         REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 0 && IS_FULL == 0", MaxPool3DGradWithArgmaxNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNCDHWTilingData, tilingData, tiling);
-        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWKernel<DTYPE_X, DTYPE_ARGMAX, int32_t, false> op;
+        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWKernel<DTYPE_X, DTYPE_ARGMAX, false> op;
         op.Init(x, grad, argmax, y, pipe, tilingData);
         op.Process();
     } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 1 && IS_FULL == 0) {
         REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 1 && IS_FULL == 0", MaxPool3DGradWithArgmaxNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNCDHWTilingData, tilingData, tiling);
-        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWKernel<DTYPE_X, DTYPE_ARGMAX, int32_t, true> op;
+        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWKernel<DTYPE_X, DTYPE_ARGMAX, true> op;
         op.Init(x, grad, argmax, y, pipe, tilingData);
         op.Process();
     } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 0 && IS_FULL == 1) {
         REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0 && IS_CHECK_RANGE == 0 && IS_FULL == 1", MaxPool3DGradWithArgmaxNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNCDHWTilingData, tilingData, tiling);
-        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<DTYPE_X, DTYPE_ARGMAX, int32_t, false> op;
+        MaxPool3DGradWithArgmaxNCDHWNameSpace::MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<DTYPE_X, DTYPE_ARGMAX, false> op;
         op.Init(x, grad, argmax, y, pipe, tilingData);
         op.Process();
     }
