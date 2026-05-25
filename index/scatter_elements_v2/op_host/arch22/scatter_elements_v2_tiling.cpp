@@ -92,6 +92,24 @@ bool IsRegbaseSocVersion4Scatter(const gert::TilingParseContext* context)
     return IsRegbaseSocVersion4Scatter(socVersion);
 }
 
+static bool IsArch22DeterministicReduction(const char* reduce)
+{
+    return reduce != nullptr &&
+           (strcmp(reduce, "none") == 0 || strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 ||
+            strcmp(reduce, "min") == 0 || strcmp(reduce, "max") == 0 || strcmp(reduce, "mean") == 0);
+}
+
+static bool IsArch22DeterministicMode(const gert::TilingContext* context, const char* reduce)
+{
+    if (context == nullptr || !context->GetDeterministic() || !IsArch22DeterministicReduction(reduce)) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    return socVersion == platform_ascendc::SocVersion::ASCEND910B ||
+           socVersion == platform_ascendc::SocVersion::ASCEND910_93;
+}
+
 bool IsRegbaseSocVersion4Scatter(const gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -318,6 +336,7 @@ private:
     uint64_t lastOneTime = 1;
     uint64_t workspaceSize = 1024 * 1024 * 16;
     uint64_t max_ub = 20480;
+    bool isDeterministic = false;
 };
 
 ge::graphStatus ScatterElementsV2Tiling::Init()
@@ -329,7 +348,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
 
     auto compileInfo = tilingContext->GetCompileInfo<ScatterElementsV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    static uint32_t coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
+    uint32_t coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
     if (coreNum == 0) {
         OP_LOGE(tilingContext, "coreNum must greater than 0.");
         return ge::GRAPH_FAILED;
@@ -391,6 +410,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
     const char* reduce = attrs->GetAttrPointer<char>(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
+    isDeterministic = IsArch22DeterministicMode(tilingContext, reduce);
     const bool* includeSelfAttr = attrs->GetAttrPointer<bool>(2);
     includeSelf = includeSelfAttr == nullptr ? 1 : static_cast<uint64_t>(*includeSelfAttr);
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
@@ -466,6 +486,12 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     if (strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 || strcmp(reduce, "min") == 0 || strcmp(reduce, "max") == 0 ||
         strcmp(reduce, "mean") == 0) {
         inputSize += sizeof(int) / BUFFER_NUM;
+    }
+
+    if (isDeterministic) {
+        OP_LOGD(tilingContext,
+                "ScatterElementsV2 arch22 deterministic mode enabled, force legacy kernel and single-core schedule.");
+        coreNum = 1;
     }
 
     uint32_t times = indicesCount / indicesOneTime;
@@ -661,6 +687,10 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
         return false;
     }
     const char* reduce = attrs->GetAttrPointer<char>(1);
+    if (IsArch22DeterministicMode(tilingContext, reduce)) {
+        OP_LOGD("ScatterElementsV2", "cache-op disabled in deterministic mode on arch22.");
+        return false;
+    }
     bool needHitCount = reduce != nullptr && strcmp(reduce, "none") != 0;
     if (needHitCount && xShape.GetDim(realDim) > 20480) {
         OP_LOGD("ScatterElementsV2", "new kernel reduce mode only support x dim <= 20480.");
@@ -677,8 +707,6 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
         }
     }
 
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
-    auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     if (realDim == inputDimNum - 1 && updatesShape.GetDimNum() != 0 && inputDtype != ge::DT_BOOL) {
         bool allowLastAxisNonScalarFloat =

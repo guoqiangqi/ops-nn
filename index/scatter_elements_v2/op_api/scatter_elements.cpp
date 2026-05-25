@@ -89,6 +89,23 @@ namespace l0op {
 OP_TYPE_REGISTER(ScatterElements);
 OP_TYPE_REGISTER(ScatterElementsV2);
 
+static bool IsArch22SocVersion()
+{
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93;
+}
+
+static bool IsArch22ScatterElementsV2Reduction(const std::string& reduction)
+{
+    return reduction == "none" || reduction == "add" || reduction == "mul" ||
+           reduction == "min" || reduction == "max" || reduction == "mean";
+}
+
+static bool ShouldPreferScatterElementsV2OnArch22(const std::string& reduction)
+{
+    return IsArch22SocVersion() && IsArch22ScatterElementsV2Reduction(reduction);
+}
+
 // 判断是否可以合轴： 当data_shape和indices_shape仅在axis取值不一致时可以合轴
 bool CanCombineAxis(const aclTensor* data, const aclTensor* indices, int64_t axis)
 {
@@ -221,7 +238,7 @@ static bool CompareTensorShape(const aclTensor* a, const aclTensor* b)
 }
 
 bool UseAicore310P(const aclTensor* data, const aclTensor* indices, int64_t axis,
-                   int64_t dataDimSize, const std::string& reduction) {
+                   int64_t dataDimSize, const std::string&) {
     // aicore数据类型校验
     if (!CheckType(data->GetDataType(), AICORE_310P_DTYPE_SUPPORT_LIST)) {
         return false;
@@ -282,6 +299,11 @@ bool UseScatterElementsV2(
 
     if (!CanCombineAxisV2(data, indices, updates, axis, dataDimSize)) {
         return false;
+    }
+
+    if (ShouldPreferScatterElementsV2OnArch22(reduction)) {
+        OP_LOGD("ScatterElementsV2 preferred on arch22, deterministic selection will be handled in tiling.");
+        return true;
     }
 
     return IsScatterElementsV2Better(data, indices, axis);
@@ -512,7 +534,7 @@ static bool CheckMultiDimFirstAxis(const gert::Shape& dataShape, const gert::Sha
     return true;
 }
 
-static bool CheckMultiDimLastAxis(const aclTensor* data, const gert::Shape& dataShape, 
+static bool CheckMultiDimLastAxis(const aclTensor*, const gert::Shape& dataShape,
                                    const gert::Shape& indicesShape, const gert::Shape& updatesShape, 
                                    size_t dataDimNum) {
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, 1, dataDimNum - 1)) {
@@ -611,6 +633,10 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_2201) {
         OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
+        return false;
+    }
+    if (ShouldPreferScatterElementsV2OnArch22(reduction)) {
+        OP_LOGD("ScatterElementsV2 No Transpose disabled on arch22 to keep deterministic decisions in tiling");
         return false;
     }
     // 仅支持none和add模式

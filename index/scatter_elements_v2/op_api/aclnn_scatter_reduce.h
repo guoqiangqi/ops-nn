@@ -40,8 +40,9 @@ extern "C" {
  * Atlas 训练系列产品数据类型不支持BFLOAT16。src的维度数量需要与self、index相同。src的数据类型需要与self一致。支持空tensor，
  * 支持非连续的 tensor。数据格式支持ND。
  * @param [in] reduce: 选择应用的reduction操作。可选的操作选项以及对应的int值为
- * (add, 1), (mul, 2), (max, 3), (min, 4), (mean, 5)。
+ * (none, 0), (add, 1), (mul, 2), (max, 3), (min, 4), (mean, 5)。
  * 具体操作含义如下：
+ * 0：表示替换操作，将src中的对应位置的值按照index写入out中的对应位置
  * 1：表示累加操作，将src中的对应位置的值按照index累加到out中的对应位置
  * 2：表示累乘操作，将src中的对应位置的值按照index累乘到out中的对应位置
  * 3：表示取最大值操作，将src中的对应位置的值按照index与out中的对应位置取最大值
@@ -92,8 +93,9 @@ aclnnScatterReduce(void* workspace, uint64_t workspaceSize, aclOpExecutor* execu
  * Atlas 训练系列产品数据类型不支持BFLOAT16。src的维度数量需要与selfRef、index相同。src的数据类型需要与selfRef一致。支持空tensor，
  * 支持非连续的 tensor。数据格式支持ND。
  * @param [in] reduce: 选择应用的reduction操作。可选的操作选项以及对应的int值为
- * (add, 1), (mul, 2), (max, 3), (min, 4), (mean, 5)。
+ * (none, 0), (add, 1), (mul, 2), (max, 3), (min, 4), (mean, 5)。
  * 具体操作含义如下：
+ * 0：表示替换操作，将src中的对应位置的值按照index写入selfRef中的对应位置
  * 1：表示累加操作，将src中的对应位置的值按照index累加到selfRef中的对应位置
  * 2：表示累乘操作，将src中的对应位置的值按照index累乘到selfRef中的对应位置
  * 3：表示取最大值操作，将src中的对应位置的值按照index与selfRef中的对应位置取最大值

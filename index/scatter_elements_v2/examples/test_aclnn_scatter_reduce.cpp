@@ -26,6 +26,7 @@
   } while (0)
 
 namespace {
+constexpr int64_t kReduceNone = 0;
 constexpr int64_t kReduceAdd = 1;
 constexpr int64_t kReduceMul = 2;
 constexpr int64_t kReduceMax = 3;
@@ -44,6 +45,8 @@ struct ReduceCase {
 const char* GetReduceName(int64_t reduce)
 {
   switch (reduce) {
+    case kReduceNone:
+      return "none";
     case kReduceAdd:
       return "add";
     case kReduceMul:
@@ -58,6 +61,7 @@ const char* GetReduceName(int64_t reduce)
       return "unknown";
   }
 }
+
 }  // namespace
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -190,9 +194,9 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
             return ret);
 
   auto size = GetShapeSize(outShape);
-  std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  std::vector<float> localResultData(size, 0);
+  ret = aclrtMemcpy(localResultData.data(), localResultData.size() * sizeof(localResultData[0]), outDeviceAddr,
+                    size * sizeof(localResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("copy result from device to host failed for %s. ERROR: %d\n", reduceCase.name.c_str(), ret);
             DestroyTensorAndBuffer(self, selfDeviceAddr);
@@ -205,7 +209,7 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
   LOG_PRINT("[%s] reduce=%s includeSelf=%d\n", reduceCase.name.c_str(), GetReduceName(reduceCase.reduce),
             reduceCase.includeSelf);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %f\n", i, localResultData[i]);
   }
 
   DestroyTensorAndBuffer(self, selfDeviceAddr);
@@ -227,6 +231,10 @@ int main()
 
   const std::vector<int64_t> indexHostData = {0, 1, 2, 1, 0, 1, 2, 0, 2, 2, 1, 0};
   const std::vector<ReduceCase> cases = {
+      {"scatter_reduce_none", kReduceNone, true, std::vector<float>(16, 3), indexHostData,
+       {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
+      {"scatter_reduce_add", kReduceAdd, true, std::vector<float>(16, 3), indexHostData,
+       {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
       {"scatter_reduce_max", kReduceMax, true, std::vector<float>(16, 3), indexHostData,
        {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
       {"scatter_reduce_min", kReduceMin, true, std::vector<float>(16, 3), indexHostData,

@@ -75,6 +75,97 @@ static string to_string(void *buf, size_t size)
     return result;
 }
 
+struct Arch22TilingResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+};
+
+static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype, ge::DataType indicesDtype,
+                                                         ge::DataType updatesDtype, gert::StorageShape& inputShape,
+                                                         gert::StorageShape& indicesShape,
+                                                         gert::StorageShape& updatesShape, int64_t axis,
+                                                         const std::string& reduction, int32_t deterministic)
+{
+    std::string op_type("ScatterElementsV2");
+    EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                                                       "Intrinsic_fix_pipe_l0c2out": false,
+                                                       "Intrinsic_data_move_l12ub": true,
+                                                       "Intrinsic_data_move_l0c2ub": true,
+                                                       "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                                                       "CORE_NUM": 48}
+                                    })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "220"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::ScatterElementsV2CompileInfo compile_info;
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+    EXPECT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    EXPECT_NE(param, nullptr);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto outputShape = inputShape;
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShape, &indicesShape, &updatesShape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compile_info)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
+                      .NodeAttrs(
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, updatesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    Arch22TilingResult result;
+    result.status = tiling_func(tiling_context);
+    result.tilingKey = tiling_context->GetTilingKey();
+    result.blockDim = tiling_context->GetBlockDim();
+    return result;
+}
+
 TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float32)
 {
     std::string op_type("ScatterElementsV2");
@@ -723,6 +814,63 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_mean)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 626);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_none_deterministic_single_core)
+{
+    gert::StorageShape input_shape = {{4096, 20000}, {4096, 20000}};
+    gert::StorageShape indic_shape = {{4096, 2000}, {4096, 2000}};
+    gert::StorageShape src_shape = {{4096, 2000}, {4096, 2000}};
+
+    auto normalResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, input_shape, indic_shape, src_shape, -1, "none", 0);
+    EXPECT_EQ(normalResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(normalResult.tilingKey, 211);
+    EXPECT_GT(normalResult.blockDim, 1U);
+
+    auto deterministicResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, input_shape, indic_shape, src_shape, -1, "none", 1);
+    EXPECT_EQ(deterministicResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(deterministicResult.tilingKey, 211);
+    EXPECT_EQ(deterministicResult.blockDim, 1U);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_add_deterministic_single_core)
+{
+    gert::StorageShape input_shape = {{4096, 5933}, {4096, 5933}};
+    gert::StorageShape indic_shape = {{4096, 5933}, {4096, 5933}};
+    gert::StorageShape src_shape = {{4096, 5933}, {4096, 5933}};
+
+    auto normalResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, input_shape, indic_shape, src_shape, -1, "add", 0);
+    EXPECT_EQ(normalResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(normalResult.tilingKey, 122);
+    EXPECT_GT(normalResult.blockDim, 1U);
+
+    auto deterministicResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, input_shape, indic_shape, src_shape, -1, "add", 1);
+    EXPECT_EQ(deterministicResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(deterministicResult.tilingKey, 122);
+    EXPECT_EQ(deterministicResult.blockDim, 1U);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_mul_deterministic_single_core)
+{
+    gert::StorageShape input_shape = {{6144, 18192}, {6144, 18192}};
+    gert::StorageShape indic_shape = {{4096, 18192}, {4096, 18192}};
+    gert::StorageShape src_shape = {{4096, 18192}, {4096, 18192}};
+
+    auto normalResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, input_shape, indic_shape, src_shape, -1, "mul", 0);
+    EXPECT_EQ(normalResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(normalResult.tilingKey, 123);
+    EXPECT_GT(normalResult.blockDim, 1U);
+
+    auto deterministicResult = ExecuteArch22DeterministicCase(
+        ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, input_shape, indic_shape, src_shape, -1, "mul", 1);
+    EXPECT_EQ(deterministicResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(deterministicResult.tilingKey, 123);
+    EXPECT_EQ(deterministicResult.blockDim, 1U);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_other_error)

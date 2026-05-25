@@ -105,6 +105,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     }
 }
 
+static const int64_t REDUCE_NONE = 0;
 static const int64_t REDUCE_ADD = 1;
 static const int64_t REDUCE_MUL = 2;
 static const int64_t REDUCE_MAX = 3;
@@ -124,12 +125,14 @@ static const std::string REDUCTION_MEAN = "mean";
 
 static bool IsValidScatterReduce(int64_t reduce)
 {
-    return reduce >= REDUCE_ADD && reduce <= REDUCE_MEAN;
+    return reduce >= REDUCE_NONE && reduce <= REDUCE_MEAN;
 }
 
 static const std::string& GetReduceStr(int64_t reduce)
 {
-    if (reduce == REDUCE_ADD) {
+    if (reduce == REDUCE_NONE) {
+        return REDUCTION_NONE;
+    } else if (reduce == REDUCE_ADD) {
         return REDUCTION_ADD;
     } else if (reduce == REDUCE_MUL) {
         return REDUCTION_MUL;
@@ -798,7 +801,7 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(
 {
     CHECK_COND(
         IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
-        "reduce must be one of [1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+        "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor, includeSelf);
 }
 
