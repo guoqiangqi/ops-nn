@@ -53,7 +53,7 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
-        if (bias != nullptr) {
+        if (unlikely(bias != nullptr)) {
             this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -222,9 +222,14 @@ protected:
     __aicore__ inline void CalcBlockKSOffset(int32_t kernelIdx)
     {
         uint32_t alignedHoStartIdx = this->curHoStartIdx_ < 0 ? 0 : this->curHoStartIdx_;
-        this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo;
         this->offsetB_ += static_cast<uint64_t>(this->kSCoreIdx_) * kernelSplitStrideB_;
-        this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
+        if (this->yCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
+            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
+            this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo;
+        } else {
+            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi * this->tiling_->cin;
+            this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo * this->tiling_->cout;
+        }
     }
 
     __aicore__ inline void InitKernelSplitStrideB()
@@ -266,7 +271,7 @@ protected:
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-        if (this->hasBias_) {
+        if (unlikely(this->hasBias_)) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
@@ -307,13 +312,8 @@ protected:
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-            this->CalcBiasFullLoadFlag();
-            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
-            if (this->fullLoadBiasFlag_) {
-                firstloadbias = true;
-            }
-            this->fullLoadBiasFlag_ = false;
+
+            this->DoIterateALL(firstloadbias);
         }
     }
 
@@ -337,7 +337,9 @@ protected:
         }
         // Release bias after full load.
         // Note: Currently only the bias full-load scenario exists.
-        this->dedx_.FreeBiasTensor();
+        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+            this->dedx_.FreeBiasTensor();
+        }
     }
 };
 }

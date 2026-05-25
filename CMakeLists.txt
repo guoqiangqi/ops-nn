@@ -10,8 +10,8 @@
 
 cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
-set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
-include(cmake/fetch_cann_cmake.cmake)
+set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+include(cmake/third_party/fetch_cann_cmake.cmake)
 
 project(${PKG_NAME} VERSION 1.0.0)
 
@@ -60,6 +60,7 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
+option(DOWNLOAD_OPS_TEST_KIT "Download ops-test-kit repository" OFF)
 
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
 
@@ -102,14 +103,18 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+include(cmake/third_party/ops-tensor.cmake)
+if(DOWNLOAD_OPS_TEST_KIT)
+  include(cmake/third_party/ops_test_kit.cmake)
+endif()
 include(cmake/dependencies.cmake)
-include(cmake/third_party/nlohmann_json.cmake)
-include(cmake/third_party/abseil-cpp.cmake)
-include(cmake/third_party/ascend_protobuf.cmake)
+add_cann_third_party(json)
+add_cann_third_party(abseil-cpp)
+add_cann_third_party(protobuf)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
-include(cmake/third_party/eigen.cmake)
+add_cann_third_party(eigen)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 include(version.cmake)
@@ -126,9 +131,9 @@ add_cann_version_info_targets()
 
 if(ENABLE_TEST)
   # ut common dependencies
+  add_cann_third_party(gtest)
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
-  include(cmake/third_party/gtest.cmake)
 
   # op host ut
   if(UT_TEST_ALL OR OP_HOST_UT)
@@ -202,7 +207,3 @@ if(ENABLE_PACKAGE)
     pack_built_in()
   endif()
 endif()
-
-install(DIRECTORY ${OPS_CMCT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
-)
