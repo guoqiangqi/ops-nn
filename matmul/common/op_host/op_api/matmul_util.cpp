@@ -473,7 +473,7 @@ static const aclTensor* GetMatMulOp(
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
-        if (enable16In32Out && npuArch == NpuArch::DAV_3510) {
+        if (enable16In32Out && npuArch == NpuArch::DAV_3510){
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
