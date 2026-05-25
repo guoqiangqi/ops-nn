@@ -425,6 +425,17 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
     return totalSize;
 }
 
+static uint64_t GetSingleRowPowerSplit(uint64_t n)
+{
+    n |= n >> 1;
+    n |= n >> 2;
+    n |= n >> 4;
+    n |= n >> 8;
+    n |= n >> 16;
+    n |= n >> 32;
+    return (n + 1) >> 1;
+}
+
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormDynamicQuantRegbaseTiling SetTilingParams.");
@@ -446,19 +457,22 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
     {
         auto yDataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
         uint64_t yDtypeSize = GetSizeByDataType(yDataType);
-        uint64_t outputAlign = BLOCK_SIZE / yDtypeSize;
+        uint64_t outputAlign = (yDtypeSize > 0) ? (BLOCK_SIZE / yDtypeSize) : 32;
         uint64_t D_aligned = Ops::Base::CeilAlign(tilingParams.numN, outputAlign);
         uint64_t singleRowUbSize = 16 * D_aligned + 1024;
         if (singleRowUbSize <= tilingParams.maxUbSize) {
             tilingParams.baseN = tilingParams.numN;
             tilingParams.baseM = 1;
             tilingParams.tilingType = TILING_TYPE_SINGLE_ROW;
-            uint64_t n = tilingParams.numN;
-            n |= n >> 1;
-            n |= n >> 2;
-            n |= n >> 4;
-            n |= n >> 8;
-            n |= n >> 16;
+            tilingParams.powerSplit = GetSingleRowPowerSplit(tilingParams.numN);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+
+    // 3. Cut n
+    tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    if (tmpUBSize <= tilingParams.maxUbSize) {
+        uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
             n |= n >> 32;
             tilingParams.powerSplit = (n + 1) >> 1;
             return ge::GRAPH_SUCCESS;
