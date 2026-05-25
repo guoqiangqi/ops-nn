@@ -28,7 +28,7 @@ using namespace AscendC;
 constexpr int64_t BYTES_PER_BLOCK = 32;
 constexpr int64_t MAX_VEC_PROCESS_NUM = 64;
 constexpr int64_t TASK_ALIGN = 4096;
-constexpr int64_t COUNT_REDUCE_LEN = TASK_ALIGN;
+constexpr int64_t COUNT_REDUCE_LEN = MAX_VEC_PROCESS_NUM;
 
 constexpr int64_t DTYPE_BYTES_FLOAT16 = 2;
 constexpr int64_t DTYPE_BYTES_FLOAT32 = 4;
