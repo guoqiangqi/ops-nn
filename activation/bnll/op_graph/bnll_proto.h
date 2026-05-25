@@ -34,9 +34,9 @@ namespace ge {
 * @li Compatible with Caffe's BNLLLayer operator
 *
 */
-REG_OP(Bnll)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OP_END_FACTORY_REG(Bnll)
+REG_OP(BNLL)
+    .INPUT(x, TensorType::FloatingDataType())
+    .OUTPUT(y, TensorType::FloatingDataType())
+    .OP_END_FACTORY_REG(BNLL)
 } // namespace ge
 #endif

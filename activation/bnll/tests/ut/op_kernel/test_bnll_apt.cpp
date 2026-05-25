@@ -38,6 +38,9 @@ protected:
 // 1. Kernel compiles with __CCE_KT_TEST__ + DTYPE_X=float
 // 2. Kernel executes without crash for various tiling configs
 // 3. Tiling data struct is correctly interpreted
+// Supported dtypes: float32, float16, bfloat16.
+// AddOpTestCase only allows one DTYPE_X per operator, so CPU mock compiles
+// with float. Multi-dtype (float16/bfloat16) precision coverage is in TTK.
 
 TEST_F(BnllKernelTest, test_fp32_basic)
 {

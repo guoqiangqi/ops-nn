@@ -28,11 +28,13 @@ def bnll_golden(x, **kwargs):
       x > 0:  y = x + ln(1 + exp(-x))
       x <= 0: y = ln(1 + exp(x))
 
+    Supported dtypes: float32, float16, bfloat16.
+
     Args:
         x: input tensor (numpy.ndarray)
 
     Returns:
-        Output tensor (numpy.ndarray)
+        Output tensor with same dtype as input (numpy.ndarray)
     '''
     input_dtype = x.dtype
     x_f64 = x.astype(np.float64)
