@@ -405,7 +405,7 @@ __global__ __aicore__ void fused_mat_mul(
                 TPipe pipe;
                 GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
                 // K=0时，MatMul结果为0，Add分支直接返回x3
-                MatmulV3Advanced::MatMulInputKEqZeroCopyX3ToOutput(x3GM, yGM, tilingData);
+                MatmulV3Advanced::MatMulInputKEqZeroCopyX3ToOutput<DTYPE_Y>(x3GM, yGM, tilingData);
             } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     // if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] ITER_BATCH_SINGLE_BIAS | NO_FULL_LOAD | ON_THE_FLY\n");

@@ -14,8 +14,6 @@
  */
 #pragma once
 
-#ifndef DTYPE_Y
-#define DTYPE_Y half
 #endif
 
 #include "kernel_tiling/kernel_tiling.h"
@@ -25,15 +23,15 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "../../../mat_mul_v3/op_kernel/mat_mul_v3_common.h"
-#include "../../../mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
+#include "../../mat_mul_v3/mat_mul_v3_common.h"
+#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
 namespace MatmulV3Advanced {
 
 using namespace AscendC;
 
 constexpr uint64_t K_EQ_ZERO_COPY_UB_SIZE = 32 * 1024;
-
+template <class X_DTYPE>
 __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
     GM_ADDR x3GM, GM_ADDR yGM, const MatMulV3KEqZeroBasicTilingData& tilingData)
 {
@@ -50,10 +48,10 @@ __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
     uint64_t usedAivNum = MMV3DivCeil(totalDataAmount, everyAivDataCount);
     uint64_t tailDataCount = totalDataAmount - everyAivDataCount * (usedAivNum - 1);
 
-    AscendC::GlobalTensor<DTYPE_Y> x3Global;
-    AscendC::GlobalTensor<DTYPE_Y> outputGlobal;
-    x3Global.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_Y*>(x3GM), totalDataAmount);
-    outputGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_Y*>(yGM), totalDataAmount);
+    AscendC::GlobalTensor<X_DTYPE> x3Global;
+    AscendC::GlobalTensor<X_DTYPE> outputGlobal;
+    x3Global.SetGlobalBuffer(reinterpret_cast<__gm__ X_DTYPE*>(x3GM), totalDataAmount);
+    outputGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ X_DTYPE*>(yGM), totalDataAmount);
 
     uint64_t coreIdx = AscendC::GetBlockIdx();
     if (coreIdx >= usedAivNum) {
@@ -66,23 +64,23 @@ __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
     }
 
     uint64_t coreOffset = coreIdx * everyAivDataCount;
-    uint64_t chunkDataCount = K_EQ_ZERO_COPY_UB_SIZE / sizeof(DTYPE_Y);
+    uint64_t chunkDataCount = K_EQ_ZERO_COPY_UB_SIZE / sizeof(X_DTYPE);
     chunkDataCount = chunkDataCount == 0 ? 1 : chunkDataCount;
 
     TPipe pipe;
     TBuf<TPosition::TSCM> localBuffer;
-    pipe.InitBuffer(localBuffer, chunkDataCount * sizeof(DTYPE_Y));
-    LocalTensor<DTYPE_Y> tmpBuf = localBuffer.Get<DTYPE_Y>();
+    pipe.InitBuffer(localBuffer, chunkDataCount * sizeof(X_DTYPE));
+    LocalTensor<X_DTYPE> tmpBuf = localBuffer.Get<X_DTYPE>();
 
     for (uint64_t copied = 0; copied < copyDataAmount; copied += chunkDataCount) {
         uint64_t curCopyCount = AscendC::Std::min(chunkDataCount, copyDataAmount - copied);
-        CopyGmToUbufAlign<DTYPE_Y>(
-            tmpBuf, x3Global[coreOffset + copied], 1, static_cast<uint32_t>(curCopyCount * sizeof(DTYPE_Y)), 0, 0, 0,
+        CopyGmToUbufAlign<X_DTYPE>(
+            tmpBuf, x3Global[coreOffset + copied], 1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0, 0,
             0);
         SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
-        CopyUbufToGmAlign<DTYPE_Y>(
-            outputGlobal[coreOffset + copied], tmpBuf, 1, static_cast<uint32_t>(curCopyCount * sizeof(DTYPE_Y)), 0, 0);
+        CopyUbufToGmAlign<X_DTYPE>(
+            outputGlobal[coreOffset + copied], tmpBuf, 1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0);
         SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
         WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     }
