@@ -658,9 +658,9 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus() {
                             (expectValue.woExpect == gradOutputWVal);
           }
           
-          std::string reason = "shape of gradOutput should equal to [" + gradOutShape.GetDim(0) + "," + gradOutputCout 
-                                +  "," + expectValue.doExpect + "," + expectValue.hoExpect + ","
-                                +  expectValue.woExpect + "]";
+          std::string reason = "shape of gradOutput should equal to [" + std::to_string(gradOutShape.GetDim(0)) + "," + std::to_string(gradOutputCout)
+                                +  "," + std::to_string(expectValue.doExpect) + "," + std::to_string(expectValue.hoExpect) + ","
+                                +  std::to_string(expectValue.woExpect) + "]";
           OP_CHECK(expectCheck, 
               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(), 
               reason.c_str()),
