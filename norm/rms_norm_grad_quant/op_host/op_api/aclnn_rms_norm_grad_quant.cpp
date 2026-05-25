@@ -187,13 +187,16 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
         dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, dxOut, dgammaOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // Handle empty tensor
-    bool hasEmptyTensor = dy->IsEmpty() || x->IsEmpty();
-    if (hasEmptyTensor) {
-        OP_LOGW("Got empty tensor in aclnnRmsNormGradQuant!");
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
+    // a = 0, r != 0 时下放到算子进行计算，其他情况aclnn直接处理
+    auto gammaShape = gamma->GetViewShape();
+    auto gammaDimNum = gamma->GetViewShape().GetDimNum();
+    for (int64_t i = 0; i < static_cast<int64_t>(gammaDimNum); ++i) {
+        if (gammaShape.GetDim(i) == 0) {
+            OP_LOGW("Got empty tensor in aclnnAddRmsNormDynamicMxQuant!");
+            *workspaceSize = 0;
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
     }
 
     // Convert inputs to contiguous
