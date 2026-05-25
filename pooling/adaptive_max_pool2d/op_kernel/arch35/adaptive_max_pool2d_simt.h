@@ -17,6 +17,7 @@
 #define ADAPTIVE_MAX_POOL_2D_SIMT_H
 
 #include "kernel_operator.h"
+#include "adaptive_max_pool2d_tiling_data_simt.h"
 #include "../inc/load_store_utils.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
@@ -113,7 +114,7 @@ template <typename VALUE_T, typename INDICES_T, typename FORMAT_T, typename DIV_
 class AdaptiveMaxPool2DSimt
 {
 public:
-    __aicore__ inline AdaptiveMaxPool2DSimt(TPipe *pipe, const AdaptiveMaxPool2dTilingData* __restrict tilingData) 
+    __aicore__ inline AdaptiveMaxPool2DSimt(TPipe *pipe, const AdaptiveMaxPool2dTilingDataSimt* __restrict tilingData) 
         : pipe_(pipe), tilingData_(tilingData)
     {
     }
@@ -126,7 +127,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> x_;
     AscendC::GlobalTensor<VALUE_T> y_;
     AscendC::GlobalTensor<INDICES_T> indices_;
-    const AdaptiveMaxPool2dTilingData* tilingData_;
+    const AdaptiveMaxPool2dTilingDataSimt* tilingData_;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 

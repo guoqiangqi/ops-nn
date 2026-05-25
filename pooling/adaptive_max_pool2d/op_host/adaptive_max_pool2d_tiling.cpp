@@ -24,18 +24,11 @@ constexpr uint64_t NCHW_DIM_H = 2;
 constexpr uint64_t NCHW_DIM_W = 3;
 constexpr uint64_t OUTPUTSIZE_DIM_MAX = 2;
 constexpr uint64_t DIM_NUM_FOUR = 4;
-static const gert::Shape g_vec_1_shape = {1};
-
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
-}
+constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 
 bool AdaMaxPool2dBaseTiling::IsCapable()
 {
-    return true;
+    return false;
 }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::DoOpTiling()
@@ -78,15 +71,31 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
         (xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16),
         OP_LOGE(nodeName, "x datatype only support float, float16, bfloat16"), return ge::GRAPH_FAILED);
     input_.xDtype = xDtype;
-    gert::Shape xShape = EnsureNotScalar(inputX->GetStorageShape());
-    if (xShape.GetDimNum() == DIM_NUM_FOUR) {
+
+    auto indicesDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
+    input_.indicesDtype = indicesDesc->GetDataType();
+
+    static const gert::Shape g_vec_1_shape = {1};
+    gert::Shape xShape = inputX->GetStorageShape();
+    if (xShape.IsScalar()) {
+        xShape = g_vec_1_shape;
+    }
+    int64_t dimNum = xShape.GetDimNum();
+    OP_CHECK_IF(dimNum != 3 && dimNum != 4,
+        OP_LOGE(nodeName, "xShape dim number should be 3 or 4, got %ld", dimNum),
+        return ge::GRAPH_FAILED);
+
+    if (dimNum == 4) {
         input_.N = xShape.GetDim(NCHW_DIM_N);
         input_.C = xShape.GetDim(NCHW_DIM_C);
         input_.Hi = xShape.GetDim(NCHW_DIM_H);
         input_.Wi = xShape.GetDim(NCHW_DIM_W);
     } else {
-        OP_LOGE(nodeName, "xShape dim number should be 5");
-        return ge::GRAPH_FAILED;
+        input_.N = 1;
+        input_.C = xShape.GetDim(0);
+        input_.Hi = xShape.GetDim(1);
+        input_.Wi = xShape.GetDim(2);
     }
     OP_CHECK_IF(
         input_.N < 1 || input_.C < 1 || input_.Hi < 1 || input_.Wi < 1,
@@ -108,6 +117,26 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
     input_.Ho = outputSize[0];
     input_.Wo = outputSize[1];
     return ge::GRAPH_SUCCESS;
+}
+
+uint64_t AdaMaxPool2dBaseTiling::CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize)
+{
+    uint64_t kernelSize;
+    outSize = outSize == 0 ? 1 : outSize; // outSize = 0 is invalid, fallback to 1
+    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
+        return (inSize + outSize - 1) / outSize + 1;
+    }
+    for (uint64_t i = 0; i < outSize; i++) {
+        auto kernelLeft = (i * inSize) / outSize;
+        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+        auto kernelCurrent = kernelRight - kernelLeft;
+        if (i == 0) {
+            kernelSize = kernelCurrent;
+        } else {
+            kernelSize = kernelCurrent < kernelSize ? kernelCurrent : kernelSize;
+        }
+    }
+    return kernelSize;
 }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
