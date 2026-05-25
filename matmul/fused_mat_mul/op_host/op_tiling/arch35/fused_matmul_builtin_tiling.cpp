@@ -51,6 +51,11 @@ static const std::vector<std::vector<ge::DataType>> CAST32_DTYPE_SUPPORT_LIST = 
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16}};
 
+static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
+    // x1,              x2,             y
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
+
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -89,6 +94,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
     if (opType == "16cast32") {
         supportList = CAST32_DTYPE_SUPPORT_LIST;
+    } else if (opType == "gelu_erf" || opType == "gelu_tanh") {
+        supportList = GELU_DTYPE_SUPPORT_LIST;
     }
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {

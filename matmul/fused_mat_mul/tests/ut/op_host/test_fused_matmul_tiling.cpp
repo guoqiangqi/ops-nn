@@ -82,6 +82,7 @@ struct TilingTestParam {
   ge::DataType input_dtype = DT_FLOAT16;
   ge::DataType y_dtype = DT_FLOAT16;
   ge::DataType bias_dtype = DT_FLOAT16;
+  ge::graphStatus expected_status = ge::GRAPH_SUCCESS;
 };
 
 class FusedMatMulTilingRuntime : public testing::TestWithParam<TilingTestParam> {
@@ -179,7 +180,11 @@ static void TestOneParamCase(const TilingTestParam &param) {
                     .Build();
 
   auto tiling_context = holder.GetContext<gert::TilingContext>();
-  ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+  auto ret = tiling_func(tiling_context);
+  ASSERT_EQ(ret, param.expected_status);
+  if (param.expected_status != ge::GRAPH_SUCCESS) {
+    return;
+  }
   ge::char_t simplifiedKey[100] = {0};
   ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
   uint64_t tiling_key = tiling_context->GetTilingKey();
@@ -423,6 +428,24 @@ static TilingTestParam ascend950_cases_params[] = {
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, true, false,{4028, 126}, {126, 6539}, {4028, 6539}, {4028, 126}, {126, 6539}, {4028, 6539}, false, 0, 0, 32, 85983233UL,
     "32 4028 6539 126 256 256 128 256 256 32 126 1 1 1 1 0 0 16843265 0 256 1 0 ", ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
+  },
+  {
+    "FusedMatMul_950_gelu_float_tiling_failed", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, true, false, {4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 0, 0UL,
+    "", ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED
+  },
+  {
+    "FusedMatMul_950_gelu_k_eq_zero_batch_failed", "FusedMatMul", "gelu_erf", R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, false, {2, 16, 0}, {2, 0, 16}, {2, 16, 16}, {2, 16, 0}, {2, 0, 16}, {2, 16, 16}, false, 0, 0, 0, 0UL,
+    "", ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED
   },
 };
 
