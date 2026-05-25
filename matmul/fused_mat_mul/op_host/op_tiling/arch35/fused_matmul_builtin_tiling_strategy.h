@@ -26,18 +26,19 @@ namespace optiling {
 namespace fused_matmul {
 namespace strategy {
 // ***_INHERITED_FROM_***来标识该strategy继承于MMV3或BMMV3
-constexpr int32_t ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 0;
-constexpr int32_t BASIC_STREAM_K_INHERITED_FROM_MMV3 = 1;
-constexpr int32_t BASIC_ASWT_INHERITED_FROM_MMV3 = 2;
-constexpr int32_t AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 3;
-constexpr int32_t BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 4;
-constexpr int32_t ASWT_BASIC_INHERITED_FROM_BMMV3 = 5;
-constexpr int32_t BASE_INHERITED_FROM_BMMV3 = 6;
+constexpr int32_t K_EQ_ZERO_INHERITED_FROM_MMV3 = 0;
+constexpr int32_t ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 1;
+constexpr int32_t BASIC_STREAM_K_INHERITED_FROM_MMV3 = 2;
+constexpr int32_t BASIC_ASWT_INHERITED_FROM_MMV3 = 3;
+constexpr int32_t AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 4;
+constexpr int32_t BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 5;
+constexpr int32_t ASWT_BASIC_INHERITED_FROM_BMMV3 = 6;
+constexpr int32_t BASE_INHERITED_FROM_BMMV3 = 7;
 
 const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
     {NpuArch::DAV_3510,
-     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+     {strategy::K_EQ_ZERO_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
+      strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3, strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
     {NpuArch::DAV_RESV,
      {strategy::BASIC_ASWT_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
@@ -45,7 +46,7 @@ const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = 
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
-{   
+{
     std::vector<int32_t> priorities = {};
     if (FusedMatMulPrioritiesMap.find(npuArch) != FusedMatMulPrioritiesMap.end()) {
         priorities = FusedMatMulPrioritiesMap.at(npuArch);
@@ -56,4 +57,3 @@ inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
 } // namespace strategy
 } // namespace fused_matmul
 } // namespace optiling
-
