@@ -95,7 +95,7 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
         fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
     }
     
-    OP_LOGI("zzzzzzzzzz", "fixed_shift_value is %ld", fixed_shift_value);
+    OP_LOGI("xxxxxxxxxxx", "fixed_shift_value is %ld", fixed_shift_value);
     return ge::GRAPH_SUCCESS;
 }
 

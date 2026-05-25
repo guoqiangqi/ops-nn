@@ -42,6 +42,15 @@ ge::graphStatus BatchMatMulV3Tiling::DoTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     NpuArch npuArch = static_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->npuArch;
     MMRegisterCfg registerCfg{ "BatchMatMulV3", npuArch, strategy::GetBatchMatMulV3Priorities(npuArch) };
+    size_t SHIFT_VALUE_INDEX = 4;
+    int64_t fixed_shift_value = -2;
+    auto attrs = context_->GetAttrs();
+    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
+        fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
+    }
+    
+    OP_LOGI("zzzzzzzzzz", "fixed_shift_value is %ld", fixed_shift_value);
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 

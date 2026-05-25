@@ -29,6 +29,15 @@ ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    size_t SHIFT_VALUE_INDEX = 4;
+    int64_t fixed_shift_value = -2;
+    auto attrs = context_->GetAttrs();
+    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
+        fixed_shift_value = shiftValuePtr ? *shiftValuePtr : -1;
+    }
+    
+    OP_LOGI("yyyyyyyyyyyy", "fixed_shift_value is %ld", fixed_shift_value);
     return ge::GRAPH_SUCCESS;
 }
 
