@@ -116,7 +116,7 @@ static bool CheckBroadCast(
     const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out)
 {
     op::Shape broadcastShape;
-    op::Shape bmmShape = {(batch1->GetViewShape())[0], (batch1->GetViewShape())[1], (batch2->GetViewShape())[2]};
+    op::Shape bmmShape = {std::max((batch1->GetViewShape())[0], (batch2->GetViewShape())[0]), (batch1->GetViewShape())[1], (batch2->GetViewShape())[2]};
     if (!BroadcastInferShape(self->GetViewShape(), bmmShape, broadcastShape)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of self and batch1@batch2 can't broadcast.");
         return false;
@@ -134,8 +134,7 @@ static bool CheckBroadCast(
         return false;
     }
 
-    if ((broadcastShape[FIRST_DIM] != 1 && (batch1->GetViewShape())[FIRST_DIM] == 1) ||
-        (broadcastShape[SHAPE_LIMIT - PENULTIMATE_DIM] != 1 &&
+    if ((broadcastShape[SHAPE_LIMIT - PENULTIMATE_DIM] != 1 &&
          (batch1->GetViewShape())[SHAPE_LIMIT - PENULTIMATE_DIM] == 1) ||
         (broadcastShape[SHAPE_LIMIT - LAST_DIM] != 1 && (batch2->GetViewShape())[SHAPE_LIMIT - LAST_DIM] == 1)) {
         OP_LOGE(
