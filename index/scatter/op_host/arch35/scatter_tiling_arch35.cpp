@@ -180,6 +180,8 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
 
   const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(AXIS_INDEX);
   axis = (axisPtr == nullptr) ? 0 : *axisPtr;
+  int32_t oldDims = Ops::Base::EnsureNotScalar(context_->GetInputShape(INPUT_INDEX)->GetOriginShape()).GetDimNum();
+  axis = axis < 0 ? oldDims + axis : axis;
   if (axis == 0) {
     OP_LOGE("Scatter", "axis does not support 0.");
     return ge::GRAPH_FAILED;
