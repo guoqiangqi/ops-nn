@@ -294,7 +294,8 @@ private:
     }
 
     // ============================================================
-    // Phase 2: Cross-core merge — multi-core cooperative
+    // Phase 2: Cross-core merge — all-core cooperative via merge path
+    // All cores cooperate on each pair. Pairs are sequential within a round.
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
@@ -303,35 +304,31 @@ private:
 
         while (width < numInp_) {
             int64_t numPairs = CeilDiv64(numInp_, 2 * width);
-            int64_t myPair = coreId_;
 
-            if (myPair < numPairs) {
-                int64_t mergeStart = myPair * 2 * width;
+            __gm__ uint32_t *src = (round % 2 == 0) ?
+                (__gm__ uint32_t *)indicesGm_.GetPhyAddr() :
+                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr();
+            __gm__ uint32_t *dst = (round % 2 == 0) ?
+                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr() :
+                (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+
+            for (int64_t p = 0; p < numPairs; p++) {
+                int64_t mergeStart = p * 2 * width;
                 int64_t mergeMid = Min64(mergeStart + width, numInp_);
                 int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
 
                 if (mergeMid < mergeEnd) {
-                    if (round % 2 == 0) {
-                        Simt::VF_CALL<SimtMergePair<T>>(
-                            Simt::Dim3(blockDimX_),
-                            mergeStart, mergeMid, mergeEnd,
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            effectiveInputFlat_,
-                            rowLen_);
-                    } else {
-                        Simt::VF_CALL<SimtMergePair<T>>(
-                            Simt::Dim3(blockDimX_),
-                            mergeStart, mergeMid, mergeEnd,
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            effectiveInputFlat_,
-                            rowLen_);
-                    }
+                    Simt::VF_CALL<SimtMergePathPair<T>>(
+                        Simt::Dim3(blockDimX_),
+                        coreId_, coreNum_,
+                        mergeStart, mergeMid, mergeEnd,
+                        src, dst,
+                        effectiveInputFlat_,
+                        rowLen_);
                 }
+                PipeBarrier<PIPE_ALL>();
+                SyncAll();
             }
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
 
             Phase2_CopyUnmergedTail(round, width);
 

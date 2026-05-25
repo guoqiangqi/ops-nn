@@ -14,12 +14,14 @@
 #include "unique_dim_simt.h"
 
 // ============================================================
-// Simt helper: Binary-search merge of GM ranges [start,mid) + [mid,end)
-// Each thread independently computes its output position via binary search.
+// Simt helper: Merge-path merge of GM ranges [start,mid) + [mid,end)
+// Each thread binary-searches for its partition boundary (O(log n)),
+// then does sequential merge within partition (O(n/K) per thread).
+// Total: O(K*log(n) + n) comparisons vs O(n*log(n)) for per-element binary search.
 // ============================================================
 template <typename T>
-__simt_callee__ __aicore__ inline void SimtGMMergeRange(
-    int32_t tid, int32_t threadNum,
+__simt_callee__ __aicore__ inline void SimtMergePathImpl(
+    int64_t globalTid, int64_t totalThreads,
     int64_t start, int64_t mid, int64_t end,
     __gm__ uint32_t *src, __gm__ uint32_t *dst,
     __gm__ T *inputFlat, int64_t rowLen)
@@ -28,37 +30,54 @@ __simt_callee__ __aicore__ inline void SimtGMMergeRange(
     int64_t rightLen = end - mid;
     int64_t mergeLen = end - start;
 
-    for (int64_t outIdx = tid; outIdx < mergeLen; outIdx += threadNum) {
-        int64_t lo = (outIdx > rightLen) ? (outIdx - rightLen) : 0;
-        lo = (lo < leftLen) ? lo : leftLen;
-        int64_t hi = (outIdx < leftLen) ? outIdx : leftLen;
+    if (mergeLen <= 0) {
+        return;
+    }
 
-        while (lo < hi) {
-            int64_t m = lo + (hi - lo) / 2;
-            int64_t j = outIdx - m;
-            int cmp = 0;
-            if (j > 0) {
-                cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(src[start + m]),
-                      static_cast<int64_t>(src[mid + j - 1]));
-            }
-            if (j > 0 && cmp <= 0) {
-                lo = m + 1;
-            } else {
-                hi = m;
-            }
+    // Divide output among threads
+    int64_t perThread = (mergeLen + totalThreads - 1) / totalThreads;
+    int64_t myOutStart = globalTid * perThread;
+    int64_t myOutEnd = (myOutStart + perThread < mergeLen) ? myOutStart + perThread : mergeLen;
+
+    if (myOutStart >= mergeLen) {
+        return;
+    }
+
+    // Step 1: Binary search for partition boundary at myOutStart
+    int64_t lo = (myOutStart > rightLen) ? (myOutStart - rightLen) : 0;
+    lo = (lo < leftLen) ? lo : leftLen;
+    int64_t hi = (myOutStart < leftLen) ? myOutStart : leftLen;
+
+    while (lo < hi) {
+        int64_t m = lo + (hi - lo) / 2;
+        int64_t j = myOutStart - m;
+        int cmp = 0;
+        if (j > 0) {
+            cmp = SimtRowCompare<T>(inputFlat, rowLen,
+                  static_cast<int64_t>(src[start + m]),
+                  static_cast<int64_t>(src[mid + j - 1]));
         }
-
-        int64_t iIdx = lo;
-        int64_t jIdx = outIdx - lo;
-
-        if (iIdx < leftLen && (jIdx >= rightLen ||
-            SimtRowCompare<T>(inputFlat, rowLen,
-                static_cast<int64_t>(src[mid + jIdx]),
-                static_cast<int64_t>(src[start + iIdx])) >= 0)) {
-            dst[start + outIdx] = src[start + iIdx];
+        if (j > 0 && cmp <= 0) {
+            lo = m + 1;
         } else {
-            dst[start + outIdx] = src[mid + jIdx];
+            hi = m;
+        }
+    }
+
+    int64_t iPos = lo;
+    int64_t jPos = myOutStart - lo;
+
+    // Step 2: Sequential merge from (iPos, jPos)
+    for (int64_t outLocal = myOutStart; outLocal < myOutEnd; outLocal++) {
+        if (iPos < leftLen && (jPos >= rightLen ||
+            SimtRowCompare<T>(inputFlat, rowLen,
+                static_cast<int64_t>(src[mid + jPos]),
+                static_cast<int64_t>(src[start + iPos])) >= 0)) {
+            dst[start + outLocal] = src[start + iPos];
+            iPos++;
+        } else {
+            dst[start + outLocal] = src[mid + jPos];
+            jPos++;
         }
     }
 }
@@ -227,7 +246,8 @@ __simt_callee__ __aicore__ inline void SimtMergeTilesGM(
                 continue;
             }
 
-            SimtGMMergeRange<T>(tid, threadNum, start, mid, end, src, dst, inputFlat, rowLen);
+            SimtMergePathImpl<T>(static_cast<int64_t>(tid), static_cast<int64_t>(threadNum),
+                                  start, mid, end, src, dst, inputFlat, rowLen);
         }
         Simt::ThreadBarrier();
         width *= 2;
@@ -289,21 +309,27 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
 }
 
 // ============================================================
-// Simt single-pair GM merge: merge [start, mid) + [mid, end)
-// via binary search, reading/writing directly from/to GM.
+// Simt all-core cooperative GM merge via merge path.
+// All cores cooperate on a single pair [start, mid) + [mid, end).
+// Each core's threads handle a disjoint subrange of the output.
 // ============================================================
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtMergePair(int64_t start, int64_t mid, int64_t end,
-                           __gm__ uint32_t *src, __gm__ uint32_t *dst,
-                           __gm__ T *inputFlat, int64_t rowLen)
+inline void SimtMergePathPair(int64_t coreId, int64_t coreNum,
+                               int64_t start, int64_t mid, int64_t end,
+                               __gm__ uint32_t *src, __gm__ uint32_t *dst,
+                               __gm__ T *inputFlat, int64_t rowLen)
 {
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    SimtGMMergeRange<T>(Simt::GetThreadIdx(), Simt::GetThreadNum(),
-                         start, mid, end, src, dst, inputFlat, rowLen);
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    int64_t globalTid = coreId * static_cast<int64_t>(threadNum) + tid;
+    int64_t totalThreads = coreNum * static_cast<int64_t>(threadNum);
+    SimtMergePathImpl<T>(globalTid, totalThreads,
+                          start, mid, end, src, dst, inputFlat, rowLen);
     __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
