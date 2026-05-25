@@ -322,10 +322,7 @@ bool RmsNormGradQuantEmptyTiling::IsCapable()
 uint64_t RmsNormGradQuantEmptyTiling::GetTilingKey() const
 {
     rms_norm_grad_quant::RmsNormGradQuantTilingKey tilingKey;
-    tilingKey.SetComputeModeDx(computeModeDx_);
     tilingKey.SetComputeModeDgamma(computeModeDgamma_);
-    tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
-    tilingKey.SetComputeModeDivMode(divMode_);
     return tilingKey.GetTilingKey();
 }
 
