@@ -830,8 +830,6 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and filter",
                   (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " + ge::TypeUtils::FormatToSerialString(filter_format)).c_str(),
                   "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D."),
-                // 测试ge::TypeUtils::FormatToSerialString(out_backprop_format)
-                // OP_LOGE(op_name, "out_backprop format should be NDC1HWC0, filter format should be FRACTAL_Z_3D."),
                 return false);
     if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
       OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
@@ -991,7 +989,6 @@ static bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInput
                       runInfoV2.pad_r - otherParams.filter_w_dilation) /
                       runInfoV2.stride_w + 1;
   std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) ? "x" : "out_backprop";
-  // 测试
   OP_CHECK_IF(do_expect != otherParams.a_shape.d, 
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), (check_input_name + "'s D").c_str(), std::to_string(otherParams.a_shape.d).c_str(),
                 FormatString("The value of %s's D must be equal to inferred D = %d.", check_input_name.c_str(), do_expect).c_str()),
