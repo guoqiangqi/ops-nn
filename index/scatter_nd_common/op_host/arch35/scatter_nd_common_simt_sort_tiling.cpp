@@ -79,26 +79,30 @@ void ScatterNdCommonSimtSortTiling::DoOpTilingSimdSplitIndices()
     * indicesFactor_ * eachCoreAfterAxisCount_: updatesQue_ + updateSumQue_
     */
     auto ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
-    int64_t indicesAlignSize = Ops::Base::CeilAlign(oneIndexSize, ubBlock) +
-                               Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +
-                               Ops::Base::CeilAlign(indicesDtypeCastSize, ubBlock) +
-                               Ops::Base::CeilAlign(indicesRealTypeSize + TWO * ALIGN_SIZE, ubBlock) +
-                               Ops::Base::CeilAlign(INT32_BYTES, ubBlock) +
-                               Ops::Base::CeilAlign(INT32_BYTES * TWO, ubBlock) +
-                               Ops::Base::CeilAlign(indicesTypeSize_, ubBlock);
+    // 单个索引行的indices相关buffer总大小
+    int64_t indicesAlignSize = Ops::Base::CeilAlign(oneIndexSize, ubBlock) +                                  // indicesBuf_: 1个索引行的数据
+                               Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +                              // outOfstBuf: 1个一维线性偏移值
+                               Ops::Base::CeilAlign(indicesDtypeCastSize, ubBlock) +                          // castIndicesQue: 存放indices cast后的数据
+                               Ops::Base::CeilAlign(indicesRealTypeSize + TWO * ALIGN_SIZE, ubBlock) +        // sortIndicesQue + 64字节padding
+                               Ops::Base::CeilAlign(INT32_BYTES, ubBlock) +                                   // updateOriginIndexQue: 原始索引(1个)
+                               Ops::Base::CeilAlign(INT32_BYTES * TWO, ubBlock) +                             // uniqueIdCountQue: 唯一索引计数(1个)
+                               Ops::Base::CeilAlign(indicesTypeSize_, ubBlock);                               // updateSumIdxQue: 唯一索引位置(1个)
 
-    int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +
-                              Ops::Base::CeilAlign(FP32_BYTES * afterAxis_, ubBlock) +
-                              GetSortTmpSize(sortTmpType, 1, false);
+    // 单个update行的update相关buffer大小
+    int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +                      // dataQueue: 完整afterAxis的一行update数据
+                              Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +                        // updateSumQue: 完整afterAxis的一行累加数据
+                              GetSortTmpSize(sortTmpType, 1, false);                                          // sort需要的空间大小
     if (indicesAlignSize + updateAlignSize > halfUbSize) {
         int64_t indicesSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesAlignSize);
         /* indicesBuf_ + outOfstBuf_ */
         indicesFactor_ = Ops::Base::CeilAlign(indicesSize, ALIGN_SIZE) / indicesAlignSize;
-        afterAxisFactor_ = (halfUbSize - indicesFactor_ * indicesAlignSize) / indicesFactor_;
+        int64_t sortTmpSize = GetSortTmpSize(sortTmpType, indicesFactor_, false);
+        int64_t restSize = halfUbSize - indicesFactor_ * indicesAlignSize - sortTmpSize;
+        afterAxisFactor_ = restSize / (indicesFactor_ * (varTypeSize_ + varTypeSize_));  // (update + updateSum)各占一个varTypeSize_大小的空间
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
     } else {
-        afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
-        indicesFactor_ = halfUbSize / (updateAlignSize + indicesAlignSize);
+        afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);        // update的column列
+        indicesFactor_ = halfUbSize / (updateAlignSize + indicesAlignSize);   // ub一次处理多少索引行
         int64_t restSize = static_cast<int64_t>(-1);
         while (restSize <= 0) {
             int64_t occupy = Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
@@ -109,7 +113,7 @@ void ScatterNdCommonSimtSortTiling::DoOpTilingSimdSplitIndices()
                             Ops::Base::CeilAlign(indicesFactor_ * (INT32_BYTES * TWO), ubBlock) +
                             Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) +
                             indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) +
-                            indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES) * afterAxisFactor_, ubBlock) +
+                            indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) +
                             GetSortTmpSize(sortTmpType, indicesFactor_, false);
             restSize = halfUbSize - occupy;
             if (indicesFactor_ > indicesAxis_) {
