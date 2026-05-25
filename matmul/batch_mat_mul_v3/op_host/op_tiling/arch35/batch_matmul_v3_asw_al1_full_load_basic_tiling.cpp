@@ -34,11 +34,9 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT(
             args_.opName, "b", Ops::Base::ToString(args_.bFormat).c_str(),
-            FormatString(
-                "When the dtype of %s is %s, the format of %s cannot be %s.", "input", "FP32", "b", "FRACTAL_NZ")
-                .c_str());
+            FormatString("%s when the dtype of %s is %s", "ND", "input", "FP32").c_str());
         return false;
     }
     if (batchInfo_->batchA > 1UL) { // matrix A should not have batch when AL1FullLoad
