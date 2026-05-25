@@ -127,7 +127,7 @@ private:
         yQue.FreeTensor(res12);
     }
 
-    __aicore__ inline void RoundFloat2Quant(AscendC::LocalTensor<T_Y>& dstTensor, AscendC::LocalTensor<float>& srcTensor, int32_t count)
+    __aicore__ inline void RoundFloat2Quant(AscendC::LocalTensor<T_Y>& dstTensor, AscendC::LocalTensor<float>& srcTensor, uint32_t count)
     {
         uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(count, V_LENGTH));
         __local_mem__ T_Y* dstAddr = (__ubuf__ T_Y*)dstTensor.GetPhyAddr();
@@ -221,7 +221,7 @@ private:
                 idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
             PipeBarrier<PIPE_V>();
             inRowsQue.FreeTensor(smooth2Local);
-            RoundFloat2Quant<T_Y>(y2Local, yLocalFp32, this->numLastDim);
+            RoundFloat2Quant(y2Local, yLocalFp32, static_cast<uint32_t>(this->numLastDim));
         }
         if (this->smooth1Exist) {
             AscendC::LocalTensor<T_X> smooth1Local = smoothBuf.template Get<T_X>();
@@ -236,7 +236,7 @@ private:
         ScaleTensor(
             yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
         PipeBarrier<PIPE_V>();
-        RoundFloat2Quant<T_Y>(y1Local, yLocalFp32, this->numLastDim);
+        RoundFloat2Quant(y1Local, yLocalFp32, static_cast<uint32_t>(this->numLastDim));
         PipeBarrier<PIPE_V>();
         yQue.EnQue(yLocal);
     }
