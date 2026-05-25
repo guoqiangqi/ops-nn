@@ -1,5 +1,7 @@
 # aclnnTransposeQuantBatchMatMulWeightNz
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/transpose_quant_batch_mat_mul)
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -50,6 +52,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 
 ## aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize
 
+- **参数说明：**
   <table style="undefined;table-layout: fixed;width: 1545px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
@@ -78,10 +81,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵。</td>
         <td>
-          <ul>
-            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>数据类型当前仅支持FLOAT8_E4M3FN。</li>
-          </ul>
+          数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。
         </td>
         <td>FLOAT8_E4M3FN</td>
         <td>ND</td>
@@ -96,7 +96,6 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的k维度需要与x1的K维度大小相等。</li>
-            <li>数据类型当前仅支持FLOAT8_E4M3FN。</li>
         </ul>
         </td>
         <td>FLOAT8_E4M3FN</td>
@@ -243,7 +242,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       </tbody>
       </table>
 
-- 返回值：
+- **返回值：**
+
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
