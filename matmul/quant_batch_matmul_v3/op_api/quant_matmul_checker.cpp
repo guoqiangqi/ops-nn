@@ -1196,7 +1196,7 @@ bool QuantMatmulChecker::CheckFormat() const
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     auto x2ScaleStorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()));
-    if (IsMicroScaling(x1Scale_, x2Scale_) && x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ) {
+    if (IsMicroScaling(x1Scale_, x2Scale_)) {
         CHECK_RET(x2ScaleStorageFormat == op::Format::FORMAT_ND ||
                   x2ScaleStorageFormat == op::Format::FORMAT_FRACTAL_NZ, false);
     } else {

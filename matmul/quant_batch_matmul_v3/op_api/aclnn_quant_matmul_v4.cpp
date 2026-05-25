@@ -482,8 +482,7 @@ static inline bool CheckFormat(TupleTensor mandatoryTensors, TupleOptional optio
                      pertokenScaleOptional->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
                      scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
     bool scaleFormatValid = scaleStorageFormat == op::Format::FORMAT_ND ||
-                            (isMxScale && x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ &&
-                             scaleStorageFormat == op::Format::FORMAT_FRACTAL_NZ);
+                            (isMxScale && scaleStorageFormat == op::Format::FORMAT_FRACTAL_NZ);
     bool formatValid = ((x1StorageFormat == op::Format::FORMAT_ND) ||
                         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P &&
                          pertokenScaleOptional != nullptr && x1StorageFormat == op::Format::FORMAT_FRACTAL_NZ)) &&

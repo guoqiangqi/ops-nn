@@ -743,10 +743,6 @@ but pertoken is null.");
     OP_TILING_CHECK(!MxPertokenScaleShapeCheck(pertokenShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     if (inputParams_.scaleFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "scaleNz is only supported when x2 is FRACTAL_NZ."),
-                        return false);
         OP_TILING_CHECK(!MxScaleNzStorageShapeCheck(),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scaleNz storage shape check failed."),
                         return false);
