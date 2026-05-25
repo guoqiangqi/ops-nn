@@ -140,7 +140,6 @@ public:
 
         Ppipe_->InitBuffer(tilingBuf_, TILING_NUM * sizeof(int64_t));
         Ppipe_->InitBuffer(Buf_, sizeof(calcParams<uint64_t>));
-        printf("IndexPutWithSortV2 Init!!!");
     }
 
     __aicore__ inline void Process() {
