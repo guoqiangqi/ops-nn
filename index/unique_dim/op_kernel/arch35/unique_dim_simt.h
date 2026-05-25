@@ -127,11 +127,12 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
 
 // ============================================================
 // Simt transpose: [outerSize, dkSize, innerSize] → [dkSize, outerSize, innerSize]
-// Iterates over output rows for sequential write pattern.
+// Each core processes [coreStart, coreStart+coreLen) in the flat index space.
 // ============================================================
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
-inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSize,
+inline void SimtTransposeDim(int64_t coreStart, int64_t coreLen,
+                              int64_t outerSize, int64_t dkSize, int64_t innerSize,
                               __gm__ T *src, __gm__ T *dst)
 {
     if (Simt::GetThreadIdx() == 0) {
@@ -141,14 +142,13 @@ inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSiz
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     int64_t dkInner = dkSize * innerSize;
-    int64_t rowLen = outerSize * innerSize;
 
-    for (int64_t j = tid; j < dkSize; j += threadNum) {
-        for (int64_t i = 0; i < outerSize; i++) {
-            for (int64_t l = 0; l < innerSize; l++) {
-                dst[j * rowLen + i * innerSize + l] = src[i * dkInner + j * innerSize + l];
-            }
-        }
+    for (int64_t flat = coreStart + tid; flat < coreStart + coreLen; flat += threadNum) {
+        int64_t j = flat / dkInner;
+        int64_t rem = flat % dkInner;
+        int64_t i = rem / innerSize;
+        int64_t l = rem % innerSize;
+        dst[i * outerSize * innerSize + j * innerSize + l] = src[flat];
     }
     __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
@@ -157,11 +157,11 @@ inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSiz
 }
 
 // ============================================================
-// Simt flat copy: dst[i] = src[i] for i in [0, total)
+// Simt flat copy: dst[i] = src[i] for i in [coreStart, coreStart+coreLen)
 // ============================================================
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
-inline void SimtCopyFlat(int64_t total, __gm__ T *src, __gm__ T *dst)
+inline void SimtCopyFlat(int64_t coreStart, int64_t coreLen, __gm__ T *src, __gm__ T *dst)
 {
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
@@ -169,7 +169,7 @@ inline void SimtCopyFlat(int64_t total, __gm__ T *src, __gm__ T *dst)
     __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
-    for (int64_t i = tid; i < total; i += threadNum) {
+    for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         dst[i] = src[i];
     }
     __syncthreads();

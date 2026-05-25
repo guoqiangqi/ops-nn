@@ -180,17 +180,29 @@ private:
     // Phase transpose: transpose input data if dim!=0
     // Rearranges [outerSize, numInp, innerSize] → [numInp, outerSize, innerSize]
     // so that slices along the target dim become contiguous rows.
+    // Splits work across cores: each core handles its own range in flat index space.
     // ============================================================
     __aicore__ inline void Phase_transpose()
     {
         if (dim_ == 0) {
             return;
         }
-        Simt::VF_CALL<SimtTransposeDim<T>>(
-            Simt::Dim3(GM_BLOCK_DIM),
-            outerSize_, numInp_, innerSize_,
-            effectiveInputFlat_,
-            (__gm__ T *)(ws_ + transposeDstOffset_));
+        int64_t total = outerSize_ * numInp_ * innerSize_;
+        int64_t perCore = CeilDiv64(total, coreNum_);
+        int64_t myStart = coreId_ * perCore;
+        int64_t myLen = Min64(perCore, total - myStart);
+        if (myStart >= total) {
+            myLen = 0;
+        }
+
+        if (myLen > 0) {
+            Simt::VF_CALL<SimtTransposeDim<T>>(
+                Simt::Dim3(GM_BLOCK_DIM),
+                myStart, myLen,
+                outerSize_, numInp_, innerSize_,
+                effectiveInputFlat_,
+                (__gm__ T *)(ws_ + transposeDstOffset_));
+        }
         effectiveInputFlat_ = (__gm__ T *)(ws_ + transposeDstOffset_);
         SyncAll();
     }
@@ -207,21 +219,40 @@ private:
             return;
         }
         int64_t numOut = numOut_;
+        int64_t total = numOut * outerSize_ * innerSize_;
+        int64_t perCore = CeilDiv64(total, coreNum_);
+        int64_t myStart = coreId_ * perCore;
+        int64_t myLen = Min64(perCore, total - myStart);
+        if (myStart >= total) {
+            myLen = 0;
+        }
+
         // valueOut [numOut, outerSize, innerSize] → workspace [outerSize, numOut, innerSize]
-        Simt::VF_CALL<SimtTransposeDim<T>>(
-            Simt::Dim3(GM_BLOCK_DIM),
-            numOut, outerSize_, innerSize_,
-            (__gm__ T *)valueOutGm_.GetPhyAddr(),
-            (__gm__ T *)(ws_ + transposeDstOffset_));
+        if (myLen > 0) {
+            Simt::VF_CALL<SimtTransposeDim<T>>(
+                Simt::Dim3(GM_BLOCK_DIM),
+                myStart, myLen,
+                numOut, outerSize_, innerSize_,
+                (__gm__ T *)valueOutGm_.GetPhyAddr(),
+                (__gm__ T *)(ws_ + transposeDstOffset_));
+        }
         SyncAll();
 
-        // Copy workspace → valueOut
+        // Copy workspace → valueOut (also split across cores)
         int64_t totalCopy = numOut * rowLen_;
-        Simt::VF_CALL<SimtCopyFlat<T>>(
-            Simt::Dim3(GM_BLOCK_DIM),
-            totalCopy,
-            (__gm__ T *)(ws_ + transposeDstOffset_),
-            (__gm__ T *)valueOutGm_.GetPhyAddr());
+        int64_t copyPerCore = CeilDiv64(totalCopy, coreNum_);
+        int64_t copyStart = coreId_ * copyPerCore;
+        int64_t copyLen = Min64(copyPerCore, totalCopy - copyStart);
+        if (copyStart >= totalCopy) {
+            copyLen = 0;
+        }
+        if (copyLen > 0) {
+            Simt::VF_CALL<SimtCopyFlat<T>>(
+                Simt::Dim3(GM_BLOCK_DIM),
+                copyStart, copyLen,
+                (__gm__ T *)(ws_ + transposeDstOffset_),
+                (__gm__ T *)valueOutGm_.GetPhyAddr());
+        }
         SyncAll();
     }
 
