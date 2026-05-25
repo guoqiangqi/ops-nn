@@ -61,13 +61,16 @@ private:
                                         const LocalTensor<xType>& bL1,
                                         const LocalTensor<fp8_e8m0_t>& scaleBL1);
     __aicore__ inline void LoadBiasToBt(uint64_t nL0Size);
-    __aicore__ inline void DoMmadCompute(bool firstAccum, bool finalAccum, bool useBias, uint64_t realK,
-                                         uint64_t l0aOffset, uint64_t l0bOffset, uint64_t mL0Size,
-                                         uint64_t nL0Size);
+    __aicore__ inline void DoA0MmadCompute(bool firstAccum, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset,
+                                           uint64_t mL0Size, uint64_t nL0Size);
+    __aicore__ inline void DoA0MmadComputeWithBias(uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset,
+                                                   uint64_t mL0Size, uint64_t nL0Size);
+    __aicore__ inline void DoA1MmadCompute(bool finalAccum, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset,
+                                           uint64_t mL0Size, uint64_t nL0Size);
     __aicore__ inline void FixL0CToGm(const Fp4PairAccumOffsetParam& param);
 
-    TEventID eventIdMToMte1A0_ = 3;
-    TEventID eventIdMToMte1A1B_ = 4;
+    TEventID eventIdMToMte1A_ = 3;
+    TEventID eventIdMToMte1B_ = 4;
     TEventID eventIdMte1ToM_ = 3;
 
     GlobalTensor<xType> aGlobal_;
@@ -135,8 +138,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Init(
     });
 #endif
 
-    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
-    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A_);
+    SetFlag<HardEvent::M_MTE1>(eventIdMToMte1B_);
 }
 
 template <typename xType, typename yType, typename biasType>
@@ -260,9 +263,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LoadBias
 }
 
 template <typename xType, typename yType, typename biasType>
-__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoMmadCompute(
-    bool firstAccum, bool finalAccum, bool useBias, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset,
-    uint64_t mL0Size, uint64_t nL0Size)
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoA0MmadCompute(
+    bool firstAccum, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset, uint64_t mL0Size, uint64_t nL0Size)
 {
     MmadParams mmParams;
     mmParams.m = mL0Size;
@@ -270,17 +272,50 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoMmadCo
     mmParams.k = realK;
     mmParams.disableGemv = true;
     mmParams.cmatrixSource = false;
-    mmParams.cmatrixInitVal = firstAccum && !useBias;
+    mmParams.cmatrixInitVal = firstAccum;
+    mmParams.unitFlag = FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE;
+
+    SetFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    WaitFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset], mmParams);
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoA0MmadComputeWithBias(
+    uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset, uint64_t mL0Size, uint64_t nL0Size)
+{
+    MmadParams mmParams;
+    mmParams.m = mL0Size;
+    mmParams.n = nL0Size;
+    mmParams.k = realK;
+    mmParams.disableGemv = true;
+    mmParams.cmatrixSource = false;
+    mmParams.cmatrixInitVal = false;
+    mmParams.unitFlag = FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE;
+
+    LoadBiasToBt(nL0Size);
+    SetFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    WaitFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
+    AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset],
+                  biasTable_[FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32], mmParams);
+}
+
+template <typename xType, typename yType, typename biasType>
+__aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::DoA1MmadCompute(
+    bool finalAccum, uint64_t realK, uint64_t l0aOffset, uint64_t l0bOffset, uint64_t mL0Size, uint64_t nL0Size)
+{
+    MmadParams mmParams;
+    mmParams.m = mL0Size;
+    mmParams.n = nL0Size;
+    mmParams.k = realK;
+    mmParams.disableGemv = true;
+    mmParams.cmatrixSource = false;
+    mmParams.cmatrixInitVal = false;
     mmParams.unitFlag = finalAccum ? FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE_AUTO_CLOSE : FP4_PAIR_ACCUM_UNIT_FLAG_ENABLE;
 
     SetFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
     WaitFlag<HardEvent::MTE1_M>(eventIdMte1ToM_);
-    if (useBias) {
-        AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset],
-                      biasTable_[FP4_PAIR_ACCUM_BIAS_TABLE_OFFSET_B32], mmParams);
-    } else {
-        AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset], mmParams);
-    }
+    AscendC::Mmad(l0c_, l0a_[l0aOffset], l0b_[l0bOffset], mmParams);
 }
 
 template <typename xType, typename yType, typename biasType>
@@ -291,28 +326,29 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::LaunchPa
     for (uint64_t l1KOffset = 0; l1KOffset < kReal; l1KOffset += FP4_PAIR_ACCUM_L0_K) {
         uint64_t realL0K =
             (l1KOffset + FP4_PAIR_ACCUM_L0_K) > kReal ? kReal - l1KOffset : FP4_PAIR_ACCUM_L0_K;
-        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1B_);
         LoadBL1ToL0B(realL0K, FP4_PAIR_ACCUM_L0B_OFFSET_B8, l1KOffset, param.nL1Size, kReal, scaleL1Stride, bL1_,
                      scaleBL1_);
 
-        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
+        WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A_);
         LoadAL1ToL0A(realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8, l1KOffset, param.mL1Size, kReal, scaleL1Stride,
                      a0L1_, scaleA0L1_);
-        bool firstAccum = (kOffset == 0) && (l1KOffset == 0);
-        bool useBias = hasBias_ && firstAccum;
-        if (useBias) {
-            LoadBiasToBt(param.nL1Size);
-        }
-        DoMmadCompute(firstAccum, false, useBias, realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8,
-                      FP4_PAIR_ACCUM_L0B_OFFSET_B8, param.mL1Size, param.nL1Size);
-        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
-
         LoadAL1ToL0A(realL0K, FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8, l1KOffset, param.mL1Size, kReal, scaleL1Stride,
                      a1L1_, scaleA1L1_);
+
+        bool firstAccum = (kOffset == 0) && (l1KOffset == 0);
+        if (hasBias_ && firstAccum) {
+            DoA0MmadComputeWithBias(realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8, FP4_PAIR_ACCUM_L0B_OFFSET_B8,
+                                    param.mL1Size, param.nL1Size);
+        } else {
+            DoA0MmadCompute(firstAccum, realL0K, FP4_PAIR_ACCUM_L0A_A0_OFFSET_B8, FP4_PAIR_ACCUM_L0B_OFFSET_B8,
+                            param.mL1Size, param.nL1Size);
+        }
         bool finalAccum = (kOffset + kReal >= param.kSize) && (l1KOffset + realL0K >= kReal);
-        DoMmadCompute(false, finalAccum, false, realL0K, FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8,
-                      FP4_PAIR_ACCUM_L0B_OFFSET_B8, param.mL1Size, param.nL1Size);
-        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+        DoA1MmadCompute(finalAccum, realL0K, FP4_PAIR_ACCUM_L0A_A1_OFFSET_B8, FP4_PAIR_ACCUM_L0B_OFFSET_B8,
+                        param.mL1Size, param.nL1Size);
+        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1A_);
+        SetFlag<HardEvent::M_MTE1>(eventIdMToMte1B_);
     }
 }
 
@@ -366,8 +402,8 @@ __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::Compute(
 template <typename xType, typename yType, typename biasType>
 __aicore__ inline void Fp4PairAccumCubeCompute<xType, yType, biasType>::End()
 {
-    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A0_);
-    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A1B_);
+    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1A_);
+    WaitFlag<HardEvent::M_MTE1>(eventIdMToMte1B_);
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35::Fp4PairAccum
