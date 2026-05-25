@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2量化的矩阵乘计算，仅支持x1为ND格式，x2为NZ格式，只支持x1为3维，x2为5维。支持MX[量化模式](../../../docs/zh/context/量化介绍.md)。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2量化的矩阵乘计算，相较于原有aclnnTransposeQuantBatchMatMul接口，新接口仅支持x1为ND格式，x2为NZ格式，只支持x1为3维，x2为5维。支持MX[量化模式](../../../docs/zh/context/量化介绍.md)。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
 
 - 示例：（x2的NZ转换为ND对应的viewshape视角）
   - 假设x1的shape是(M, B, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
@@ -24,27 +24,27 @@
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
-    const aclTensor*   x1,
-    const aclTensor*   x2,
-    const aclTensor*   bias,
-    const aclTensor*   x1Scale,
-    const aclTensor*   x2Scale,
-    const int32_t      dtype,
-    const int64_t      groupSize,
-    const aclIntArray* permX1,
-    const aclIntArray* permX2,
-    const aclIntArray* permY,
-    const int32_t      batchSplitFactor,
-    aclTensor*         out,
-    uint64_t*          workspaceSize,
-    aclOpExecutor**    executor);
+    const aclTensor   *x1, 
+    const aclTensor   *x2, 
+    const aclTensor   *bias, 
+    const aclTensor   *x1Scale, 
+    const aclTensor   *x2Scale,
+    const int32_t      dtype, 
+    const int64_t      groupSize, 
+    const aclIntArray *permX1, 
+    const aclIntArray *permX2,
+    const aclIntArray *permY, 
+    const int32_t      batchSplitFactor, 
+    aclTensor         *out, 
+    uint64_t          *workspaceSize,
+    aclOpExecutor    **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
-    void*              workspace,
+    void              *workspace,
     uint64_t           workspaceSize,
-    aclOpExecutor*     executor,
+    aclOpExecutor     *executor,
     const aclrtStream  stream);
 ```
 
@@ -95,14 +95,14 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>x2的k维度需要与x1的k维度大小相等。</li>
+            <li>x2的k维度需要与x1的K维度大小相等。</li>
             <li>数据类型当前仅支持FLOAT8_E4M3FN。</li>
         </ul>
         </td>
         <td>FLOAT8_E4M3FN</td>
         <td>NZ</td>
         <td>5</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>bias（aclTensor*）</td>
@@ -119,24 +119,25 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>输入</td>
         <td>表示左矩阵的量化系数。</td>
         <td>        
-          shape支持四维。
+          shape要求为(M, B, K/64, 2)
         </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>4</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
       <td>x2Scale（aclTensor*）</td>
         <td>输入</td>
         <td>表示右矩阵的量化系数。</td>
-        <td>        
-          shape支持四维。
+        <td> 
+          <li>permX2为[0, 1, 2]时，shape要求为(B, K/64, N, 2)</li>
+          <li>permX2为[0, 2, 1]时，shape要求为(B, N, K/64, 2)</li>       
         </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>4</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>dtype（int32_t）</td>
@@ -156,7 +157,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <tr>
         <td>groupSize（int64_t）</td>
         <td>输入</td>
-        <td>用于输入m、n、k方向上的量化分组大小。</td>
+        <td>用于输入  M、N、K方向上的量化分组大小。</td>
         <td>
         由3个方向的groupSizeM，groupSizeN，groupSizeK 三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效）
         </td>
@@ -218,6 +219,26 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>ND</td>
         <td>3</td>
         <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td style="white-space: nowrap">executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       </tbody>
       </table>
@@ -319,7 +340,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
   - x1只支持3维, x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
-  - MX量化场景，K仅支持64的倍数。 x1Scale和x2Scale仅支持4维，并且x1Scale要求shape为(M, B, K/64, 2), 当permX2为[0, 1, 2]时，x2Scale要求shape为(B, K/64, N, 2)；当permX2为[0, 2, 1]时，x2Scale要求shape为(B, N, K/64, 2)。group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
+  - K仅支持64的倍数。group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
   - groupSize相关约束：
     - 仅在MX量化场景中生效。
     - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示M方向量化分组值由接口推断，推断公式为groupSizeM = M / scaleM（需保证M能被scaleM整除），其中M与x1 shape中的M一致，scaleM与x1Scale shape中的M一致。
@@ -587,7 +608,7 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     int32_t groupSize = 32;
     int32_t dtype = 27; // bf16
 
-    // aclnnTransposeQuantBatchMatMul接口调用示例
+    // aclnnTransposeQuantBatchMatMulWeightNz接口调用示例
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnTransposeQuantBatchMatMulWeightNz第一段接口
     ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
