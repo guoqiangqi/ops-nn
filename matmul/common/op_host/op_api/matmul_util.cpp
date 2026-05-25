@@ -323,12 +323,12 @@ static aclnnStatus SetMatmulOpSupportInfo(
     bool isNdNzIn =
         self->GetStorageFormat() == Format::FORMAT_ND && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
     // 支持weightnz16进32出
-    bool enable16In32Out = NeedEnableFp32Output(
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
         self->GetDataType(), mat2->GetDataType(), mmOpInfo.support_info.output_dtype, cubeMathType);
     mmOpInfo.support_info.mat2_format = isNdNzIn ? Format::FORMAT_FRACTAL_NZ : mmOpInfo.support_info.mat2_format;
     mmOpInfo.support_info.output_dtype =
         isNdNzIn ? mmOpInfo.support_info.mat2_dtype : mmOpInfo.support_info.output_dtype;
-    if (enable16In32Out) {
+    if (enable3510Fp32Output) {
         mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
     }
     return ACLNN_SUCCESS;
@@ -465,19 +465,24 @@ static const aclTensor* GetMatMulOp(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool enable16In32Out = NeedEnableFp32Output(
+    bool enableFp32Output = NeedEnable3510Fp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
-        
-        if (enable16In32Out && npuArch == NpuArch::DAV_3510){
+
+        if (enableFp32Output) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
-        } else if (enable16In32Out && bias == nullptr) {
+        } else if (
+            mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
+            ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
+              mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
+             (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
+              mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
+            bias == nullptr) {
             if (CheckSupportInfoFormatNzNzNd(mmOpInfo)) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
                 x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
@@ -490,7 +495,6 @@ static const aclTensor* GetMatMulOp(
 
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
-            OP_LOGI("hit matmulv3 fp16/bp16 in fp32 out case.");
             return mmOut;
         }
 
@@ -507,15 +511,14 @@ static const aclTensor* GetMatMulOp(
         const aclTensor* mmOut =
             l0op::MatMulV3Nd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         return mmOut;
-    } else if (enable16In32Out && bias == nullptr) {
+    } else if (
+        mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
+        ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
+          mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
+         (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
+          mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
+        bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
-        OP_LOGI("hit matmulv2 fp16/bp16 in fp32 out case.");
-        // check self and mat2 same format for 16in32out scenario
-        if (mmOpInfo.support_info.self_format != mmOpInfo.support_info.mat2_format) {
-            auto finalFormat = IsFormatSupportNd(x1, x2) ? op::Format::FORMAT_ND : op::Format::FORMAT_FRACTAL_NZ;
-            x1 = l0op::ReFormat(x1, finalFormat);
-            x2 = l0op::ReFormat(x2, finalFormat);
-        }
         const aclTensor* mmOut =
             (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
              mmOpInfo.support_info.output_format == ge::FORMAT_ND) ?
@@ -778,54 +781,11 @@ static aclnnStatus SetMatmulOpSupportFormat(const aclTensor* self, const aclTens
 
 namespace Ops {
 namespace NN {
-bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self)
-{
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    uint64_t dimNum = mat1->GetViewShape().GetDimNum();
-    uint64_t selfDimNum = self->GetViewShape().GetDimNum();
-    if (dimNum != selfDimNum) {
-        OP_LOGI("self's dimnum != matmul out's dimnum.");
-        return true;
-    }
-    const op::Shape selfShape = self->GetViewShape();
-    const op::Shape mat1Shape = mat1->GetViewShape();
-    const op::Shape mat2Shape = mat2->GetViewShape();
-    if (dimNum == 3UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat1Shape[1] && selfShape[2] == mat2Shape[2],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    } else if (dimNum == 2UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat2Shape[1],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    }
-    return false;
-}
-
-bool Check16In32OutWithBiasValid(
-    op::DataType selfDtype, op::DataType mat2Dtype, op::DataType outputDtype, const aclTensor* bias)
-{
-    bool isFp32Output = outputDtype == DataType::DT_FLOAT;
-    if (!isFp32Output) {
-        return true;
-    }
-    bool isLowPrecisionInput =
-        (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
-        (selfDtype == DataType::DT_BF16 && mat2Dtype == DataType::DT_BF16);
-    if (isLowPrecisionInput && bias != nullptr) {
-        // bias Dtype should match mat Dtype, or be DT_FLOAT
-        op::DataType biasDataType = bias->GetDataType();
-        return biasDataType == selfDtype || biasDataType == DataType::DT_FLOAT;
-    }
-    return true;
-}
-
-bool NeedEnableFp32Output(
+bool NeedEnable3510Fp32Output(
     op::DataType selfDtype, op::DataType mat2Dtype, op::DataType outputDtype, int8_t cubeMathType,
     const aclTensor* bias, bool isFusion)
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
     bool isSameLowPrecisionInput = (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
@@ -833,9 +793,9 @@ bool NeedEnableFp32Output(
     if (!isSameLowPrecisionInput) {
         return false;
     }
-    bool isFp32Output = outputDtype == DataType::DT_FLOAT;
+    bool isLowPrecisionFp32Output = outputDtype == DataType::DT_FLOAT;
     bool isFusionAddMatmulFp32Output = isFusion && bias == nullptr && cubeMathType == USE_FP32_ADD;
-    return isFp32Output || isFusionAddMatmulFp32Output;
+    return isLowPrecisionFp32Output || isFusionAddMatmulFp32Output;
 }
 
 // 非连续条件的shape范围限制
@@ -1057,8 +1017,7 @@ MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
     op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
     if (FP16FP32_KEEP_DTYPE == cubeMathType ||
-        NeedEnableFp32Output(
-            self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias, isFusion)) {
+        NeedEnable3510Fp32Output(self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias, isFusion)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -1378,24 +1337,12 @@ const aclTensor* ExecMmOpWithBias(
     OP_LOGI("Format of mat2 is mat2TransdataOut [%s].", op::ToString(mat2TransdataOut->GetStorageShape()).GetString());
 
     const aclTensor* mmOut = nullptr;
-    op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
-    bool enable16In32Out = NeedEnableFp32Output(
-        self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias);
-    auto selfCastfp32 = selfTransdataOut;
-    auto mat2Castfp32 = mat2TransdataOut;
     if (isSelfSlice) {
         mmOut = GetMatMulOp(
             selfTransdataOut, mat2TransdataOut, contiguousBias, mmOpInfo, mmOpInfo.shapeInfo.transposeX1,
             mmOpInfo.shapeInfo.transposeX2, 0, mmOpInfo.opImplModeEnum, executor);
     } else if (ifKEqual1) {
-        if (enable16In32Out) {
-            // 16in32out场景下升精度处理
-            selfCastfp32 = l0op::Cast(selfTransdataOut, op::DataType::DT_FLOAT, executor);
-            CHECK_RET(selfCastfp32 != nullptr, nullptr);
-            mat2Castfp32 = l0op::Cast(mat2TransdataOut, op::DataType::DT_FLOAT, executor);
-            CHECK_RET(mat2Castfp32 != nullptr, nullptr);
-        }
-        mmOut = l0op::Mul(selfCastfp32, mat2Castfp32, executor);
+        mmOut = l0op::Mul(selfTransdataOut, mat2TransdataOut, executor);
     } else {
         mmOut = GetMatMulOp(
             selfTransdataOut, mat2TransdataOut, contiguousBias, mmOpInfo, mmOpInfo.shapeInfo.transposeX1,
@@ -2056,7 +2003,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)
     } else if (IsInputSupportFp32() && cubeMathType == USE_FP32_ADD && lowPrecisionInput) {
         mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
     } else if (
-        IsInputSupportFp32()&& lowPrecisionInput && (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
+        npuArch == NpuArch::DAV_3510 && lowPrecisionInput && (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
         mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
     }
     return ACLNN_SUCCESS;
@@ -2430,12 +2377,12 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
     // 更新 kernel support outputDtype
     mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
 
-        bool enble16In32Out = NeedEnableFp32Output(
-            matA->GetDataType(), matB->GetDataType(), out->GetDataType(), cubeMathType, bias, isFusion);
-        if (enble16In32Out) {
-            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
-            mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
-        }
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+        matA->GetDataType(), matB->GetDataType(), out->GetDataType(), cubeMathType, bias, isFusion);
+    if (enable3510Fp32Output) {
+        mmOpInfo.ori_info.output_dtype = op::DataType::DT_FLOAT;
+        mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
+    }
 
     // 更新 biasDtype
     if (bias != nullptr) {
