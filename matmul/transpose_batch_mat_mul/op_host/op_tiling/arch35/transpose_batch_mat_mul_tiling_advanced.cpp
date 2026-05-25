@@ -81,7 +81,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             Ops::Base::ToString(args.cType).c_str())
             .c_str(),
         FormatString(
-            "The dtypes of %s must be within the range %s", "x1, x2, y",
+            "The dtypes of %s must be within the range %s.", "x1, x2, y",
             "(FLOAT16,FLOAT16,FLOAT16), (FLOAT16,FLOAT16,INT8), (FLOAT,FLOAT,FLOAT), (BF16,BF16,BF16)")
             .c_str());
     return ge::GRAPH_FAILED;
@@ -97,13 +97,13 @@ ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args &args)
                 "%s, %s", (args.aFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND",
                 (args.outFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND")
                 .c_str(),
-            FormatString("The formats of %s must be %s", "x1, y", "ND").c_str());
+            FormatString("The formats of %s must be %s.", "x1, y", "ND").c_str());
         return ge::GRAPH_FAILED;
     }
 
     if (args.hasBias) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "bias", "", FormatString("The value of %s must be %s", "bias", "null").c_str());
+            args.opName, "bias", "", FormatString("The value of %s must be %s.", "bias", "null").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -136,7 +136,7 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
             FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must be equal", "k-axis", "x1, x2").c_str());
+            FormatString("%s of %s must be equal.", "K-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -144,7 +144,7 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
             FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must be positive numbers", "m, k, n", "x1, x2").c_str());
+            FormatString("%s of %s must be positive numbers.", "m, k, n", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -166,7 +166,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args.opName, "x1, x2, y", FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-            FormatString("The shape dims of %s must be %d", "x1, x2, y", 3).c_str());
+            FormatString("The shape dims of %s must be %d.", "x1, x2, y", 3).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -184,7 +184,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 args.opName, "aPerm",
                 FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-                FormatString("The value of %s must be in %s", "aPerm", "{[1,0,2], [0,1,2]}").c_str());
+                FormatString("The value of %s must be in %s.", "aPerm", "{[1,0,2], [0,1,2]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -196,7 +196,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 args.opName, "bPerm",
                 FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-                FormatString("The value of %s must be in %s", "bPerm", "{[0,1,2], [0,2,1]}").c_str());
+                FormatString("The value of %s must be in %s.", "bPerm", "{[0,1,2], [0,2,1]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -207,7 +207,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 args.opName, "yPerm",
                 FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
-                FormatString("The value of %s must be %s", "yPerm", "[1,0,2]").c_str());
+                FormatString("The value of %s must be %s.", "yPerm", "[1,0,2]").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -223,7 +223,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args.opName, "x1", Ops::Base::ToString(aShape).c_str(),
                 FormatString(
-                    "%s of %s must be exactly divisible by attribute %s (%u)", "batch-axis", "x1", "batch_split_factor",
+                    "%s of %s must be exactly divisible by attribute %s (%u).", "Batch-axis", "x1", "batch_split_factor",
                     batchSplitFactor)
                     .c_str());
             return ge::GRAPH_FAILED;
@@ -257,7 +257,7 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 args_.opName, "batch_split_factor", FormatString("%u", batchSplitFactor).c_str(),
                 FormatString(
-                    "when optional parameter %s exists, The value of %s must be %d", "scale", "batch_split_factor", 1)
+                    "When optional parameter %s exists, the value of %s must be %d.", "scale", "batch_split_factor", 1)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -270,7 +270,7 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 args_.opName, "scale", FormatString("%ld", shape_scale.GetDim(0)).c_str(),
                 FormatString(
-                    "%s of %s must be equal to %s of %s multiplied by %s of %s (%ld)", "Shape[0]", "scale",
+                    "%s of %s must be equal to %s of %s multiplied by %s of %s (%ld).", "Shape[0]", "scale",
                     "batch-axis", "x2", "n-axis", "x2", b * n)
                     .c_str());
             return ge::GRAPH_FAILED;
@@ -285,7 +285,8 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
             args_.opName, "x1, x2",
             FormatString("%s, %s", Ops::Base::ToString(dtype_x1).c_str(), Ops::Base::ToString(dtype_x2).c_str())
                 .c_str(),
-            FormatString("when optional parameter %s exists, The dtypes of %s must be %s", "scale", "x1, x2", "FLOAT16")
+            FormatString(
+                "When optional parameter %s exists, the dtypes of %s must be %s.", "scale", "x1, x2", "FLOAT16")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -305,7 +306,7 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     idx++;
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args_.opName, "bias", "", FormatString("The value of %s must be %s", "bias", "null").c_str());
+            args_.opName, "bias", "", FormatString("The value of %s must be %s.", "bias", "null").c_str());
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* storageShape_scale = context_->GetOptionalInputShape(SCALE_IDX);
@@ -382,7 +383,7 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
             FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must be equal", "batch-axis", "x1, x2").c_str());
+            FormatString("%s of %s must be equal.", "Batch-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = batchA;

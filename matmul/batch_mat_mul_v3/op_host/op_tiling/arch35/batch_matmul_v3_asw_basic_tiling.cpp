@@ -57,7 +57,7 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args_.opName, "b", Ops::Base::ToString(args_.bFormat).c_str(),
             FormatString(
-                "When the dtype of %s is %s, the format of %s cannot be %s", "input", "FP32", "b", "FRACTAL_NZ")
+                "When the dtype of %s is %s, the format of %s cannot be %s.", "input", "FP32", "b", "FRACTAL_NZ")
                 .c_str());
         return false;
     }

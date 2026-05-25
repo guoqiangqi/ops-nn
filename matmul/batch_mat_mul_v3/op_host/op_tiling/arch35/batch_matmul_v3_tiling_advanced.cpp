@@ -66,14 +66,14 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
             args.opName, "bias, output",
             FormatString("%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
                 .c_str(),
-            FormatString("%s of %s must be equal to %s of %s", "last dim", "bias", "last dim", "output").c_str());
+            FormatString("%s of %s must be equal to %s of %s.", "Last dim", "bias", "last dim", "output").c_str());
         return ge::GRAPH_FAILED;
     }
     if (biasDims >= NUM_TWO) {
         if (biasShape[biasDims - NO_BATCH_SHAPE_DIM] != 1) { // bias的倒数第二维必须为1
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-                FormatString("%s of %s must be equal to %d", "M-axis", "bias", 1).c_str());
+                FormatString("%s of %s must be equal to %d.", "M-axis", "bias", 1).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -88,7 +88,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
                     Ops::Base::ToString(context.GetInputShape(1)->GetOriginShape()).c_str())
                     .c_str(),
                 FormatString(
-                    "when optional parameter %s exists, %s of %s must be the same", "bias", "batch-axis", "x1, x2")
+                    "When optional parameter %s exists, %s of %s must be the same.", "bias", "batch-axis", "x1, x2")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -104,7 +104,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
                     "%s, %s", Ops::Base::ToString(biasShape).c_str(),
                     Ops::Base::ToString(context.GetOutputShape(0)->GetOriginShape()).c_str())
                     .c_str(),
-                FormatString("%s of %s must be equal to %s of %s", "batch-axis", "bias", "batch-axis", "output")
+                FormatString("%s of %s must be equal to %s of %s.", "Batch-axis", "bias", "batch-axis", "output")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -127,7 +127,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args.opName, "x1, x2", FormatString("%zu, %zu", aDims, bDims).c_str(),
-            FormatString("The shape dims of %s must be %s %d", "x1, x2", "less than or equal to", 6).c_str());
+            FormatString("The shape dims of %s must be %s %d.", "x1, x2", "less than or equal to", 6).c_str());
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = aDims > NO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -149,9 +149,9 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     //Check if one of the batch size is zero
     bool isBatchZero = (batchInfo.batchA == 0UL || batchInfo.batchB == 0UL);
     if (isBatchZero) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str(),
-            FormatString("%s of %s must be a positive number", "batch axis", "x1, x2").c_str());
+            FormatString("%s of %s must be a positive number.", "Batch axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -167,7 +167,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
             FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must satisfy broadcast rule %s", "batch-axis", "x1, x2", "(equal or one is 1)")
+            FormatString("%s of %s must satisfy broadcast rule %s.", "Batch-axis", "x1, x2", "(equal or one is 1)")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
