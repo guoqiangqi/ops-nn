@@ -256,7 +256,7 @@ __aicore__ inline void ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, 
 #if __CCE_AICORE__ >= 220
     if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
         scalarVal = TT(inScalarGM.GetValue(0));
-    } else if constexpr (std::is_same_v<DTYPE_SCALAR, T>) {
+    } else {
         scalarVal = T(inScalarGM.GetValue(0));
     }
 #else
