@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,7 +20,7 @@ class ForeachExp: public OpDef {
 public:
     explicit ForeachExp(const char* name) : OpDef(name)
     {
-        std::vector<ge::DataType> tensor_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
+        std::vector<ge::DataType> tensor_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT16, ge::DT_INT8, ge::DT_UINT8};
         std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);
         this->Input("x")
             .ParamType(DYNAMIC)
@@ -34,18 +34,18 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend910b");
+
+        OpAICoreConfig config_ascend950 = GetAscend950CoreConfig();
+        config_ascend950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "foreach_exp_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-
-        this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend950", config_ascend950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
@@ -53,6 +53,31 @@ public:
     }
 
 private:
+    OpAICoreConfig GetAscend950CoreConfig() const
+    {
+        OpAICoreConfig config_ascend950;
+        std::vector<ge::DataType> tensor_dtype_list_ascend950 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
+        std::vector<ge::Format> format_list_ascend950(tensor_dtype_list_ascend950.size(), ge::FORMAT_ND);
+        config_ascend950.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        config_ascend950.Input("x")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_ascend950)
+            .Format(format_list_ascend950)
+            .UnknownShapeFormat(format_list_ascend950)
+            .AutoContiguous();
+        config_ascend950.Output("y")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_ascend950)
+            .Format(format_list_ascend950)
+            .UnknownShapeFormat(format_list_ascend950)
+            .AutoContiguous();
+        return config_ascend950;
+    }
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;
