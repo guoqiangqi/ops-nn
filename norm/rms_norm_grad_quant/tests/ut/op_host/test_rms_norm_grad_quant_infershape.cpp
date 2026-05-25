@@ -77,7 +77,7 @@ TEST_F(RmsNormGradQuant, RmsNormGradQuant_InferDtype_case_0)
 
     if (data_type_func != nullptr) {
         ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType output_ref = ge::DT_FLOAT16;
+        ge::DataType output_ref = ge::DT_INT8;
         ge::DataType dgamma_ref = ge::DT_FLOAT;
         auto context_holder = gert::InferDataTypeContextFaker()
                                   .IrInputNum(4)
