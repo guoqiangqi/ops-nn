@@ -67,6 +67,10 @@ public:
         int32_t outLoopCount = this->rowWork / ROW_FACTOR;
         uint32_t gmOffset = 0;
         uint32_t gmOffsetReduce = 0;
+
+        int64_t oriOverflowMode = GetOverflowMode<T_Y>();
+        SetOverflowMode<T_Y>(0);
+
         for (int32_t loopIdx = 0; loopIdx < outLoopCount; ++loopIdx) {
             AscendC::LocalTensor<float> scalesLocalOut1 = scalesQue.template AllocTensor<float>();
             for (int32_t innerIdx = 0; innerIdx < ROW_FACTOR; ++innerIdx) {
@@ -98,6 +102,8 @@ public:
             scalesQue.EnQue(scalesLocalOut1);
             CopyOutScale(gmOffsetReduce, outLoopTail);
         }
+
+        SetOverflowMode<T_Y>(oriOverflowMode);
     }
 
 private:
@@ -193,7 +199,19 @@ private:
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
         float maxTemp = tmpTensor1.GetValue(0);
-        float scaleTemp = this->quantMaxVal / maxTemp;
+
+        float quantMax;
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            quantMax = 1.0f / DIV_FACTOR_INT8;
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            quantMax = 1.0f / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            quantMax = 1.0f / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            quantMax = 1.0f / DIV_FACTOR_HIFP8;
+        }
+
+        float scaleTemp = quantMax / maxTemp;
         scaleTensor.SetValue(idx, 1 / scaleTemp);
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
@@ -221,7 +239,7 @@ private:
                 yLocalFp32, tmpTensor, scalesLocalOut,
                 idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
             PipeBarrier<PIPE_V>();
-            inRowsQue.FreeTensor(tmpTensor);
+            inRowsQue.FreeTensor(smooth2Local);
             RoundFloat2Quant<T_Y>(y2Local, yLocalFp32, this->numLastDim);
         }
         if (this->smooth1Exist) {
