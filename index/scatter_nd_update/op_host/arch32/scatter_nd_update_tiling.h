@@ -101,7 +101,7 @@ struct ScatterNdUpdateArch32CompileInfo {
 
 class ScatterNdUpdateArch32Tiling {
 public:
-    explicit ScatterNdUpdateArch32Tiling(gert::TilingContext* context) : tilingContext_(context){}
+    explicit ScatterNdUpdateArch32Tiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;
@@ -145,7 +145,7 @@ private:
     uint64_t tailBlockNum_ = 0;
     uint64_t frontBlockNum_ = 0;
     uint64_t frontCoreNum_ = 0;
-    uint64_t tailCoreNum_ =  0;
+    uint64_t tailCoreNum_ = 0;
     uint64_t indicesMask_[MAX_DIM_NUM] = {0};
 
     // Scatter

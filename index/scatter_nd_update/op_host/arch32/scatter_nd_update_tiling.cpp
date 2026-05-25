@@ -51,15 +51,9 @@ inline void ScatterNdUpdateArch32Tiling::SetTilingKeyMode()
     tilingContext_->SetTilingKey(tilingKey_);
 }
 
-inline bool ScatterNdUpdateArch32Tiling::IsLinearIndex(uint64_t totalLength)
-{
-    return totalLength <= MAX_LENGTH_INT32;
-}
+inline bool ScatterNdUpdateArch32Tiling::IsLinearIndex(uint64_t totalLength) { return totalLength <= MAX_LENGTH_INT32; }
 
-inline bool ScatterNdUpdateArch32Tiling::IsSort(uint64_t totalLength)
-{
-    return totalLength <= MAX_FLOAT_EXPRESS_INT32;
-}
+inline bool ScatterNdUpdateArch32Tiling::IsSort(uint64_t totalLength) { return totalLength <= MAX_FLOAT_EXPRESS_INT32; }
 
 inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, uint64_t indexDim)
 {
@@ -88,7 +82,7 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, u
         tailBlockNum_ = blockNum_ / coreNum_;
         frontBlockNum_ = tailBlockNum_ + 1;
         frontCoreNum_ = blockNum_ % coreNum_;
-        tailCoreNum_ =  tailBlockNum_ == 0 ? 0 : coreNum_ - frontCoreNum_;
+        tailCoreNum_ = tailBlockNum_ == 0 ? 0 : coreNum_ - frontCoreNum_;
     }
 }
 
@@ -99,7 +93,8 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Scatter(uint64_t totalLength)
     frontRow_ = tailRow_ + 1;
     frontNum_ = totalLength % coreNum_;
     tailNum_ = tailRow_ == 0 ? 0 : coreNum_ - frontNum_;
-    ubLengthForUpdates_ = ((ubSize_ - SORT_BLOCK_LENGTH * SORT_USE_GM_NUM * sizeof(int)) / ALIGNED_SIZE * ALIGNED_SIZE) / dataTypeSize_;
+    ubLengthForUpdates_ =
+        ((ubSize_ - SORT_BLOCK_LENGTH * SORT_USE_GM_NUM * sizeof(int)) / ALIGNED_SIZE * ALIGNED_SIZE) / dataTypeSize_;
     scatterAlignLength_ = (scatterLength_ + scatterAlignNum - 1) & ~(scatterAlignNum - 1);
     formDim_ = scatterAlignLength_ / ubLengthForUpdates_;
 
@@ -136,11 +131,14 @@ inline uint64_t ScatterNdUpdateArch32Tiling::Tiling4HpScatterShape()
         hpScatterTileLength_ = scatterLength_ == 0 ? 1 : scatterLength_;
         uint64_t rowBytes = hpScatterTileLength_ * dataTypeSize_;
         hpRowBytesAligned_ = (rowBytes + ALIGNED_SIZE - 1) & ~(ALIGNED_SIZE - 1);
-        if (hpRowBytesAligned_ == 0) hpRowBytesAligned_ = ALIGNED_SIZE;
+        if (hpRowBytesAligned_ == 0)
+            hpRowBytesAligned_ = ALIGNED_SIZE;
         uint64_t perBufBytes = kMaxUpdateUbBytes / HP_DOUBLE_BUFFER;
         hpRowsPerBatch_ = perBufBytes / hpRowBytesAligned_;
-        if (hpRowsPerBatch_ > HP_ROWS_PER_BATCH_MAX) hpRowsPerBatch_ = HP_ROWS_PER_BATCH_MAX;
-        if (hpRowsPerBatch_ == 0) hpRowsPerBatch_ = 1;
+        if (hpRowsPerBatch_ > HP_ROWS_PER_BATCH_MAX)
+            hpRowsPerBatch_ = HP_ROWS_PER_BATCH_MAX;
+        if (hpRowsPerBatch_ == 0)
+            hpRowsPerBatch_ = 1;
         updateUbBytes = HP_DOUBLE_BUFFER * hpRowsPerBatch_ * hpRowBytesAligned_;
     } else {
         // Slice mode: single row larger than half UB → split each row into scatter tiles, no batching.
@@ -152,7 +150,8 @@ inline uint64_t ScatterNdUpdateArch32Tiling::Tiling4HpScatterShape()
         }
         uint64_t sliceBytes = hpScatterTileLength_ * dataTypeSize_;
         hpRowBytesAligned_ = (sliceBytes + ALIGNED_SIZE - 1) & ~(ALIGNED_SIZE - 1);
-        if (hpRowBytesAligned_ == 0) hpRowBytesAligned_ = ALIGNED_SIZE;
+        if (hpRowBytesAligned_ == 0)
+            hpRowBytesAligned_ = ALIGNED_SIZE;
         hpRowsPerBatch_ = 1;
     }
     if (scatterLength_ == 0) {
@@ -231,9 +230,10 @@ inline ge::graphStatus ScatterNdUpdateArch32Tiling::HandleViewStride()
         int64_t dimSize = varShape.GetDim(dim);
         int64_t actualStride = stride->GetStride(dim);
         if (dimSize > 1 && actualStride != static_cast<int64_t>(expectedStride)) {
-            OP_LOGE(tilingContext_,
-                    "arch32 view path requires dim>=1 strides to be contiguous, dim %ld stride %ld expected %lu",
-                    dim, actualStride, expectedStride);
+            OP_LOGE(
+                tilingContext_,
+                "arch32 view path requires dim>=1 strides to be contiguous, dim %ld stride %ld expected %lu", dim,
+                actualStride, expectedStride);
             return ge::GRAPH_FAILED;
         }
         expectedStride *= static_cast<uint64_t>(dimSize);
@@ -253,7 +253,7 @@ inline ge::graphStatus ScatterNdUpdateArch32Tiling::HandleViewStride()
 inline void ScatterNdUpdateArch32Tiling::GetDtypeSize()
 {
     uint64_t varDtype = tilingContext_->GetInputDesc(0)->GetDataType();
-    switch (varDtype){
+    switch (varDtype) {
         case ge::DT_FLOAT:
             dataTypeSize_ = 4;
             break;
@@ -282,7 +282,6 @@ inline void ScatterNdUpdateArch32Tiling::GetDtypeSize()
             break;
     }
 }
-
 
 ge::graphStatus ScatterNdUpdateArch32Tiling::SetKernelTiling()
 {
@@ -359,15 +358,14 @@ static ge::graphStatus TilingParseForScatterNdUpdateArch32(gert::TilingParseCont
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->vectorCoreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Failed to get core num."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->vectorCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+        return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-                OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -438,7 +436,7 @@ struct ScatterInitInfo {
     uint64_t isInt64Indices;
     uint64_t scatterLength;
 };
-}
+} // namespace
 
 static ScatterInitInfo ParseScatterShapes(gert::TilingContext* ctx, uint64_t scatterLengthInit)
 {
@@ -484,8 +482,7 @@ ge::graphStatus ScatterNdUpdateArch32Tiling::Init()
     }
     auto compileInfo = tilingContext_->GetCompileInfo<ScatterNdUpdateArch32CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
-    coreNum_ = std::min(static_cast<uint64_t>(compileInfo->vectorCoreNum),
-                    std::min(info.totalLength, info.indexRow));
+    coreNum_ = std::min(static_cast<uint64_t>(compileInfo->vectorCoreNum), std::min(info.totalLength, info.indexRow));
     coreNum_ = coreNum_ == 0 ? 1 : coreNum_;
     ubSize_ = compileInfo->ubSize;
     GetDtypeSize();

@@ -22,13 +22,12 @@
 
 namespace ScatterNdUpdate {
 
-template<typename T, typename IndicesT = int, bool isViewStride0 = false>
+template <typename T, typename IndicesT = int, bool isViewStride0 = false>
 class ScatterNdUpdateHpKernel {
 public:
     __aicore__ inline ScatterNdUpdateHpKernel() = delete;
     __aicore__ inline ScatterNdUpdateHpKernel(
-        GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
-        const ScatterNdUpdateArch32TilingData& tiling, TPipe& pipe)
+        GM_ADDR indices, GM_ADDR updates, GM_ADDR output, const ScatterNdUpdateArch32TilingData& tiling, TPipe& pipe)
     {
         InitParams(tiling);
         InitBuffers(pipe);
@@ -37,46 +36,45 @@ public:
 
     __aicore__ inline void InitParams(const ScatterNdUpdateArch32TilingData& tiling)
     {
-        blockIdx_           = GetBlockIdx();
-        indexDim_           = tiling.linearIndexTiling.indexDim;
-        indicesMask_        = tiling.linearIndexTiling.indicesMask;
-        scatterLength_      = tiling.scatterTiling.scatterLength;
+        blockIdx_ = GetBlockIdx();
+        indexDim_ = tiling.linearIndexTiling.indexDim;
+        indicesMask_ = tiling.linearIndexTiling.indicesMask;
+        scatterLength_ = tiling.scatterTiling.scatterLength;
         varStride0Elements_ = tiling.viewTiling.varStride0Elements;
         firstDimStrideRows_ = tiling.viewTiling.firstDimStrideRows;
 
         // 直接持有 hpTiling 引用，避免一次冗余 mirror 拷贝。
-        frontIndexNum_   = tiling.hpTiling.hpFrontIndexNum;
-        tailIndexNum_    = tiling.hpTiling.hpTailIndexNum;
-        frontCoreNum_    = tiling.hpTiling.hpFrontCoreNum;
-        tailCoreNum_     = tiling.hpTiling.hpTailCoreNum;
+        frontIndexNum_ = tiling.hpTiling.hpFrontIndexNum;
+        tailIndexNum_ = tiling.hpTiling.hpTailIndexNum;
+        frontCoreNum_ = tiling.hpTiling.hpFrontCoreNum;
+        tailCoreNum_ = tiling.hpTiling.hpTailCoreNum;
         indexTileLength_ = tiling.hpTiling.hpIndexTileLength;
         scatterTileLength_ = tiling.hpTiling.hpScatterTileLength;
-        scatterTileNum_  = tiling.hpTiling.hpScatterTileNum;
+        scatterTileNum_ = tiling.hpTiling.hpScatterTileNum;
         scatterTileTail_ = tiling.hpTiling.hpScatterTileTail;
         rowBytesAligned_ = tiling.hpTiling.hpRowBytesAligned;
-        rowsPerBatch_    = tiling.hpTiling.hpRowsPerBatch;
+        rowsPerBatch_ = tiling.hpTiling.hpRowsPerBatch;
 
-        slotElements_  = rowBytesAligned_ / sizeof(T);
-        rowBytes_      = static_cast<uint32_t>(scatterLength_ * sizeof(T));
-        isRowAligned_  = (rowBytesAligned_ == rowBytes_);
+        slotElements_ = rowBytesAligned_ / sizeof(T);
+        rowBytes_ = static_cast<uint32_t>(scatterLength_ * sizeof(T));
+        isRowAligned_ = (rowBytesAligned_ == rowBytes_);
 
         if (blockIdx_ < frontCoreNum_) {
-            ownRows_  = frontIndexNum_;
+            ownRows_ = frontIndexNum_;
             ownStart_ = blockIdx_ * frontIndexNum_;
         } else if (blockIdx_ < frontCoreNum_ + tailCoreNum_) {
-            ownRows_  = tailIndexNum_;
-            ownStart_ = frontCoreNum_ * frontIndexNum_ +
-                        (blockIdx_ - frontCoreNum_) * tailIndexNum_;
+            ownRows_ = tailIndexNum_;
+            ownStart_ = frontCoreNum_ * frontIndexNum_ + (blockIdx_ - frontCoreNum_) * tailIndexNum_;
         } else {
-            ownRows_  = 0;
+            ownRows_ = 0;
             ownStart_ = 0;
         }
 
         if (indexTileLength_ == 0 || ownRows_ == 0) {
-            tileNum_  = 0;
+            tileNum_ = 0;
             tileTail_ = 0;
         } else {
-            tileNum_  = (ownRows_ + indexTileLength_ - 1) / indexTileLength_;
+            tileNum_ = (ownRows_ + indexTileLength_ - 1) / indexTileLength_;
             tileTail_ = ownRows_ - (tileNum_ - 1) * indexTileLength_;
         }
     }
@@ -96,7 +94,7 @@ public:
         indicesLocal_ = allUbLocal_[off];
         off += indexTileLength_;
         if constexpr (std::is_same_v<IndicesT, int64_t>) {
-            indicesInt64Local_  = allUbLocal_[off].ReinterpretCast<int64_t>();
+            indicesInt64Local_ = allUbLocal_[off].ReinterpretCast<int64_t>();
             indicesOriginLocal_ = allUbLocal_[off];
             off += indexTileLength_ * indexDim_ * 2;
         } else {
@@ -105,7 +103,7 @@ public:
         }
         addTmpLocal_ = allUbLocal_[off];
         off += indexTileLength_;
-        rangeLocal_  = allUbLocal_[off];
+        rangeLocal_ = allUbLocal_[off];
     }
 
     __aicore__ inline void SetGmAddr(GM_ADDR indices, GM_ADDR updates, GM_ADDR output)
@@ -135,9 +133,8 @@ public:
             if constexpr (std::is_same_v<IndicesT, int64_t>) {
                 CastToInt32(rows);
             }
-            ComputeLinearIndexFromIndices(indicesLocal_, indicesOriginLocal_,
-                                          addTmpLocal_, rangeLocal_,
-                                          indicesMask_, indexDim_, rows);
+            ComputeLinearIndexFromIndices(
+                indicesLocal_, indicesOriginLocal_, addTmpLocal_, rangeLocal_, indicesMask_, indexDim_, rows);
             PipeVToS();
             ScatterTile(t, rows);
         }
@@ -191,26 +188,26 @@ public:
         if (rows == 0) {
             return;
         }
-        const uint64_t srcBase  = process * indexTileLength_;
+        const uint64_t srcBase = process * indexTileLength_;
         const uint64_t batchNum = (rows + rowsPerBatch_ - 1) / rowsPerBatch_;
         const uint64_t gmInStep = rowsPerBatch_ * scatterLength_;
         const DataCopyPadExtParams<T> pad{true, 0, 0, 0};
-        const DataCopyExtParams       pout{1, rowBytes_, 0, 0, 0};
+        const DataCopyExtParams pout{1, rowBytes_, 0, 0, 0};
 
         uint64_t batchBegin = 0;
-        uint64_t gmIn       = srcBase * scatterLength_;
+        uint64_t gmIn = srcBase * scatterLength_;
         for (uint64_t b = 0; b + 1 < batchNum; ++b) {
             DoBatch<IsAligned>(batchBegin, rowsPerBatch_, gmIn, pad, pout);
             batchBegin += rowsPerBatch_;
-            gmIn       += gmInStep;
+            gmIn += gmInStep;
         }
         DoBatch<IsAligned>(batchBegin, rows - batchBegin, gmIn, pad, pout);
     }
 
     template <bool IsAligned>
-    __aicore__ inline void DoBatch(uint64_t batchBegin, uint64_t batchRows, uint64_t gmIn,
-                                   const DataCopyPadExtParams<T>& pad,
-                                   const DataCopyExtParams& pout)
+    __aicore__ inline void DoBatch(
+        uint64_t batchBegin, uint64_t batchRows, uint64_t gmIn, const DataCopyPadExtParams<T>& pad,
+        const DataCopyExtParams& pout)
     {
         // Ping-pong: alternate slot A / slot B; each carries its own MTE3_MTE2 event
         // so batch i+1's MTE2 on slot B can run in parallel with batch i's MTE3 on slot A.
@@ -239,7 +236,7 @@ public:
         WaitFlag<HardEvent::MTE2_MTE3>(evt);
 
         uint64_t ubOffset = 0;
-        uint64_t idx      = batchBegin;
+        uint64_t idx = batchBegin;
         for (uint64_t k = 0; k < batchRows; ++k) {
             uint64_t linearIndex = static_cast<uint64_t>(indicesLocal_.GetValue(idx));
             uint64_t gmOut = ResolveOutOffset<isViewStride0>(
@@ -264,10 +261,10 @@ public:
             DataCopyPadExtParams<T> pad{true, 0, 0, 0};
             for (uint64_t s = 0; s < scatterTileNum_; ++s) {
                 uint64_t len = (s == scatterTileNum_ - 1) ? scatterTileTail_ : scatterTileLength_;
-                uint64_t gmIn  = srcRow * scatterLength_ + s * scatterTileLength_;
+                uint64_t gmIn = srcRow * scatterLength_ + s * scatterTileLength_;
                 uint64_t gmOut = ResolveOutOffset<isViewStride0>(
-                    static_cast<uint64_t>(linearIndex), scatterLength_,
-                    firstDimStrideRows_, varStride0Elements_, s * scatterTileLength_);
+                    static_cast<uint64_t>(linearIndex), scatterLength_, firstDimStrideRows_, varStride0Elements_,
+                    s * scatterTileLength_);
 
                 // Ping-pong same as DoBatch so tile s+1's MTE2 overlaps tile s's MTE3.
                 event_t evt = pingPongFlag_ ? EVENT_ID1 : EVENT_ID0;

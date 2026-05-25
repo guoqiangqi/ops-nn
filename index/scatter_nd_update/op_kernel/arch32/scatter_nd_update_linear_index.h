@@ -19,7 +19,7 @@
 
 namespace ScatterNdUpdate {
 
-template<bool isSort, typename IndicesT = int>
+template <bool isSort, typename IndicesT = int>
 class LinearIndexKernel {
 public:
     __aicore__ inline LinearIndexKernel() = delete;
@@ -52,7 +52,7 @@ public:
         indicesMask_ = tiling.linearIndexTiling.indicesMask;
     }
 
-    template<bool isInt64, bool needSort>
+    template <bool isInt64, bool needSort>
     __aicore__ inline void InitBuffersUnified()
     {
         uint64_t offset = 0;
@@ -110,7 +110,8 @@ public:
 
         sortedIndicesGm_.SetGlobalBuffer((__gm__ int*)workSpace + indiceAddrOffset_);
         if constexpr (isSort) {
-            posIndicesGm_.SetGlobalBuffer((__gm__ int*)workSpace + tiling.linearIndexTiling.sortWorkspace + indiceAddrOffset_);
+            posIndicesGm_.SetGlobalBuffer(
+                (__gm__ int*)workSpace + tiling.linearIndexTiling.sortWorkspace + indiceAddrOffset_);
         }
         if constexpr (std::is_same_v<IndicesT, int64_t>) {
             indicesGmInt64_.SetGlobalBuffer((__gm__ int64_t*)indices + indiceAddrOffset_ * indexDim_);
@@ -125,8 +126,8 @@ public:
             for (uint64_t i = 0; i < computeNum_; i++) {
                 ProcessOneWithSort(i, false);
             }
-            uint64_t lastActiveCore = (blockNum_ == 0) ? 0 :
-                (tailCoreNum_ == 0 ? frontCoreNum_ - 1 : frontCoreNum_ + tailCoreNum_ - 1);
+            uint64_t lastActiveCore =
+                (blockNum_ == 0) ? 0 : (tailCoreNum_ == 0 ? frontCoreNum_ - 1 : frontCoreNum_ + tailCoreNum_ - 1);
             if (blockIdx_ == lastActiveCore && blockRemainLength_ != 0) {
                 ProcessOneWithSort(computeNum_, true);
             }
@@ -134,8 +135,8 @@ public:
             for (uint64_t i = 0; i < computeNum_; i++) {
                 ProcessOne(i, false);
             }
-            uint64_t lastActiveCore = (blockNum_ == 0) ? 0 :
-                (tailCoreNum_ == 0 ? frontCoreNum_ - 1 : frontCoreNum_ + tailCoreNum_ - 1);
+            uint64_t lastActiveCore =
+                (blockNum_ == 0) ? 0 : (tailCoreNum_ == 0 ? frontCoreNum_ - 1 : frontCoreNum_ + tailCoreNum_ - 1);
             if (blockIdx_ == lastActiveCore && blockRemainLength_ != 0) {
                 ProcessOne(computeNum_, true);
             }
@@ -191,9 +192,8 @@ public:
     __aicore__ inline void Compute4LinearIndex(uint64_t process, bool isTail)
     {
         uint64_t computeRow = isTail ? blockRemainLength_ : blockLength_;
-        ComputeLinearIndexFromIndices(indicesLocal, indicesOriginLocal,
-                                      addTmpLocal, rangeLocal,
-                                      indicesMask_, indexDim_, computeRow);
+        ComputeLinearIndexFromIndices(
+            indicesLocal, indicesOriginLocal, addTmpLocal, rangeLocal, indicesMask_, indexDim_, computeRow);
         if constexpr (!isSort) {
             PipeVToMte3();
         }
@@ -215,9 +215,13 @@ public:
             // 对齐处理：不足32的部分设为-1
             Duplicate<int>(rangeLocal, -1, (uint32_t)ALIGNED_BLOCK_NUM);
             PipeBarrier<PIPE_V>();
-            Cast(rangeLocal, indicesLocalFp32[ALIGNED_BLOCK_NUM * repeatId], RoundMode::CAST_ROUND, (uint32_t)repeatRemain);
+            Cast(
+                rangeLocal, indicesLocalFp32[ALIGNED_BLOCK_NUM * repeatId], RoundMode::CAST_ROUND,
+                (uint32_t)repeatRemain);
             PipeBarrier<PIPE_V>();
-            Cast(indicesLocalFp32[ALIGNED_BLOCK_NUM * repeatId], rangeLocal, RoundMode::CAST_ROUND, (uint32_t)ALIGNED_BLOCK_NUM);
+            Cast(
+                indicesLocalFp32[ALIGNED_BLOCK_NUM * repeatId], rangeLocal, RoundMode::CAST_ROUND,
+                (uint32_t)ALIGNED_BLOCK_NUM);
             PipeBarrier<PIPE_V>();
         }
         Duplicate<int>(posIdxLocal, -1, computeRowAligned);
