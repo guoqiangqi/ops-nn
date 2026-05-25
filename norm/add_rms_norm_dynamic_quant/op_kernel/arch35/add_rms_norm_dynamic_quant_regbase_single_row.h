@@ -78,7 +78,7 @@ public:
                 AddSingleRow(gmOffset);
                 CopyInGamma();
                 ComputeRmsNorm();
-                // CopyInSmooth();
+                CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
@@ -94,7 +94,7 @@ public:
                 AddSingleRow(gmOffset);
                 CopyInGamma();
                 ComputeRmsNorm();
-                // CopyInSmooth();
+                CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
                 gmOffset += this->numLastDim;
@@ -105,6 +105,15 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyInSmooth()
+    {
+        if (this->y2Scale2Exist) {
+            AscendC::LocalTensor<T_SMOOTH_SCALE> smoothCopyIn1 = inRowsQue.template AllocTensor<T_SMOOTH_SCALE>();
+            AscendC::DataCopyPad(smoothCopyIn1[0], this->smooth2Gm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_SMOOTH_SCALE)), 0, 0}, {});
+            inRowsQue.EnQue(smoothCopyIn1);
+        }
+    }
+
     __aicore__ inline void CopyInBeta()
     {
         AscendC::LocalTensor<T_X> betaCopyIn = inRowsQue.template AllocTensor<T_X>();

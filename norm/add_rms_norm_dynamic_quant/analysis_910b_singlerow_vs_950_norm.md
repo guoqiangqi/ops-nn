@@ -718,7 +718,26 @@ TILING_KEY_IS(100) 时 new 一个 950 SingleRow kernel class，**计算流参考
 | 1 | 0 | 1 | y1 = (x\*rstd\*gamma+beta)\*smooth1 → quant，scale1 |
 | 1 | 1 | 1 | 同上 + y2 = (x\*rstd\*gamma+beta)\*smooth2 → quant，scale2 |
 
-首要目标是保证与 950 NORMAL 的 bitwise 一致性。与 910B SingleRow 允许末位 ULP 差异。关键措施：
+**smoothScale1 / smoothScale2 的输入合法性约束**（来自 `CheckOptionalInput`, tiling_arch35.cpp:77-100）：
+
+`smoothScale1` 和 `smoothScale2` 都是算子的可选输入（optional input），用户传入对应 tensor 即为 true，否则为 false。约束：如果传了 smoothScale2，必须同时传 smoothScale1（不允许只传 scale2 不传 scale1）。
+
+```
+hasSmoothScale1 = (smoothScale1Shape != nullptr)
+hasSmoothScale2 = (smoothScale2Shape != nullptr)
+// 约束: !hasSmoothScale1 && hasSmoothScale2 → 报错
+hasY2Scale2 = hasSmoothScale2
+```
+
+所以 smoothScale1/smoothScale2 只有三种合法组合（beta 独立，可任意叠加）：
+
+| smoothScale1 | smoothScale2 | 行为 |
+|---|---|---|
+| 不传 | 不传 | y1 无 smooth 量化，无 y2 输出 |
+| 传 | 不传 | y1 用 smoothScale1 量化，无 y2 输出 |
+| 传 | 传 | y1 用 smoothScale1 量化，y2 用 smoothScale2 量化，两路 scale 都输出 |
+
+首要是保证与 950 NORMAL 的 bitwise 一致性。与 910B SingleRow 允许末位 ULP 差异。关键措施：
 - rstd 计算复用 950 Newton-Raphson 路径
 - scale 计算使用 `max * DIV_FACTOR`
 - 量化路径复用 950 现有 ComputeY / CastTraits
