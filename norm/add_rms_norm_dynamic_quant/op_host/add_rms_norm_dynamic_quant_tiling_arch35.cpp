@@ -442,8 +442,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         return ge::GRAPH_SUCCESS;
     }
 
-    // 2. SingleRow: 910B-style buffer reuse for baseM=1 scenarios
-    // UB = 16 * D_aligned + 1024 (1024 = 2 * ROW_FACTOR * sizeof(float), ROW_FACTOR=128)
+    // 2. SingleRow: UB = 16 * D_aligned + 1024 (1024 = 2 * ROW_FACTOR * sizeof(float), ROW_FACTOR=128)
     {
         auto yDataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
         uint64_t yDtypeSize = GetSizeByDataType(yDataType);
@@ -454,6 +453,14 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
             tilingParams.baseN = tilingParams.numN;
             tilingParams.baseM = 1;
             tilingParams.tilingType = TILING_TYPE_SINGLE_ROW;
+            uint64_t n = tilingParams.numN;
+            n |= n >> 1;
+            n |= n >> 2;
+            n |= n >> 4;
+            n |= n >> 8;
+            n |= n >> 16;
+            n |= n >> 32;
+            tilingParams.powerSplit = (n + 1) >> 1;
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -503,17 +510,6 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
     tilingParams.baseNReduceAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xReduceAlignNum);
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
     tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
-
-    if (TILING_TYPE_SINGLE_ROW == tilingParams.tilingType) {
-        uint64_t n = tilingParams.numN;
-        n |= n >> 1;
-        n |= n >> 2;
-        n |= n >> 4;
-        n |= n >> 8;
-        n |= n >> 16;
-        n |= n >> 32;
-        tilingParams.powerSplit = (n + 1) >> 1;
-    }
 
     SetTilingData();
     PrintTilingData();
