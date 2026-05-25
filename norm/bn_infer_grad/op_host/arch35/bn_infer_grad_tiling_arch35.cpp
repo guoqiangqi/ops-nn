@@ -68,163 +68,31 @@ static inline int64_t AlignDown(int64_t value, int64_t alignment)
     return (value / alignment) * alignment;
 }
 
-static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
-{
-    // ================================================================
-    // Step 0: 获取平台参数
-    // ================================================================
-    int64_t coreNum = static_cast<int64_t>(GetAivCoreNum(context));
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    int64_t ubSize = static_cast<int64_t>(GetUbSize(context));
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-
-    // ================================================================
-    // Step 1: 获取输入信息
-    // ================================================================
-    auto gradsDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradsDesc);
-    auto gradsShapePtr = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShapePtr);
-    auto gradsShape = gradsShapePtr->GetStorageShape();
-
-    ge::DataType dataType = gradsDesc->GetDataType();
-
-    int64_t rank = static_cast<int64_t>(gradsShape.GetDimNum());
-    int64_t totalElements = gradsShape.GetShapeSize();
-
-    // 边界处理：空 tensor（totalElements == 0）
-    if (totalElements == 0) {
-        OP_LOGW(context, "BnInferGrad: totalElements is 0 (empty tensor), skipping");
-        BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
-            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-        context->SetBlockDim(1);
-        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-        currentWorkspace[0] = 0;
-        // 设置 TilingKey 参数（即使空 tensor 也需要有效的 TilingKey）
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        uint32_t schMode = SCH_CONTIGUOUS;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, schMode);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    OP_CHECK_IF(totalElements < 0, OP_LOGE(context, "totalElements < 0"), return ge::GRAPH_FAILED);
-
-    // 获取 epsilon 属性（属性索引 0）
-    const auto* attrs = context->GetAttrs();
-    float epsilon = 0.0001f;
-    if (attrs != nullptr) {
-        const float* epsilonPtr = attrs->GetFloat(0);
-        if (epsilonPtr != nullptr) {
-            epsilon = *epsilonPtr;
-        }
-    }
-
-    // 获取 format_mode 属性（属性索引 1）确定逻辑数据布局。
-    // 框架的 AutoContiguous 会将 NHWC 等格式归一化为 ND，
-    // 无法通过 GetFormat() 区分 NCHW 与 NHWC，因此使用显式属性。
-    // 对于 NC1HWC0（5D 输入），可以通过 rank 自动检测。
-    // 取值：0=NCHW(默认) / 1=NHWC / 2=NC1HWC0
+// Tiling 计算上下文：在各阶段 helper 之间传递平台/形状/输出参数
+struct BnInferGradCtx {
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    int64_t totalElements = 0;
+    int64_t rank = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
     ge::Format format = ge::FORMAT_NCHW;
-    if (rank == 5) {
-        format = ge::FORMAT_NC1HWC0;
-    } else if (attrs != nullptr) {
-        const int64_t* fmtModePtr = attrs->GetInt(1);
-        if (fmtModePtr != nullptr && *fmtModePtr == 1) {
-            format = ge::FORMAT_NHWC;
-        } else if (fmtModePtr != nullptr && *fmtModePtr == 2) {
-            format = ge::FORMAT_NC1HWC0;
-        }
-    }
+    float epsilon = 0.0001f;
 
-    OP_LOGI(context, "BnInferGrad: format=%d rank=%ld dtype=%d",
-            (int)format, rank, (int)dataType);
-
-    // ================================================================
-    // Step 2: 提取通道和空间信息
-    // ================================================================
     int64_t channelSize = 0;
     int64_t spatialSize = 0;
     int64_t N = 0;
     int64_t C1 = 0;
     int64_t C0 = 0;
     int64_t formatMode = 0;
+    int64_t alignedC = 0;
 
-    if (format == ge::FORMAT_NCHW || format == ge::FORMAT_ND) {
-        // NCHW / ND 布局（batch-first, channel-second）
-        if (rank >= 4) {
-            N = gradsShape.GetDim(0);
-            channelSize = gradsShape.GetDim(1);
-            spatialSize = 1;
-            for (int64_t i = 2; i < rank; i++) {
-                spatialSize *= gradsShape.GetDim(i);
-            }
-        } else {
-            OP_LOGE(context, "NCHW/ND rank < 4");
-            return ge::GRAPH_FAILED;
-        }
-        formatMode = 0;
-    } else if (format == ge::FORMAT_NHWC) {
-        OP_CHECK_IF(rank < 4, OP_LOGE(context, "NHWC rank < 4"), return ge::GRAPH_FAILED);
-        N = gradsShape.GetDim(0);
-        channelSize = gradsShape.GetDim(rank - 1);
-        spatialSize = 1;
-        for (int64_t i = 1; i < rank - 1; i++) {
-            spatialSize *= gradsShape.GetDim(i);
-        }
-        formatMode = 1;
-    } else if (format == ge::FORMAT_NC1HWC0) {
-        OP_CHECK_IF(rank < 5, OP_LOGE(context, "NC1HWC0 rank < 5"), return ge::GRAPH_FAILED);
-        N = gradsShape.GetDim(0);
-        C1 = gradsShape.GetDim(1);
-        spatialSize = gradsShape.GetDim(2) * gradsShape.GetDim(3);
-        C0 = gradsShape.GetDim(4);
-        channelSize = C1 * C0;
-        formatMode = 2;
-    } else {
-        OP_LOGE(context, "Unsupported format");
-        return ge::GRAPH_FAILED;
-    }
-
-    OP_CHECK_IF(channelSize <= 0, OP_LOGE(context, "channelSize <= 0"), return ge::GRAPH_FAILED);
-
-    OP_LOGI(context, "BnInferGrad: format=%d N=%ld C=%ld spatial=%ld total=%ld dtype=%d coreNum=%ld",
-            (int)formatMode, N, channelSize, spatialSize, totalElements, (int)dataType, coreNum);
-
-    // ================================================================
-    // Step 3: 设置 workspace（无需预计算，Kernel 侧计算 inv_std）
-    // ================================================================
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = 0;
-
-    // ================================================================
-    // Step 4: 计算 Tiling 参数
-    // ================================================================
-    BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    // 通道对齐到 8 个 float（32 字节）
-    int64_t alignedC = AlignUp(channelSize, static_cast<int64_t>(ALIGN_ELEM_FP32));
-
-    // 确定 TilingKey 分支
     uint32_t schMode = SCH_CONTIGUOUS;
-    if (format == ge::FORMAT_NC1HWC0) {
-        schMode = SCH_NC1HWC0;
-    }
-
     int64_t usedCoreNum = 1;
-    int64_t elemsPerCore = totalElements;
-    int64_t tailCoreElems = totalElements;
+    int64_t elemsPerCore = 0;
+    int64_t tailCoreElems = 0;
     int64_t tileLen = 0;
     int64_t numTiles = 0;
     int64_t lastTileLen = 0;
-
-    // NC1HWC0 专用参数
     int64_t totalTasks = 0;
     int64_t tasksPerCore = 0;
     int64_t tailCoreTasks = 0;
@@ -232,178 +100,322 @@ static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
     int64_t numTilesHW = 0;
     int64_t lastTileHW = 0;
     int64_t alignedC0 = 0;
+};
 
-    if (schMode == SCH_CONTIGUOUS) {
-        // ============================================================
-        // CONTIGUOUS 分支：NCHW/NHWC 多核切分
-        // ============================================================
-
-        // UB 切分：tileLen 计算
-        // 总 UB 占用 = tileLen * BYTES_PER_ELEM + alignedC * 3 * FLOAT_SIZE
-        // 3 个 alignedC 大小的 buffer: invStdBuf + scaleBuf + varianceBuf
-        int64_t overhead = alignedC * 3 * static_cast<int64_t>(FLOAT_SIZE);
-        tileLen = (ubSize - overhead) / static_cast<int64_t>(BYTES_PER_ELEM);
-
-        // 对齐到 8 个元素（32 字节）
-        tileLen = AlignDown(tileLen, static_cast<int64_t>(ALIGN_ELEM_FP32));
-        OP_CHECK_IF(tileLen <= 0, OP_LOGE(context, "tileLen <= 0, UB too small"), return ge::GRAPH_FAILED);
-
-        // 根据格式进一步对齐 tileLen
-        if (formatMode == 1 && channelSize > 0 && tileLen >= channelSize) {
-            // NHWC: 对齐到 C 以保证通道组完整
-            tileLen = AlignDown(tileLen, channelSize);
-            if (tileLen <= 0) {
-                // C 太大无法对齐，回退到基本对齐
-                tileLen = AlignDown((ubSize - overhead) / static_cast<int64_t>(BYTES_PER_ELEM),
-                                    static_cast<int64_t>(ALIGN_ELEM_FP32));
-            }
-        }
-        OP_CHECK_IF(tileLen <= 0, OP_LOGE(context, "tileLen <= 0 after format align"), return ge::GRAPH_FAILED);
-
-        // 多核切分：按 totalElements 平均分配
-        // 限制核数不超过总元素数 / tileLen（避免核分到的数据太少）
-        int64_t maxCores = CeilDiv(totalElements, tileLen);
-        if (maxCores < coreNum) {
-            usedCoreNum = maxCores;
-        } else {
-            usedCoreNum = coreNum;
-        }
-        if (usedCoreNum <= 0) {
-            usedCoreNum = 1;
-        }
-
-        elemsPerCore = CeilDiv(totalElements, usedCoreNum);
-        // 对齐 elemsPerCore：NHWC 需要对齐到 channelSize 以保证通道组完整
-        // 其他格式对齐到 8 元素（32 字节）
-        int64_t coreAlignment = static_cast<int64_t>(ALIGN_ELEM_FP32);
-        if (formatMode == 1 && channelSize > coreAlignment) {
-            // NHWC: 对齐到 channelSize（保证核边界在通道组边界）
-            coreAlignment = channelSize;
-        }
-        elemsPerCore = AlignUp(elemsPerCore, coreAlignment);
-
-        // 重新计算实际核数
-        usedCoreNum = CeilDiv(totalElements, elemsPerCore);
-        tailCoreElems = totalElements - (usedCoreNum - 1) * elemsPerCore;
-        if (tailCoreElems <= 0) {
-            tailCoreElems = elemsPerCore;
-        }
-
-        // 计算每核的 tile 数（基于 elemsPerCore）
-        numTiles = CeilDiv(elemsPerCore, tileLen);
-        lastTileLen = elemsPerCore - (numTiles - 1) * tileLen;
-        if (lastTileLen <= 0) {
-            lastTileLen = tileLen;
-        }
-
-        OP_LOGI(context, "BnInferGrad CONTIGUOUS: tileLen=%ld numTiles=%ld lastTileLen=%ld "
-                "usedCoreNum=%ld elemsPerCore=%ld tailCoreElems=%ld",
-                tileLen, numTiles, lastTileLen, usedCoreNum, elemsPerCore, tailCoreElems);
-
-    } else {
-        // ============================================================
-        // NC1HWC0 分支：按 N*C1 任务切分到多核
-        // ============================================================
-        OP_CHECK_IF(C0 <= 0, OP_LOGE(context, "C0 <= 0"), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(spatialSize <= 0, OP_LOGE(context, "spatialSize <= 0"), return ge::GRAPH_FAILED);
-
-        alignedC0 = AlignUp(C0, static_cast<int64_t>(ALIGN_ELEM_FP32));
-
-        // UB 切分：每次处理 tileHW 个空间位置的 C0 个通道
-        // 每个元素占用：20 字节（fp32 和 fp16/bf16 路径均为 20）
-        // overhead: invStdBuf(alignedC * 4) + scaleBuf(alignedC * 4) + varianceBuf(alignedC * 4)
-        // 注意：invStdBuf 存储完整通道的 inv_std，大小为 alignedC（非 alignedC0）
-        int64_t overheadNc1hwc0 = alignedC * 3 * static_cast<int64_t>(FLOAT_SIZE);
-        int64_t hwc0TileLen = (ubSize - overheadNc1hwc0) / static_cast<int64_t>(BYTES_PER_ELEM);
-        // hwc0TileLen = tileHW * C0, 所以 tileHW = hwc0TileLen / C0
-        tileHW = hwc0TileLen / C0;
-        // 对齐 tileHW 使得 tileHW * C0 对齐到 8 个元素
-        // 由于 C0 通常是 16 或 32（已经是 8 的倍数），tileHW 无需额外对齐
-        if (tileHW > spatialSize) {
-            tileHW = spatialSize;
-        }
-        OP_CHECK_IF(tileHW <= 0, OP_LOGE(context, "tileHW <= 0, UB too small"), return ge::GRAPH_FAILED);
-
-        // 确保 tileHW * C0 对齐到 8
-        int64_t hwc0Tile = tileHW * C0;
-        hwc0Tile = AlignDown(hwc0Tile, static_cast<int64_t>(ALIGN_ELEM_FP32));
-        tileHW = hwc0Tile / C0;
-        OP_CHECK_IF(tileHW <= 0, OP_LOGE(context, "tileHW <= 0 after align"), return ge::GRAPH_FAILED);
-
-        tileLen = tileHW * C0;
-
-        // 多核切分：总任务数 = N * C1
-        totalTasks = N * C1;
-        if (totalTasks < coreNum) {
-            usedCoreNum = totalTasks;
-        } else {
-            usedCoreNum = coreNum;
-        }
-        if (usedCoreNum <= 0) {
-            usedCoreNum = 1;
-        }
-
-        tasksPerCore = CeilDiv(totalTasks, usedCoreNum);
-        usedCoreNum = CeilDiv(totalTasks, tasksPerCore);
-        tailCoreTasks = totalTasks - (usedCoreNum - 1) * tasksPerCore;
-        if (tailCoreTasks <= 0) {
-            tailCoreTasks = tasksPerCore;
-        }
-
-        // 每个任务内的 tile 切分
-        numTilesHW = CeilDiv(spatialSize, tileHW);
-        lastTileHW = spatialSize - (numTilesHW - 1) * tileHW;
-        if (lastTileHW <= 0) {
-            lastTileHW = tileHW;
-        }
-
-        // 同时设置 CONTIGUOUS 风格的参数（保持兼容）
-        elemsPerCore = tasksPerCore * spatialSize * C0;
-        tailCoreElems = tailCoreTasks * spatialSize * C0;
-        numTiles = numTilesHW;
-        lastTileLen = lastTileHW * C0;
-
-        OP_LOGI(context, "BnInferGrad NC1HWC0: tileHW=%ld numTilesHW=%ld lastTileHW=%ld "
-                "totalTasks=%ld usedCoreNum=%ld tasksPerCore=%ld tailCoreTasks=%ld",
-                tileHW, numTilesHW, lastTileHW, totalTasks, usedCoreNum, tasksPerCore, tailCoreTasks);
-    }
-
-    // ================================================================
-    // Step 5: 填充 TilingData
-    // ================================================================
-    tiling->totalElements = totalElements;
-    tiling->channelSize = channelSize;
-    tiling->spatialSize = spatialSize;
-    tiling->formatMode = formatMode;
-    tiling->N = N;
-    tiling->C1 = C1;
-    tiling->C0 = C0;
-    tiling->usedCoreNum = usedCoreNum;
-    tiling->elemsPerCore = elemsPerCore;
-    tiling->tailCoreElems = tailCoreElems;
-    tiling->totalTasks = totalTasks;
-    tiling->tasksPerCore = tasksPerCore;
-    tiling->tailCoreTasks = tailCoreTasks;
-    tiling->tileLen = tileLen;
-    tiling->numTiles = numTiles;
-    tiling->lastTileLen = lastTileLen;
-    tiling->tileHW = tileHW;
-    tiling->numTilesHW = numTilesHW;
-    tiling->lastTileHW = lastTileHW;
-    tiling->alignedC = alignedC;
-    tiling->alignedC0 = alignedC0;
-
-    // 将 epsilon float 位模式存入 int64_t（通过 memcpy 避免 strict aliasing 问题）
-    int64_t epsBits = 0;
-    float epsVal = epsilon;
-    memcpy(&epsBits, &epsVal, sizeof(float));
-    tiling->epsilonBits = epsBits;
-
-    context->SetBlockDim(usedCoreNum);
-
+static ge::graphStatus HandleEmptyTensorTiling(gert::TilingContext* context, ge::DataType dataType)
+{
+    OP_LOGW(context, "BnInferGrad: totalElements is 0 (empty tensor), skipping");
+    BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    context->SetBlockDim(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = 0;
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint32_t schMode = SCH_CONTIGUOUS;
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, schMode);
+    return ge::GRAPH_SUCCESS;
+}
 
+// 解析 epsilon 与 format_mode 属性；对 5D 输入自动识别为 NC1HWC0
+static void ParseEpsilonAndFormat(gert::TilingContext* context, int64_t rank,
+                                  float& epsilon, ge::Format& format)
+{
+    epsilon = 0.0001f;
+    format = ge::FORMAT_NCHW;
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const float* epsilonPtr = attrs->GetFloat(0);
+        if (epsilonPtr != nullptr) {
+            epsilon = *epsilonPtr;
+        }
+    }
+    if (rank == 5) {
+        format = ge::FORMAT_NC1HWC0;
+        return;
+    }
+    if (attrs == nullptr) {
+        return;
+    }
+    const int64_t* fmtModePtr = attrs->GetInt(1);
+    if (fmtModePtr == nullptr) {
+        return;
+    }
+    if (*fmtModePtr == 1) {
+        format = ge::FORMAT_NHWC;
+    } else if (*fmtModePtr == 2) {
+        format = ge::FORMAT_NC1HWC0;
+    }
+}
+
+static ge::graphStatus ExtractShapeInfo(gert::TilingContext* context,
+                                        const gert::Shape& gradsShape, BnInferGradCtx& ctx)
+{
+    int64_t rank = ctx.rank;
+    if (ctx.format == ge::FORMAT_NCHW || ctx.format == ge::FORMAT_ND) {
+        OP_CHECK_IF(rank < 4, OP_LOGE(context, "NCHW/ND rank < 4"), return ge::GRAPH_FAILED);
+        ctx.N = gradsShape.GetDim(0);
+        ctx.channelSize = gradsShape.GetDim(1);
+        ctx.spatialSize = 1;
+        for (int64_t i = 2; i < rank; i++) {
+            ctx.spatialSize *= gradsShape.GetDim(i);
+        }
+        ctx.formatMode = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (ctx.format == ge::FORMAT_NHWC) {
+        OP_CHECK_IF(rank < 4, OP_LOGE(context, "NHWC rank < 4"), return ge::GRAPH_FAILED);
+        ctx.N = gradsShape.GetDim(0);
+        ctx.channelSize = gradsShape.GetDim(rank - 1);
+        ctx.spatialSize = 1;
+        for (int64_t i = 1; i < rank - 1; i++) {
+            ctx.spatialSize *= gradsShape.GetDim(i);
+        }
+        ctx.formatMode = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (ctx.format == ge::FORMAT_NC1HWC0) {
+        OP_CHECK_IF(rank < 5, OP_LOGE(context, "NC1HWC0 rank < 5"), return ge::GRAPH_FAILED);
+        ctx.N = gradsShape.GetDim(0);
+        ctx.C1 = gradsShape.GetDim(1);
+        ctx.spatialSize = gradsShape.GetDim(2) * gradsShape.GetDim(3);
+        ctx.C0 = gradsShape.GetDim(4);
+        ctx.channelSize = ctx.C1 * ctx.C0;
+        ctx.formatMode = 2;
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_LOGE(context, "Unsupported format");
+    return ge::GRAPH_FAILED;
+}
+
+static ge::graphStatus ComputeContiguousTiling(gert::TilingContext* context, BnInferGradCtx& ctx)
+{
+    // UB 切分：
+    // 总 UB 占用 = tileLen * BYTES_PER_ELEM + alignedC * 3 * FLOAT_SIZE
+    // 3 个 alignedC 大小的 buffer: invStdBuf + scaleBuf + varianceBuf
+    int64_t overhead = ctx.alignedC * 3 * static_cast<int64_t>(FLOAT_SIZE);
+    int64_t tileLen = (ctx.ubSize - overhead) / static_cast<int64_t>(BYTES_PER_ELEM);
+    tileLen = AlignDown(tileLen, static_cast<int64_t>(ALIGN_ELEM_FP32));
+    OP_CHECK_IF(tileLen <= 0, OP_LOGE(context, "tileLen <= 0, UB too small"), return ge::GRAPH_FAILED);
+    // NHWC: 对齐到 C 以保证通道组完整；C 太大无法对齐时回退到基本对齐
+    if (ctx.formatMode == 1 && ctx.channelSize > 0 && tileLen >= ctx.channelSize) {
+        tileLen = AlignDown(tileLen, ctx.channelSize);
+        if (tileLen <= 0) {
+            tileLen = AlignDown((ctx.ubSize - overhead) / static_cast<int64_t>(BYTES_PER_ELEM),
+                                static_cast<int64_t>(ALIGN_ELEM_FP32));
+        }
+    }
+    OP_CHECK_IF(tileLen <= 0, OP_LOGE(context, "tileLen <= 0 after format align"), return ge::GRAPH_FAILED);
+    int64_t maxCores = CeilDiv(ctx.totalElements, tileLen); // 限制核数避免单核数据太少
+    int64_t usedCoreNum = (maxCores < ctx.coreNum) ? maxCores : ctx.coreNum;
+    if (usedCoreNum <= 0) {
+        usedCoreNum = 1;
+    }
+    int64_t elemsPerCore = CeilDiv(ctx.totalElements, usedCoreNum);
+    int64_t coreAlignment = static_cast<int64_t>(ALIGN_ELEM_FP32);
+    if (ctx.formatMode == 1 && ctx.channelSize > coreAlignment) {
+        coreAlignment = ctx.channelSize;
+    }
+    elemsPerCore = AlignUp(elemsPerCore, coreAlignment);
+    usedCoreNum = CeilDiv(ctx.totalElements, elemsPerCore);
+    int64_t tailCoreElems = ctx.totalElements - (usedCoreNum - 1) * elemsPerCore;
+    if (tailCoreElems <= 0) {
+        tailCoreElems = elemsPerCore;
+    }
+    int64_t numTiles = CeilDiv(elemsPerCore, tileLen);
+    int64_t lastTileLen = elemsPerCore - (numTiles - 1) * tileLen;
+    if (lastTileLen <= 0) {
+        lastTileLen = tileLen;
+    }
+    ctx.usedCoreNum = usedCoreNum;
+    ctx.elemsPerCore = elemsPerCore;
+    ctx.tailCoreElems = tailCoreElems;
+    ctx.tileLen = tileLen;
+    ctx.numTiles = numTiles;
+    ctx.lastTileLen = lastTileLen;
+    OP_LOGI(context, "BnInferGrad CONTIGUOUS: tileLen=%ld numTiles=%ld lastTileLen=%ld "
+            "usedCoreNum=%ld elemsPerCore=%ld tailCoreElems=%ld",
+            tileLen, numTiles, lastTileLen, usedCoreNum, elemsPerCore, tailCoreElems);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ComputeNc1hwc0TileSize(gert::TilingContext* context, BnInferGradCtx& ctx)
+{
+    // overhead: invStdBuf(alignedC * 4) + scaleBuf(alignedC * 4) + varianceBuf(alignedC * 4)
+    int64_t overheadNc1hwc0 = ctx.alignedC * 3 * static_cast<int64_t>(FLOAT_SIZE);
+    int64_t hwc0TileLen = (ctx.ubSize - overheadNc1hwc0) / static_cast<int64_t>(BYTES_PER_ELEM);
+    int64_t tileHW = hwc0TileLen / ctx.C0;
+    if (tileHW > ctx.spatialSize) {
+        tileHW = ctx.spatialSize;
+    }
+    OP_CHECK_IF(tileHW <= 0, OP_LOGE(context, "tileHW <= 0, UB too small"), return ge::GRAPH_FAILED);
+
+    int64_t hwc0Tile = AlignDown(tileHW * ctx.C0, static_cast<int64_t>(ALIGN_ELEM_FP32));
+    tileHW = hwc0Tile / ctx.C0;
+    OP_CHECK_IF(tileHW <= 0, OP_LOGE(context, "tileHW <= 0 after align"), return ge::GRAPH_FAILED);
+
+    ctx.tileHW = tileHW;
+    ctx.tileLen = tileHW * ctx.C0;
+    return ge::GRAPH_SUCCESS;
+}
+
+static void SplitNc1hwc0Tasks(BnInferGradCtx& ctx)
+{
+    int64_t totalTasks = ctx.N * ctx.C1;
+    int64_t usedCoreNum = (totalTasks < ctx.coreNum) ? totalTasks : ctx.coreNum;
+    if (usedCoreNum <= 0) {
+        usedCoreNum = 1;
+    }
+    int64_t tasksPerCore = CeilDiv(totalTasks, usedCoreNum);
+    usedCoreNum = CeilDiv(totalTasks, tasksPerCore);
+    int64_t tailCoreTasks = totalTasks - (usedCoreNum - 1) * tasksPerCore;
+    if (tailCoreTasks <= 0) {
+        tailCoreTasks = tasksPerCore;
+    }
+    int64_t numTilesHW = CeilDiv(ctx.spatialSize, ctx.tileHW);
+    int64_t lastTileHW = ctx.spatialSize - (numTilesHW - 1) * ctx.tileHW;
+    if (lastTileHW <= 0) {
+        lastTileHW = ctx.tileHW;
+    }
+    ctx.usedCoreNum = usedCoreNum;
+    ctx.elemsPerCore = tasksPerCore * ctx.spatialSize * ctx.C0;
+    ctx.tailCoreElems = tailCoreTasks * ctx.spatialSize * ctx.C0;
+    ctx.numTiles = numTilesHW;
+    ctx.lastTileLen = lastTileHW * ctx.C0;
+    ctx.totalTasks = totalTasks;
+    ctx.tasksPerCore = tasksPerCore;
+    ctx.tailCoreTasks = tailCoreTasks;
+    ctx.numTilesHW = numTilesHW;
+    ctx.lastTileHW = lastTileHW;
+}
+
+static ge::graphStatus ComputeNc1hwc0Tiling(gert::TilingContext* context, BnInferGradCtx& ctx)
+{
+    // 显式 0 校验，防止后续除法触发除零（静态分析也据此识别 C0 != 0）
+    if (ctx.C0 <= 0) {
+        OP_LOGE(context, "C0 <= 0");
+        return ge::GRAPH_FAILED;
+    }
+    OP_CHECK_IF(ctx.spatialSize <= 0, OP_LOGE(context, "spatialSize <= 0"), return ge::GRAPH_FAILED);
+
+    ctx.alignedC0 = AlignUp(ctx.C0, static_cast<int64_t>(ALIGN_ELEM_FP32));
+
+    ge::graphStatus status = ComputeNc1hwc0TileSize(context, ctx);
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+    SplitNc1hwc0Tasks(ctx);
+
+    OP_LOGI(context, "BnInferGrad NC1HWC0: tileHW=%ld numTilesHW=%ld lastTileHW=%ld "
+            "totalTasks=%ld usedCoreNum=%ld tasksPerCore=%ld tailCoreTasks=%ld",
+            ctx.tileHW, ctx.numTilesHW, ctx.lastTileHW, ctx.totalTasks, ctx.usedCoreNum,
+            ctx.tasksPerCore, ctx.tailCoreTasks);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus FillTilingData(gert::TilingContext* context,
+                                      BnInferGradTilingData* tiling, const BnInferGradCtx& ctx)
+{
+    tiling->totalElements = ctx.totalElements;
+    tiling->channelSize = ctx.channelSize;
+    tiling->spatialSize = ctx.spatialSize;
+    tiling->formatMode = ctx.formatMode;
+    tiling->N = ctx.N;
+    tiling->C1 = ctx.C1;
+    tiling->C0 = ctx.C0;
+    tiling->usedCoreNum = ctx.usedCoreNum;
+    tiling->elemsPerCore = ctx.elemsPerCore;
+    tiling->tailCoreElems = ctx.tailCoreElems;
+    tiling->totalTasks = ctx.totalTasks;
+    tiling->tasksPerCore = ctx.tasksPerCore;
+    tiling->tailCoreTasks = ctx.tailCoreTasks;
+    tiling->tileLen = ctx.tileLen;
+    tiling->numTiles = ctx.numTiles;
+    tiling->lastTileLen = ctx.lastTileLen;
+    tiling->tileHW = ctx.tileHW;
+    tiling->numTilesHW = ctx.numTilesHW;
+    tiling->lastTileHW = ctx.lastTileHW;
+    tiling->alignedC = ctx.alignedC;
+    tiling->alignedC0 = ctx.alignedC0;
+
+    // 将 epsilon float 位模式存入 int64_t（通过 memcpy_s 避免 strict aliasing 问题）
+    int64_t epsBits = 0;
+    float epsVal = ctx.epsilon;
+    OP_CHECK_IF(memcpy_s(&epsBits, sizeof(epsBits), &epsVal, sizeof(epsVal)) != EOK,
+        OP_LOGE(context, "copy epsilon bits error"), return ge::GRAPH_FAILED);
+    tiling->epsilonBits = epsBits;
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InitContextAndShape(gert::TilingContext* context, BnInferGradCtx& ctx,
+                                           gert::Shape& gradsShape)
+{
+    ctx.coreNum = static_cast<int64_t>(GetAivCoreNum(context));
+    OP_CHECK_IF(ctx.coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    ctx.ubSize = static_cast<int64_t>(GetUbSize(context));
+    OP_CHECK_IF(ctx.ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+
+    auto gradsDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsDesc);
+    auto gradsShapePtr = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShapePtr);
+    gradsShape = gradsShapePtr->GetStorageShape();
+
+    ctx.dataType = gradsDesc->GetDataType();
+    ctx.rank = static_cast<int64_t>(gradsShape.GetDimNum());
+    ctx.totalElements = gradsShape.GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
+{
+    BnInferGradCtx ctx{};
+    gert::Shape gradsShape;
+    if (InitContextAndShape(context, ctx, gradsShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (ctx.totalElements == 0) {
+        return HandleEmptyTensorTiling(context, ctx.dataType);
+    }
+    OP_CHECK_IF(ctx.totalElements < 0, OP_LOGE(context, "totalElements < 0"), return ge::GRAPH_FAILED);
+
+    // 框架的 AutoContiguous 会将 NHWC 等格式归一化为 ND，
+    // 因此使用显式属性区分 NCHW 与 NHWC；5D 输入直接识别为 NC1HWC0
+    ParseEpsilonAndFormat(context, ctx.rank, ctx.epsilon, ctx.format);
+    OP_LOGI(context, "BnInferGrad: format=%d rank=%ld dtype=%d",
+            (int)ctx.format, ctx.rank, (int)ctx.dataType);
+    OP_CHECK_IF(ExtractShapeInfo(context, gradsShape, ctx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ExtractShapeInfo failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ctx.channelSize <= 0, OP_LOGE(context, "channelSize <= 0"), return ge::GRAPH_FAILED);
+    OP_LOGI(context, "BnInferGrad: format=%d N=%ld C=%ld spatial=%ld total=%ld dtype=%d coreNum=%ld",
+            (int)ctx.formatMode, ctx.N, ctx.channelSize, ctx.spatialSize, ctx.totalElements,
+            (int)ctx.dataType, ctx.coreNum);
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = 0;
+
+    BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    ctx.alignedC = AlignUp(ctx.channelSize, static_cast<int64_t>(ALIGN_ELEM_FP32));
+    ctx.schMode = (ctx.format == ge::FORMAT_NC1HWC0) ? SCH_NC1HWC0 : SCH_CONTIGUOUS;
+    ge::graphStatus status = (ctx.schMode == SCH_CONTIGUOUS)
+        ? ComputeContiguousTiling(context, ctx)
+        : ComputeNc1hwc0Tiling(context, ctx);
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+    if (FillTilingData(context, tiling, ctx) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    context->SetBlockDim(ctx.usedCoreNum);
+    uint32_t dTypeX = static_cast<uint32_t>(ctx.dataType);
+    uint32_t schModeOut = ctx.schMode;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, schModeOut);
     return ge::GRAPH_SUCCESS;
 }
 
