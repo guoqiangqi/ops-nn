@@ -18,7 +18,6 @@
 
 #include "add_rms_norm_dynamic_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
-
 namespace AddRmsNormDynamicQuant {
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
@@ -26,6 +25,7 @@ constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
 constexpr uint32_t ELEM_PER_BLK_FP16 = 16;
 constexpr float DYNAMIC_QUANT_DIVIDEND = 127.0;
 constexpr float DYNAMIC_QUANT_DIVIDEND_INT4 = 7.0;
+constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 
 template <typename T_X, typename T_Y>
 class KernelAddRmsNormDynamicQuantRegbaseSingleRow {
@@ -77,7 +77,7 @@ public:
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
-                // ComputeRmsNorm(gmOffset);
+                ComputeRmsNorm(gmOffset);
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
@@ -93,7 +93,7 @@ public:
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
                 CopyInGamma();
-                // ComputeRmsNorm(gmOffset);
+                ComputeRmsNorm(gmOffset);
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
                 // CopyOut(gmOffset);
@@ -105,10 +105,86 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyInBeta()
+    {
+        AscendC::LocalTensor<T_X> betaCopyIn = inRowsQue.template AllocTensor<T_X>();
+        AscendC::DataCopyPad(betaCopyIn[0], this->betaGm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        inRowsQue.EnQue(betaCopyIn);
+    }
+
+    __aicore__ inline int32_t findPowerTwo(int32_t n3)
+    {
+        // find max power of 2 no more than n (32 bit)
+        n3 |= n3 >> 1; // Set the first digit of n's binary to 1
+        n3 |= n3 >> INDEX_TWO;
+        n3 |= n3 >> INDEX_FOUR;
+        n3 |= n3 >> INDEX_EIGHT;
+        n3 |= n3 >> INDEX_SIXTEEN;
+        return (n3 + 1) >> 1;
+    }
+
+    __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_local1, int32_t count)
+    {
+        if (likely(count > ELEM_PER_REP_FP32)) {
+            int32_t bodyCount = findPowerTwo(count);
+            int32_t tailCount = count - bodyCount;
+            if (tailCount > 0) {
+                AscendC::Add(src_local1, src_local1, src_local1[bodyCount], tailCount);
+                PipeBarrier<PIPE_V>();
+            }
+            while (bodyCount > ELEM_PER_REP_FP32) {
+                bodyCount = bodyCount / HALf_INTERVAL;
+                Add(src_local1, src_local1, src_local1[bodyCount], bodyCount);
+                PipeBarrier<PIPE_V>();
+            }
+
+            AscendCUtils::SetMask<float>(ELEM_PER_REP_FP32);
+        } else {
+            AscendCUtils::SetMask<float>(count);
+        }
+        AscendC::WholeReduceSum<float, false>(src_local1, src_local1, MASK_PLACEHOLDER, 1, 1, 1, DEFAULT_REPEAT_STRIDE);
+        event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
+        return src_local1.GetValue(0);
+    }
+
+    __aicore__ inline void ComputeRmsNorm(int32_t gmOffset2)
+    {
+        AscendC::LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
+        LocalTensor<float> yLocalFp32V1 = yBufFp32.Get<float>();
+
+        AscendC::Mul(yLocalFp32V1, xLocalFp32, xLocalFp32, this->numLastDim); // yLocalFp32 <- x ** 2
+        PipeBarrier<PIPE_V>();
+
+        float squareSumTemp = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
+        float rstdLocalTemp = 1 / sqrt(squareSumTemp * this->aveNum + this->eps);
+        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
+        Muls(xLocalFp32, xLocalFp32, rstdLocalTemp, this->numLastDim); // xLocalFp32 <- x * rstd
+        PipeBarrier<PIPE_V>();
+        LocalTensor<T> gammaLocal = inRowsQue.template DeQue<T>();
+
+        AscendC::Cast(yLocalFp32V1, gammaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(gamma)
+        inRowsQue.FreeTensor(gammaLocal);
+        AscendC::Mul(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim); // xLocalFp32 <- x * rstd * gamma
+        PipeBarrier<PIPE_V>();
+        if (this->betaExist) {
+            CopyInBeta();
+            LocalTensor<T_X> betaLocal = inRowsQue.template DeQue<T_X>();
+            AscendC::Cast(yLocalFp32V1, betaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(beta)
+            PipeBarrier<PIPE_V>();
+            AscendC::Add(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            inRowsQue.FreeTensor(betaLocal);
+        }
+    }
+
     __aicore__ inline void CopyInGamma()
     {
-        LocalTensor<T_X> gammaCopyIn1 = inRowsQue.template AllocTensor<T_X>();
-        DataCopyPad(gammaCopyIn1[0], this->gammaGm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        AscendC::LocalTensor<T_X> gammaCopyIn1 = inRowsQue.template AllocTensor<T_X>();
+        AscendC::DataCopyPad(gammaCopyIn1[0], this->gammaGm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
         inRowsQue.EnQue(gammaCopyIn1);
     }
 
@@ -122,27 +198,27 @@ private:
         auto yBufLocal1 = yBufFp32.Get<float>();
 
         // never have fp32 input here. All fp16/bf16 should cast to fp32 before Add
-        Cast(xBufLocal, x1Local, RoundMode::CAST_NONE, this->numLastDim);
+        AscendC::Cast(xBufLocal, x1Local, RoundMode::CAST_NONE, this->numLastDim);
         Cast(yBufLocal1, x2Local, RoundMode::CAST_NONE, this->numLastDim);
         inRowsQue.FreeTensor(x1x2Local);
         PipeBarrier<PIPE_V>();
-        Add(xBufLocal, yBufLocal1, xBufLocal, this->numLastDim);
+        AscendC::Add(xBufLocal, yBufLocal1, xBufLocal, this->numLastDim);
         PipeBarrier<PIPE_V>();
         auto xLocal = yQue.template AllocTensor<T_X>();
-        Cast(xLocal, xBufLocal, RoundMode::CAST_RINT, this->numLastDim);
+        AscendC::Cast(xLocal, xBufLocal, RoundMode::CAST_RINT, this->numLastDim);
         yQue.template EnQue<T_X>(xLocal);
 
         PipeBarrier<PIPE_V>();
         auto x = yQue.template DeQue<T_X>();
-        DataCopyPad(this->xGm[gmOffset1], x, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0});
+        AscendC::DataCopyPad(this->xGm[gmOffset1], x, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0});
         yQue.FreeTensor(x);
     }
 
     __aicore__ inline void CopyInX1X2(int32_t gmOffset1)
     {
         AscendC::LocalTensor<T_X> x1x2LocalIn = inRowsQue.template AllocTensor<T_X>();
-        DataCopyPad(x1x2LocalIn[0], this->x1Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
-        DataCopyPad(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        AscendC::DataCopyPad(x1x2LocalIn[0], this->x1Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        AscendC::DataCopyPad(x1x2LocalIn[this->numLastDimAligned], this->x2Gm[gmOffset1], {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
         inRowsQue.EnQue(x1x2LocalIn);
     }
     
