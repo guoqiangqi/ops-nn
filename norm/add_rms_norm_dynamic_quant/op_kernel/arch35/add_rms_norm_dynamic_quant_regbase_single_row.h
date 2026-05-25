@@ -76,7 +76,7 @@ public:
             for (int32_t innerIdx = 0; innerIdx < ROW_FACTOR; ++innerIdx) {
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
-                // CopyInGamma();
+                CopyInGamma();
                 // ComputeRmsNorm(gmOffset);
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx, scalesLocalOut1, gmOffset);
@@ -92,7 +92,7 @@ public:
             for (int32_t innerIdx1 = 0; innerIdx1 < outLoopTail; ++innerIdx1) {
                 CopyInX1X2(gmOffset);
                 AddSingleRow(gmOffset);
-                // CopyInGamma();
+                CopyInGamma();
                 // ComputeRmsNorm(gmOffset);
                 // CopyInSmooth();
                 // ComputeDynamicQuant(innerIdx1, scalesLocalOut1, gmOffset);
@@ -105,6 +105,13 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyInGamma()
+    {
+        LocalTensor<T_X> gammaCopyIn1 = inRowsQue.template AllocTensor<T_X>();
+        DataCopyPad(gammaCopyIn1[0], this->gammaGm, {1, static_cast<uint16_t>(this->numLastDim * sizeof(T_X)), 0, 0}, {});
+        inRowsQue.EnQue(gammaCopyIn1);
+    }
+
     __aicore__ inline void AddSingleRow(int32_t gmOffset1)
     {
         auto x1x2Local = inRowsQue.template DeQue<T_X>();
