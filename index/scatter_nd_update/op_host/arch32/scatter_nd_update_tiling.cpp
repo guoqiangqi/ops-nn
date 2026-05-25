@@ -124,10 +124,10 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Scatter(uint64_t totalLength)
     OP_LOGD(tilingContext_, "scatterTiling finish");
 }
 
-inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
+// Step 1: pick scatter-tile and batch shape; keep updates at most half UB so indices have room.
+// Returns the number of UB bytes reserved for updates.
+inline uint64_t ScatterNdUpdateArch32Tiling::Tiling4HpScatterShape()
 {
-    OP_LOGD(tilingContext_, "hpTiling start");
-    // Step 1: pick scatter-tile and batch shape; keep updates at most half UB so indices have room
     uint64_t kMaxUpdateUbBytes = ubSize_ / HP_UPDATE_UB_RATIO;
     uint64_t fullRowBytes = scatterLength_ * dataTypeSize_;
     uint64_t updateUbBytes = 0;
@@ -172,8 +172,12 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
         // Slice mode must not also try to batch — keep them mutually exclusive for kernel simplicity.
         hpRowsPerBatch_ = 1;
     }
+    return updateUbBytes;
+}
 
-    // Step 2: remaining UB for indices working set
+// Step 2: remaining UB for indices working set
+inline void ScatterNdUpdateArch32Tiling::Tiling4HpIndexTile(uint64_t updateUbBytes)
+{
     uint64_t ubForIndex = (ubSize_ > updateUbBytes) ? (ubSize_ - updateUbBytes) : 0;
     uint64_t coeff = isInt64Indices_ ? (2 * indexDim_ + 3) : (indexDim_ + 3);
     if (coeff == 0) {
@@ -187,8 +191,11 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
     if (hpIndexTileLength_ == 0) {
         hpIndexTileLength_ = HP_INDEX_TILE_ALIGN;
     }
+}
 
-    // Step 3: partition indices across cores
+// Step 3: partition indices across cores
+inline void ScatterNdUpdateArch32Tiling::Tiling4HpCorePartition(uint64_t indexRow)
+{
     hpCoreNum_ = std::min(coreNum_, indexRow);
     if (hpCoreNum_ == 0) {
         hpCoreNum_ = 1;
@@ -197,6 +204,14 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
     hpFrontIndexNum_ = hpTailIndexNum_ + 1;
     hpFrontCoreNum_ = indexRow % hpCoreNum_;
     hpTailCoreNum_ = (hpTailIndexNum_ == 0) ? 0 : (hpCoreNum_ - hpFrontCoreNum_);
+}
+
+inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
+{
+    OP_LOGD(tilingContext_, "hpTiling start");
+    uint64_t updateUbBytes = Tiling4HpScatterShape();
+    Tiling4HpIndexTile(updateUbBytes);
+    Tiling4HpCorePartition(indexRow);
     OP_LOGD(tilingContext_, "hpTiling finish");
 }
 

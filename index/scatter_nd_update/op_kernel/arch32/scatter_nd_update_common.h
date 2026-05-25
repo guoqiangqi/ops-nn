@@ -29,6 +29,20 @@ constexpr uint64_t ALIGNED_BLOCK_NUM = 32;
 constexpr uint64_t ALIGN_NUM = 8;  // 32 字节对齐 = 8 个 int32
 constexpr uint64_t ALIGNED_SIZE = 512;
 
+// HP kernel runtime params mirrored from tiling.hpTiling
+struct HpKernelParams {
+    uint64_t frontIndexNum = 0;
+    uint64_t tailIndexNum = 0;
+    uint64_t frontCoreNum = 0;
+    uint64_t tailCoreNum = 0;
+    uint64_t indexTileLength = 0;
+    uint64_t scatterTileLength = 0;
+    uint64_t scatterTileNum = 1;
+    uint64_t scatterTileTail = 0;
+    uint64_t rowBytesAligned = 0;
+    uint64_t rowsPerBatch = 1;
+};
+
 // 公共同步函数
 __aicore__ inline void PipeMte2ToS()
 {

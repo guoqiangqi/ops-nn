@@ -109,6 +109,9 @@ private:
     inline void Tiling4Scatter(uint64_t totalLength);
     inline void Tiling4LinearIndex(uint64_t indexRow, uint64_t indexDim);
     inline void Tiling4Hp(uint64_t indexRow);
+    inline uint64_t Tiling4HpScatterShape();
+    inline void Tiling4HpIndexTile(uint64_t updateUbBytes);
+    inline void Tiling4HpCorePartition(uint64_t indexRow);
     inline ge::graphStatus HandleViewStride();
 
     ScatterNdUpdateArch32TilingData tilingData_;
