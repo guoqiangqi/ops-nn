@@ -469,19 +469,16 @@ static const aclTensor* GetMatMulOp(
     bool enable16In32Out = NeedEnableFp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
-    bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
-                       mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
-    bool addmm16In32Out = enable16In32Out && (bias != nullptr || supportNdNz);
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
-        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmm16In32Out) {
+        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
-        if ((enable16In32Out && npuArch == NpuArch::DAV_3510)) {
+        if (enable16In32Out && npuArch == NpuArch::DAV_3510) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
-        } else if (enable16In32Out) {
-            if (CheckSupportInfoFormatNzNzNd(mmOpInfo) && bias == nullptr) {
+        } else if (enable16In32Out && bias == nullptr) {
+            if (CheckSupportInfoFormatNzNzNd(mmOpInfo)) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
                 x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
                 x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
@@ -513,6 +510,12 @@ static const aclTensor* GetMatMulOp(
     } else if (enable16In32Out && bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
         OP_LOGI("hit matmulv2 fp16/bp16 in fp32 out case.");
+        // check self and mat2 same format for 16in32out scenario
+        if (mmOpInfo.support_info.self_format != mmOpInfo.support_info.mat2_format) {
+            auto finalFormat = IsFormatSupportNd(x1, x2) ? op::Format::FORMAT_ND : op::Format::FORMAT_FRACTAL_NZ;
+            x1 = l0op::ReFormat(x1, finalFormat);
+            x2 = l0op::ReFormat(x2, finalFormat);
+        }
         const aclTensor* mmOut =
             (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
              mmOpInfo.support_info.output_format == ge::FORMAT_ND) ?
@@ -777,6 +780,7 @@ namespace Ops {
 namespace NN {
 bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self)
 {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     uint64_t dimNum = mat1->GetViewShape().GetDimNum();
     uint64_t selfDimNum = self->GetViewShape().GetDimNum();
     if (dimNum != selfDimNum) {
@@ -2637,20 +2641,6 @@ op::DataType DefaultMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDty
     return op::DataType::DT_FLOAT16;
 }
 
-const aclTensor* TransposeAndContiguousMat(const aclTensor* mat, aclOpExecutor* executor)
-{
-    auto transpose = Ops::NN::IsTransposeLastTwoDims(mat);
-    // 转置并转连续
-    auto contiguousMat = mat;
-    if (transpose) {
-        contiguousMat = executor->CreateView(mat, SwapLastTwoDimValue(mat->GetViewShape()), mat->GetViewOffset());
-    } else {
-        contiguousMat = l0op::Contiguous(mat, executor);
-    }
-    CHECK_RET(contiguousMat != nullptr, nullptr);
-    return contiguousMat;
-}
-
 const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclTensor* self,
                                            const aclTensor* mat2,
@@ -2664,13 +2654,25 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
     auto reformatSelf = self;
     reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     // 左输入非连续转连续
-    auto contiguousSelf = TransposeAndContiguousMat(reformatSelf, executor);
+    auto contiguousSelf = reformatSelf;
+    if (transposeSelf) {
+        contiguousSelf = executor->CreateView(
+            reformatSelf, SwapLastTwoDimValue(reformatSelf->GetViewShape()), reformatSelf->GetViewOffset());
+    } else {
+        contiguousSelf = l0op::Contiguous(reformatSelf, executor);
+    }
     CHECK_RET(contiguousSelf != nullptr, nullptr);
     // reformat, 转成ND
     auto reformatMat2 = mat2;
     reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     // 右输入非连续转连续
-    auto contiguousMat2 = TransposeAndContiguousMat(reformatMat2, executor);;
+    auto contiguousMat2 = reformatMat2;
+    if (transposeMat2) {
+        contiguousMat2 = executor->CreateView(
+            reformatMat2, SwapLastTwoDimValue(reformatMat2->GetViewShape()), reformatMat2->GetViewOffset());
+    } else {
+        contiguousMat2 = l0op::Contiguous(reformatMat2, executor);
+    }
     CHECK_RET(contiguousMat2 != nullptr, nullptr);
 
     // bias非连续转连续
