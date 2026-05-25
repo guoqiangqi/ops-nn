@@ -22,10 +22,6 @@
 namespace AddRmsNormDynamicQuant {
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
-constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
-constexpr uint32_t ELEM_PER_BLK_FP16 = 16;
-constexpr float DYNAMIC_QUANT_DIVIDEND = 127.0;
-constexpr float DYNAMIC_QUANT_DIVIDEND_INT4 = 7.0;
 constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 constexpr int32_t HALf_INTERVAL = 2;
 constexpr int32_t INDEX_TWO = 2;
@@ -164,10 +160,7 @@ private:
         }
         PipeBarrier<PIPE_V>();
     }
-    /*
-    * only support count in (128, 255 * 64)
-    * about 20us faster than above in case fp16:(1024, 11264) on 910B
-    */
+
     __aicore__ inline void ReduceMaxInplace(const AscendC::LocalTensor<float>& srcLocal1, int32_t count)
     {
         uint64_t repsFp32 = count >> 6;       // 6 is cound / ELEM_PER_REP_FP32
@@ -188,7 +181,7 @@ private:
         AscendC::WholeReduceMax(srcLocal1, srcLocal1, mask, 1, 8, 1, 8);
         PipeBarrier<PIPE_V>();
     }
-    // srcTensor <- srcTensor / max(abs(srcTensor))
+
     __aicore__ inline void ScaleTensor(
         AscendC::LocalTensor<float>& srcTensor, AscendC::LocalTensor<float>& tmpTensor1, AscendC::LocalTensor<float>& scaleTensor, int32_t idx)
     {
