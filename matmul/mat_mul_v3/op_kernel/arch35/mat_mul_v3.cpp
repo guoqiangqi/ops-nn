@@ -33,7 +33,6 @@
 #include "mat_mul_fixpipe_opti_basic_cmct.h"
 #if IS_BLAZE
 #include "mat_mul_streamk.h"
-#include "include/tensor_api/tensor.h"
 #endif
 #endif
 

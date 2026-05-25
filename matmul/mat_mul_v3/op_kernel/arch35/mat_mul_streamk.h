@@ -15,8 +15,8 @@
 #pragma once
 
 #include "blaze/gemm/kernel/kernel_matmul_streamk.h"
-#include "blaze/gemm/block/block_mmad_streamk.h"
-#include "blaze/gemm/block/block_scheduler_streamk.h"
+#include "blaze/gemm/block/block_mmad_matmul_streamk.h"
+#include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 namespace MatmulV3Advanced {
 template <
@@ -43,7 +43,7 @@ __aicore__ inline void MatMulStreamKKernel(
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerStreamK<ProblemShape>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
 
     // 定义MMAD类型
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
@@ -53,7 +53,7 @@ __aicore__ inline void MatMulStreamKKernel(
     using FusionOp = Blaze::Gemm::Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueStreamK<
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueMatmulStreamK<
         float, OutType, Blaze::Gemm::MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义Kernel类型
