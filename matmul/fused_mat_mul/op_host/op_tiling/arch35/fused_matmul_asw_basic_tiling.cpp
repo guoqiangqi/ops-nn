@@ -275,7 +275,8 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_TILING_CHECK(workspaces == nullptr,
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
-        workspaces[0] += static_cast<size_t>(args_.mValue * args_.nValue * sizeof(float));
+        // Kernel indexes the GELU GM workspace with the output matrix offset, so reserve the full output area.
+        workspaces[0] += static_cast<size_t>(args_.mValue * args_.nValue * DATA_SIZE_FP32);
     }
     return ge::GRAPH_SUCCESS;
 }

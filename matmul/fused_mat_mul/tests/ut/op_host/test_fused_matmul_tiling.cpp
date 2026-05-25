@@ -25,6 +25,9 @@ using namespace std;
 using namespace ge;
 
 namespace {
+constexpr size_t MATMUL_V3_BASE_WORKSPACE_SIZE = 20UL * 1024UL * 1024UL;
+constexpr size_t SMALL_N_GELU_GM_WORKSPACE_SIZE = 2048UL * 8UL * sizeof(float);
+
 static string TilingData2Str(const gert::TilingData* tiling_data)
 {
     auto data = tiling_data->GetData();
@@ -300,7 +303,8 @@ static TilingTestParam ascend950_cases_params[] = {
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{2048, 64}, {8, 64}, {2048, 8}, {2048, 64}, {8, 64}, {2048, 8}, false, 0, 0, 2, 50331681UL,
     "",
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, 2048 * 8 * sizeof(float), 1
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS,
+    MATMUL_V3_BASE_WORKSPACE_SIZE + SMALL_N_GELU_GM_WORKSPACE_SIZE, 1
   },
   {
     "FusedMatMul_950_gelu_erf_k_eq_zero", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
