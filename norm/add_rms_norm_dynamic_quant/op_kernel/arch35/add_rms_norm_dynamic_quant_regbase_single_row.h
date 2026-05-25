@@ -44,9 +44,9 @@ public:
         this->InitOutGlobalTensors(y1, y2, x, outScale1, outScale2);
 
         /*
-          UB = 3 * alignedCol * sizeof(T)
+          UB = 3 * alignedCol * sizeof(T_X)
               + 2 * alignedCol * sizeof(float)
-              + Count(bias) * alignedCol * sizeof(T)
+              + Count(bias) * alignedCol * sizeof(T_X)
               + 512Btyes(256 + reduceOut)
         */
         Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T_X)); // 2 * D * 2
@@ -172,7 +172,7 @@ private:
         WaitFlag<HardEvent::S_V>(eventSV);
         Muls(xLocalFp32, xLocalFp32, rstdLocalTemp, this->numLastDim); // xLocalFp32 <- x * rstd
         PipeBarrier<PIPE_V>();
-        LocalTensor<T> gammaLocal = inRowsQue.template DeQue<T>();
+        LocalTensor<T_X> gammaLocal = inRowsQue.template DeQue<T_X>();
 
         AscendC::Cast(yLocalFp32V1, gammaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(gamma)
         inRowsQue.FreeTensor(gammaLocal);
