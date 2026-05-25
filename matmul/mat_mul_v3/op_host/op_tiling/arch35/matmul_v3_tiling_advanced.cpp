@@ -127,16 +127,20 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         if (dimNum < TWO_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 "MatMulV3", paramName, FormatString("%zu", dimNum).c_str(),
-                FormatString("When the format of %s is %s, the shape dim of %s must be at least %d.", paramName, "ND",
-                             paramName, 2).c_str());
+                FormatString(
+                    "When the format of %s is %s, the shape dim of %s must be at least %d.", paramName, "ND", paramName,
+                    2)
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
     } else {
         if (dimNum < FOUR_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 "MatMulV3", paramName, FormatString("%zu", dimNum).c_str(),
-                FormatString("When the format of %s is %s, the shape dim of %s must be at least %d.", paramName,
-                             "FRACTAL_NZ", paramName, 4).c_str());
+                FormatString(
+                    "When the format of %s is %s, the shape dim of %s must be at least %d.", paramName, "FRACTAL_NZ",
+                    paramName, 4)
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         int64_t storageShape0 = storageShape[dimNum - THREE_BATCH_DIM] * storageShape[dimNum - TWO_BATCH_DIM];
@@ -145,10 +149,12 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "MatMulV3", paramName,
-                FormatString("%s, %s", Ops::Base::ToString(oriShape).c_str(),
-                             Ops::Base::ToString(storageShape).c_str()).c_str(),
-                FormatString("The NZ aligned %s of %s must be equal to %s of %s.", "oriShape", paramName,
-                             "storageShape", paramName).c_str());
+                FormatString("%s, %s", Ops::Base::ToString(oriShape).c_str(), Ops::Base::ToString(storageShape).c_str())
+                    .c_str(),
+                FormatString(
+                    "The NZ aligned %s of %s must be equal to %s of %s.", "oriShape", paramName, "storageShape",
+                    paramName)
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -230,8 +236,8 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
             return false;
         }
     } else {
-        if ((GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims, "self") !=
-             ge::GRAPH_SUCCESS)) {
+        if (GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims, "self") !=
+            ge::GRAPH_SUCCESS) {
             OP_LOGE(args_.opName, "invalid input dim num for self");
             return false;
         }
@@ -242,8 +248,8 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
             return false;
         }
     } else {
-        if ((GetInputDims(mat2StorageShape, mat2Shape, args_.bDtypeSize, args_.bFormat, knDims, "mat2") !=
-             ge::GRAPH_SUCCESS)) {
+        if (GetInputDims(mat2StorageShape, mat2Shape, args_.bDtypeSize, args_.bFormat, knDims, "mat2") !=
+            ge::GRAPH_SUCCESS) {
             OP_LOGE(args_.opName, "invalid input dim num for mat2");
             return false;
         }
