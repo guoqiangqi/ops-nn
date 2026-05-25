@@ -88,8 +88,11 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dim 2 (Input Channels) is not == dim 1 in the weight tensor."),
            return false);
   OP_CHECK(inputTensor_.bias->GetViewShape().GetDim(0) == inputTensor_.weight->GetViewShape().GetDim(2),
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias should be [%ld], but get [%ld]",
-                   inputTensor_.weight->GetViewShape().GetDim(2), inputTensor_.bias->GetViewShape().GetDim(0)),
+           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "bias, weight", 
+              (std::to_string(inputTensor_.bias->GetViewShape().GetDim(0)) + "," 
+              + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
+              "Dim of bias and weight must be the same"
+            ),
            return false);
   // pad >= 0
   OP_CHECK(params_.pad >= 0,

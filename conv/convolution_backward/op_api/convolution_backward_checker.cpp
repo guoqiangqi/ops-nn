@@ -896,8 +896,8 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
        auto inputShape = inputTensor_.input->GetViewShape();
       // 确保input的shape大于2
       OP_CHECK(inputShape.GetDimNum() > 2,
-              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The input shape must be greater than 2, but now is %ld",
-                      inputShape.GetDimNum()),
+              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "inputShape", 
+                  std::to_string(inputShape.GetDimNum()).c_str(), "Dim of inputshape must be greater than 2"),
               return false);
 
       OP_CHECK(inputShape[0] == 0 || inputShape[1] == 0,
