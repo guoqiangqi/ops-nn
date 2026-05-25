@@ -13,7 +13,7 @@
  * \brief kernel entry for foreach_minimum_list
  */
 
-#include "arch35/foreach_minimum_list_simt.h"
+#include "foreach_minimum_list_simt.h"
 
 enum class ForeachMinimumListTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

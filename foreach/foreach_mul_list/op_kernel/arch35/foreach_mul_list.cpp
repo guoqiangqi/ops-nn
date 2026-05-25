@@ -14,7 +14,7 @@
  * \brief kernel entry for foreach_mul_list
  */
 
-#include "arch35/foreach_mul_list_simt.h"
+#include "foreach_mul_list_simt.h"
 
 enum class ForeachMulListTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

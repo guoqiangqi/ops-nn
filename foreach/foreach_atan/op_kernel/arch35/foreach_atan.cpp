@@ -13,7 +13,7 @@
  * \brief kernel entry for foreach_atan
  */
 
-#include "arch35/foreach_atan_simt.h"
+#include "foreach_atan_simt.h"
 
 enum class ForeachAtanTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,
