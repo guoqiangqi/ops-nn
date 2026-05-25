@@ -196,7 +196,7 @@ __aicore__ inline void ForeachOneScalarTernary<T, P, op, bufferNum, paramsCount,
         scalarVal = TT(inScalarGM.GetValue(0));
         uint64_t totalTensorUbSize = Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         Base::pipe.InitBuffer(InQueue_2, bufferNum, totalTensorUbSize);
-    } else if constexpr (std::is_same_v<DTYPE_ALPHA, T>) {
+    } else {
         scalarVal = T(inScalarGM.GetValue(0));
         Base::pipe.InitBuffer(InQueue_2, bufferNum, Base::inputsTensorUbSize);
     }
