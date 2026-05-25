@@ -50,8 +50,8 @@ public:
         scatterTileTail_ = tiling.scatterTiling.scatterTileTail;
         scatterTileAlignLength_ = tiling.scatterTiling.scatterTileAlignLength;
 
-        varStride0Elements_ = tiling.linearIndexTiling.varStride0Elements;
-        firstDimStrideRows_ = tiling.linearIndexTiling.firstDimStrideRows;
+        varStride0Elements_ = tiling.viewTiling.varStride0Elements;
+        firstDimStrideRows_ = tiling.viewTiling.firstDimStrideRows;
 
         CalcIndexTileParams();
     }

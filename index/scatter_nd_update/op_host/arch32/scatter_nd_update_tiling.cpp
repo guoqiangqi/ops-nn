@@ -49,8 +49,6 @@ inline void ScatterNdUpdateArch32Tiling::SetTilingKeyMode()
     tilingKey_ = indexType * 10 + sortFlag;
 
     tilingContext_->SetTilingKey(tilingKey_);
-    OP_LOGD(tilingContext_, "isLinearIndex=%lu, isSort=%lu, isInt64Indices=%lu, needLargeIndexKernel=%lu, tilingKey=%lu (indexType=%lu, sortFlag=%lu)",
-            isLinearIndex_, isSort_, isInt64Indices_, needLargeIndexKernel_, tilingKey_, indexType, sortFlag);
 }
 
 inline bool ScatterNdUpdateArch32Tiling::IsLinearIndex(uint64_t totalLength)
@@ -65,7 +63,6 @@ inline bool ScatterNdUpdateArch32Tiling::IsSort(uint64_t totalLength)
 
 inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, uint64_t indexDim)
 {
-    OP_LOGD(tilingContext_, "linearIndexTiling start");
     auto varRefShape = tilingContext_->GetInputShape(0)->GetOriginShape();
     uint64_t strides = 1;
     for (int64_t i = indexDim - 1; i >= 0; --i) {
@@ -93,12 +90,10 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, u
         frontCoreNum_ = blockNum_ % coreNum_;
         tailCoreNum_ =  tailBlockNum_ == 0 ? 0 : coreNum_ - frontCoreNum_;
     }
-    OP_LOGD(tilingContext_, "linearIndexTiling finish");
 }
 
 inline void ScatterNdUpdateArch32Tiling::Tiling4Scatter(uint64_t totalLength)
 {
-    OP_LOGD(tilingContext_, "scatterTiling start");
     uint64_t scatterAlignNum = ALIGNED_SIZE / dataTypeSize_;
     tailRow_ = totalLength / coreNum_;
     frontRow_ = tailRow_ + 1;
@@ -121,7 +116,6 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4Scatter(uint64_t totalLength)
     } else {
         copyRow_ = formDim_ == 0 ? ubLengthForUpdates_ / scatterAlignLength_ : 1;
     }
-    OP_LOGD(tilingContext_, "scatterTiling finish");
 }
 
 // Step 1: pick scatter-tile and batch shape; keep updates at most half UB so indices have room.
@@ -208,11 +202,9 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4HpCorePartition(uint64_t indexRo
 
 inline void ScatterNdUpdateArch32Tiling::Tiling4Hp(uint64_t indexRow)
 {
-    OP_LOGD(tilingContext_, "hpTiling start");
     uint64_t updateUbBytes = Tiling4HpScatterShape();
     Tiling4HpIndexTile(updateUbBytes);
     Tiling4HpCorePartition(indexRow);
-    OP_LOGD(tilingContext_, "hpTiling finish");
 }
 
 inline ge::graphStatus ScatterNdUpdateArch32Tiling::HandleViewStride()
@@ -309,9 +301,9 @@ ge::graphStatus ScatterNdUpdateArch32Tiling::SetKernelTiling()
     tilingData_.linearIndexTiling.set_sortWorkspace(sortWorkspace_);
     tilingData_.linearIndexTiling.set_isInt64Indices(isInt64Indices_);
     tilingData_.linearIndexTiling.set_needLargeIndexKernel(needLargeIndexKernel_);
-    tilingData_.linearIndexTiling.set_isViewStride0(isViewStride0_);
-    tilingData_.linearIndexTiling.set_varStride0Elements(varStride0Elements_);
-    tilingData_.linearIndexTiling.set_firstDimStrideRows(firstDimStrideRows_);
+    tilingData_.viewTiling.set_isViewStride0(isViewStride0_);
+    tilingData_.viewTiling.set_varStride0Elements(varStride0Elements_);
+    tilingData_.viewTiling.set_firstDimStrideRows(firstDimStrideRows_);
     tilingData_.scatterTiling.set_scatterLength(scatterLength_);
     tilingData_.scatterTiling.set_tailRow(tailRow_);
     tilingData_.scatterTiling.set_frontRow(frontRow_);
@@ -361,7 +353,6 @@ inline size_t ScatterNdUpdateArch32Tiling::CalcWorkSpaceSize(uint64_t indexRow)
 
 static ge::graphStatus TilingParseForScatterNdUpdateArch32(gert::TilingParseContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Enter TilingParseForScatterNdUpdateArch32.");
     auto compileInfo = context->GetCompiledInfo<ScatterNdUpdateArch32CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
@@ -377,38 +368,43 @@ static ge::graphStatus TilingParseForScatterNdUpdateArch32(gert::TilingParseCont
     OP_CHECK_IF((compileInfo->ubSize <= 0),
                 OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "TilingParseForScatterNdUpdateArch32 success. coreNum=%u, ubSize=%lu",
-            compileInfo->vectorCoreNum, compileInfo->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
 void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
 {
+    OP_LOGD(tilingContext_, "tiling for Global-------------");
     OP_LOGD(tilingContext_, "coreNum:                   %lu", coreNum_);
+    OP_LOGD(tilingContext_, "ubSize:                    %lu", ubSize_);
     OP_LOGD(tilingContext_, "tilingKey:                 %lu", tilingKey_);
     OP_LOGD(tilingContext_, "isInt64Indices:            %lu", isInt64Indices_);
     OP_LOGD(tilingContext_, "needLargeIndexKernel:      %lu", needLargeIndexKernel_);
+    OP_LOGD(tilingContext_, "isLinearIndex:             %lu", isLinearIndex_);
+    OP_LOGD(tilingContext_, "isSort:                    %lu", isSort_);
+
+    OP_LOGD(tilingContext_, "tiling for View---------------");
     OP_LOGD(tilingContext_, "isViewStride0:             %lu", isViewStride0_);
     OP_LOGD(tilingContext_, "varStride0Elements:        %lu", varStride0Elements_);
     OP_LOGD(tilingContext_, "firstDimStrideRows:        %lu", firstDimStrideRows_);
+
     OP_LOGD(tilingContext_, "tiling for LinearIndex--------");
     OP_LOGD(tilingContext_, "indexDim:                  %lu", indexDim_);
-    OP_LOGD(tilingContext_, "ubSize:                    %lu", ubSize_);
     OP_LOGD(tilingContext_, "blockLength:               %lu", blockLength_);
     OP_LOGD(tilingContext_, "blockNum:                  %lu", blockNum_);
     OP_LOGD(tilingContext_, "blockRemainLength:         %lu", blockRemainLength_);
-    OP_LOGD(tilingContext_, "tailBlockNum:              %lu", tailBlockNum_);
     OP_LOGD(tilingContext_, "frontBlockNum:             %lu", frontBlockNum_);
+    OP_LOGD(tilingContext_, "tailBlockNum:              %lu", tailBlockNum_);
     OP_LOGD(tilingContext_, "frontCoreNum:              %lu", frontCoreNum_);
     OP_LOGD(tilingContext_, "tailCoreNum:               %lu", tailCoreNum_);
     OP_LOGD(tilingContext_, "sortWorkspace:             %lu", sortWorkspace_);
     for (size_t i = 0; i < indexDim_; i++) {
-        OP_LOGD(tilingContext_, "indicesMask[%lu]:            %lu", i, indicesMask_[i]);
+        OP_LOGD(tilingContext_, "indicesMask[%zu]:            %lu", i, indicesMask_[i]);
     }
+
     OP_LOGD(tilingContext_, "tiling for Scatter------------");
     OP_LOGD(tilingContext_, "scatterLength:             %lu", scatterLength_);
-    OP_LOGD(tilingContext_, "tailRow:                   %lu", tailRow_);
     OP_LOGD(tilingContext_, "frontRow:                  %lu", frontRow_);
+    OP_LOGD(tilingContext_, "tailRow:                   %lu", tailRow_);
     OP_LOGD(tilingContext_, "frontNum:                  %lu", frontNum_);
     OP_LOGD(tilingContext_, "tailNum:                   %lu", tailNum_);
     OP_LOGD(tilingContext_, "ubLengthForUpdates:        %lu", ubLengthForUpdates_);
@@ -419,6 +415,7 @@ void ScatterNdUpdateArch32Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "scatterTileLength:         %lu", scatterTileLength_);
     OP_LOGD(tilingContext_, "scatterTileTail:           %lu", scatterTileTail_);
     OP_LOGD(tilingContext_, "scatterTileAlignLength:    %lu", scatterTileAlignLength_);
+
     OP_LOGD(tilingContext_, "tiling for HighPerformance----");
     OP_LOGD(tilingContext_, "hpCoreNum:                 %lu", hpCoreNum_);
     OP_LOGD(tilingContext_, "hpFrontIndexNum:           %lu", hpFrontIndexNum_);
@@ -453,7 +450,6 @@ static ScatterInitInfo ParseScatterShapes(gert::TilingContext* ctx, uint64_t sca
     info.indexDim = indicesShape.GetDim(indicesShape.GetDimNum() - 1);
     auto indicesDtype = ctx->GetInputDesc(1)->GetDataType();
     info.isInt64Indices = (indicesDtype == ge::DT_INT64);
-    OP_LOGD(ctx, "indicesDtype=%d, isInt64Indices=%lu", indicesDtype, info.isInt64Indices);
     info.totalLength = 1;
     for (uint64_t i = 0; i < info.indexDim; ++i) {
         info.totalLength *= varRefShape.GetDim(i);
@@ -472,7 +468,6 @@ static ScatterInitInfo ParseScatterShapes(gert::TilingContext* ctx, uint64_t sca
 
 ge::graphStatus ScatterNdUpdateArch32Tiling::Init()
 {
-    OP_LOGD(tilingContext_, "Tiling initing");
     auto info = ParseScatterShapes(tilingContext_, scatterLength_);
     indexDim_ = info.indexDim;
     isInt64Indices_ = info.isInt64Indices;
@@ -504,20 +499,17 @@ ge::graphStatus ScatterNdUpdateArch32Tiling::Init()
     }
     size_t* currentWorkSpace = tilingContext_->GetWorkspaceSizes(1);
     currentWorkSpace[0] = CalcWorkSpaceSize(info.indexRow);
-    OP_LOGD(tilingContext_, "Tiling inited");
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling dispatch entry
 static ge::graphStatus ScatterNdUpdateArch32TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "ScatterNdUpdate Arch32 Tiling running begin");
     ScatterNdUpdateArch32Tiling tilingOp(context);
     if (tilingOp.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "Tiling init fail");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "Tiling for ScatterNdUpdate Arch32 end.");
     return tilingOp.SetKernelTiling();
 }
 

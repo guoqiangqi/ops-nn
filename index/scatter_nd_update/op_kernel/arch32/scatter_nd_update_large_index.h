@@ -58,8 +58,8 @@ public:
             indicesMask_[i] = tiling.linearIndexTiling.indicesMask[i];
         }
 
-        varStride0Elements_ = tiling.linearIndexTiling.varStride0Elements;
-        firstDimStrideRows_ = tiling.linearIndexTiling.firstDimStrideRows;
+        varStride0Elements_ = tiling.viewTiling.varStride0Elements;
+        firstDimStrideRows_ = tiling.viewTiling.firstDimStrideRows;
     }
 
     __aicore__ inline void InitBuffers(TPipe& pipe)
@@ -137,14 +137,9 @@ public:
             DataCopyPad(updateLocal, updatesGm_[gmOffset], updateCopyParams, padParams);
             PipeMte2ToS();
 
-            uint64_t outOffset;
-            if constexpr (isViewStride0) {
-                outOffset = ComputeViewedRowOffset(static_cast<uint64_t>(linearIndex),
-                                                    firstDimStrideRows_, varStride0Elements_, scatterLength_)
-                            + tileIdx * scatterTileLength_;
-            } else {
-                outOffset = static_cast<uint64_t>(linearIndex) * scatterLength_ + tileIdx * scatterTileLength_;
-            }
+            uint64_t outOffset = ResolveOutOffset<isViewStride0>(
+                static_cast<uint64_t>(linearIndex), scatterLength_,
+                firstDimStrideRows_, varStride0Elements_, tileIdx * scatterTileLength_);
             DataCopyExtParams outParams{1, static_cast<uint32_t>(tileLength * sizeof(T)), 0, 0, 0};
             DataCopyPad(outputGm_[outOffset], updateLocal, outParams);
             PipeMte3ToS();

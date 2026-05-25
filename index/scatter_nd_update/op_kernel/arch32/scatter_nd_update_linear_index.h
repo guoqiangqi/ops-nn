@@ -191,25 +191,9 @@ public:
     __aicore__ inline void Compute4LinearIndex(uint64_t process, bool isTail)
     {
         uint64_t computeRow = isTail ? blockRemainLength_ : blockLength_;
-        int32_t malValue = indexDim_ * sizeof(int);
-        Duplicate<int>(indicesLocal, 0, computeRow);
-        CreateVecIndex(rangeLocal, (int)0, computeRow);
-        PipeBarrier<PIPE_V>();
-        Muls(rangeLocal, rangeLocal, malValue, computeRow);
-        PipeBarrier<PIPE_V>();
-        for (int i = 0; i < indexDim_; ++i) {
-            if (i != 0) {
-                Adds(rangeLocal, rangeLocal, (int)(sizeof(int)), computeRow);
-                PipeBarrier<PIPE_V>();
-            }
-            LocalTensor<uint32_t> rangeLocalCasted = rangeLocal.ReinterpretCast<uint32_t>();
-            Gather(addTmpLocal, indicesOriginLocal, rangeLocalCasted, (uint32_t)0, (uint32_t)computeRow);
-            PipeBarrier<PIPE_V>();
-            Muls(addTmpLocal, addTmpLocal, (int)indicesMask_[i], computeRow);
-            PipeBarrier<PIPE_V>();
-            Add(indicesLocal, indicesLocal, addTmpLocal, computeRow);
-            PipeBarrier<PIPE_V>();
-        }
+        ComputeLinearIndexFromIndices(indicesLocal, indicesOriginLocal,
+                                      addTmpLocal, rangeLocal,
+                                      indicesMask_, indexDim_, computeRow);
         if constexpr (!isSort) {
             PipeVToMte3();
         }

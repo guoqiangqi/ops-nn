@@ -37,53 +37,55 @@ public:
 
     __aicore__ inline void InitParams(const ScatterNdUpdateArch32TilingData& tiling)
     {
-        blockIdx_ = GetBlockIdx();
+        blockIdx_           = GetBlockIdx();
         indexDim_           = tiling.linearIndexTiling.indexDim;
         indicesMask_        = tiling.linearIndexTiling.indicesMask;
         scatterLength_      = tiling.scatterTiling.scatterLength;
-        varStride0Elements_ = tiling.linearIndexTiling.varStride0Elements;
-        firstDimStrideRows_ = tiling.linearIndexTiling.firstDimStrideRows;
+        varStride0Elements_ = tiling.viewTiling.varStride0Elements;
+        firstDimStrideRows_ = tiling.viewTiling.firstDimStrideRows;
 
-        hpParams_.frontIndexNum    = tiling.hpTiling.hpFrontIndexNum;
-        hpParams_.tailIndexNum     = tiling.hpTiling.hpTailIndexNum;
-        hpParams_.frontCoreNum     = tiling.hpTiling.hpFrontCoreNum;
-        hpParams_.tailCoreNum      = tiling.hpTiling.hpTailCoreNum;
-        hpParams_.indexTileLength  = tiling.hpTiling.hpIndexTileLength;
-        hpParams_.scatterTileLength = tiling.hpTiling.hpScatterTileLength;
-        hpParams_.scatterTileNum   = tiling.hpTiling.hpScatterTileNum;
-        hpParams_.scatterTileTail  = tiling.hpTiling.hpScatterTileTail;
-        hpParams_.rowBytesAligned  = tiling.hpTiling.hpRowBytesAligned;
-        hpParams_.rowsPerBatch     = tiling.hpTiling.hpRowsPerBatch;
-        slotElements_              = hpParams_.rowBytesAligned / sizeof(T);
-        rowBytes_                  = static_cast<uint32_t>(scatterLength_ * sizeof(T));
-        isRowAligned_              = (hpParams_.rowBytesAligned == rowBytes_);
+        // 直接持有 hpTiling 引用，避免一次冗余 mirror 拷贝。
+        frontIndexNum_   = tiling.hpTiling.hpFrontIndexNum;
+        tailIndexNum_    = tiling.hpTiling.hpTailIndexNum;
+        frontCoreNum_    = tiling.hpTiling.hpFrontCoreNum;
+        tailCoreNum_     = tiling.hpTiling.hpTailCoreNum;
+        indexTileLength_ = tiling.hpTiling.hpIndexTileLength;
+        scatterTileLength_ = tiling.hpTiling.hpScatterTileLength;
+        scatterTileNum_  = tiling.hpTiling.hpScatterTileNum;
+        scatterTileTail_ = tiling.hpTiling.hpScatterTileTail;
+        rowBytesAligned_ = tiling.hpTiling.hpRowBytesAligned;
+        rowsPerBatch_    = tiling.hpTiling.hpRowsPerBatch;
 
-        if (blockIdx_ < hpParams_.frontCoreNum) {
-            ownRows_  = hpParams_.frontIndexNum;
-            ownStart_ = blockIdx_ * hpParams_.frontIndexNum;
-        } else if (blockIdx_ < hpParams_.frontCoreNum + hpParams_.tailCoreNum) {
-            ownRows_  = hpParams_.tailIndexNum;
-            ownStart_ = hpParams_.frontCoreNum * hpParams_.frontIndexNum +
-                        (blockIdx_ - hpParams_.frontCoreNum) * hpParams_.tailIndexNum;
+        slotElements_  = rowBytesAligned_ / sizeof(T);
+        rowBytes_      = static_cast<uint32_t>(scatterLength_ * sizeof(T));
+        isRowAligned_  = (rowBytesAligned_ == rowBytes_);
+
+        if (blockIdx_ < frontCoreNum_) {
+            ownRows_  = frontIndexNum_;
+            ownStart_ = blockIdx_ * frontIndexNum_;
+        } else if (blockIdx_ < frontCoreNum_ + tailCoreNum_) {
+            ownRows_  = tailIndexNum_;
+            ownStart_ = frontCoreNum_ * frontIndexNum_ +
+                        (blockIdx_ - frontCoreNum_) * tailIndexNum_;
         } else {
             ownRows_  = 0;
             ownStart_ = 0;
         }
 
-        if (hpParams_.indexTileLength == 0 || ownRows_ == 0) {
+        if (indexTileLength_ == 0 || ownRows_ == 0) {
             tileNum_  = 0;
             tileTail_ = 0;
         } else {
-            tileNum_  = (ownRows_ + hpParams_.indexTileLength - 1) / hpParams_.indexTileLength;
-            tileTail_ = ownRows_ - (tileNum_ - 1) * hpParams_.indexTileLength;
+            tileNum_  = (ownRows_ + indexTileLength_ - 1) / indexTileLength_;
+            tileTail_ = ownRows_ - (tileNum_ - 1) * indexTileLength_;
         }
     }
 
     __aicore__ inline void InitBuffers(TPipe& pipe)
     {
         uint64_t coeff = std::is_same_v<IndicesT, int64_t> ? (2 * indexDim_ + 3) : (indexDim_ + 3);
-        uint64_t slotBytes = hpParams_.rowsPerBatch * hpParams_.rowBytesAligned;
-        pipe.InitBuffer(allUbBuf_, coeff * hpParams_.indexTileLength * sizeof(int));
+        uint64_t slotBytes = rowsPerBatch_ * rowBytesAligned_;
+        pipe.InitBuffer(allUbBuf_, coeff * indexTileLength_ * sizeof(int));
         // Two explicit slots for ping-pong MTE2/MTE3, managed via EVENT_ID0/EVENT_ID1.
         // Tiling already budgeted 2 slots' worth of UB (HP_DOUBLE_BUFFER * slotBytes).
         pipe.InitBuffer(slotBufA_, slotBytes);
@@ -92,17 +94,17 @@ public:
         allUbLocal_ = allUbBuf_.Get<int>();
         uint64_t off = 0;
         indicesLocal_ = allUbLocal_[off];
-        off += hpParams_.indexTileLength;
+        off += indexTileLength_;
         if constexpr (std::is_same_v<IndicesT, int64_t>) {
             indicesInt64Local_  = allUbLocal_[off].ReinterpretCast<int64_t>();
             indicesOriginLocal_ = allUbLocal_[off];
-            off += hpParams_.indexTileLength * indexDim_ * 2;
+            off += indexTileLength_ * indexDim_ * 2;
         } else {
             indicesOriginLocal_ = allUbLocal_[off];
-            off += hpParams_.indexTileLength * indexDim_;
+            off += indexTileLength_ * indexDim_;
         }
         addTmpLocal_ = allUbLocal_[off];
-        off += hpParams_.indexTileLength;
+        off += indexTileLength_;
         rangeLocal_  = allUbLocal_[off];
     }
 
@@ -128,12 +130,14 @@ public:
 
         for (uint64_t t = 0; t < tileNum_; ++t) {
             bool isTail = (t == tileNum_ - 1);
-            uint64_t rows = isTail ? tileTail_ : hpParams_.indexTileLength;
+            uint64_t rows = isTail ? tileTail_ : indexTileLength_;
             CopyIndicesIn(t, rows);
             if constexpr (std::is_same_v<IndicesT, int64_t>) {
                 CastToInt32(rows);
             }
-            Compute4LinearIndex(rows);
+            ComputeLinearIndexFromIndices(indicesLocal_, indicesOriginLocal_,
+                                          addTmpLocal_, rangeLocal_,
+                                          indicesMask_, indexDim_, rows);
             PipeVToS();
             ScatterTile(t, rows);
         }
@@ -145,7 +149,7 @@ public:
 
     __aicore__ inline void CopyIndicesIn(uint64_t process, uint64_t rows)
     {
-        uint64_t gmOffset = process * hpParams_.indexTileLength * indexDim_;
+        uint64_t gmOffset = process * indexTileLength_ * indexDim_;
         if constexpr (std::is_same_v<IndicesT, int64_t>) {
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(rows * indexDim_ * sizeof(int64_t)), 0, 0, 0};
             DataCopyPadExtParams<int64_t> padParams{true, 0, 0, 0};
@@ -164,32 +168,9 @@ public:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void Compute4LinearIndex(uint64_t rows)
-    {
-        int32_t mulValue = indexDim_ * sizeof(int);
-        Duplicate<int>(indicesLocal_, 0, rows);
-        CreateVecIndex(rangeLocal_, (int)0, rows);
-        PipeBarrier<PIPE_V>();
-        Muls(rangeLocal_, rangeLocal_, mulValue, rows);
-        PipeBarrier<PIPE_V>();
-        for (uint64_t i = 0; i < indexDim_; ++i) {
-            if (i != 0) {
-                Adds(rangeLocal_, rangeLocal_, (int)(sizeof(int)), rows);
-                PipeBarrier<PIPE_V>();
-            }
-            LocalTensor<uint32_t> rangeCasted = rangeLocal_.ReinterpretCast<uint32_t>();
-            Gather(addTmpLocal_, indicesOriginLocal_, rangeCasted, (uint32_t)0, (uint32_t)rows);
-            PipeBarrier<PIPE_V>();
-            Muls(addTmpLocal_, addTmpLocal_, (int)indicesMask_[i], rows);
-            PipeBarrier<PIPE_V>();
-            Add(indicesLocal_, indicesLocal_, addTmpLocal_, rows);
-            PipeBarrier<PIPE_V>();
-        }
-    }
-
     __aicore__ inline void ScatterTile(uint64_t process, uint64_t rows)
     {
-        if (hpParams_.scatterTileNum > 1) {
+        if (scatterTileNum_ > 1) {
             ScatterTileSlice(process, rows);
         } else if (isRowAligned_) {
             ScatterTileBatchImpl<true>(process, rows);
@@ -210,17 +191,17 @@ public:
         if (rows == 0) {
             return;
         }
-        const uint64_t srcBase  = process * hpParams_.indexTileLength;
-        const uint64_t batchNum = (rows + hpParams_.rowsPerBatch - 1) / hpParams_.rowsPerBatch;
-        const uint64_t gmInStep = hpParams_.rowsPerBatch * scatterLength_;
+        const uint64_t srcBase  = process * indexTileLength_;
+        const uint64_t batchNum = (rows + rowsPerBatch_ - 1) / rowsPerBatch_;
+        const uint64_t gmInStep = rowsPerBatch_ * scatterLength_;
         const DataCopyPadExtParams<T> pad{true, 0, 0, 0};
         const DataCopyExtParams       pout{1, rowBytes_, 0, 0, 0};
 
         uint64_t batchBegin = 0;
         uint64_t gmIn       = srcBase * scatterLength_;
         for (uint64_t b = 0; b + 1 < batchNum; ++b) {
-            DoBatch<IsAligned>(batchBegin, hpParams_.rowsPerBatch, gmIn, pad, pout);
-            batchBegin += hpParams_.rowsPerBatch;
+            DoBatch<IsAligned>(batchBegin, rowsPerBatch_, gmIn, pad, pout);
+            batchBegin += rowsPerBatch_;
             gmIn       += gmInStep;
         }
         DoBatch<IsAligned>(batchBegin, rows - batchBegin, gmIn, pad, pout);
@@ -261,13 +242,8 @@ public:
         uint64_t idx      = batchBegin;
         for (uint64_t k = 0; k < batchRows; ++k) {
             uint64_t linearIndex = static_cast<uint64_t>(indicesLocal_.GetValue(idx));
-            uint64_t gmOut;
-            if constexpr (isViewStride0) {
-                gmOut = ComputeViewedRowOffset(linearIndex, firstDimStrideRows_,
-                                               varStride0Elements_, scatterLength_);
-            } else {
-                gmOut = linearIndex * scatterLength_;
-            }
+            uint64_t gmOut = ResolveOutOffset<isViewStride0>(
+                linearIndex, scatterLength_, firstDimStrideRows_, varStride0Elements_, 0);
             DataCopyPad(outputGm_[gmOut], buf[ubOffset], pout);
             ubOffset += slotElements_;
             ++idx;
@@ -281,22 +257,17 @@ public:
     // Slice mode: one row exceeds half UB → split each row into scatter tiles, no batching.
     __aicore__ inline void ScatterTileSlice(uint64_t process, uint64_t rows)
     {
-        uint64_t srcBase = process * hpParams_.indexTileLength;
+        uint64_t srcBase = process * indexTileLength_;
         for (uint64_t i = 0; i < rows; ++i) {
             int64_t linearIndex = static_cast<int64_t>(indicesLocal_.GetValue(i));
             uint64_t srcRow = srcBase + i;
-            uint64_t outRowOffset;
-            if constexpr (isViewStride0) {
-                outRowOffset = ComputeViewedRowOffset(static_cast<uint64_t>(linearIndex),
-                                                     firstDimStrideRows_, varStride0Elements_, scatterLength_);
-            } else {
-                outRowOffset = static_cast<uint64_t>(linearIndex) * scatterLength_;
-            }
             DataCopyPadExtParams<T> pad{true, 0, 0, 0};
-            for (uint64_t s = 0; s < hpParams_.scatterTileNum; ++s) {
-                uint64_t len = (s == hpParams_.scatterTileNum - 1) ? hpParams_.scatterTileTail : hpParams_.scatterTileLength;
-                uint64_t gmIn  = srcRow * scatterLength_ + s * hpParams_.scatterTileLength;
-                uint64_t gmOut = outRowOffset + s * hpParams_.scatterTileLength;
+            for (uint64_t s = 0; s < scatterTileNum_; ++s) {
+                uint64_t len = (s == scatterTileNum_ - 1) ? scatterTileTail_ : scatterTileLength_;
+                uint64_t gmIn  = srcRow * scatterLength_ + s * scatterTileLength_;
+                uint64_t gmOut = ResolveOutOffset<isViewStride0>(
+                    static_cast<uint64_t>(linearIndex), scatterLength_,
+                    firstDimStrideRows_, varStride0Elements_, s * scatterTileLength_);
 
                 // Ping-pong same as DoBatch so tile s+1's MTE2 overlaps tile s's MTE3.
                 event_t evt = pingPongFlag_ ? EVENT_ID1 : EVENT_ID0;
@@ -343,7 +314,18 @@ private:
     uint64_t varStride0Elements_ = 0;
     uint64_t firstDimStrideRows_ = 0;
 
-    HpKernelParams hpParams_;
+    // HP tiling 字段（与 tiling.hpTiling 1:1 对应）
+    uint64_t frontIndexNum_ = 0;
+    uint64_t tailIndexNum_ = 0;
+    uint64_t frontCoreNum_ = 0;
+    uint64_t tailCoreNum_ = 0;
+    uint64_t indexTileLength_ = 0;
+    uint64_t scatterTileLength_ = 0;
+    uint64_t scatterTileNum_ = 1;
+    uint64_t scatterTileTail_ = 0;
+    uint64_t rowBytesAligned_ = 0;
+    uint64_t rowsPerBatch_ = 1;
+
     uint64_t slotElements_ = 0;
     uint32_t rowBytes_ = 0;
     bool isRowAligned_ = false;

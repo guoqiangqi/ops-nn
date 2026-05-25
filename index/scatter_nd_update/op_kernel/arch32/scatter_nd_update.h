@@ -51,8 +51,8 @@ public:
         scatterTileTail_ = tiling.scatterTiling.scatterTileTail;
         scatterTileAlignLength_ = tiling.scatterTiling.scatterTileAlignLength;
 
-        varStride0Elements_ = tiling.linearIndexTiling.varStride0Elements;
-        firstDimStrideRows_ = tiling.linearIndexTiling.firstDimStrideRows;
+        varStride0Elements_ = tiling.viewTiling.varStride0Elements;
+        firstDimStrideRows_ = tiling.viewTiling.firstDimStrideRows;
     }
 
     __aicore__ inline void InitBuffers(TPipe& pipe)
@@ -209,14 +209,9 @@ public:
             int64_t curIdxValue = indiceLocal.GetValue(i);
             if (curIdxValue == lastProcessedIdx_) continue;
             lastProcessedIdx_ = curIdxValue;
-            uint64_t outOffset;
-            if constexpr (isViewStride0) {
-                outOffset = ComputeViewedRowOffset(static_cast<uint64_t>(curIdxValue),
-                                                   firstDimStrideRows_, varStride0Elements_, scatterLength_)
-                            + tileIdx * scatterTileLength_;
-            } else {
-                outOffset = static_cast<uint64_t>(curIdxValue) * scatterLength_ + tileIdx * scatterTileLength_;
-            }
+            uint64_t outOffset = ResolveOutOffset<isViewStride0>(
+                static_cast<uint64_t>(curIdxValue), scatterLength_,
+                firstDimStrideRows_, varStride0Elements_, tileIdx * scatterTileLength_);
             uint64_t updateOffset = (curIdx + inUbNum - 1 - i) * scatterTileAlignLength_;
             DataCopyPad(outputGm_[outOffset], updateLocal[updateOffset], outParams);
         }

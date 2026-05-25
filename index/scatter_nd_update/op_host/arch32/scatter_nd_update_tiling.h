@@ -56,12 +56,17 @@ TILING_DATA_FIELD_DEF(uint64_t, sortWorkspace)
 TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, indicesMask)
 TILING_DATA_FIELD_DEF(uint64_t, isInt64Indices)
 TILING_DATA_FIELD_DEF(uint64_t, needLargeIndexKernel)
+END_TILING_DATA_DEF
+
+REGISTER_TILING_DATA_CLASS(ScatterNdUpdateLinearIndexTilingOp, ScatterNdUpdateLinearIndexTiling)
+
+BEGIN_TILING_DATA_DEF(ScatterNdUpdateViewTiling)
 TILING_DATA_FIELD_DEF(uint64_t, isViewStride0)
 TILING_DATA_FIELD_DEF(uint64_t, varStride0Elements)
 TILING_DATA_FIELD_DEF(uint64_t, firstDimStrideRows)
 END_TILING_DATA_DEF
 
-REGISTER_TILING_DATA_CLASS(ScatterNdUpdateLinearIndexTilingOp, ScatterNdUpdateLinearIndexTiling)
+REGISTER_TILING_DATA_CLASS(ScatterNdUpdateViewTilingOp, ScatterNdUpdateViewTiling)
 
 BEGIN_TILING_DATA_DEF(ScatterNdUpdateHpTiling)
 TILING_DATA_FIELD_DEF(uint64_t, hpCoreNum)
@@ -83,6 +88,7 @@ BEGIN_TILING_DATA_DEF(ScatterNdUpdateArch32TilingData)
 TILING_DATA_FIELD_DEF_STRUCT(ScatterNdUpdateScatterTiling, scatterTiling)
 TILING_DATA_FIELD_DEF_STRUCT(ScatterNdUpdateLinearIndexTiling, linearIndexTiling)
 TILING_DATA_FIELD_DEF_STRUCT(ScatterNdUpdateHpTiling, hpTiling)
+TILING_DATA_FIELD_DEF_STRUCT(ScatterNdUpdateViewTiling, viewTiling)
 END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(ScatterNdUpdate, ScatterNdUpdateArch32TilingData)

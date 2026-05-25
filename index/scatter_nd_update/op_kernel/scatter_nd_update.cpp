@@ -96,7 +96,7 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
 #if (defined(DTYPE_VAR))
     // tilingKey: indexType * 10 + sortFlag
     // indexType: 1=int32, 2=int64(cast), 3=int64(large); sortFlag: 0=unsorted, 1=sorted
-    bool isView = tilingData.linearIndexTiling.isViewStride0 != 0;
+    bool isView = tilingData.viewTiling.isViewStride0 != 0;
 #if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
     // HP path: split by indices, fuse LinearIndex + Scatter on each core, no SyncAll.
     // Trade-off: writes to duplicate indices are non-deterministic across cores.
