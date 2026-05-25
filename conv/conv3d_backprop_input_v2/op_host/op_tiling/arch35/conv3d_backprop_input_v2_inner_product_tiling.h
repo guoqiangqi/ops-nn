@@ -101,7 +101,7 @@ protected:
 
 private:
     bool CheckC04Enable();
-    bool checkBasicSplitKCondition();
+    bool checkBasicKSplitKCondition();
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     bool CheckVecTransEnable(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
