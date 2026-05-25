@@ -164,15 +164,14 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     return true;
 }
 
-bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+static bool ValidateDilationsBasicInfo(const char* op_name, const gert::RuntimeAttrs* attrs,
+    const gert::ContinuousVector*& dilations)
 {
-    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    const auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
         OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
         return false;
     }
-    const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
+    dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
     if (dilations == nullptr) {
         OP_LOGE(op_name, "failed to get dilations from context.");
         OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value");
@@ -183,49 +182,52 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
         OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilations length", std::to_string(dilations->GetSize()), std::to_string(CONV_BACKPROP_SHAPE_DIM));
         return false;
     }
-    const int64_t *dilations_data = static_cast<const int64_t *>(dilations->GetData());
-    std::vector<int64_t> normalized_dilations(dilations->GetSize(), 0);
-    const ge::Format input_format = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
-    OP_CHECK_IF(!GetNCDHWShape(dilations_data, normalized_dilations.data(), input_format),
-        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
+    return true;
+}
 
-    // check param limit
+static bool CheckDilationsNC(const char* op_name, const std::vector<int64_t>& normalized_dilations)
+{
     if (normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1) {
         OP_LOGE(op_name, "dilation_n and dilation_c's dim must be 1, current dilation_n is %ld, dilation_c is %ld.",
             normalized_dilations[NCDHW_N_INDEX], normalized_dilations[NCDHW_C_INDEX]);
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1");
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", 
+            std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1");
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
-                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER))), {
-        OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
-        normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER);
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(normalized_dilations[NCDHW_D_INDEX]), "The value of dilation_d must be [%d, %d]", DILATION_LOWWER, SHAPE_UPPER);
-        return false;
-    }
-    int32_t dilation_limit = IsArchAfter35(context) ? SHAPE_UPPER : DILATION_UPPER;
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
-                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
-        OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
-        normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit);
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(normalized_dilations[NCDHW_H_INDEX]), "The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit);
-        return false;
-        }
-        
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],
-                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
-        OP_LOGE(op_name, "dilation_w is invalid, current is %ld, dilation_w support range [%d, %d]",
-        normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit);
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(normalized_dilations[NCDHW_W_INDEX]), "The value of dilation_w must be [%d, %d]", DILATION_LOWWER, dilation_limit);
-        return false;
-    }
-        
-    // dilation attrs
-    runInfoV2.dilation_d = normalized_dilations[NCDHW_D_INDEX];
-    runInfoV2.dilation_h = normalized_dilations[NCDHW_H_INDEX];
-    runInfoV2.dilation_w = normalized_dilations[NCDHW_W_INDEX];
+    return true;
+}
 
-    // recal dilation, if kernel d/h/w is equal to 1, dilation d/h/w should be set to 1
+static bool CheckDilationsRange(const char* op_name, const std::vector<int64_t>& normalized_dilations, int32_t dilation_limit)
+{
+    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER))) {
+        OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
+            normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(normalized_dilations[NCDHW_D_INDEX]), 
+            "The value of dilation_d must be [%d, %d]", DILATION_LOWWER, SHAPE_UPPER);
+        return false;
+    }
+    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
+        OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
+            normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(normalized_dilations[NCDHW_H_INDEX]), 
+            "The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit);
+        return false;
+    }
+    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
+        OP_LOGE(op_name, "dilation_w is invalid, current is %ld, dilation_w support range [%d, %d]",
+            normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(normalized_dilations[NCDHW_W_INDEX]), 
+            "The value of dilation_w must be [%d, %d]", DILATION_LOWWER, dilation_limit);
+        return false;
+    }
+    return true;
+}
+
+static void AdjustDilationByKernel(Conv3dBpFilterV2RunInfo &runInfoV2)
+{
     if (runInfoV2.kd == 1) {
         runInfoV2.dilation_d = 1;
     }
@@ -235,6 +237,36 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     if (runInfoV2.kw == 1) {
         runInfoV2.dilation_w = 1;
     }
+}
+
+bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    const auto attrs = context->GetAttrs();
+    const gert::ContinuousVector* dilations = nullptr;
+    if (!ValidateDilationsBasicInfo(op_name, attrs, dilations)) {
+        return false;
+    }
+
+    const int64_t *dilations_data = static_cast<const int64_t *>(dilations->GetData());
+    std::vector<int64_t> normalized_dilations(dilations->GetSize(), 0);
+    const ge::Format input_format = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
+    OP_CHECK_IF(!GetNCDHWShape(dilations_data, normalized_dilations.data(), input_format),
+        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
+
+    if (!CheckDilationsNC(op_name, normalized_dilations)) {
+        return false;
+    }
+
+    int32_t dilation_limit = IsArchAfter35(context) ? SHAPE_UPPER : DILATION_UPPER;
+    if (!CheckDilationsRange(op_name, normalized_dilations, dilation_limit)) {
+        return false;
+    }
+
+    runInfoV2.dilation_d = normalized_dilations[NCDHW_D_INDEX];
+    runInfoV2.dilation_h = normalized_dilations[NCDHW_H_INDEX];
+    runInfoV2.dilation_w = normalized_dilations[NCDHW_W_INDEX];
+    AdjustDilationByKernel(runInfoV2);
     return true;
 }
 
@@ -254,10 +286,8 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs *attrs, Conv3dBpF
     }
 }
 
-bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2, int32_t filter_shape_c)
+static bool ValidateGroupsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, int32_t& groups)
 {
-    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    const auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
         OP_LOGE(op_name, "failed to get attrs from context.");
         OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
@@ -269,16 +299,20 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value");
         return false;
     }
-    int32_t groups = static_cast<int32_t>(*groups_attr);
+    groups = static_cast<int32_t>(*groups_attr);
     if (groups <= 0) {
         OP_LOGE(op_name, "groups [%d] should be greater than 0.", groups);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(groups), "The value of groups must be greater than 0");
         return false;
     }
+    return true;
+}
 
-    int64_t actual_groups = static_cast<int64_t>(runInfoV2.ci) / filter_shape_c;
+static bool ValidateGroupsValue(const char* op_name, int32_t groups, int32_t actual_groups,
+    const Conv3dBpFilterV2RunInfo& runInfoV2, int32_t filter_shape_c)
+{
     if (groups == 1) {
-        groups = static_cast<int32_t>(actual_groups);
+        groups = actual_groups;
         OP_LOGD(op_name, "set groups=%d, x_channel(%d) / filter_channel(%d)", groups, runInfoV2.ci, filter_shape_c);
     } else if (actual_groups != static_cast<int64_t>(groups)) {
         OP_LOGE(op_name, "x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
@@ -286,10 +320,9 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
             "x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
         return false;
     }
-
     if ((runInfoV2.co % groups) != 0) {
-        OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co , groups);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "groups", std::to_string(groups), "out_channels(%d) %% groups(%d) != 0", runInfoV2.co , groups);
+        OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co, groups);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "groups", std::to_string(groups), "out_channels(%d) %% groups(%d) != 0", runInfoV2.co, groups);
         return false;
     }
     if (groups < 1 || groups > UINT16_MAX) {
@@ -297,14 +330,11 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(groups), "The value of groups must be in range: [1, %d]", UINT16_MAX);
         return false;
     }
+    return true;
+}
 
-    runInfoV2.groups = groups;
-    SetHf32Flag(op_name, attrs, runInfoV2);
-
-    // 分组卷积在arch35的tiling阶段会计算扩维系数，此处跳过
-    OP_CHECK_IF(IsArchAfter35(context), OP_LOGD(op_name, "DAV_3510 does not need to calculate factor in utils."), return true);
-
-    // groups attrs
+static bool CalculateMagFactor(const char* op_name, int32_t groups, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
     int32_t mag_factor = 1;
     if (groups == 1) {
         runInfoV2.real_g = 1;
@@ -320,7 +350,11 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         runInfoV2.real_g = (groups + mag_factor - 1) / mag_factor;
     }
     runInfoV2.mag_factor = mag_factor;
+    return true;
+}
 
+static void SetCin1Cout1G(Conv3dBpFilterV2RunInfo& runInfoV2, int32_t groups, int32_t mag_factor)
+{
     if (runInfoV2.a_dtype == ge::DT_FLOAT) {
         runInfoV2.cin1_g = Ops::Base::CeilDiv(mag_factor * runInfoV2.ci / groups, static_cast<int32_t>(runInfoV2.k0));
         runInfoV2.cout1_g = Ops::Base::CeilAlign(mag_factor * runInfoV2.co / groups, static_cast<int32_t>(BLOCK_CUBE)) / runInfoV2.k0;
@@ -328,6 +362,30 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         runInfoV2.cin1_g = (mag_factor * runInfoV2.ci / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
         runInfoV2.cout1_g = (mag_factor * runInfoV2.co / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
     }
+}
+
+bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2, int32_t filter_shape_c)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    int32_t groups = 0;
+    if (!ValidateGroupsAttr(op_name, context->GetAttrs(), groups)) {
+        return false;
+    }
+
+    int32_t actual_groups = static_cast<int32_t>(runInfoV2.ci) / filter_shape_c;
+    if (!ValidateGroupsValue(op_name, groups, actual_groups, runInfoV2, filter_shape_c)) {
+        return false;
+    }
+
+    runInfoV2.groups = groups;
+    SetHf32Flag(op_name, context->GetAttrs(), runInfoV2);
+
+    OP_CHECK_IF(IsArchAfter35(context), OP_LOGD(op_name, "DAV_3510 does not need to calculate factor in utils."), return true);
+
+    if (!CalculateMagFactor(op_name, groups, runInfoV2)) {
+        return false;
+    }
+    SetCin1Cout1G(runInfoV2, groups, runInfoV2.mag_factor);
     return true;
 }
 
@@ -422,17 +480,16 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
     return true;
 }
 
-bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+static bool ValidateGradOutputDesc(const char* op_name, const gert::TilingContext* context,
+    const gert::CompileTimeTensorDesc*& gradOutputDesc, const gert::StorageShape*& gradOutputShape)
 {
-    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    const gert::CompileTimeTensorDesc *gradOutputDesc = context->GetInputDesc(OUT_BACKPROP_DESC);
+    gradOutputDesc = context->GetInputDesc(OUT_BACKPROP_DESC);
     if (gradOutputDesc == nullptr) {
         OP_LOGE(op_name, "failed to get out_backprop desc.");
         CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop desc.");
         return false;
     }
-    const ge::Format gradOutputFormat = gradOutputDesc->GetOriginFormat();
-    const gert::StorageShape *gradOutputShape = context->GetInputShape(OUT_BACKPROP_DESC);
+    gradOutputShape = context->GetInputShape(OUT_BACKPROP_DESC);
     if (gradOutputShape == nullptr) {
         OP_LOGE(op_name, "failed to get out_backprop shape.");
         CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop shape.");
@@ -443,51 +500,46 @@ bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunIn
         OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "out_backprop origin shape dims", std::to_string(gradOutputShape->GetOriginShape().GetDimNum()), "%ld", CONV_BACKPROP_SHAPE_DIM);
         return false;
     }
+    return true;
+}
 
-    std::vector<int64_t> normalized_dedy_shape(CONV_BACKPROP_SHAPE_DIM, 0);
-    OP_CHECK_IF(!GetNCDHWShape(gradOutputShape->GetOriginShape(), normalized_dedy_shape.data(), gradOutputFormat),
-        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_N_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+static bool CheckGradOutputShapeRange(const char* op_name, const std::vector<int64_t>& normalized_dedy_shape)
+{
+    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "out_backprop_batch is invalid, current is %ld, out_backprop_batch support range [%d, %d]",
-        normalized_dedy_shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_dedy_shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_batch", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]), "out_backprop_batch must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_C_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "out_backprop_c is invalid, current is %ld, out_backprop_c support range [%d, %d]",
-        normalized_dedy_shape[NCDHW_C_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_dedy_shape[NCDHW_C_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_c", std::to_string(normalized_dedy_shape[NCDHW_C_INDEX]), "out_backprop_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_D_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "out_backprop_d is invalid, current is %ld, out_backprop_d support range [%d, %d]",
-        normalized_dedy_shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_dedy_shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(normalized_dedy_shape[NCDHW_D_INDEX]), "out_backprop_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_H_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "out_backprop_h is invalid, current is %ld, out_backprop_h support range [%d, %d]",
-        normalized_dedy_shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_dedy_shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_h", std::to_string(normalized_dedy_shape[NCDHW_H_INDEX]), "out_backprop_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_W_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "out_backprop_w is invalid, current is %ld, out_backprop_w support range [%d, %d]",
-        normalized_dedy_shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_dedy_shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_w", std::to_string(normalized_dedy_shape[NCDHW_W_INDEX]), "out_backprop_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
-    runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
-    runInfoV2.dout = normalized_dedy_shape[NCDHW_D_INDEX];
-    runInfoV2.ho = normalized_dedy_shape[NCDHW_H_INDEX];
-    runInfoV2.wo = normalized_dedy_shape[NCDHW_W_INDEX];
+    return true;
+}
 
+static bool SetGradOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* gradOutputDesc, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
     runInfoV2.b_dtype = gradOutputDesc->GetDataType();
     int32_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
     if (b_dtype_bytes == -1) {
@@ -499,17 +551,44 @@ bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunIn
     return true;
 }
 
-bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    const gert::CompileTimeTensorDesc *outputDesc = context->GetOutputDesc(OUTPUT_DESC);
+    const gert::CompileTimeTensorDesc *gradOutputDesc = nullptr;
+    const gert::StorageShape *gradOutputShape = nullptr;
+    if (!ValidateGradOutputDesc(op_name, context, gradOutputDesc, gradOutputShape)) {
+        return false;
+    }
+
+    const ge::Format gradOutputFormat = gradOutputDesc->GetOriginFormat();
+    std::vector<int64_t> normalized_dedy_shape(CONV_BACKPROP_SHAPE_DIM, 0);
+    OP_CHECK_IF(!GetNCDHWShape(gradOutputShape->GetOriginShape(), normalized_dedy_shape.data(), gradOutputFormat),
+        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
+
+    if (!CheckGradOutputShapeRange(op_name, normalized_dedy_shape)) {
+        return false;
+    }
+
+    runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
+    runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
+    runInfoV2.dout = normalized_dedy_shape[NCDHW_D_INDEX];
+    runInfoV2.ho = normalized_dedy_shape[NCDHW_H_INDEX];
+    runInfoV2.wo = normalized_dedy_shape[NCDHW_W_INDEX];
+
+    return SetGradOutputDtypeBytes(op_name, gradOutputDesc, runInfoV2);
+}
+
+static bool ValidateOutputDescBasic(const char* op_name, const gert::TilingContext* context,
+    const gert::CompileTimeTensorDesc*& outputDesc, const gert::StorageShape*& outputShape, ge::Format& output_format)
+{
+    outputDesc = context->GetOutputDesc(OUTPUT_DESC);
     if (outputDesc == nullptr) {
         OP_LOGE(op_name, "failed to get output desc.");
         CUBE_INNER_ERR_REPORT(op_name, "failed to get output desc.");
         return false;
     }
-    const ge::Format output_format = outputDesc->GetOriginFormat();
-    const gert::StorageShape *outputShape = context->GetOutputShape(OUTPUT_DESC);
+    output_format = outputDesc->GetOriginFormat();
+    outputShape = context->GetOutputShape(OUTPUT_DESC);
     if (outputShape == nullptr) {
         OP_LOGE(op_name, "failed to get output shape.");
         CUBE_INNER_ERR_REPORT(op_name, "failed to get output shape.");
@@ -520,17 +599,18 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
         CUBE_INNER_ERR_REPORT(op_name, "output origin shape dims is invalid.");
         return false;
     }
-    std::vector<int64_t> normalized_output_shape(CONV_BACKPROP_SHAPE_DIM, 0);
-    OP_CHECK_IF(!GetNCDHWShape(outputShape->GetOriginShape(), normalized_output_shape.data(), output_format),
-        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
+    return true;
+}
 
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_C_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+static bool ValidateFilterShapeC(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2,
+    const std::vector<int64_t>& normalized_output_shape, int32_t& filter_shape_ci)
+{
+    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "filter_shape_c(%ld) is out of int32_t range.", normalized_output_shape[NCDHW_C_INDEX]);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(normalized_output_shape[NCDHW_C_INDEX]), "filter_shape_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    int32_t filter_shape_ci = normalized_output_shape[NCDHW_C_INDEX];
+    filter_shape_ci = normalized_output_shape[NCDHW_C_INDEX];
     if (filter_shape_ci <= 0) {
         OP_LOGE(op_name, "filter_shape_c(%d) should be greater than 0.", filter_shape_ci);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(filter_shape_ci), "filter_shape_c must be a positive number");
@@ -538,35 +618,37 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
     }
     if (runInfoV2.ci % filter_shape_ci != 0) {
         OP_LOGE(op_name, "x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), "x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), "x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci);
         return false;
     }
+    return true;
+}
 
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_D_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>& normalized_output_shape)
+{
+    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "output_shape_d is invalid, current is %ld, output_shape_d support range [%d, %d]",
-        normalized_output_shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_output_shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_d", std::to_string(normalized_output_shape[NCDHW_D_INDEX]), "output_shape_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_H_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "output_shape_h is invalid, current is %ld, output_shape_h support range [%d, %d]",
-        normalized_output_shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_output_shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_h", std::to_string(normalized_output_shape[NCDHW_H_INDEX]), "output_shape_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_W_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
         OP_LOGE(op_name, "output_shape_w is invalid, current is %ld, output_shape_w support range [%d, %d]",
-        normalized_output_shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER);
+            normalized_output_shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_w", std::to_string(normalized_output_shape[NCDHW_W_INDEX]), "output_shape_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER);
         return false;
     }
-    runInfoV2.kd = normalized_output_shape[NCDHW_D_INDEX];
-    runInfoV2.kh = normalized_output_shape[NCDHW_H_INDEX];
-    runInfoV2.kw = normalized_output_shape[NCDHW_W_INDEX];
+    return true;
+}
 
+static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* outputDesc, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
     runInfoV2.c_dtype = outputDesc->GetDataType();
     int32_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
     if (c_dtype_bytes == -1) {
@@ -575,6 +657,39 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
         return false;
     }
     runInfoV2.c_dtype_bytes = c_dtype_bytes;
+    return true;
+}
+
+bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    const gert::CompileTimeTensorDesc *outputDesc = nullptr;
+    const gert::StorageShape *outputShape = nullptr;
+    ge::Format output_format;
+    if (!ValidateOutputDescBasic(op_name, context, outputDesc, outputShape, output_format)) {
+        return false;
+    }
+
+    std::vector<int64_t> normalized_output_shape(CONV_BACKPROP_SHAPE_DIM, 0);
+    OP_CHECK_IF(!GetNCDHWShape(outputShape->GetOriginShape(), normalized_output_shape.data(), output_format),
+        OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
+
+    int32_t filter_shape_ci = 0;
+    if (!ValidateFilterShapeC(op_name, runInfoV2, normalized_output_shape, filter_shape_ci)) {
+        return false;
+    }
+
+    if (!CheckOutputShapeDHW(op_name, normalized_output_shape)) {
+        return false;
+    }
+
+    runInfoV2.kd = normalized_output_shape[NCDHW_D_INDEX];
+    runInfoV2.kh = normalized_output_shape[NCDHW_H_INDEX];
+    runInfoV2.kw = normalized_output_shape[NCDHW_W_INDEX];
+
+    if (!SetOutputDtypeBytes(op_name, outputDesc, runInfoV2)) {
+        return false;
+    }
 
     return SetGroupsAttrs(context, runInfoV2, filter_shape_ci);
 }
@@ -633,22 +748,14 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     return true;
 }
 
-bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+static bool ValidatePadsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, const gert::ContinuousVector*& pads)
 {
-    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    // set strides
-    OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set strides attrs."), return false);
-    // set dilation
-    OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set dilation attrs."), return false);
-    // set pads
-    const auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
         OP_LOGE(op_name, "failed to get attrs from context.");
         OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
         return false;
     }
-
-    const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
+    pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     if (pads == nullptr) {
         OP_LOGE(op_name, "get pads from context fail.");
         CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail.");
@@ -659,7 +766,11 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()), std::to_string(CONV_BACKPROP_PADS_DIM));
         return false;
     }
-    const int64_t *pads_data = static_cast<const int64_t *>(pads->GetData());
+    return true;
+}
+
+static void SetPadsData(Conv3dBpFilterV2RunInfo& runInfoV2, const int64_t* pads_data)
+{
     size_t pad_idx = 0;
     runInfoV2.pad_f = pads_data[pad_idx++];
     runInfoV2.pad_b = pads_data[pad_idx++];
@@ -667,18 +778,10 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
     runInfoV2.pad_d = pads_data[pad_idx++];
     runInfoV2.pad_l = pads_data[pad_idx++];
     runInfoV2.pad_r = pads_data[pad_idx++];
+}
 
-    if (attrs->GetAttrNum() <= PADDING_INDEX) {
-        OP_LOGD(op_name, "no padding attr, skip calc and check");
-        return true;
-    }
-
-    if (IsArchAfter35(context)) {
-        PAD_UPPER = INT32_MAX - 1;
-    }
-
-    const char *padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
-    ReCalPaddings(runInfoV2, padding);
+static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
+{
     if (!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER)) {
         OP_LOGE(op_name, "pad_f is invalid, current is %d, pad_f support range [%d, %d]", runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_f", std::to_string(runInfoV2.pad_f), "The value of pad_f must be [%d, %d]", PAD_LOWWER, SHAPE_UPPER);
@@ -694,7 +797,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_u", std::to_string(runInfoV2.pad_u), "The value of pad_u must be [%d, %d]", PAD_LOWWER, PAD_UPPER);
         return false;
     }
-    if (!CheckRange(runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER)) { 
+    if (!CheckRange(runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER)) {
         OP_LOGE(op_name, "pad_d is invalid, current is %d, pad_d support range is [%d, %d]", runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_d", std::to_string(runInfoV2.pad_d), "The value of pad_d must be [%d, %d]", PAD_LOWWER, PAD_UPPER);
         return false;
@@ -709,11 +812,41 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_r", std::to_string(runInfoV2.pad_r), "The value of pad_r must be [%d, %d]", PAD_LOWWER, PAD_UPPER);
         return false;
     }
-    if (std::max({runInfoV2.pad_f, runInfoV2.pad_b,
-         runInfoV2.pad_u, runInfoV2.pad_d,
-         runInfoV2.pad_l, runInfoV2.pad_r}) > 0) {
-        OP_LOGD(op_name,
-            "gradient calculation in padding regions is shape-dependent."
+    return true;
+}
+
+bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set strides attrs."), return false);
+    OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set dilation attrs."), return false);
+
+    const gert::ContinuousVector* pads = nullptr;
+    if (!ValidatePadsAttr(op_name, context->GetAttrs(), pads)) {
+        return false;
+    }
+
+    const int64_t *pads_data = static_cast<const int64_t *>(pads->GetData());
+    SetPadsData(runInfoV2, pads_data);
+
+    const auto attrs = context->GetAttrs();
+    if (attrs->GetAttrNum() <= PADDING_INDEX) {
+        OP_LOGD(op_name, "no padding attr, skip calc and check");
+        return true;
+    }
+
+    if (IsArchAfter35(context)) {
+        PAD_UPPER = INT32_MAX - 1;
+    }
+
+    const char *padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
+    ReCalPaddings(runInfoV2, padding);
+    if (!CheckPadsRange(op_name, runInfoV2)) {
+        return false;
+    }
+
+    if (std::max({runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d, runInfoV2.pad_l, runInfoV2.pad_r}) > 0) {
+        OP_LOGD(op_name, "gradient calculation in padding regions is shape-dependent."
             "certain kernel optimizations may skip computation and explicitly force these gradients to 0");
     }
     return CheckGradOutputShape(context, runInfoV2);
