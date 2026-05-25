@@ -127,8 +127,7 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
 
 // ============================================================
 // Simt transpose: [outerSize, dkSize, innerSize] → [dkSize, outerSize, innerSize]
-// Transposes input data so that slices along target dim become contiguous rows.
-// For dim=0 (outerSize=1), this is a no-op (identity layout).
+// Iterates over output rows for sequential write pattern.
 // ============================================================
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
@@ -141,15 +140,15 @@ inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSiz
     __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
-    int64_t total = outerSize * dkSize * innerSize;
     int64_t dkInner = dkSize * innerSize;
+    int64_t rowLen = outerSize * innerSize;
 
-    for (int64_t flat = tid; flat < total; flat += threadNum) {
-        int64_t j = flat / dkInner;
-        int64_t rem = flat % dkInner;
-        int64_t i = rem / innerSize;
-        int64_t l = rem % innerSize;
-        dst[i * outerSize * innerSize + j * innerSize + l] = src[flat];
+    for (int64_t j = tid; j < dkSize; j += threadNum) {
+        for (int64_t i = 0; i < outerSize; i++) {
+            for (int64_t l = 0; l < innerSize; l++) {
+                dst[j * rowLen + i * innerSize + l] = src[i * dkInner + j * innerSize + l];
+            }
+        }
     }
     __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
