@@ -51,6 +51,28 @@ inline uint64_t GetSmallNBaseM(const MatMulV3Args& args)
     }
     return SMALL_N_BASE_M_LARGE;
 }
+
+inline uint64_t GetSmallNBaseKAlignValue(const MatMulV3Args& args)
+{
+    if (!args.isATrans && args.isBTrans && args.aType == ge::DT_FLOAT) {
+        return BLOCK_BYTE_SIZE / args.aDtypeSize;
+    }
+    return BASIC_BLOCK_SIZE_16;
+}
+
+inline uint64_t GetSmallNBaseK(const MatMulV3Args& args, uint64_t baseM, uint64_t baseN)
+{
+    uint64_t baseKAlignValue = GetSmallNBaseKAlignValue(args);
+    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), baseKAlignValue);
+    uint64_t kValueMax = ops::FloorAlign(
+        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);
+    return std::min(kValueAlign, kValueMax);
+}
+
+inline uint64_t GetSmallNTileCnt(const MatMulV3Args& args, uint64_t baseM, uint64_t baseN)
+{
+    return ops::CeilDiv(args.mValue, baseM) * ops::CeilDiv(args.nValue, baseN);
+}
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
@@ -141,34 +163,27 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
 
 void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling()
 {
-    uint64_t targetBaseM = GetSmallNBaseM(args_);
-    uint64_t nAlign = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
-    uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(nAlign, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
+    const uint64_t targetBaseM = GetSmallNBaseM(args_);
+    const uint64_t baseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
+    const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(baseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
     if (maxBaseM < targetBaseM) {
         return;
     }
 
-    runInfo_.baseM =
-        std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
-    runInfo_.baseN = nAlign;
+    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
+    runInfo_.baseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
+    runInfo_.baseN = baseN;
     runInfo_.dbL0C = DB_SIZE;
-    uint64_t baseKAlignValue = !args_.isATrans && args_.isBTrans && args_.aType == ge::DT_FLOAT ?
-                                   BLOCK_BYTE_SIZE / args_.aDtypeSize :
-                                   BASIC_BLOCK_SIZE_16;
-    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignValue);
-    uint64_t kValueMax = ops::FloorAlign(
-        L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
-    uint64_t baseK = std::min(kValueAlign, kValueMax);
+
+    const uint64_t baseK = GetSmallNBaseK(args_, runInfo_.baseM, runInfo_.baseN);
     if (baseK > 0UL) {
         runInfo_.baseK = baseK;
     }
 
-    uint64_t mCnt = ops::CeilDiv(args_.mValue, runInfo_.baseM);
-    uint64_t nCnt = ops::CeilDiv(args_.nValue, runInfo_.baseN);
-    uint64_t mnCnt = mCnt * nCnt;
-    uint64_t tailCnt = mnCnt <= compileInfo_.aicNum ? 0UL : mnCnt % compileInfo_.aicNum;
+    const uint64_t tileCnt = GetSmallNTileCnt(args_, runInfo_.baseM, runInfo_.baseN);
+    const uint64_t tailCnt = tileCnt <= compileInfo_.aicNum ? 0UL : tileCnt % compileInfo_.aicNum;
     UpdateSmallNTailInfo(tailCnt);
-    runInfo_.usedCoreNum = std::min(mCnt * nCnt, compileInfo_.aicNum);
+    runInfo_.usedCoreNum = std::min(tileCnt, compileInfo_.aicNum);
 }
 
 void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
