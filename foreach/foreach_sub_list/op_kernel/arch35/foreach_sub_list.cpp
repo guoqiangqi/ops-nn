@@ -15,7 +15,7 @@
  * \brief kernel entry for foreach_sub_list (arch35)
  */
 
-#include "arch35/foreach_sub_list_simt.h"
+#include "foreach_sub_list_simt.h"
 
 enum class ForeachSubListTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

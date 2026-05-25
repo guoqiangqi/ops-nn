@@ -15,7 +15,7 @@
  * \brief kernel entry for foreach_maximum_list (Ascend950)
  */
 
-#include "arch35/foreach_maximum_list_simt.h"
+#include "foreach_maximum_list_simt.h"
 
 enum class ForeachMaximumListTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

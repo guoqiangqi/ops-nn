@@ -13,7 +13,7 @@
  * \brief kernel entry for foreach_erf
  */
 
-#include "arch35/foreach_erf_simt.h"
+#include "foreach_erf_simt.h"
 
 enum class ForeachErfTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

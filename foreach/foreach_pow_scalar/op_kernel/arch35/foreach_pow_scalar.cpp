@@ -15,7 +15,7 @@
  * \brief kernel entry for foreach_pow_scalar
  */
 
-#include "arch35/foreach_pow_scalar_simt.h"
+#include "foreach_pow_scalar_simt.h"
 
 enum class ForeachPowScalarTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

@@ -13,7 +13,7 @@
  * \brief kernel entry for foreach_exp
  */
 
-#include "arch35/foreach_exp_simt.h"
+#include "foreach_exp_simt.h"
 
 enum class ForeachExpTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,
