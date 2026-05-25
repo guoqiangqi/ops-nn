@@ -150,7 +150,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     bool isBatchZero = (batchInfo.batchA == 0UL || batchInfo.batchB == 0UL);
     if (isBatchZero) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args.opName, "x1, x2", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str(),
+            args.opName, "x1, x2",
+            FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
             FormatString("%s of %s must be a positive number.", "Batch axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
