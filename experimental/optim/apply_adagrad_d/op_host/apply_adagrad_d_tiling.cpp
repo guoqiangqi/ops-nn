@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,15 +12,6 @@
  * \file apply_adagrad_d_tiling.cpp
  * \brief Tiling for ApplyAdagradD (experimental, ascend910b)
  *
- * UB layout per tile (float16/bfloat16, sizeof(T)=2, worst case):
- *   3 × VECIN double-buf (var/accum/grad): 3×2×tileDataNum×2B = 12t
- *   2 × VECOUT double-buf (var_out/accum_out): 2×2×tileDataNum×2B = 8t
- *   4 × VECCALC float32 scratch (varF/accumF/gradF/tmpF): 4×tileDataNum×4B = 16t
- *   lrBuf: 32B fixed (negligible)
- *   Total: 36t bytes → UB_FACTOR = 18 (relative to sizeof(T)=2)
- *
- * For float32 (sizeof(T)=4): (3+2+1)×tileDataNum×4B = 24t → factor 6.
- * Worst case UB_FACTOR = 18 covers both cases.
  */
 
 #include "log/log.h"
@@ -33,16 +24,8 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-constexpr uint32_t BLOCK_SIZE      = 32;   // bytes per 32B block
 constexpr uint32_t BUFFER_NUM      = 2;    // double-buffer
 constexpr uint32_t WS_SYS_SIZE     = 512U;
-// UB layout per tile element (worst case: float16/bfloat16, sizeof(T)=2):
-//   3×VECIN double-buf × 2B  = 12B
-//   2×VECOUT double-buf × 2B =  8B
-//   4×VECCALC float32   × 4B = 16B  (varF/accumF/gradF/tmpF)
-//   lrBuf (32B fixed, amortized ~0)
-//   Total: 36B per element → factor = 36/sizeof(T=2) = 18
-// For float32 (sizeof(T)=4): (3+2+1)×4 = 24B → factor = 6. Worst case = 18.
 constexpr uint32_t UB_FACTOR       = 18;
 
 struct ApplyAdagradDCompileInfo {};
@@ -140,20 +123,22 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     }
 
     // tileDataNum: how many T-elements fit in one tile
-    // ubSize / (BUFFER_NUM * UB_FACTOR * typeLength), rounded down to 32B block boundary
+    uint64_t blockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context));
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+
+    // ubSize / (BUFFER_NUM * UB_FACTOR * typeLength), rounded down to UB block boundary
     uint64_t inputBytes        = static_cast<uint64_t>(typeLength);
-    uint64_t tileBlockNum_ub   = ubSize / (static_cast<uint64_t>(BLOCK_SIZE) *
-                                           static_cast<uint64_t>(BUFFER_NUM) *
+    uint64_t tileBlockNum_ub   = ubSize / (blockSize * static_cast<uint64_t>(BUFFER_NUM) *
                                            static_cast<uint64_t>(UB_FACTOR));
     uint32_t tileBlockNum = (tileBlockNum_ub == 0) ? 1U : static_cast<uint32_t>(tileBlockNum_ub);
 
     uint32_t tileDataNum = static_cast<uint32_t>(
-        (static_cast<uint64_t>(tileBlockNum) * BLOCK_SIZE) / inputBytes);
+        (static_cast<uint64_t>(tileBlockNum) * blockSize) / inputBytes);
     if (tileDataNum == 0U) tileDataNum = 1U;
 
-    // Total 32-byte blocks in the input (var tensor)
+    // Total UB blocks in the input (var tensor)
     uint64_t inputLengthBytes = static_cast<uint64_t>(totalElems) * inputBytes;
-    uint64_t blocksTotal      = (inputLengthBytes + BLOCK_SIZE - 1ULL) / BLOCK_SIZE;
+    uint64_t blocksTotal      = (inputLengthBytes + blockSize - 1ULL) / blockSize;
 
     uint64_t coreNum64 = static_cast<uint64_t>(coreNum);
     if (coreNum64 > blocksTotal) coreNum64 = blocksTotal;
@@ -164,7 +149,7 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     uint32_t tailBlockNum    = static_cast<uint32_t>(blocksTotal % coreNum64);
 
     // small-core (gets everyCoreBlocks blocks)
-    uint32_t smallCoreDataNum  = static_cast<uint32_t>(everyCoreBlocks * BLOCK_SIZE / inputBytes);
+    uint32_t smallCoreDataNum  = static_cast<uint32_t>(everyCoreBlocks * blockSize / inputBytes);
     uint32_t smallTileNum      = static_cast<uint32_t>(everyCoreBlocks / tileBlockNum);
     uint32_t finalSmallTileNum = ((everyCoreBlocks % tileBlockNum) == 0) ? smallTileNum : (smallTileNum + 1);
     int64_t  smallTail_i       = static_cast<int64_t>(smallCoreDataNum) -
@@ -173,7 +158,7 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
 
     // big-core (gets everyCoreBlocks+1 blocks)
     uint64_t bigEveryBlocks   = everyCoreBlocks + 1ULL;
-    uint32_t bigCoreDataNum   = static_cast<uint32_t>(bigEveryBlocks * BLOCK_SIZE / inputBytes);
+    uint32_t bigCoreDataNum   = static_cast<uint32_t>(bigEveryBlocks * blockSize / inputBytes);
     uint32_t bigTileNum       = static_cast<uint32_t>(bigEveryBlocks / tileBlockNum);
     uint32_t finalBigTileNum  = ((bigEveryBlocks % tileBlockNum) == 0) ? bigTileNum : (bigTileNum + 1);
     int64_t  bigTail_i        = static_cast<int64_t>(bigCoreDataNum) -
