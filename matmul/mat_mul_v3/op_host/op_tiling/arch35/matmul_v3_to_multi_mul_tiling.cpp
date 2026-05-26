@@ -42,13 +42,6 @@ bool MatMulV3ToVectorTiling::IsCapable()
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
         return false;
     }
-    // 大shape优先保证性能
-    if (args_.mValue > 512 || args_.nValue > 512) {
-        return false;
-    }
-    if (args_.mValue + args_.nValue > 768) {
-        return false;
-    }
     return true;
 }
 
