@@ -119,6 +119,7 @@ static ge::graphStatus Tiling4ForeachAddcmulScalarTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
+/* migrated to arch22/foreach_addcmul_scalar_list_tiling_arch22.cpp
 static ge::graphStatus Tiling4ForeachAddcmulScalarListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -128,7 +129,10 @@ static ge::graphStatus Tiling4ForeachAddcmulScalarListTiling(gert::TilingContext
     return tilingObject.RunBigKernelTiling();
 }
 
-
+IMPL_OP_OPTILING(ForeachAddcmulScalarList)
+    .Tiling(Tiling4ForeachAddcmulScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+*/
 
 /* migrated to arch22/foreach_cos_tiling_arch22.cpp
 static ge::graphStatus Tiling4ForeachCosTiling(gert::TilingContext* context)
@@ -140,7 +144,6 @@ static ge::graphStatus Tiling4ForeachCosTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 */
-
 /* migrated to arch22/foreach_cosh_tiling_arch22.cpp
 static ge::graphStatus Tiling4ForeachCoshTiling(gert::TilingContext* context)
 {
@@ -194,14 +197,7 @@ static ge::graphStatus Tiling4ForeachLerpScalarTiling(gert::TilingContext* conte
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachLog1pTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
+
 
 static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* context)
 {
@@ -426,9 +422,11 @@ IMPL_OP_OPTILING(ForeachAddcmulScalar)
     .Tiling(Tiling4ForeachAddcmulScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
 
+/* migrated to arch22/foreach_addcmul_scalar_list_tiling_arch22.cpp
 IMPL_OP_OPTILING(ForeachAddcmulScalarList)
     .Tiling(Tiling4ForeachAddcmulScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+*/
 
 /* migrated to arch22/foreach_cos_tiling_arch22.cpp
 IMPL_OP_OPTILING(ForeachCos)
@@ -466,9 +464,7 @@ IMPL_OP_OPTILING(ForeachLerpScalar)
     .Tiling(Tiling4ForeachLerpScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachLog1p)
-    .Tiling(Tiling4ForeachLog1pTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
 
 IMPL_OP_OPTILING(ForeachMulScalar)
     .Tiling(Tiling4ForeachMulScalarTiling)
