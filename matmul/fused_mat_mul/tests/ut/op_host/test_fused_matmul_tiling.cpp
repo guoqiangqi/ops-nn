@@ -277,6 +277,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, true,{4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 32, 4129UL,
     "32 4096 128 8192 256 128 256 256 128 64 4096 1 1 1 1 0 0 16843264 0 256 1 0 1 0 "
   },
+  // GELU ERF should use the new basic tiling data path.
   {
     "FusedMatMul_950_basic_06", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -286,6 +287,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {1280, 8192}, {4096, 1280}, {4096, 8192}, {1280, 8192}, {4096, 1280}, false, 0, 0, 32, 50331681UL,
     "32 4096 1280 8192 256 256 256 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 0 0 0 "
   },
+  // GELU TANH should use the new basic tiling data path.
   {
     "FusedMatMul_950_basic_07", "FusedMatMul", "gelu_tanh", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -295,6 +297,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 32, 67108897UL,
     "32 4096 128 8192 128 128 512 128 128 128 8192 1 1 1 1 0 0 16908800 0 128 1 0 0 0 "
   },
+  // Small-N GELU with K below the workspace threshold should reserve GM workspace.
   {
     "FusedMatMul_950_gelu_erf_small_n_use_gm", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -306,6 +309,19 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS,
     MATMUL_V3_BASE_WORKSPACE_SIZE + SMALL_N_GELU_GM_WORKSPACE_SIZE, 1
   },
+  // Small-N GELU at the K threshold should keep the default workspace.
+  {
+    "FusedMatMul_950_gelu_erf_small_n_no_gm_workspace", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{2048, 1024}, {8, 1024}, {2048, 8}, {2048, 1024}, {8, 1024}, {2048, 8}, false, 0, 0, 4, 50331681UL,
+    "",
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS,
+    MATMUL_V3_BASE_WORKSPACE_SIZE, 0
+  },
+  // K=0 GELU should select the clear-output tiling path.
   {
     "FusedMatMul_950_gelu_erf_k_eq_zero", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -461,6 +477,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, true, false,{4028, 126}, {126, 6539}, {4028, 6539}, {4028, 126}, {126, 6539}, {4028, 6539}, false, 0, 0, 32, 85983233UL,
     "32 4028 6539 126 256 256 128 256 256 32 126 1 1 1 1 0 0 16843265 0 256 1 0 ", ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
   },
+  // Float GELU is unsupported by the built-in GELU dtype list.
   {
     "FusedMatMul_950_gelu_float_tiling_failed", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -470,6 +487,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, true, false, {4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 0, 0UL,
     "", ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED
   },
+  // GELU with bias should fail before dtype matching.
   {
     "FusedMatMul_950_gelu_bias_tiling_failed", "FusedMatMul", "gelu_erf", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -479,6 +497,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, true, {4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 0, 0UL,
     "", ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED
   },
+  // Batched K=0 GELU is not supported by the K=0 template.
   {
     "FusedMatMul_950_gelu_k_eq_zero_batch_failed", "FusedMatMul", "gelu_erf", R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,

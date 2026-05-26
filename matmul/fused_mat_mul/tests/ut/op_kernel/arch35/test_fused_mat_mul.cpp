@@ -120,3 +120,68 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
     AscendC::GmFree((void*)output);
     free(path_);
 }
+
+// Smoke-test the basic GELU ERF kernel template instantiation.
+TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_erf_basic_smoke) {
+    AscendC::SetKernelMode(KernelMode::MIX_MODE);
+
+    size_t shape_a = 16 * 16 * sizeof(uint32_t);
+    size_t shape_b = 16 * 16 * sizeof(uint32_t);
+    size_t shape_output = 16 * 16 * sizeof(uint32_t);
+
+    size_t sysWorkspaceSize = 20 * 1024 * 1024;
+    size_t usrWorkspaceSize = 0;
+    size_t allWorkspaceSize = usrWorkspaceSize + sysWorkspaceSize;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(allWorkspaceSize);
+    size_t tilingSize = sizeof(FusedMatMulBasicTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    uint8_t *aGM = (uint8_t *)AscendC::GmAlloc(shape_a);
+    uint8_t *bGM = (uint8_t *)AscendC::GmAlloc(shape_b);
+    uint8_t *biasGM = nullptr;
+    uint8_t *x3GM = nullptr;
+    uint8_t *output = (uint8_t *)AscendC::GmAlloc(shape_output);
+
+    memset(aGM, 0, shape_a);
+    memset(bGM, 0, shape_b);
+    memset(output, 0, shape_output);
+    memset(tiling, 0, tilingSize);
+
+    FusedMatMulBasicTilingData *tiling_data = reinterpret_cast<FusedMatMulBasicTilingData*>(tiling);
+    MatMulV3BasicTilingData &matmul_tiling = tiling_data->matMulTilingData;
+    matmul_tiling.m = 16;
+    matmul_tiling.n = 16;
+    matmul_tiling.k = 16;
+    matmul_tiling.mL1 = 16;
+    matmul_tiling.nL1 = 16;
+    matmul_tiling.kL1 = 16;
+    matmul_tiling.baseM = 16;
+    matmul_tiling.baseN = 16;
+    matmul_tiling.baseK = 16;
+    matmul_tiling.skSingleCoreK = 0;
+    matmul_tiling.mTailCnt = 0;
+    matmul_tiling.nTailCnt = 0;
+    matmul_tiling.mBaseTailSplitCnt = 1;
+    matmul_tiling.nBaseTailSplitCnt = 1;
+    matmul_tiling.mTailMain = 1;
+    matmul_tiling.nTailMain = 1;
+    matmul_tiling.isHf32 = 0;
+    matmul_tiling.l1BufferNum = 2;
+    matmul_tiling.l0cDB = 2;
+    matmul_tiling.ubDB = 1;
+    tiling_data->useGmWorkspace = 0;
+
+    auto fused_mat_mul_wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
+                                  GM_ADDR tiling) {
+        ::fused_mat_mul<MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_BASIC, MAT_MUL_NO_FULL_LOAD,
+            MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF>(x1, x2, bias, x3, y, workspace, tiling);
+    };
+
+    ICPU_RUN_KF(fused_mat_mul_wrapper, 20, aGM, bGM, biasGM, x3GM, output, workspace, tiling);
+
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)aGM);
+    AscendC::GmFree((void*)bGM);
+    AscendC::GmFree((void*)output);
+}
