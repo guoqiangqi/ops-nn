@@ -14,9 +14,7 @@
  */
 
 #include "op_api/runtime2_util.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "op_host/util/math_util.h"
-#include "tiling/tiling_api.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
@@ -30,11 +28,8 @@ using namespace IndexFill;
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 5;
-constexpr int64_t UB_AGLIN_VALUE = 32;
 constexpr int64_t N_LIMIT = 64;
 constexpr int64_t INDICES_UB_LENGTH = 32;
-constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
-constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
@@ -62,23 +57,6 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
         indicesFactor = std::max(n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
     }
     return indicesFactor;
-}
-
-uint32_t IndexFillSimtDenseIndicesTiling::GetSortTmpSize(ge::DataType indicesDtype, uint32_t shapeSize, bool isDescend)
-{
-    std::vector<int64_t> shapeVec = { shapeSize };
-    ge::Shape srcShape(shapeVec);
-    AscendC::SortConfig config;
-    config.type = AscendC::SortType::RADIX_SORT;
-    config.isDescend = isDescend;
-    config.hasSrcIndex = false;
-    config.hasDstIndex = true;
-
-    uint32_t maxValue = 0;
-    uint32_t minValue = 0;
-    AscendC::GetSortMaxMinTmpSize(srcShape, indicesDtype, ge::DT_UINT32, false, config, maxValue, minValue);
-    OP_LOGI(context_->GetNodeName(), "Need tmp buffer %u byte for ascendc sort api", maxValue);
-    return maxValue;
 }
 
 int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype)
