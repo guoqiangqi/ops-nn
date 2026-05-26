@@ -45,6 +45,7 @@ protected:
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
     bool CheckDtype() const override;
+    const char *GetDefaultOpName() const override;
     bool IsFp8Dtype(const ge::DataType dtype) const;
     bool IsHiFloat8Dtype(const ge::DataType dtype) const;
     bool IsMxQuant() const;
@@ -62,6 +63,12 @@ protected:
 };
 
 template <typename BaseT>
+const char *QuantBatchMatmulInplaceAddHelper<BaseT>::GetDefaultOpName() const
+{
+    return "QuantBatchMatmulInplaceAdd";
+}
+
+template <typename BaseT>
 ge::graphStatus QuantBatchMatmulInplaceAddHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData);
@@ -76,7 +83,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::InitMatmulSize(
     auto x2ShapeLen = x2Shape.GetDimNum();
     if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->context_->GetNodeName(), "x1, x2", FormatString("%zu, %zu", x1ShapeLen, x2ShapeLen).c_str(),
+            this->inputParams_.opName, "x1, x2", FormatString("%zu, %zu", x1ShapeLen, x2ShapeLen).c_str(),
             "the shape dims of x1 and x2 must be greater than or equal to 2");
         return false;
     }
@@ -113,26 +120,26 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeAttrs()
     OP_CHECK_IF(
         attrs->GetAttrNum() < ATTR_INDEX_NUMBERS,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "attrs num", std::to_string(attrs->GetAttrNum()).c_str(),
+            this->inputParams_.opName, "attrs num", std::to_string(attrs->GetAttrNum()).c_str(),
             FormatString("the num of attrs must be greater than or equal to %u", ATTR_INDEX_NUMBERS).c_str()),
         return false);
     const bool* transposeXPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1);
     OP_CHECK_IF(
         transposeXPtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "transposeX1", "null", "transposeX1 can not be null"),
+            this->inputParams_.opName, "transposeX1", "null", "transposeX1 can not be null"),
         return false);
     const bool* transposeWeightPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2);
     OP_CHECK_IF(
         transposeWeightPtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "transposeX2", "null", "transposeX2 can not be null"),
+            this->inputParams_.opName, "transposeX2", "null", "transposeX2 can not be null"),
         return false);
     const int64_t* groupSizePtr = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE);
     OP_CHECK_IF(
         groupSizePtr == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "groupSize", "null", "groupSize can not be null"),
+            this->inputParams_.opName, "groupSize", "null", "groupSize can not be null"),
         return false);
     this->inputParams_.groupSize = *groupSizePtr;
     this->inputParams_.transA = *transposeXPtr;
@@ -151,13 +158,13 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeDtype()
     auto xDesc = this->context_->GetInputDesc(X1_INDEX);
     OP_CHECK_IF(
         xDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x1", "null", "x1 can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null"),
         return false);
     this->inputParams_.aDtype = xDesc->GetDataType();
     auto wDesc = this->context_->GetInputDesc(X2_INDEX);
     OP_CHECK_IF(
         wDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->context_->GetNodeName(), "x2", "null", "x2 can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null"),
         return false);
     this->inputParams_.bDtype = wDesc->GetDataType();
     auto scaleDesc = this->context_->GetInputDesc(X2_SCALE_INDEX);
@@ -169,7 +176,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeDtype()
     OP_CHECK_IF(
         outDesc == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->context_->GetNodeName(), "output", "null", "output can not be null"),
+            this->inputParams_.opName, "output", "null", "output can not be null"),
         return false);
     this->inputParams_.cDtype = outDesc->GetDataType();
     return CheckDtype();
@@ -210,14 +217,14 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
     OP_CHECK_IF(
         this->inputParams_.cDtype != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            this->context_->GetNodeName(), "output",
+            this->inputParams_.opName, "output",
             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.cDtype).c_str(),
             "the dtype of output must be FLOAT"),
         return false);
     OP_CHECK_IF(
         this->inputParams_.transA != true || this->inputParams_.transB != false,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            this->context_->GetNodeName(), "transposeX1, transposeX2",
+            this->inputParams_.opName, "transposeX1, transposeX2",
             FormatString("%s, %s", this->inputParams_.transA ? "true" : "false",
                 this->inputParams_.transB ? "true" : "false").c_str(),
             "transposeX1 must be true and transposeX2 must be false"),
@@ -229,7 +236,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
             this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
                 this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                this->context_->GetNodeName(), "x1Scale, x2Scale",
+                this->inputParams_.opName, "x1Scale, x2Scale",
                 FormatString("%s, %s",
                     ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
                     ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str()).c_str(),
@@ -239,7 +246,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
         OP_CHECK_IF(
             this->inputParams_.scaleDtype != ge::DT_FLOAT || this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                this->context_->GetNodeName(), "x1Scale, x2Scale",
+                this->inputParams_.opName, "x1Scale, x2Scale",
                 FormatString("%s, %s",
                     ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
                     ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str()).c_str(),
@@ -247,7 +254,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
             return false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            this->context_->GetNodeName(), "x1, x2",
+            this->inputParams_.opName, "x1, x2",
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str()).c_str(),
@@ -266,7 +273,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckShapeVaild(
     OP_CHECK_IF(
         x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->context_->GetNodeName(), "x1, x2",
+            this->inputParams_.opName, "x1, x2",
             FormatString("%zu, %zu", x1ShapeLength, x2ShapeLength).c_str(),
             "the shape dims of x1 and x2 must be 2"),
         return false);
@@ -277,7 +284,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckShapeVaild(
     OP_CHECK_IF(
         x1KDimValue != x2KDimValue,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->context_->GetNodeName(), "x1, x2",
+            this->inputParams_.opName, "x1, x2",
             FormatString("x1K=%lu, x2K=%lu", x1KDimValue, x2KDimValue).c_str(),
             "the K dimension of x1 must be equal to the K dimension of x2"),
         return false);
