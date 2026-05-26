@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file rotate_quant_apt_tiling.cpp
- * \brief RotateQuant APT算子arch35 tiling实现
+ * \file rotate_quant_tiling.cpp
+ * \brief RotateQuant算子arch35 tiling实现
  */
-#include "rotate_quant_apt_tiling.h"
+#include "rotate_quant_tiling.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -184,9 +184,6 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     const float* dstTypeMaxPtr = attrs->GetAttrPointer<float>(4);
     if (dstTypeMaxPtr != nullptr) {
         inputParams_.dstTypeMax = *dstTypeMaxPtr;
-        if (inputParams_.dstTypeMax > 0.0) {
-            tilingData_.invDstTypeMax = 1.0f / inputParams_.dstTypeMax;
-        }
     }
     
     const bool* transPtr = attrs->GetAttrPointer<bool>(5);
@@ -424,6 +421,12 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     }
 
     tilingData_.dstTypeMax = inputParams_.dstTypeMax;
+    if (tilingData_.dstTypeMax > 0.0f) {
+        tilingData_.invDstTypeMax = 1.0f / tilingData_.dstTypeMax;
+    } else {
+        tilingData_.invDstTypeMax = 0.0f;
+    }
+
     tilingData_.axis = inputParams_.axis;
     tilingData_.roundMode = inputParams_.roundMode;
     tilingData_.scaleAlg = inputParams_.scaleAlg;

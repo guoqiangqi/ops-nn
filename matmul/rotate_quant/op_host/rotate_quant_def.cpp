@@ -47,9 +47,9 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("y_dtype").AttrType(OPTIONAL).Int(ge::DT_INT8);
-        this->Attr("axis").AttrType(OPTIONAL).Int(ge::DT_INT8);
+        this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
-        this->Attr("scale_alg").AttrType(OPTIONAL).Int(ge::DT_INT8);
+        this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(0.0);
         this->Attr("trans").AttrType(OPTIONAL).Bool(false);
         OpAICoreConfig aicoreConfig;
@@ -59,7 +59,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "rotate_quant");
+            .ExtendCfgInfo("softsync.flag", "true");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend910_93", aicoreConfig);
 
@@ -95,7 +95,7 @@ public:
             .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        aicore950Config.ExtendCfgInfo("opFile.value", "rotate_quant_apt").ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
+        aicore950Config.ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", aicore950Config);
     }
 };
