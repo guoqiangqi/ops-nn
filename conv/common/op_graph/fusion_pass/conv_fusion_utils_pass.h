@@ -71,6 +71,53 @@ const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
         }                                                                                                        \
     } while (0)
 
+std::string GeFormatToString(const ge::Format& geFormat)
+{
+    return std::string(ge::TypeUtils::FormatToAscendString(geFormat).GetString());
+}
+
+std::string GeDtypeToString(const ge::DataType& geDtype)
+{
+    return std::string(ge::TypeUtils::DataTypeToAscendString(geDtype).GetString());
+}
+
+template<typename T, typename Converter>
+std::string VectorToString(const std::vector<T>& vec, Converter converter,
+                           const string& bracketLeft = "", const string& bracketRight = "")
+{
+    std::string result = bracketLeft;
+    for (size_t i = 0; i < vec.size(); ++i) {
+        result += converter(vec[i]);
+        if (i < vec.size() - 1) {
+            result += ",";
+        }
+    }
+    result += bracketRight;
+    return result;
+}
+
+template<typename T, typename Converter>
+std::string VectorsToString(const std::vector<std::vector<T>>& vecs, Converter converter)
+{
+    std::string result = "[";
+
+    for (size_t j = 0; j < vecs.size(); ++j) {
+        result += "[";
+        for (size_t i = 0; i < vecs[j].size(); ++i) {
+            result += converter(vecs[j][i]);
+            if (i < vecs[j].size() - 1) {
+                result += ",";
+            }
+        }
+        result += "]";
+        if (j < vecs.size() - 1) {
+            result += ",";
+        }
+    }
+    result += "]";
+    return result;
+}
+
 struct ConvBaseAttrs {
     std::vector<int64_t> strides = {};
     std::vector<int64_t> pads = {};

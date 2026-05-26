@@ -257,8 +257,16 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodeP
 
     auto supportedDtypes = npuArch == NpuArch::DAV_5102 ?
         SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_5102 : SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_3510;
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes),
+    FUSION_PASS_CHECK(,
         OP_LOGE(convDescInfo.nodeNameStr, "Current dtype not supported."), return false);
+    if (!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes)) {
+        std::string incorrectDtypes = VectorToString(checkDtypes, GeDtypeToString, "[", "]");
+        std::string reason = "The dtypes of these parameters support only the following combinations: " +
+            VectorsToString(supportedDtypes, GeDtypeToString);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(convDescInfo.nodeNameStr.c_str(), "x, filter, postCubeIn, postCubeOut",
+            incorrectDtypes.c_str(), reason.c_str());
+        return false
+    }
 
     return true;
 }
@@ -302,18 +310,18 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckSupportPostCubeCase(const GNod
         // check PostCube unit input format: quant_scale_0
         Format quantScale0Format = quantScale0Desc.GetFormat();
         if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
-            OP_LOGE(convDescInfo.nodeNameStr,
-                "PostCube node quant_scale_0 format %s not supported, should be in [ND, NCHW].",
-                TypeUtils::FormatToSerialString(quantScale0Format).c_str());
+            std::string correctFormat = GeFormatToString(FORMAT_ND) + ", " + GeFormatToString(FORMAT_NCHW);
+            OP_LOGE_FOR_INVALID_FORMAT(convDescInfo.nodeNameStr.c_str(), "scale0",
+                GeFormatToString(quantScale0Format).c_str(), correctFormat.c_str());
             return false;
         }
 
         // check PostCube unit input dtype: quant_scale_0
         DataType quantScale0dtype = quantScale0Desc.GetDataType();
         if (quantScale0dtype != ge::DT_UINT64 && quantScale0dtype != ge::DT_INT64) {
-            OP_LOGE(convDescInfo.nodeNameStr,
-                "PostCube node quant_scale_0 dtype %s not supported, should be in [uint64, int64].",
-                TypeUtils::DataTypeToSerialString(quantScale0dtype).c_str());
+            std::string correctDtype = GeDtypeToString(ge::DT_UINT64) + ", " + GeDtypeToString(ge::DT_INT64);
+            OP_LOGE_FOR_INVALID_DTYPE(convDescInfo.nodeNameStr.c_str(), "scale0",
+                GeDtypeToString(quantScale0dtype).c_str(), correctDtype.c_str());
             return false;
         }
     }
