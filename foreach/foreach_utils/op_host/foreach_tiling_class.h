@@ -1234,6 +1234,7 @@ private:
     ForeachInputType opInputType = ForeachInputType::TYPE_TENSORS;
     ForeachReturnType opReturnType = ForeachReturnType::TYPE_BASE;
 };
+
 } // namespace optiling
 
 #endif // FOREACH_TILING_CLASS_H_
