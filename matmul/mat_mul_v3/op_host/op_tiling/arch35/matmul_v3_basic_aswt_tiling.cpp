@@ -198,7 +198,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
         runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.bDtypeSize * BASIC_L1_BUFFER_NUM;
     runInfo_.l1BufferNum = bL14BufferSize + aL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
-    uint64_t nCore = MathUtil::CeilDivision(args_.nValue, compileInfo_.baseN);
+    uint64_t nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
     uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
     runInfo_.usedCoreNum = std::min(nCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockAL1Full();
@@ -267,7 +267,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     runInfo_.l1BufferNum = aL14BufferSize + bL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
-    uint64_t mCore = MathUtil::CeilDivision(args_.mValue, compileInfo_.baseM);
+    uint64_t mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
     runInfo_.usedCoreNum = std::min(mCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockBL1Full();
