@@ -606,6 +606,7 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
 
 void Conv3DDXV2KernelSplitTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
 {
+    // 在baseM*baseN*DB_ON等于L0c大小时，切H场景有偶现的aic问题，经测试关掉db性能无影响
     l0Params.cl0Pbuffer = DB_OFF;
     uint32_t usedL0cSize = l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON;
     if (usedL0cSize < platformInfo_.l0_c_size ||
