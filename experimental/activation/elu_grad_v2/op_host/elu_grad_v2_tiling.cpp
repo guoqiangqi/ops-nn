@@ -29,10 +29,11 @@
  constexpr uint32_t CHUNK_MASK_BUFFER_NUM = 1U;
  constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT_EXP = 4U;
  constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT_RESULT = 3U;
- constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_EXP = 2U;
- constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_RESULT = 3U;
- constexpr uint32_t TARGET_PIPE_TILE_NUM_BFLOAT16 = 2U;
- constexpr uint32_t MIN_PIPE_TILE_NUM = 2U;
+constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_EXP = 2U;
+constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_RESULT = 3U;
+constexpr uint32_t TARGET_PIPE_TILE_NUM_BFLOAT16 = 2U;
+constexpr uint32_t TARGET_PIPE_TILE_NUM_MIXED_FAST = 2U;
+constexpr uint32_t MIN_PIPE_TILE_NUM = 2U;
  constexpr uint32_t SMALL_FAST_PATH_LIMIT = ELU_GRAD_V2_CORE_CHUNK;
  constexpr uint32_t MIXED_SINGLE_TILE_LIMIT = 2U * ELU_GRAD_V2_CORE_CHUNK;
  constexpr uint32_t WORKSPACE_SLOTS = 1U;
@@ -79,19 +80,35 @@
      return lhs < rhs ? lhs : rhs;
  }
  
- uint32_t GetElemsPerBlock(uint32_t typeSize)
- {
-     if (typeSize == 0U) {
-         return 0U;
-     }
-     return BLOCK_SIZE / typeSize;
- }
- 
- uint32_t GetChunkFloatBufferNum(ge::DataType dt, bool isResult)
- {
-     if (dt == ge::DT_FLOAT) {
-         return isResult ? 0U : 1U;
-     }
+uint32_t GetElemsPerBlock(uint32_t typeSize)
+{
+    if (typeSize == 0U) {
+        return 0U;
+    }
+    return BLOCK_SIZE / typeSize;
+}
+
+bool IsMixedAlignedFastPath([[maybe_unused]] ge::DataType dt, [[maybe_unused]] uint32_t totalLength)
+{
+    if (dt == ge::DT_FLOAT) {
+        return false;
+    }
+    const uint32_t blockElems = GetElemsPerBlock(GetTypeSize(dt));
+    if (blockElems == 0U) {
+        return false;
+    }
+    const bool isAligned = (totalLength % blockElems) == 0U;
+    return isAligned && totalLength >= (4U * ELU_GRAD_V2_CORE_CHUNK);
+}
+
+uint32_t GetChunkFloatBufferNum(ge::DataType dt, bool isResult, bool isMixedAlignedFast)
+{
+    if (isMixedAlignedFast) {
+        return 2U;
+    }
+    if (dt == ge::DT_FLOAT) {
+        return isResult ? 0U : 1U;
+    }
      if (dt == ge::DT_FLOAT16) {
          return 2U;
      }
@@ -106,11 +123,14 @@
      return isResult ? ELU_GRAD_V2_MIXED_RESULT_COMPUTE_CHUNK : ELU_GRAD_V2_MIXED_EXP_COMPUTE_CHUNK;
  }
  
- uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult)
- {
-     if (dt == ge::DT_FLOAT) {
-         return isResult ? TARGET_PIPE_TILE_NUM_FLOAT_RESULT : TARGET_PIPE_TILE_NUM_FLOAT_EXP;
-     }
+uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAlignedFast)
+{
+    if (isMixedAlignedFast) {
+        return TARGET_PIPE_TILE_NUM_MIXED_FAST;
+    }
+    if (dt == ge::DT_FLOAT) {
+        return isResult ? TARGET_PIPE_TILE_NUM_FLOAT_RESULT : TARGET_PIPE_TILE_NUM_FLOAT_EXP;
+    }
      if (dt == ge::DT_FLOAT16) {
          return isResult ? TARGET_PIPE_TILE_NUM_FLOAT16_RESULT : TARGET_PIPE_TILE_NUM_FLOAT16_EXP;
      }
@@ -176,10 +196,13 @@
          return ge::GRAPH_FAILED;
      }
  
-     const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
-     const uint64_t tilingKey = GET_TPL_TILING_KEY(
-         isResult ? ELU_GRAD_V2_TPL_SCH_MODE_RESULT : ELU_GRAD_V2_TPL_SCH_MODE_EXP);
-     const uint32_t computeChunk = SelectComputeChunk(inputDesc->GetDataType(), isResult);
+    const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
+    const bool isMixedAlignedFast = IsMixedAlignedFastPath(inputDesc->GetDataType(), totalLength);
+    const uint32_t schMode = isMixedAlignedFast
+        ? (isResult ? ELU_GRAD_V2_TPL_SCH_MODE_MIXED_RESULT_FAST : ELU_GRAD_V2_TPL_SCH_MODE_MIXED_EXP_FAST)
+        : (isResult ? ELU_GRAD_V2_TPL_SCH_MODE_SAFE_RESULT : ELU_GRAD_V2_TPL_SCH_MODE_SAFE_EXP);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(schMode);
+    const uint32_t computeChunk = SelectComputeChunk(inputDesc->GetDataType(), isResult);
  
      auto* tiling = context->GetTilingData<EluGradV2TilingData>();
      size_t* workspace = context->GetWorkspaceSizes(WORKSPACE_SLOTS);
@@ -207,25 +230,19 @@
          return ge::GRAPH_SUCCESS;
      }
  
-     const uint32_t blockElems = GetElemsPerBlock(typeSize);
-     if (blockElems == 0U) {
-         return ge::GRAPH_FAILED;
-     }
- 
-     const uint32_t coreDispatchChunk = Max(computeChunk, ELU_GRAD_V2_CORE_CHUNK);
-     const bool isBlockAligned = (totalLength % blockElems) == 0U;
-     uint32_t usedCoreNum = 0U;
-     if (inputDesc->GetDataType() == ge::DT_FLOAT && isResult && isBlockAligned) {
-         usedCoreNum = std::min(coreNum, CeilDiv(totalLength, ELU_GRAD_V2_CORE_CHUNK));
-     } else {
-         usedCoreNum = std::min(coreNum, CeilDiv(totalLength, coreDispatchChunk));
-     }
+    const uint32_t blockElems = GetElemsPerBlock(typeSize);
+    if (blockElems == 0U) {
+        return ge::GRAPH_FAILED;
+    }
+     const uint32_t coreDispatchChunk = ELU_GRAD_V2_CORE_CHUNK;
+     uint32_t usedCoreNum = std::min(coreNum, CeilDiv(totalLength, coreDispatchChunk));
      uint64_t totalBytes = static_cast<uint64_t>(totalLength) * typeSize;
      uint32_t totalBlockNum = static_cast<uint32_t>((totalBytes + BLOCK_SIZE - 1U) / BLOCK_SIZE);
      usedCoreNum = Min(usedCoreNum, Max(totalBlockNum, 1U));
      usedCoreNum = Max(usedCoreNum, 1U);
      const uint32_t avgCoreData = CeilDiv(totalLength, usedCoreNum);
-     const uint32_t chunkFloatBufferNum = GetChunkFloatBufferNum(inputDesc->GetDataType(), isResult);
+    const uint32_t chunkFloatBufferNum =
+        GetChunkFloatBufferNum(inputDesc->GetDataType(), isResult, isMixedAlignedFast);
      const uint32_t maxTileDataNumDouble =
          GetMaxTileDataNum(ubSize, typeSize, ELU_GRAD_V2_MAX_BUFFER_NUM, chunkFloatBufferNum, computeChunk);
      const uint32_t maxTileDataNumSingle =
@@ -254,13 +271,15 @@
      }
  
      const bool isMixedType = inputDesc->GetDataType() != ge::DT_FLOAT;
-     const uint32_t targetPipeTileNum = GetTargetPipeTileNum(inputDesc->GetDataType(), isResult);
+    const uint32_t targetPipeTileNum =
+        GetTargetPipeTileNum(inputDesc->GetDataType(), isResult, isMixedAlignedFast);
  
      uint32_t bufferOpen = 0U;
      uint32_t targetTileNum = 1U;
-     const bool preferSingleTile =
-         (inputDesc->GetDataType() == ge::DT_BF16 && isResult && avgCoreData <= maxTileDataNumSingle) ||
-         (isMixedType && avgCoreData <= MIXED_SINGLE_TILE_LIMIT);
+    const bool preferSingleTile =
+         (!isMixedAlignedFast && inputDesc->GetDataType() == ge::DT_BF16 && isResult &&
+             avgCoreData <= maxTileDataNumSingle) ||
+         (!isMixedAlignedFast && isMixedType && avgCoreData <= MIXED_SINGLE_TILE_LIMIT);
      if (!preferSingleTile && avgCoreData >= targetPipeTileNum * ELU_GRAD_V2_CORE_CHUNK) {
          bufferOpen = 1U;
          targetTileNum = targetPipeTileNum;

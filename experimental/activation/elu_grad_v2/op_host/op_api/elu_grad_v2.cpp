@@ -31,7 +31,6 @@ const aclTensor* EluGradV2(
 {
     L0_DFX(EluGradV2, gradOutput, alpha, scale, inputScale, isResult, selfOrResult);
 
-    // 根据输入shape申请输出tensor
     auto gradIntput = executor->AllocTensor(gradOutput->GetViewShape(), gradOutput->GetDataType(), Format::FORMAT_ND);
     if (gradIntput == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradIntput tensor failed.");

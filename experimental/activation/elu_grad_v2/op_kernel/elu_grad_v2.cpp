@@ -13,23 +13,33 @@
  */
  #include "elu_grad_v2.h"
 
- using NsEluGradV2::KernelEluGradV2;
+using NsEluGradV2::KernelEluGradV2;
+using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
  
  template <uint32_t schMode>
  __global__ __aicore__ void elu_grad_v2(
      GM_ADDR grads, GM_ADDR activations, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
  {
      (void)workspace;
-     REGISTER_TILING_DEFAULT(EluGradV2TilingData);
-     GET_TILING_DATA_WITH_STRUCT(EluGradV2TilingData, tilingData, tiling);
-     if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_RESULT) {
-         KernelEluGradV2<DTYPE_X, true> op;
-         op.Init(grads, activations, y, &tilingData);
-         op.Process();
-     } else {
-         KernelEluGradV2<DTYPE_X, false> op;
-         op.Init(grads, activations, y, &tilingData);
-         op.Process();
-     }
- }
+    REGISTER_TILING_DEFAULT(EluGradV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(EluGradV2TilingData, tilingData, tiling);
+    AscendC::TPipe pipe;
+    if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_SAFE_RESULT) {
+        KernelEluGradV2<DTYPE_X, true> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_MIXED_EXP_FAST) {
+        KernelEluGradV2MixedAlignedFast<DTYPE_X, false> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_MIXED_RESULT_FAST) {
+        KernelEluGradV2MixedAlignedFast<DTYPE_X, true> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    } else {
+        KernelEluGradV2<DTYPE_X, false> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    }
+}
  
