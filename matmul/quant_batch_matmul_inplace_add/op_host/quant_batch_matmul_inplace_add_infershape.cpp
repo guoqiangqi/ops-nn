@@ -16,6 +16,7 @@
 
 #include "common/op_host/matmul_common_infershape.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 #include "runtime/infer_datatype_context.h"
 
 
@@ -70,7 +71,7 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
         (dim_a != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             opName, "x1, x2",
-            (std::to_string(dim_a) + ", " + std::to_string(dim_b)).c_str(),
+            Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
             "the shape dims of x1 and x2 must be 2");
         return ge::GRAPH_FAILED;
     }

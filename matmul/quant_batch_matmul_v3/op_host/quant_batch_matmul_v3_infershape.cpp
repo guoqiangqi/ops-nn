@@ -36,7 +36,7 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* 
         (dim_a < QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_a > QUANT_BATCH_MATMUL_V3_MAX_SHAPE_SIZE ||
          dim_b < QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b > QUANT_BATCH_MATMUL_V3_MAX_SHAPE_SIZE)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context->GetNodeName(), "x1, x2", Ops::NN::FormatString("%zu, %zu", dim_a, dim_b).c_str(),
+            context->GetNodeName(), "x1, x2", Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
             "the shape dims of x1 and x2 must be in the range of 2 to 6");
         return ge::GRAPH_FAILED;
     }

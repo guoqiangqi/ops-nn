@@ -123,7 +123,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckBias(const gert::StorageShape* bia
         OP_TILING_CHECK(
             biasDimNum != 1,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                inputParams_.opName, "bias", std::to_string(biasDimNum).c_str(),
+                inputParams_.opName, "bias", FormatString("%zuD", biasDimNum).c_str(),
                 "the shape dim of bias must be 1"),
             return false);
     }
@@ -144,7 +144,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
             offsetShape->GetStorageShape().GetDimNum() != 1,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 inputParams_.opName, "offset",
-                std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(),
+                FormatString("%zuD", offsetShape->GetStorageShape().GetDimNum()).c_str(),
                 "the shape dim of offset must be 1"),
             return false);
     }
@@ -168,9 +168,11 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape 
         // Each x1/x2 dimension must stay within INT32 range.
         OP_TILING_CHECK(
             curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                inputParams_.opName, dimName, FormatString("dimIndex=%zu, dimValue=%ld", i, curDim).c_str(),
-                FormatString("the shape dim of %s must be within the range of [1,%d]", dimName, INT32_MAX).c_str()),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
+                std::to_string(curDim).c_str(),
+                FormatString("the dimension value of %s must be within the range of [1,%d]",
+                             dimName, INT32_MAX).c_str()),
             return false);
         // The total element count must stay within INT64 range.
         mulBound = curDim * mul;
@@ -223,34 +225,33 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
     auto x2Outer = dimValueOfMKN[3];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
-                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                        inputParams_.opName, "x1, x2",
-                        FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "x1 K, x2 K",
+                        FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"),
                     return false);
     // Bias shape must match N.
     OP_TILING_CHECK(
         biasShape != nullptr && static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "bias",
-            FormatString("biasDim=%ld, n=%lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
-            "the shape dim of bias must be equal to n"),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "biasDim, n",
+            FormatString("%ld, %lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
+            "dimension 0 of bias must be equal to n"),
         return false);
     // offset shape must be 1 or N.
     OP_TILING_CHECK(
         offsetShape != nullptr &&
             !(offsetShape->GetStorageShape().GetDim(0) == 1 ||
               static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "offset",
-            FormatString("n=%lu, offsetDim=%ld", inputParams_.nSize,
-                         offsetShape->GetStorageShape().GetDim(0)).c_str(),
-            "the shape dim of offset must be 1 or n"),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "n, offsetDim",
+            FormatString("%lu, %ld", inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)).c_str(),
+            "dimension 0 of offset must be 1 or n"),
         return false);
     // scale must be 1D.
     OP_TILING_CHECK(scaleShape.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale", std::to_string(scaleShape.GetDimNum()).c_str(),
+            inputParams_.opName, "scale", FormatString("%zuD", scaleShape.GetDimNum()).c_str(),
             "the shape dim of scale must be 1"),
         return false);
     // INT8 x1 supports PerTensor and PerChannel.

@@ -510,10 +510,9 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
              static_cast<uint64_t>(scaleShape.GetDim(x2ShapeLen - 1))),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "scale, x2",
-            FormatString(
-                "scaleShape[-1]=%ld, x2Shape[-1]=%ld, scaleShape[-2]=%ld, x2Shape[-2]=%ld",
-                scaleShape.GetDim(x2ShapeLen - 1), x2Shape.GetDim(x2ShapeLen - 1),
-                scaleShape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 2)).c_str(),
+            FormatString("[%ld, %ld], [%ld, %ld]",
+                         scaleShape.GetDim(x2ShapeLen - 2), scaleShape.GetDim(x2ShapeLen - 1),
+                         x2Shape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 1)).c_str(),
             "when the quant mode is G-B or B-B, the last two dimensions of scale must be equal to the last two dimensions of x2 ceildivided by groupSize 128"),
         return false);
     int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
@@ -524,16 +523,16 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
     uint64_t scaleX1K = pertoken.GetDim(x1KIndex);
     OP_TILING_CHECK(
         (ops::CeilDiv(x1M, inputParams_.groupSizeM) != scaleX1M),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "pertokenScale",
-            FormatString("groupSizeM=%lu, pertokenScaleM=%lu, x1M=%lu", inputParams_.groupSizeM, scaleX1M, x1M).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "groupSizeM, pertokenScaleM, x1M",
+            FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, scaleX1M, x1M).c_str(),
             "when the quant mode is G-B or B-B, the m dimension size of pertokenScale must be equal to the m dimension size of x1 ceildivided by groupSizeM"),
         return false);
     OP_TILING_CHECK(
         (ops::CeilDiv(x1K, inputParams_.groupSizeK) != scaleX1K),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "pertokenScale",
-            FormatString("groupSizeK=%lu, pertokenScaleK=%lu, x1K=%lu", inputParams_.groupSizeK, scaleX1K, x1K).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "groupSizeK, pertokenScaleK, x1K",
+            FormatString("%lu, %lu, %lu", inputParams_.groupSizeK, scaleX1K, x1K).c_str(),
             "when the quant mode is G-B or B-B, the k dimension size of pertokenScale must be equal to the k dimension size of x1 ceildivided by groupSizeK"),
         return false);
     return true;
@@ -545,14 +544,14 @@ bool QuantBatchMatmulV3Checker::CheckDimValidInPerblockMode(size_t x1ShapeLen, s
     OP_TILING_CHECK(scaleShapeLen != x2ShapeLen,
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x2, scale",
-                        FormatString("%zu, %zu", x2ShapeLen, scaleShapeLen).c_str(),
+                        FormatString("%zuD, %zuD", x2ShapeLen, scaleShapeLen).c_str(),
                         "when the quant mode is G-B or B-B, the dimension of scale must be equal to the dimension of x2"),
                     return false);
     OP_TILING_CHECK(
         pertokenShapeLen != x1ShapeLen,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             inputParams_.opName, "x1, pertokenScale",
-            FormatString("%zu, %zu", x1ShapeLen, pertokenShapeLen).c_str(),
+            FormatString("%zuD, %zuD", x1ShapeLen, pertokenShapeLen).c_str(),
             "when the quant mode is G-B or B-B, the dimension of pertokenScale must be equal to the dimension of x1"),
         return false);
     return true;
@@ -567,10 +566,9 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape&
     if (x2ShapeLen > DIM_NUM_TWO) {
         for (size_t i = 0; i < x2ShapeLen - DIM_NUM_TWO; ++i) {
             OP_TILING_CHECK(scaleShape.GetDim(i) != x2Shape.GetDim(i),
-                            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                                inputParams_.opName, "scale",
-                                FormatString("dim=%zu, x2Batch=%ld, scaleBatch=%ld",
-                                             i, x2Shape.GetDim(i), scaleShape.GetDim(i)).c_str(),
+                            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                                inputParams_.opName, "dimIndex, x2Batch, scaleBatch",
+                                FormatString("%zu, %ld, %ld", i, x2Shape.GetDim(i), scaleShape.GetDim(i)).c_str(),
                                 "when the quant mode is G-B or B-B, the batch dimension of scale must be equal to the batch dimension of x2"),
                             return false);
         }
@@ -578,10 +576,9 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape&
     if (x1ShapeLen > DIM_NUM_TWO) {
         for (size_t i = 0; i < x1ShapeLen - DIM_NUM_TWO; ++i) {
             OP_TILING_CHECK(pertoken.GetDim(i) != x1Shape.GetDim(i),
-                            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                                inputParams_.opName, "pertokenScale",
-                                FormatString("dim=%zu, x1Batch=%ld, pertokenBatch=%ld",
-                                             i, x1Shape.GetDim(i), pertoken.GetDim(i)).c_str(),
+                            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                                inputParams_.opName, "dimIndex, x1Batch, pertokenBatch",
+                                FormatString("%zu, %ld, %ld", i, x1Shape.GetDim(i), pertoken.GetDim(i)).c_str(),
                                 "when the quant mode is G-B or B-B, the batch dimension of pertokenScale must be equal to the batch dimension of x1"),
                             return false);
         }
@@ -594,33 +591,32 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     auto &pertoken = pertokenShape->GetStorageShape();
     auto pertokenShapeLen = pertoken.GetDimNum();
     OP_TILING_CHECK(pertokenShapeLen != SCALE_THREE_DIM,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "pertokenScale", std::to_string(pertokenShapeLen).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "pertokenScale", FormatString("%zuD", pertokenShapeLen).c_str(),
                         "when the quant mode is mx, the shape dim of pertokenScale must be 3"),
                     return false);
     auto mDimIdx = inputParams_.transA ? 1 : 0;
     auto kDimIdx = inputParams_.transA ? 0 : 1;
     OP_TILING_CHECK(
         static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "pertokenScale",
-            FormatString(
-                "transX1=%s, dimIdx=%d, x1K=%lu, pertokenScaleK=%ld",
-                inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "transX1, dimIdx, x1K, pertokenScaleK",
+            FormatString("%s, %d, %lu, %ld",
+                         inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize,
+                         pertoken.GetDim(kDimIdx)).c_str(),
             "when the quant mode is mx, the k dimension of pertokenScale must be equal to the k dimension size of x1 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "pertokenScale",
-                        FormatString(
-                            "transX1=%s, dimIdx=%d, x1M=%lu, pertokenScaleM=%ld",
-                            inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize,
-                            pertoken.GetDim(mDimIdx)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "transX1, dimIdx, x1M, pertokenScaleM",
+                        FormatString("%s, %d, %lu, %ld",
+                                     inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize,
+                                     pertoken.GetDim(mDimIdx)).c_str(),
                         "when the quant mode is mx, the m dimension of pertokenScale must be equal to the m dimension size of x1"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(pertokenShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "pertokenScale",
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "pertokenScale last dimension",
                         std::to_string(pertoken.GetDim(pertokenShapeLen - 1)).c_str(),
                         "when the quant mode is mx, the last dimension of pertokenScale must be equal to 2"),
                     return false);
@@ -633,33 +629,32 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
     OP_TILING_CHECK(
         scaleShapeLen != SCALE_THREE_DIM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale", std::to_string(scaleShapeLen).c_str(),
+            inputParams_.opName, "scale", FormatString("%zuD", scaleShapeLen).c_str(),
             "when the quant mode is mx, the shape dim of scale must be 3"),
         return false);
     auto kDimIdx = inputParams_.transB ? 1 : 0;
     auto nDimIdx = inputParams_.transB ? 0 : 1;
     OP_TILING_CHECK(
         static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale",
-            FormatString(
-                "transX2=%s, dimIdx=%d, x2K=%lu, scaleK=%ld",
-                inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
-                scaleShape.GetDim(kDimIdx)).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "transX2, dimIdx, x2K, scaleK",
+            FormatString("%s, %d, %lu, %ld",
+                         inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
+                         scaleShape.GetDim(kDimIdx)).c_str(),
             "when the quant mode is mx, the k dimension of scale must be equal to the k dimension size of x2 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "scale",
-                        FormatString(
-                            "transX2=%s, dimIdx=%d, x2N=%lu, scaleN=%ld",
-                            inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
-                            scaleShape.GetDim(nDimIdx)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "transX2, dimIdx, x2N, scaleN",
+                        FormatString("%s, %d, %lu, %ld",
+                                     inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
+                                     scaleShape.GetDim(nDimIdx)).c_str(),
                         "when the quant mode is mx, the n dimension of scale must be equal to the n dimension size of x2"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "scale", std::to_string(scaleShape.GetDim(scaleShapeLen - 1)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "scale dimension 2",
+                        std::to_string(scaleShape.GetDim(scaleShapeLen - 1)).c_str(),
                         "when the quant mode is mx, dimension 2 of scale must be equal to 2"),
                     return false);
     return true;
@@ -743,12 +738,12 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
         auto biasDimNum = biasShape->GetStorageShape().GetDimNum();
         OP_TILING_CHECK(!(biasDimNum == 1 || biasDimNum == BIAS_THREE_DIM),
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "bias", std::to_string(biasDimNum).c_str(),
+                            inputParams_.opName, "bias", FormatString("%zuD", biasDimNum).c_str(),
                             "the shape dim of bias must be 1 or 3"),
                         return false);
         OP_TILING_CHECK(biasDimNum == BIAS_THREE_DIM && outDimNum != biasDimNum,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "output", std::to_string(outDimNum).c_str(),
+                            inputParams_.opName, "output", FormatString("%zuD", outDimNum).c_str(),
                             "when the shape dim of bias is 3, the shape dim of output must be 3"),
                         return false);
     }
@@ -761,7 +756,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
         OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && offsetShape->GetStorageShape().GetDimNum() != 1,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "offset",
-                            std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(),
+                            FormatString("%zuD", offsetShape->GetStorageShape().GetDimNum()).c_str(),
                             "the shape dim of offset must be 1"),
                         return false);
         OP_TILING_CHECK(
@@ -776,9 +771,9 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
         OP_TILING_CHECK(
             !inputParams_.isPerBlock && !inputParams_.isMxPerGroup &&
             (pertokenDimNum != 1 || scaleShape.GetDimNum() != 1),
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "pertokenScale dimNum, scale dimNum",
-                FormatString("%zu, %zu", pertokenDimNum, scaleShape.GetDimNum()).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                inputParams_.opName, "pertokenScale, scale",
+                FormatString("%zuD, %zuD", pertokenDimNum, scaleShape.GetDimNum()).c_str(),
                 "when the quant mode is not G-B, B-B or mx, the shape dim of pertokenScale and scale must be 1"),
             return false);
     }
@@ -794,10 +789,10 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
         int64_t curDim = shape.GetDim(i);
 
         OP_TILING_CHECK(curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, dimName,
-                            FormatString("dimIndex=%zu, dimValue=%ld", i, curDim).c_str(),
-                            FormatString("the shape dim of %s must be within the range of [1,%d]",
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
+                            std::to_string(curDim).c_str(),
+                            FormatString("the dimension value of %s must be within the range of [1,%d]",
                                          dimName, INT32_MAX).c_str()),
                         return false);
 
@@ -822,28 +817,28 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
         auto biasSecondDim = static_cast<uint64_t>(biasShape.GetDim(1));
         auto biasThirdDim = static_cast<uint64_t>(biasShape.GetDim(2));
         OP_TILING_CHECK(biasFirstDim != inputParams_.batchC,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "bias",
-                            FormatString("biasFirstDim=%zu, batchC=%lu", biasFirstDim, inputParams_.batchC).c_str(),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "biasFirstDim, batchC",
+                            FormatString("%lu, %lu", biasFirstDim, inputParams_.batchC).c_str(),
                             "dimension 1 of bias must be equal to batchC"),
                         return false);
         OP_TILING_CHECK(biasSecondDim != 1UL,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "bias", std::to_string(biasSecondDim).c_str(),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "biasSecondDim", std::to_string(biasSecondDim).c_str(),
                             "dimension 2 of bias must be equal to 1"),
                         return false);
         OP_TILING_CHECK(biasThirdDim != inputParams_.nSize,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "bias",
-                            FormatString("biasThirdDim=%zu, n=%lu", biasThirdDim, inputParams_.nSize).c_str(),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "biasThirdDim, n",
+                            FormatString("%lu, %lu", biasThirdDim, inputParams_.nSize).c_str(),
                             "dimension 3 of bias must be equal to n"),
                         return false);
     }
     if (biasDimNum == 1) {
         OP_TILING_CHECK(static_cast<uint64_t>(biasShape.GetDim(0)) != inputParams_.nSize,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "bias",
-                            FormatString("biasDim=%ld, n=%lu", biasShape.GetDim(0), inputParams_.nSize).c_str(),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "biasDim, n",
+                            FormatString("%ld, %lu", biasShape.GetDim(0), inputParams_.nSize).c_str(),
                             "dimension 1 of bias must be equal to n"),
                                                return false);
     }
@@ -882,34 +877,33 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
     OP_TILING_CHECK(
         isFp8HiF8 && !inputParams_.isMxPerGroup && (perTokenDim0 != 1UL && perTokenDim0 != inputParams_.mSize) &&
         pertoken.GetDimNum() == 1 && scaleShape.GetDimNum() == 1 && scaleShape.GetDim(0) == 1,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "pertokenScale",
-            FormatString("m=%lu, pertokenScaleDim0=%ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "m, pertokenScaleDim0",
+            FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
             "when the quant mode is not mx and dimension 0 of scale is 1, dimension 0 of pertokenScale must be equal to m or 1"),
         return false);
     OP_TILING_CHECK(
         isFp8HiF8 && !inputParams_.isMxPerGroup && inputParams_.mSize != 1UL && perTokenDim0 == 1UL &&
             pertoken.GetDimNum() == 1 && scaleShape.GetDimNum() == 1 &&
             (scaleShape.GetDim(0) != 1L && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale",
-            FormatString("n=%lu, scaleDim0=%ld", inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "n, scaleDim0",
+            FormatString("%lu, %ld", inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
             "when the quant mode is not mx, dimension 0 of pertokenScale is 1, and m is not 1, dimension 0 of scale must be equal to 1 or n"),
         return false);
     OP_TILING_CHECK(
         pertoken.GetDimNum() == 1 && static_cast<uint64_t>(perTokenDim0) == inputParams_.mSize &&
         scaleShape.GetDimNum() == 1 &&
         (scaleShape.GetDim(0) != 1L && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale",
-            FormatString("m=%lu, n=%lu, scaleDim0=%ld",
-                         inputParams_.mSize, inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "m, n, scaleDim0",
+            FormatString("%lu, %lu, %ld", inputParams_.mSize, inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
             "when dimension 0 of pertokenScale is m, dimension 0 of scale must be equal to 1 or n"),
         return false);
     OP_TILING_CHECK(perTokenDim0 != inputParams_.mSize && inputParams_.aDtype == ge::DT_INT8,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "pertokenScale",
-                        FormatString("m=%lu, pertokenScaleDim0=%ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "m, pertokenScaleDim0",
+                        FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
                         "dimension 0 of pertokenScale must be equal to m"),
                     return false);
     return true;
@@ -925,19 +919,19 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
     auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
-                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                        inputParams_.opName, "x1, x2",
-                        FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "x1 K, x2 K",
+                        FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"), return false);
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
         return false;
     }
     if (offsetShape != nullptr) {
         OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && !(offsetShape->GetStorageShape().GetDim(0) == 1L ||
-                         static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            inputParams_.opName, "offset",
-                            FormatString("n=%lu, offsetDim=%ld",
+                        static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "n, offsetDim",
+                            FormatString("%lu, %ld",
                                          inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)).c_str(),
                             "dimension 0 of offset must be 1 or n"), return false);
     }
@@ -946,7 +940,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
         scaleShapeLen != 1 &&
             (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64 || pertokenShape == nullptr),
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "scale", std::to_string(scaleShapeLen).c_str(),
+            inputParams_.opName, "scale", FormatString("%zuD", scaleShapeLen).c_str(),
             "when the dtype of scale is UINT64/INT64 or pertokenScale does not exist, the shape dim of scale must be 1"),
         return false);
     if (pertokenShape != nullptr) {

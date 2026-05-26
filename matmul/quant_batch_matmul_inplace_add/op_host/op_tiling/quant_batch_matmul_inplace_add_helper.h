@@ -83,7 +83,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::InitMatmulSize(
     auto x2ShapeLen = x2Shape.GetDimNum();
     if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x1, x2", FormatString("%zu, %zu", x1ShapeLen, x2ShapeLen).c_str(),
+            this->inputParams_.opName, "x1, x2", FormatString("%zuD, %zuD", x1ShapeLen, x2ShapeLen).c_str(),
             "the shape dims of x1 and x2 must be greater than or equal to 2");
         return false;
     }
@@ -274,7 +274,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckShapeVaild(
         x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x1, x2",
-            FormatString("%zu, %zu", x1ShapeLength, x2ShapeLength).c_str(),
+            FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
             "the shape dims of x1 and x2 must be 2"),
         return false);
     auto x2KDimValue =
@@ -283,9 +283,9 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckShapeVaild(
         static_cast<uint64_t>(this->inputParams_.transA ? x1Shape.GetDim(0) : x1Shape.GetDim(1));
     OP_CHECK_IF(
         x1KDimValue != x2KDimValue,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x1, x2",
-            FormatString("x1K=%lu, x2K=%lu", x1KDimValue, x2KDimValue).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            this->inputParams_.opName, "x1K, x2K",
+            FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
             "the K dimension of x1 must be equal to the K dimension of x2"),
         return false);
     return true;
@@ -300,13 +300,13 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckParamsForMxQuant(
     OP_CHECK_IF(
         x1ScaleDimNum != MX_X1_SCALE_DIM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            this->inputParams_.opName, "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
+            this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
             "when the quant mode is mx, the shape dim of x1Scale must be 3"),
         return false);
     OP_CHECK_IF(
         x2ScaleDimNum != MX_X2_SCALE_DIM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            this->inputParams_.opName, "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
+            this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
             "when the quant mode is mx, the shape dim of x2Scale must be 3"),
         return false);
     auto x2ScaleNDim =
@@ -349,7 +349,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckParamsForPerTensorQuant(
         x1ScaleShape.GetDimNum() != 1 || x2ScaleShape.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x1Scale, x2Scale",
-            FormatString("%zu, %zu", x1ScaleShape.GetDimNum(), x2ScaleShape.GetDimNum()).c_str(),
+            FormatString("%zuD, %zuD", x1ScaleShape.GetDimNum(), x2ScaleShape.GetDimNum()).c_str(),
             "when the quant mode is per-tensor, the shape dims of x1Scale and x2Scale must be 1"),
         return false);
     OP_CHECK_IF(
@@ -399,9 +399,9 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
     this->inputParams_.batchB = this->GetBatchSize(x2Shape);
     this->AnalyzeBatchInfo(x1StorageShape->GetOriginShape(), x2StorageShape->GetOriginShape());
     OP_TILING_CHECK(!this->InferOutBatchDim(x1Shape, x2Shape),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        this->inputParams_.opName, "x1, x2",
-                        FormatString("x1DimNum=%zu, x2DimNum=%zu", x1Shape.GetDimNum(), x2Shape.GetDimNum()).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        this->inputParams_.opName, "x1DimNum, x2DimNum",
+                        FormatString("%zu, %zu", x1Shape.GetDimNum(), x2Shape.GetDimNum()).c_str(),
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
     if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1ScaleShape, scaleShape) ||
