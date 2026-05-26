@@ -331,7 +331,7 @@ bool CheckAttrRangePads(const gert::TilingContext *context, const int64_t *pads)
     const auto op_name = context->GetNodeName();
     int32_t padHwUp = kPadUp;
     int32_t padDUp = kDimUp;
-
+    
     if (IsSocVersionFuse(context)) {
       padDUp = kPadUp;
     }
@@ -412,12 +412,12 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
     OP_CHECK_IF(outputPadding == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
-      OP_LOGE_WITH_INVALID_ATTR_SIZE(context_->GetNodeName(), "output_padding", 
+      OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding", 
         std::to_string(outputPadding->GetSize()).c_str(), "5"), return false);
     const auto outputPaddingData = static_cast<const int64_t *>(outputPadding->GetData());
     if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NCDHW] != 0 || outputPaddingData[K_C_DIM_NCDHW] != 0,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "output_padding N and C",
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
           (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NCDHW])).c_str(), 
           "The value of output_padding N and C must be zero"), 
         return false);
@@ -426,7 +426,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       otherParams.output_padding.output_padding_w = outputPaddingData[K_W_DIM_NCDHW];
     } else {  // yDesc->GetOriginFormat() == ge::FORMAT_NDHWC
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NDHWC] != 0 || outputPaddingData[K_C_DIM_NDHWC] != 0,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "output_padding N and C",
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
           (std::to_string(outputPaddingData[K_N_DIM_NDHWC]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NDHWC])).c_str(), 
           "The value of output_padding N and C must be zero"), 
         return false);
@@ -438,7 +438,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
       OP_CHECK_IF(offsetX == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get offsetX attrs"), return false);
       if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
-        OP_CHECK_IF(*offsetX != 0, OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "offsetX", std::to_string(*offsetX).c_str(), "0"), return false);
+        OP_CHECK_IF(*offsetX != 0, OP_LOGE_WITH_INVALID_ATTR(context->GetNodeName(), "offsetX", std::to_string(*offsetX).c_str(), "0"), return false);
       }
     }
     if (IsSocVersionFuse(context)) {
@@ -502,19 +502,19 @@ static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBp
   // outputPadding值需要小于同维度dilation或stride
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_d >= runInfoV2.stride_d && otherParams.output_padding.output_padding_d >= runInfoV2.dilation_d),
-    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_d", 
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output_padding_d", 
       std::to_string(otherParams.output_padding.output_padding_d).c_str(),
       FormatString("The value of output_padding_d must be smaller than dilation_d[%d] or stride_d[%d]", runInfoV2.dilation_d, runInfoV2.stride_d).c_str()),
     return false);
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_h >= runInfoV2.stride_h && otherParams.output_padding.output_padding_h >= runInfoV2.dilation_h),
-    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_h", 
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output_padding_h", 
       std::to_string(otherParams.output_padding.output_padding_h).c_str(),
       FormatString("The value of output_padding_h must be smaller than dilation_h[%d] or stride_h[%d]", runInfoV2.dilation_h, runInfoV2.stride_h).c_str()),
     return false);
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_w >= runInfoV2.stride_w && otherParams.output_padding.output_padding_w >= runInfoV2.dilation_w),
-    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_padding_w", 
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output_padding_w", 
       std::to_string(otherParams.output_padding.output_padding_w).c_str(),
       FormatString("The value of output_padding_w must be smaller than dilation_w[%d] or stride_w[%d]", runInfoV2.dilation_w, runInfoV2.stride_w).c_str()),
     return false);
@@ -877,7 +877,7 @@ static void ReCalDilation(const gert::TilingContext *context, Conv3dBpInputV2Run
 
 static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Conv3dBpInputV2RunInfo &runInfoV2) {
   if (otherParams.b_shape.c == 0 || otherParams.c_shape.c % otherParams.b_shape.c != 0) {
-    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "fmap_channel", std::to_string(otherParams.c_shape.c).c_str(), 
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "fmap_channel", std::to_string(otherParams.c_shape.c).c_str(), 
       FormatString("The channel of fmap must be exactly divisible by filter_channel %ld", otherParams.b_shape.c).c_str());
     return false;
   }
@@ -886,14 +886,14 @@ static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Co
   if (runInfoV2.groups == 1) {
     runInfoV2.groups = groups;
   } else if (groups != runInfoV2.groups) {
-    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "fmap_channel and filter_channel", 
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "fmap_channel and filter_channel", 
       (std::to_string(otherParams.c_shape.c) + " and " + std::to_string(otherParams.b_shape.c)).c_str(),
       FormatString("The channel of fmap must be equal to filter_channel multiplied by group %ld", runInfoV2.groups).c_str());
     return false;
   }
 
   OP_CHECK_IF(otherParams.a_shape.c % runInfoV2.groups != 0,
-              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "out_backprop's C", std::to_string(otherParams.a_shape.c).c_str(), 
+              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "out_backprop's C", std::to_string(otherParams.a_shape.c).c_str(), 
                 FormatString("The C of out_backprop must be exactly divisible by group %ld", runInfoV2.groups).c_str()),
               return false);
 
@@ -1132,7 +1132,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
   // calc real g and check shape
   int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
   OP_CHECK_IF(dy_c_ori == 0,
-              OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "out_backporp C and group",
+              OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "out_backporp C and group",
                 (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(), 
                 FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()), 
               return false);
