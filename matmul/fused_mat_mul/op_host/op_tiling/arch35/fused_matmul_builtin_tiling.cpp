@@ -90,15 +90,21 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
 
     auto attrs = context.GetAttrs();
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
+    if (isGeluOp && args.hasBias) {
+        OP_LOGE(args.opName, "gelu opType does not support bias");
+        return ge::GRAPH_FAILED;
+    }
+
     // check dtype
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
     if (opType == "16cast32") {
         supportList = CAST32_DTYPE_SUPPORT_LIST;
-    } else if (opType == "gelu_erf" || opType == "gelu_tanh") {
+    } else if (isGeluOp) {
         supportList = GELU_DTYPE_SUPPORT_LIST;
     }
     for (auto& supported : supportList) {
-        if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+        if (dtype.size() == supported.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
     }

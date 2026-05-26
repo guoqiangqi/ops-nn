@@ -126,10 +126,6 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         return false;
     }
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
-    if (isGeluOp && args_.hasBias) {
-        OP_LOGD(args_.opName, "Bias is not supported for gelu opType");
-        return false;
-    }
     if (opType == "add" || opType == "mul" || isGeluOp) {
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
