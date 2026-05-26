@@ -44,6 +44,7 @@
 #include "acl/acl_rt.h"
 #include "deformable_conv2d_backward_checker.h"
 #include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
+#include "log/log.h"
 
 using namespace op;
 using namespace l0op;
@@ -295,7 +296,6 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
 
   auto promoteType = CalcPromoteType(inputTensor);
   if (promoteType == DataType::DT_FLOAT16 || promoteType == DataType::DT_BF16) {
-
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
         "gradOutput, input, weight", 
         (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
