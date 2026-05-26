@@ -14,7 +14,7 @@
 #include <cstring>
 #include <memory>
 #include "acl/acl.h"
-#include "../ophost/opapi/aclnn_rms_norm_grad_quant.h"
+#include "aclnnop/aclnn_rms_norm_grad_quant.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
