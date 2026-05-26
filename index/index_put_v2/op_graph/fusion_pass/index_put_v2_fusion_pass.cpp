@@ -83,7 +83,7 @@ bool ShapeIsDynamic(const TensorDesc& Desc)
     return false;
 }
 
-void UpdateTensorDescs(const IndexPutV2InputInfo &info,
+void UpdateTensorDescsSortV2(const IndexPutV2InputInfo &info,
                        const es::EsTensorHolder &linearIndex,
                        const es::EsTensorHolder &sortIndex,
                        const es::EsTensorHolder &posIdx,
@@ -306,9 +306,10 @@ bool IndexPutV2FusionPass::CheckNode(const GNode &node) const
     size_t inputSize = node.GetInputsSize();
     int64_t indicesNum = static_cast<int64_t>(inputSize) - kFixedInputNum;
 
-    if (CheckDynamic(node, indicesNum)){
-        return false;
-    }
+    // if (CheckDynamic(node, indicesNum)){
+    //     return false;
+    // }
+    isDynamic = CheckDynamic(node, indicesNum);
     if (!CheckDtypes(node, indicesNum)) {
         return false;
     }
@@ -365,6 +366,23 @@ IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
     return info;
 }
 
+void UpdateTensorDescsIndexPut(const IndexPutV2InputInfo &info,
+                       const es::EsTensorHolder &indexPut)
+{
+
+
+    TensorDesc indexPutInputXDesc(Shape(info.xDims), info.xFmt, info.xDtype);
+    indexPut.GetProducer()->UpdateInputDesc(0, indexPutInputXDesc);
+    TensorDesc indexPutInputValueDesc(Shape(info.valueDims), info.valueFmt, info.valueDtype);
+    indexPut.GetProducer()->UpdateInputDesc(1, indexPutInputValueDesc);
+    TensorDesc indexPutInputMasksDesc(Shape(info.indexedSizeDims), info.indexedSizeFmt, info.indexedSizeDtype);
+    indexPut.GetProducer()->UpdateInputDesc(2, indexPutInputMasksDesc);
+    for (int64_t i = 0; i < info.indicesNum; ++i) {
+        TensorDesc indicesDesc(Shape(info.indicesDims[i]), info.indicesFmt, info.indicesDtypes[i]);
+        indexPut.GetProducer()->UpdateInputDesc(static_cast<uint32_t>(3 + i), indicesDesc);
+    }
+}
+
 GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
 {
     IndexPutV2InputInfo info = GetInputInfo(node);
@@ -385,21 +403,27 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node) const
             indexedSizes[i] = 1;
         }
     }
-    
-    std::vector<int32_t> strideVec = CalculateStride(info.xDims);
-    auto xStride = builder.CreateConst(strideVec, {static_cast<int64_t>(strideVec.size())}, DT_INT32, FORMAT_ND);
-    std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
-    auto xShapeSize = builder.CreateConst(xShapeSizeVec, {static_cast<int64_t>(xShapeSizeVec.size())}, DT_INT32, FORMAT_ND);
-    
-    auto linearIndex = es::LinearIndexV2(rIndices, xStride, xShapeSize);
-    auto [sortIndex, posIdx] = es::Sort(linearIndex, -1, false, true, DT_INT32);
-    auto posIdxCast = es::Cast(posIdx, DT_INT32);
-    auto indexPutWithSort = es::IndexPutWithSortV2(rX, sortIndex, posIdxCast, rValue, indexedSizes, info.attrAccumulate);
-    
-    UpdateTensorDescs(info, linearIndex, sortIndex, posIdx, posIdxCast, indexPutWithSort);
-    
+
     std::vector<es::EsTensorHolder> outputs;
-    outputs.emplace_back(indexPutWithSort);
+    if (!isDynamic) {
+        std::vector<int32_t> strideVec = CalculateStride(info.xDims);
+        auto xStride = builder.CreateConst(strideVec, {static_cast<int64_t>(strideVec.size())}, DT_INT32, FORMAT_ND);
+        std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
+        auto xShapeSize = builder.CreateConst(xShapeSizeVec, {static_cast<int64_t>(xShapeSizeVec.size())}, DT_INT32, FORMAT_ND);
+        
+        auto linearIndex = es::LinearIndexV2(rIndices, xStride, xShapeSize);
+        auto [sortIndex, posIdx] = es::Sort(linearIndex, -1, false, true, DT_INT32);
+        auto posIdxCast = es::Cast(posIdx, DT_INT32);
+        auto indexPutWithSort = es::IndexPutWithSortV2(rX, sortIndex, posIdxCast, rValue, indexedSizes, info.attrAccumulate);
+        
+        UpdateTensorDescsSortV2(info, linearIndex, sortIndex, posIdx, posIdxCast, indexPutWithSort);
+        outputs.emplace_back(indexPutWithSort);
+    } else {
+        auto indexPut = es::IndexPut(rX, rValue, rIndexedSizes, rIndices, info.attrAccumulate);
+        UpdateTensorDescsIndexPut(info, indexPut);
+        outputs.emplace_back(indexPut);
+    }
+
     return builder.BuildAndReset(outputs);
 }
 

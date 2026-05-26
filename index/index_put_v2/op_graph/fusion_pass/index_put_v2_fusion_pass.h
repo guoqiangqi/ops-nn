@@ -61,6 +61,8 @@ private:
     IndexPutV2InputInfo GetInputInfo(const GNode &node) const;
     GraphUniqPtr CreateReplacement(const GNode &node) const;
     std::unique_ptr<SubgraphBoundary> ConstructBoundary(const GNode &node) const;
+
+    bool isDynamic = false;
 };
 
 } // namespace ge::fusion

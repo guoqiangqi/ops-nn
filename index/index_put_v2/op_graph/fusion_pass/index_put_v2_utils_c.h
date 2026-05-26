@@ -32,50 +32,45 @@ extern "C" {
  * @param accumulate Accumulate attribute
  * @return EsCTensorHolder representing the output
  */
-static inline EsCTensorHolder *EsIndexPutV2ForPattern(
-    EsCTensorHolder *x,
-    EsCTensorHolder *value,
-    EsCTensorHolder *indexed_sizes,
-    EsCTensorHolder *indexed_strides,
+static inline EsCTensorHolder *EsIndexPut(
+    EsCTensorHolder *selfRef,
+    EsCTensorHolder *values,
+    EsCTensorHolder *masks,
     EsCTensorHolder **indices,
     int64_t indices_num,
     bool accumulate) {
-  ES_ASSERT_NOTNULL(x);
-  ES_ASSERT_NOTNULL(value);
-  ES_ASSERT_NOTNULL(indexed_sizes);
-  ES_ASSERT_NOTNULL(indexed_strides);
+  ES_ASSERT_NOTNULL(selfRef);
+  ES_ASSERT_NOTNULL(values);
+  ES_ASSERT_NOTNULL(masks);
   ES_ASSERT_NOTNULL(indices);
 
-  auto &builder = x->GetOwnerBuilder();
+  auto &builder = selfRef->GetOwnerBuilder();
   auto ge_graph = builder.GetGraph();
 
   auto node = ge::es::CompliantNodeBuilder(ge_graph)
-      .OpType("IndexPutV2")
-      .Name(builder.GenerateNodeName("IndexPutV2").GetString())
+      .OpType("IndexPut")
+      .Name(builder.GenerateNodeName("IndexPut").GetString())
       .IrDefInputs({
-          {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-          {"value", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-          {"indexed_sizes", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-          {"indexed_strides", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-          {"indices", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
+          {"selfRef", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+          {"values", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+          {"masks", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}
       })
       .InstanceDynamicInputNum("indices", static_cast<int32_t>(indices_num))
       .IrDefOutputs({
-          {"x", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+          {"selfRef", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
       .IrDefAttrs({
           {"accumulate", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", ge::es::CreateFrom(accumulate)},
       })
       .Build();
 
-  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, x->GetProducer(), x->GetOutIndex(), node, 0));
-  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, value->GetProducer(), value->GetOutIndex(), node, 1));
-  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indexed_sizes->GetProducer(), indexed_sizes->GetOutIndex(), node, 2));
-  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indexed_strides->GetProducer(), indexed_strides->GetOutIndex(), node, 3));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, selfRef->GetProducer(), selfRef->GetOutIndex(), node, 0));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, values->GetProducer(), values->GetOutIndex(), node, 1));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, masks->GetProducer(), masks->GetOutIndex(), node, 2));
 
   for (int64_t i = 0; i < indices_num; ++i) {
     ES_ASSERT_GRAPH_SUCCESS(
-        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indices[i]->GetProducer(), indices[i]->GetOutIndex(), node, static_cast<int32_t>(4 + i)));
+        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indices[i]->GetProducer(), indices[i]->GetOutIndex(), node, static_cast<int32_t>(3 + i)));
   }
 
   return builder.GetTensorHolderFromNode(std::move(node), 0);

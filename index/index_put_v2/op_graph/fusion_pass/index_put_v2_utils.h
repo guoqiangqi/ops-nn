@@ -28,19 +28,17 @@ namespace es {
  * @param indices Vector of indices tensors（会被转换为数组）
  * @return EsTensorHolder representing the output
  */
-inline EsTensorHolder IndexPutV2ForPattern(
-    EsTensorHolder &x,
-    EsTensorHolder &value,
-    EsTensorHolder &indexed_sizes,
-    EsTensorHolder &indexed_strides,
+inline EsTensorHolder IndexPut(
+    EsTensorHolder &selfRef,
+    EsTensorHolder &values,
+    EsTensorHolder &masks,
     const std::vector<EsTensorHolder> &indices,
     bool accumulate = false) {
   auto esb_indices = TensorsToEsCTensorHolders(indices);
-  auto out = EsIndexPutV2ForPattern(
-      x.GetCTensorHolder(),
-      value.GetCTensorHolder(),
-      indexed_sizes.GetCTensorHolder(),
-      indexed_strides.GetCTensorHolder(),
+  auto out = EsIndexPut(
+      selfRef.GetCTensorHolder(),
+      values.GetCTensorHolder(),
+      masks.GetCTensorHolder(),
       esb_indices.data(),
       static_cast<int64_t>(esb_indices.size()),
       accumulate);
