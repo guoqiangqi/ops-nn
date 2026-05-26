@@ -292,20 +292,20 @@ bool ConvolutionBackwardChecker::CheckParamsValidForBpFilter8bit() {
   // check outputpadding for transposed
   if (params_.transposed) {
     OP_CHECK(CheckParamsValueAllZero(params_.outputPadding),
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When transpose is true and the input data type is %s or %s, "
-      "the value of outputPadding[%s] must be all 0",
-      op::ToString(DataType::DT_HIFLOAT8).GetString(),
-      op::ToString(DataType::DT_FLOAT8_E4M3FN).GetString(),
-      AclarrayToString(params_.outputPadding).c_str()),
+      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+      AclarrayToString(params_.outputPadding).c_str(),
+      "When transpose is true and the input data type is DT_HIFLOAT8 or DT_FLOAT8_E4M3FN,the value of outputPadding must be all 0"
+      ),
       return false);
   }
 
   // check groups
   OP_CHECK(params_.groups == 1,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputMask[1] = True, %s dtype only supports groups = 1, currently is %ld",
-      op::ToString(inputTensor_.input->GetDataType()).GetString(), params_.groups),
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups",
+      std::to_string(params_.groups).c_str(),
+      "When outputMask[1] = True,the value of groups must be 1"
+      ),
     return false);
-
   return true;
 }
 
@@ -442,48 +442,63 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
 bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim) {
     // stride >= 1
     OP_CHECK(CheckParamsValue(params_.stride, false),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of stride[%s] must be greater than or equal to 1.",
-             AclarrayToString(params_.stride).c_str()),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride",
+          AclarrayToString(params_.stride).c_str(),
+          "the value of stride must be greater than or equal to 1"
+          ),
+    return false);
 
     // padding >= 0
     OP_CHECK(CheckParamsValue(params_.padding, true),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of padding[%s] must be greater than or equal to 0.",
-             AclarrayToString(params_.padding).c_str()),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding",
+          AclarrayToString(params_.padding).c_str(),
+          "the value of padding must be greater than or equal to 1"
+          ),
+    return false);
 
     // dilation >= 1
     OP_CHECK(CheckParamsValue(params_.dilation, false),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of dilation[%s] must be greater than or equal to 1.",
-             AclarrayToString(params_.dilation).c_str()),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation",
+          AclarrayToString(params_.dilation).c_str(),
+          "the value of dilation must be greater than or equal to 1"
+          ),
+    return false);
     // outputPadding >= 0
     if (params_.transposed) {
       OP_CHECK(CheckParamsValue(params_.outputPadding, true),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of outputPadding[%s] must be greater than or equal to 0 if transposed",
-             AclarrayToString(params_.outputPadding).c_str()),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+          AclarrayToString(params_.outputPadding).c_str(),
+          "when transposed=true, the value of outputPadding must be greater than or equal to 0"
+          ),
+      return false);
       if (inputDim == CONV3DINPUTDIM) {
         for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
           OP_CHECK((*params_.outputPadding)[i] < (*params_.stride)[i],
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of outputPadding[%s] should be smaller than stride[%s]",
-              AclarrayToString(params_.outputPadding).c_str(), AclarrayToString(params_.stride).c_str()),
-              return false);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+              AclarrayToString(params_.outputPadding).c_str(),
+              "when transposed=true, the value of outputPadding must be less than or equal to stride"
+              ),
+          return false);
         }
       }
     } else if (params_.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
       for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
         OP_CHECK((*params_.outputPadding)[i] == 0,
-          OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of outputPadding[%s] must be 0 if not transposed",
-            AclarrayToString(params_.outputPadding).c_str()),
+          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+              AclarrayToString(params_.outputPadding).c_str(),
+              "when transposed=false, the value of outputPadding must be 0"
+              ),
             return false);
       }
     }
 
     // group >= 1
     OP_CHECK(params_.groups >= 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group[%d] must be greater than or equal to 1.", params_.groups),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "group",
+              std::to_string(params_.groups).c_str(),
+              "the value of groups must be greater than or equal to 1"
+              ),
+        return false);
     return true;
 }
 
@@ -536,7 +551,9 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
                     std::to_string(outputTensor_.gradBias->GetViewShape().GetDimNum()).c_str(), "1"),
                  return false);
         OP_CHECK(outputTensor_.gradBias->GetViewShape().GetDim(0) == cOut,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gradBias shape should be equal [%ld].", cOut), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias[0]", 
+                    std::to_string(outputTensor_.gradBias->GetViewShape().GetDimNum()).c_str(), std::to_string(cOut).c_str),
+                 return false);
     }
 
     int64_t paramsDim = inputDim - 2;  // 参数维度应该等于输入tensor维度-2

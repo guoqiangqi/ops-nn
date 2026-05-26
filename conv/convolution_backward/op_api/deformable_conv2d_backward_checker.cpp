@@ -180,11 +180,23 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
               "dilation[0]、dilation[1] should be 1, dilation[2]、dilation[3] should be greater than or equal to 1, but got dilation[%s].",
               AclarrayToString(params_.dilation).c_str()), return false);
     OP_CHECK(params_.groups > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groups should be greater than 0, but got %ld.", params_.groups), return false);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "groups", 
+             std::to_string(params_.groups).c_str(),
+             "the value of groups must be greater than 0"
+             ), 
+             return false);
     OP_CHECK(params_.deformableGroups > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformableGroups should be greater than 0, but got %ld.", params_.deformableGroups), return false);
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "deformableGroups", 
+             std::to_string(params_.deformableGroups).c_str(),
+             "the value of deformableGroups must be greater than 0"
+             ),             
+             return false);
     OP_CHECK(params_.modulated == true,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "modulated should be true, but got false."), return false);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "modulated", 
+             std::to_string(params_.modulated).c_str(),
+             "the value of modulated must be true"
+             ),
+             return false);
     return true;
 }
 
