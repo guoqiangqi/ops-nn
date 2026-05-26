@@ -85,7 +85,7 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
 
   // input(TBC1) weigth(LC1C0) bias(C0):
   OP_CHECK(inputTensor_.input->GetViewShape().GetDim(2) == inputTensor_.weight->GetViewShape().GetDim(1),
-           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "Input dim 2 , weight dim 1"),
+           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "Input dim 2 , weight dim 1",
            (std::to_string(inputTensor_.input->GetViewShape().GetDim(2)) + "," 
               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
               "Input dim 2 and weight tensor dim 1 must be the same"
@@ -101,7 +101,7 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   // pad >= 0
   OP_CHECK(params_.pad >= 0,
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
-           std::to_string().c_str(),
+           std::to_string(pad).c_str(),
            "the value of pad must be greater or equal to 0"
            ),
            return false);

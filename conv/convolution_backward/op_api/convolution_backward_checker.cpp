@@ -552,7 +552,8 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
                  return false);
         OP_CHECK(outputTensor_.gradBias->GetViewShape().GetDim(0) == cOut,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias[0]", 
-                    std::to_string(outputTensor_.gradBias->GetViewShape().GetDimNum()).c_str(), std::to_string(cOut).c_str),
+                    std::to_string(outputTensor_.gradBias->GetViewShape().GetDimNum()).c_str(), 
+                    std::to_string(cOut).c_str()),
                  return false);
     }
 
