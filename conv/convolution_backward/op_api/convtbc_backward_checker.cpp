@@ -113,15 +113,13 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   OP_CHECK(t >= 0,
            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "input[0], weight[0]",
               (std::to_string(inputTensor_.input->GetViewShape().GetDim(0)) + "," 
-               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(0))).c_str
-              ,
-              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"
-           ),
+               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(0))).c_str(),
+              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"),
            return false);
   OP_CHECK(inputTensor_.self->GetViewShape().GetDim(0) == t && inputTensor_.self->GetViewShape().GetDim(1) == b &&
            inputTensor_.self->GetViewShape().GetDim(2) == c0,
-           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self"
-            std::to_string(inputTensor_.self->GetViewShape()).c_str,
+           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self",
+            std::to_string(inputTensor_.self->GetViewShape()).c_str(),
             ("the shape of self should be [" + std::to_string(t) +  ","
             + std::to_string(b) + ","
             + std::to_string(c0) + "]").c_str()
