@@ -1,3 +1,0 @@
-socVersion,caseName,kernelUtDir,m,k,n,numBlocks,isMx,tilingTplType,tilingData,comment
-Ascend950,mxfp8_basic_api_a_trans_b_no_trans,MXFP8_FLOW,122,192,16,8,1,0,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 0 0 1 1 32 122 16 192 128 32 128 256 131074 65537 131332 8 1 1 1 0 0,ref quant_batch_matmul_v3 op_host kernelTest/59 mxfp8-false-false
-Ascend950,hif8_basic_api_a_trans_b_no_trans,HIF8_FLOW,242,62,79,6,0,2,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 1 0 0 121 96 0 0 0 0 0 0 0 0 0 0 6 242 79 62 62 242 79 62 256 96 64 1 12 1 1 1 0 0 0 0 0 0 0 0 0 0 1 6 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 6 1 1 0 0,ref quant_batch_matmul_v3 op_host kernelTest/21 hifloat8
