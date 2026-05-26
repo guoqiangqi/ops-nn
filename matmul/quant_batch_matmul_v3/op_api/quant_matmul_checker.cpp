@@ -1079,16 +1079,21 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
         return false;
     }
 
-    if ((x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-         x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) &&
-        !(x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-          x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale are FLOAT8_E8M0, "
-            "actual x1Scale is %s, x2Scale is %s.",
-            op::ToString(x1Scale_->GetDataType()).GetString(), op::ToString(x2Scale_->GetDataType()).GetString());
-        return false;
+    if (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+        x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) {
+        bool isStaticX2Scale = x1Scale_ == nullptr &&
+                               (x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
+                                x2Scale_->GetDataType() == op::DataType::DT_INT64);
+        if (!IsMicroScaling(x1Scale_, x2Scale_) && !isStaticX2Scale) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, %s and %s must be FLOAT8_E8M0 "
+                    "for mx quantization, or %s must be null and %s must be UINT64/INT64, actual %s is %s, %s is %s.",
+                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str(),
+                    GetX2ScaleName().c_str(), GetX1ScaleName().c_str(),
+                    x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
+                    GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString());
+            return false;
+        }
     }
 
     if ((x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) &&
@@ -1102,14 +1107,23 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
         return false;
     }
 
-    if (IsHif8Input(x1_, x2_) &&
-        !(x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
-          x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, x2Scale must be UINT64/INT64, "
-                "actual x2Scale is %s.",
-                op::ToString(x2Scale_->GetDataType()).GetString());
-        return false;
+    if (IsHif8Input(x1_, x2_)) {
+        if (x1Scale_ != nullptr) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, %s must be null, actual %s is %s.",
+                    GetX1ScaleName().c_str(), GetX1ScaleName().c_str(),
+                    op::ToString(x1Scale_->GetDataType()).GetString());
+            return false;
+        }
+        if (!(x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
+              x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, %s must be UINT64/INT64, "
+                    "actual %s is %s.",
+                    GetX2ScaleName().c_str(), GetX2ScaleName().c_str(),
+                    op::ToString(x2Scale_->GetDataType()).GetString());
+            return false;
+        }
     }
     return true;
 }
