@@ -201,5 +201,5 @@ ge::graphStatus MaxPool3DNcdhwBigKernelTiling::GetShapeAttrsInfo()
     return GetMaxPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_OPS_POOL_TILING_TEMPLATE(MaxPool3D, MaxPool3DNcdhwBigKernelTiling, 11);
+// REGISTER_OPS_POOL_TILING_TEMPLATE(MaxPool3D, MaxPool3DNcdhwBigKernelTiling, 11);
 }  // namespace optiling
