@@ -93,7 +93,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_hifloat8_003)
     auto tensor_desc_rstd = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_scales_x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto tensor_desc_zero_point_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto tensor_desc_offset_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
 
     auto tensor_desc_dx = TensorDesc({8, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND);
     auto tensor_desc_dgamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -105,7 +105,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_hifloat8_003)
         aclnnRmsNormGradQuant,
         INPUT(
             tensor_desc_dy, tensor_desc_x, tensor_desc_rstd, tensor_desc_gamma,
-            tensor_desc_scales_x, tensor_desc_zero_point_x, quantMode, divMode, dstType,
+            tensor_desc_scales_x, tensor_desc_offset_x, quantMode, divMode, dstType,
             tensor_desc_dx, tensor_desc_dgamma),
         OUTPUT());
 
@@ -121,7 +121,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_bf16_quant_hifloat8_004)
     auto tensor_desc_rstd = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_scales_x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto tensor_desc_zero_point_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto tensor_desc_offset_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
 
     auto tensor_desc_dx = TensorDesc({8, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND);
     auto tensor_desc_dgamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -133,7 +133,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_bf16_quant_hifloat8_004)
         aclnnRmsNormGradQuant,
         INPUT(
             tensor_desc_dy, tensor_desc_x, tensor_desc_rstd, tensor_desc_gamma,
-            tensor_desc_scales_x, tensor_desc_zero_point_x, quantMode, divMode, dstType,
+            tensor_desc_scales_x, tensor_desc_offset_x, quantMode, divMode, dstType,
             tensor_desc_dx, tensor_desc_dgamma),
         OUTPUT());
 
@@ -149,7 +149,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_int8_005)
     auto tensor_desc_rstd = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_scales_x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto tensor_desc_zero_point_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto tensor_desc_offset_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
 
     auto tensor_desc_dx = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_dgamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -161,7 +161,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_int8_005)
         aclnnRmsNormGradQuant,
         INPUT(
             tensor_desc_dy, tensor_desc_x, tensor_desc_rstd, tensor_desc_gamma,
-            tensor_desc_scales_x, tensor_desc_zero_point_x, quantMode, divMode, dstType,
+            tensor_desc_scales_x, tensor_desc_offset_x, quantMode, divMode, dstType,
             tensor_desc_dx, tensor_desc_dgamma),
         OUTPUT());
 
@@ -177,7 +177,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_int8_div_mode_false_006)
     auto tensor_desc_rstd = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_scales_x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto tensor_desc_zero_point_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto tensor_desc_offset_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
 
     auto tensor_desc_dx = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_dgamma = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -189,7 +189,7 @@ TEST_F(l2_rms_norm_grad_quant_test, case_fp16_quant_int8_div_mode_false_006)
         aclnnRmsNormGradQuant,
         INPUT(
             tensor_desc_dy, tensor_desc_x, tensor_desc_rstd, tensor_desc_gamma,
-            tensor_desc_scales_x, tensor_desc_zero_point_x, quantMode, divMode, dstType,
+            tensor_desc_scales_x, tensor_desc_offset_x, quantMode, divMode, dstType,
             tensor_desc_dx, tensor_desc_dgamma),
         OUTPUT());
 

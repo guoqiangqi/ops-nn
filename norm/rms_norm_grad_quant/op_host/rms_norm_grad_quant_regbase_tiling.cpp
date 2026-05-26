@@ -185,7 +185,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     // check zeroPintX
     inputShape = context_->GetInputShape(INPUT_INDEX_5);
     if (inputShape != nullptr) {
-        hasZeroPointX_ = ComputeModeZeroPointX::WITH_ZERO_POINT_X;
+        hasOffsetX_ = ComputeModeOffsetX::WITH_OFFSET_X;
         auto storageShape5 = inputShape->GetStorageShape();
         if (CheckShapeBeSameWithOne(storageShape5) != ge::GRAPH_SUCCESS) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -194,7 +194,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
             return ge::GRAPH_FAILED;
         }
     } else {
-        hasZeroPointX_ = ComputeModeZeroPointX::WITHOUT_ZERO_POINT_X;
+        hasOffsetX_ = ComputeModeOffsetX::WITHOUT_OFFSET_X;
     }
 
     CalcRowsAndCols(storageShape0, storageShape3);
@@ -271,15 +271,15 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         }
     }
 
-    // check zeroPointX
-    auto zeroPointXDesc = context_->GetInputDesc(INPUT_INDEX_5);
-    if (zeroPointXDesc != nullptr) {
-        auto zeroPointXDtype = zeroPointXDesc->GetDataType();
-        if (zeroPointXDtype != ge::DataType::DT_INT32) {
-            std::string dtypeMsg = ToString(zeroPointXDtype);
+    // check offsetX
+    auto offsetXDesc = context_->GetInputDesc(INPUT_INDEX_5);
+    if (offsetXDesc != nullptr) {
+        auto offsetXDtype = offsetXDesc->GetDataType();
+        if (offsetXDtype != ge::DataType::DT_INT32) {
+            std::string dtypeMsg = ToString(offsetXDtype);
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "zeroPointX", dtypeMsg.c_str(),
-                "The dtype of input zeroPointX should be INT32");
+                context_->GetNodeName(), "offsetX", dtypeMsg.c_str(),
+                "The dtype of input offsetX should be INT32");
             return ge::GRAPH_FAILED;
         }
     }
@@ -352,7 +352,7 @@ uint64_t RmsNormGradQuantRegbaseTiling::GetTilingKey() const
     
     tilingKey.SetComputeModeDx(computeModeDx_);
     tilingKey.SetComputeModeDgamma(computeModeDgamma_);
-    tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
+    tilingKey.SetComputeModeOffsetX(hasOffsetX_);
     tilingKey.SetComputeModeDivMode(divMode_);
 
     return tilingKey.GetTilingKey();

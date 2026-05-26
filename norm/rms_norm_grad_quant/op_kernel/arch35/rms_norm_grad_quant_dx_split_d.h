@@ -22,7 +22,7 @@
 
 namespace RmsNormGradQuant {
 using namespace AscendC;
-template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_ZERO_POINT_X, bool HAS_ZERO_POINT_X, bool DIV_MODE>
+template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_OFFSET_X, bool HAS_OFFSET_X, bool DIV_MODE>
 class RegbaseDxSplitD {
 public:
         __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradQuantRegbaseDxTilingData* tilingData)
@@ -31,7 +31,7 @@ public:
 
     __aicore__ inline void Init(
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* scales_x,
-        __gm__ uint8_t* zero_point_x, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
+        __gm__ uint8_t* offset_x, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
     {
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
@@ -63,9 +63,9 @@ public:
         Ppipe_->InitBuffer(workBuf_, ONCE_VECTOR_SIZE * sizeof(float));
         scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
         Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
-        if constexpr (HAS_ZERO_POINT_X) {
-            zeroPointXGm_.SetGlobalBuffer((__gm__ T_ZERO_POINT_X*)zero_point_x);
-            Ppipe_->InitBuffer(zeroPointXBuf_, sizeof(T_ZERO_POINT_X));
+        if constexpr (HAS_OFFSET_X) {
+            offsetXGm_.SetGlobalBuffer((__gm__ T_OFFSET_X*)offset_x);
+            Ppipe_->InitBuffer(offsetXBuf_, sizeof(T_OFFSET_X));
         }
     }
     __aicore__ inline void Process()
@@ -76,8 +76,8 @@ public:
         }
         // copyInScalesX
         CopyInScalesX();
-        if constexpr (HAS_ZERO_POINT_X) {
-            CopyInZeroPointX();
+        if constexpr (HAS_OFFSET_X) {
+            CopyInOffsetX();
         }
         int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
         int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
@@ -225,18 +225,18 @@ public:
         DataCopyPad(scalesXLocal, scalesXGm_, copyParams, {true, 0, 0, 0});
     }
 
-    __aicore__ inline void CopyInZeroPointX()
+    __aicore__ inline void CopyInOffsetX()
     {
-        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
+        LocalTensor<T_OFFSET_X> offsetXLocal = offsetXBuf_.Get<T_OFFSET_X>();
         DataCopyExtParams copyParams{
             1,                                                 // blockCount
-            static_cast<uint32_t>(1 * sizeof(T_ZERO_POINT_X)), // blockLen
+            static_cast<uint32_t>(1 * sizeof(T_OFFSET_X)), // blockLen
             0,                                                 // srcStride
             0,                                                 // dstStride
             0                                                  // rsv
         };
 
-        DataCopyPad(zeroPointXLocal, zeroPointXGm_, copyParams, {true, 0, 0, 0});
+        DataCopyPad(offsetXLocal, offsetXGm_, copyParams, {true, 0, 0, 0});
     }
 
     template <typename T_IN>
@@ -334,7 +334,7 @@ public:
         LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
         LocalTensor<T_SCALES_X> scalesXLocal;
-        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal;
+        LocalTensor<T_OFFSET_X> offsetXLocal;
 
         uint32_t sreg = count;
         constexpr uint32_t oneRepeat = V_LENGTH;
@@ -346,19 +346,19 @@ public:
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __local_mem__ T_DX* dxAddr = (__ubuf__ T_DX*)dxLocal.GetPhyAddr();
         __local_mem__ T_SCALES_X* scalesXAddr;
-        __local_mem__ T_ZERO_POINT_X* zeroPointXAddr;
+        __local_mem__ T_OFFSET_X* offsetXAddr;
 
         scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
         scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
-        if constexpr (HAS_ZERO_POINT_X) {
-            zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
-            zeroPointXAddr = (__ubuf__ T_ZERO_POINT_X*)zeroPointXLocal.GetPhyAddr();
+        if constexpr (HAS_OFFSET_X) {
+            offsetXLocal = offsetXBuf_.Get<T_OFFSET_X>();
+            offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal.GetPhyAddr();
         }
 
         __VEC_SCOPE__
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
-            RegTensor<float> scalesXReg, scalesXResultReg, zeroPointXReg;
+            RegTensor<float> scalesXReg, scalesXResultReg, offsetXReg;
             MaskReg maskReg;
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
             DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
@@ -379,9 +379,9 @@ public:
                     } else {
                         Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
                     }
-                    if constexpr (HAS_ZERO_POINT_X) {
-                        LoadTensorForDtypeTIn(zeroPointXAddr, zeroPointXReg, maskReg);
-                        Add(scalesXResultReg, scalesXResultReg, zeroPointXReg, maskReg);
+                    if constexpr (HAS_OFFSET_X) {
+                        LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
+                        Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
                     }
                 if constexpr (IsSameType<T_DX, float>::value) {
                     DataCopy(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
@@ -437,7 +437,7 @@ private:
     GlobalTensor<float> rstdGm_;
     GlobalTensor<T_DX> dxGm_;
     GlobalTensor<T_SCALES_X> scalesXGm_;
-    GlobalTensor<T_ZERO_POINT_X> zeroPointXGm_;
+    GlobalTensor<T_OFFSET_X> offsetXGm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
@@ -450,7 +450,7 @@ private:
     TBuf<TPosition::VECCALC> tmpSumBuf_;
     TBuf<TPosition::VECCALC> workBuf_;
     TBuf<TPosition::VECCALC> scalesXBuf_;
-    TBuf<TPosition::VECCALC> zeroPointXBuf_;
+    TBuf<TPosition::VECCALC> offsetXBuf_;
     uint32_t usedCoreNum_;
     int64_t rows_;
     int64_t cols_;

@@ -41,6 +41,6 @@ inline void InitTilingData(uint8_t* tiling, T* const_data)
 #define DTYPE_DGAMMA float
 #define DTYPE_RSTD float
 #define DTYPE_SCALES_X float
-#define DTYPE_ZERO_POINT_X int32_t
+#define DTYPE_OFFSET_X int32_t
 
 #endif

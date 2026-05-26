@@ -54,7 +54,7 @@ TEST_F(RmsNormGradQuant, RmsNormGradQuant_infershape_case_1_with_optional)
     op.UpdateInputDesc("rstd", create_desc({16}, ge::DT_FLOAT));
     op.UpdateInputDesc("gamma", create_desc({8192}, ge::DT_FLOAT));
     op.UpdateInputDesc("scales_x", create_desc({1}, ge::DT_FLOAT));
-    op.UpdateInputDesc("zero_points_x", create_desc({1}, ge::DT_INT32));
+    op.UpdateInputDesc("offset_x", create_desc({1}, ge::DT_INT32));
 
     op.SetAttr("quant_mode", "static");
     op.SetAttr("div_mode", true);
@@ -111,7 +111,7 @@ TEST_F(RmsNormGradQuant, RmsNormGradQuant_InferDtype_with_dst_type_attr)
     op.UpdateInputDesc("rstd", create_desc({16}, ge::DT_FLOAT));
     op.UpdateInputDesc("gamma", create_desc({8192}, ge::DT_FLOAT));
     op.UpdateInputDesc("scales_x", create_desc({1}, ge::DT_FLOAT));
-    op.UpdateInputDesc("zero_points_x", create_desc({1}, ge::DT_INT32));
+    op.UpdateInputDesc("offset_x", create_desc({1}, ge::DT_INT32));
 
     op.SetAttr("quant_mode", "static");
     op.SetAttr("div_mode", true);

@@ -37,8 +37,8 @@ using namespace std;
 #define COMPUTE_MODE_DGAMMA_WITH_LARGE_ROWS 2
 #define COMPUTE_MODE_DGAMMA_EMPTY 3
 
-#define COMPUTE_MODE_WITH_ZERO_POINT_X 0
-#define COMPUTE_MODE_WITHOUT_ZERO_POINT_X 1
+#define COMPUTE_MODE_WITH_OFFSET_X 0
+#define COMPUTE_MODE_WITHOUT_OFFSET_X 1
 
 #define COMPUTE_MODE_DIV_MODE 0
 #define COMPUTE_MODE_NOT_DIV_MODE 1
@@ -64,7 +64,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_full_load)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -76,7 +76,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_full_load)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -114,12 +114,12 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_full_load)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_FULL_LOAD,
-            COMPUTE_MODE_WITHOUT_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITHOUT_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -127,7 +127,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_full_load)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -143,7 +143,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_big_m)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -155,7 +155,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_big_m)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(rows * cols * sizeof(float));
@@ -201,12 +201,12 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_big_m)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_BIG_M,
-            COMPUTE_MODE_WITH_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITH_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -214,7 +214,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_big_m)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -230,7 +230,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     size_t rstdByteSize = 1;
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = 1;
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -242,7 +242,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -266,12 +266,12 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_EMPTY,
-            COMPUTE_MODE_WITH_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITH_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -279,7 +279,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -295,7 +295,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_with_large_rows)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -307,7 +307,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_with_large_rows)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -346,12 +346,12 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_with_large_rows)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_WITH_LARGE_ROWS,
-            COMPUTE_MODE_WITHOUT_ZERO_POINT_X, COMPUTE_MODE_NOT_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITHOUT_OFFSET_X, COMPUTE_MODE_NOT_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -359,7 +359,7 @@ TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_with_large_rows)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -375,7 +375,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_full_load_with_pad)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -387,7 +387,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_full_load_with_pad)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -426,12 +426,12 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_full_load_with_pad)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_FULL_LOAD,
-            COMPUTE_MODE_WITHOUT_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITHOUT_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -439,7 +439,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_full_load_with_pad)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -455,7 +455,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_with_large_rows_unalign)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -467,7 +467,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_with_large_rows_unalign)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -506,12 +506,12 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_with_large_rows_unalign)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_WITH_LARGE_ROWS,
-            COMPUTE_MODE_WITHOUT_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITHOUT_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -519,7 +519,7 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_with_large_rows_unalign)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -535,7 +535,7 @@ TEST_F(rms_norm_grad_quant_test, test_big_m_with_fold)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -547,7 +547,7 @@ TEST_F(rms_norm_grad_quant_test, test_big_m_with_fold)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(rows * cols * sizeof(float));
@@ -593,12 +593,12 @@ TEST_F(rms_norm_grad_quant_test, test_big_m_with_fold)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_BIG_M,
-            COMPUTE_MODE_WITH_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITH_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -606,7 +606,7 @@ TEST_F(rms_norm_grad_quant_test, test_big_m_with_fold)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
@@ -622,7 +622,7 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
     size_t gammaByteSize = cols * sizeof(DTYPE_GAMMA);
     size_t scalesXByteSize = 1 * sizeof(DTYPE_SCALES_X);
-    size_t zeroPointXByteSize = 1 * sizeof(DTYPE_ZERO_POINT_X);
+    size_t offsetXByteSize = 1 * sizeof(DTYPE_OFFSET_X);
     size_t dxByteSize = rows * cols * sizeof(DTYPE_DX);
     size_t dgammaByteSize = cols * sizeof(DTYPE_DGAMMA);
 
@@ -634,7 +634,7 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* scales_x = (uint8_t*)AscendC::GmAlloc(scalesXByteSize);
-    uint8_t* zero_point_x = (uint8_t*)AscendC::GmAlloc(zeroPointXByteSize);
+    uint8_t* offset_x = (uint8_t*)AscendC::GmAlloc(offsetXByteSize);
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxByteSize);
     uint8_t* dgamma = (uint8_t*)AscendC::GmAlloc(dgammaByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
@@ -674,12 +674,12 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     ICPU_SET_TILING_KEY(2);
 
     auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
-                      GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+                      GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
         ::rms_norm_grad_quant<COMPUTE_MODE_DX_SPLIT_D, COMPUTE_MODE_DGAMMA_FULL_LOAD,
-            COMPUTE_MODE_WITHOUT_ZERO_POINT_X, COMPUTE_MODE_DIV_MODE>(
-            dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace, tiling);
+            COMPUTE_MODE_WITHOUT_OFFSET_X, COMPUTE_MODE_DIV_MODE>(
+            dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, tiling);
     };
-    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma, workspace,
+    ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
         (uint8_t*)tilingData);
 
     AscendC::GmFree(dy);
@@ -687,7 +687,7 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     AscendC::GmFree(rstd);
     AscendC::GmFree(gamma);
     AscendC::GmFree(scales_x);
-    AscendC::GmFree(zero_point_x);
+    AscendC::GmFree(offset_x);
     AscendC::GmFree(dx);
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);

@@ -288,7 +288,7 @@ aclnnStatus aclnnRmsNormGradQuant(
 - 各产品支持数据类型说明：
   - <term>Ascend 950PR/Ascend 950DT</term>：
     
-    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesX`数据类型 | `zeroPointXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
+    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesX`数据类型 | `offsetXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
     | ------------ | ----------- | -------------- | --------------- | ------------------------- | ---------------------------- | --------------- | ------------------- |
     | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
     | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |

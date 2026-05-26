@@ -59,7 +59,7 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_full_load_dgam
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
 
     gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
@@ -118,7 +118,7 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_full_load_dgam
             .SetOpType(op_type)
             .NodeIoNum(6, 2)
             .IrInstanceNum({1, 1, 1, 1, 1, 1})
-            .InputShapes({&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape})
+            .InputShapes({&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape})
             .OutputShapes({&dx_out_shape, &dgamma_out_shape})
             .CompileInfo(&compile_info)
             .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -267,12 +267,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_fp16)
     gert::StorageShape rstd_shape = {{0}, {0}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{0, 64}, {0, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32};
@@ -333,12 +333,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_fp16_scalex_zp)
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32};
@@ -529,12 +529,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_big_m_with_scalex_zp)
     gert::StorageShape rstd_shape = {{4096}, {4096}};
     gert::StorageShape gamma_shape = {{1024}, {1024}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{4096, 1024}, {4096, 1024}};
     gert::StorageShape dgamma_out_shape = {{1024}, {1024}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32};
@@ -595,12 +595,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_with_scalex_z
     gert::StorageShape rstd_shape = {{0}, {0}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{0, 64}, {0, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32};
@@ -640,12 +640,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_fp16_scalex_zp_in
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};
@@ -664,12 +664,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_bf16_scalex_zp_in
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};
@@ -710,12 +710,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_split_int8)
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{8192}, {8192}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{8, 8192}, {8, 8192}};
     gert::StorageShape dgamma_out_shape = {{8192}, {8192}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};
@@ -734,12 +734,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_div_mode_false_in
     gert::StorageShape rstd_shape = {{8}, {8}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32};
@@ -758,12 +758,12 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_int8)
     gert::StorageShape rstd_shape = {{0}, {0}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape scales_x_shape = {{1}, {1}};
-    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
     gert::StorageShape dx_out_shape = {{0, 64}, {0, 64}};
     gert::StorageShape dgamma_out_shape = {{64}, {64}};
 
     std::vector<gert::StorageShape*> inputs = {
-        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
     std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
     std::vector<ge::DataType> inputDtypes = {
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};

@@ -56,7 +56,7 @@ static const std::vector<ge::DataType> scalesXDataType950 = {
     ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,
     ge::DT_BF16
 };
-static const std::vector<ge::DataType> zeroPointsXDataType950 = {
+static const std::vector<ge::DataType> offsetXDataType950 = {
     ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
     ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
     ge::DT_INT32,
@@ -107,9 +107,9 @@ public:
             .Format(format950)
             .UnknownShapeFormat(format950)
             .AutoContiguous();
-        this->Input("zero_point_x")
+        this->Input("offset_x")
             .ParamType(OPTIONAL)
-            .DataType(zeroPointsXDataType950)
+            .DataType(offsetXDataType950)
             .Format(format950)
             .UnknownShapeFormat(format950)
             .AutoContiguous();

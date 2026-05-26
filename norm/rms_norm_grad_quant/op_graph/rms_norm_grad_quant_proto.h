@@ -34,7 +34,7 @@ namespace ge {
 *     A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 * @li scales_x: A required input tensor. Describing the weight of the quant operation.
 *              Support dtype: float32/float16/bfloat16, support format: ND.
-* @li zero_points_x: An optional input tensor. Describing the bias of the quant operation.
+* @li offset_x: An optional input tensor. Describing the bias of the quant operation.
 *                   Support dtype: int32, support format: ND.
 * @par Attributes
 * @li quant_mode: Required string parameter. Which formula used for quantized computation
@@ -53,7 +53,7 @@ REG_OP(RmsNormGradQuant)
     .INPUT(rstd, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OPTIONAL_INPUT(zero_points_x, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(offset_x, TensorType({DT_INT32}))
     .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_INT8}))
     .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .ATTR(quant_mode, String, "static")

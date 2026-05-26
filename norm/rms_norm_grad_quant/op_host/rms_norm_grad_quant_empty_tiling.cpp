@@ -174,19 +174,19 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
         }
     }
 
-    // check zeroPointX
+    // check offsetX
     inputShape = context_->GetInputShape(INPUT_INDEX_5);
     if (inputShape != nullptr) {
-        hasZeroPointX_ = rms_norm_grad_quant::ComputeModeZeroPointX::WITH_ZERO_POINT_X;
+        hasOffsetX_ = rms_norm_grad_quant::ComputeModeOffsetX::WITH_OFFSET_X;
         auto storageShape5 = inputShape->GetStorageShape();
         if (storageShape5.GetDimNum() != 1 || storageShape5.GetDim(0) != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "zeroPointX", ToString(storageShape5).c_str(),
-                "The shape of input zeroPointX should be same with [1]");
+                context_->GetNodeName(), "offsetX", ToString(storageShape5).c_str(),
+                "The shape of input offsetX should be same with [1]");
             return ge::GRAPH_FAILED;
         }
     } else {
-        hasZeroPointX_ = rms_norm_grad_quant::ComputeModeZeroPointX::WITHOUT_ZERO_POINT_X;
+        hasOffsetX_ = rms_norm_grad_quant::ComputeModeOffsetX::WITHOUT_OFFSET_X;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -227,15 +227,15 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtypeAndFormat()
         }
     }
 
-    // check zeroPointX
-    auto zeroPointXDesc = context_->GetInputDesc(INPUT_INDEX_5);
-    if (zeroPointXDesc != nullptr) {
-        auto zeroPointXDtype = zeroPointXDesc->GetDataType();
-        if (zeroPointXDtype != ge::DataType::DT_INT32) {
-            std::string dtypeMsg = ToString(zeroPointXDtype);
+    // check offsetX
+    auto offsetXDesc = context_->GetInputDesc(INPUT_INDEX_5);
+    if (offsetXDesc != nullptr) {
+        auto offsetXDtype = offsetXDesc->GetDataType();
+        if (offsetXDtype != ge::DataType::DT_INT32) {
+            std::string dtypeMsg = ToString(offsetXDtype);
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "zeroPointX", dtypeMsg.c_str(),
-                "The dtype of input zeroPointX should be INT32");
+                context_->GetNodeName(), "offsetX", dtypeMsg.c_str(),
+                "The dtype of input offsetX should be INT32");
             return ge::GRAPH_FAILED;
         }
     }
