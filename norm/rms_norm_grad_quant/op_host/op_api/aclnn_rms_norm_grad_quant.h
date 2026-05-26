@@ -28,11 +28,10 @@ extern "C" {
  * @param [in] x: 正向算子的输入，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据格式支持ND。
  * @param [in] rstd: 正向算子的中间计算结果Rms(x)，数据类型支持FLOAT32，数据格式支持ND。
  * @param [in] gamma: 正向算子的缩放因子，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据格式支持ND。
- * @param [in] scalesXOptional: 可选参数，量化缩放因子，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据格式支持ND。
- * @param [in] zeroPointXOptional: 可选参数，量化零点，数据类型支持INT32，数据格式支持ND。
+ * @param [in] scalesX: 量化缩放因子，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据格式支持ND。
+ * @param [in] offsetXOptional: 可选参数，量化零点，数据类型支持INT32，数据格式支持ND。
  * @param [in] quantMode: 量化模式，字符串类型，当前支持"static"。
- * @param [in] divMode: bool类型，决定量化公式是否使用除法，默认为true。
- * @param [in] dstType: 输出dx的目标数据类型，int64_t类型。
+ * @param [in] divModeOptional: bool类型，决定量化公式是否使用除法，默认为true。
  * @param [out] dxOut: 输入x的梯度，数据类型支持FLOAT32、FLOAT16、BFLOAT16、HIFLOAT8、INT8，数据格式支持ND。
  * @param [out] dgammaOut: gamma的梯度，数据类型支持FLOAT32，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。

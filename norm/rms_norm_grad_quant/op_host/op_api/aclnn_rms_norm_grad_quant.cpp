@@ -62,12 +62,13 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_DGAMMA = {op
 
 static bool CheckNotNull(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* dxOut, const aclTensor* dgammaOut)
+    const aclTensor* scalesX, const aclTensor* dxOut, const aclTensor* dgammaOut)
 {
     OP_CHECK_NULL(dy, return false);
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(rstd, return false);
     OP_CHECK_NULL(gamma, return false);
+    OP_CHECK_NULL(scalesX, return false);
     OP_CHECK_NULL(dxOut, return false);
     OP_CHECK_NULL(dgammaOut, return false);
     return true;
@@ -75,7 +76,7 @@ static bool CheckNotNull(
 
 static bool CheckDtypeValid(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
     const aclTensor* dxOut, const aclTensor* dgammaOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(dy, DTYPE_SUPPORT_LIST_DY_X, return false);
@@ -84,15 +85,11 @@ static bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(rstd, DTYPE_SUPPORT_LIST_RSTD, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, DTYPE_SUPPORT_LIST_GAMMA, return false);
 
-    if (scalesXOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scalesXOptional, DTYPE_SUPPORT_LIST_SCALES_X, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(dxOut, DTYPE_SUPPORT_LIST_DX_QUANT, return false);
-    } else {
-        OP_CHECK_DTYPE_NOT_SUPPORT(dxOut, DTYPE_SUPPORT_LIST_DX_NO_QUANT, return false);
-    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(scalesX, DTYPE_SUPPORT_LIST_SCALES_X, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(dxOut, DTYPE_SUPPORT_LIST_DX_QUANT, return false);
 
-    if (zeroPointXOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPointXOptional, DTYPE_SUPPORT_LIST_ZERO_POINT_X, return false);
+    if (offsetXOptional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(offsetXOptional, DTYPE_SUPPORT_LIST_ZERO_POINT_X, return false);
     }
 
     OP_CHECK_DTYPE_NOT_SUPPORT(dgammaOut, DTYPE_SUPPORT_LIST_DGAMMA, return false);
@@ -101,7 +98,7 @@ static bool CheckDtypeValid(
 
 static bool CheckShapeDim(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
     const aclTensor* dxOut, const aclTensor* dgammaOut)
 {
     // dy/x: 2-8 dims
@@ -127,17 +124,17 @@ static bool CheckShapeDim(
     // dy and x shapes must be equal
     OP_CHECK_SHAPE_NOT_EQUAL(dy, x, return false);
 
-    // optional inputs: scalesX/zeroPointX shape = [1]
-    if (scalesXOptional != nullptr) {
+    // scalesX shape = [1]
+    OP_CHECK(
+        scalesX->GetViewShape().GetDimNum() == 1 && scalesX->GetViewShape().GetDim(0) == 1,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of scalesX should be [1]."),
+        return false);
+
+    // optional input: offsetX shape = [1]
+    if (offsetXOptional != nullptr) {
         OP_CHECK(
-            scalesXOptional->GetViewShape().GetDimNum() == 1 && scalesXOptional->GetViewShape().GetDim(0) == 1,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of scalesX should be [1]."),
-            return false);
-    }
-    if (zeroPointXOptional != nullptr) {
-        OP_CHECK(
-            zeroPointXOptional->GetViewShape().GetDimNum() == 1 && zeroPointXOptional->GetViewShape().GetDim(0) == 1,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of zeroPointX should be [1]."),
+            offsetXOptional->GetViewShape().GetDimNum() == 1 && offsetXOptional->GetViewShape().GetDim(0) == 1,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of offsetX should be [1]."),
             return false);
     }
     return true;
@@ -145,15 +142,15 @@ static bool CheckShapeDim(
 
 static aclnnStatus CheckParams(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
     const aclTensor* dxOut, const aclTensor* dgammaOut)
 {
-    CHECK_RET(CheckNotNull(dy, x, rstd, gamma, dxOut, dgammaOut), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(dy, x, rstd, gamma, scalesX, dxOut, dgammaOut), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(
-        CheckDtypeValid(dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, dxOut, dgammaOut),
+        CheckDtypeValid(dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut),
         ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(
-        CheckShapeDim(dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, dxOut, dgammaOut),
+        CheckShapeDim(dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut),
         ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -169,22 +166,22 @@ static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor*
 
 aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
-    char* quantMode, bool divMode, int64_t dstType,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
+    char* quantMode, bool divModeOptional,
     const aclTensor* dxOut, const aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnRmsNormGradQuantGetWorkspaceSize.");
     L2_DFX_PHASE_1(
         aclnnRmsNormGradQuant,
-        DFX_IN(dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, quantMode, divMode, dstType),
+        DFX_IN(dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode, divModeOptional),
         DFX_OUT(dxOut, dgammaOut));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = RmsNormGradQuantACLNN::CheckParams(
-        dy, x, rstd, gamma, scalesXOptional, zeroPointXOptional, dxOut, dgammaOut);
+        dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // a = 0, r != 0 时下放到算子进行计算，其他情况aclnn直接处理
@@ -192,7 +189,7 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(gammaDimNum); ++i) {
         if (gammaShape.GetDim(i) == 0) {
-            OP_LOGW("Got empty tensor in aclnnAddRmsNormDynamicMxQuant!");
+            OP_LOGW("Got empty tensor in aclnnRmsNormGradQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;
@@ -209,19 +206,21 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     CHECK_RET(rstdCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto scalesXCont = GetTensorContiguous(scalesXOptional, uniqueExecutor.get());
-    auto zeroPointXCont = GetTensorContiguous(zeroPointXOptional, uniqueExecutor.get());
+    auto scalesXCont = l0op::Contiguous(scalesX, uniqueExecutor.get());
+    CHECK_RET(scalesXCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // Call L0 operator
-    int32_t dstTypeInt = static_cast<int32_t>(dstType);
+    auto offsetXCont = GetTensorContiguous(offsetXOptional, uniqueExecutor.get());
+
+    // 从dxOut的dtype推导dstType传给L0
+    int32_t dstType = static_cast<int32_t>(dxOut->GetDataType());
 
     // 创建输出Tensor
     aclTensor* dx_output = uniqueExecutor.get()->AllocTensor(dxOut->GetViewShape(), dxOut->GetDataType(), dxOut->GetViewFormat());
     aclTensor* dgamma_output = uniqueExecutor.get()->AllocTensor(dgammaOut->GetViewShape(), dgammaOut->GetDataType(), dgammaOut->GetViewFormat());
 
     auto outs = l0op::RmsNormGradQuant(
-        dyCont, xCont, rstdCont, gammaCont, scalesXCont, zeroPointXCont,
-        quantMode, divMode, dstTypeInt, dx_output, dgamma_output, uniqueExecutor.get());
+        dyCont, xCont, rstdCont, gammaCont, scalesXCont, offsetXCont,
+        quantMode, divModeOptional, dstType, dx_output, dgamma_output, uniqueExecutor.get());
     aclTensor* dxCompute = std::get<RmsNormGradQuantACLNN::IDX_DX>(outs);
     aclTensor* dgammaCompute = std::get<RmsNormGradQuantACLNN::IDX_DGAMMA>(outs);
     CHECK_RET(dxCompute != nullptr && dgammaCompute != nullptr, ACLNN_ERR_INNER_NULLPTR);

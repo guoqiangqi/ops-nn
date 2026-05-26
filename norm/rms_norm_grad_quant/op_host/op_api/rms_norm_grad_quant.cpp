@@ -34,7 +34,7 @@ const std::array<aclTensor*, RMS_NORM_GRAD_QUANT_OUT_NUM> RmsNormGradQuant(
     const char* quantMode, bool divModeOptional, int32_t dstType, aclTensor* dxOut,
     aclTensor* dgammaOut, aclOpExecutor* executor)
 {
-    L0_DFX(RmsNormGradQuant, dy, x, rstd, gamma, scalesXOptional, offsetXOptional, quantMode, divMode, dstType);
+    L0_DFX(RmsNormGradQuant, dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode, divModeOptional, dstType);
 
     OP_LOGD(
         "dxOut=[%s], dgammaOut=[%s].", op::ToString(dxOut->GetViewShape()).GetString(),
@@ -43,9 +43,9 @@ const std::array<aclTensor*, RMS_NORM_GRAD_QUANT_OUT_NUM> RmsNormGradQuant(
     std::string quantModeStr(quantMode != nullptr ? quantMode : "static");
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         RmsNormGradQuant,
-        OP_INPUT(dy, x, rstd, gamma, scalesXOptional, offsetXOptional),
+        OP_INPUT(dy, x, rstd, gamma, scalesX, offsetXOptional),
         OP_OUTPUT(dxOut, dgammaOut),
-        OP_ATTR(quantModeStr, divMode, dstType));
+        OP_ATTR(quantModeStr, divModeOptional, dstType));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "RmsNormGradQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::array<aclTensor*, RMS_NORM_GRAD_QUANT_OUT_NUM>{nullptr, nullptr};
