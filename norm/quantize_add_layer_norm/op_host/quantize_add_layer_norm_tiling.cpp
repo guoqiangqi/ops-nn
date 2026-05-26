@@ -95,6 +95,22 @@ static inline uint64_t ComputeTilingKey(ge::DataType dataType, bool enableAdditi
     return tilingKey;
 }
 
+
+static ge::graphStatus GetWkSize(gert::TilingContext* context, uint32_t numCore, int32_t numCol)
+{
+    // useCore * column_size * sizeof(float32) * count(beta, gamma, scales, offsets)
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    size_t usrSize = numCore * numCol * sizeof(float) * 4; 
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
+    OP_LOGD("QuantizeAddLayerNorm", "usrSize: %zu", usrSize);
+    OP_LOGD("QuantizeAddLayerNorm", "Successful QuantizeAddLayerNorm tiling");
+
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 {
     OP_LOGD("QuantizeAddLayerNorm", "Enter QuantizeAddLayerNorm tiling");
@@ -111,22 +127,17 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     float eps = *attrEps;
     bool enableAdditionalOutput = *context->GetAttrs()->GetBool(3);
 
-    OP_LOGD(
-        "QuantizeAddLayerNorm", "eps: %f, x_out: %d, qdtype: %ld, axis: %ld", eps, enableAdditionalOutput, qdtype,
-        axis);
+    OP_LOGD("QuantizeAddLayerNorm", "eps: %f, x_out: %d, qdtype: %ld, axis: %ld", eps, enableAdditionalOutput, qdtype, axis);
     auto maxCoreNum = ascendcPlatform.GetCoreNumAiv();
     int32_t numRow = 1;
     for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
         numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
     }
-    int32_t numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    int32_t numCol = context->GetInputShape(0)->GetStorageShape().GetDim(context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(
-        !(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)),
-        OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)), OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
 
     auto firstdimPerCore = CEIL_DIV(numRow, maxCoreNum);
     uint32_t numCore = CEIL_DIV(numRow, firstdimPerCore);
@@ -149,23 +160,12 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     tiling.set_aveFactor(tempAve);
     OP_LOGD(
         "QuantizeAddLayerNorm",
-        "numRow: %d, numCol: %d, numCore: %u, maxCoreNum: %u, firstDimPerCore: %u, firstDimPerCoreTail: %u, "
-        "firstDimPerTime: %d, eps: %f, aveFactor: %f",
+        "numRow: %d, numCol: %d, numCore: %u, maxCoreNum: %u, firstDimPerCore: %u, firstDimPerCoreTail: %u, firstDimPerTime: %d, eps: %f, aveFactor: %f",
         numRow, numCol, numCore, maxCoreNum, rowFactor, rowTail, 1, eps, tempAve);
 
     uint64_t tilingKey = ComputeTilingKey(dataType, enableAdditionalOutput, axis);
     context->SetTilingKey(tilingKey);
-
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
-
-    size_t usrSize = numCore * numCol * sizeof(float) *
-                     4; // useCore * column_size * sizeof(float32) * count(beta, gamma, scales, offsets)
-    size_t sysWorkspaceSize = 16 * 1024 * 1024;
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = usrSize + sysWorkspaceSize;
-    OP_LOGD("QuantizeAddLayerNorm", "usrSize: %zu", usrSize);
-    OP_LOGD("QuantizeAddLayerNorm", "Successful QuantizeAddLayerNorm tiling");
+    GetWkSize(context, numCore, numCol);
 
     return ge::GRAPH_SUCCESS;
 }
