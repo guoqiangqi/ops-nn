@@ -125,5 +125,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_apply_adadelta](./examples/test_aclnn_apply_adadelta.cpp) | 通过 [aclnnApplyAdadelta](./docs/aclnnApplyAdadelta.md) 接口方式调用 ApplyAdadelta 算子。当前默认 `ACLNNTYPE=aclnn_exclude` 不生成 aclnn 兜底接口，需将 `CMakeLists.txt` 改为 `ACLNNTYPE aclnn` 并重建后方可使用。 |
-| 图模式 | - | 通过 [算子IR](./op_graph/apply_adadelta_proto.h) 构图方式调用 ApplyAdadelta 算子。兼容 TensorFlow `tf.raw_ops.ApplyAdadelta` 与 ONNX 入图通路。 |
+| 图模式 | [test_geir_apply_adadelta](./examples/test_geir_apply_adadelta.cpp) | 通过 [算子IR](./op_graph/apply_adadelta_proto.h) 构图方式调用 ApplyAdadelta 算子。兼容 TensorFlow `tf.raw_ops.ApplyAdadelta` 与 ONNX 入图通路。当前默认 `ACLNNTYPE=aclnn_exclude` 不生成 aclnn 兜底接口，仅支持 GE IR 图模式调用。 |
