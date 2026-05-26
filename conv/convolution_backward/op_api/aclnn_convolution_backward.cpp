@@ -299,9 +299,12 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
     std::to_string(params.cubeMathType).c_str(), "0 or 1 or 3");
 
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-              "gradBias", 
+              "gradOutput, input, weight", 
               "",
-              "When outputMask[2] = True, the gradBias dataType must be [DT_FLOAT16, DT_FLOAT, DT_BF16]");
+              "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,
+              please consider to change the input dtype to fp32"
+    
+    );
     // OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
     //     "gradOutput, input, weight", 
     //     (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
