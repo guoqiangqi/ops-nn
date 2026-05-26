@@ -14,7 +14,7 @@
 #include <array>
 #include <vector>
 
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+// #include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
@@ -486,10 +486,10 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         return FAILED;
     }
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90100000)
-    if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
-            limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
-        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
-    }
+    // if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
+    //         limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
+    //     OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+    // }
 #endif
     for (const auto& nodeToRemove : nodesToRemove) {
         if (!RemoveNode(graph, nodeToRemove)) {
