@@ -101,7 +101,7 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   // pad >= 0
   OP_CHECK(params_.pad >= 0,
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
-           std::to_string(pad).c_str(),
+           std::to_string(params_.pad).c_str(),
            "the value of pad must be greater or equal to 0"
            ),
            return false);
