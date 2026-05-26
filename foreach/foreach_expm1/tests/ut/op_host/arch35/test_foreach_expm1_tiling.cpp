@@ -21,7 +21,7 @@
 #include "test_cube_util.h"
 #include "../../../../op_kernel/arch35/foreach_expm1_tiling_data.h"
 
-std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
 
 class ForeachExpm1Arch35Tiling : public testing::Test
 {

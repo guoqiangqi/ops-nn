@@ -23,6 +23,11 @@ static ge::graphStatus Tiling4ForeachTanhTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(ForeachTanh)
     .Tiling(Tiling4ForeachTanhTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);

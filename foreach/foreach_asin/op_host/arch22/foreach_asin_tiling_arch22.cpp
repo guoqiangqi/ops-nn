@@ -23,6 +23,11 @@ static ge::graphStatus Tiling4ForeachAsinTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(ForeachAsin)
     .Tiling(Tiling4ForeachAsinTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
