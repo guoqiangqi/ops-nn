@@ -38,8 +38,8 @@ namespace ge {
 * @li Compatible with Pytorch's selu Operator.
 */
 REG_OP(Selu)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT,DT_DOUBLE, DT_INT8, DT_INT32, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT8, DT_INT32, DT_BF16}))
     .OP_END_FACTORY_REG(Selu)
 } // namespace ge
 #endif // SELU_PROTO_H_
