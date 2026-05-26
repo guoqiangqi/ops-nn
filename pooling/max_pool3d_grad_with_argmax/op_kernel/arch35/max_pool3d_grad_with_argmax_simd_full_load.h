@@ -320,30 +320,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
-    // if (blockIdx_ == 0) {
-    //     AscendC::PRINTF("highAxisActual_=%d \n", highAxisActual_);
-    //     AscendC::PRINTF("dOutputActual_=%d \n", dOutputActual_);
-    //     AscendC::PRINTF("hOutputActual_=%d \n", hOutputActual_);
-    //     AscendC::PRINTF("wOutputActual_=%d \n", wOutputActual_);
-
-    //     AscendC::PRINTF("argmaxGmOffset=%d \n", argmaxGmOffset);
-
-    //     AscendC::PRINTF("highAxisArgmaxOffset_=%d \n", highAxisArgmaxOffset_);
-    //     AscendC::PRINTF("dAxisArgmaxOffset_=%d \n", dAxisArgmaxOffset_);
-    //     AscendC::PRINTF("hAxisArgmaxOffset_=%d \n", hAxisArgmaxOffset_);
-    //     AscendC::PRINTF("wAxisArgmaxOffset_=%d \n", wAxisArgmaxOffset_);
-
-    //     AscendC::PRINTF("dstStrideT2=%d \n", dstStrideT2);
-
-    //     AscendC::PRINTF("wArgmaxAligned_=%d \n", wArgmaxAligned_);
-
-
-    //     // for (int i =0 ; i< 16 ;i++) {
-    //     //     AscendC::PRINTF("argmaxLocal(%d)=%d \n", i, argmaxLocal(i));
-    //     // }
-    // }
-
-
     gradQue_.EnQue(gradLocal);
     argmaxQue_.EnQue(argmaxLocal);
 }
