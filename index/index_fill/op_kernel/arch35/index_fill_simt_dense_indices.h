@@ -62,9 +62,9 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
 {
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     fillValue = valueGm_.GetValue(0);
-    indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
-    ZeroMemory(maskGm_, tilingData_->n);
+    this->indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
+    this->maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
+    ZeroMemory(this->maskGm_, tilingData_->n);
 
     // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
     if (blockIdx_ >= tilingData_->simdUsedCoreNum) {
@@ -167,7 +167,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 
     // 执行index_fill核心逻辑
     AscendC::Simt::VF_CALL<IndexFillSimtDenseIndicesCompute<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
-        (__gm__ int8_t*)maskGm_.GetPhyAddr(), fillValue, process_num, n, shift_n, magic_n, shift_q, magic_q);
+        (__gm__ int8_t*)this->maskGm_.GetPhyAddr(), fillValue, process_num, n, shift_n, magic_n, shift_q, magic_q);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
