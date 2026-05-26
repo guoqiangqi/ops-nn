@@ -41,7 +41,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softshrink");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

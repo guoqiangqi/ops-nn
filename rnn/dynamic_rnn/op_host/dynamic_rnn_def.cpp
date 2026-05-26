@@ -198,7 +198,7 @@ namespace ops
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .ExtendCfgInfo("opInterface.value", "dynamic_rnn")
-        .ExtendCfgInfo("opFile.value", "dynamic_rnn_910b");
+        ;
 
       this->AICore().AddConfig("ascend910b", aicore_config);
       this->AICore().AddConfig("ascend910_93", aicore_config);

@@ -47,7 +47,7 @@ class L1LossGrad : public OpDef {
                 .DynamicRankSupportFlag(true)
                 .DynamicShapeSupportFlag(true)
                 .PrecisionReduceFlag(false)
-                .ExtendCfgInfo("opFile.value", "l1_loss_grad_apt");
+                ;
             this->AICore().AddConfig("ascend950", aicoreConfig);
         }
 };

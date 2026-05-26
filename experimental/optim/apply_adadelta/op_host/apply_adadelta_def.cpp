@@ -70,7 +70,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_adadelta");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

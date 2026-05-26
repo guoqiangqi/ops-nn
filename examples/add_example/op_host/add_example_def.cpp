@@ -71,7 +71,7 @@ public:
             .DynamicShapeSupportFlag(true)              // 启用动态shape支持
             .NeedCheckSupportFlag(false)                 // 禁用检查支持标志
             .PrecisionReduceFlag(true)                  // 启用精度降低标志
-            .ExtendCfgInfo("opFile.value", "add_example");    // 指定的kernel入口文件名
+            ;    // 指定的kernel入口文件名
         // 为不同SOC版本添加AI Core配置
         this->AICore().AddConfig("ascend910b", aicoreConfig);  // Ascend 910B芯片配置
         this->AICore().AddConfig("ascend910_93", aicoreConfig); // Ascend 910A芯片配置

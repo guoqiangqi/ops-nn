@@ -38,7 +38,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

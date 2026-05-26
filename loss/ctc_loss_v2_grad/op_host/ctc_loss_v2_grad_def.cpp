@@ -61,7 +61,7 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "ctc_loss_v2_grad_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

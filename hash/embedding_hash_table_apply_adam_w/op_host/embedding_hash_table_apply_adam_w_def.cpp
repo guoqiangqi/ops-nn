@@ -120,7 +120,7 @@ class EmbeddingHashTableApplyAdamW : public OpDef {
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true)
-        .ExtendCfgInfo("opFile.value", "embedding_hash_table_apply_adam_w");
+        ;
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

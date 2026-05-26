@@ -48,7 +48,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_sigmoid");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

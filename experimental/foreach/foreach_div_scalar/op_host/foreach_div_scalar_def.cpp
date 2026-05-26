@@ -53,7 +53,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_div_scalar");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
     }
 };

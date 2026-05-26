@@ -71,7 +71,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
+            ;
         this->AICore().AddConfig("ascend950", config_910d);
     }
 

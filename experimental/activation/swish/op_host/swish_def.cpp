@@ -38,7 +38,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "swish");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

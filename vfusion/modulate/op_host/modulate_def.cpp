@@ -73,7 +73,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "modulate_apt");
+            ;
         this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };

@@ -44,7 +44,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softsign_apt");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConf);
         this->AICore().AddConfig("ascend910_93", aicoreConf);
         this->AICore().AddConfig("ascend950", aicoreConf);

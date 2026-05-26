@@ -79,7 +79,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_rms_prop");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

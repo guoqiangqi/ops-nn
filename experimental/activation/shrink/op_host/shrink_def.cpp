@@ -47,7 +47,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "shrink");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

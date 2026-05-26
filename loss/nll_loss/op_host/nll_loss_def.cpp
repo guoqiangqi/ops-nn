@@ -47,7 +47,7 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "nll_loss_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

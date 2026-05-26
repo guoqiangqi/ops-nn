@@ -48,7 +48,7 @@ class EmbeddingHashTableLookupOrInsert : public OpDef {
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
-        .ExtendCfgInfo("opFile.value", "embedding_hash_table_lookup_or_insert");
+        ;
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

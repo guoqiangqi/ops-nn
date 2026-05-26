@@ -54,7 +54,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_shrink_grad");
+            ;
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
     }
 };

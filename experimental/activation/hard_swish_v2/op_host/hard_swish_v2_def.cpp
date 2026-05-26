@@ -51,7 +51,7 @@ class HardSwishV2 : public OpDef{
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_swish_v2");    // 这里制定的值会对应到kernel入口文件名.cpp
+            ;    // 这里制定的值会对应到kernel入口文件名.cpp
         this->AICore().AddConfig("ascend910b",aicoreConfig);
     }
 };

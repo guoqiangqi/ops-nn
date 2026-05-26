@@ -51,7 +51,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "mse_loss_grad_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

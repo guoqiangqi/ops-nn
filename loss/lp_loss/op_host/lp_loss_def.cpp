@@ -43,7 +43,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "lp_loss_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

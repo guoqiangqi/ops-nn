@@ -76,7 +76,7 @@ class NLLLossGrad : public OpDef {
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
-        .ExtendCfgInfo("opFile.value", "nll_loss_grad_apt");
+        ;
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

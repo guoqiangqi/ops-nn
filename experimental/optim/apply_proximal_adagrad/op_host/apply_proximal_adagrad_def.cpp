@@ -97,7 +97,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_proximal_adagrad");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

@@ -47,7 +47,7 @@ class BinaryCrossEntropy : public OpDef {
                 .DynamicRankSupportFlag(true)
                 .DynamicShapeSupportFlag(true)
                 .PrecisionReduceFlag(false)
-                .ExtendCfgInfo("opFile.value", "binary_cross_entropy_apt");
+                ;
             this->AICore().AddConfig("ascend950", aicoreConfig);
         }
 };

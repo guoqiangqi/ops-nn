@@ -63,7 +63,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "embedding_hash_table_import");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

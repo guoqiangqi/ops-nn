@@ -129,7 +129,7 @@ public:
     aicoreRegbaseConfig.DynamicCompileStaticFlag(true)
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
-        .ExtendCfgInfo("opFile.value", "cross_entropy_loss_grad_apt");
+        ;
     this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
   }
 };

@@ -72,7 +72,7 @@ class CTCLossV2 : public OpDef {
             aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "ctc_loss_v2_apt");
+            ;
             this->AICore().AddConfig("ascend950", aicoreConfig);
         }
     };

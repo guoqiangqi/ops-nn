@@ -61,7 +61,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_minimum_scalar_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 

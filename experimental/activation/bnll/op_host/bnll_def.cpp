@@ -40,7 +40,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "bnll");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
         this->AICore().AddConfig("ascend910b", aiCoreConfig);
         this->AICore().AddConfig("ascend910_93", aiCoreConfig);

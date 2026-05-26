@@ -43,7 +43,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "smooth_l1_loss_v2_apt");
+            ;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

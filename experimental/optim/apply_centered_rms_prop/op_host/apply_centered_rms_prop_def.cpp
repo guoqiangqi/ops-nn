@@ -131,7 +131,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_centered_rms_prop");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

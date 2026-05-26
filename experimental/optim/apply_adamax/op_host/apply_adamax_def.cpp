@@ -72,7 +72,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_adamax");
+            ;
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
