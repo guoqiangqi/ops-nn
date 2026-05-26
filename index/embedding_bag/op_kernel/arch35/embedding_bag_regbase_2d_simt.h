@@ -149,17 +149,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUM) inline void SimtComputeMax2
     COMP_T numBags, COMP_T numIndices, COMP_T indicesSize, COMP_T chunkPerBag, COMP_T magic, COMP_T shift,
     COMP_T embeddingDimSize, COMP_T paddingIdx)
 {
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    W negInf;
-    if constexpr (std::is_same<W, float>::value) {
-        negInf = *reinterpret_cast<const W*>(&FLOAT32_NEG_INF);
-    } else if constexpr (std::is_same<W, half>::value) {
-        negInf = *reinterpret_cast<const W*>(&FLOAT16_NEG_INF);
-    } else {
-        negInf = *reinterpret_cast<const W*>(&BFLOAT16_NEG_INF);
-    }
+    W negInf = GetNegInf<W>();
     COMP_T chunkStride = gridDim.x * blockDim.y;
     COMP_T numChunks = numBags * chunkPerBag;
     COMP_T chunkOffset = blockIdx.x * blockDim.y + threadIdx.y;
