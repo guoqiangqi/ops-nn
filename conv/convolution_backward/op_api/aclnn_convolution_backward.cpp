@@ -295,13 +295,13 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
 
   auto promoteType = CalcPromoteType(inputTensor);
   if (promoteType == DataType::DT_FLOAT16 || promoteType == DataType::DT_BF16) {
-    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
-        "gradOutput, input, weight", 
-        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
-        + std::to_string(inputTensor_.input->GetDataType()) + ","
-        std::to_string(inputTensor_.weight->GetDataType())).c_str(),
-        "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,
-        please consider to change the input dtype to fp32");
+    // OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+    //     "gradOutput, input, weight", 
+    //     (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+    //     + std::to_string(inputTensor_.input->GetDataType()) + ","
+    //     std::to_string(inputTensor_.weight->GetDataType())).c_str(),
+    //     "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,
+    //     please consider to change the input dtype to fp32");
     return false;
   }
 
