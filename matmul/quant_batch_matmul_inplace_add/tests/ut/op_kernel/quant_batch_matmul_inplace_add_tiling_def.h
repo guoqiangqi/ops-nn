@@ -13,7 +13,7 @@
 
 #include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
-#include "quant_batch_matmul_inplace_add_tiling_data.h"
+#include "arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 
 #ifndef __aicore__
 #define __aicore__

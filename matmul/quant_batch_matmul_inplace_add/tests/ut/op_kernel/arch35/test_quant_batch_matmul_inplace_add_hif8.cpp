@@ -20,14 +20,16 @@
 
 #include "../test_quant_batch_matmul_inplace_add_utils.h"
 #include "arch35/quant_batch_matmul_inplace_add.cpp"
+#include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 
 using namespace std;
 
-class QbmmiaHif8KernelTest : public testing::Test {
+class QbmmiaHif8KernelTest : public testing::TestWithParam<QbmmiaKernelTestParam> {
 protected:
     static void SetUpTestCase()
     {
         cout << "QbmmiaHif8KernelTest SetUp" << endl;
+        AscendC::SetKernelMode(KernelMode::MIX_MODE);
     }
 
     static void TearDownTestCase()
@@ -36,14 +38,25 @@ protected:
     }
 };
 
-TEST_F(QbmmiaHif8KernelTest, hif8_basic_api_a_trans_b_no_trans)
+TEST_P(QbmmiaHif8KernelTest, hif8KernelTest)
 {
-    QbmmiaKernelCase param{128, 128, 512, 128, 128, 256, 1, false};
-    auto kernelWrapper = [](
+    const QbmmiaKernelTestParam &csvParam = GetParam();
+    const QbmmiaKernelCase kernelCase = QbmmiaKernelTestUtils::ToKernelCase(csvParam);
+
+    auto kernelWrapper = [tplType = csvParam.tilingTplType](
                              GM_ADDR x1, GM_ADDR x2, GM_ADDR x2Scale, GM_ADDR yIn, GM_ADDR x1Scale, GM_ADDR y,
                              GM_ADDR workspace, GM_ADDR tiling) {
-        ::quant_batch_matmul_inplace_add<1, 0, TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI>(
-            x1, x2, x2Scale, yIn, x1Scale, y, workspace, tiling);
+        if (tplType == TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI) {
+            ::quant_batch_matmul_inplace_add<1, 0, TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI>(
+                x1, x2, x2Scale, yIn, x1Scale, y, workspace, tiling);
+        } else {
+            FAIL() << "unsupported tilingTplType for HIF8_FLOW: " << tplType;
+        }
     };
-    RunQbmmiaKernelCase(param, kernelWrapper);
+    QbmmiaKernelTestUtils::RunQbmmiaKernelCase(kernelCase, kernelWrapper);
 }
+
+INSTANTIATE_TEST_CASE_P(
+    Qbmmia950Hif8, QbmmiaHif8KernelTest,
+    testing::ValuesIn(QbmmiaKernelTestUtils::GetParams("Ascend950", "HIF8_FLOW")),
+    [](const testing::TestParamInfo<QbmmiaKernelTestParam> &info) { return info.param.caseName; });

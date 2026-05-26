@@ -20,14 +20,16 @@
 
 #include "../test_quant_batch_matmul_inplace_add_utils.h"
 #include "arch35/quant_batch_matmul_inplace_add.cpp"
+#include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 
 using namespace std;
 
-class QbmmiaMxKernelTest : public testing::Test {
+class QbmmiaMxKernelTest : public testing::TestWithParam<QbmmiaKernelTestParam> {
 protected:
     static void SetUpTestCase()
     {
         cout << "QbmmiaMxKernelTest SetUp" << endl;
+        AscendC::SetKernelMode(KernelMode::MIX_MODE);
     }
 
     static void TearDownTestCase()
@@ -36,14 +38,25 @@ protected:
     }
 };
 
-TEST_F(QbmmiaMxKernelTest, mxfp8_basic_api_a_trans_b_no_trans)
+TEST_P(QbmmiaMxKernelTest, mxfp8KernelTest)
 {
-    QbmmiaKernelCase param{128, 128, 512, 128, 128, 256, 1, true};
-    auto kernelWrapper = [](
+    const QbmmiaKernelTestParam &csvParam = GetParam();
+    const QbmmiaKernelCase kernelCase = QbmmiaKernelTestUtils::ToKernelCase(csvParam);
+
+    auto kernelWrapper = [tplType = csvParam.tilingTplType](
                              GM_ADDR x1, GM_ADDR x2, GM_ADDR x2Scale, GM_ADDR yIn, GM_ADDR x1Scale, GM_ADDR y,
                              GM_ADDR workspace, GM_ADDR tiling) {
-        ::quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI>(
-            x1, x2, x2Scale, yIn, x1Scale, y, workspace, tiling);
+        if (tplType == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
+            ::quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI>(
+                x1, x2, x2Scale, yIn, x1Scale, y, workspace, tiling);
+        } else {
+            FAIL() << "unsupported tilingTplType for MXFP8_FLOW: " << tplType;
+        }
     };
-    RunQbmmiaKernelCase(param, kernelWrapper);
+    QbmmiaKernelTestUtils::RunQbmmiaKernelCase(kernelCase, kernelWrapper);
 }
+
+INSTANTIATE_TEST_CASE_P(
+    Qbmmia950Mx, QbmmiaMxKernelTest,
+    testing::ValuesIn(QbmmiaKernelTestUtils::GetParams("Ascend950", "MXFP8_FLOW")),
+    [](const testing::TestParamInfo<QbmmiaKernelTestParam> &info) { return info.param.caseName; });
