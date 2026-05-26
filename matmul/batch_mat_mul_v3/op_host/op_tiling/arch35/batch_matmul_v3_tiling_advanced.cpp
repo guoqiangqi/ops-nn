@@ -100,9 +100,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
               batchBias0 == batchInfo.batchC0)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args.opName, "bias, output",
-                FormatString(
-                    "%s, %s", Ops::Base::ToString(biasShape).c_str(),
-                    Ops::Base::ToString(context.GetOutputShape(0)->GetOriginShape()).c_str())
+                FormatString("%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
                     .c_str(),
                 FormatString("%s of %s must be equal to %s of %s.", "Batch-axis", "bias", "batch-axis", "output")
                     .c_str());
