@@ -101,6 +101,25 @@ TEST_F(RmsNormGradQuant, RmsNormGradQuant_InferDtype_case_0)
     }
 }
 
+// Coverage: infershape.cpp InferDataType with dst_type attr (dstTypePtr != nullptr branch)
+TEST_F(RmsNormGradQuant, RmsNormGradQuant_InferDtype_with_dst_type_attr)
+{
+    ge::op::RmsNormGradQuant op;
+
+    op.UpdateInputDesc("dy", create_desc({16, 8192}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x", create_desc({16, 8192}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("rstd", create_desc({16}, ge::DT_FLOAT));
+    op.UpdateInputDesc("gamma", create_desc({8192}, ge::DT_FLOAT));
+    op.UpdateInputDesc("scales_x", create_desc({1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("zero_points_x", create_desc({1}, ge::DT_INT32));
+
+    op.SetAttr("quant_mode", "static");
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int>(ge::DT_HIFLOAT8));
+    Runtime2TestParam param{{"quant_mode", "div_mode", "dst_type"},{},{}};
+    EXPECT_EQ(InferDataTypeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(RmsNormGradQuant, RmsNormGradQuant_infershape_bf16_case)
 {
     ge::op::RmsNormGradQuant op;
