@@ -20,6 +20,7 @@
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "version/asc_devkit_version.h"
 
 namespace optiling {
 
@@ -51,6 +52,43 @@ enum class BiasMode : uint32_t {
     CUBE_BIAS_BF16_TEMPLATE = 1,
     CUBE_BIAS_FP16_TEMPLATE = 2
 };
+
+// Blaze WeightNz kernel gate; must stay aligned with IS_BLAZE in quant_batch_matmul_v3.cpp.
+#if defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR)
+inline constexpr bool kQbmmV3WeightNzUseBasicApi = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
+#else
+// Host-only builds without ASC_DEVKIT_* match non-Blaze kernels (Cube ASW high-order tiling).
+inline constexpr bool kQbmmV3WeightNzUseBasicApi = false;
+#endif
+
+inline constexpr bool IsWeightNzSupportedDtypePair(ge::DataType aDtype, ge::DataType bDtype)
+{
+    return (aDtype == ge::DT_INT8 && bDtype == ge::DT_INT8) || (aDtype == ge::DT_HIFLOAT8 && bDtype == ge::DT_HIFLOAT8) ||
+           (aDtype == ge::DT_FLOAT8_E4M3FN && bDtype == ge::DT_FLOAT8_E4M3FN);
+}
+
+inline bool IsWeightNzStaticQuantCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    // Keep the same static-quant rules as AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable (ND path).
+    bool isCubePerTensor =
+        inputParams.isPerTensor &&
+        ((inputParams.aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_HIFLOAT8) &&
+          inputParams.scaleDtype == ge::DT_UINT64));
+    bool isCubePerChannel = inputParams.isPerChannel &&
+                            (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64 ||
+                             inputParams.cDtype == ge::DT_INT32);
+    return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
+}
+
+// Blaze + WeightNz: host emits low-order BasicAPITilingData; non-Blaze keeps Cube ASW high-order tiling.
+inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return kQbmmV3WeightNzUseBasicApi && inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && !inputParams.isMxPerGroup &&
+           !inputParams.isPerBlock && !inputParams.isPertoken &&
+           IsWeightNzSupportedDtypePair(inputParams.aDtype, inputParams.bDtype) &&
+           IsWeightNzStaticQuantCapable(inputParams);
+}
 
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
