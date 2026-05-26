@@ -379,7 +379,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     const char* roundModeValue = (roundMode != nullptr) ? roundMode : "rint";
     CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckScaleAlgValid(scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckDstTypeMaxValid(dstTypeMax, scaleAlg, yOut, yOut, scale_alg), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDstTypeMaxValid(dstTypeMax, scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTransValid(trans), ACLNN_ERR_PARAM_INVALID);
 
     if (x->IsEmpty() || rotation->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
