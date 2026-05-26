@@ -41,7 +41,7 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 
-#include "bnll_proto.h"
+#include "../../op_graph/bnll_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
