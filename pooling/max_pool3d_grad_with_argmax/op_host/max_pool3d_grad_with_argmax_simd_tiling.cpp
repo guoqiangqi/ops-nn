@@ -99,7 +99,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     std::cout<< (std::max(inputData.wKernel / inputData.wStride, 1)) <<std::endl;
 
  	if ((std::max(inputData.dKernel / inputData.dStride, 1) * std::max(inputData.hKernel / inputData.hStride, 1) 
-            * std::max(inputData.wKernel / inputData.wStride, 1)) > 1) {
+            * std::max(inputData.wKernel / inputData.wStride, 1)) < 15) {
  	    return false;
  	}
 
