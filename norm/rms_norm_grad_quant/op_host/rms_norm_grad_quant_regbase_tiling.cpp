@@ -82,7 +82,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeBeSameWithOne(gert::Sha
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         shape.GetDim(0) != 1,
-        OP_LOGE(context_->GetNodeName(), "Dim[0] of shapes are not equal: %zu vs 1", shape.GetDim(0)),
+        OP_LOGE(context_->GetNodeName(), "Dim[0] of shapes are not equal: %ld vs 1", shape.GetDim(0)),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
