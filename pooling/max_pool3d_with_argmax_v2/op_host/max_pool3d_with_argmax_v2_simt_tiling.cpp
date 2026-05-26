@@ -279,7 +279,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     }
 
     bool gatherFallback = degradedDirection || smallKernel || sparseKernel;
-    isThreadNum512 = origThreadNum512 || gatherFallback;
+    // isThreadNum512 = origThreadNum512 || gatherFallback;
+    isThreadNum512 = origThreadNum512;
 
     if(isThreadNum512) {
         threads = MAX_THREAD_NUM;

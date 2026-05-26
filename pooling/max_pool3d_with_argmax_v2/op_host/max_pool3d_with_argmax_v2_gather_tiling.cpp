@@ -39,7 +39,7 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 18;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
 static constexpr int64_t INT16_INDEX_MAX = 32767;
@@ -322,55 +322,55 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
         return false;
     }
 
-    // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
-    // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
-    if ((inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) ||
-        (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) ||
-        (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM])) {
-        return false;
-    }
+    // // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
+    // // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
+    // if ((inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) ||
+    //     (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) ||
+    //     (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM])) {
+    //     return false;
+    // }
 
     InitializationVars();
 
-    int64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
-    int64_t conversionCost = baseData_.indexBytes / baseData_.inputBytes;
-    int64_t padPenalty = (inputData.ceilMode && baseData_.isPad == 1) ? PADDING_THRESHOLD : 1;
-    int64_t effectiveCost = conversionCost * padPenalty;
+    // int64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+    // int64_t conversionCost = baseData_.indexBytes / baseData_.inputBytes;
+    // int64_t padPenalty = (inputData.ceilMode && baseData_.isPad == 1) ? PADDING_THRESHOLD : 1;
+    // int64_t effectiveCost = conversionCost * padPenalty;
 
-    int64_t noOverlapCount = 0;
-    if (inputData.stride[D_DIM] >= inputData.kernelSize[D_DIM]) {
-        noOverlapCount++;
-    }
-    if (inputData.stride[H_DIM] >= inputData.kernelSize[H_DIM]) {
-        noOverlapCount++;
-    }
-    if (inputData.stride[W_DIM] >= inputData.kernelSize[W_DIM]) {
-        noOverlapCount++;
-    }
+    // int64_t noOverlapCount = 0;
+    // if (inputData.stride[D_DIM] >= inputData.kernelSize[D_DIM]) {
+    //     noOverlapCount++;
+    // }
+    // if (inputData.stride[H_DIM] >= inputData.kernelSize[H_DIM]) {
+    //     noOverlapCount++;
+    // }
+    // if (inputData.stride[W_DIM] >= inputData.kernelSize[W_DIM]) {
+    //     noOverlapCount++;
+    // }
 
-    int64_t smallKernelThreshold = (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 :
-                                                                                           SMALL_KERNEL_THRESHOLD_FP32;
-    bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
+    // int64_t smallKernelThreshold = (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 :
+    //                                                                                        SMALL_KERNEL_THRESHOLD_FP32;
+    // bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
 
-    bool sparseKernel = false;
-    if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
-        int64_t strictNoOverlap = 0;
-        if (inputData.stride[D_DIM] > inputData.kernelSize[D_DIM]) {
-            strictNoOverlap++;
-        }
-        if (inputData.stride[H_DIM] > inputData.kernelSize[H_DIM]) {
-            strictNoOverlap++;
-        }
-        if (inputData.stride[W_DIM] > inputData.kernelSize[W_DIM]) {
-            strictNoOverlap++;
-        }
-        sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
-    } else {
-        sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
-    }
-    if (smallKernel || sparseKernel) {
-        return false;
-    }
+    // bool sparseKernel = false;
+    // if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
+    //     int64_t strictNoOverlap = 0;
+    //     if (inputData.stride[D_DIM] > inputData.kernelSize[D_DIM]) {
+    //         strictNoOverlap++;
+    //     }
+    //     if (inputData.stride[H_DIM] > inputData.kernelSize[H_DIM]) {
+    //         strictNoOverlap++;
+    //     }
+    //     if (inputData.stride[W_DIM] > inputData.kernelSize[W_DIM]) {
+    //         strictNoOverlap++;
+    //     }
+    //     sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
+    // } else {
+    //     sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
+    // }
+    // if (smallKernel || sparseKernel) {
+    //     return false;
+    // }
 
     if (baseData_.wKernel * baseData_.inputBytes >= CACHE_LINE_SIZE) {
         return false;
