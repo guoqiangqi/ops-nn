@@ -20,18 +20,18 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 
-class BnllProtoTest : public testing::Test {
+class BNLLProtoTest : public testing::Test {
  protected:
   static void SetUpTestCase() {
-    std::cout << "Bnll Proto Test SetUp" << std::endl;
+    std::cout << "BNLL Proto Test SetUp" << std::endl;
   }
 
   static void TearDownTestCase() {
-    std::cout << "Bnll Proto Test TearDown" << std::endl;
+    std::cout << "BNLL Proto Test TearDown" << std::endl;
   }
 };
 
-TEST_F(BnllProtoTest, infershape_1d_fp32) {
+TEST_F(BNLLProtoTest, infershape_1d_fp32) {
   fe::PlatformInfo platformInfo;
   fe::OptionalInfo optiCompilationInfo;
   platformInfo.soc_info.ai_core_cnt = 64;
@@ -40,7 +40,7 @@ TEST_F(BnllProtoTest, infershape_1d_fp32) {
   fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
   fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bnll")->infer_shape;
+  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_shape;
 
   gert::Shape x_shape = {128};
   gert::Shape output_shape = {};
@@ -57,7 +57,7 @@ TEST_F(BnllProtoTest, infershape_1d_fp32) {
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(BnllProtoTest, infershape_2d_fp16) {
+TEST_F(BNLLProtoTest, infershape_2d_fp16) {
   fe::PlatformInfo platformInfo;
   fe::OptionalInfo optiCompilationInfo;
   platformInfo.soc_info.ai_core_cnt = 64;
@@ -66,7 +66,7 @@ TEST_F(BnllProtoTest, infershape_2d_fp16) {
   fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
   fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bnll")->infer_shape;
+  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_shape;
 
   gert::Shape x_shape = {8, 16};
   gert::Shape output_shape = {};
@@ -78,32 +78,6 @@ TEST_F(BnllProtoTest, infershape_2d_fp16) {
                     .OutputShapes({&output_shape})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .Build();
-
-  ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-TEST_F(BnllProtoTest, infershape_3d_bf16) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bnll")->infer_shape;
-
-  gert::Shape x_shape = {2, 3, 4};
-  gert::Shape output_shape = {};
-
-  auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(1, 1)
-                    .IrInstanceNum({1, 1})
-                    .InputShapes({&x_shape})
-                    .OutputShapes({&output_shape})
-                    .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

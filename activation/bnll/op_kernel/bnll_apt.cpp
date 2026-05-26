@@ -15,8 +15,8 @@
 #ifdef __CCE_KT_TEST__
 extern "C" __global__ __aicore__ void bnll(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    GET_TILING_DATA_WITH_STRUCT(BnllTilingData, tilingData, tiling);
-    NsBnll::KernelBnll<DTYPE_X, float, 0> op;
+    GET_TILING_DATA_WITH_STRUCT(BNLLTilingData, tilingData, tiling);
+    NsBNLL::KernelBNLL<DTYPE_X, float, 0> op;
     op.Init(x, y, &tilingData);
     op.Process();
 }
@@ -24,9 +24,9 @@ extern "C" __global__ __aicore__ void bnll(GM_ADDR x, GM_ADDR y, GM_ADDR workspa
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void bnll(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(BnllTilingData);
-    GET_TILING_DATA_WITH_STRUCT(BnllTilingData, tilingData, tiling);
-    NsBnll::KernelBnll<D_T_X, float, BUFFER_MODE> op;
+    REGISTER_TILING_DEFAULT(BNLLTilingData);
+    GET_TILING_DATA_WITH_STRUCT(BNLLTilingData, tilingData, tiling);
+    NsBNLL::KernelBNLL<D_T_X, float, BUFFER_MODE> op;
     op.Init(x, y, &tilingData);
     op.Process();
 }

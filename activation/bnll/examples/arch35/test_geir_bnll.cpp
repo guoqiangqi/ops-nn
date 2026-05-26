@@ -18,7 +18,7 @@
  * @brief GE IR pathway verification for BNLL operator
  *
  * Validates the GE IR (Graph Engine IR) invocation pathway:
- *   1. Build a GE graph with the Bnll operator
+ *   1. Build a GE graph with the BNLL operator
  *   2. Create a GE session and add the graph
  *   3. Run the graph and verify output
  */
@@ -94,7 +94,7 @@ uint32_t GetDataTypeSize(DataType dt)
 
     if (dt == ge::DT_FLOAT) {
         return fourByte;
-    } else if (dt == ge::DT_FLOAT16 || dt == ge::DT_BF16 || dt == ge::DT_INT16 || dt == ge::DT_UINT16) {
+    } else if (dt == ge::DT_FLOAT16 || dt == ge::DT_INT16 || dt == ge::DT_UINT16) {
         return twoByte;
     } else if (dt == ge::DT_INT32 || dt == ge::DT_UINT32) {
         return fourByte;
@@ -136,7 +136,7 @@ int CreateOppInGraph(
     Graph& graph)
 {
     Status ret = SUCCESS;
-    auto op1 = op::Bnll("op1");
+    auto op1 = op::BNLL("op1");
 
     // --- Input: x (single input tensor) ---
     std::vector<int64_t> xShape = {8, 16};

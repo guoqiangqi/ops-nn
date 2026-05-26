@@ -52,7 +52,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
+static ge::graphStatus BNLLTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -67,9 +67,9 @@ static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
 
-    BnllTilingData* tiling = context->GetTilingData<BnllTilingData>();
+    BNLLTilingData* tiling = context->GetTilingData<BNLLTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BnllTilingData), 0, sizeof(BnllTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(BNLLTilingData), 0, sizeof(BNLLTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -98,13 +98,13 @@ static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForBnll([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForBNLL([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-struct BnllCompileInfo {};
+struct BNLLCompileInfo {};
 
-IMPL_OP_OPTILING(Bnll).Tiling(BnllTilingFunc).TilingParse<BnllCompileInfo>(TilingParseForBnll);
+IMPL_OP_OPTILING(BNLL).Tiling(BNLLTilingFunc).TilingParse<BNLLCompileInfo>(TilingParseForBNLL);
 
 } // namespace optiling

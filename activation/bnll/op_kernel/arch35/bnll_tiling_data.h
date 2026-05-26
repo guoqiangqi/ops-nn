@@ -13,7 +13,7 @@
 #ifndef _BNLL_TILING_DATA_H_
 #define _BNLL_TILING_DATA_H_
 
-struct BnllTilingData {
+struct BNLLTilingData {
     int64_t totalNum = 0;
     int64_t blockFactor = 0;
     int64_t ubFactor = 0;

@@ -20,19 +20,19 @@
 #include "bnll_tiling_key.h"
 #endif
 
-namespace NsBnll {
+namespace NsBNLL {
 
 using namespace AscendC;
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-class KernelBnll {
+class KernelBNLL {
     static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
     static constexpr bool NEED_CAST = !std::is_same<T_IN, T_COMPUTE>::value;
 
 public:
-    __aicore__ inline KernelBnll() {}
+    __aicore__ inline KernelBNLL() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const BnllTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const BNLLTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -59,8 +59,8 @@ private:
 };
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
-    GM_ADDR x, GM_ADDR y, const BnllTilingData* tilingData)
+__aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
+    GM_ADDR x, GM_ADDR y, const BNLLTilingData* tilingData)
 {
     int64_t startOffset = tilingData->blockFactor * static_cast<int64_t>(AscendC::GetBlockIdx());
     int64_t remaining = tilingData->totalNum - startOffset;
@@ -94,7 +94,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
+__aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
     int64_t progress, int64_t currentNum)
 {
     LocalTensor<T_IN> xLocal = inQueueX_.template AllocTensor<T_IN>();
@@ -109,7 +109,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(
+__aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(
     int64_t progress, int64_t currentNum)
 {
     LocalTensor<T_IN> yLocal = outQueueY_.template DeQue<T_IN>();
@@ -123,7 +123,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t currentNum)
+__aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t currentNum)
 {
     LocalTensor<T_IN> xLocal = inQueueX_.template DeQue<T_IN>();
     LocalTensor<T_IN> yLocal = outQueueY_.template AllocTensor<T_IN>();
@@ -208,7 +208,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Process()
+__aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::Process()
 {
     if (blockLength_ <= 0) {
         return;
@@ -222,6 +222,6 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Process()
     }
 }
 
-} // namespace NsBnll
+} // namespace NsBNLL
 
 #endif // BNLL_H

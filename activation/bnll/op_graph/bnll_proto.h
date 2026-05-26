@@ -25,7 +25,7 @@ namespace ge {
 * which is a numerically stable version of softplus: y = ln(1 + exp(x)).
 
 * @par Inputs:
-* x: An ND tensor. Must be one of the following types: bfloat16, float16, float32.
+* x: An ND tensor. Must be one of the following types: float16, float32.
 
 * @par Outputs:
 * y: A tensor with the same type, shape and format as input x.

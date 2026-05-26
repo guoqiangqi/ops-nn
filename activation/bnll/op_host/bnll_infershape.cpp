@@ -17,7 +17,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShape4Bnll(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4BNLL(gert::InferShapeContext* context)
 {
     const gert::Shape* inputShape = context->GetInputShape(0);
     if (inputShape == nullptr) {
@@ -33,8 +33,8 @@ static ge::graphStatus InferShape4Bnll(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Bnll)
-    .InferShape(InferShape4Bnll)
+IMPL_OP_INFERSHAPE(BNLL)
+    .InferShape(InferShape4BNLL)
     .InferOutDataTypeSameWithFirstInput();
 
 } // namespace ops

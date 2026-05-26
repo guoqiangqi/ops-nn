@@ -26,10 +26,10 @@ using namespace std;
 extern "C" __global__ __aicore__ void bnll(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
-class BnllKernelTest : public testing::Test {
+class BNLLKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "BnllKernelTest SetUp" << endl; }
-    static void TearDownTestCase() { cout << "BnllKernelTest TearDown" << endl; }
+    static void SetUpTestCase() { cout << "BNLLKernelTest SetUp" << endl; }
+    static void TearDownTestCase() { cout << "BNLLKernelTest TearDown" << endl; }
 };
 
 // Note: The bnll kernel uses DataCopyExtParams/DataCopyPadExtParams which have
@@ -38,15 +38,15 @@ protected:
 // 1. Kernel compiles with __CCE_KT_TEST__ + DTYPE_X=float
 // 2. Kernel executes without crash for various tiling configs
 // 3. Tiling data struct is correctly interpreted
-// Supported dtypes: float32, float16, bfloat16.
+// Supported dtypes: float32, float16.
 // AddOpTestCase only allows one DTYPE_X per operator, so CPU mock compiles
-// with float. Multi-dtype (float16/bfloat16) precision coverage is in TTK.
+// with float. Multi-dtype (float16) precision coverage is in TTK.
 
-TEST_F(BnllKernelTest, test_fp32_basic)
+TEST_F(BNLLKernelTest, test_fp32_basic)
 {
     constexpr size_t numElements = 256;
     size_t dataSize = numElements * sizeof(float);
-    size_t tilingSize = sizeof(BnllTilingData);
+    size_t tilingSize = sizeof(BNLLTilingData);
     uint32_t blockDim = 1;
 
     uint8_t* xBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -59,7 +59,7 @@ TEST_F(BnllKernelTest, test_fp32_basic)
         xPtr[i] = static_cast<float>(i % 11) * 0.5f - 2.5f;
     }
 
-    BnllTilingData* tilingData = reinterpret_cast<BnllTilingData*>(tiling);
+    BNLLTilingData* tilingData = reinterpret_cast<BNLLTilingData*>(tiling);
     tilingData->totalNum = numElements;
     tilingData->blockFactor = numElements;
     tilingData->ubFactor = numElements;
@@ -73,11 +73,11 @@ TEST_F(BnllKernelTest, test_fp32_basic)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(BnllKernelTest, test_fp32_large_tiled)
+TEST_F(BNLLKernelTest, test_fp32_large_tiled)
 {
     constexpr size_t numElements = 2048;
     size_t dataSize = numElements * sizeof(float);
-    size_t tilingSize = sizeof(BnllTilingData);
+    size_t tilingSize = sizeof(BNLLTilingData);
     uint32_t blockDim = 1;
 
     uint8_t* xBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -90,7 +90,7 @@ TEST_F(BnllKernelTest, test_fp32_large_tiled)
         xPtr[i] = static_cast<float>(i % 17) * 1.0f - 8.0f;
     }
 
-    BnllTilingData* tilingData = reinterpret_cast<BnllTilingData*>(tiling);
+    BNLLTilingData* tilingData = reinterpret_cast<BNLLTilingData*>(tiling);
     tilingData->totalNum = numElements;
     tilingData->blockFactor = numElements;
     tilingData->ubFactor = 512;
@@ -104,11 +104,11 @@ TEST_F(BnllKernelTest, test_fp32_large_tiled)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(BnllKernelTest, test_fp32_zero_input)
+TEST_F(BNLLKernelTest, test_fp32_zero_input)
 {
     constexpr size_t numElements = 64;
     size_t dataSize = numElements * sizeof(float);
-    size_t tilingSize = sizeof(BnllTilingData);
+    size_t tilingSize = sizeof(BNLLTilingData);
     uint32_t blockDim = 1;
 
     uint8_t* xBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -121,7 +121,7 @@ TEST_F(BnllKernelTest, test_fp32_zero_input)
         xPtr[i] = 0.0f;
     }
 
-    BnllTilingData* tilingData = reinterpret_cast<BnllTilingData*>(tiling);
+    BNLLTilingData* tilingData = reinterpret_cast<BNLLTilingData*>(tiling);
     tilingData->totalNum = numElements;
     tilingData->blockFactor = numElements;
     tilingData->ubFactor = numElements;
@@ -135,11 +135,11 @@ TEST_F(BnllKernelTest, test_fp32_zero_input)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(BnllKernelTest, test_fp32_non_aligned)
+TEST_F(BNLLKernelTest, test_fp32_non_aligned)
 {
     constexpr size_t numElements = 17;
     size_t dataSize = numElements * sizeof(float);
-    size_t tilingSize = sizeof(BnllTilingData);
+    size_t tilingSize = sizeof(BNLLTilingData);
     uint32_t blockDim = 1;
 
     uint8_t* xBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -152,7 +152,7 @@ TEST_F(BnllKernelTest, test_fp32_non_aligned)
         xPtr[i] = static_cast<float>(i) * 0.3f - 2.5f;
     }
 
-    BnllTilingData* tilingData = reinterpret_cast<BnllTilingData*>(tiling);
+    BNLLTilingData* tilingData = reinterpret_cast<BNLLTilingData*>(tiling);
     tilingData->totalNum = numElements;
     tilingData->blockFactor = numElements;
     tilingData->ubFactor = numElements;
