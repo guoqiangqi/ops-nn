@@ -76,6 +76,12 @@ public:
 
         coreStart_ = coreId_ * elementsPerCore_;
         coreLen_ = isFinalCore_ ? tailCoreElements_ : elementsPerCore_;
+        // Clamp: cores beyond numInp_ have no sort work
+        if (coreStart_ >= numInp_) {
+            coreLen_ = 0;
+        } else if (coreStart_ + coreLen_ > numInp_) {
+            coreLen_ = numInp_ - coreStart_;
+        }
 
         inputFlatGm_.SetGlobalBuffer((__gm__ T *)(x));
         valueOutGm_.SetGlobalBuffer((__gm__ T *)(valueOut));

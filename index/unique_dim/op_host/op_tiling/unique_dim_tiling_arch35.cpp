@@ -126,14 +126,17 @@ bool UniqueDimTilingHelper::DoBlockTiling()
         return true;
     }
 
-    numTiles_ = CeilDiv(numInp_, TILE_SIZE);
-    usedCoreNum_ = std::min(numTiles_, static_cast<int64_t>(aivCoreNum_));
-    if (usedCoreNum_ <= 0) {
-        return false;
-    }
+    // Always use all available cores for maximum parallelism in
+    // transpose, cross-core merge, gather, and other cooperative phases.
+    usedCoreNum_ = aivCoreNum_;
 
     elementsPerCore_ = CeilDiv(numInp_, usedCoreNum_);
     tailCoreElements_ = numInp_ - (usedCoreNum_ - 1) * elementsPerCore_;
+    if (tailCoreElements_ < 0) {
+        tailCoreElements_ = 0;
+    }
+
+    numTiles_ = CeilDiv(numInp_, TILE_SIZE);
     tileSize_ = TILE_SIZE;
     blockDimX_ = BLOCK_DIM_X;
 
