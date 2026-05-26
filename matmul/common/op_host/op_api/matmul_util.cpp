@@ -828,7 +828,7 @@ bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, cons
 {
     // cubeMathType需要为USE_FP32_ADD
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (cubeMathType != USE_FP32_ADD || npuArch != npuArch::DAV_2201) {
+    if (cubeMathType != USE_FP32_ADD || npuArch != NpuArch::DAV_2201) {
         return false;
     }
     // 仅支持fp16、bf16输入
