@@ -616,7 +616,7 @@ TEST_F(rms_norm_grad_quant_test, test_big_m_with_fold)
 TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
 {
     uint64_t rows = 4;
-    uint64_t cols = 64;
+    uint64_t cols = 8192;
     size_t dyByteSize = rows * cols * sizeof(DTYPE_DY);
     size_t xByteSize = rows * cols * sizeof(DTYPE_X);
     size_t rstdByteSize = rows * sizeof(DTYPE_RSTD);
@@ -643,9 +643,10 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     RmsNormGradQuantRegbaseTilingData* tilingData =
         reinterpret_cast<RmsNormGradQuantRegbaseTilingData*>(tiling);
 
+    // dgamma params: cols=8192, single colset per core
     tilingData->tailCoreNumDG = 0;
-    tilingData->colsPerCoreDG = cols;
-    tilingData->colsLastCoreDG = cols;
+    tilingData->colsPerCoreDG = 8;
+    tilingData->colsLastCoreDG = 8;
     tilingData->colsPerTailCoreDG = 0;
     tilingData->rowsPerUBDG = rows;
     tilingData->powerofTwoValueDG = 4;
@@ -662,10 +663,11 @@ TEST_F(rms_norm_grad_quant_test, test_split_d_dgamma_full_load)
     tilingData->isFullLoad = 1;
     tilingData->isMultiColset = 0;
 
+    // dx split_d params: cols=8192 > UB_FACTOR(6144), bodyPart = 4096 (largest power of 2 < cols/2)
     tilingData->dxTilingData.rows = rows;
     tilingData->dxTilingData.cols = cols;
-    tilingData->dxTilingData.blockFactorDx = 1;
-    tilingData->dxTilingData.bodyPart = cols;
+    tilingData->dxTilingData.blockFactorDx = rows;
+    tilingData->dxTilingData.bodyPart = 4096;
     tilingData->dxTilingData.usedCoreNumDx = 1;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

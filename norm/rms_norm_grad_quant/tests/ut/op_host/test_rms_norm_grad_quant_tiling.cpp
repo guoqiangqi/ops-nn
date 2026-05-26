@@ -774,3 +774,111 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_int8)
     EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey, 2),
         ge::GRAPH_SUCCESS);
 }
+
+// Coverage: empty_tiling.cpp CalcUsedCoreNumGamma multi-core path (cols > 8192)
+// and CalcTilingDataDgamma UB split path
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_large_cols)
+{
+    gert::StorageShape dy_shape = {{0, 16384}, {0, 16384}};
+    gert::StorageShape x_shape = {{0, 16384}, {0, 16384}};
+    gert::StorageShape rstd_shape = {{0}, {0}};
+    gert::StorageShape gamma_shape = {{16384}, {16384}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{0, 16384}, {0, 16384}};
+    gert::StorageShape dgamma_out_shape = {{16384}, {16384}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
+
+// Coverage: big_m_tiling.cpp DgammaDoTilingStg0 tail block fold path (basicBlockLoopTailBlock != 0)
+// and FindNearestPower2 value > 4 branch
+// rows=16384, cols=64 => big M path, mToProcessTailBlock large enough for fold
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_big_m_large_rows_tail_fold)
+{
+    gert::StorageShape dy_shape = {{16384, 64}, {16384, 64}};
+    gert::StorageShape x_shape = {{16384, 64}, {16384, 64}};
+    gert::StorageShape rstd_shape = {{16384}, {16384}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{16384, 64}, {16384, 64}};
+    gert::StorageShape dgamma_out_shape = {{64}, {64}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
+
+// Coverage: regbase_tiling.cpp CalcUsedCoreNumGamma multi-colset path
+// cols=1024 => cols_sets = 1024/8 = 128 > 64 cores => isMultiColset=true
+// Also covers colsPerCoreDG_ adjustment branch (line 437)
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_multi_colset)
+{
+    gert::StorageShape dy_shape = {{8, 1024}, {8, 1024}};
+    gert::StorageShape x_shape = {{8, 1024}, {8, 1024}};
+    gert::StorageShape rstd_shape = {{8}, {8}};
+    gert::StorageShape gamma_shape = {{1024}, {1024}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{8, 1024}, {8, 1024}};
+    gert::StorageShape dgamma_out_shape = {{1024}, {1024}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
+
+// Coverage: regbase_tiling.cpp CalcTilingDataDgamma WITH_LARGE_ROWS path
+// rows=4096, cols=64 => UB can't full-load all rows => WITH_LARGE_ROWS
+// But not big enough for BigM (rows < cols*2 or < MFACTOR*CORE/2 is not met, needs check)
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dgamma_large_rows_split)
+{
+    // rows=256, cols=64 => not big_m (256 < 64*2=128 fails, 256 >= 128 true, but 256 < 64*64/2=2048)
+    // Actually BigM: rows >= cols*2 AND rows >= MFACTOR*aivCoreNum/2 = 64*64/2=2048 => 256 < 2048 => no BigM
+    // UB check: inputUbSize = 2*(ceil(256*4)*8) + ceil(256*4) = 2*8192 + 1024 = 17408
+    //           outputUbSize = ceil(257*4)*8 = 8224
+    //           total = 2*(17408+8224) = 51264, UB=245760 => fits => FULL_LOAD
+    // Need larger rows: rows=8192, cols=64
+    // BigM check: 8192 >= 128 and 8192 >= 2048 => BigM kicks in (priority 500 > 1000)
+    // To avoid BigM: rows must be < cols*2 or < MFACTOR*CORE/2
+    // Use rows=2000, cols=64: 2000 < 2048 => no BigM
+    // UB: inputUbSizeForOneColSet = ceil(2000*4)*8 = 8000*8=64000, dy same = 64000, rstd=8000
+    //     total input = 64000+64000+8000 = 136000
+    //     output = ceil(2001*4)*8 = 8004*8=64032
+    //     2*(136000+64032) = 400064, UB=245760 => 400064 > 245760 => WITH_LARGE_ROWS!
+    gert::StorageShape dy_shape = {{2000, 64}, {2000, 64}};
+    gert::StorageShape x_shape = {{2000, 64}, {2000, 64}};
+    gert::StorageShape rstd_shape = {{2000}, {2000}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{2000, 64}, {2000, 64}};
+    gert::StorageShape dgamma_out_shape = {{64}, {64}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
