@@ -34,7 +34,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>正数直接输出，负数用平滑指数曲线输出。</td>
   </tr>
  <tr>
     <td>activation</td>
@@ -115,6 +115,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>FastGelu反向传播。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/fast_gelu_v2/README.md">fast_gelu</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入特征做非线性激活，用轻量化指数 /sigmoid 近似替代原版 GELU 的复杂计算。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -220,11 +230,11 @@
     <td>activation</td>
     <td><a href="../../activation/hard_shrink/README.md">hard_shrink</a></td>
     <td>✓</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>将输入张量中绝对值小于等于阈值 lambd 的元素置零，大于阈值的元素保持不变。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -249,12 +259,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/hard_sigmoid_grad/README.md">hard_sigmoid_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应Hardsigmoid操作的反向传播梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -479,12 +489,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/shrink/README.md">shrink</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入张量进行非线性变换，根据输入值self与阈值lambd的关系，对输入通过偏移量bias进行缩放和偏移处理。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -578,23 +588,13 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/softshrink/README.md">softshrink</a></td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
     <td><a href="../../activation/softsign_grad/README.md">softshrink</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>完成softsign的反向传播。</td>
+    <td>对输入张量应用Softshrink激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -605,6 +605,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/softsign_grad/README.md">softsign_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成Softsign激活函数的反向梯度计算。给定上游梯度gradients和前向输入特征features，按元素计算输出梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -3639,13 +3649,13 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/quant_max/README.md">group_quant</a></td>
+    <td><a href="../../quant/quant_max/README.md">group_max</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量x进行量化处理，并得到x绝对值的最大值。</td>
+    <td>根据输入的scale对输入x进行量化，并计算输入x的绝对值的最大值amax。</td>
   </tr>
   <tr>
     <td>quant</td>
