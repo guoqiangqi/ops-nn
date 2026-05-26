@@ -1328,7 +1328,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase(curArch)),
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
+           std::to_string(curArch).c_str(), "NpuArch 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -1481,7 +1482,8 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase()),
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
+           std::to_string(curArch).c_str(), "NpuArch 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -2911,7 +2913,8 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
 {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   OP_CHECK(curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch),
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID, "not implemented for %u", static_cast<uint32_t>(curArch)),
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
+           std::to_string(curArch).c_str(), "not implemented for npuArch"),
            return ACLNN_ERR_PARAM_INVALID);
   auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);

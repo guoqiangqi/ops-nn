@@ -290,8 +290,10 @@ bool DeformableConv2dBackwardChecker::CheckShape()
 aclnnStatus DeformableConv2dBackwardChecker::CheckParams()
 {   
     OP_CHECK(npuArch_ == NpuArch::DAV_3510,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "current soc version not support."), 
-                return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "npuArch",
+                    std::to_string(npuArch_).c_str(), "npuArch should be 3510"
+                ),
+            return false);
 
     CHECK_COND(CheckNotNull(), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
     CHECK_COND(CheckDtypeValid(), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
