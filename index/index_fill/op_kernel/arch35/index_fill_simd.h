@@ -31,7 +31,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
-        IndexFillCommonBase(), tilingData_(tilingData), pipe_(pipe) {};
+        tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
 
