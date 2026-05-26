@@ -69,7 +69,9 @@ static inline void GetAndSetAttrs(
     gert::TilingContext* context, DuaQuantizeAddLayerNormTilingData* tiling, uint64_t& tilingKey)
 {
     float eps = *context->GetAttrs()->GetFloat(EPS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, eps);
     int64_t axis = *context->GetAttrs()->GetInt(AXIS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, axis);
     OP_LOGD("DuaQuantizeAddLayerNorm", "eps: %f, axis: %ld", eps, axis);
     tiling->set_eps(eps);
     if (axis == AXIS_VALUE_FOR_MUL_MODE) {

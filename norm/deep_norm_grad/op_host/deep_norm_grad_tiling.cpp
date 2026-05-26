@@ -552,8 +552,9 @@ ge::graphStatus Tiling4DeepNormGradCompileInfo(gert::TilingContext* context)
 
     // attr config
     float alpha = *context->GetAttrs()->GetFloat(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, alpha);
     tiling.set_alpha(*reinterpret_cast<uint32_t*>(&alpha));
-
+    
     // tiling key
     // dtypeKey: 0:fp32; 1:fp16; 2:bf16
     // cutDKey: 0:merge N; 1：cut D; 2: largeN smallD
