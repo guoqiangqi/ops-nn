@@ -228,7 +228,7 @@ protected:
 private:
     static __simt_vf__ __aicore__ inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length);
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
-    __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
+    __aicore__ inline void FillMaskWithUniqueIndices(COM_T n, int64_t indicesNum);
 
 protected:
     TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
