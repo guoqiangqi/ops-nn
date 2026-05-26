@@ -480,7 +480,7 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
     }
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool kSCoutFullLoad>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 {
@@ -498,7 +498,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
             continue;
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
-        ComputeForKIter<Intf, hasBias>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
+        ComputeForKIter<Intf, hasBias, kSCoutFullLoad>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
     if (hasBias) {
@@ -508,13 +508,13 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
     }
 }
 
-template <class Intf>
+template <class Intf, bool kSCoutFullLoad>
 static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf::L0cT> &l0c)
 {
     if ASCEND_IS_AIC_SCALAR {
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
-        UpdateLoadToB2ParamsN<Intf>(self);
+        UpdateLoadToB2ParamsN<Intf, kSCoutFullLoad>(self);
         if (self->ctx.l0cPingPongFlag_) {
             l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
         } else {
@@ -560,7 +560,7 @@ static __aicore__ inline void NoNeedComputeHandle(Intf *self)
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool kSCoutFullLoad>
 static __aicore__ inline void Compute(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
@@ -571,10 +571,10 @@ static __aicore__ inline void Compute(Intf *self)
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    ComputeStart<Intf, kSCoutFullLoad>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-        ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
+        ComputeForNoTilingHWk<Intf, hasBias, kSCoutFullLoad>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     }
@@ -772,15 +772,15 @@ static __aicore__ inline void SetDequantScale(Intf *self)
     }
 }
 
-template <class Intf, bool sync>
-static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output, bool hasBias)
+template <class Intf, bool sync, bool hasBias>
+static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output)
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
 
-    if (unlikely(hasBias)) {
+    if constexpr (hasBias) {
         self->ctx.computeBiasOnce_ = false;
     }    
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
@@ -789,12 +789,14 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
         enAtomic = (kIdx == 0) ? 0 : 1;
         uint32_t iterCnt = 0;
-        while (self->template Iterate<sync>(false, hasBias)) {
+        while (self->template Iterate<sync>(false, hasBias, false)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if (unlikely(hasBias && computeBiasTimes > 0)) {
-                self->ctx.computeBiasOnce_ = false;
-                computeBiasTimes -= 1;
+            if constexpr (hasBias) {
+                if (computeBiasTimes > 0) {
+                    self->ctx.computeBiasOnce_ = false;
+                    computeBiasTimes -= 1;
+                }
             }
         }
         self->template VecPostProcess<sync>(output, enAtomic);
@@ -983,8 +985,8 @@ static __aicore__ inline void InitFirstIterState(Intf *self)
     }
 }
 
-template <class Intf>
-static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBias)
+template <class Intf, bool hasBias, bool kSCoutFullLoad>
+static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (IterateForKernelSplit<Intf>(self)) {
@@ -992,11 +994,7 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
             if (unlikely(self->ctx.tiling_->hk == 1)) {
                 return true;
             }
-            if (unlikely(hasBias)) {
-                Compute<Intf, true>(self);
-            } else {
-                Compute<Intf, false>(self);
-            }
+            Compute<Intf, hasBias, kSCoutFullLoad>(self);
             return true;
         }
     }
@@ -1018,11 +1016,11 @@ static __aicore__ inline bool AdvanceIterIndices(Intf *self)
     return true;
 }
 
-template <class Intf, bool sync>
+template <class Intf, bool sync, bool hasBias, bool kSCoutFullLoad>
 struct Iterate {
     // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline bool call(Intf *self, bool enPartialSum, bool hasBias)
+    static __aicore__ inline bool call(Intf *self)
     {
         /*
         |   <---------singleShapeM------->        |
@@ -1045,13 +1043,15 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
-            self->ctx.computeBiasOnce_ = false;
+        if constexpr (hasBias) {
+            if (!self->ctx.enableSplitK_) {
+                self->ctx.computeBiasOnce_ = false;
+            }
         }
         if (unlikely(self->ctx.isFirstIter_)) {
             InitFirstIterState<Intf>(self);
         } else {
-            if (ProcessKernelSplitIteration<Intf>(self, hasBias)) {
+            if (ProcessKernelSplitIteration<Intf, hasBias, kSCoutFullLoad>(self)) {
                 return true;
             }
             if (!AdvanceIterIndices<Intf>(self)) {
@@ -1060,11 +1060,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        if (unlikely(hasBias)) {
-            Compute<Intf, true>(self);
-        } else {
-            Compute<Intf, false>(self);
-        }
+        Compute<Intf, hasBias, kSCoutFullLoad>(self);
         return true;
     }
 };
@@ -1087,18 +1083,43 @@ struct IterateAll {
             }
         }
         SetDequantScale<Intf>(self);
+        bool kSCoutFullLoad = self->ctx.kSCoutFullLoad_;
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
+                if (hasBias) {
+                    CalcSplitK_<Intf, sync, true>(self, enAtomic, output);
+                } else {
+                    CalcSplitK_<Intf, sync, false>(self, enAtomic, output);
+                }
             } else {
-                while (self->template Iterate<sync>(false, hasBias)) {
-                    self->template VecPreProcess<sync>(output, enAtomic);
-                    self->template GetTensorC<sync>(output, enAtomic);
-                    self->template VecPostProcess<sync>(output, enAtomic);
+                if (hasBias) {
+                    while (self->template Iterate<sync, true, false>()) {
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+                    }
+                } else {
+                    while (self->template Iterate<sync, false, false>()) {
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+                    }
                 }
             }
         } else {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+            if (hasBias) {
+                if (kSCoutFullLoad) {
+                    self->template IterateAllForKernelSplit<sync, true, true>(output, enAtomic);
+                } else {
+                    self->template IterateAllForKernelSplit<sync, true, false>(output, enAtomic);
+                }
+            } else {
+                if (kSCoutFullLoad) {
+                    self->template IterateAllForKernelSplit<sync, false, true>(output, enAtomic);
+                } else {
+                    self->template IterateAllForKernelSplit<sync, false, false>(output, enAtomic);
+                }
+            }
         }
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&

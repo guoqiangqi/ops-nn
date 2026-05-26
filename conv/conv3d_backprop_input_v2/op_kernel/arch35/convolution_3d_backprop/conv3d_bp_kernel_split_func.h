@@ -156,10 +156,14 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     self->ctx.splitHkList_[2] = self->ctx.tiling_->hk - self->ctx.splitHkList_[0];
     self->ctx.splitHkList_[3] = self->ctx.splitHkList_[2];
 
-    for (uint32_t i = 0; i < SUB_KERNEL_NUM; i++) {
-        self->ctx.splitHkWkList_[i] = self->ctx.splitWkList_[i] * self->ctx.splitHkList_[i];
-        self->ctx.splitHkWkC0List_[i] = self->ctx.splitHkWkList_[i] * self->ctx.tiling_->c0;
-    }
+    self->ctx.splitHkWkList_[0] = self->ctx.splitWkList_[0] * self->ctx.splitHkList_[0];
+    self->ctx.splitHkWkC0List_[0] = self->ctx.splitHkWkList_[0] * self->ctx.tiling_->c0;
+    self->ctx.splitHkWkList_[1] = self->ctx.splitWkList_[1] * self->ctx.splitHkList_[1];
+    self->ctx.splitHkWkC0List_[1] = self->ctx.splitHkWkList_[1] * self->ctx.tiling_->c0;
+    self->ctx.splitHkWkList_[2] = self->ctx.splitWkList_[2] * self->ctx.splitHkList_[2];
+    self->ctx.splitHkWkC0List_[2] = self->ctx.splitHkWkList_[2] * self->ctx.tiling_->c0;
+    self->ctx.splitHkWkList_[3] = self->ctx.splitWkList_[3] * self->ctx.splitHkList_[3];
+    self->ctx.splitHkWkC0List_[3] = self->ctx.splitHkWkList_[3] * self->ctx.tiling_->c0;
 
     self->ctx.splitWi_ = DivCeil(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
     // hi不对齐strideh时，subkernel Msize 比 first msize hi少1
@@ -390,15 +394,14 @@ __aicore__ inline void CrossCoreVWaitCForKS(Intf *self)
 }
 
 
-template <class Intf, bool sync>
+template <class Intf, bool sync, bool hasBias, bool kSCoutFullLoad>
 struct IterateAllForKernelSplit {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
         const bool isKernel1x1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
         const uint32_t lastRearrangeW = self->ctx.tiling_->strideW - 1;
-        bool hasBias = self->ctx.hasBias_;
-        while (self->template Iterate<sync>(false, hasBias)) {
+        while (self->template Iterate<sync, hasBias, kSCoutFullLoad>()) {
             if (unlikely(isKernel1x1 && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
             }

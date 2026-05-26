@@ -75,7 +75,7 @@ public:
             }
         }
 
-        if (GetAicBlockIdx() >= this->usedCoreNum_) {
+        if (unlikely(GetAicBlockIdx() >= this->usedCoreNum_)) {
             this->ProcessForUnUsedCore();
             return;
         }
@@ -116,7 +116,7 @@ protected:
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
 
-        if (this->singleShapeDin_ > 1) {
+        if (unlikely(this->singleShapeDin_ > 1)) {
             this->dinCnt_ = DivCeil(this->tiling_->di, this->singleShapeDin_);
             this->dinCoreTail_ = this->tiling_->di - (this->dinCnt_ - 1) * this->singleShapeDin_;
         } else {
