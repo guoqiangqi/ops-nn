@@ -67,7 +67,7 @@ __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
     chunkDataCount = chunkDataCount == 0 ? 1 : chunkDataCount;
 
     TPipe pipe;
-    TBuf<TPosition::TSCM> localBuffer;
+    TBuf<TPosition::VECCALC> localBuffer;
     pipe.InitBuffer(localBuffer, chunkDataCount * sizeof(X_DTYPE));
     LocalTensor<X_DTYPE> tmpBuf = localBuffer.Get<X_DTYPE>();
 
