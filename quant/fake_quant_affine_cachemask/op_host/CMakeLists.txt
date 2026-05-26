@@ -9,4 +9,7 @@
 # ----------------------------------------------------------------------------
 message(STATUS "=== Debug: start ops.quant.fake_quant_affine_cachemask.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE fake_quant_affine_cachemask ACLNNTYPE aclnn_exclude)
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "kirinx90"  "ascend950")
+set(SUPPORT_TILING_DIR   "arch35"     "arch35"       "arch35"    "arch35")
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE fake_quant_affine_cachemask ACLNNTYPE aclnn_exclude
+                    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
