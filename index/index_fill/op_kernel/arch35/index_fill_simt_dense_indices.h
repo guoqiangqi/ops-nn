@@ -28,9 +28,9 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
      COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-class IndexFillSimtDenseIndicesImpl {
+class IndexFillSimtDenseIndicesImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
 public:
-    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtDenseIndicesTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
+    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtDenseIndicesTilingData* __restrict tilingData, TPipe *pipe): IndexFillCommonBase(pipe), tilingData_(tilingData) {
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
@@ -43,22 +43,14 @@ private:
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
 
 private:
-    TPipe *pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
-    TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
-    TBuf<QuePosition::VECCALC> indicesBuff_;
-    TBuf<QuePosition::VECCALC> uniqueIdBuff_;
 
     AscendC::GlobalTensor<T> xGm_;
     AscendC::GlobalTensor<T> yGm_;
     AscendC::GlobalTensor<T> valueGm_;
-    AscendC::GlobalTensor<INDEX_TYPE> indices_;
-    AscendC::GlobalTensor<int8_t> maskGm_;
 
     const IndexFillSimtDenseIndicesTilingData* tilingData_;
-    uint32_t blockIdx_ = 0;
     uint64_t offset_ = 0;
-    uint32_t blockNum_ = 0;
     T fillValue;
 };
 
@@ -152,7 +144,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     SyncAll();
 
     // ub按照indicesNum重新切分，构建maskGm位图
-    BuildIndicesMask<INDEX_TYPE, COM_T>(tilingData_->indicesUbFactor, tilingData_->indicesNum);
+    BuildIndicesMask(tilingData_->indicesUbFactor, tilingData_->indicesNum);
 
     // 同步等待
     SyncAll();
