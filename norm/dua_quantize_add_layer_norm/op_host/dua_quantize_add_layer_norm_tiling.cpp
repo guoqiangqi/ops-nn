@@ -70,11 +70,11 @@ static inline void GetAndSetAttrs(
 {
     const float* attrEps = context->GetAttrs()->GetFloat(EPS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrEps);
-    const float* attrAxis = context->GetAttrs()->GetInt(AXIS_IDX);
+    const int64_t* attrAxis = context->GetAttrs()->GetInt(AXIS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrAxis);
 
     float eps = *attrEps;
-    float axis = *attrAxis;
+    int64_t axis = *attrAxis;
     OP_LOGD("DuaQuantizeAddLayerNorm", "eps: %f, axis: %ld", eps, axis);
     tiling->set_eps(eps);
     if (axis == AXIS_VALUE_FOR_MUL_MODE) {
