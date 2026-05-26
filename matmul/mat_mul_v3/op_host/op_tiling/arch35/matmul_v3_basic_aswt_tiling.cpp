@@ -89,10 +89,6 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     if (mCnt <= compileInfo_.aicNum) {
         return false;
     }
-    // 不支持Fixp Bound场景
-    if (args_.kValue < BASIC_BLOCK_SIZE_128 && nCnt != 1) {
-        return false;
-    }
     // 不超L1 Buffer
     uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
@@ -116,7 +112,9 @@ void MatMulV3BasicAswtTiling::CalcTailBasicBlockAL1Full()
     if (tailCnt == 0UL) {
         return;
     }
-    while ((runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
+    while ((runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum &&
+        (args_.isBTrans || MathUtil::CeilDivision(runInfo_.baseN, runInfo_.tailInfo.nCnt) *
+        args_.bDtypeSize > BASIC_BLOCK_K_128_BYTE)) {
         runInfo_.tailInfo.nCnt += 1UL;
     }
 }
@@ -130,7 +128,9 @@ void MatMulV3BasicAswtTiling::CalcTailBasicBlockBL1Full()
     if (tailCnt == 0UL) {
         return;
     }
-    while ((runInfo_.tailInfo.mCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
+    while ((runInfo_.tailInfo.mCnt + 1UL) * tailCnt <= compileInfo_.aicNum &&
+        (!args_.isATrans || MathUtil::CeilDivision(runInfo_.baseM, runInfo_.tailInfo.mCnt) *
+        args_.aDtypeSize > BASIC_BLOCK_K_128_BYTE)) {
         runInfo_.tailInfo.mCnt += 1UL;
     }
 }
@@ -162,9 +162,19 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     }
 
     uint64_t maxStepKWithBufferLimit = remainL1Size / (runInfo_.baseK * runInfo_.baseN * DB_SIZE * args_.bDtypeSize);
-    // stepK最大不超过8
+    // stepK最大不超过4
     uint64_t maxStepK =
-        std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 8UL);
+        std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 4UL);
+    // B矩阵K为内轴，k_bl1不满足256B对齐，尝试baseK放大一倍， 提升B矩阵搬运效率
+    if (args_.isBTrans && maxStepK == maxStepKWithBufferLimit &&
+        maxStepK * runInfo_.baseK % BASIC_BLOCK_K_256_BYTE &&
+        (runInfo_.baseK << 1) * runInfo_.baseM * args_.aDtypeSize * DB_SIZE <= compileInfo_.l0ASize) {
+        runInfo_.baseK <<= 1;
+        maxBaseNWithL1 = remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
+        uint64_t maxBaseNWithL0B = compileInfo_.l0BSize / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
+        runInfo_.baseN = std::min({runInfo_.baseN, maxBaseNWithL0B});
+        runInfo_.stepKa = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
+    }
     uint64_t stepK = 1;
     for (; stepK < maxStepK; stepK++) {
         uint64_t curKL1 = runInfo_.baseK * stepK;
@@ -188,6 +198,9 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
         runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.bDtypeSize * BASIC_L1_BUFFER_NUM;
     runInfo_.l1BufferNum = bL14BufferSize + aL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    uint64_t nCore = MathUtil::CeilDivision(args_.nValue, compileInfo_.baseN);
+    uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
+    runInfo_.usedCoreNum = std::min(nCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockAL1Full();
     fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
     return;
@@ -219,9 +232,19 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     }
 
     uint64_t maxStepKWithBufferLimit = remainL1Size / (runInfo_.baseK * runInfo_.baseM * DB_SIZE * args_.aDtypeSize);
-    // stepK最大不超过8
+    // stepK最大不超过4
     uint64_t maxStepK =
-        std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 8UL);
+        std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 4UL);
+    // A矩阵K为内轴，k_al1不满足256B对齐，尝试baseK放大一倍
+    if (args_.isATrans && maxStepK == maxStepKWithBufferLimit &&
+        maxStepK * runInfo_.baseK % BASIC_BLOCK_K_256_BYTE &&
+        (runInfo_.baseK << 1) * runInfo_.baseN * args_.bDtypeSize * DB_SIZE <= compileInfo_.l0BSize) {
+        runInfo_.baseK <<= 1;
+        maxBaseMWithL1 = remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
+        uint64_t maxBaseMWithL0A = compileInfo_.l0ASize / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
+        runInfo_.baseM = std::min({runInfo_.baseM, maxBaseMWithL0A});
+        runInfo_.stepKb = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
+    }
     uint64_t stepK = 1;
     for (; stepK < maxStepK; stepK++) {
         uint64_t curKL1 = runInfo_.baseK * stepK;
@@ -244,6 +267,9 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     runInfo_.l1BufferNum = aL14BufferSize + bL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
+    uint64_t mCore = MathUtil::CeilDivision(args_.mValue, compileInfo_.baseM);
+    uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
+    runInfo_.usedCoreNum = std::min(mCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockBL1Full();
     fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     return;

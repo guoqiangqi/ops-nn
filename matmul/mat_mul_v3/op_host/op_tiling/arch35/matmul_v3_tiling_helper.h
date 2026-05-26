@@ -37,6 +37,8 @@ public:
     static void AdjustAL1TilingCommon(
         uint64_t bBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
         MatMulV3RunInfo& runInfo);
+    static bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                 const MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
     static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,

@@ -196,7 +196,8 @@ uint64_t GetMaxBaseWithLimit(
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
     // 输入shape约束
     maxBaseBlock =
-        std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+        std::min({ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit)},
+                  ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16));
     return maxBaseBlock;
 }
 
@@ -287,6 +288,20 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
         mat2DimNum == NUM_TWO);
 }
 
+bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                      const MatMulV3RunInfo& runInfo)
+{
+    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t al1Size = mAlignedValue * kAlignedValue * args.aDtypeSize;
+    uint64_t bl1Size = nAlignedValue * kAlignedValue * args.bDtypeSize;
+    uint64_t biasSize = args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0;
+    // 全载数据不超过3/4 L1 Buffer
+    return al1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL ||
+        bl1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL;
+}
+
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                              MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
@@ -348,7 +363,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN =
-            std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
+            std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM /
+                (PreCheckFullLoad(compileInfo, args, runInfo) ? DB_OFF_SIZE : 1), baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
             double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
@@ -361,8 +377,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
             // 综合评选负载均衡和计算访存能力
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
-                               ((std::abs(curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate) < EPSILON) &&
-                                curBalanceRate > balanceRate);
+                               ((std::abs(curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate) <
+                                 EPSILON) && curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 if (cubeBoundCond) {
                     runInfo.cubeBoundEdge = curCubeBoundParam;
