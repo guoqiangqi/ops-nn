@@ -21,6 +21,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "simt_api/asc_simt.h"
 #include "index_fill_struct.h"
 
 namespace IndexFill {
@@ -218,6 +219,132 @@ __aicore__ inline uint32_t SortAndUnique(LocalTensor<INDEX_TYPE> sortedOut, Loca
 
     PIPE_S_V();
     return ComputeUniqueIdNum(sortedOut, uniqueIndicesOut, size);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+class IndexFillCommonBase
+{
+public:
+    __aicore__ inline IndexFillCommonBase() {};
+
+protected:
+    __aicore__ inline void BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum, COM_T n);
+
+private:
+    static __simt_vf__ __aicore__ inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length);
+    __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
+    __aicore__ inline void FillMaskWithUniqueIndices(COM_T n, int64_t indicesNum);
+
+protected:
+    TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
+    TBuf<QuePosition::VECCALC> indicesBuff_;
+    TBuf<QuePosition::VECCALC> uniqueIdBuff_;
+
+    AscendC::GlobalTensor<INDEX_TYPE> indices_;
+    AscendC::GlobalTensor<int8_t> maskGm_;
+};
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::CopyInIndices(int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams inParams = {
+        static_cast<uint16_t>(1),
+        static_cast<uint32_t>(dataLen * sizeof(INDEX_TYPE)),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0)
+    };
+    DataCopyPadExtParams<INDEX_TYPE> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<INDEX_TYPE>(0) };
+    LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.AllocTensor<INDEX_TYPE>();
+    DataCopyPad(indicesLocal, indices_[offset], inParams, padParams);
+    indicesQueue_.EnQue(indicesLocal);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr,
+    __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length)
+{
+    for (COM_T i = static_cast<COM_T>(threadIdx.x); i < processNum; i += static_cast<COM_T>(blockDim.x)) {
+        int32_t id = uniqueIndicesAddr[i];
+        if (id < 0 || id >= length) {
+            continue;
+        }
+        INDEX_TYPE index = indicesLocalAddr[id];
+        index = index < 0 ? index + n : index;
+        if (index < 0 || index >= n) {
+            continue;
+        }
+        mask[index] = 1;
+    }
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUniqueIndices(COM_T n, int64_t length)
+{
+    // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
+    int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
+    LocalTensor<INDEX_TYPE> sortedOut = indicesBuff_.Get<INDEX_TYPE>();
+    LocalTensor<int32_t> uniqueIndicesOut = uniqueIdBuff_.Get<int32_t>();
+    LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
+    uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
+
+    __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
+    asc_vf_call<IndexFillCommonBase<T, INDEX_TYPE, COM_T>::SetMaskSimt>(dim3{THREAD_NUM}, actualSortOut,
+        (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n, length);
+
+    indicesQueue_.FreeTensor(indicesLocal);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum, COM_T n)
+{
+    int64_t totalBlocks = ops::Ceil(indicesNum, indicesUbFactor);
+    int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(GetBlockNum()));
+    int64_t tailIndicesUbFactor = indicesNum - (totalBlocks - 1) * indicesUbFactor; // 得到尾块大小
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+    if (blockIdx >= usedCoreNum) {
+        return;
+    }
+
+    int64_t tailBlocksPerCore = totalBlocks / usedCoreNum;
+    int64_t frontBlocksPerCore = totalBlocks % usedCoreNum == 0 ? tailBlocksPerCore : tailBlocksPerCore + 1;
+    int64_t frontCoreNum = totalBlocks % usedCoreNum;
+    int64_t tailCoreNum = usedCoreNum - frontCoreNum;
+
+    // 表示当前核要处理的块数, 处理的块的索引范围: [start, end)
+    uint64_t loop = 0;
+    uint64_t start = 0;
+    uint64_t end = 0;
+    if (blockIdx < frontCoreNum) {
+        loop = frontBlocksPerCore;
+        start = frontBlocksPerCore * blockIdx;
+        end = start + loop;
+    } else {
+        loop = tailBlocksPerCore;
+        start = frontBlocksPerCore * frontCoreNum + (blockIdx - frontCoreNum) * tailBlocksPerCore;
+        end = start + loop;
+    }
+
+    int64_t vfLen = platform::GetVRegSize() / sizeof(INDEX_TYPE);
+    int64_t indicesBuffSize = ops::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE;
+    pipe.Reset();
+    pipe.InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
+    pipe.InitBuffer(indicesBuff_, indicesBuffSize);
+    pipe.InitBuffer(uniqueIdBuff_, (indicesUbFactor + 1) * sizeof(int32_t));
+
+    int64_t offset = 0;
+    for (int64_t i = start; i < end; i++) {
+        offset = i * indicesUbFactor;
+        // 尾块场景
+        if (i == totalBlocks - 1) {
+            CopyInIndices(offset, tailIndicesUbFactor);
+            FillMaskWithUniqueIndices(n, tailIndicesUbFactor);
+            break;
+        }
+
+        CopyInIndices(offset, indicesUbFactor);
+        FillMaskWithUniqueIndices(n, indicesUbFactor);
+    }
 }
 
 }

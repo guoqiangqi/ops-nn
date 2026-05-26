@@ -14,9 +14,7 @@
  */
 
 #include "op_api/runtime2_util.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "op_host/util/math_util.h"
-#include "tiling/tiling_api.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
@@ -60,23 +58,6 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
     return indicesFactor;
 }
 
-uint32_t IndexFillSimtDenseIndicesTiling::GetSortTmpSize(ge::DataType indicesDtype, uint32_t shapeSize, bool isDescend)
-{
-    std::vector<int64_t> shapeVec = { shapeSize };
-    ge::Shape srcShape(shapeVec);
-    AscendC::SortConfig config;
-    config.type = AscendC::SortType::RADIX_SORT;
-    config.isDescend = isDescend;
-    config.hasSrcIndex = false;
-    config.hasDstIndex = true;
-
-    uint32_t maxValue = 0;
-    uint32_t minValue = 0;
-    AscendC::GetSortMaxMinTmpSize(srcShape, indicesDtype, ge::DT_UINT32, false, config, maxValue, minValue);
-    OP_LOGI(context_->GetNodeName(), "Need tmp buffer %u byte for ascendc sort api", maxValue);
-    return maxValue;
-}
-
 int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype)
 {
     int64_t indicesDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(indicesDtype));
@@ -85,7 +66,7 @@ int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor
     int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesDtype, indicesUbFactor, false));
     int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)            // indicesQueue占用的大小
         + Ops::Base::CeilAlign(indicesBuffSize, UB_AGLIN_VALUE)                                                            // indicesBuff占用的大小
-        + Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)), UB_AGLIN_VALUE)                    // uniqueIdBuff占用的大小
+        + Ops::Base::CeilAlign(static_cast<int64_t>((indicesUbFactor + 1) * sizeof(int32_t)), UB_AGLIN_VALUE)              // uniqueIdBuff占用的大小
         + Ops::Base::CeilAlign(sortNeedTmpSize, UB_AGLIN_VALUE);                                                           // sort排序占用的tmp大小
     return calcBufSize;
 }
