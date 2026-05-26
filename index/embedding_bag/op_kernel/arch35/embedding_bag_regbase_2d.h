@@ -218,7 +218,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndSum(
                 weightOutQue_.EnQue(weightLocalOut);
                 LocalTensor<W> wLocalOut = weightOutQue_.DeQue<W>();
                 DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], wLocalOut, copyParams);
-                weightOutQue_.EnQue(weightOutQue_.EnQue(weightLocalOut););
+                weightOutQue_.EnQue(wLocalOut);
             } else {
                 DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
                 weightOutQue_.EnQue(weightLocalOut);
@@ -272,7 +272,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndSum(
                 weightOutQue_.EnQue(weightLocalOut);
                 LocalTensor<W> wLocalOut = weightOutQue_.DeQue<W>();
                 DataCopyPad(yGm_[(outRowIdx) * tilingData_.embeddingDim + weightDimOfset], wLocalOut, copyParams);
-                weightOutQue_.EnQue(weightOutQue_.EnQue(weightLocalOut););
+                weightOutQue_.EnQue(wLocalOut);
             } else {
                 DataCopyPad(yGm_[(outRowIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
                 weightOutQue_.EnQue(weightLocalOut);
@@ -435,7 +435,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMean(
             weightOutQue_.EnQue(weightLocalOut);
             LocalTensor<W> wLocalOut = weightOutQue_.DeQue<W>();
             DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], wLocalOut, copyParams);
-            weightOutQue_.EnQue(weightOutQue_.EnQue(weightLocalOut););
+            weightOutQue_.EnQue(wLocalOut);
         } else {
             DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
             weightOutQue_.EnQue(weightLocalOut);

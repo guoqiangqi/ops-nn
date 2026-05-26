@@ -60,16 +60,18 @@ public:
         this->embeddingDim_ = tiling_.embeddingDim;
         this->weightDimFactor_ = tiling_.weightDimFactor;
         if (tiling_.isNeedSampleWeight == 1) {
-            pipe_.InitBuffer(this->inQueueperSampleWeights_, 1, tiling_.indicesFactor * sizeof(T));
-            pipe_.InitBuffer(this->perSampleWeightsBuf_, (tiling_.weightRowFactor) * sizeof(float));
+            pipe_.InitBuffer(this->inQueueperSampleWeights_, 1, ops::CeilAlign(tiling_.indicesFactor * sizeof(T), UB_AGLIN_VALUE));
+            pipe_.InitBuffer(this->perSampleWeightsBuf_, ops::CeilAlign((tiling_.weightRowFactor) * sizeof(float), UB_AGLIN_VALUE));
         }
-        pipe_.InitBuffer(this->inQueueWeight_, 1, tiling_.weightRowFactor * tiling_.weightDimFactor * sizeof(T));
-        pipe_.InitBuffer(this->inQueueOffsets_, 1, (tiling_.offsetsFactor + 1) * sizeof(E));
-        pipe_.InitBuffer(this->inQueueIndices_, 1, tiling_.indicesFactor * sizeof(U));
-        pipe_.InitBuffer(this->outQueueY_, 1, tiling_.weightDimFactor * sizeof(T));
-        pipe_.InitBuffer(this->outQueueBagSize_, 1, (tiling_.offsetsFactor + 1) * sizeof(I));
-        pipe_.InitBuffer(this->outQueueOffset2bag_, tiling_.weightRowFactor * sizeof(I));
-        pipe_.InitBuffer(this->maxIndicesCalcBuf_, (tiling_.weightRowFactor) * sizeof(I));
+
+        pipe_.InitBuffer(this->inQueueWeight_, 1, 
+                ops::CeilAlign(tiling_.weightRowFactor * tiling_.weightDimFactor * sizeof(T), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->inQueueOffsets_, 1, ops::CeilAlign((tiling_.offsetsFactor + 1) * sizeof(E), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->inQueueIndices_, 1, ops::CeilAlign(tiling_.indicesFactor * sizeof(U), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->outQueueY_, 1, ops::CeilAlign(tiling_.weightDimFactor * sizeof(float), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->outQueueBagSize_, 1, ops::CeilAlign((tiling_.offsetsFactor + 1) * sizeof(I), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->outQueueOffset2bag_, ops::CeilAlign(tiling_.weightRowFactor * sizeof(I), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->maxIndicesCalcBuf_, ops::CeilAlign((tiling_.weightRowFactor) * sizeof(I), UB_AGLIN_VALUE));
         SyncAll();
     }
 
