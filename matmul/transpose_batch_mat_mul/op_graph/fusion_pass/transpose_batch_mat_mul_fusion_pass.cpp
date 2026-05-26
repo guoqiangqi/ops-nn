@@ -126,6 +126,34 @@ bool TransposeBatchMatMulFusionPass::CheckBmmTranspose(GNode* inNode0, GNode* in
     return true;
 }
 
+bool TransposeBatchMatMulFusionPass::CheckTransposeNode(const GNode& transNode, 
+                                                        const std::vector<int64_t>& expectedPerm)
+{
+    AscendString nodeType;
+    transNode.GetType(nodeType);
+    std::string typeStr = nodeType.GetString();
+    if (typeStr != "Transpose" && typeStr != "TransposeD") {
+        return false;
+    }
+
+    if (currentPlatform_ == "Ascend950") {
+        return CheckTransposeNodeFor950(transNode, expectedPerm);
+    }
+
+    std::vector<int64_t> perm;
+    transNode.GetAttr("perm", perm);
+    
+    if (perm != expectedPerm) {
+        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Perm not match: expected %s, got different", 
+                  (expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_102 ? "[1,0,2]" : 
+                   expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_021 ? "[0,2,1]" : "[0,1,2]"));
+        return false;
+    }
+    
+    return true;
+}
+
+
 bool TransposeBatchMatMulFusionPass::CheckBatchMatMulNodePattern1(const GNode& bmmNode)
 {
     // Check adj_x1/adj_x2 must be false
@@ -207,71 +235,6 @@ bool TransposeBatchMatMulFusionPass::CheckBatchMatMulNodePattern1(const GNode& b
     return true;
 }
 
-std::vector<PatternUniqPtr> TransposeBatchMatMulFusionPass::Patterns()
-{
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Patterns for TransposeBatchMatMulFusionPass");
-    std::vector<PatternUniqPtr> patternGraphs;
-
-    const std::vector<std::string> bmmOpTypes = {TRANSPOSE_BATCH_MATMUL_OP_TYPE, TRANSPOSE_BATCH_MATMUL_OP_TYPE_V2};
-
-    for (size_t i = 0; i < bmmOpTypes.size(); ++i) {
-        std::string patternName = TRANSPOSE_BATCH_MATMUL_PASS_NAME + "_pattern" + std::to_string(i + 1);
-        auto graphBuilder = es::EsGraphBuilder(patternName.c_str());
-        auto x1 = graphBuilder.CreateInput(0);
-        auto x2 = graphBuilder.CreateInput(1);
-        es::EsTensorHolder bmmOutput;
-        if (bmmOpTypes[i] == TRANSPOSE_BATCH_MATMUL_OP_TYPE) {
-            bmmOutput = es::BatchMatMul(x1, x2);
-        } else {
-            bmmOutput = es::BatchMatMulV2(x1, x2);
-        }
-        auto graph = graphBuilder.BuildAndReset({bmmOutput});
-        auto pattern = std::make_unique<Pattern>(std::move(*graph));
-        pattern->CaptureTensor({*bmmOutput.GetProducer(), 0});
-        patternGraphs.emplace_back(std::move(pattern));
-    }
-
-    return patternGraphs;
-}
-
-bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
-{
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter MeetRequirements for TransposeBatchMatMulFusionPass");
-
-    if (!IsTargetPlatform()) {
-        return false;
-    }
-
-    NodeIo bmmNodeIo;
-    if (matchResult->GetCapturedTensor(TRANSPOSE_BATCH_MATMUL_CAPTURE_TENSOR_INDEX, bmmNodeIo) != SUCCESS) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetCapture tensor");
-        return false;
-    }
-
-    GNode bmmNode = bmmNodeIo.node;
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc yDesc;
-    if(bmmNode.GetInputDesc(0, x1Desc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x1.");
-        return false;
-    }
-    if(bmmNode.GetInputDesc(1, x2Desc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x2.");
-        return false;
-    }
-    if(bmmNode.GetOutputDesc(0, yDesc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for y.");
-        return false;
-    }
-    if (!CheckPattern2Limit(bmmNode)) {
-        return MeetRequirementsPattern1(matchResult, bmmNode);
-    } else {
-        // TODO: Implement MeetRequirementsPattern2
-        return false;
-    }
-}
-
 bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_ptr<MatchResult>& matchResult, GNode& bmmNode)
 {
     // Step 1: Get input0 predecessor, check if valid Transpose with perm [1,0,2]
@@ -325,6 +288,73 @@ bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_
 
     return true;
 }
+
+std::vector<PatternUniqPtr> TransposeBatchMatMulFusionPass::Patterns()
+{
+    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Patterns for TransposeBatchMatMulFusionPass");
+    std::vector<PatternUniqPtr> patternGraphs;
+
+    const std::vector<std::string> bmmOpTypes = {TRANSPOSE_BATCH_MATMUL_OP_TYPE, TRANSPOSE_BATCH_MATMUL_OP_TYPE_V2};
+
+    for (size_t i = 0; i < bmmOpTypes.size(); ++i) {
+        std::string patternName = TRANSPOSE_BATCH_MATMUL_PASS_NAME + "_pattern" + std::to_string(i + 1);
+        auto graphBuilder = es::EsGraphBuilder(patternName.c_str());
+        auto x1 = graphBuilder.CreateInput(0);
+        auto x2 = graphBuilder.CreateInput(1);
+        es::EsTensorHolder bmmOutput;
+        if (bmmOpTypes[i] == TRANSPOSE_BATCH_MATMUL_OP_TYPE) {
+            bmmOutput = es::BatchMatMul(x1, x2);
+        } else {
+            bmmOutput = es::BatchMatMulV2(x1, x2);
+        }
+        auto graph = graphBuilder.BuildAndReset({bmmOutput});
+        auto pattern = std::make_unique<Pattern>(std::move(*graph));
+        pattern->CaptureTensor({*bmmOutput.GetProducer(), 0});
+        patternGraphs.emplace_back(std::move(pattern));
+    }
+
+    return patternGraphs;
+}
+
+
+bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+{
+    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter MeetRequirements for TransposeBatchMatMulFusionPass");
+
+    if (!IsTargetPlatform()) {
+        return false;
+    }
+
+    NodeIo bmmNodeIo;
+    if (matchResult->GetCapturedTensor(TRANSPOSE_BATCH_MATMUL_CAPTURE_TENSOR_INDEX, bmmNodeIo) != SUCCESS) {
+        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetCapture tensor");
+        return false;
+    }
+
+    GNode bmmNode = bmmNodeIo.node;
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    TensorDesc yDesc;
+    if(bmmNode.GetInputDesc(0, x1Desc) != SUCCESS){
+        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x1.");
+        return false;
+    }
+    if(bmmNode.GetInputDesc(1, x2Desc) != SUCCESS){
+        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x2.");
+        return false;
+    }
+    if(bmmNode.GetOutputDesc(0, yDesc) != SUCCESS){
+        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for y.");
+        return false;
+    }
+    if (!CheckPattern2Limit(bmmNode)) {
+        return MeetRequirementsPattern1(matchResult, bmmNode);
+    } else {
+        // TODO: Implement MeetRequirementsPattern2
+        return false;
+    }
+}
+
 
 // bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern2(const std::unique_ptr<MatchResult>& matchResult)
 // {
@@ -392,33 +422,6 @@ bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_
 //     batchSplitFactor_ = 1;
 //     return true;
 // }
-
-bool TransposeBatchMatMulFusionPass::CheckTransposeNode(const GNode& transNode, 
-                                                        const std::vector<int64_t>& expectedPerm)
-{
-    AscendString nodeType;
-    transNode.GetType(nodeType);
-    std::string typeStr = nodeType.GetString();
-    if (typeStr != "Transpose" && typeStr != "TransposeD") {
-        return false;
-    }
-
-    if (currentPlatform_ == "Ascend950") {
-        return CheckTransposeNodeFor950(transNode, expectedPerm);
-    }
-
-    std::vector<int64_t> perm;
-    transNode.GetAttr("perm", perm);
-    
-    if (perm != expectedPerm) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Perm not match: expected %s, got different", 
-                  (expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_102 ? "[1,0,2]" : 
-                   expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_021 ? "[0,2,1]" : "[0,1,2]"));
-        return false;
-    }
-    
-    return true;
-}
 
 bool TransposeBatchMatMulFusionPass::CheckTransposeNodeFor950(const GNode& transNode,
                                                               const std::vector<int64_t>& expectedPerm)
