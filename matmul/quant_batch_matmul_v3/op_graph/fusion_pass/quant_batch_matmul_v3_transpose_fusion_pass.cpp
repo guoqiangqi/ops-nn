@@ -14,6 +14,7 @@
 #include <array>
 #include <vector>
 
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
@@ -405,7 +406,7 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
         OP_LOGW(PASS_NAME, "Failed to update QuantBatchMatmulV3 input desc.");
         return false;
     }
-    return RemoveNode(graph, nodeTrans);
+    return true;
 }
 
 bool FlipTransposeAttr(GNode& node, const char* attrName)
@@ -458,6 +459,20 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         return FAILED;
     }
 
+    std::vector<GNode> nodesBeforeFuse = {nodeQuantBmmv3};
+    std::vector<GNodePtr> nodesToRemove;
+    auto addNodeToRemove = [&nodesBeforeFuse, &nodesToRemove](const GNodePtr& node) {
+        if (node == nullptr || std::find(nodesToRemove.begin(), nodesToRemove.end(), node) != nodesToRemove.end()) {
+            return;
+        }
+        nodesToRemove.emplace_back(node);
+        nodesBeforeFuse.emplace_back(*node);
+    };
+    addNodeToRemove(nodeTransX1);
+    addNodeToRemove(nodeTransX2);
+    addNodeToRemove(nodeTransX1Scale);
+    addNodeToRemove(nodeTransX2Scale);
+
     if (nodeTransX1 != nullptr && !FlipTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
         return FAILED;
     }
@@ -469,6 +484,16 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX1Scale, X1_SCALE_INDEX, isBitcastPattern) ||
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return FAILED;
+    }
+
+    if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
+            limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
+        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+    }
+    for (const auto& nodeToRemove : nodesToRemove) {
+        if (!RemoveNode(graph, nodeToRemove)) {
+            return FAILED;
+        }
     }
 
     changed = true;
