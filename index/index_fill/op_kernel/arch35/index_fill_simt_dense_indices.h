@@ -24,9 +24,6 @@ namespace IndexFill {
 using namespace AscendC;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n, int64_t length);
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T n,
      COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q);
 
@@ -43,8 +40,6 @@ private:
     __aicore__ inline void CopyTensor();
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
-    __aicore__ inline void BuildIndicesMask();
-    __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
 
 private:
@@ -66,112 +61,6 @@ private:
     uint32_t blockNum_ = 0;
     T fillValue;
 };
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyInIndices(int64_t offset, int64_t dataLen)
-{
-    DataCopyExtParams inParams = {
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(dataLen * sizeof(INDEX_TYPE)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
-    DataCopyPadExtParams<INDEX_TYPE> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<INDEX_TYPE>(0) };
-    LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.AllocTensor<INDEX_TYPE>();
-    DataCopyPad(indicesLocal, indices_[offset], inParams, padParams);
-    indicesQueue_.EnQue(indicesLocal);
-}
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr,
-    __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length)
-{
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(Simt::GetThreadNum());
-    for (COM_T i = threadIdx; i < processNum; i += threadNum) {
-        int32_t id = uniqueIndicesAddr[i];
-        if (id < 0 || id >= length) {
-            continue;
-        }
-        INDEX_TYPE index = indicesLocalAddr[id];
-        index = index < 0 ? index + n : index;
-        if (index < 0 || index >= n) {
-            continue;
-        }
-        mask[index] = 1;
-    }
-}
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskWithUniqueIndices(int64_t length)
-{
-    // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
-    int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
-    LocalTensor<INDEX_TYPE> sortedOut = indicesBuff_.Get<INDEX_TYPE>();
-    LocalTensor<int32_t> uniqueIndicesOut = uniqueIdBuff_.Get<int32_t>();
-    LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
-    uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
-
-    COM_T n = static_cast<COM_T>(tilingData_->n);
-    __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
-    AscendC::Simt::VF_CALL<SetMaskSimt<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, actualSortOut,
-        (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n, length);
-
-    indicesQueue_.FreeTensor(indicesLocal);
-}
-
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::BuildIndicesMask()
-{
-    int64_t indicesUbFactor = tilingData_->indicesUbFactor;
-    int64_t totalBlocks = ops::Ceil(tilingData_->indicesNum, indicesUbFactor);
-    int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(blockNum_));
-    int64_t tailIndicesUbFactor = tilingData_->indicesNum - (totalBlocks - 1) * indicesUbFactor; // 得到尾块大小
-    if (blockIdx_ >= usedCoreNum) {
-        return;
-    }
-
-    int64_t tailBlocksPerCore = totalBlocks / usedCoreNum;
-    int64_t frontBlocksPerCore = totalBlocks % usedCoreNum == 0 ? tailBlocksPerCore : tailBlocksPerCore + 1;
-    int64_t frontCoreNum = totalBlocks % usedCoreNum;
-    int64_t tailCoreNum = usedCoreNum - frontCoreNum;
-
-    // 表示当前核要处理的块数, 处理的块的索引范围: [start, end)
-    uint64_t loop = 0;
-    uint64_t start = 0;
-    uint64_t end = 0;
-    if (blockIdx_ < frontCoreNum) {
-        loop = frontBlocksPerCore;
-        start = frontBlocksPerCore * blockIdx_;
-        end = start + loop;
-    } else {
-        loop = tailBlocksPerCore;
-        start = frontBlocksPerCore * frontCoreNum + (blockIdx_ - frontCoreNum) * tailBlocksPerCore;
-        end = start + loop;
-    }
-
-    int64_t vfLen = platform::GetVRegSize() / sizeof(INDEX_TYPE);
-    int64_t indicesBuffSize = ops::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE;
-    pipe_->Reset();
-    pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(indicesBuff_, indicesBuffSize);
-    pipe_->InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
-
-    int64_t offset = 0;
-    for (int64_t i = start; i < end; i++) {
-        offset = i * indicesUbFactor;
-        // 尾块场景
-        if (i == totalBlocks - 1) {
-            CopyInIndices(offset, tailIndicesUbFactor);
-            FillMaskWithUniqueIndices(tailIndicesUbFactor);
-            break;
-        }
-
-        CopyInIndices(offset, indicesUbFactor);
-        FillMaskWithUniqueIndices(indicesUbFactor);
-    }
-}
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
@@ -263,7 +152,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     SyncAll();
 
     // ub按照indicesNum重新切分，构建maskGm位图
-    BuildIndicesMask();
+    BuildIndicesMask<INDEX_TYPE, COM_T>(tilingData_->indicesUbFactor, tilingData_->indicesNum);
 
     // 同步等待
     SyncAll();

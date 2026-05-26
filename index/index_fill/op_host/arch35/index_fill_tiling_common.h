@@ -36,6 +36,9 @@ constexpr uint64_t SIMT_DCACHE_SIZE = 32 * 1024;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
 constexpr uint64_t MIN_THREAD_NUM = 128;
 constexpr uint64_t TWO = 2;
+constexpr int64_t UB_AGLIN_VALUE = 32;
+constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
+constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
 
 struct IndexFillInputInfo {
     int64_t xDims;
@@ -74,6 +77,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    uint32_t GetSortTmpSize(ge::DataType dtype, uint32_t shapeSize, bool isDescend);
     virtual void SetTilingData() = 0;
 
 public:
