@@ -124,16 +124,17 @@ private:
         LocalTensor<T> x1Local = inQueueX.DeQue<T>();
         LocalTensor<T> x2Local = inQueueX.DeQue<T>();
         LocalTensor<T> xLocal = outQueueY.AllocTensor<T>();
+        
+        LocalTensor<float> x1Fp32 = xFp32Buf.Get<float>();
+        LocalTensor<float> x2Fp32 = sqxBuf.Get<float>();
+        Cast(x1Fp32, x1Local, RoundMode::CAST_NONE, calc_num);
+        Cast(x2Fp32, x2Local, RoundMode::CAST_NONE, calc_num);
+        PipeBarrier<PIPE_V>();
+        Add(x1Fp32, x1Fp32, x2Fp32, calc_num);
+        PipeBarrier<PIPE_V>();
         if constexpr (!is_same<T, bfloat16_t>::value) {
-            Add(xLocal, x1Local, x2Local, calc_num);
+            Cast(xLocal, x1Fp32, RoundMode::CAST_NONE, calc_num);
         } else {
-            LocalTensor<float> x1Fp32 = xFp32Buf.Get<float>();
-            LocalTensor<float> x2Fp32 = sqxBuf.Get<float>();
-            Cast(x1Fp32, x1Local, RoundMode::CAST_NONE, calc_num);
-            Cast(x2Fp32, x2Local, RoundMode::CAST_NONE, calc_num);
-            PipeBarrier<PIPE_V>();
-            Add(x1Fp32, x1Fp32, x2Fp32, calc_num);
-            PipeBarrier<PIPE_V>();
             Cast(xLocal, x1Fp32, RoundMode::CAST_RINT, calc_num);
         }
         inQueueX.FreeTensor(x1Local);
@@ -218,27 +219,17 @@ private:
         }
         PipeBarrier<PIPE_V>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
+        LocalTensor<float> gammaFp32 = sqxBuf.Get<float>();
+        Cast(gammaFp32, gammaLocal, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+        for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
+            Mul(x_fp32[i_i * numColAlign], gammaFp32, x_fp32[i_i * numColAlign], numCol);
+        }
+        PipeBarrier<PIPE_V>();
         if constexpr (is_same<T, half>::value) {
-          Cast(yLocal, x_fp32, RoundMode::CAST_NONE, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-
-          for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
-              Mul(yLocal[i_i * numColAlign], gammaLocal, yLocal[i_i * numColAlign], numCol);
-          }
+            Cast(yLocal, x_fp32, RoundMode::CAST_NONE, calc_row_num * numColAlign);
         } else {
-          Cast(yLocal, x_fp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-          LocalTensor<float> yfp32 = xFp32Buf.Get<float>();
-          Cast(yfp32, yLocal, RoundMode::CAST_NONE, calc_row_num * numColAlign);
-          PipeBarrier<PIPE_V>();
-          LocalTensor<float> gammaFp32 = sqxBuf.Get<float>();
-          Cast(gammaFp32, gammaLocal, RoundMode::CAST_NONE, numCol);
-          PipeBarrier<PIPE_V>();
-          for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
-              Mul(yfp32[i_i * numColAlign], gammaFp32, yfp32[i_i * numColAlign], numCol);
-          }
-          PipeBarrier<PIPE_V>();
-          Cast(yLocal, yfp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
+            Cast(yLocal, x_fp32, RoundMode::CAST_RINT, calc_row_num * numColAlign);
         }
         PipeBarrier<PIPE_V>();
         outQueueY.EnQue<T>(yLocal);

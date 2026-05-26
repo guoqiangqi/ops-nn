@@ -109,13 +109,8 @@ private:
         inQueueX.EnQue(x1Local_in);
         auto x1Local = inQueueX.DeQue<T>();
 
-        if constexpr (is_same<T, half>::value) {
-            LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
-            Add(xLocal, x1Local, x2Local, numCol);
-            PipeBarrier<PIPE_V>();
-            Cast(x1_fp32, xLocal, RoundMode::CAST_NONE, numCol);
-            PipeBarrier<PIPE_V>();
-        } else if constexpr (is_same<T, bfloat16_t>::value) {
+        // if constexpr (is_same<T, half>::value) {
+        if constexpr (!is_same<T, float>::value) {
             LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
             LocalTensor<float> x2_fp32 = sqxBuf.Get<float>();
             Cast(x1_fp32, x1Local, RoundMode::CAST_NONE, numCol);
@@ -123,12 +118,19 @@ private:
             PipeBarrier<PIPE_V>();
             Add(x1_fp32, x1_fp32, x2_fp32, numCol);
             PipeBarrier<PIPE_V>();
-            Cast(xLocal, x1_fp32, RoundMode::CAST_RINT, numCol);
+            if constexpr (is_same<T, half>::value) {
+                Cast(xLocal, x1_fp32, RoundMode::CAST_NONE, numCol);
+            } else {
+                Cast(xLocal, x1_fp32, RoundMode::CAST_RINT, numCol);
+            }
+            PipeBarrier<PIPE_V>();
+            Cast(x1_fp32, xLocal, RoundMode::CAST_NONE, numCol);
             PipeBarrier<PIPE_V>();
         } else {
             Add(x1Local, x1Local, x2Local, numCol);
             PipeBarrier<PIPE_V>();
             Adds(xLocal, x1Local, (float)0, numCol);
+            PipeBarrier<PIPE_V>();
         }
         inQueueX.FreeTensor(x1Local);
 
@@ -220,10 +222,6 @@ private:
         Muls(x_fp32, x_fp32, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         LocalTensor<bfloat16_t> yLocal = outQueueY.AllocTensor<bfloat16_t>();
-        Cast(yLocal, x_fp32, RoundMode::CAST_RINT, numCol);
-        PipeBarrier<PIPE_V>();
-        Cast(x_fp32, yLocal, RoundMode::CAST_NONE, numCol);
-        PipeBarrier<PIPE_V>();
         Cast(sqx, gammaLocal, RoundMode::CAST_NONE, numCol); // gamma_fp32 reuse sqx
         PipeBarrier<PIPE_V>();
         Mul(x_fp32, x_fp32, sqx, numCol);
@@ -273,15 +271,15 @@ private:
         Muls(x_fp32, x_fp32, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         LocalTensor<half> yLocal = outQueueY.AllocTensor<half>();
+        Cast(sqx, gammaLocal, RoundMode::CAST_NONE, numCol);
+        PipeBarrier<PIPE_V>();
+        Mul(x_fp32, sqx, x_fp32, numCol);
+        PipeBarrier<PIPE_V>();
         Cast(yLocal, x_fp32, RoundMode::CAST_NONE, numCol);
-
+        PipeBarrier<PIPE_V>();
         event_t event_v_mte = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(event_v_mte);
         WaitFlag<HardEvent::V_MTE2>(event_v_mte);
-
-        PipeBarrier<PIPE_V>();
-        Mul(yLocal, gammaLocal, yLocal, numCol);
-        PipeBarrier<PIPE_V>();
         outQueueY.EnQue<half>(yLocal);
     }
 

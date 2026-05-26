@@ -135,7 +135,7 @@ private:
         LocalTensor<T> x1Local = inQueueX.DeQue<T>();
         LocalTensor<T> x2Local = inQueueX.DeQue<T>();
         LocalTensor<T> xLocal = outQueueY.AllocTensor<T>();
-        if constexpr (!is_same<T, bfloat16_t>::value) {
+        if constexpr (is_same<T, float>::value) {
             Add(xLocal, x1Local, x2Local, elementNum);
         } else {
             LocalTensor<float> x1Fp32 = xFp32Buf.Get<float>();
@@ -145,8 +145,13 @@ private:
             PipeBarrier<PIPE_V>();
             Add(x1Fp32, x1Fp32, x2Fp32, elementNum);
             PipeBarrier<PIPE_V>();
-            Cast(xLocal, x1Fp32, RoundMode::CAST_RINT, elementNum);
+            if constexpr (is_same<T, half>::value) {
+                Cast(xLocal, x1Fp32, RoundMode::CAST_NONE, elementNum);
+            } else {
+                Cast(xLocal, x1Fp32, RoundMode::CAST_RINT, elementNum);
+            }
         }
+        PipeBarrier<PIPE_V>();
         inQueueX.FreeTensor(x1Local);
         inQueueX.FreeTensor(x2Local);
         outQueueY.EnQue(xLocal);
@@ -222,29 +227,20 @@ private:
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         if constexpr (!is_same<T, float>::value) {
             LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
+            LocalTensor<float> sqx = sqxBuf.Get<float>();
             repeatByRow<float>(x_fp32, x_fp32, tmpLocal, calc_row_num, ONE_UINT);
+            Cast(sqx, gammaLocal, RoundMode::CAST_NONE, elementNum);
+            PipeBarrier<PIPE_V>();
+            repeatByRow<float>(x_fp32, x_fp32, sqx, calc_row_num, THREE_UINT);
             if constexpr (is_same<T, half>::value) {
                 Cast(yLocal, x_fp32, RoundMode::CAST_NONE, elementNum);
             } else {
                 Cast(yLocal, x_fp32, RoundMode::CAST_RINT, elementNum);
             }
         } else {
-            repeatByRow<float>(yLocal, xLocal, tmpLocal, calc_row_num, ONE_UINT);
-        }
-        PipeBarrier<PIPE_V>();
-        if constexpr (is_same<T, half>::value) {
-            repeatByRow<half>(yLocal, yLocal, gammaLocal, calc_row_num, TWO_UINT);
-        } else if constexpr (is_same<T, bfloat16_t>::value) {
-            // bf16的cast成fp32再乘
-            LocalTensor<float> sqx = sqxBuf.Get<float>();
-            LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
-            Cast(x_fp32, yLocal, RoundMode::CAST_NONE, elementNum);
-            Cast(sqx, gammaLocal, RoundMode::CAST_NONE, elementNum);
+            repeatByRow<float>(xLocal, xLocal, tmpLocal, calc_row_num, ONE_UINT);
             PipeBarrier<PIPE_V>();
-            repeatByRow<float>(x_fp32, x_fp32, sqx, calc_row_num, THREE_UINT);
-            Cast(yLocal, x_fp32, RoundMode::CAST_RINT, elementNum);
-        } else {
-            repeatByRow<float>(yLocal, yLocal, gammaLocal, calc_row_num, THREE_UINT);
+            repeatByRow<float>(yLocal, xLocal, gammaLocal, calc_row_num, THREE_UINT);
         }
         PipeBarrier<PIPE_V>();
         outQueueY.EnQue<T>(yLocal);
