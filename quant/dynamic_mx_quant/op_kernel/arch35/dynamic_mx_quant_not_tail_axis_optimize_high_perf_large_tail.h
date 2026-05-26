@@ -802,7 +802,7 @@ template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t c
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeYVf(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
 {
-    if constexpr (IsSame<xDtype, half>::value || IsSame<xDtype, float>::value) {
+    if constexpr (IsSame<xDtype, half>::value) {
         // half: fp16 → fp32 widen via ZERO/ONE cast；float: layout-only register split
         ComputeYFromHalf(dataLen, blockCount, xAddr, tmpAddr, yAddr);
     } else if constexpr (IsSame<xDtype, bfloat16_t>::value) {
