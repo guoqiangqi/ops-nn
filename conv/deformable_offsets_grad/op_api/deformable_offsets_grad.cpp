@@ -29,7 +29,7 @@ const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(
     const aclIntArray* pads, const aclIntArray* kernel_size, const aclIntArray* dilations, bool modulated,
     int64_t deformable_groups, aclOpExecutor* executor)
 {
-    L0_DFX(DeformableOffsetsGrad, grad_output, input, offsets);
+    L0_DFX(DeformableOffsetsGrad, grad_output, input, offsets, stride, pads, kernel_size, dilations, modulated, deformable_groups);
     const char* data_format = "NHWC";
     auto grad_x = executor->AllocTensor(
         input->GetStorageShape(), input->GetOriginalShape(), input->GetDataType(), input->GetStorageFormat(),
