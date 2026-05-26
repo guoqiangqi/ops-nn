@@ -28,8 +28,11 @@ type: reference
 | blockSize | UB 搬运对齐粒度，通过 `GetUbBlockSize()` 获取，禁止写死 |
 | cacheLineSize | cacheline 字节数，通过 `GetCacheLineSize()` 获取 |
 | ubSize | 单核 UB 总字节数，通过 `GetCoreMemSize(UB)` 获取 |
-| N\_pre | 前置 elewise 阶段同时存活的输入数（含中间临时结果不算） |
-| N\_post | 后置 elewise 阶段同时存活的输入数 |
+| N\_pre\_reuse | preIn 复用槽路数（依赖链上互不并行的输入合并） |
+| N\_pre\_parallel | preIn 并行槽路数（同时存活、必须独立分配） |
+| N\_pre\_slots | preIn 物理槽总数 = `DB × N_pre_reuse + N_pre_parallel` |
+| N\_post\_alive | 后置 elewise 同时存活的输入数 |
+| N\_post\_extra | postIn 额外槽路数 = `max(0, N_post_alive − N_pre_slots)`，多数算子为 0 |
 | N\_out | 输出 tensor 数 |
 
 ---
@@ -51,8 +54,9 @@ UB 空间分配有几条不可违反的硬约束，所有后续切分公式都�
 
 | 类别 | buffer 管理 | 用途 | 个数 | dtype | 是否 DB |
 |------|------|------|------|-------|---------|
-| preInBuf | TQue (VECIN) | reduce 前 elewise 的输入（从 GM 搬入） | N\_pre 路 | D\_T | 关键路径上的开 DB，其余不开 |
-| postInBuf | TQue (VECIN)，可复用 preInBuf 物理槽 | reduce 后 elewise 的输入（从 GM 搬入） | N\_post 路 | D\_T | 一般不开 |
+| preInBuf 复用槽 | TQue (VECIN) | reduce 前 elewise 输入（链上互不并行可合并） | N\_pre\_reuse 路 | D\_T | 开（主链路 MTE2↔V 流水） |
+| preInBuf 并行槽 | TQue (VECIN) | reduce 前 elewise 输入（并行存活） | N\_pre\_parallel 路 | D\_T | 不开 |
+| postInBuf | TQue (VECIN)，默认复用 preInBuf 物理槽 | reduce 后 elewise 的输入（从 GM 搬入） | 复用部分 0 路 + 超出部分 N\_post\_extra 路 | D\_T | 不开 |
 | tmpBuf | TBuf (VECCALC) | 前置 elewise 的中间结果 + ReduceSum 的源/目的 | 2 份（主+尾） | ComputeT(fp32) | 不开 DB（已用主/尾配对替代） |
 | cacheBuf | TBuf (VECCALC) | needs_bisection=true 做二分累加缓存树；false 做临时累加器（仅前 aTotal lane） | 1 份 | ComputeT(fp32) | 不开 DB |
 | outBuf | TQue (VECOUT) | reduce 后 elewise 的结果，供 MTE3 拷出 | N\_out 路 | D\_T | 不开 DB |
@@ -86,6 +90,8 @@ UB 空间分配有几条不可违反的硬约束，所有后续切分公式都�
 
 reduce 后阶段的输入 shape 通常退化为 `(1, A)`，远小于 reduce 前的 `(r.i, a.i)`。
 **默认规则**：postInBuf 直接复用 preInBuf 的物理 UB，不重新分配。
+
+**超出复用容量时**：当 postIn 并行存活数 `N_post_alive` 超过 preIn 物理槽数 `N_pre_slots = DB × N_pre_reuse + N_pre_parallel` 时，差额 `N_post_extra = max(0, N_post_alive − N_pre_slots)` 必须额外分配独立 buffer，每路大小 = `postReduceUbSize`，进入 §四预算公式。
 
 ### 3.3 tmpBuf 的"主+尾"两份
 
@@ -170,13 +176,11 @@ ubAvailable = ubSize - cacheBufUbSize         // 先扣掉固定 16KB
 要求：
   preInBufBytes + postInBufBytes + tmpBufBytes + outBufBytes ≤ ubAvailable
 其中：
-  preInBufBytes  = Σ (preInSize_k × DB_k)      // 复用合并后再求和
-  postInBufBytes = Σ postInSize_k              // 一般已复用 preIn，可置 0
+  preInBufBytes  = (DB × N_pre_reuse + N_pre_parallel) × preInSize     // preInSize = r.i × a.i × sizeof(D_T)
+  postInBufBytes = N_post_extra × postInSize    // postInSize = a.i × sizeof(D_T)；N_post_extra=0 时本项为 0
   tmpBufBytes    = tmpUnit × 2                 // 主+尾
-  outBufBytes    = Σ outSize_k
+  outBufBytes    = N_out × outSize             // outSize = a.i × sizeof(D_T)
 ```
-
-> postInBuf 复用 preInBuf 时 `postInBufBytes = 0`。
 
 ### 4.2 场景一：A ≠ 1
 
@@ -207,7 +211,9 @@ aUbFactorAlign = CeilAlign(a.i, blockSize / sizeof(D_T));     // UB 行 stride �
 
   cacheCount = 1 时 cacheBuf 给出 `16KB / 4 = 4096` 个元素的上界；UB 通常先饱和，cacheBuf 约束才生效。
 
-**Step 2** 由 UB 预算反解 r.i：以 SyncBatchNorm（N\_pre=4 中复用为 2 路、N\_out=2）为例：
+**Step 2** 由 UB 预算反解 r.i：以 SyncBatchNorm（N\_pre\_reuse=1, N\_pre\_parallel=2, N\_out=2, N\_post\_extra=0）为例：
+
+> 本例 N_post_extra=0（count_sum / running_var 各自复用 preIn 槽），公式中省略 postIn 项。若算子 N_post_extra > 0，按 §4.1 通用形式补 `N_post_extra × a.i × sizeof(D_T)` 一项。
 
 ```
 DB = 2
@@ -231,6 +237,8 @@ a.i.new = FloorAlign(a.i.new, blockSize / sizeof(D_T));
 
 只剩 R 轴可切，A 轴各 buffer 实际只占 1 个元素，但仍要按 blocksize 对齐。
 关键差别：outBuf 改成至少 `blockSize × N_out`（不是 `1 × sizeof(D_T)`），否则不够 MTE3 一次搬运。
+
+> 本例同 §4.2 沿用 N_post_extra=0；若算子 N_post_extra > 0，按 §4.1 通用形式补 `N_post_extra × blockSize` 一项（A=1 时 postIn 单路至少占一个 block）。
 
 ```
 DB = 2
@@ -298,6 +306,7 @@ kernel 侧 InitBuffer 时直接读这些字段，无需重新算 size。
 | `a.i` 用 CeilAlign 后超过 UB | r.i 计算时 UB 溢出 | R 全载分支用 FloorAlign |
 | 把 `cacheBufUbSize` 当作随 R 缩放的变量 | 小 R 浪费 UB，大 R 不够用 | 固定 16KB，与 R 解耦 |
 | postInBuf 重新分配独立 UB | 浪费 UB，留给 r.i 的空间变小 | 默认复用 preInBuf 的物理槽 |
+| 忽略 N_post_extra 直接按"postIn 全复用 preIn"算预算 | postIn 并行存活数 > preIn 槽数时 UB 溢出 | 按 §3.2 算 N_post_extra，进 §4.1 预算公式 |
 | A=1 时 outBuf 按 `1 × sizeof(D_T)` 分配 | MTE3 无法一次搬运 | 至少 `blockSize × N_out` |
 | 所有 preInBuf 都开 DB | UB 占用 ×2，r.i 缩水严重 | 仅复用槽开 DB |
 | `MAX_INNER_A_INIT` 当成 a.i 的**硬上界** | R 全载时 UB 用不满、A 没扩张，性能差 | `MAX_INNER_A_INIT` 仅是初始值；R 全载后 a.i 由 `cacheBufUbSize / (cacheCount × sizeof(float))` 与 UB 余量共同决定 |

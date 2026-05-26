@@ -52,6 +52,8 @@ framework 默认假设 host 端只读输入张量的 shape / dtype；要让 fram
 
 ### 1.1 输入 pattern 规则
 
+**axes 归一化**：`axes=[]` 视为 **full reduce**，等价于 `axes=[0..rank-1]`——所有轴都标记为 R 轴。对标 TF / PyTorch；与 NumPy `axis=()` 的 identity 语义不同。预处理先做此替换，再走下面四步。
+
 按顺序执行四步：
 
 - **去 1 轴**（最先做）：无论 A 轴或 R 轴，size == 1 的整根轴直接删除 —— 它在所有 reduce / 搬运语义下都不影响计算，留着会阻碍下一步合轴。
@@ -291,11 +293,12 @@ tail R 与 tail A 在 step 1 的 `atmp` 计算上分歧，其余共用。
 | `tmpBuf` | 2 份（主+尾，共用 Tbuf） | fp32 | 不开（主+尾代替 DB） | `2 × unit × sizeof(float)` |
 | `cacheBuf` | 1 份 = 16 KB | fp32 | 不开 | `cacheBufUbSize = 16 × 1024`（固定） |
 | `outBuf` | `N_out` 路 | D_T | 不开 | `N_out × aTotal × sizeof(D_T)` |
+| `postInBuf` 额外槽 | `N_post_extra` 路 | D_T | 不开 | `N_post_extra × aTotal × sizeof(D_T)` |
 
-- `postInBuf` 复用 `preInBuf` 物理槽。
-- **如果postInBuf同时存活节点数超过preInBuf个数，必须额外申请多出来的个数**。
-- `postReduceUbSize ≤ preReduceUbSize` 必成立, 保证了 postInBuf 可复用 preInBuf。
-- `N_pre_reuse / N_pre_parallel / N_out` 由具体 reduce 算子的前置/后置 elewise 依赖图决定，normal 骨架视为可配置常量。
+- postInBuf 默认复用 preInBuf 物理槽（reduce 后 preIn 不再使用，槽可让出）。
+- 设 `N_post_alive` = postIn 同时存活节点最大数；当 N_post_alive 超过 preIn 物理槽数 `N_pre_slots = DB × N_pre_reuse + N_pre_parallel` 时，差额 `N_post_extra = max(0, N_post_alive − N_pre_slots)` 必须额外申请。多数算子 N_post_extra = 0。
+- 复用前提（每路）：`postReduceUbSize ≤ preReduceUbSize`，保证物理槽足够大。
+- `N_pre_reuse / N_pre_parallel / N_out / N_post_extra` 由具体 reduce 算子的前置/后置 elewise 依赖图决定，normal 骨架视为可配置常量。
 
 
 #### 5.0.2 关键容量约束
@@ -324,11 +327,12 @@ cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbS
 
 ```
 unit   = aUbFactorAlign × innerAProdAlign × r.i × innerRProdAlign   // 一路 preIn 内层 padded 元素数
-aTotal = aUbFactorAlign × innerAProdAlign                            // 一路 outBuf 元素数（R 已 reduce）
+aTotal = aUbFactorAlign × innerAProdAlign                            // 一路 outBuf / postIn 元素数（R 已 reduce）
 
   (DB × N_pre_reuse + N_pre_parallel) × sizeof(D_T) × unit          // preIn 复用槽 × DB + 并行槽
 + 2 × sizeof(float) × unit                                          // tmpBuf 主+尾
 + N_out × sizeof(D_T) × aTotal                                      // outBuf
++ N_post_extra × sizeof(D_T) × aTotal                               // postIn 额外槽（多数算子为 0）
 ≤ ubAvailable                                                       // ubAvailable = ubSize − cacheBufUbSize
 ```
 
@@ -337,21 +341,23 @@ aTotal = aUbFactorAlign × innerAProdAlign                            // 一路 
 
 ```
 bytesPerRElem = (DB × N_pre_reuse + N_pre_parallel) × sizeof(D_T) + 2 × sizeof(float)
-outBytes      = N_out × sizeof(D_T) × aTotal
+aOnlyBytes    = (N_out + N_post_extra) × sizeof(D_T) × aTotal     // outBuf + postIn 额外槽合并（均为 A-only）
 
-r.i_max       = (ubAvailable - outBytes) / (aTotal × bytesPerRElem)
+r.i_max       = (ubAvailable - aOnlyBytes) / (aTotal × bytesPerRElem)
 ```
 
-`r.i_max` 即 §5.2 Step 2a 中 R 维 padded 元素数上界。
+`r.i_max` 即 §5.2 Step 2a 中 R 维 padded 元素数上界。N_post_extra 由 §5.0.5 依赖图分析得出，多数算子为 0（postIn 路数 ≤ preIn 槽数）。
 
 #### 5.0.4 tilingdata 字段对照
 
 | 字段 | 含义 | 计算 |
 |------|------|------|
 | `preReduceUbSize` | 单路 preIn 字节 | `CeilAlign(unit × sizeof(D_T), blockSize)` |
-| `postReduceUbSize` | 单路 outBuf 字节（默认复用 preIn 物理槽） | `CeilAlign(aTotal × sizeof(D_T), blockSize)`；A=1 时至少 `N_out × blockSize` |
+| `postReduceUbSize` | 单路 postIn / outBuf 字节（默认复用 preIn 物理槽）；若 N_post_extra > 0，额外总占用 = `N_post_extra × postReduceUbSize` | `CeilAlign(aTotal × sizeof(D_T), blockSize)`；A=1 时至少 `N_out × blockSize` |
 | `tmpBufUbSize` | 单份 tmpBuf 字节 | `CeilAlign(unit × sizeof(float), blockSize)` |
 | `cacheBufUbSize` | cacheBuf 字节数 | 固定 `16 × 1024 = 16 KB` |
+
+> N_post_extra 不进 TilingData（kernel 不感知，物理 buffer TQue 声明见 §九）。
 
 
 #### 5.0.5 推导实例：从 elewise 依赖图到 UB 分配
@@ -430,7 +436,7 @@ postIn 默认复用 preIn 物理槽，`postReduceUbSize ≤ preReduceUbSize` 自
 | outBuf | 2 | D_T | invStd + rv_update |
 | cacheBuf | 1 | fp32 | 16 KB |
 
-共 **9 份物理 buffer**（preIn 4 + tmpBuf 2 + outBuf 2 + cacheBuf 1）。`N_pre_reuse=1, N_pre_parallel=2, N_out=2` 代入 §5.0.3 的预算不等式即可反解 `r.i_max`。
+共 **9 份物理 buffer**（preIn 4 + tmpBuf 2 + outBuf 2 + cacheBuf 1）。本例 N_post_alive=2 ≤ N_pre_slots=4，N_post_extra=0。`N_pre_reuse=1, N_pre_parallel=2, N_out=2, N_post_extra=0` 代入 §5.0.3 的预算不等式即可反解 `r.i_max`。
 
 **如何套用到其他算子**：
 1. 写出 reduce 输入的依赖树（reduce 前 elewise 计算图）
@@ -439,6 +445,7 @@ postIn 默认复用 preIn 物理槽，`postReduceUbSize ≤ preReduceUbSize` 自
 4. 主链路（驱动 MTE↔V 流水的那一路）开 DB
 5. reduce 后的 postIn 默认复用 preIn 槽，只需校验 size 不超
 6. 输出路数 = `N_out`，不开 DB
+7. postIn 并行存活数 `N_post_alive` 与 preIn 槽数 `N_pre_slots = DB × N_pre_reuse + N_pre_parallel` 比较，差额 `N_post_extra = max(0, N_post_alive − N_pre_slots)`（多数算子为 0）
 
 ### 5.1 Step 1：定 `aSplitAxisIdx` 与 `aUbFactor`
 
@@ -472,7 +479,7 @@ if (isTailR) {  // 偶数轴 pattern，tail 是 R
 
 #### 5.1.2 由 `atmp` 计算 `aSplitAxisIdx` 与 `aUbFactor`
 
-从最内 A 轴向外找，凑出 `aUbFactor × innerAProdAlign ≈ atmp`。
+从最内 A 轴向外移动 aSplit、每轮整根吸入 inner bundle（本文称 **climb**），凑出 `aUbFactor × innerAProdAlign ≈ atmp`。
 
 **关键点（DataCopyPad 的 UB 占用语义）**：blockLen（每行有效字节数）**本身可以非 block 对齐**——GM 端按 1B 自由读取；但**在 UB 上，每行实际占用按 block 对齐**取整，剩余字节由 MTE 补 padding。举例：fp16 下 burstlen 描述 10 个元素 = 20B 有效数据，UB 上仍然占用一整个 block = 32B。
 
@@ -514,10 +521,10 @@ Step 1 已定下 `aUbFactorAlign × innerAProdAlign`（记为 `aUnit`，UB 内 A
 ```cpp
 // Step 2a：UB 预算反解 r.i_max（R 维 padded 总元素数上界）
 int64_t aUnit         = aUbFactorAlign * innerAProdAlign;
-int64_t outBytes      = N_out * aUnit * sizeof(D_T);                    // reduce 后只剩 A
+int64_t aOnlyBytes    = (N_out + N_post_extra) * aUnit * sizeof(D_T);   // outBuf + postIn 额外槽（reduce 后只剩 A）
 int64_t bytesPerRElem = (DB * N_pre_reuse + N_pre_parallel) * sizeof(D_T)
                       + 2 * sizeof(float);                              // preIn 各槽 + tmpBuf 主+尾
-int64_t r_i_max       = (ubAvailable - outBytes) / (aUnit * bytesPerRElem);  // 向下取整
+int64_t r_i_max       = (ubAvailable - aOnlyBytes) / (aUnit * bytesPerRElem);  // 向下取整
 
 // Step 2b：从最内 R 向外走，整根能装下就吸进 inner bundle
 innerRProd      = 1;
@@ -646,16 +653,17 @@ if (rUbFactor == axisShape[rSplit] && 没有更外 R 轴):
 §5.2 给出的是反解 rUbFactor 时用到的合并形式。完整 5 类预算复用 [[reduce-ub-partition-rules]] §4.2 的 budget 不等式：UB 占用按 **对齐后** 尺寸计（DataCopyPad 会自动 padding），把"一路 preIn 的内层 UB 行元素数"记作 `unit = aUbFactorAlign × innerAProdAlign × r.i × innerRProdAlign`，则：
 
 ```
-DB × N_pre_reuse × unit × sizeof(D_T)                          // 复用槽 preIn
-+ N_pre_parallel × unit × sizeof(D_T)                          // 并行槽 preIn
-+ 2 × unit × sizeof(float)                                     // tmpBuf 主+尾
-+ N_out × (aUbFactorAlign × innerAProdAlign) × sizeof(D_T)     // outBuf (reduce 后只有 A)
+DB × N_pre_reuse × unit × sizeof(D_T)                                // 复用槽 preIn
++ N_pre_parallel × unit × sizeof(D_T)                                // 并行槽 preIn
++ 2 × unit × sizeof(float)                                           // tmpBuf 主+尾
++ N_out × (aUbFactorAlign × innerAProdAlign) × sizeof(D_T)           // outBuf (reduce 后只有 A)
++ N_post_extra × (aUbFactorAlign × innerAProdAlign) × sizeof(D_T)    // postIn 额外槽（多数算子为 0）
 ≤ ubAvailable
 ```
 
 > 关键点：`r.i` 取 rSplit chunk 长度（= rUbFactor）；`r.i × innerRProdAlign` 是单 A 行内 R 维 padded 元素数（含最内 R 的 CeilAlign），`aUbFactorAlign × innerAProdAlign` 是 padded A 占用。这样在极小尾 A 场景（如 axisShape=3）也不会少算 padding。
 
-注：N_pre_reuse / N_pre_parallel / N_out 由具体算子决定，泛化骨架里作为可配置常量。
+注：N_pre_reuse / N_pre_parallel / N_out / N_post_extra 由具体算子决定，泛化骨架里作为可配置常量。
 
 > **⚠ 两套字段（`innerAProd` vs `innerAProdAlign`，`innerRProd` vs `innerRProdAlign`）的用途分工**（CPU 模拟验证中实际踩过的坑）：
 > - **Align 字段（padded）** 用于：UB 占用预算 / UB 行 stride / DataCopyPad `srcStride` / `preReduceUbSize` / `tmpBufUbSize` / cacheBuf 硬约束 / **ReduceSum `srcShape` 中"内层 burst-tail bundle"维度**
@@ -866,7 +874,7 @@ DoCaching(cacheID, result):
 
 ```cpp
 const uint32_t laneN = dimAAlign;                           // valid lane 数（reduce 后 A bundle 真实大小）
-// cacheBuf 每层 stride 必须按 fp32 block 对齐（32B = 8 lane）：VF DataCopy 强制 32B 对齐起点
+// cacheBuf 每层 stride 必须按 fp32 block 对齐（32B = 8 lane）：VF LoadAlign 强制 32B 对齐起点
 //   ARA 路径下 dimAAlign 已是 bsElem 倍数（fp32:8 / b16:16），levelStride == dimAAlign
 //   AR  路径下 dimAAlign=1（A bundle 单元素），必须 CeilAlign 到 8 lane，否则
 //     cacheBuf + cacheID*1 非 32B 对齐，HW 访问出错（典型现象：多 chunk 时 reduce 结果错乱）
@@ -886,17 +894,17 @@ __VEC_SCOPE__ {
         mask = AscendC::Reg::UpdateMask<float>(remaining);  // 自动递减 VL_F32
 
         // 1) 加载本轮 ReduceSum 结果
-        AscendC::Reg::DataCopy(aReg, srcAfterReduceSum + off);
+        AscendC::Reg::LoadAlign(aReg, srcAfterReduceSum + off);
 
         // 2) 吸收所有低层 cache[0..cacheID-1]（用 levelStride，不是 laneN）
         for (uint16_t j = 0; j < cacheLvlU16; ++j) {
             int32_t jOff = j * levelStride + off;
-            AscendC::Reg::DataCopy(bReg, cacheBuf + jOff);
+            AscendC::Reg::LoadAlign(bReg, cacheBuf + jOff);
             AscendC::Reg::Add(aReg, aReg, bReg, mask);
         }
 
         // 3) 覆盖写入 cache[cacheID]
-        AscendC::Reg::DataCopy(cacheBuf + levelOff + off, aReg, mask);
+        AscendC::Reg::StoreAlign(cacheBuf + levelOff + off, aReg, mask);
     }
 }
 ```
@@ -911,7 +919,7 @@ __VEC_SCOPE__ {
 
 #### 7.3.4 与 `bisectionPos / bisectionTail` 的关系
 
-主骨架 §11.2 调用 `DoCaching` 的次数 = `bisectionPos`，按 §11.0.2 数据流图拆成 Phase A（`bisectionTail` 次主-尾配对）+ Phase B（`bisectionPos - bisectionTail` 次主块独立）。每次 `DoCaching` 的 cacheID 都按 `GetCacheID(rIdx)` 取，rIdx 是配对后的索引（Phase A 用 i，Phase B 用 i）——所有 rIdx 落在 `[0, bisectionPos)` 区间内，正好填满 cacheCount = log₂(bisectionPos) + 1 层完全二叉树。
+主骨架 §11.2 调用 `DoCaching` 的次数 = `bisectionPos`，按 §11.0.3 数据流图拆成 Phase A（`bisectionTail` 次主-尾配对）+ Phase B（`bisectionPos - bisectionTail` 次主块独立）。每次 `DoCaching` 的 cacheID 都按 `GetCacheID(rIdx)` 取，rIdx 是配对后的索引（Phase A 用 i，Phase B 用 i）——所有 rIdx 落在 `[0, bisectionPos)` 区间内，正好填满 cacheCount = log₂(bisectionPos) + 1 层完全二叉树。
 
 ---
 
@@ -1057,7 +1065,6 @@ dstStride  = 0;
 > - **路径 2 (tail-A + aSplit==LastA)**：blockLen = `aLen × sizeof`，blockCount=1，无对齐隐患。
 > - **路径 3 (tail-A + aSplit!=LastA)**：`innerAProdAlign` 已含 `CeilAlign(LastA, bsElem)` 因子，per-a0 UB 间距 ≥ 32B；HW 每 burst 按 32B 跨过 padding lane，输出 GM 仍 dense。
 >
-> ⚠️ 早期版本曾给"通用公式" `blockLen=LastA×sizeof, blockCount=aLen×innerAProd/LastA`，对路径 1 不成立——tail-R 下 UB 行间距 = `innerAProd × sizeof` 在 `LastA×sizeof < 32B` 时小于 HW 32B 块间距，HW 每隔一个 a0 读到下一个 a0 的数据。详见 [[reduce-design-pitfalls]] CopyOut 段。
 
 ### 8.3 CopyIn 如何生成 bundled UB layout
 
@@ -1116,12 +1123,6 @@ for r0 in [0, R0.i):
 
 A2/A3 不能用 Loop 模式时，要再加 2 层 host for（外加 R1、R2 两层），共 3 层 host for + 1 次 DataCopyPad。
 
-#### 8.3.4 CopyOut 没有 bundled 转置问题
-
-输出在 GM 上只剩 A 轴、连续紧凑（§8.2.1）。CopyOut 总能一次搞定（无需 host for / 无需 Loop 模式），但**字段公式按 isTailR 拆三条路径**（§8.2.2）：
-- **tail-R**：单 burst 整段搬完（`blockLen=aLen×innerAProd×sizeof, blockCount=1`）
-- **tail-A + 单 A 轴**：单 burst（`blockLen=aLen×sizeof, blockCount=1`）
-- **tail-A + 多 A 轴**：多 burst，按 LastA 字节为 blockLen，HW 自动跨过 inner A bundle padding
 
 ---
 
@@ -1142,13 +1143,17 @@ cacheBuf  (TBuf VECCALC, 1 份, 16KB, fp32)                   // 两路都分配
 outBuf    (TQue VECOUT,  N_out 路, D_T, 不开 DB)             // 大小 = aUbFactorAlign × innerAProdAlign（reduce 后只剩 A，需 block 对齐）
                                               //  **必须与 tmpBuf 物理分离**：AscendC ReduceXxx src/dst 不支持地址重叠
                                               //  （AscendC API 通用约束）；reduce 结果写到 outBuf，不能 in-place 覆盖 tmpBuf。
+postInBuf_extra (TQue VECIN, N_post_extra 路, D_T, 不开 DB)  // 条件性 buffer：仅当 N_post_extra > 0 时分配；
+                                              //  每路大小 = postReduceUbSize（= aUbFactorAlign × innerAProdAlign × sizeof(D_T)）
+                                              //  默认情形（postIn 并行存活数 ≤ preIn 槽数）N_post_extra=0，本块不存在。
+                                              //  判定见 §5.0.1 / §5.0.5 第 7 步。
 ```
 
 > **burst 尾轴单位（取决于 tail 类型）**：
 > - tail R：burst 尾 = 最内 R 行，单位 = `R_inner_align` 元素；UB"行"在 R bundle 内部
 > - tail A：burst 尾 = 最内 A 行，单位 = `aUbFactorAlign × innerAProdAlign` 元素；UB"行"是 A bundle（按 padded 算 UB 占用）
 >
-> `postInBuf` 默认复用 `preInBuf` 物理槽，tilingdata 里 `postReduceUbSize ≤ preReduceUbSize` 即可。
+> `postInBuf` 默认复用 `preInBuf` 物理槽，tilingdata 里 `postReduceUbSize ≤ preReduceUbSize` 即可；并行存活数超过 preIn 槽数时走 `postInBuf_extra`（见 §5.0.1）。
 >
 > **极小尾轴提醒**：当 burst 尾轴 size × sizeof(D_T) < blockSize（如 tail A、fp16 下最内 A=3；或 tail R、fp16 下最内 R=3），有效元素数与对齐尺寸严重背离（3 vs 16）；MTE 写回时 blockLen 仍用真实字节，UB 行 stride 按对齐尺寸算。tail R 时 padding 区还会进入 Reduce，必须在调用前清 `Reducer::identity`。
 
@@ -1273,7 +1278,7 @@ context->SetTilingKey(tilingKey);
 ```cpp
 GenericReduceTiling(context):
     GetPlatformInfo()                         // coreNum, ubSize, blockSize, cacheLineSize
-    GetShapeAttrsInfo()                       // 原始 shape, dtype
+    GetShapeAttrsInfo()                       // 原始 shape, dtype；axes=[] 在此归一化为 axes=[0..rank-1]（§1.1 axes 归一化）
 
     // ─── pattern 预处理（§1.1，四步顺序不可换）───
     DropSizeOneAxes();                        // 去 1：所有 size==1 的 A/R 整根删除；
@@ -1329,7 +1334,7 @@ GenericReduceTiling(context):
 
 读主骨架伪码前，先约定一组贯穿全文的 kernel 编码规则。这些不是 reduce 算子专属，是 normal 模板下所有 kernel 代码都要遵守的硬约束：
 
-1. **MTE2/MTE3 搬运指令统一用 `DataCopyPad`**，不用 `DataCopy`。原因：DataCopyPad 支持非 32B 对齐的 GM 端 blockLen / stride，配合 padding 处理灵活；DataCopy 的对齐限制会让外层 host for 数量爆炸。
+1. **MTE2/MTE3 搬运指令统一用 `DataCopyPad`**，不用 `DataCopy`。
 2. **连续 vector 计算 ≥ 2 个必须合入一个 VF**：减少 UB ↔ register 来回。例如 `invert_std_all → 1/x → x² → −ε` 三步用一个 VF 实现，比拆成 3 个基础 API 性能高得多（arch35 的 regbase 设计前提）。
 3. **VF 函数 6 条硬约束**（来自 [[ascendc-regbase-vf-programming]]）：
    - for 循环必须从 0 开始（不支持非 0 起始）
@@ -1341,14 +1346,24 @@ GenericReduceTiling(context):
 4. **C++ 标准库走 `AscendC::` 命名空间**，不用 `std::`。支持的标准库函数清单见官方文档 "Util API → C++ 标准库"。
 5. **`UpdateMask<T>(scalarValue)` 是引用传递**，函数内部自动递减 VL_T（fp32: 64，fp16/bf16: 128）；**调用后不可再手动递减**——叠加会变成每轮减 2×VL，是经典 bug。
 6. **b16 (fp16/bf16) 与 fp32 在寄存器↔UB 之间往返必须配对使用 dist 模式**（默认 DIST_NORM 会读错位置）：
-   - **load b16 → fp32 寄存器**：`DataCopy<T, LoadDist::DIST_UNPACK_B16>`，每次只加载 VL/2 字节（64 个 half = 128 B），把 dense b16 解包到每个 fp32 lane 的低 16 位
-   - **store fp32 → b16 UB**（前置 `Cast<b16, float, RegLayout::ZERO>`）：`DataCopy<T, StoreDist::DIST_PACK_B32>`，与 UNPACK_B16 对称，把每个 fp32 lane 低 16 位的 b16 打包成 dense b16 写到 UB
-   - fp32 不需要 dist 模式，普通 `DataCopy` 即可
+   - **load b16 → fp32 寄存器**：`LoadAlign<T, LoadDist::DIST_UNPACK_B16>`，每次只加载 VL/2 字节（64 个 half = 128 B），把 dense b16 解包到每个 fp32 lane 的低 16 位
+   - **store fp32 → b16 UB**（前置 `Cast<b16, float, RegLayout::ZERO>`）：`StoreAlign<T, StoreDist::DIST_PACK_B32>`，与 UNPACK_B16 对称，把每个 fp32 lane 低 16 位的 b16 打包成 dense b16 写到 UB
+   - fp32 不需要 dist 模式，普通 `LoadAlign/StoreAlign` 即可
    - 漏写 `DIST_PACK_B32` 是典型踩坑：默认 DIST_NORM 把寄存器当 dense 128-lane b16 读，把 fp32-slot 奇数 lane 的 0 混入 UB → 现象 "output[0] 对、output[1..] 全错"（详见 [[Cast_regbase_detail]] §4 / §6 表 #8）
 
 详见 [[ascendc-regbase-vf-programming]] 与 [[Cast_regbase_detail]]。
 
-#### 11.0.2 数据流图（按 needs_bisection 分支）
+#### 11.0.2 Fast vs Generic 算子分类
+
+按 `pre_elewise` 与 `Reducer::pad_value` 的关系分两类，影响 kernel 端是否需要清行 pad（§11.3）：
+
+| 类别 | 判定条件 | 含义 | 举例 |
+|------|---------|------|------|
+| **Fast** | `pre_elewise(pad_value)` 在 fp32 视图下等于 `Reducer::identity` | DataCopyPad 写入的 pad 区经 pre_elewise 后等价 identity，Reduce 沿 R 累加无副作用 | sum、sum+square、sum+abs、max[fp] |
+| **Generic** | `pre_elewise(pad_value)` ≠ `Reducer::identity` | pad 区经 pre_elewise 后非 identity，必须显式清成 identity 才能进 Reduce | sum+log、sum+exp、max[int8] |
+
+
+#### 11.0.3 数据流图（按 needs_bisection 分支）
 
 按 `Reducer::needs_bisection` 编译期分两套数据流。
 
@@ -1416,7 +1431,7 @@ ComputeR
 - **DoCaching / GetCacheID / FindNearestPower2 / cacheLevelStride 全部消失**（这些是缓存树寻址，false 路径不用）
 - **Generic**：每个 chunk Reduce 前调 ClearInnerBurstTailPadVf 清行 pad（§11.3）；单 R 轴下 `validR = rLen`，多 R 轴下 `validR = axisShape[LastR]`；Fast 算子任何情况都不调
 
-#### 11.0.3 partial chunk 处理总览
+#### 11.0.4 partial chunk 处理总览
 
 partial chunk = 当前 R chunk 的 `rLen < rUbFactor`。两条 needs_bisection 路径处理策略不同，但**都不再依赖"残段必须填 identity 让 partial 看起来像 full"的旧不变约束**：
 
@@ -1425,13 +1440,13 @@ partial chunk = 当前 R chunk 的 `rLen < rUbFactor`。两条 needs_bisection �
 | needs_bisection=true（sum / mean）| limited merge（§11.4.2）：main 永远 full 顶住，merge 上界压到 `rLen_tail × innerRProdAlign` | 物理存在但既不读也不清 |
 | needs_bisection=false（max / min / prod / ...）| shrunk paddedSize（§11.4.3）：per-iter UB layout 按真实 `rLen` 算 | 不分配（逻辑上不属于本 iter 工作集）|
 
-两路对外仍保留的形状不变量只剩一条：**Phase A 主-尾配对的 aLen 必同**（由 aChunk 是外层 loop 保证，参 §11.0.4 A 方向 garbage 隔离机制）。
+两路对外仍保留的形状不变量只剩一条：**Phase A 主-尾配对的 aLen 必同**（由 aChunk 是外层 loop 保证，参 §11.0.5 A 方向 garbage 隔离机制）。
 
 行 pad（每行 LastR 末尾 `[R_inner, R_inner_align)`）的处理由 §11.3 `ClearInnerBurstTailPadVf` 单独负责，仅 **Generic + tail-R** 触发；Fast 算子任意情况都不需要。
 
 具体 partial chunk 的几何与 VF 调用见 §11.4；UB 各 stage 数据排布见 §11.5。
 
-#### 11.0.4 A 方向 garbage 隔离机制
+#### 11.0.5 A 方向 garbage 隔离机制
 
 R 方向（rSplit + LastR）的填 0 是硬性要求，因为 reduce 沿 R 走、残留会被累加进结果。**A 方向的 garbage 则被三条独立机制天然隔离，不污染最终输出**。这里把 A 方向 garbage 的三个来源以及它们各自的隔离机制说清楚：
 
@@ -1955,7 +1970,7 @@ __aicore__ inline void MergeTmpBufLimitedTailA(
 
 ##### 11.4.2.3 辅助 VF：CacheBufFlatCombine（bisection=false 专用）
 
-bisection=false 路径 §11.0.2 主流程里"`cacheBuf[0..aTotal) = Reducer::combine(Load(cacheBuf), Load(tmpBuf[1]))`"那一步的 VF 实现。跨 R 循环持久累加器（cacheBuf）与每轮 Reduce 输出（tmpBuf[1]）逐 lane 合并：
+bisection=false 路径 §11.0.3 主流程里"`cacheBuf[0..aTotal) = Reducer::combine(Load(cacheBuf), Load(tmpBuf[1]))`"那一步的 VF 实现。跨 R 循环持久累加器（cacheBuf）与每轮 Reduce 输出（tmpBuf[1]）逐 lane 合并：
 
 ```cpp
 template <typename T = float>
@@ -2586,7 +2601,7 @@ pad   lane k ∈ [2, 8)：   Σ_r exp(0) = rLen × 1     ← 停在 pad lane
 | `aSplitAxisIdx` / `rSplitAxisIdx` | 必须分别是 A / R 轴 |
 | `ReduceXxx` src/dst | **不支持地址重叠**（AscendC API 通用约束，sum/max/min/prod/any/all 同族）；`outBuf` 与 `tmpBuf` 必须分配在 UB 不同段，详见 §九 |
 | 每层 cacheBuf 占用 | **（仅 needs_bisection=true）** `aUbFactorAlign × innerAProdAlign × sizeof(float)` ≤ `cacheBufUbSize / cacheCount`（见 [[reduce-ub-partition-rules]] §3.4） |
-| cacheBuf 每层 stride 32B 对齐 | **（仅 needs_bisection=true）** VF DataCopy 强制 32B 对齐；用 `cacheLevelStride = CeilAlign(aUbFactorAlign × innerAProdAlign, blockSize/sizeof(fp32))` 作为 stride。AR + A bundle=1 时 levelStride=8 而非 1，否则非对齐访问 → 多 chunk 场景 reduce 结果错乱。`DoCaching` / 取 root 都用 levelStride（详见 §7.3.3） |
+| cacheBuf 每层 stride 32B 对齐 | **（仅 needs_bisection=true）** VF LoadAlign 强制 32B 对齐；用 `cacheLevelStride = CeilAlign(aUbFactorAlign × innerAProdAlign, blockSize/sizeof(fp32))` 作为 stride。AR + A bundle=1 时 levelStride=8 而非 1，否则非对齐访问 → 多 chunk 场景 reduce 结果错乱。`DoCaching` / 取 root 都用 levelStride（详见 §7.3.3） |
 | 极小尾 A（axisShape × sizeof(D_T) < blockSize） | `aUbFactor` = axisShape（有效数），`aUbFactorAlign` 仍为一个 block；DataCopyPad blockLen 按真实字节算，UB 行 padding 自动 |
 | tail R padding 清 identity | 每次 Reduce 之前，tmpBuf 在最内 R 方向 `[R_inner, R_inner_align)` 必须填 `Reducer::identity`（pre-elewise 会破坏 CopyIn 时的 identity）。tail A 不需要。两条 needs_bisection 路径都需要。详见 §11.3 |
 | partial chunk 处理 | `rLen < rUbFactor` 时按 needs_bisection 路径走两套方案：bisection=true 用 limited merge（§11.4.2，main full 顶住 extension）；bisection=false 用 shrunk paddedSize（§11.4.3，per-iter UB layout）。两路都不需要显式清 extension 段。详见 §11.4 |

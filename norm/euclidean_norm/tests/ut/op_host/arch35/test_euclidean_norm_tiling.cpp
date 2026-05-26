@@ -379,3 +379,53 @@ TEST_F(EuclideanNormTiling, tiling_bf16_3d_reduce_middle)
         .Build();
     EXPECT_EQ(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 7：axes=[] (full reduce) — 对标 TF/PyTorch，归一化为 axes=[0..rank-1]
+//   shape=(4, 64) fp32 axes=[] keep_dims=true → 等价 axes=[0,1] → 合轴后单 R 轴 → AR 路径
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormTiling, tiling_fp32_2d_empty_axes_full_reduce)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    EuclideanNormCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape yShape = {{1, 1}, {1, 1}};   // full reduce + keep_dims=true → (1, 1)
+
+    auto axesHolder  = MakeAxesConstTensor({});     // 空 axes
+    auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> consts;
+    consts.emplace_back(1U, std::move(axesHolder));
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param    = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize  = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool keepDims = true;
+    auto holder = gert::TilingContextFaker()
+        .SetOpType("EuclideanNorm")
+        .NodeIoNum(2, 1)
+        .IrInstanceNum({1, 1})
+        .InputShapes({&xShape, &axesTensor->MutableStorageShape()})
+        .OutputShapes({&yShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, ge::DT_FLOAT,  ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_INT32,  ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+        .ConstInput(consts)
+        .TilingData(param.get())
+        .Workspace(wsSize)
+        .Build();
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+}

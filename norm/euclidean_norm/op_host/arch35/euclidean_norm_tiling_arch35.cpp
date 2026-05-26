@@ -172,7 +172,11 @@ static ge::graphStatus ParseAxesTensor(gert::TilingContext* context, EuclideanNo
     ctx.reduceAxes.clear();
 
     if (axesNum == 0) {
-        // 空 axes：合法，走 PadAraIfPureA 退化路径
+        // axes=[] → axes=[0..xRank-1]，full reduce（对标 TF/PyTorch；与 NumPy axis=() identity 不同）
+        ctx.reduceAxes.reserve(xRank);
+        for (int64_t i = 0; i < xRank; ++i) {
+            ctx.reduceAxes.push_back(i);
+        }
         return ge::GRAPH_SUCCESS;
     }
 
