@@ -10,7 +10,7 @@
 
 /*!
  * \file block_epilogue_rotate_quant.h
- * \brief Block epilogue for rotate quantization with MX FP4 support
+ * \brief Block epilogue for rotate quantization with MX FP4/FP8 support
  */
 
 #pragma once
@@ -76,7 +76,8 @@ public:
     {
         uint32_t mnSize = blkM * k;
         uint64_t yOffset = offset * static_cast<uint64_t>(k);
-        ComputeMxQuant(xTensor_, yTensor_, maxTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_, mnSize, needClamp_);
+        ComputeMxQuant(
+            xTensor_, yTensor_, maxTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_, mnSize, needClamp_);
 
         uint32_t nScaleSize = RotateQuantCeilDiv(shape_.N, GROUP_SIZE);
         uint32_t isOdd = nScaleSize & 1;
@@ -166,6 +167,19 @@ private:
 
     static constexpr uint32_t vfLen16 = GetVecLen() / sizeof(uint16_t);
     static constexpr uint32_t vfLen32 = GetVecLen() / sizeof(uint32_t);
+
+    static constexpr CastTrait castTraitZero = {
+        RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr CastTrait castTraitOne = {
+        RegLayout::ONE, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr CastTrait castTrait32to80 = {
+        RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr CastTrait castTrait32to81 = {
+        RegLayout::ONE, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr CastTrait castTrait32to82 = {
+        RegLayout::TWO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr CastTrait castTrait32to83 = {
+        RegLayout::THREE, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     RotateQuantShapeInfo shape_;
     TPipe pipe_;
@@ -287,7 +301,7 @@ private:
     {
         copy_ubuf_to_gm_align_v2(
             scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount, dataSize, 0, dstStride,
-            32);
+            SCALE_STORE_STRIDE);
     }
 
     __aicore__ inline void CopyPadScaleFromUbToGm(
@@ -320,8 +334,8 @@ private:
     }
 
     __aicore__ inline void ComputeMxQuant(
-        LocalTensor<bfloat16_t>& xTensor, LocalTensor<int8_t>& yTensor, LocalTensor<bfloat16_t>& maxTensor, 
-        LocalTensor<uint16_t>& eMaxTensor, LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor, 
+        LocalTensor<bfloat16_t>& xTensor, LocalTensor<int8_t>& yTensor, LocalTensor<bfloat16_t>& maxTensor,
+        LocalTensor<uint16_t>& eMaxTensor, LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor,
         uint32_t totalDataInUB, bool needClamp)
     {
         uint32_t oneRepeatSize = GetVecLen() / sizeof(DataTypeIn);
@@ -374,14 +388,17 @@ private:
         uint16_t repeatScaleCount, uint16_t repeatScaleHalfCount)
     {
         if (scaleAlg_ == 1) {
-            VF_CALL<ScaleVfcuBLASFP8>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleHalfCount, dtypeMax_);
+            VF_CALL<ScaleVfcuBLAS<true>>(
+                scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleHalfCount, invDstTypeMax_, dtypeMax_);
         } else if (scaleAlg_ == 0) {
-            VF_CALL<ScaleVf>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount, maxExpValue_);
+            VF_CALL<ScaleVf<false>>(
+                scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount, addValueBit_, maxExpValue_);
         } else if (dstTypeMax_ == SIX_FLOAT || dstTypeMax_ == SEVEN_FLOAT) {
-            VF_CALL<ScaleVfDynamic>(
+            VF_CALL<ScaleVf<true>>(
                 scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount, addValueBit_, maxExpValue_);
         } else {
-            VF_CALL<ScaleVfcuBLAS>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleHalfCount, invDstTypeMax_);
+            VF_CALL<ScaleVfcuBLAS<false>>(
+                scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleHalfCount, invDstTypeMax_, dtypeMax_);
         }
     }
 
@@ -402,8 +419,7 @@ private:
                     yAddr, xAddr, deScaleAddr, maxAddr, totalDataInUB, repeatCount);
             }
         } else {
-            VF_CALL<QuantVfFP8<DataTypeOut, needClamp>>(
-                yAddr, xAddr, deScaleAddr, maxAddr, totalDataInUB, repeatCount);
+            VF_CALL<QuantVfFP8<DataTypeOut, needClamp>>(yAddr, xAddr, deScaleAddr, maxAddr, totalDataInUB, repeatCount);
         }
     }
 
@@ -514,74 +530,18 @@ private:
         StoreUnAlignPost(dst2Ptr, u2, 0);
     }
 
+    template <bool isDynamic>
     static __simd_vf__ inline void ScaleVf(
-        __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
-        uint16_t repeatTimes, uint16_t maxExpValue_)
-    {
-        RegTensor<uint16_t> vdMaxExp;
-        RegTensor<uint16_t> expMask;
-        RegTensor<uint16_t> sharedExp;
-        RegTensor<uint16_t> scaleValue;
-        RegTensor<uint16_t> halfScale;
-        RegTensor<uint16_t> maxExpValue;
-        RegTensor<uint16_t> scaleBias;
-        RegTensor<uint16_t> zeroRegTensor;
-        RegTensor<uint16_t> nanRegTensor;
-        RegTensor<uint16_t> fp8NanRegTensor;
-        RegTensor<uint16_t> specialExpRegTensor;
-
-        Duplicate(expMask, MAX_EXP_FOR_BF16);
-        Duplicate(maxExpValue, maxExpValue_);
-        Duplicate(scaleBias, BF16_EXP_BIAS);
-        Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        Duplicate(zeroRegTensor, 0);
-        Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
-        Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
-
-        MaskReg cmpResult;
-        MaskReg zeroMask;
-        MaskReg invalidDataMask;
-        MaskReg specialDataMask;
-        MaskReg preMaskScale;
-
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = UpdateMask<uint16_t>(scaleNum);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
-
-            Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
-            Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
-            Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
-
-            Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
-            Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
-            ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
-            Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
-            Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
-
-            StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
-                dstPtr, scaleValue, vfLen32, preMaskScale);
-
-            Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
-            Sub(halfScale, scaleBias, sharedExp, preMaskScale);
-            Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
-            Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
-
-            StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(dst2Ptr, halfScale, vfLen16, preMaskScale);
-        }
-    }
-
-    static __simd_vf__ inline void ScaleVfDynamic(
         __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
         uint16_t repeatTimes, uint16_t addValueBit, uint16_t maxExpValue_)
     {
         RegTensor<uint16_t> vdMaxExp;
         RegTensor<uint16_t> vdMaxExpAdd;
         RegTensor<uint16_t> vdMaxExpOnly;
+        RegTensor<uint16_t> expMask;
         RegTensor<uint16_t> sharedExp;
         RegTensor<uint16_t> scaleValue;
         RegTensor<uint16_t> halfScale;
-        RegTensor<uint16_t> expMask;
         RegTensor<uint16_t> addValue;
         RegTensor<uint16_t> maxExpValue;
         RegTensor<uint16_t> scaleBias;
@@ -591,38 +551,45 @@ private:
         RegTensor<uint16_t> specialExpRegTensor;
 
         Duplicate(expMask, MAX_EXP_FOR_BF16);
-        Duplicate(addValue, addValueBit);
         Duplicate(maxExpValue, maxExpValue_);
         Duplicate(scaleBias, BF16_EXP_BIAS);
         Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
         Duplicate(zeroRegTensor, 0);
         Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
         Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
+        if constexpr (isDynamic) {
+            Duplicate(addValue, addValueBit);
+        }
 
         MaskReg cmpResult;
         MaskReg zeroMask;
         MaskReg invalidDataMask;
         MaskReg specialDataMask;
         MaskReg preMaskScale;
-
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint16_t>(scaleNum);
             LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
 
-            And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
-            Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
-            Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
-            Compare<uint16_t, CMPMODE::LT>(invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
-
-            Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);
-            And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
-            Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
-            Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
+            if constexpr (isDynamic) {
+                And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
+                Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
+                Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
+                Compare<uint16_t, CMPMODE::LT>(invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
+                Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);
+                And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
+                Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
+                Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
+            } else {
+                Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
+                Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
+                Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
+                Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
+                Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
+            }
 
             ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
             Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
             Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
-
             StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
                 dstPtr, scaleValue, vfLen32, preMaskScale);
 
@@ -631,15 +598,14 @@ private:
             Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
             Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
             Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
-
-            StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_NORM>(
-                dst2Ptr, halfScale, vfLen16, preMaskScale);
+            StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(dst2Ptr, halfScale, vfLen16, preMaskScale);
         }
     }
 
+    template <bool isFP8>
     static __simd_vf__ inline void ScaleVfcuBLAS(
         __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
-        uint16_t repeatTimes, float invDstTypeMax)
+        uint16_t repeatTimes, float invDstTypeMax, uint32_t dtypeMax)
     {
         RegTensor<uint16_t> max16;
         RegTensor<uint32_t> max32;
@@ -664,7 +630,11 @@ private:
         Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
         Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
         Duplicate(fp4NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
-        Duplicate(invMax, invDstTypeMax);
+        if constexpr (isFP8) {
+            Duplicate((RegTensor<uint32_t>&)invMax, dtypeMax);
+        } else {
+            Duplicate(invMax, invDstTypeMax);
+        }
 
         MaskReg cmpResult;
         MaskReg zeroMask;
@@ -674,15 +644,11 @@ private:
         MaskReg preMaskScale;
         uint32_t SixtyFour = 64;
         MaskReg dataMaskB16Half = UpdateMask<uint16_t>(SixtyFour);
-
-        static constexpr CastTrait castTraitHalf2Float = {
-            RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint32_t>(scaleNum);
             LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
 
-            Cast<float, bfloat16_t, castTraitHalf2Float>(
+            Cast<float, bfloat16_t, castTraitZero>(
                 (RegTensor<float>&)max32, (RegTensor<bfloat16_t>&)max16, preMaskScale);
             Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
             Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
@@ -696,13 +662,18 @@ private:
             CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
             MaskAnd(p0, p0, p1, preMaskScale);
             MaskAnd(p0, p0, p2, preMaskScale);
+            if constexpr (isFP8) {
+                CompareScalar<uint32_t, CMPMODE::EQ>(p1, exp32, NUMBER_ZERO, preMaskScale);
+                CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_HALF, preMaskScale);
+                MaskAnd(p1, p1, p2, preMaskScale);
+                MaskOr(p0, p0, p1, preMaskScale);
+            }
 
             Adds(expAddOne32, exp32, 1, preMaskScale);
             Select(extractExp, expAddOne32, exp32, p0);
             Select<uint32_t>(extractExp, extractExp, fp4NanRegTensor, cmpResult);
             Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
             Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(expOut, extractExp);
-
             StoreAlign<uint16_t, StoreDist::DIST_PACK_B16>(dstPtr + i * SCALE_STORE_STRIDE, expOut, dataMaskB16Half);
 
             ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
@@ -710,90 +681,6 @@ private:
             Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
             Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
             Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(recExpOut, halfScale);
-
-            StoreAlign<uint16_t>(dst2Ptr + i * vfLen32, recExpOut, dataMaskB16Half);
-        }
-    }
-
-    static __simd_vf__ inline void ScaleVfcuBLASFP8(
-        __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
-        uint16_t repeatTimes, uint32_t dtypeMax)
-    {
-        RegTensor<uint16_t> max16;
-        RegTensor<uint32_t> max32;
-        RegTensor<uint32_t> exp32;
-        RegTensor<uint32_t> man32;
-        RegTensor<uint32_t> expAddOne32;
-        RegTensor<uint32_t> extractExp;
-        RegTensor<uint16_t> expOut;
-        RegTensor<uint32_t> halfScale;
-        RegTensor<uint16_t> recExpOut;
-        RegTensor<uint32_t> manMaskFP32;
-        RegTensor<uint32_t> expMask;
-        RegTensor<uint32_t> zeroRegTensor32;
-        RegTensor<uint32_t> scaleBias;
-        RegTensor<uint32_t> nanRegTensor;
-        RegTensor<uint32_t> fp4NanRegTensor;
-        RegTensor<uint32_t> invMax;
-
-        Duplicate(manMaskFP32, MAN_MASK_FLOAT);
-        Duplicate(expMask, MAX_EXP_FOR_FP32);
-        Duplicate(zeroRegTensor32, 0);
-        Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
-        Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
-        Duplicate(fp4NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
-        Duplicate(invMax, dtypeMax);
-
-        MaskReg cmpResult;
-        MaskReg zeroMask;
-        MaskReg p0;
-        MaskReg p1;
-        MaskReg p2;
-        MaskReg preMaskScale;
-        uint32_t SixtyFour = 64;
-        MaskReg dataMaskB16Half = UpdateMask<uint16_t>(SixtyFour);
-
-        static constexpr CastTrait castTraitHalf2Float = {
-            RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = UpdateMask<uint32_t>(scaleNum);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
-
-            Cast<float, bfloat16_t, castTraitHalf2Float>(
-                (RegTensor<float>&)max32, (RegTensor<bfloat16_t>&)max16, preMaskScale);
-            Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
-            Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
-
-            Mul((RegTensor<float>&)max32, (RegTensor<float>&)max32, (RegTensor<float>&)invMax, preMaskScale);
-            ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
-            And(man32, max32, manMaskFP32, preMaskScale);
-
-            CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, preMaskScale);
-            CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, preMaskScale);
-            CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
-            MaskAnd(p0, p0, p1, preMaskScale);
-            MaskAnd(p0, p0, p2, preMaskScale);
-
-            Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p1, exp32, NUMBER_ZERO, preMaskScale);
-            Reg::CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_HALF, preMaskScale);
-            Reg::MaskAnd(p1, p1, p2, preMaskScale);
-            Reg::MaskOr(p0, p0, p1, preMaskScale);
-
-            Adds(expAddOne32, exp32, 1, preMaskScale);
-            Select(extractExp, expAddOne32, exp32, p0);
-            Select<uint32_t>(extractExp, extractExp, fp4NanRegTensor, cmpResult);
-            Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
-            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(expOut, extractExp);
-
-            StoreAlign<uint16_t, StoreDist::DIST_PACK_B16>(dstPtr + i * SCALE_STORE_STRIDE, expOut, dataMaskB16Half);
-
-            ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
-            Sub(halfScale, scaleBias, extractExp, preMaskScale);
-            Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
-            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(recExpOut, halfScale);
-
             StoreAlign<uint16_t>(dst2Ptr + i * vfLen32, recExpOut, dataMaskB16Half);
         }
     }
@@ -813,8 +700,6 @@ private:
         RegTensor<uint16_t> signMaskBF16;
         RegTensor<bfloat16_t> vLimitReg;
         RegTensor<bfloat16_t> vnegLimitReg;
-        RegTensor<bfloat16_t> vclampReg0;
-        RegTensor<bfloat16_t> vclampReg1;
         AddrReg aReg;
 
         static constexpr CastTrait castTrait = {RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, roundMode};
@@ -832,10 +717,10 @@ private:
             if constexpr (needClamp) {
                 DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
                 Xor((RegTensor<uint16_t>&)vnegLimitReg, (RegTensor<uint16_t>&)vLimitReg, signMaskBF16, dataMask1);
-                Max(vclampReg0, vdExp0, vnegLimitReg, dataMask1);
-                Min(vdExp0, vclampReg0, vLimitReg, dataMask1);
-                Max(vclampReg1, vdExp1, vnegLimitReg, dataMask1);
-                Min(vdExp1, vclampReg1, vLimitReg, dataMask1);
+                Max(vdExp0, vdExp0, vnegLimitReg, dataMask1);
+                Max(vdExp1, vdExp1, vnegLimitReg, dataMask1);
+                Min(vdExp0, vdExp0, vLimitReg, dataMask1);
+                Min(vdExp1, vdExp1, vLimitReg, dataMask1);
             }
 
             Mul(vdExp0, vdExp0, (RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
@@ -856,8 +741,8 @@ private:
         __ubuf__ int8_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, __ubuf__ uint16_t* src2Ptr, __ubuf__ bfloat16_t* src3Ptr,
         uint32_t oneRepeatSize, uint16_t repeatTimes)
     {
-        MaskReg dataMaskB16;
-        MaskReg dataMaskB8;
+        MaskReg dataMaskB16 = CreateMask<bfloat16_t>();
+        MaskReg dataMaskB8 = CreateMask<FP8Type>();
         RegTensor<uint16_t> halfScaleForMul;
         RegTensor<bfloat16_t> vdExp0;
         RegTensor<bfloat16_t> vdExp1;
@@ -872,25 +757,8 @@ private:
         RegTensor<uint16_t> signMaskBF16;
         RegTensor<bfloat16_t> vLimitReg;
         RegTensor<bfloat16_t> vnegLimitReg;
-        RegTensor<bfloat16_t> vclampReg0;
-        RegTensor<bfloat16_t> vclampReg1;
         AddrReg aReg;
 
-        static constexpr CastTrait castTraitZero = {
-            RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-        static constexpr CastTrait castTraitOne = {
-            RegLayout::ONE, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-        static constexpr CastTrait castTrait32to80 = {
-            RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        static constexpr CastTrait castTrait32to81 = {
-            RegLayout::ONE, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        static constexpr CastTrait castTrait32to82 = {
-            RegLayout::TWO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        static constexpr CastTrait castTrait32to83 = {
-            RegLayout::THREE, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-        dataMaskB8 = CreateMask<FP8Type>();
-        dataMaskB16 = CreateMask<bfloat16_t>();
         Duplicate(signMaskBF16, SIGN_MASK_FOR_BF16);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             aReg = CreateAddrReg<uint16_t>(i, oneRepeatSize);
@@ -902,10 +770,10 @@ private:
             if constexpr (needClamp) {
                 DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
                 Xor((RegTensor<uint16_t>&)vnegLimitReg, (RegTensor<uint16_t>&)vLimitReg, signMaskBF16, dataMaskB16);
-                Max(vclampReg0, vdExp0, vnegLimitReg, dataMaskB16);
-                Min(vdExp0, vclampReg0, vLimitReg, dataMaskB16);
-                Max(vclampReg1, vdExp1, vnegLimitReg, dataMaskB16);
-                Min(vdExp1, vclampReg1, vLimitReg, dataMaskB16);
+                Max(vdExp0, vdExp0, vnegLimitReg, dataMaskB16);
+                Max(vdExp1, vdExp1, vnegLimitReg, dataMaskB16);
+                Min(vdExp0, vdExp0, vLimitReg, dataMaskB16);
+                Min(vdExp1, vdExp1, vLimitReg, dataMaskB16);
             }
 
             Mul(vdExp0, vdExp0, (RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
@@ -916,20 +784,17 @@ private:
             Cast<float, bfloat16_t, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMaskB16);
             Cast<float, bfloat16_t, castTraitOne>(vdExp1FP32One, vdExp1, dataMaskB16);
 
-            Reg::Cast<FP8Type, float, castTrait32to80>(vdExp0FP8Zero, vdExp0FP32Zero, dataMaskB16);
-            Reg::Cast<FP8Type, float, castTrait32to82>(vdExp0FP8One, vdExp0FP32One, dataMaskB16);
-            Reg::Cast<FP8Type, float, castTrait32to81>(vdExp1FP8Zero, vdExp1FP32Zero, dataMaskB16);
-            Reg::Cast<FP8Type, float, castTrait32to83>(vdExp1FP8One, vdExp1FP32One, dataMaskB16);
+            Cast<FP8Type, float, castTrait32to80>(vdExp0FP8Zero, vdExp0FP32Zero, dataMaskB16);
+            Cast<FP8Type, float, castTrait32to82>(vdExp0FP8One, vdExp0FP32One, dataMaskB16);
+            Cast<FP8Type, float, castTrait32to81>(vdExp1FP8Zero, vdExp1FP32Zero, dataMaskB16);
+            Cast<FP8Type, float, castTrait32to83>(vdExp1FP8One, vdExp1FP32One, dataMaskB16);
 
-            Reg::Add(
-                (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                (Reg::RegTensor<uint8_t>&)vdExp0FP8One, dataMaskB8);
-            Reg::Add(
-                (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero,
-                (Reg::RegTensor<uint8_t>&)vdExp1FP8One, dataMaskB8);
-            Reg::Add(
-                (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, dataMaskB8);
+            Add((RegTensor<uint8_t>&)vdExp0FP8Zero, (RegTensor<uint8_t>&)vdExp0FP8Zero,
+                (RegTensor<uint8_t>&)vdExp0FP8One, dataMaskB8);
+            Add((RegTensor<uint8_t>&)vdExp1FP8Zero, (RegTensor<uint8_t>&)vdExp1FP8Zero,
+                (RegTensor<uint8_t>&)vdExp1FP8One, dataMaskB8);
+            Add((RegTensor<uint8_t>&)vdExp0FP8Zero, (RegTensor<uint8_t>&)vdExp0FP8Zero,
+                (RegTensor<uint8_t>&)vdExp1FP8Zero, dataMaskB8);
 
             DataCopy<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_NORM_B8>(
                 dstPtr, (RegTensor<int8_t>&)vdExp0FP8Zero, 128 * 2, dataMaskB8);
@@ -945,7 +810,7 @@ private:
             RegTensor<int8_t> vReg0;
             UnalignReg u0;
             auto srcUb = scaleAddr + mIdx * scaleBlockN;
-            auto dstUb = scaleBlkAddr + mIdx * 32;
+            auto dstUb = scaleBlkAddr + mIdx * SCALE_STORE_STRIDE;
 
             DataCopyUnAlignPre(u0, srcUb);
             DataCopyUnAlign(vReg0, u0, srcUb);
@@ -965,7 +830,7 @@ private:
         DataCopyUnAlign(vReg0, u0, scaleAddr);
         DataCopy<int8_t, StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
         scaleAddr += firstNum;
-        scaleBlkAddr += (firstNum + 1 + 31) / 32 * 32;
+        scaleBlkAddr += (firstNum + SCALE_STORE_STRIDE) / SCALE_STORE_STRIDE * SCALE_STORE_STRIDE;
 
         for (uint16_t mIdx = 0; mIdx < rowLoopNum; ++mIdx) {
             eleNum = nKRatio;
@@ -974,7 +839,7 @@ private:
             DataCopyUnAlignPre(u0, srcUb);
             DataCopyUnAlign(vReg0, u0, srcUb);
             DataCopy<int8_t, StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
-            scaleBlkAddr += (nKRatio + 1 + 31) / 32 * 32;
+            scaleBlkAddr += (nKRatio + SCALE_STORE_STRIDE) / SCALE_STORE_STRIDE * SCALE_STORE_STRIDE;
         }
 
         if (lastNum > 0) {
