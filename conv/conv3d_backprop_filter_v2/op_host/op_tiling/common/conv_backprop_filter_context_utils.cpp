@@ -149,13 +149,13 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     }
     if (!CheckRange<int64_t>(normalized_strides[NCDHW_H_INDEX],
                 static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER))) {
-        OP_LOGE(op_name, "stride_h is invalid, current is %ld, stride_h support range [%d, %d]";
+        OP_LOGE(op_name, "stride_h is invalid, current is %ld, stride_h support range [%d, %d]",
         normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(normalized_strides[NCDHW_H_INDEX]), FormatString("The value of stride_h must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str());
         return false;
     }
     if (!CheckRange<int64_t>(normalized_strides[NCDHW_W_INDEX], static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER))) {
-        OP_LOGE(op_name, "stride_w is invalid, current is %ld, stride_w support range [%d, %d]";
+        OP_LOGE(op_name, "stride_w is invalid, current is %ld, stride_w support range [%d, %d]",
         normalized_strides[NCDHW_W_INDEX], STRIDE_LOWER, STRIDE_UPPER);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(normalized_strides[NCDHW_W_INDEX]), FormatString("The value of stride_w must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str());
         return false;

@@ -1545,9 +1545,10 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
 }
 
 bool CalScale(const gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams) {
-	if (!IsSocVersionFuse(context)) {
-		return true;
-	}
+	  if (!IsSocVersionFuse(context)) {
+		  return true;
+	  }
+    const char* opName = context->GetNodeName();
     if (otherParams.a_dtype == ge::DT_INT8) {
         if (static_cast<uint64_t>(runInfoV2.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) > FB_BUFFER_SIZE) {
             OP_LOGE(opName, "scale size too big, not support");
@@ -1771,22 +1772,22 @@ static void SetFmapPaddingParams(OtherParams& otherParams, const Conv3dBpInputV2
 static bool CheckGroupsAndFilterRange(const char* opName, const Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams, int32_t kFilterDimHWUpTmp)
 {
     if (!CheckRange(runInfoV2.groups, kDimLow, kDimUp)) {
-        OP_LOGE(op_name, "groups value invalid");
+        OP_LOGE(opName, "groups value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "groups", std::to_string(runInfoV2.groups), FormatString("groups must be within the range [%d, %d]", kDimLow, kDimUp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUpTmp)) {
-        OP_LOGE(op_name, "kh value invalid");
+        OP_LOGE(opName, "kh value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_h", std::to_string(otherParams.b_shape.h), FormatString("filter_h must be within the range [%d, %d]", kDimLow, kFilterDimHWUpTmp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUpTmp)) {
-        OP_LOGE(op_name, "kw value invalid");
+        OP_LOGE(opName, "kw value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_w", std::to_string(otherParams.b_shape.w), FormatString("filter_w must be within the range [%d, %d]", kDimLow, kFilterDimHWUpTmp).c_str());
         return false;
     }
     if (!CheckRange(otherParams.b_shape.d, kDimLow, kDimBatchUp)) {
-        OP_LOGE(op_name, "kd value invalid");
+        OP_LOGE(opName, "kd value invalid");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "filter_d", std::to_string(otherParams.b_shape.d), FormatString("filter_d must be within the range [%d, %d]", kDimLow, kDimBatchUp).c_str());
         return false;
     }
@@ -2077,14 +2078,14 @@ bool CheckAttrs(const gert::TilingContext *context, Conv3dBpInputV2RunInfo &runI
   }
 
   OP_CHECK_IF(dilationDFlag,
-      CUBE_INNER_ERR_REPORT(opName, FormatString("cannot support dilation_d: [%d] != 1 while kernel_d: [%ld] = 1",
-      runInfoV2.dilation_d, otherParams.b_shape.d).c_str()), return false);
+      CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_d: [%s] != 1 while kernel_d: [%s] = 1",
+      std::to_string(runInfoV2.dilation_d).c_str(), std::to_string(otherParams.b_shape.d).c_str()), return false);
   OP_CHECK_IF(dilationHFlag,
-      CUBE_INNER_ERR_REPORT(opName, FormatString("cannot support dilation_h: [%d] != 1 while kernel_h: [%ld] = 1",
-      runInfoV2.dilation_h, otherParams.b_shape.h).c_str()), return false);
+      CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_h: [%s] != 1 while kernel_h: [%s] = 1",
+      std::to_string(runInfoV2.dilation_h).c_str(), std::to_string(otherParams.b_shape.h).c_str()), return false);
   OP_CHECK_IF(dilationWFlag,
-      CUBE_INNER_ERR_REPORT(opName, FormatString("cannot support dilation_w: [%d] != 1 while kernel_w: [%ld] = 1",
-      runInfoV2.dilation_w, otherParams.b_shape.w).c_str()), return false);
+      CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_w: [%s] != 1 while kernel_w: [%s] = 1",
+      std::to_string(runInfoV2.dilation_w).c_str(), std::to_string(otherParams.b_shape.w).c_str()), return false);
 
   if (!IsArchAfter35(context)) {
       if (runInfoV2.stride_d > otherParams.b_shape.d) {
@@ -2221,6 +2222,23 @@ static bool CheckOutputPaddingDtype(const char* opName, const gert::TilingContex
     return true;
 }
 
+static bool CheckOffsetXAndOffsetW(const char* opName, const gert::TilingContext* context, const gert::RuntimeAttrs* attrs)
+{
+    const auto offsetX = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+    if (offsetX != nullptr && *offsetX != 0) {
+        OP_LOGE(opName, "cannot support offset_x attribute parameters");
+        OP_LOGE_WITH_INVALID_ATTR(opName, "offset_x", "null", "non_empty_value");
+        return false;
+    }
+    auto offsetWShape = context->GetOptionalInputShape(OFFSET_W_INDEX);
+    if (offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0) {
+        OP_LOGE(opName,"cannot support offset_w input parameters");
+        OP_LOGE_WITH_INVALID_ATTR(opName, "offset_w", "null", "non_empty_value");
+        return false;
+    }
+    return true;
+}
+
 bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
     auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
@@ -2252,23 +2270,6 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
             OP_LOGE_WITH_INVALID_ATTR(opName, "biasShape", "null", "non_empty_value");
             return false;
         }
-    }
-    return true;
-}
-
-static bool CheckOffsetXAndOffsetW(const char* opName, const gert::TilingContext* context, const gert::RuntimeAttrs* attrs)
-{
-    const auto offsetX = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
-    if (offsetX != nullptr && *offsetX != 0) {
-        OP_LOGE(opName, "cannot support offset_x attribute parameters");
-        OP_LOGE_WITH_INVALID_ATTR(opName, "offset_x", "null", "non_empty_value");
-        return false;
-    }
-    auto offsetWShape = context->GetOptionalInputShape(OFFSET_W_INDEX);
-    if (offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0) {
-        OP_LOGE(opName,"cannot support offset_w input parameters");
-        OP_LOGE_WITH_INVALID_ATTR(opName, "offset_w", "null", "non_empty_value");
-        return false;
     }
     return true;
 }
