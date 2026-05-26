@@ -41,10 +41,10 @@ namespace ge {
 */
 
 REG_OP(FakeQuantAffineCachemask)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT, DT_FLOAT16}))
     .INPUT(zero_point, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(mask, TensorType({DT_BOOL}))
     .REQUIRED_ATTR(axis, Int)
     .REQUIRED_ATTR(quant_min, Int)
