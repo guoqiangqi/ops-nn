@@ -32,6 +32,26 @@ static const std::vector<ge::DataType> indicesType = {
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
 }
 namespace ops {
+
+static ge::graphStatus CheckSupport(const ge::Operator& op, ge::AscendString& result) {
+  std::string deterministic_str = "";
+  std::string resultJsonStr;
+  ge::graphStatus status = ge::GetThreadLocalContext().GetOption(ge::DETERMINISTIC, deterministic_str);
+  if (status == ge::GRAPH_SUCCESS) {
+    if (deterministic_str == "1") {
+        resultJsonStr = R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "Aicore not support Deterministr"})";
+        result = ge::AscendString(resultJsonStr.c_str());
+        return ge::GRAPH_FAILED;
+    } else {
+        resultJsonStr = R"({"isSupported": "True", "dynamicCompileStatic": "True", "reason": "No Deterministr"})";
+        result = ge::AscendString(resultJsonStr.c_str()); 
+        return ge::GRAPH_SUCCESS;       
+    }
+  }
+    resultJsonStr = R"({"isSupported": "True", "dynamicCompileStatic": "True", "reason": "No Deterministr"})";
+    result = ge::AscendString(resultJsonStr.c_str()); 
+    return ge::GRAPH_SUCCESS;
+}
 class IndexPutV2 : public OpDef {
 public:
     explicit IndexPutV2(const char *name) : OpDef(name) {
@@ -57,7 +77,7 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
+            .NeedCheckSupportFlag(true)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "index_put_v2_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
@@ -65,4 +85,11 @@ public:
 };
 
 OP_ADD(IndexPutV2);
+// 手动注册opDef.AICore()里设置的CheckSupport函数
+// 需要当前目录下的CMakeLists.txt将本_def.cpp加入${OPHOST_NAME}_tiling_obj编译目标内
+static int UNIQUE_CONSECUTIVE_REGISTERED = [](const char* name) {
+    UniqueConsecutive opDef(name);
+    optiling::OpCheckFuncHelper(FUNC_CHECK_SUPPORTED, name, opDef.AICore().GetCheckSupport());
+    return 0;
+}("IndexPutV2");
 } // namespace ops
