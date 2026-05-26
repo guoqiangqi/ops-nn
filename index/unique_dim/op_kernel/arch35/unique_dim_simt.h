@@ -12,6 +12,7 @@
 #define UNIQUE_DIM_SIMT_H
 
 #include "kernel_operator.h"
+#include "simt_api/asc_simt.h"
 
 using namespace AscendC;
 
