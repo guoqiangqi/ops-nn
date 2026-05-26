@@ -163,12 +163,12 @@ public:
         }
     }
 
-    template <bool sync = true>
-    __aicore__ inline bool Iterate(bool enPartialSum = false, bool hasBias = false)
+    template <bool sync = true, bool hasBias = false, bool kSCoutFullLoad = false>
+    __aicore__ inline bool Iterate(bool enPartialSum = false)
     {
-        using Local = typename Ext::template Iterate<sync>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum, hasBias)) {
-            return Local::call(this, enPartialSum, hasBias);
+        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
+            return Local::call(this, enPartialSum);
         }
     }
 
@@ -181,10 +181,10 @@ public:
         }
     }
 
-    template <bool sync = true>
+    template <bool sync = true, bool hasBias = false, bool kSCoutFullLoad = false>
     __aicore__ inline void IterateAllForKernelSplit(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0)
     {
-        using Local = typename Ext::template IterateAllForKernelSplit<sync>;
+        using Local = typename Ext::template IterateAllForKernelSplit<sync, hasBias, kSCoutFullLoad>;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output, enAtomic)) {
             Local::call(this, output, enAtomic);
         }
