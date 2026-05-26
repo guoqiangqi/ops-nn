@@ -125,6 +125,8 @@ private:
             Cast(xOut, xLocalFp32, RoundMode::CAST_RINT, elementCount);
         }
         PipeBarrier<PIPE_V>();
+        Cast(xLocalFp32, xOut, RoundMode::CAST_NONE, elementCount);
+        PipeBarrier<PIPE_V>();
         outRowsQue.EnQue(xOut);
         LocalTensor<T> x = outRowsQue.template DeQue<T>();
         DataCopyEx(this->xGm[gmOffset], x, this->numLastDim, rowCount, this->ubAligned);
@@ -214,6 +216,17 @@ private:
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();  // xLocalFp32 <-- y
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
         LocalTensor<float> zLocalFp32 = outRowsQue.template AllocTensor<float>();
+        LocalTensor<T> tmpTensor = inRowsQue.template AllocTensor<T>();
+        if constexpr (is_same<T, half>::value) {
+            Cast(tmpTensor, xLocalFp32, RoundMode::CAST_NONE, this->numLastDim);
+        } else if constexpr (is_same<T, bfloat16_t>::value) {
+            Cast(tmpTensor, xLocalFp32, RoundMode::CAST_NONE, this->numLastDim);
+        }
+        PipeBarrier<PIPE_V>();
+        Cast(xLocalFp32, tmpTensor, RoundMode::CAST_NONE, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        inRowsQue.FreeTensor(tmpTensor);
+
         LocalTensor<int8_t> outQuant01 = zLocalFp32.ReinterpretCast<int8_t>();
         doQuant1withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
         doQuant2withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
