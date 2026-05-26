@@ -134,30 +134,18 @@ static bool IsScalarShape(const gert::Shape& s)
     return s.GetShapeSize() == 1;
 }
 
-static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context,
-                                           int64_t& totalNum, ge::DataType& dataType)
+// Input indices (canndev REG_OP(ApplyAdadelta) order)
+constexpr size_t kIdxVar         = 0;
+constexpr size_t kIdxAccum       = 1;
+constexpr size_t kIdxAccumUpdate = 2;
+constexpr size_t kIdxLr          = 3;
+constexpr size_t kIdxRho         = 4;
+constexpr size_t kIdxEps         = 5;
+constexpr size_t kIdxGrad        = 6;
+
+// C1: shape(var) == shape(accum) == shape(accum_update) == shape(grad).
+static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::StorageShape* varShape)
 {
-    auto varShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-
-    // Rank validation: DESIGN §4.3 declares var rank ∈ [1, 8].
-    // Defense-in-depth check at Tiling layer; framework dtype/infershape
-    // layers do not enforce rank range explicitly.
-    constexpr size_t kMaxRank = 8;
-    const size_t varRank = varShape->GetStorageShape().GetDimNum();
-    OP_CHECK_IF(
-        varRank == 0 || varRank > kMaxRank,
-        OP_LOGE(context, "var rank must be in [1, 8], got %zu", varRank),
-        return ge::GRAPH_FAILED);
-
-    // C1: validate shape consistency var/accum/accum_update/grad (input indices 0,1,2,6).
-    constexpr size_t kIdxAccum       = 1;
-    constexpr size_t kIdxAccumUpdate = 2;
-    constexpr size_t kIdxLr          = 3;
-    constexpr size_t kIdxRho         = 4;
-    constexpr size_t kIdxEps         = 5;
-    constexpr size_t kIdxGrad        = 6;
-
     auto accumShape = context->GetInputShape(kIdxAccum);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
     auto accumUpdateShape = context->GetInputShape(kIdxAccumUpdate);
@@ -177,8 +165,12 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context,
         !ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
         OP_LOGE(context, "C1 shape mismatch: shape(var) != shape(grad)"),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // C3: lr/rho/epsilon must be 1-element Tensors.
+// C3: lr / rho / epsilon must be 1-element Tensors.
+static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
+{
     auto lrShape = context->GetInputShape(kIdxLr);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
     auto rhoShape = context->GetInputShape(kIdxRho);
@@ -197,9 +189,31 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context,
         !IsScalarShape(epsShape->GetStorageShape()),
         OP_LOGE(context, "C3: epsilon must be a 1-element Tensor"),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context,
+                                           int64_t& totalNum, ge::DataType& dataType)
+{
+    auto varShape = context->GetInputShape(kIdxVar);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+
+    // DESIGN §4.3: var rank ∈ [1, 8]. Defense-in-depth at Tiling layer;
+    // framework dtype/infershape layers do not enforce rank range explicitly.
+    constexpr size_t kMaxRank = 8;
+    const size_t varRank = varShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF(
+        varRank == 0 || varRank > kMaxRank,
+        OP_LOGE(context, "var rank must be in [1, 8], got %zu", varRank),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckScalarsC3 failed"), return ge::GRAPH_FAILED);
 
     totalNum = varShape->GetStorageShape().GetShapeSize();
-    auto varDesc = context->GetInputDesc(0);
+    auto varDesc = context->GetInputDesc(kIdxVar);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     dataType = varDesc->GetDataType();
     return ge::GRAPH_SUCCESS;
