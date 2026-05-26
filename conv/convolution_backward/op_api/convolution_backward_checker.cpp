@@ -242,9 +242,13 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradInput() {
       return true;
   }
   OP_CHECK(outputTensor_.gradInput->GetDataType() == inputTensor_.input->GetDataType(),
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradInput data type[%s] should be equal to input data type[%s]",
-      op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
-      op::ToString(inputTensor_.input->GetDataType()).GetString()), return false);
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradInput, input", 
+          (std::to_string(outputTensor_.gradInput->GetDataType()) + "," 
+          + std::to_string(inputTensor_.input->GetDataType())).c_str(),
+          "the dtypes of [gradInput, input] must be the same"),
+    return false);
+
+    
   return true;
 }
 
@@ -258,9 +262,11 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradWeight() {
   }
 
   OP_CHECK(outputTensor_.gradWeight->GetDataType() == inputTensor_.weight->GetDataType(),
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradWeight data type[%s] should be equal to weight data type[%s]",
-      op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
-      op::ToString(inputTensor_.weight->GetDataType()).GetString()), return false);
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradWeight, weight", 
+      (std::to_string(outputTensor_.gradWeight->GetDataType()) + "," 
+      + std::to_string(inputTensor_.weight->GetDataType())).c_str(),
+      "the dtypes of [gradWeight, weight] must be the same"),  
+      return false);
   return true;
 }
 
@@ -269,9 +275,11 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradBias() {
       return true;
   }
   OP_CHECK(outputTensor_.gradBias->GetDataType() == inputTensor_.gradOutput->GetDataType(),
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradBias data type[%s] should be equal to gradOutput data type[%s]",
-      op::ToString(outputTensor_.gradBias->GetDataType()).GetString(),
-      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString()), return false);
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias, gradOutput", 
+      (std::to_string(outputTensor_.gradBias->GetDataType()) + "," 
+      + std::to_string(inputTensor_.gradOutput->GetDataType())).c_str(),
+      "the dtypes of [gradBias, gradOutput] must be the same"),    
+      return false);
   return true;
 }
 
@@ -288,7 +296,8 @@ bool ConvolutionBackwardChecker::CheckParamsValidForBpFilter8bit() {
       "the value of outputPadding[%s] must be all 0",
       op::ToString(DataType::DT_HIFLOAT8).GetString(),
       op::ToString(DataType::DT_FLOAT8_E4M3FN).GetString(),
-      AclarrayToString(params_.outputPadding).c_str()), return false);
+      AclarrayToString(params_.outputPadding).c_str()),
+      return false);
   }
 
   // check groups
@@ -309,17 +318,15 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
   if((outputTensor_.gradInput != nullptr)&& (outputTensor_.gradWeight !=nullptr)){
       if (IsConv8bit(inputTensor_.gradOutput->GetDataType()) || IsConv8bit(inputTensor_.input->GetDataType()) ||
         IsConv8bit(inputTensor_.weight->GetDataType()) || IsConv8bit(outputTensor_.gradInput->GetDataType()) ||
-        IsConv8bit(outputTensor_.gradWeight->GetDataType())) {
-      OP_LOGE(
-          ACLNN_ERR_PARAM_INVALID,
-          "The dtype of DT_HIFLOAT8 or DT_FLOAT8_E4M3FN is not supported now, "
-          "currently gradOutput is %s, input is %s, weight is %s, gradInput is %s, "
-          "gradWeight is %s. ",
-          op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
-          op::ToString(inputTensor_.input->GetDataType()).GetString(),
-          op::ToString(inputTensor_.weight->GetDataType()).GetString(),
-          op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
-          op::ToString(outputTensor_.gradWeight->GetDataType()).GetString());
+        IsConv8bit(outputTensor_.gradWeight->GetDataType())) {     
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradInput, gradWeight", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradInput->GetDataType()) + ","
+        std::to_string(outputTensor_.gradWeight->GetDataType())).c_str(),
+        "the dtypes of [gradBias, gradOutput] must not be the DT_HIFLOAT8 or DT_FLOAT8_E4M3FN");
       return false;
     }
   }
@@ -347,24 +354,25 @@ bool ConvolutionBackwardChecker::CheckDtypeValidFor8bit(const DataType& dType) {
 
   if (outputTensor_.gradBias != nullptr) {
     OP_CHECK(!is8bitFlag || all8bitFlag,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When any input or output data types is %s, all of them must be %s, "
-      "currently gradOutput is %s, input is %s, weight is %s, gradInput is %s, gradBias is %s",
-      op::ToString(dType).GetString(), op::ToString(dType).GetString(),
-      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
-      op::ToString(inputTensor_.input->GetDataType()).GetString(),
-      op::ToString(inputTensor_.weight->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradBias->GetDataType()).GetString()),
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradInput, gradBias", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradInput->GetDataType()) + ","
+        std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
+        ("the dtypes of [gradOutput, input, weight, gradInput, gradBias] must be" + std::to_string(dType)).c_str()),
       return false);
   } else {
     OP_CHECK(!is8bitFlag || all8bitFlag,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When any input or output data types is %s, all of them must be %s, "
-      "currently gradOutput is %s, input is %s, weight is %s, gradInput is %s",
-      op::ToString(dType).GetString(), op::ToString(dType).GetString(),
-      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
-      op::ToString(inputTensor_.input->GetDataType()).GetString(),
-      op::ToString(inputTensor_.weight->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradInput->GetDataType()).GetString()),
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradInput, gradBias", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradInput->GetDataType()) + ","
+        std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
+        ("the dtypes of [gradOutput, input, weight, gradInput, gradBias] must be" + std::to_string(dType)).c_str()),
       return false);
   }
   return true;
@@ -385,26 +393,26 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
 
   if (outputTensor_.gradBias != nullptr) {
     OP_CHECK(!is8bitFlag || all8bitFlag,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputMask[1] = true, any input or gradBias data types is %s, "
-      "all input and gradBias data types must be %s, and gradWeight data type must be %s, "
-      "currently gradOutput is %s, input is %s, weight is %s, gradWeight is %s, gradBias is %s",
-      op::ToString(dType).GetString(), op::ToString(dType).GetString(), op::ToString(DataType::DT_FLOAT).GetString(),
-      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
-      op::ToString(inputTensor_.input->GetDataType()).GetString(),
-      op::ToString(inputTensor_.weight->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradBias->GetDataType()).GetString()),
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradWeight, gradBias", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradWeight->GetDataType()) + ","
+        std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
+        ("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be" + std::to_string(dType)).c_str()),
+
       return false);
   } else {
     OP_CHECK(!is8bitFlag || all8bitFlag,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputMask[1] = true, any input data types is %s, "
-      "all input data types must be %s, and gradWeight data type must be %s, "
-      "currently gradOutput is %s, input is %s, weight is %s, gradWeight is %s",
-      op::ToString(dType).GetString(), op::ToString(dType).GetString(), op::ToString(DataType::DT_FLOAT).GetString(),
-      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
-      op::ToString(inputTensor_.input->GetDataType()).GetString(),
-      op::ToString(inputTensor_.weight->GetDataType()).GetString(),
-      op::ToString(outputTensor_.gradWeight->GetDataType()).GetString()),
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradWeight, gradBias", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradWeight->GetDataType()) + ","
+        std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
+        ("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be" + std::to_string(dType)).c_str()),
       return false);
   }
 
@@ -418,8 +426,16 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
   }
   
   bool isFp8Flag = isGradOutputFp8 || isInputFp8 || isWeightFp8 || isGradWeightFp8 || isGradBiasFp8;
-  OP_CHECK(!isFp8Flag,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputMask[1] = true, not support dataType of all input and output being DT_FLOAT8_E4M3FN now"), return false);
+  OP_CHECK(!isFp8Flag,    
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradWeight, gradBias", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradWeight->GetDataType()) + ","
+        std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
+        "the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be DT_FLOAT8_E4M3FN"),
+    return false);
   return true;
 }
 

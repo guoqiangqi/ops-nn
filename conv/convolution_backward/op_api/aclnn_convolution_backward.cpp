@@ -288,18 +288,21 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
   }
 
   if (params.cubeMathType == USE_FP16) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is not supported for Conv3DBackpropFilter when promoted input dtype is fp16/bf16, "
-      "output dtype is fp32 and group > 1. cubeMathType=%d, please consider to change the cubeMathType to 0, 1 or 3."
-      , params.cubeMathType);
+    OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType", 
+    std::to_string(params.cubeMathType).c_str(), "0 or 1 or 3");
     return false;
   }
 
   auto promoteType = CalcPromoteType(inputTensor);
   if (promoteType == DataType::DT_FLOAT16 || promoteType == DataType::DT_BF16) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is not supported for Conv3DBackpropFilter when promoted input dtype is fp16/bf16, "
-      "output dtype is fp32 and group > 1. gradOutputDtype=%d, inputDtype=%d, weightDtype=%d, "
-      "please consider to change the input dtype to fp32."
-      , (inputTensor.gradOutput)->GetDataType(), (inputTensor.input)->GetDataType(), (inputTensor.weight)->GetDataType());
+
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight", 
+        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+        + std::to_string(inputTensor_.input->GetDataType()) + ","
+        std::to_string(inputTensor_.weight->GetDataType())).c_str(),
+        "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,
+        please consider to change the input dtype to fp32");
     return false;
   }
 
@@ -1082,10 +1085,10 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
         bool biasSupport = std::find(REDUCESUM_SUPPORTED_DTYPES.begin(), REDUCESUM_SUPPORTED_DTYPES.end(),
                                     outputTensor.gradBias->GetDataType()) != REDUCESUM_SUPPORTED_DTYPES.end();
         OP_CHECK(biasSupport,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-              "When outputMask[2] = True, the gradBias current dataType[%s] is not supported. "
-              "The supported dataType include: DT_FLOAT16, DT_FLOAT, DT_BF16. Please try set outputMask[2] = False",
-              op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+              "gradBias", 
+              std::to_string(outputTensor.gradBias->GetDataType()).c_str(),
+              "When outputMask[2] = True, the gradBias dataType must be [DT_FLOAT16, DT_FLOAT, DT_BF16]"),
             return ACLNN_ERR_INNER_NULLPTR);
     }
 
