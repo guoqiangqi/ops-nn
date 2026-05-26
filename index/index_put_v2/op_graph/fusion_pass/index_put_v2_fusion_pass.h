@@ -57,7 +57,7 @@ private:
     bool CheckDeterministic(ge::CustomPassContext& passContext) const;
     bool CheckDtypes(const GNode &node, int64_t indicesNum) const;
     bool CheckNode(const GNode &node) const;
-    bool CheckDynamic(const GNode &node, int64_t indicesNum) const;
+    bool CheckDynamic(const GNode &node, int64_t indicesNum);
     IndexPutV2InputInfo GetInputInfo(const GNode &node) const;
     GraphUniqPtr CreateReplacement(const GNode &node) const;
     std::unique_ptr<SubgraphBoundary> ConstructBoundary(const GNode &node) const;
