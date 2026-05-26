@@ -301,8 +301,8 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
               "gradOutput, input, weight", 
               "",
-              "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,
-              please consider to change the input dtype to fp32"
+              "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,"
+              + "please consider to change the input dtype to fp32"
     
     );
     // OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
