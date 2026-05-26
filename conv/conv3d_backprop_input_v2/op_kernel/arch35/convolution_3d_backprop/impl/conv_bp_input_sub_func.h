@@ -192,7 +192,7 @@ static __aicore__ inline void InitLoadToB2Params(Intf *self)
     }
 }
 
-template <class Intf>
+template <class Intf, bool kSCoutFullLoad>
 static __aicore__ inline void UpdateLoadToB2ParamsN(Intf *self)
 {
     self->ctx.blockBaseN_ = DivCeil16(self->ctx.baseUseN_);
@@ -203,7 +203,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf *self)
         self->ctx.dstB2Stride_ = self->ctx.blockBaseN_ * blockSize;
     } else {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            if (self->ctx.kSCoutFullLoad_) {
+            if constexpr (kSCoutFullLoad) {
                 if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
                     self->ctx.load2dv2_.srcStride = self->ctx.blockBaseN_;
                 } else {
@@ -316,12 +316,12 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf *self, const
     }
 }
 
-template <class Intf>
+template <class Intf, bool kSCoutFullLoad>
 static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix,
     uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if (self->ctx.kSCoutFullLoad_) {  // B1全载时，在load2b2阶段完成子kernel重排
+        if constexpr (kSCoutFullLoad) {  // B1全载时，在load2b2阶段完成子kernel重排
             LoadToB2ForKernelSplitB1FullLoad(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, l0b);
         } else {
             LoadToB2ReverseOnlyCommon(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
@@ -336,7 +336,7 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<
     }
 }
 
-template <class Intf>
+template <class Intf, bool kSCoutFullLoad>
 static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix, uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
 {
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
@@ -352,7 +352,7 @@ static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename In
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
         }
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
-        LoadToB2ReverseOnly(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
+        LoadToB2ReverseOnly<Intf, kSCoutFullLoad>(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
