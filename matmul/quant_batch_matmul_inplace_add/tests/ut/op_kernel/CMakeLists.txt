@@ -9,5 +9,6 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/arch35)
     AddOpTestCase(quant_batch_matmul_inplace_add "ascend950pr_9599" "" "MULTI_KERNEL_TARGET")
 endif()
