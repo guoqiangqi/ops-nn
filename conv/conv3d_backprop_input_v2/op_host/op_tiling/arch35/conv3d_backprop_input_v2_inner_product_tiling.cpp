@@ -132,7 +132,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 bool Conv3DDXV2InnerProductTiling::CheckBasicKSplitKCondition()
 {
     // 拦截c04场景,group场景和8bit场景
-    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1)) || static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_INT8)) {
+    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1)) || context_->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_INT8) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
         return false;
