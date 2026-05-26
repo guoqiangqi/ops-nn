@@ -114,14 +114,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute0(__local
                                                                          __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                          __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                          int32_t indexStart, int32_t startOffset, int32_t ubCount,
-                                                                         int64_t inputDimAxis) {
+                                                                         int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (uint32_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int32_t addr = startOffset + idx;
     uint32_t i;
     uint32_t j;
     CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
     T2 scatterIdx = indicesUb[i - indexStart];
-    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int32_t dstOffset = addr + i * coefArr[INDEX_ZERO] + j * coefArr[INDEX_ONE] + static_cast<int32_t>(scatterIdx) * coefArr[INDEX_SEVEN];
       outputGm[dstOffset] = updatesUb[idx];
@@ -134,7 +134,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute1(__local
                                                                          __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                          __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                          int32_t indexStart, int32_t startOffset, int32_t ubCount,
-                                                                         int64_t inputDimAxis) {
+                                                                         int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (uint32_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int32_t addr = startOffset + idx;
     uint32_t i;
@@ -142,7 +142,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute1(__local
     uint32_t k;
     CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
     T2 scatterIdx = indicesUb[i - indexStart];
-    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int32_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] + static_cast<int32_t>(scatterIdx);
       outputGm[dstOffset] = updatesUb[idx];
@@ -155,7 +155,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute2(__local
                                                                          __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                          __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                          int32_t indexStart, int32_t startOffset, int32_t ubCount,
-                                                                         int64_t inputDim0, int64_t inputDimAxis) {
+                                                                         int64_t inputDim0, int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (uint32_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int32_t addr = startOffset + idx;
     uint32_t i;
@@ -164,7 +164,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute2(__local
     T2 batchIdx = indicesUb[(i - indexStart) * 2];
     T2 scatterIdx = indicesUb[(i - indexStart) * 2 + 1];
     bool outOfBound = (batchIdx < 0 || static_cast<int64_t>(batchIdx) >= inputDim0 ||
-                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       uint32_t dstOffset = addr + static_cast<uint32_t>(batchIdx) * coefArr[INDEX_TWO] - i * coefArr[INDEX_THREE] + j * coefArr[INDEX_ONE] +
                             static_cast<uint32_t>(scatterIdx) * coefArr[INDEX_SEVEN];
@@ -178,7 +178,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute3(__local
                                                                          __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                          __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                          int32_t indexStart, int32_t startOffset, int32_t ubCount,
-                                                                         int64_t inputDim0, int64_t inputDimAxis) {
+                                                                         int64_t inputDim0, int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (uint32_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int32_t addr = startOffset + idx;
     uint32_t i;
@@ -188,7 +188,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute3(__local
     T2 batchIdx = indicesUb[(i - indexStart) * 2];
     T2 scatterIdx = indicesUb[(i - indexStart) * 2 + 1];
     bool outOfBound = (batchIdx < 0 || static_cast<int64_t>(batchIdx) >= inputDim0 ||
-                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int32_t dstOffset = addr + static_cast<int32_t>(batchIdx) * coefArr[INDEX_TWO] - i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] +
                           k * coefArr[INDEX_SIX] + static_cast<int32_t>(scatterIdx);
@@ -202,14 +202,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute0(_
                                                                                __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                                __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                                int64_t indexStart, int64_t startOffset, int64_t ubCount,
-                                                                               int64_t inputDimAxis) {
+                                                                               int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (int64_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int64_t addr = startOffset + idx;
     uint64_t i;
     uint64_t j;
     CalcUint64Index2(addr, i, j, factorArr, shiftArr, mArr);
     T2 scatterIdx = indicesUb[i - indexStart];
-    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int64_t dstOffset = addr + i * coefArr[INDEX_ZERO] + j * coefArr[INDEX_ONE] + static_cast<int64_t>(scatterIdx) * coefArr[INDEX_SEVEN];
       outputGm[dstOffset] = updatesUb[idx];
@@ -222,7 +222,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute1(_
                                                                                __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                                __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                                int64_t indexStart, int64_t startOffset, int64_t ubCount,
-                                                                               int64_t inputDimAxis) {
+                                                                               int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (int64_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int64_t addr = startOffset + idx;
     uint64_t i;
@@ -230,7 +230,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute1(_
     uint64_t k;
     CalcUint64Index3(addr, i, j, k, factorArr, shiftArr, mArr);
     T2 scatterIdx = indicesUb[i - indexStart];
-    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+    bool outOfBound = (scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int64_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] + static_cast<int64_t>(scatterIdx);
       outputGm[dstOffset] = updatesUb[idx];
@@ -243,7 +243,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute2(_
                                                                                __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                                __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                                int64_t indexStart, int64_t startOffset, int64_t ubCount,
-                                                                               int64_t inputDim0, int64_t inputDimAxis) {
+                                                                               int64_t inputDim0, int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (int64_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int64_t addr = startOffset + idx;
     uint64_t i;
@@ -252,7 +252,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute2(_
     T2 batchIdx = indicesUb[(i - indexStart) * 2];
     T2 scatterIdx = indicesUb[(i - indexStart) * 2 + 1];
     bool outOfBound = (batchIdx < 0 || static_cast<int64_t>(batchIdx) >= inputDim0 ||
-                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       uint64_t dstOffset = addr + static_cast<uint64_t>(batchIdx) * coefArr[INDEX_TWO] - i * coefArr[INDEX_THREE] + j * coefArr[INDEX_ONE] +
                             static_cast<uint64_t>(scatterIdx) * coefArr[INDEX_SEVEN];
@@ -266,7 +266,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute3(_
                                                                                __gm__ T1* outputGm, __local_mem__ T3* factorArr, __local_mem__ T3* coefArr, 
                                                                                __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
                                                                                int64_t indexStart, int64_t startOffset, int64_t ubCount,
-                                                                               int64_t inputDim0, int64_t inputDimAxis) {
+                                                                               int64_t inputDim0, int64_t inputDimAxis, int64_t updatesDimAxis) {
   for (int64_t idx = threadIdx.x; idx < ubCount; idx += blockDim.x) {
     int64_t addr = startOffset + idx;
     uint64_t i;
@@ -276,7 +276,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute3(_
     T2 batchIdx = indicesUb[(i - indexStart) * 2];
     T2 scatterIdx = indicesUb[(i - indexStart) * 2 + 1];
     bool outOfBound = (batchIdx < 0 || static_cast<int64_t>(batchIdx) >= inputDim0 ||
-                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) >= inputDimAxis);
+                       scatterIdx < 0 || static_cast<int64_t>(scatterIdx) + updatesDimAxis > inputDimAxis);
     if (!outOfBound) {
       int64_t dstOffset = addr + static_cast<int64_t>(batchIdx) * coefArr[INDEX_TWO] - i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] +
                           k * coefArr[INDEX_SIX] + static_cast<int64_t>(scatterIdx);
@@ -295,18 +295,18 @@ class Scatter {
     if (tiling->indicesDim == 1) {
       if (tiling->axis == SECOND_LAST_DIM) {
         asc_vf_call<SimtCompute0<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim2);
+                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim2, tiling->updatesDim2);
       } else {
         asc_vf_call<SimtCompute1<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim3);
+                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim3, tiling->updatesDim3);
       }
     } else {
       if (tiling->axis == SECOND_LAST_DIM) {
         asc_vf_call<SimtCompute2<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim2);
+                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim2, tiling->updatesDim2);
       } else {
         asc_vf_call<SimtCompute3<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim3);
+                                                (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim3, tiling->updatesDim3);
       }
     }
   }
@@ -316,18 +316,18 @@ class Scatter {
     if (tiling->indicesDim == 1) {
       if (tiling->axis == SECOND_LAST_DIM) {
         asc_vf_call<SimtUint64Compute0<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim2);
+                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim2, tiling->updatesDim2);
       } else {
         asc_vf_call<SimtUint64Compute1<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim3);
+                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim3, tiling->updatesDim3);
       }
     } else {
       if (tiling->axis == SECOND_LAST_DIM) {
         asc_vf_call<SimtUint64Compute2<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim2);
+                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim2, tiling->updatesDim2);
       } else {
         asc_vf_call<SimtUint64Compute3<T1, T2, T3>>(dim3(THREAD_NUM), (__local_mem__ T1*)(updatesUb.GetPhyAddr()), (__local_mem__ T2*)(indicesUb.GetPhyAddr()),
-                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim3);
+                                                      (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, indexStart, startOffset, ubCount, tiling->inputDim0, tiling->inputDim3, tiling->updatesDim3);
       }
     }
   }
