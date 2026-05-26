@@ -390,13 +390,17 @@ inline static aclnnStatus CheckParams(
     // Check permX1, permX2, permY
     OP_CHECK(
         permX1 != nullptr && permX2 != nullptr && permY != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "PermX1 and permX2 and permY should not be nullptr."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            OP_NAME, "permX1, permX2, permY", "nullptr",
+            FormatString("The value of %s cannot be %s.", "permX1, permX2, permY", "null").c_str()),
         return ACLNN_ERR_PARAM_INVALID);
 
     // Only support Scale not null
     OP_CHECK(
         x1Scale != nullptr && x2Scale != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "X1Scale and x2Scale cannot not be nullptr currently."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            OP_NAME, "x1Scale, x2Scale", "nullptr",
+            FormatString("The value of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str()),
         return ACLNN_ERR_PARAM_INVALID);
 
     op::Shape x1Shape = x1->GetViewShape();
