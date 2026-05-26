@@ -17,33 +17,16 @@
 
 - 接口功能：RmsNormGrad是用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度的算子。Quant算子则是在尾轴上按blocksize分组进行量化的算子。RmsNormGradQuant算子将两个算子融合，RmsNormGrad计算完dx后输出给到Quant算子，减少搬入搬出操作。
 - 算子公式：
-
-  - 正向公式：
-
-  $$
-  \operatorname{y_i}=\frac{x_i}{\operatorname{Rms}(\mathbf{x})}*g_i+beta, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
-  $$
-
-  - divMode为True时:
-  $$
-  \operatorname{y\_quant}=round((y_i/scales)+zero\_points)
-  $$
-  - divMode为False时:
-  $$
-  \operatorname{y\_quant}=round((y_i*scales)+zero\_points)
-  $$
-  - 反向推导：
-
   $$
   dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})},  \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
   $$
   - divMode为True时:
   $$
-  dx_i\_quant=round((dx_i/scales\_x)+zero\_points\_x)
+  dx_i\_quant=round((dx_i/scales\_x)+offset\_x)
   $$
   - divMode为False时：
   $$
-  dx_i\_quant=round((dx_i*scales\_x)+zero\_points\_x)
+  dx_i\_quant=round((dx_i*scales\_x)+offset\_x)
   $$
   $$
   dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
@@ -60,7 +43,8 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
   const aclTensor *rstd,
   const aclTensor *gamma,
   const aclTensor *scalesX,
-  const aclTensor *zeroPointXOptional,
+  const aclTensor *offsetXOptional,
+  const char* quantMode,
   const bool divModeOptional,
   const aclTensor *dxOut,
   const aclTensor *dgammaOut,
@@ -116,7 +100,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的输入，表示被标准化的数据，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和dtype与dy保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -136,7 +120,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -146,21 +130,31 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>scalesX（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入梯度量化缩放因子，对应公式中的`scales_x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>固定为标量Tensor，shape为[1]</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>固定为标量Tensor，shape为[1]。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>x</td>
     </tr>
     <tr>
-      <td>zeroPointXOptional（aclTensor*）</td>
+      <td>offsetXOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入梯度量化零点，对应公式中的`zero_point_x`。</td>
+      <td>表示输入梯度量化零点，对应公式中的`offset_x`。</td>
       <td><ul><li>支持空Tensor。</li><li>固定为标量Tensor，shape为[1]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>x</td>
+    </tr>
+    <tr>
+      <td>quantMode（char*）</td>
+      <td>输入</td>
+      <td>量化模式。</td>
+      <td><ul><li>仅支持“static”，静态量化。</li></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>divMode（bool）</td>
@@ -173,12 +167,11 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>-</td>
     </tr>
     <tr>
-    <tr>
       <td>dxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16、HiF8、INT8</td>
+      <td>HiF8、INT8</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
@@ -245,14 +238,9 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td rowspan="1">161002</td>
       <td>输入或输出的数据类型不在支持范围之内。</td>
     </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>参数不满足参数说明中的要求。</td>
-    </tr>
   </tbody></table>
 
-## aclnnRmsNormGradQuan
+## aclnnRmsNormGradQuant
 
 - **参数说明**
 
