@@ -192,17 +192,11 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtypeAndFormat()
+ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtype()
 {
     for (int i = 0; i < INPUT_NUM; i++) {
         auto inputDesc = context_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
-        // check format
-        auto format = inputDesc->GetFormat().GetStorageFormat();
-        if (format != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputNames[i].c_str(), ToString(format).c_str(), "ND");
-            return ge::GRAPH_FAILED;
-        }
         // check dtype
         auto dtype = inputDesc->GetDataType();
         if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT) {
@@ -273,9 +267,9 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Inputs shape invalid.");
         return ge::GRAPH_FAILED;
     }
-    // check inputs dtype and format
-    if (CheckInputsDtypeAndFormat() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Inputs dtype/format invalid.");
+    // check inputs dtype
+    if (CheckInputsDtype() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Inputs dtype invalid.");
         return ge::GRAPH_FAILED;
     }
 
