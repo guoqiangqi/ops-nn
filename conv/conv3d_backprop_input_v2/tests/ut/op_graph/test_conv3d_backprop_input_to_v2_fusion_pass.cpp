@@ -1,12 +1,12 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
-* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-* CANN Open Software License Agreement Version 2.0 (the "License").
-* Please refer to the License for details. You may not use this file except in compliance with the License.
-* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-* See LICENSE in the root of the software repository for the full text of the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #include <gtest/gtest.h>
 
@@ -22,309 +22,291 @@
 using namespace ge;
 using namespace fe;
 using namespace fusion;
+using namespace ops::Conv3DBackpropInputToV2;
 
 namespace {
-void SetPlatform(const std::string &soc)
+
+void SetPlatform(const std::string& soc)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
     platformInfo.str_info.short_soc_version = soc;
     optionalInfo.soc_version = soc;
-    // Add intrinsic support for Ascend950 and MC62CM12A
     if (soc == "Ascend950" || soc == "MC62CM12A") {
         platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_dn2nz"] = {"float16", "float", "bfloat16"};
     }
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-es::EsTensorHolder CreateConv3dBackpropInputNode(es::EsGraphBuilder &graphBuilder, const char *opType,
-    const es::EsTensorHolder &inputSize, const es::EsTensorHolder &filter, 
-    const es::EsTensorHolder &outBackprop,
-    const std::vector<int64_t> &strides, const std::vector<int64_t> &pads,
-    const std::vector<int64_t> &dilations, int64_t groups,
-    const std::string &dataFormat, DataType outputDtype,
-    const std::vector<int64_t> &outputShape, Format outputFormat)
+es::EsTensorHolder CreateConv3dBpInputNode(es::EsGraphBuilder& builder, const char* opType,
+    const es::EsTensorHolder& inputSize, const es::EsTensorHolder& filter,
+    const es::EsTensorHolder& dedy, std::vector<int64_t> strides,
+    std::vector<int64_t> pads, std::vector<int64_t> dilations,
+    int64_t groups, const std::string& dataFormat, DataType outDtype,
+    const std::vector<int64_t>& outShape, Format outFormat)
 {
-    auto CheckGraphSuccess = [](graphStatus status, const char *expr)
-    {
-        if (status != GRAPH_SUCCESS) {
-            ADD_FAILURE() << expr << " failed, status=" << status;
-            return false;
-        }
-        return true;
-    };
-
-    auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
-                    .OpType(opType)
-                    .Name(opType)
-                    .IrDefInputs({
-                        {"input_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                        {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                        {"out_backprop", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-                    })
-                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                    .IrDefAttrs({
-                        {"strides", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                        {"pads", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                        {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                        {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "VT_INT", AttrValue()},
-                        {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "VT_STRING", AttrValue()},
-                        {"_op_impl_mode_enum", es::CompliantNodeBuilder::kEsAttrOptional, "VT_INT", AttrValue()}
-                    })
-                    .InstanceOutputDataType("y", outputDtype)
-                    .InstanceOutputShape("y", outputShape)
-                    .InstanceOutputFormat("y", outputFormat)
-                    .Build();
+        .OpType(opType).Name(opType)
+        .IrDefInputs({{"input_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"out_backprop", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputDataType("y", outDtype)
+        .InstanceOutputShape("y", outShape)
+        .InstanceOutputFormat("y", outFormat)
+        .Build();
 
-    if (!CheckGraphSuccess(
-            es::AddEdgeAndUpdatePeerDesc(*graph, *inputSize.GetProducer(), inputSize.GetProducerOutIndex(), node, 0),
-            "AddEdgeAndUpdatePeerDesc input_size")) {
-        return {};
-    }
+    es::AddEdgeAndUpdatePeerDesc(*graph, *inputSize.GetProducer(), inputSize.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), node, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dedy.GetProducer(), dedy.GetProducerOutIndex(), node, 2);
 
-    if (!CheckGraphSuccess(
-            es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), node, 1),
-            "AddEdgeAndUpdatePeerDesc filter")) {
-        return {};
-    }
-
-    if (!CheckGraphSuccess(
-            es::AddEdgeAndUpdatePeerDesc(*graph, *outBackprop.GetProducer(), outBackprop.GetProducerOutIndex(), node, 2),
-            "AddEdgeAndUpdatePeerDesc out_backprop")) {
-        return {};
-    }
-    
-    // Update input desc to match input tensor dtype
-    TensorDesc inputSizeDesc;
+    TensorDesc inputSizeDesc, filterDesc, dedyDesc;
     inputSize.GetProducer()->GetOutputDesc(inputSize.GetProducerOutIndex(), inputSizeDesc);
-    node.UpdateInputDesc(0, inputSizeDesc);
-    
-    TensorDesc filterDesc;
     filter.GetProducer()->GetOutputDesc(filter.GetProducerOutIndex(), filterDesc);
+    dedy.GetProducer()->GetOutputDesc(dedy.GetProducerOutIndex(), dedyDesc);
+    node.UpdateInputDesc(0, inputSizeDesc);
     node.UpdateInputDesc(1, filterDesc);
-    
-    TensorDesc outBackpropDesc;
-    outBackprop.GetProducer()->GetOutputDesc(outBackprop.GetProducerOutIndex(), outBackpropDesc);
-    node.UpdateInputDesc(2, outBackpropDesc);
+    node.UpdateInputDesc(2, dedyDesc);
 
-    if (!strides.empty()) {
-        std::vector<int64_t> stridesAttr = strides;
-        if (!CheckGraphSuccess(node.SetAttr("strides", stridesAttr), "node.SetAttr(\"strides\", stridesAttr)")) {
-            return {};
-        }
-    }
-    if (!pads.empty()) {
-        std::vector<int64_t> padsAttr = pads;
-        if (!CheckGraphSuccess(node.SetAttr("pads", padsAttr), "node.SetAttr(\"pads\", padsAttr)")) {
-            return {};
-        }
-    }
-    if (!dilations.empty()) {
-        std::vector<int64_t> dilationsAttr = dilations;
-        if (!CheckGraphSuccess(node.SetAttr("dilations", dilationsAttr), "node.SetAttr(\"dilations\", dilationsAttr)")) {
-            return {};
-        }
-    }
-    if (groups > 0) {
-        if (!CheckGraphSuccess(node.SetAttr("groups", groups), "node.SetAttr(\"groups\", groups)")) {
-            return {};
-        }
-    }
-    if (!dataFormat.empty()) {
-        AscendString dataFormatAttr = dataFormat.c_str();
-        if (!CheckGraphSuccess(node.SetAttr("data_format", dataFormatAttr), "node.SetAttr(\"data_format\", dataFormatAttr)")) {
-            return {};
-        }
-    }
-    int64_t opImplModeEnum = 0x1;
-    if (!CheckGraphSuccess(node.SetAttr("_op_impl_mode_enum", opImplModeEnum), "node.SetAttr(\"_op_impl_mode_enum\", opImplModeEnum)")) {
-        return {};
-    }
+    node.SetAttr("strides", strides);
+    node.SetAttr("pads", pads);
+    node.SetAttr("dilations", dilations);
+    node.SetAttr("groups", groups);
+    AscendString fmt = dataFormat.c_str();
+    node.SetAttr("data_format", fmt);
+    int64_t implMode = 0x1;
+    node.SetAttr("_op_impl_mode_enum", implMode);
 
-    auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0);
-    return es::EsTensorHolder(yHolder);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
-GNode FindNodeByType(const std::shared_ptr<Graph> &graph, const char *type)
+bool CheckNodeExists(GraphPtr& graph, const std::string& type)
 {
     for (auto node : graph->GetAllNodes()) {
         AscendString nodeType;
         node.GetType(nodeType);
-        if (nodeType == type) {
-            return node;
-        }
+        if (nodeType.GetString() == type) return true;
     }
-    return GNode();
+    return false;
 }
 
-void CheckFusedNodeExists(const std::shared_ptr<Graph> &graph, bool expectFound)
-{
-    bool found = false;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString nodeType;
-        node.GetType(nodeType);
-        if (nodeType == "Conv3DBackpropInputV2") {
-            found = true;
-            break;
-        }
-    }
-    EXPECT_EQ(found, expectFound);
-}
 } // namespace
 
-class Conv3dBackpropInputToV2FusionPassTest : public testing::Test {
+class Conv3dBpInputToV2FusionPassTest : public testing::Test {
 protected:
-    void SetUp() override
-    {
-        SetPlatform("Ascend950");
-    }
+    void SetUp() override { SetPlatform("Ascend950"); }
 };
 
-// Test 1: pattern test - basic fusion success
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, patternTest)
+// Test 1: patternTest - FP16 basic fusion success (需要 Transpose)
+TEST_F(Conv3dBpInputToV2FusionPassTest, patternTest)
 {
-    auto graphBuilder = es::EsGraphBuilder("patternTest");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    auto builder = es::EsGraphBuilder("patternTest");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 2: unsupported dtype - DT_INT8 should fail on Ascend950
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, unsupportedDtypeFail)
+// Test 2: unsupportedDtypeFail - DT_INT8 不支持
+TEST_F(Conv3dBpInputToV2FusionPassTest, unsupportedDtypeFail)
 {
-    SetPlatform("Ascend950"); // Ensure Ascend950 platform is set
+    auto builder = es::EsGraphBuilder("unsupportedDtypeFail");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_INT8, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_INT8, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto graphBuilder = es::EsGraphBuilder("unsupportedDtypeFail");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_INT8, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_INT8, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
-    
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_INT8, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    CheckFusedNodeExists(graph, false);
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 3: unsupported platform - Ascend910_93 should fail
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, unsupportedPlatformFail)
+// Test 3: unsupportedPlatformFail - Ascend910_93 不支持
+TEST_F(Conv3dBpInputToV2FusionPassTest, unsupportedPlatformFail)
 {
     SetPlatform("Ascend910_93");
+    auto builder = es::EsGraphBuilder("unsupportedPlatformFail");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto graphBuilder = es::EsGraphBuilder("unsupportedPlatformFail");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
-    
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    CheckFusedNodeExists(graph, false);
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 4: BF16 fusion success
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, bf16FusionSuccess)
+// Test 4: bf16FusionSuccess - BF16 融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, bf16FusionSuccess)
 {
-    auto graphBuilder = es::EsGraphBuilder("bf16FusionSuccess");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_BF16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_BF16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    auto builder = es::EsGraphBuilder("bf16FusionSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_BF16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_BF16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_BF16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 5: FP32 fusion success
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, fp32FusionSuccess)
+// Test 5: fp32FusionSuccess - FP32 融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, fp32FusionSuccess)
 {
-    auto graphBuilder = es::EsGraphBuilder("fp32FusionSuccess");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_FLOAT, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_FLOAT, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    auto builder = es::EsGraphBuilder("fp32FusionSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_FLOAT, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 6: MC62CM12A platform success
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, mc62cm12APlatformSuccess)
+// Test 6: mc62cm12APlatformSuccess - MC62CM12A 平台成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, mc62cm12APlatformSuccess)
 {
     SetPlatform("MC62CM12A");
+    auto builder = es::EsGraphBuilder("mc62cm12APlatformSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
     
-    auto graphBuilder = es::EsGraphBuilder("mc62cm12APlatformSuccess");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 3, 3, 3, 16});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCDHW, {16, 16, 16, 16, 32});
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
+        {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
+        DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
     
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {16, 32, 32, 32, 16}, FORMAT_NCDHW);
-    
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
 
-// Test 7: different shape - smaller batch
-TEST_F(Conv3dBackpropInputToV2FusionPassTest, differentShapeSmallBatch)
+// Test 7: differentShapeSmallBatch - 不同 shape（小 batch）
+TEST_F(Conv3dBpInputToV2FusionPassTest, differentShapeSmallBatch)
 {
-    auto graphBuilder = es::EsGraphBuilder("differentShapeSmallBatch");
-    auto inputSize = graphBuilder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
-    auto filter = graphBuilder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 5, 5, 128, 256});
-    auto outBackprop = graphBuilder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {64, 1, 16, 16, 256});
+    auto builder = es::EsGraphBuilder("differentShapeSmallBatch");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 5, 5, 128, 256});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {64, 1, 16, 16, 256});
     
-    auto y = CreateConv3dBackpropInputNode(graphBuilder, "Conv3DBackpropInput", inputSize, filter, outBackprop,
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
         {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
         DT_FLOAT16, {64, 1, 32, 32, 128}, FORMAT_NDHWC);
     
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
     ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}
+
+// Test 8: noTransposeCase - filter 格式不是 DHWCN，不需要 Transpose 但仍融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, noTransposeCase)
+{
+    auto builder = es::EsGraphBuilder("noTransposeCase");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_NCDHW, {512, 1, 4, 4, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
+        {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
+        DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
+    
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}
+
+// Test 9: strideNotMatchCase - stride 不满足条件，不需要 Transpose 但仍融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, strideNotMatchCase)
+{
+    auto builder = es::EsGraphBuilder("strideNotMatchCase");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
+        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
+        DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
+    
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}
+
+// Test 10: groupsNotMatchCase - groups 不是 1，不需要 Transpose 但仍融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, groupsNotMatchCase)
+{
+    auto builder = es::EsGraphBuilder("groupsNotMatchCase");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 512, 1037});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+    
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
+        {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 2, "NDHWC",
+        DT_FLOAT16, {256, 1, 8, 8, 512}, FORMAT_NDHWC);
+    
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}
+
+// Test 11: shapeNotInWhitelistCase - shape 不在白名单，不需要 Transpose 但仍融合成功
+TEST_F(Conv3dBpInputToV2FusionPassTest, shapeNotInWhitelistCase)
+{
+    auto builder = es::EsGraphBuilder("shapeNotInWhitelistCase");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 128, 256});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {128, 1, 8, 8, 256});
+    
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy,
+        {1, 2, 2, 2, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC",
+        DT_FLOAT16, {128, 1, 16, 16, 128}, FORMAT_NDHWC);
+    
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }

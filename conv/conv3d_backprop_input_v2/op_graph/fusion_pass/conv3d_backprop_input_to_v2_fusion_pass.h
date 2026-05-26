@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef CONV3D_BACKPROP_INPUT_TO_V2_FUSION_PASS_H
@@ -34,15 +34,9 @@ using ge::Shape;
 using ge::TensorDesc;
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
-    {"Ascend950", NpuArch::DAV_3510},
-    {"MC62CM12A", NpuArch::DAV_3510}
-};
+    {"Ascend950", NpuArch::DAV_3510}, {"MC62CM12A", NpuArch::DAV_3510}};
 
-const std::set<std::string> SUPPORTED_DTYPE_KEYS = {
-    "BF16_BF16_BF16",
-    "FP16_FP16_FP16",
-    "FP32_FP32_FP32"
-};
+const std::set<DataType> SUPPORTED_DTYPES = {DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
 
 constexpr int32_t INPUT_SIZE_INDEX = 0;
 constexpr int32_t FILTER_INDEX = 1;
@@ -78,12 +72,17 @@ const std::vector<std::vector<int64_t>> DEDY_SHAPE_WHITELIST = {
 
 const AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
 
-inline std::string DtypeToShortString(DataType dtype) {
+inline std::string DtypeToShortString(DataType dtype)
+{
     switch (dtype) {
-        case DataType::DT_BF16: return "BF16";
-        case DataType::DT_FLOAT16: return "FP16";
-        case DataType::DT_FLOAT: return "FP32";
-        default: return "UNKNOWN";
+        case DataType::DT_BF16:
+            return "BF16";
+        case DataType::DT_FLOAT16:
+            return "FP16";
+        case DataType::DT_FLOAT:
+            return "FP32";
+        default:
+            return "UNKNOWN";
     }
 }
 
@@ -103,42 +102,22 @@ private:
     bool CheckDtypeAndSaveDescs(const ge::GNode& node);
     bool CheckInputFormatAndAttrs(const ge::GNode& node, ge::TensorDesc& filterDesc);
     bool CheckTransposeNeeded(const ge::GNode& node);
-    bool CheckShapeWhitelist(
-        const std::vector<int64_t>& outputShape,
-        const std::vector<int64_t>& filterShape,
-        const std::vector<int64_t>& dedyShape);
 
     bool GetNodeAttrs(
-        const ge::GNode& node,
-        std::vector<int64_t>& strides,
-        std::vector<int64_t>& pads,
-        std::vector<int64_t>& dilations,
-        int64_t& groups,
-        std::string& dataFormat,
-        int64_t& opImplModeEnum);
+        const ge::GNode& node, std::vector<int64_t>& strides, std::vector<int64_t>& pads,
+        std::vector<int64_t>& dilations, int64_t& groups, std::string& dataFormat, int64_t& opImplModeEnum);
 
     ge::es::EsTensorHolder CreateTransposeNode(
-        ge::es::EsGraphBuilder& builder,
-        const ge::es::EsTensorHolder& input,
-        const std::vector<int32_t>& perm,
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& input, const std::vector<int32_t>& perm,
         const std::string& nodeName);
 
     ge::es::EsTensorHolder CreateConvNode(
-        ge::es::EsGraphBuilder& builder,
-        const ge::es::EsTensorHolder& inputSize,
-        const ge::es::EsTensorHolder& filter,
-        const ge::es::EsTensorHolder& dedy,
-        const std::vector<int64_t>& strides,
-        const std::vector<int64_t>& pads,
-        const std::vector<int64_t>& dilations,
-        int64_t groups,
-        const std::string& format,
-        bool hf32);
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& inputSize, const ge::es::EsTensorHolder& filter,
+        const ge::es::EsTensorHolder& dedy, const std::vector<int64_t>& strides, const std::vector<int64_t>& pads,
+        const std::vector<int64_t>& dilations, int64_t groups, const std::string& format, bool hf32);
 
     ge::es::EsTensorHolder CreateOutputWithTranspose(
-        ge::es::EsGraphBuilder& builder,
-        const ge::es::EsTensorHolder& conv,
-        ge::GNode* convNode);
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv, ge::GNode* convNode);
 
     ge::TensorDesc inputSizeDescD;
     ge::TensorDesc filterDescD;
