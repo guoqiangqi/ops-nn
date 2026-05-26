@@ -88,6 +88,21 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
  	if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
  	    return false;
  	}
+
+    std::cout<<"==============max(dKsize/dKStride)============"<<std::endl;
+    std::cout<< (std::max(inputData.dKernel / inputData.dStride, 1)) <<std::endl;
+
+    std::cout<<"==============max(hKsize/hKStride)============"<<std::endl;
+    std::cout<< (std::max(inputData.hKernel / inputData.hStride, 1)) <<std::endl;
+
+    std::cout<<"==============max(wKsize/wKStride)============"<<std::endl;
+    std::cout<< (std::max(inputData.wKernel / inputData.wStride, 1)) <<std::endl;
+
+ 	if ((std::max(inputData.dKernel / inputData.dStride, 1) * std::max(inputData.hKernel / inputData.hStride, 1) 
+            * std::max(inputData.wKernel / inputData.wStride, 1)) > 1) {
+ 	    return false;
+ 	}
+
     // ub is not enough
     splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
