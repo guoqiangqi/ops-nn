@@ -136,6 +136,7 @@ public:
     int64_t blockTailTileNumQ;
     int64_t blockTailUbFactorQ;
     int64_t blockTailUbTailQ;
+    int64_t indicesUbFactor;              // ub中每次加载的indicesNum数量
 };
 
 } // namespace IndexFill

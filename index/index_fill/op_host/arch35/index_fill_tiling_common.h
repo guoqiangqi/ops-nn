@@ -16,6 +16,8 @@
 #ifndef INDEX_FILL_TILING_COMMON_H_
 #define INDEX_FILL_TILING_COMMON_H_
 
+#include "op_common/op_host/util/platform_util.h"
+#include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
 #include "index/index_fill/op_kernel/arch35/index_fill_struct.h"
 #include "index/index_fill/op_kernel/arch35/index_fill_tiling_key.h"
@@ -32,10 +34,13 @@ constexpr uint64_t BLOCK_SPLIT_THREHOLD = 1024;
 constexpr int64_t N_BUFFER = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
-constexpr uint64_t SIMT_DCACHE_SIZE = 32 * 1024;
+constexpr uint64_t SIMT_DCACHE_SIZE = 64 * 1024;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
 constexpr uint64_t MIN_THREAD_NUM = 128;
 constexpr uint64_t TWO = 2;
+constexpr int64_t UB_AGLIN_VALUE = 32;
+constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
+constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
 
 struct IndexFillInputInfo {
     int64_t xDims;
@@ -74,6 +79,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    uint32_t GetSortTmpSize(ge::DataType dtype, uint32_t shapeSize, bool isDescend);
     virtual void SetTilingData() = 0;
 
 public:
