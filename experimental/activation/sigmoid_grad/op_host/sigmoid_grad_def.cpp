@@ -76,8 +76,7 @@ namespace ops {
                     .DynamicRankSupportFlag(true)
                     .DynamicShapeSupportFlag(true)
                     .NeedCheckSupportFlag(false)
-                    .PrecisionReduceFlag(true)
-                    .ExtendCfgInfo("opFile.value", "sigmoid_grad");  // 对应kernel入口文件名
+                    .PrecisionReduceFlag(true);  // 对应kernel入口文件名
 
             // 支持的芯片版本
             this->AICore().AddConfig("ascend910b", aicoreConfig);        }
