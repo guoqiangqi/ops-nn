@@ -158,6 +158,8 @@ __aicore__ inline void ScatterDeterministic<VAR_T, INDICES_T>::Process()
 
     int64_t updatesLast3DimSize = tilingData_->updatesDim1 * tilingData_->updatesDim2 * tilingData_->updatesDim3;
     int64_t varLast3DimSize = tilingData_->inputDim1 * tilingData_->inputDim2 * tilingData_->inputDim3;
+    int64_t inputDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->inputDim2 : tilingData_->inputDim3;
+    int64_t updatesDimAxis = tilingData_->updatesDim2;
     for (int64_t i = 0; i < tilingData_->indicesLoop; i++) {
         uint32_t indicesCount = i == tilingData_->indicesLoop - 1 ? tilingData_->indicesTailLoopNum :
                                                                    tilingData_->indicesUbFactor;
@@ -172,9 +174,13 @@ __aicore__ inline void ScatterDeterministic<VAR_T, INDICES_T>::Process()
         for (int32_t j = 0; j < indicesCount; j+=INDICES_DIM2) {
             INDICES_T indicesDim0Value = indicesLocal.GetValue(j);
             INDICES_T indicesDim1Value = indicesLocal.GetValue(j + 1);
-            int64_t outOffsetBase = indicesDim0Value * varLast3DimSize;
-            int64_t updatesOffsetBase = (indicesOffset + j) / INDICES_DIM2 * updatesLast3DimSize;
-            ProcessUpdates(outOffsetBase, updatesOffsetBase, indicesDim1Value);
+bool outOfBound = (indicesDim0Value < 0 || static_cast<int64_t>(indicesDim0Value) >= tilingData_->inputDim0 ||
+                       indicesDim1Value < 0 || static_cast<int64_t>(indicesDim1Value) + updatesDimAxis > inputDimAxis);
+            if (!outOfBound) {
+                int64_t outOffsetBase = indicesDim0Value * varLast3DimSize;
+                int64_t updatesOffsetBase = (indicesOffset + j) / INDICES_DIM2 * updatesLast3DimSize;
+                ProcessUpdates(outOffsetBase, updatesOffsetBase, indicesDim1Value);
+            }
         }
 
         indicesQue_.FreeTensor(indicesLocal);

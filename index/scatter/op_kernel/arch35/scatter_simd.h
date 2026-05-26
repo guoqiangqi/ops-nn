@@ -163,12 +163,11 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode0(
 {
     int64_t onceMaxRows = tilingData_->loopLength * tilingData_->dtypeSize / colsAlign;
     int64_t loopNum = Ops::Base::CeilDiv(curCoreData_, onceMaxRows);
-    // indice -> b, 2 or b
-    // update -> b1, o, s1, i
-    // output -> b, o, s, i
     int64_t srcStart = blockIdx_ * tilingData_->blockFactor;
     int64_t srcEnd = srcStart + curCoreData_ - 1;
     int64_t endBatch = srcEnd / tilingData_->updatesDim1;
+    int64_t inputDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->inputDim2 : tilingData_->inputDim3;
+    int64_t updatesDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->updatesDim2 : tilingData_->updatesDim3;
     for (int64_t i = 0; i < loopNum; i++) {
         int64_t rows = (i == loopNum - 1) ? (curCoreData_ - i * onceMaxRows) : onceMaxRows;
         int64_t cols = tilingData_->updatesDim2 * tilingData_->updatesDim3;
@@ -186,9 +185,18 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode0(
             int64_t batchDst = batchI;
             int64_t scatterDst = 0;
             GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
-            int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
-                                tilingData_->inputDim3 * tilingData_->dtypeSize;
-            CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
+            bool outOfBound;
+            if constexpr (IDX_DIM == DIM_2) {
+                outOfBound = (batchDst < 0 || batchDst >= tilingData_->inputDim0 ||
+                              scatterDst < 0 || scatterDst + updatesDimAxis > inputDimAxis);
+            } else {
+                outOfBound = (scatterDst < 0 || scatterDst + updatesDimAxis > inputDimAxis);
+            }
+            if (!outOfBound) {
+                int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
+                CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
+            }
         }
         inQueue_.FreeTensor(yLocal);
     }
@@ -200,12 +208,11 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode1(
 {
     int64_t onceMaxRows = tilingData_->loopLength * tilingData_->dtypeSize / colsAlign;
     int64_t loopNum = Ops::Base::CeilDiv(curCoreData_, onceMaxRows);
-    // indice -> b, 2 or b
-    // update -> b1, o, s1, i
-    // output -> b, o, s, i
     int64_t srcStart = blockIdx_ * tilingData_->blockFactor;
     int64_t srcEnd = srcStart + curCoreData_ - 1;
     int64_t endBatch = srcEnd / (tilingData_->updatesDim1 * tilingData_->updatesDim2);
+    int64_t inputDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->inputDim2 : tilingData_->inputDim3;
+    int64_t updatesDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->updatesDim2 : tilingData_->updatesDim3;
     for (int64_t i = 0; i < loopNum; i++) {
         int64_t rows = (i == loopNum - 1) ? (curCoreData_ - i * onceMaxRows) : onceMaxRows;
         int64_t cols = tilingData_->updatesDim3;
@@ -225,9 +232,19 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode1(
             int64_t batchDst = batchI;
             int64_t scatterDst = scatterI;
             GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
-            int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
-                                tilingData_->inputDim3 * tilingData_->dtypeSize;
-            CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
+            int64_t indexValue = scatterDst - scatterI;
+            bool outOfBound;
+            if constexpr (IDX_DIM == DIM_2) {
+                outOfBound = (batchDst < 0 || batchDst >= tilingData_->inputDim0 ||
+                              indexValue < 0 || indexValue + updatesDimAxis > inputDimAxis);
+            } else {
+                outOfBound = (indexValue < 0 || indexValue + updatesDimAxis > inputDimAxis);
+            }
+            if (!outOfBound) {
+                int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
+                CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
+            }
         }
         inQueue_.FreeTensor(yLocal);
     }
@@ -260,14 +277,13 @@ template <typename IDX_T, const uint16_t SIMD_MODE>
 template <const uint16_t IDX_DIM>
 __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode0(int64_t colsAlign)
 {
-    // indice -> b, 2 or b
-    // update -> b1, o, s1, i
-    // output -> b, o, s, i
     int64_t srcStart = blockIdx_ * tilingData_->blockFactor;
     int64_t srcEnd = srcStart + curCoreData_ - 1;
     int64_t endBatch = srcEnd / tilingData_->updatesDim1;
     int64_t colsTotal = tilingData_->updatesDim2 * tilingData_->updatesDim3;
     int64_t loopNum = Ops::Base::CeilDiv(colsTotal, tilingData_->loopLength);
+    int64_t inputDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->inputDim2 : tilingData_->inputDim3;
+    int64_t updatesDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->updatesDim2 : tilingData_->updatesDim3;
     for (int64_t i = 0; i < curCoreData_; i++) {
         int64_t srcIdx = srcStart + i;
         int64_t batchI = srcIdx / tilingData_->updatesDim1;
@@ -276,15 +292,24 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode0(in
         int64_t batchDst = batchI;
         int64_t scatterDst = 0;
         GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
-        int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
-                           tilingData_->inputDim3;
+        bool outOfBound;
+        if constexpr (IDX_DIM == DIM_2) {
+            outOfBound = (batchDst < 0 || batchDst >= tilingData_->inputDim0 ||
+                          scatterDst < 0 || scatterDst + updatesDimAxis > inputDimAxis);
+        } else {
+            outOfBound = (scatterDst < 0 || scatterDst + updatesDimAxis > inputDimAxis);
+        }
+        if (!outOfBound) {
+            int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
+                               tilingData_->inputDim3;
 
-        int64_t srcIndex = (srcStart + i) * colsTotal;
-        for (int64_t j = 0; j < loopNum; j++) {
-            int64_t cols = (j == loopNum - 1) ? (colsTotal - j * tilingData_->loopLength) : tilingData_->loopLength;
-            int64_t srcOffset = (srcIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
-            int64_t dstOffset = (dstIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
-            CopyInAndOut(srcOffset, dstOffset, cols);
+            int64_t srcIndex = (srcStart + i) * colsTotal;
+            for (int64_t j = 0; j < loopNum; j++) {
+                int64_t cols = (j == loopNum - 1) ? (colsTotal - j * tilingData_->loopLength) : tilingData_->loopLength;
+                int64_t srcOffset = (srcIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
+                int64_t dstOffset = (dstIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
+                CopyInAndOut(srcOffset, dstOffset, cols);
+            }
         }
     }
 }
@@ -293,13 +318,12 @@ template <typename IDX_T, const uint16_t SIMD_MODE>
 template <const uint16_t IDX_DIM>
 __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode1(int64_t colsAlign)
 {
-    // indice -> b, 2 or b
-    // update -> b1, o, s1, i
-    // output -> b, o, s, i
     int64_t srcStart = blockIdx_ * tilingData_->blockFactor;
     int64_t srcEnd = srcStart + curCoreData_ - 1;
     int64_t endBatch = srcEnd / (tilingData_->updatesDim1 * tilingData_->updatesDim2);
     int64_t loopNum = Ops::Base::CeilDiv(tilingData_->updatesDim3, tilingData_->loopLength);
+    int64_t inputDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->inputDim2 : tilingData_->inputDim3;
+    int64_t updatesDimAxis = (tilingData_->axis == SECOND_LAST_DIM) ? tilingData_->updatesDim2 : tilingData_->updatesDim3;
     for (int64_t i = 0; i < curCoreData_; i++) {
         int64_t srcIdx = srcStart + i;
         int64_t batchI = srcIdx / (tilingData_->updatesDim1 * tilingData_->updatesDim2);
@@ -310,16 +334,26 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode1(in
         int64_t batchDst = batchI;
         int64_t scatterDst = scatterI;
         GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
-        int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
-                           tilingData_->inputDim3;
+        int64_t indexValue = scatterDst - scatterI;
+        bool outOfBound;
+        if constexpr (IDX_DIM == DIM_2) {
+            outOfBound = (batchDst < 0 || batchDst >= tilingData_->inputDim0 ||
+                          indexValue < 0 || indexValue + updatesDimAxis > inputDimAxis);
+        } else {
+            outOfBound = (indexValue < 0 || indexValue + updatesDimAxis > inputDimAxis);
+        }
+        if (!outOfBound) {
+            int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
+                               tilingData_->inputDim3;
 
-        int64_t srcIndex = (srcStart + i) * tilingData_->updatesDim3;
-        for (int64_t j = 0; j < loopNum; j++) {
-            int64_t cols =
-                (j == loopNum - 1) ? (tilingData_->updatesDim3 - j * tilingData_->loopLength) : tilingData_->loopLength;
-            int64_t srcOffset = (srcIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
-            int64_t dstOffset = (dstIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
-            CopyInAndOut(srcOffset, dstOffset, cols);
+            int64_t srcIndex = (srcStart + i) * tilingData_->updatesDim3;
+            for (int64_t j = 0; j < loopNum; j++) {
+                int64_t cols =
+                    (j == loopNum - 1) ? (tilingData_->updatesDim3 - j * tilingData_->loopLength) : tilingData_->loopLength;
+                int64_t srcOffset = (srcIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
+                int64_t dstOffset = (dstIndex + j * tilingData_->loopLength) * tilingData_->dtypeSize;
+                CopyInAndOut(srcOffset, dstOffset, cols);
+            }
         }
     }
 }
