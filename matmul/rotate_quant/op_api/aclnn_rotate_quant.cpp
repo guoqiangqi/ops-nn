@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "aclnn_rotate_quant.h"
@@ -55,11 +55,9 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {
-    op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_FLOAT};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {
-    op::DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {op::DataType::DT_FLOAT8_E8M0};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
@@ -88,7 +86,8 @@ static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     return EMPTY_LIST;
 }
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
+static bool CheckNotNull(
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(rotation, return false);
@@ -111,22 +110,30 @@ static bool CheckDtypeValid(
         auto scaleList = GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES_MX);
         OP_CHECK(
             std::find(outList.begin(), outList.end(), yDtype) != outList.end(),
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor yOut should be in dtype support list %s", op::ToString(outList).GetString()),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Tensor yOut should be in dtype support list %s",
+                op::ToString(outList).GetString()),
             return false);
         OP_CHECK(
             std::find(scaleList.begin(), scaleList.end(), scaleOut->GetDataType()) != scaleList.end(),
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor scaleOut should be in dtype support list %s", op::ToString(scaleList).GetString()),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Tensor scaleOut should be in dtype support list %s",
+                op::ToString(scaleList).GetString()),
             return false);
     } else {
         auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES_INT);
         auto scaleList = GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES_INT);
         OP_CHECK(
             std::find(outList.begin(), outList.end(), yDtype) != outList.end(),
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor yOut should be in dtype support list %s", op::ToString(outList).GetString()),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Tensor yOut should be in dtype support list %s",
+                op::ToString(outList).GetString()),
             return false);
         OP_CHECK(
             std::find(scaleList.begin(), scaleList.end(), scaleOut->GetDataType()) != scaleList.end(),
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor scaleOut should be in dtype support list %s", op::ToString(scaleList).GetString()),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Tensor scaleOut should be in dtype support list %s",
+                op::ToString(scaleList).GetString()),
             return false);
     }
     return true;
@@ -148,16 +155,27 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
     OP_CHECK(N % K == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by K."), return false);
     int64_t nKRatio = N / K;
     if (scaleDtype == op::DataType::DT_FLOAT8_E8M0) {
-        OP_CHECK(K == 32 || K == 64 || K == 128, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation last dim size must be in [32, 64, 128]."), return false);
+        OP_CHECK(
+            K == 32 || K == 64 || K == 128,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation last dim size must be in [32, 64, 128]."), return false);
         auto xDimNum = xShape.GetDimNum();
-        OP_CHECK(xDimNum >= 1 && xDimNum <= MAX_X_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor dim num should be in range [1, 7]."), return false);
+        OP_CHECK(
+            xDimNum >= 1 && xDimNum <= MAX_X_DIM_NUM,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor dim num should be in range [1, 7]."), return false);
         auto rotDimNum = rotShape.GetDimNum();
-        OP_CHECK(rotDimNum >= MIN_ROT_DIM_NUM && rotDimNum <= MAX_ROT_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation tensor dim num should be in range [2, 3]."), return false);
+        OP_CHECK(
+            rotDimNum >= MIN_ROT_DIM_NUM && rotDimNum <= MAX_ROT_DIM_NUM,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation tensor dim num should be in range [2, 3]."), return false);
 
         if (rotDimNum == MIN_ROT_DIM_NUM) {
-            OP_CHECK(rotShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix shape should be (%d, %d).", K, K), return false);
+            OP_CHECK(
+                rotShape.GetDim(0) == K,
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix shape should be (%d, %d).", K, K), return false);
         } else {
-            OP_CHECK(rotShape.GetDim(0) == nKRatio && rotShape.GetDim(1) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix shape should be (%d, %d, %d).", nKRatio, K, K), return false);
+            OP_CHECK(
+                rotShape.GetDim(0) == nKRatio && rotShape.GetDim(1) == K,
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix shape should be (%d, %d, %d).", nKRatio, K, K),
+                return false);
         }
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(yOut, xShape, return false);
         op::Shape expectScaleShape = xShape;
@@ -168,22 +186,42 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
     }
 
     OP_CHECK(xShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 2D."), return false);
-    OP_CHECK(rotShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation tensor should be 2D."), return false);
-    OP_CHECK(rotShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix must be a square matrix."), return false);
+    OP_CHECK(
+        rotShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation tensor should be 2D."),
+        return false);
+    OP_CHECK(
+        rotShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix must be a square matrix."),
+        return false);
     if (yDtype == op::DataType::DT_INT8) {
-        OP_CHECK(N % N_DIM_ALIGNMENT == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by 8 for INT8 output."), return false);
-        OP_CHECK(yShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut tensor should be 2D."), return false);
+        OP_CHECK(
+            N % N_DIM_ALIGNMENT == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by 8 for INT8 output."),
+            return false);
+        OP_CHECK(
+            yShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut tensor should be 2D."), return false);
         OP_CHECK(yShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim0 should equal M."), return false);
-        OP_CHECK(yShape.GetDim(1) == N, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim1 should equal N for INT8 output."), return false);
-        OP_CHECK(scaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut tensor should be 1D."), return false);
-        OP_CHECK(scaleShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut dim0 should equal M."), return false);
+        OP_CHECK(
+            yShape.GetDim(1) == N, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim1 should equal N for INT8 output."),
+            return false);
+        OP_CHECK(
+            scaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut tensor should be 1D."),
+            return false);
+        OP_CHECK(
+            scaleShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut dim0 should equal M."), return false);
     } else if (yDtype == op::DataType::DT_INT32) {
-        OP_CHECK(N % N_DIM_ALIGNMENT == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by 8 for INT32 output."), return false);
-        OP_CHECK(yShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut tensor should be 2D."), return false);
+        OP_CHECK(
+            N % N_DIM_ALIGNMENT == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N must be divisible by 8 for INT32 output."),
+            return false);
+        OP_CHECK(
+            yShape.GetDimNum() == DIM_MIN, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut tensor should be 2D."), return false);
         OP_CHECK(yShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim0 should equal M."), return false);
-        OP_CHECK(yShape.GetDim(1) == N / INT4_NUMS_IN_INT32_SPACE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim1 should equal N/8 for INT32 output."), return false);
-        OP_CHECK(scaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut tensor should be 1D."), return false);
-        OP_CHECK(scaleShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut dim0 should equal M."), return false);
+        OP_CHECK(
+            yShape.GetDim(1) == N / INT4_NUMS_IN_INT32_SPACE,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOut dim1 should equal N/8 for INT32 output."), return false);
+        OP_CHECK(
+            scaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut tensor should be 1D."),
+            return false);
+        OP_CHECK(
+            scaleShape.GetDim(0) == M, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleOut dim0 should equal M."), return false);
     }
     return true;
 }
@@ -194,8 +232,9 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* rotation, const acl
     auto rotFormat = rotation->GetStorageFormat();
     auto yFormat = yOut->GetStorageFormat();
     auto scaleFormat = scaleOut->GetStorageFormat();
-    bool noSupportFormat = ((xFormat == Format::FORMAT_FRACTAL_NZ) || (rotFormat == Format::FORMAT_FRACTAL_NZ) ||
-                            (yFormat == Format::FORMAT_FRACTAL_NZ) || (scaleFormat == Format::FORMAT_FRACTAL_NZ));
+    bool noSupportFormat =
+        ((xFormat == Format::FORMAT_FRACTAL_NZ) || (rotFormat == Format::FORMAT_FRACTAL_NZ) ||
+         (yFormat == Format::FORMAT_FRACTAL_NZ) || (scaleFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "RotateQuant currently only supports ND format.");
         return false;
@@ -208,10 +247,14 @@ static bool CheckAlphaDtype(const aclTensor* alpha)
     if (alpha == nullptr) {
         return true;
     }
-    OP_CHECK(alpha->GetDataType() == op::DataType::DT_BF16, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be bf16 type."), return false);
+    OP_CHECK(
+        alpha->GetDataType() == op::DataType::DT_BF16,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be bf16 type."), return false);
     auto alphaShape = alpha->GetViewShape();
     OP_CHECK(alphaShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be 1D."), return false);
-    OP_CHECK(alphaShape.GetDim(0) == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor shape should be (1,)."), return false);
+    OP_CHECK(
+        alphaShape.GetDim(0) == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor shape should be (1,)."),
+        return false);
     return true;
 }
 
@@ -219,29 +262,43 @@ static bool CheckAxisValid(int64_t axis, const aclTensor* x)
 {
     auto xShape = x->GetViewShape();
     int64_t lastDim = xShape.GetDimNum() - 1;
-    OP_CHECK(axis == -1 || axis == lastDim, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis must be in -1 or %ld.", lastDim), return false);
+    OP_CHECK(
+        axis == -1 || axis == lastDim, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis must be in -1 or %ld.", lastDim),
+        return false);
     return true;
 }
 
 static bool CheckRoundModeValid(const char* roundModeValue, const aclTensor* yOut)
 {
     const std::string roundMode = std::string(roundModeValue);
-    OP_CHECK(roundMode == "rint" || roundMode == "floor" || roundMode == "round", 
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "round_mode should be one of {rint, floor, round}."), return false);
+    OP_CHECK(
+        roundMode == "rint" || roundMode == "floor" || roundMode == "round",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "round_mode should be one of {rint, floor, round}."), return false);
     if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
-        OP_CHECK(roundMode == "rint", 
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When yOut's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."), return false);
+        OP_CHECK(
+            roundMode == "rint",
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "When yOut's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."),
+            return false);
     }
     return true;
 }
 
 static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 {
-    OP_CHECK(scaleAlg >= 0 && scaleAlg <= 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be in range [0, 2], scaleAlg [%ld].", scaleAlg), return false);
+    OP_CHECK(
+        scaleAlg >= 0 && scaleAlg <= 2,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be in range [0, 2], scaleAlg [%ld].", scaleAlg), return false);
     if (yOut->GetDataType() == op::DataType::DT_FLOAT4_E2M1) {
-        OP_CHECK(scaleAlg == 0 || scaleAlg == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 2 for MXFP4 output."), return false);
-    } else if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
-        OP_CHECK(scaleAlg == 0 || scaleAlg == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 1 for MXFP8 output."), return false);
+        OP_CHECK(
+            scaleAlg == 0 || scaleAlg == 2,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 2 for MXFP4 output."), return false);
+    } else if (
+        yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
+        OP_CHECK(
+            scaleAlg == 0 || scaleAlg == 1,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 1 for MXFP8 output."), return false);
     }
     return true;
 }
@@ -280,7 +337,8 @@ static bool CheckTransValid(bool trans)
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* yOut, const aclTensor* scaleOut)
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* yOut,
+    const aclTensor* scaleOut)
 {
     CHECK_RET(CheckNotNull(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_INVALID);
@@ -306,9 +364,9 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 }; // namespace
 
 aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
-    char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans,
-    aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, char* roundMode,
+    int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rotation, alpha), DFX_OUT(yOut, scaleOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -346,8 +404,8 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     int64_t dstDtype = static_cast<int64_t>(yDtype);
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
-        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg,
-        static_cast<float>(dstTypeMax), trans, dstDtype, yOut, scaleOut, uniqueExecutor.get());
+        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
+        trans, dstDtype, yOut, scaleOut, uniqueExecutor.get());
 
     const aclTensor* y = std::get<0>(result);
     const aclTensor* scale = std::get<1>(result);

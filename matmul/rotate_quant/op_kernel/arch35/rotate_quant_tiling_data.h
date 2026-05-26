@@ -32,19 +32,19 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     uint32_t baseM = 0;
     uint32_t baseN = 0;
     uint32_t baseK = 0;
-    uint32_t nKRatio = 0;       // N/K的比例（numBlocks）
-    uint32_t tailML1 = 0;       // 最后一个tile的blkM（余数或mL1）
-    
+    uint32_t nKRatio = 0; // N/K的比例（numBlocks）
+    uint32_t tailML1 = 0; // 最后一个tile的blkM（余数或mL1）
+
     // dstTypeMax相关参数
     float dstTypeMax = 0.0;
-    float invDstTypeMax = 0.0;  // dstTypeMax的倒数
-    
+    float invDstTypeMax = 0.0; // dstTypeMax的倒数
+
     // 属性参数
-    int32_t axis = 0;           // reduce轴
-    int32_t roundMode = 0;      // round模式（0:rint, 1:round, 2:floor）
-    int32_t scaleAlg = 0;       // scale算法
-    uint8_t trans = 0;          // 是否转置（0:false, 1:true）
-    uint8_t hasAlpha = 0;       // alpha是否有值（0:false, 1:true）
+    int32_t axis = 0;      // reduce轴
+    int32_t roundMode = 0; // round模式（0:rint, 1:round, 2:floor）
+    int32_t scaleAlg = 0;  // scale算法
+    uint8_t trans = 0;     // 是否转置（0:false, 1:true）
+    uint8_t hasAlpha = 0;  // alpha是否有值（0:false, 1:true）
 };
 #pragma pack(pop)
-}  // namespace RotateQuantAptOpt
+} // namespace RotateQuantAptOpt
