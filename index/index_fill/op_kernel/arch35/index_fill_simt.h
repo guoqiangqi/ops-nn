@@ -20,19 +20,18 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "index_fill_common.h"
 
-#include "simt_api/asc_simt.h"
 namespace IndexFill {
 using namespace AscendC;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtComputeByIndices(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtComputeByIndices(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
      COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtComputeByN(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtComputeByN(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
      COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -66,12 +65,12 @@ private:
 };
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum,
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum,
     __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n)
 {
-    COM_T threadIdx = static_cast<COM_T>(blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(blockNum * Simt::GetThreadNum());
-    for (COM_T idx = threadIdx; idx < indicesNum; idx += threadNum) {
+    COM_T threadIdxLocal = static_cast<COM_T>(blockIdx * blockDim.x + threadIdx.x);
+    COM_T threadNumLocal = static_cast<COM_T>(blockNum * blockDim.x);
+    for (COM_T idx = threadIdxLocal; idx < indicesNum; idx += threadNumLocal) {
         INDEX_TYPE nIdx = static_cast<INDEX_TYPE>(indices[idx]);
         nIdx = nIdx >= 0 ? nIdx : nIdx + n;
         if (nIdx < 0 || nIdx >= n) {
@@ -90,8 +89,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::BuildIndicesMask
 
     uint64_t n = tilingData_->n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);
-    AscendC::Simt::VF_CALL<IndexFillSimtMaskFill<T, INDEX_TYPE, COM_T>>(
-        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
+    asc_vf_call<IndexFillSimtMaskFill<T, INDEX_TYPE, COM_T>>(
+        dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
     SyncAll();
 }
 
@@ -157,21 +156,31 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
     }
 
     int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
-    int64_t offset = 0;
-    for (int64_t idx = 0; idx < loopSize - 1; idx++) {
-        offset = idx * tilingData_->blockSize;
-        CopyIn(offset, tilingData_->blockSize);
-        CopyOut(offset, tilingData_->blockSize);
+    if (loopSize <= 0) {
+        return;
     }
 
-    // 尾块搬运
-    offset = (loopSize - 1) * tilingData_->blockSize;
-    int64_t dataLen = tilingData_->blockSize;
+    int64_t blockSize = tilingData_->blockSize;
+    int64_t lastDataLen = blockSize;
     if (blockIdx_ == tilingData_->simdUsedCoreNum - 1) {
-        dataLen = tilingData_->tailBlockSize;
+        lastDataLen = tilingData_->tailBlockSize;
     }
-    CopyIn(offset, dataLen);
-    CopyOut(offset, dataLen);
+
+    if (loopSize == 1) {
+        CopyIn(0, lastDataLen);
+        CopyOut(0, lastDataLen);
+        return;
+    }
+
+    CopyIn(0, blockSize);
+    for (int64_t idx = 1; idx < loopSize - 1; idx++) {
+        CopyIn(idx * blockSize, blockSize);
+        CopyOut((idx - 1) * blockSize, blockSize);
+    }
+
+    CopyIn((loopSize - 1) * blockSize, lastDataLen);
+    CopyOut((loopSize - 2) * blockSize, blockSize);
+    CopyOut((loopSize - 1) * blockSize, lastDataLen);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -199,7 +208,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
         COM_T magic_q = 0;
         GetUintDivMagicAndShift(magic_q, shift_q, q);
 
-        AscendC::Simt::VF_CALL<IndexFillSimtComputeByIndices<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
+        asc_vf_call<IndexFillSimtComputeByIndices<T, INDEX_TYPE, COM_T>>(dim3{THREAD_NUM}, y,
             (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
     } else {
         // 否则，使用n * p * q做simt遍历.
@@ -215,19 +224,19 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
         GetUintDivMagicAndShift(magic_q, shift_q, q);
 
         // 执行index_fill核心逻辑
-        AscendC::Simt::VF_CALL<IndexFillSimtComputeByN<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
+        asc_vf_call<IndexFillSimtComputeByN<T, INDEX_TYPE, COM_T>>(dim3{THREAD_NUM}, y,
             (__gm__ int8_t*)maskGm_.GetPhyAddr(), fillValue, process_num, p, n, q, shift_n, magic_n, shift_q, magic_q);
     }
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtComputeByIndices(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtComputeByIndices(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
     COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q)
 {
     COM_T threadIdxLocal = static_cast<COM_T>(blockIdx.x * blockDim.x + threadIdx.x);
-    COM_T threadNum = static_cast<COM_T>(gridDim.x * blockDim.x);
+    COM_T threadNumLocal = static_cast<COM_T>(gridDim.x * blockDim.x);
 
-    for (COM_T i = threadIdxLocal; i < total_num; i += threadNum) {
+    for (COM_T i = threadIdxLocal; i < total_num; i += threadNumLocal) {
         COM_T sliceId = Simt::UintDiv(i, magic, shift);
         COM_T innerId = i - (sliceId * slice_size);
         INDEX_TYPE nIdx = static_cast<INDEX_TYPE>(indices[sliceId]);
@@ -243,7 +252,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtComputeByN(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtComputeByN(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
     COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q)
 {
     COM_T threadIdxLocal = static_cast<COM_T>(blockIdx.x * blockDim.x + threadIdx.x);
