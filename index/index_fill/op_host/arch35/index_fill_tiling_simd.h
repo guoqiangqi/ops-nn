@@ -56,6 +56,8 @@ private:
 private:
     void CalcUsedCoreNum();
     void CalcUBBlock();
+    void DoIndicesTilingTask();
+    int64_t CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype);
 };
 
 }  // namespace optiling

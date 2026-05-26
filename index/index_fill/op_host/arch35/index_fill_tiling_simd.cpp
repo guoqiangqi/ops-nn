@@ -38,6 +38,39 @@ bool IndexFillSimdTiling::IsCapable()
     return true;
 }
 
+int64_t IndexFillSimdTiling::CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype)
+{
+    int64_t indicesDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(indicesDtype));
+    int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesDtype, indicesUbFactor, false));
+    int64_t vfLen = Ops::Base::GetVRegSize(context_) / indicesDtypeSize;
+    int64_t indicesBuffSize = Ops::Base::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * indicesDtypeSize + UB_AGLIN_VALUE;
+    int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)            // indicesQueue占用的大小
+        + Ops::Base::CeilAlign(indicesBuffSize, UB_AGLIN_VALUE)                                                            // indicesBuff占用的大小
+        + Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)), UB_AGLIN_VALUE)                    // uniqueIdBuff占用的大小
+        + Ops::Base::CeilAlign(sortNeedTmpSize, UB_AGLIN_VALUE);                                                           // sort排序占用的tmp大小
+    return calcBufSize;
+}
+
+void IndexFillSimdTiling::DoIndicesTilingTask()
+{
+    uint64_t availableUb = ubSize_ - SIMT_DCACHE_SIZE;
+    int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
+    int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
+
+    int64_t indicesNum = static_cast<int64_t>(inputData.indicesNum);
+    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(availableUb), static_cast<int64_t>(UB_AGLIN_VALUE));
+    int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
+    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
+    int64_t indicesUbFactor = maxUbIndicesNum;
+    int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
+    while (calcBufSize > maxUbAvailable) {
+        indicesUbFactor = indicesUbFactor - 1024;
+        calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
+    }
+
+    inputData.indicesUbFactor = indicesUbFactor;
+}
+
 void IndexFillSimdTiling::CalcUsedCoreNum()
 {
     // usedCoreNumPN表示PN两个维度使用的核数.
@@ -110,6 +143,7 @@ ge::graphStatus IndexFillSimdTiling::DoOpTiling()
 {
     CalcUsedCoreNum();
     CalcUBBlock();
+    DoIndicesTilingTask();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -161,6 +195,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
+    tilingData->indicesUbFactor = inputData.indicesUbFactor;
 }
 
 void IndexFillSimdTiling::DumpTilingInfo()
