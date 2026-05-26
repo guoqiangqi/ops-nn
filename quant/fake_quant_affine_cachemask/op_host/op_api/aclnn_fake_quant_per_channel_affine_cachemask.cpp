@@ -18,6 +18,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "opdev/tensor_view_utils.h"
 #include "fake_quant_common.h"
+#include "aclnn_util.h"
 
 using namespace op;
 using namespace FakeQuantCommon;
@@ -191,7 +192,16 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr && scaleContiguous!= nullptr && zeroPointContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     aclTensor* fakeQuantOut = nullptr, *fakeQuantMask = nullptr;
-    if (axis != 0) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        // arch35 (ascend950): kernel 支持任意单轴，直接传 axis，不做 transpose
+        int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
+        int64_t positiveAxis = MakeWrapDim(axis, selfDimNum);
+        auto result = l0op::FakeQuantAffineCachemask(
+            selfContiguous, scaleContiguous, zeroPointContiguous,
+            positiveAxis, quantMin, quantMax, uniqueExecutor.get());
+        fakeQuantOut = std::get<0>(result);
+        fakeQuantMask = std::get<1>(result);
+    } else if (axis != 0) {
         aclIntArray* axes = GetTransposeArray(selfContiguous, axis, uniqueExecutor.get());
         CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -200,7 +210,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
         CHECK_RET(selfTranspose != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto result = l0op::FakeQuantAffineCachemask(
-            selfTranspose, scaleContiguous, zeroPointContiguous, quantMin, quantMax, uniqueExecutor.get());
+            selfTranspose, scaleContiguous, zeroPointContiguous, 0, quantMin, quantMax, uniqueExecutor.get());
         auto fakeOut = std::get<0>(result);
         auto maskOut = std::get<1>(result);
         CHECK_RET(fakeOut != nullptr && maskOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -212,7 +222,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
         fakeQuantMask = const_cast<aclTensor*>(l0op::Transpose(maskOut, axes, uniqueExecutor.get()));
     } else {
         auto result = l0op::FakeQuantAffineCachemask(
-            selfContiguous, scaleContiguous, zeroPointContiguous, quantMin, quantMax, uniqueExecutor.get());
+            selfContiguous, scaleContiguous, zeroPointContiguous, 0, quantMin, quantMax, uniqueExecutor.get());
         fakeQuantOut = std::get<0>(result);
         fakeQuantMask = std::get<1>(result);
     }
