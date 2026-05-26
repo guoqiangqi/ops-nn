@@ -106,8 +106,9 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     OP_LOGD("QuantizeAddLayerNorm", "dataTypeSize: %d", dataTypeSize);
     int64_t qdtype = *context->GetAttrs()->GetInt(0);
     int64_t axis = *context->GetAttrs()->GetInt(1);
-    float eps = *context->GetAttrs()->GetFloat(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, eps);
+    const float* attrEps = context->GetAttrs()->GetFloat(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrEps);
+    float eps = *attrEps;
     bool enableAdditionalOutput = *context->GetAttrs()->GetBool(3);
 
     OP_LOGD(
