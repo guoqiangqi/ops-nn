@@ -22,9 +22,7 @@
 
 namespace Conv2DV2Key {
 using namespace ConvKey;
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) && \
-    defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
 ,                                                                                                                    \
 ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                                                                  \
