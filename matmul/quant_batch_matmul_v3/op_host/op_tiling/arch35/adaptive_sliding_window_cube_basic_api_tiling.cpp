@@ -84,8 +84,9 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
     bool capable =
-        ((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
-        inputParams_.bFormat == ge::FORMAT_ND;
+        (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
+         inputParams_.bFormat == ge::FORMAT_ND) ||
+        IsWeightNzCubeBasicApiCapable(inputParams_);
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
@@ -174,7 +175,11 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    CalculateNBufferNum4Cube();
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        CalculateNBufferNum4WeightNzCube();
+    } else {
+        CalculateNBufferNum4Cube();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -209,6 +214,17 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
     }
 }
 
+void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4WeightNzCube()
+{
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint32_t dbA =
+        basicTiling_.stepKa > 0 ? static_cast<uint32_t>(basicTiling_.depthA1 / basicTiling_.stepKa) : L1_TWO_BUFFER;
+    uint32_t dbB =
+        basicTiling_.stepKb > 0 ? static_cast<uint32_t>(basicTiling_.depthB1 / basicTiling_.stepKb) : L1_TWO_BUFFER;
+    tilingData_.matmulTiling.nBufferNum = (dbA > 1U && dbB > 1U) ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+}
+
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
@@ -223,10 +239,48 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
     }
 }
 
+void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus4WeightNz()
+{
+    // Mirror AdaptiveSlidingWindowCubeTiling::UpdateAFullLoadStatus so the WeightNz BasicAPI path
+    // sees the same A-full-load decision as the low-api cube path.
+    if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock ||
+        inputParams_.cDtype == ge::DT_INT32) {
+        isAFullLoad_ = false;
+        return;
+    }
+    uint64_t realBaseMSize = compileInfo_.supportMmadS8S4 || adaptiveWin_.mBaseTailSplitCnt == 1UL ?
+                                 adaptiveWin_.baseM :
+                                 adaptiveWin_.mTailMain;
+    uint64_t singleCoreASizeWithFullLoad =
+        realBaseMSize *
+        (inputParams_.transA ?
+             GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK), inputParams_.aDtype) :
+             ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype), CUBE_REDUCE_BLOCK));
+    constexpr uint64_t A_L1_LOAD_THRESHOLD = 256 * 1024UL;
+    bool blockCntCmp = (adaptiveWin_.mBlockCnt <= adaptiveWin_.nBlockCnt);
+    if (compileInfo_.supportMmadS8S4) {
+        blockCntCmp = true;
+    }
+    isAFullLoad_ =
+        singleCoreASizeWithFullLoad <= A_L1_LOAD_THRESHOLD && blockCntCmp &&
+        (((adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.mBlockCnt == 2UL || adaptiveWin_.mBlockCnt == 4UL) &&
+          aicoreParams_.aicNum >= adaptiveWin_.mBlockCnt && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0) ||
+         adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
+    if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
+        adaptiveWin_.baseM = realBaseMSize;
+        adaptiveWin_.mBaseTailSplitCnt = 1UL;
+        adaptiveWin_.mTailMain = 0UL;
+    }
+}
+
 void AdaptiveSlidingWindowCubeBasicAPITiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        UpdateAFullLoadStatus4WeightNz();
+        return;
+    }
     UpdateAFullLoadStatus();
 }
 
@@ -245,7 +299,17 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalcTailRoundBasicBlockSplit()
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    if (inputParams_.isDoubleScale) {
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        // Mirror qbmm_cube_weight_nz_tensor_api_blaze.h GetWeightNzQuantMode logic on host side.
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
+        if (inputParams_.isDoubleScale) {
+            tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+            tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+        } else if (inputParams_.isPerTensor) {
+            tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+        }
+    } else if (inputParams_.isDoubleScale) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPerTensor) {
