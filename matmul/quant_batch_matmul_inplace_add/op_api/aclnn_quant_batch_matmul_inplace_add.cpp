@@ -180,13 +180,6 @@ static inline bool IsHiFloat8Input(const aclTensor* x1, const aclTensor* x2)
 
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
-    if (k == 0) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2", FormatString("K=%ld", k).c_str(),
-            "The K dimension of x1 and x2 must be positive.");
-        return false;
-    }
-
     if (m <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", FormatString("M=%ld", m).c_str(),
@@ -367,12 +360,6 @@ static aclnnStatus CheckExpectedShapes(
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2Scale", op::ToString(params.x2Scale->GetViewShape()).GetString(),
             FormatString("The shape of x2Scale must be %s.", op::ToString(x2ScaleExpectShape).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.yRef->GetViewShape() != yExpectShape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef", op::ToString(params.yRef->GetViewShape()).GetString(),
-            FormatString("The shape of yRef must be %s.", op::ToString(yExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.yRef->GetViewShape() != yExpectShape) {
