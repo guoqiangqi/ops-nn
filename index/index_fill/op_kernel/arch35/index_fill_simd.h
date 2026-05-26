@@ -210,7 +210,7 @@ __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GetMask(uint64
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
-    pipe_->Reset();
+    pipe_.Reset();
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(indicesBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
