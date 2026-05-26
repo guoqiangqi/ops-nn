@@ -165,6 +165,9 @@ private:
             LocalTensor<T> betaLocal = weightBuf04.template Get<T>();
             DataCopyEx(betaLocal, this->betaGm, this->numLastDim);
         }
+        LocalTensor<float> tmpConst = weightBuf03.template Get<float>();
+        Duplicate<float>(tmpConst, 127.0f, 8);
+        PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void ComputeRmsNorm(int32_t nums, int32_t elementCount, LocalTensor<T>& gammaLocal)
@@ -347,13 +350,17 @@ private:
         event_t eventSV;
         Abs(tmpTensor, srcTensor, size); // tmpLocal <-- |y * smooth1|
         PipeBarrier<PIPE_V>();
+        LocalTensor<float> tmpConst = weightBuf03.template Get<float>();
         for (int32_t rid = 0; rid < nums; ++rid) {
             ReduceMaxInplace(tmpTensor[rid * this->numLastDimAligned], this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            Div(tmpTensor[rid * this->numLastDimAligned], tmpConst, tmpTensor[rid * this->numLastDimAligned], 8);
+            PipeBarrier<PIPE_V>();
             eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
-            maxTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0); // Reduce
-            scaleTemp = DYNAMIC_QUANT_DIVIDEND / maxTemp;
+            // maxTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0); // Reduce
+            scaleTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0);
             scaleTensor.SetValue(rid, 1 / scaleTemp);
             eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventSV);
