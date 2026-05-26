@@ -319,15 +319,16 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
       if (IsConv8bit(inputTensor_.gradOutput->GetDataType()) || IsConv8bit(inputTensor_.input->GetDataType()) ||
         IsConv8bit(inputTensor_.weight->GetDataType()) || IsConv8bit(outputTensor_.gradInput->GetDataType()) ||
         IsConv8bit(outputTensor_.gradWeight->GetDataType())) {     
-      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-        "gradOutput, input, weight, gradInput, gradWeight", 
-        (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
-        + std::to_string(inputTensor_.input->GetDataType()) + ","
-        std::to_string(inputTensor_.weight->GetDataType()) + "," 
-        + std::to_string(outputTensor_.gradInput->GetDataType()) + ","
-        std::to_string(outputTensor_.gradWeight->GetDataType())).c_str(),
-        "the dtypes of [gradBias, gradOutput] must not be the DT_HIFLOAT8 or DT_FLOAT8_E4M3FN");
-      return false;
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+          "gradOutput, input, weight, gradInput, gradWeight",
+          "",
+          // (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
+          // + std::to_string(inputTensor_.input->GetDataType()) + ","
+          // std::to_string(inputTensor_.weight->GetDataType()) + "," 
+          // + std::to_string(outputTensor_.gradInput->GetDataType()) + ","
+          // std::to_string(outputTensor_.gradWeight->GetDataType())).c_str(),
+          "the dtypes of [gradBias, gradOutput] must not be the DT_HIFLOAT8 or DT_FLOAT8_E4M3FN");
+        return false;
     }
   }
   
