@@ -26,6 +26,7 @@ static constexpr int64_t UB_RESVERVED_SIZE = 2048;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD = 2;
+static constexpr int64_t HELP_BUFFER_SIZE = 2048;
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 {
@@ -121,7 +122,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
+    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER + HELP_BUFFER_SIZE;
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsMeetTargetCoreNum() const
@@ -181,7 +182,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
     splitData.hOutputInner = inputData.hX;
     splitData.wOutputInner = inputData.wX;
     int64_t halfInput = inputData.dX / 2;
-    splitData.dOutputInner = inputData.dStride;
+    splitData.dOutputInner = std::min(inputData.dStride, inputData.dX);
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
         int64_t right = Ops::Base::CeilDiv(halfInput, inputData.dStride);
@@ -212,7 +213,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
     splitData.dOutputInner = inputData.dX;
     splitData.wOutputInner = inputData.wX;
 
-    splitData.hOutputInner = inputData.hStride;
+    splitData.hOutputInner = std::min(inputData.hStride, inputData.hX);
     int64_t halfInput = inputData.hX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
@@ -221,7 +222,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.hOutputInner = mid * inputData.hStride;
+            splitData.hOutputInner = std::min(mid * inputData.hStride, inputData.hX);
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -241,9 +242,9 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
 {
     splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData.hStride;
-    splitData.dOutputInner = inputData.dStride;
-    splitData.wOutputInner = inputData.wStride;
+    splitData.hOutputInner = std::min(inputData.hStride, inputData.hX);
+    splitData.dOutputInner = std::min(inputData.dStride, inputData.dX);
+    splitData.wOutputInner = std::min(inputData.wStride, inputData.wX);
     int64_t halfInput = inputData.wX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
@@ -252,7 +253,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.wOutputInner = mid * inputData.wStride;
+            splitData.wOutputInner = std::min(mid * inputData.wStride, inputData.wX);
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -273,9 +274,9 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SplitUnalignDHW()
 {
     splitData.highAxisInner = 1;
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
-        splitData.hOutputInner = inputData.hStride;
-        splitData.wOutputInner = inputData.wStride;
-        splitData.dOutputInner = inputData.dStride;
+        splitData.hOutputInner = std::min(inputData.hStride, inputData.hX);
+        splitData.wOutputInner = std::min(inputData.wStride, inputData.wX);
+        splitData.dOutputInner = std::min(inputData.dStride, inputData.dX);
     } else {
         splitData.hOutputInner = inputData.hX;
         splitData.wOutputInner = inputData.wX;
