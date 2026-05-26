@@ -146,12 +146,12 @@ ge::graphStatus BatchNormV3InferTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
+        aicoreParams_.numBlocks = 7;
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
     } else {
-        aicoreParams_.numBlocks = compileInfo->coreNum;
+        aicoreParams_.numBlocks = 7;
         aicoreParams_.ubSize = compileInfo->ubSize;
     }
     return ge::GRAPH_SUCCESS;
