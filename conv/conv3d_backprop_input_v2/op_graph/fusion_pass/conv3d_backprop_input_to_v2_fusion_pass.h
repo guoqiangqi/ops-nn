@@ -99,6 +99,9 @@ protected:
 
 private:
     void InitMember();
+    bool CheckSocAndIntrinsic();
+    bool CheckDtypeAndSaveDescs(const ge::GNode& node);
+    bool CheckInputFormatAndAttrs(const ge::GNode& node, ge::TensorDesc& filterDesc);
     bool CheckTransposeNeeded(const ge::GNode& node);
     bool CheckShapeWhitelist(
         const std::vector<int64_t>& outputShape,
@@ -120,8 +123,22 @@ private:
         const std::vector<int32_t>& perm,
         const std::string& nodeName);
 
-    bool CheckSocAndIntrinsic();
-    bool CheckDtypeAndSaveDescs(const ge::GNode& node);
+    ge::es::EsTensorHolder CreateConvNode(
+        ge::es::EsGraphBuilder& builder,
+        const ge::es::EsTensorHolder& inputSize,
+        const ge::es::EsTensorHolder& filter,
+        const ge::es::EsTensorHolder& dedy,
+        const std::vector<int64_t>& strides,
+        const std::vector<int64_t>& pads,
+        const std::vector<int64_t>& dilations,
+        int64_t groups,
+        const std::string& format,
+        bool hf32);
+
+    ge::es::EsTensorHolder CreateOutputWithTranspose(
+        ge::es::EsGraphBuilder& builder,
+        const ge::es::EsTensorHolder& conv,
+        ge::GNode* convNode);
 
     ge::TensorDesc inputSizeDescD;
     ge::TensorDesc filterDescD;
