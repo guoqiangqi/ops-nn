@@ -17,7 +17,8 @@
  *
  * 字段分 5 组：
  *   - pattern 描述：axisNum / axisShape[9] / axisStride[9]（去 1 / 合轴 / 补 ARA 后的 pattern）
- *   - 多核切分：aBlkSplitAxisIdx / aBlkFactor / usedCoreNum
+ *   - 多核切分（fused aLoop）：aLoopCntTotal / aSplitChunkCnt / aBigCoreLoopCnt /
+ *              aSmallCoreLoopCnt / aBigCoreCnt / usedCoreNum
  *   - UB 切分：aSplitAxisIdx / rSplitAxisIdx / aUbFactor / aUbFactorAlign /
  *              rUbFactor / innerAProd[Align] / innerRProd[Align]
  *   - 外层 R loop 扁平化：rLoopCntTotal
@@ -37,10 +38,13 @@ struct EuclideanNormTilingData {
     int64_t axisStride[EUCLIDEAN_NORM_MAX_AXIS_NUM] = {0};     // 每根轴的 GM stride（按 element）
     // axisType[i] 由位置 i 的奇偶决定：i 偶→A，i 奇→R（A 起头 + 严格交替），不入 tilingdata
 
-    // ─── 多核切分（normal 模板：只切 A，且只切 1 根 A） ───
-    int32_t aBlkSplitAxisIdx = 0;
-    int64_t aBlkFactor = 0;
-    int32_t usedCoreNum = 0;
+    // ─── 多核切分（normal 模板：外层 A loop 全部 fuse 成线性计数，按 coreNum 均衡分核） ───
+    int64_t aLoopCntTotal = 0;                                 // ∏(outer A 整根) × aSplitChunkCnt
+    int64_t aSplitChunkCnt = 0;                                // CeilDiv(axisShape[aSplitAxisIdx], aUbFactor)
+    int64_t aBigCoreLoopCnt = 0;                               // 前 aBigCoreCnt 个核处理的 aLoop 数 (= aSmallCoreLoopCnt + 1，当 aBigCoreCnt>0)
+    int64_t aSmallCoreLoopCnt = 0;                             // 其余核处理的 aLoop 数 (= aLoopCntTotal / coreNum，floor)
+    int32_t aBigCoreCnt = 0;                                   // 大核个数 (= aLoopCntTotal % coreNum)
+    int32_t usedCoreNum = 0;                                   // 实际使用核数 (aSmallCoreLoopCnt>0 ? coreNum : aBigCoreCnt)
 
     // ─── UB 切分 ───
     int32_t aSplitAxisIdx = 0;

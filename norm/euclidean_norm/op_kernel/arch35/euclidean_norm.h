@@ -120,11 +120,13 @@ private:
     int64_t axisStride_[EUCLIDEAN_NORM_MAX_AXIS_NUM] = {0};
     int32_t aSplit_          = 0;
     int32_t rSplit_          = 0;
-    int32_t aBlkSplit_       = 0;
-    int64_t aBlkFactor_      = 0;
-    int32_t usedCoreNum_     = 0;
-    int64_t aBlkStart_       = 0;
-    int64_t aBlkEnd_         = 0;
+    // 多核（fused aLoop，§6）
+    int64_t aLoopCntTotal_    = 0;
+    int64_t aSplitChunkCnt_   = 0;
+    int64_t aBigCoreLoopCnt_  = 0;
+    int64_t aSmallCoreLoopCnt_= 0;
+    int32_t aBigCoreCnt_      = 0;
+    int32_t usedCoreNum_      = 0;
     int64_t aUbFactor_       = 0;
     int64_t aUbFactorAlign_  = 0;
     int64_t rUbFactor_       = 0;      // valid R count（GM dense 步距 / RLenOfChunk）
@@ -260,11 +262,14 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(
         axisShape_[i]  = td->axisShape[i];
         axisStride_[i] = td->axisStride[i];
     }
-    aSplit_          = td->aSplitAxisIdx;
-    rSplit_          = td->rSplitAxisIdx;
-    aBlkSplit_       = td->aBlkSplitAxisIdx;
-    aBlkFactor_      = td->aBlkFactor;
-    usedCoreNum_     = td->usedCoreNum;
+    aSplit_            = td->aSplitAxisIdx;
+    rSplit_            = td->rSplitAxisIdx;
+    aLoopCntTotal_     = td->aLoopCntTotal;
+    aSplitChunkCnt_    = td->aSplitChunkCnt;
+    aBigCoreLoopCnt_   = td->aBigCoreLoopCnt;
+    aSmallCoreLoopCnt_ = td->aSmallCoreLoopCnt;
+    aBigCoreCnt_       = td->aBigCoreCnt;
+    usedCoreNum_       = td->usedCoreNum;
     aUbFactor_       = td->aUbFactor;
     aUbFactorAlign_  = td->aUbFactorAlign;
     rUbFactor_       = td->rUbFactor;
@@ -302,15 +307,19 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Process: blockIdx 解码 + 外层 A loop（outerA + 中间 A + aChunk）
+// Process: fused aLoop 多核解码（§6.3）+ aLoopIdx unravel（§6.4）
 //
-// blockIdx 映射：
-//   slicesAtBlk = CeilDiv(axisShape[aBlkSplit], aBlkFactor)
-//   sliceIdx    = blockIdx % slicesAtBlk
-//   outerFlat   = blockIdx / slicesAtBlk
-// outerFlat 反推为 (idx < aBlkSplit 的 A 轴) 的多维 multi-idx，
-//   累加到 outerGmOff_base / outerOutOff_base，作为本核所有 chunk 的 GM/Out 基准。
-// 早退条件 = blockIdx >= usedCoreNum_（防止多余核走 stale 状态）。
+// blockIdx → [aLoopStart, aLoopEnd)：
+//   前 aBigCoreCnt 个核处理 aBigCoreLoopCnt 个 aLoop；
+//   其余核处理 aSmallCoreLoopCnt 个 aLoop；
+//   blockIdx ≥ usedCoreNum 早退（idle）。
+//
+// aLoopIdx unravel（行 major，aSplit chunk 在最内）：
+//   aSplitChunkIdx = aLoopIdx % aSplitChunkCnt
+//   rem            = aLoopIdx / aSplitChunkCnt
+//   for k in [aSplit-2, 0] step -2:  aIdx[k] = rem % axisShape[k]; rem /= axisShape[k]
+//
+// (aIdx[], aSplitChunkIdx) → GM/Out offset → DoOneAChunk + PostElewiseAndCopyOut
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
@@ -318,89 +327,49 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) return;
 
-    const int64_t aBlkAxisSize = axisShape_[aBlkSplit_];
-    const int64_t slicesAtBlk  = (aBlkAxisSize + aBlkFactor_ - 1) / aBlkFactor_;
-    const int64_t sliceIdx     = blockIdx % slicesAtBlk;
-    const int64_t outerFlat    = blockIdx / slicesAtBlk;
-
-    aBlkStart_ = sliceIdx * aBlkFactor_;
-    aBlkEnd_   = aBlkStart_ + aBlkFactor_;
-    if (aBlkEnd_ > aBlkAxisSize) aBlkEnd_ = aBlkAxisSize;
-
-    // ─── 反推 outerFlat → idx < aBlkSplit 的 A 轴 multi-idx ───
-    // 约定：从最内 outerA 到最外 outerA（i = aBlkSplit-1 → 0）依次取 mod/div
-    int64_t outerGmOff_base  = 0;
-    int64_t outerOutOff_base = 0;
-    {
-        int64_t cur = outerFlat;
-        for (int32_t i = aBlkSplit_ - 1; i >= 0; --i) {
-            if (i % 2 == 0) {     // A axis
-                const int64_t sz = axisShape_[i];
-                const int64_t ix = cur % sz;
-                cur /= sz;
-                outerGmOff_base  += ix * axisStride_[i];
-                outerOutOff_base += ix * outStride_[i];
-            }
-        }
+    // ─── §6.3 blockIdx → [aLoopStart, aLoopEnd) ───
+    int64_t aLoopStart;
+    int64_t aLoopEnd;
+    if (blockIdx < static_cast<int64_t>(aBigCoreCnt_)) {
+        aLoopStart = blockIdx * aBigCoreLoopCnt_;
+        aLoopEnd   = aLoopStart + aBigCoreLoopCnt_;
+    } else {
+        aLoopStart = static_cast<int64_t>(aBigCoreCnt_) * aBigCoreLoopCnt_
+                   + (blockIdx - static_cast<int64_t>(aBigCoreCnt_)) * aSmallCoreLoopCnt_;
+        aLoopEnd   = aLoopStart + aSmallCoreLoopCnt_;
     }
 
-    const bool sameRoot = (aBlkSplit_ == aSplit_);
-    // 中间 A 轴乘积（aBlkSplit < idx < aSplit, axisType=A）
-    int64_t middleAProd = 1;
-    for (int32_t i = aBlkSplit_ + 1; i < aSplit_; ++i) {
-        if (i % 2 == 0) middleAProd *= axisShape_[i];
-    }
+    const int64_t aSplitAxisSize = axisShape_[aSplit_];
+    const int64_t aSplitStride   = axisStride_[aSplit_];
+    const int64_t aSplitOutStr   = outStride_[aSplit_];
 
-    const int64_t aBlkRange = sameRoot ? 1 : (aBlkEnd_ - aBlkStart_);
-    const int64_t aChunkCnt = sameRoot
-        ? ((aBlkEnd_ - aBlkStart_ + aUbFactor_ - 1) / aUbFactor_)
-        : ((axisShape_[aSplit_] + aUbFactor_ - 1) / aUbFactor_);
+    for (int64_t aLoopIdx = aLoopStart; aLoopIdx < aLoopEnd; ++aLoopIdx) {
+        // ─── §6.4 unravel aLoopIdx → (aIdx[outer A], aSplitChunkIdx) ───
+        int64_t rem            = aLoopIdx;
+        const int64_t aSplitChunkIdx = rem % aSplitChunkCnt_;
+        rem /= aSplitChunkCnt_;
 
-    for (int64_t midFlat = 0; midFlat < middleAProd; ++midFlat) {
-        // unravel middle A flat 到 GM offset 与 output offset 贡献，叠加 outerA 基准
-        int64_t midGmOff   = outerGmOff_base;
-        int64_t midOutOff  = outerOutOff_base;
-        int64_t cur        = midFlat;
-        for (int32_t i = aSplit_ - 1; i > aBlkSplit_; --i) {
-            if (i % 2 == 0) {
-                const int64_t sz = axisShape_[i];
-                const int64_t ix = cur % sz;
-                cur /= sz;
-                midGmOff  += ix * axisStride_[i];
-                midOutOff += ix * outStride_[i];
-            }
+        int64_t chunkGmOff  = 0;
+        int64_t chunkOutOff = 0;
+        // 从 aSplit 的左邻 A 向外侧依次拆（步长 -2 越过 R 轴）
+        for (int32_t k = aSplit_ - 2; k >= 0; k -= 2) {
+            const int64_t sz = axisShape_[k];
+            const int64_t ix = rem % sz;
+            rem /= sz;
+            chunkGmOff  += ix * axisStride_[k];
+            chunkOutOff += ix * outStride_[k];
         }
 
-        for (int64_t aBlkValIdx = 0; aBlkValIdx < aBlkRange; ++aBlkValIdx) {
-            int64_t outerGmOff  = midGmOff;
-            int64_t outerOutOff = midOutOff;
-            if (!sameRoot) {
-                const int64_t aBlkVal = aBlkStart_ + aBlkValIdx;
-                outerGmOff  += aBlkVal * axisStride_[aBlkSplit_];
-                outerOutOff += aBlkVal * outStride_[aBlkSplit_];
-            }
+        const int64_t aChunkStart = aSplitChunkIdx * aUbFactor_;
+        const int64_t aEnd        = aChunkStart + aUbFactor_;
+        const int64_t aLen        = (aEnd > aSplitAxisSize) ? (aSplitAxisSize - aChunkStart) : aUbFactor_;
+        if (aLen <= 0) continue;     // aLoopCntTotal 严格上界，正常不触发；防御性兜底
 
-            for (int64_t aChunk = 0; aChunk < aChunkCnt; ++aChunk) {
-                int64_t aChunkStart;
-                int64_t aLen;
-                if (sameRoot) {
-                    aChunkStart = aBlkStart_ + aChunk * aUbFactor_;
-                    const int64_t aEnd = aChunkStart + aUbFactor_;
-                    aLen = (aEnd > aBlkEnd_) ? (aBlkEnd_ - aChunkStart) : aUbFactor_;
-                } else {
-                    aChunkStart = aChunk * aUbFactor_;
-                    const int64_t aEnd = aChunkStart + aUbFactor_;
-                    aLen = (aEnd > axisShape_[aSplit_]) ? (axisShape_[aSplit_] - aChunkStart) : aUbFactor_;
-                }
-                if (aLen <= 0) continue;
+        chunkGmOff  += aChunkStart * aSplitStride;
+        chunkOutOff += aChunkStart * aSplitOutStr;
 
-                const int64_t chunkGmOff  = outerGmOff  + aChunkStart * axisStride_[aSplit_];
-                const int64_t chunkOutOff = outerOutOff + aChunkStart * outStride_[aSplit_];
-
-                DoOneAChunk(chunkGmOff, aLen);
-                PostElewiseAndCopyOut(chunkOutOff, aLen);
-            }
-        }
+        DoOneAChunk(chunkGmOff, aLen);
+        PostElewiseAndCopyOut(chunkOutOff, aLen);
     }
 }
 

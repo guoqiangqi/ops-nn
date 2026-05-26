@@ -16,7 +16,8 @@
  *   1) 读 axes 张量 + keep_dims attr  → 建 A/R 类型表
  *   2) 标准 4 步 pattern 预处理：去 1 / 合轴 / 补 leading A / 补 ARA
  *   3) 双切分：先定 aSplit + aUbFactor，再用剩余 UB 反解 rSplit + rUbFactor；R 全载时回头扩 A
- *   4) 多核切分（动态选 A 轴）
+ *   4) 多核切分（fused aLoop，§6）：aLoopCntTotal = ∏(outer A) × aSplitChunkCnt，
+ *      按 coreNum 均衡分大小核
  *   5) 算 rLoopCntTotal、UB sizes，填 tilingdata + tilingkey + blockDim + workspace=0
  *
  * Reducer = sum；EuclideanNorm 在 tiling 阶段与 reduce_sum 完全相同。
@@ -91,10 +92,13 @@ struct EuclideanNormCtx {
     int64_t innerRProd      = 0;
     int64_t innerRProdAlign = 0;
 
-    // 多核
-    int32_t aBlkSplitAxisIdx = 0;
-    int64_t aBlkFactor       = 0;
-    int32_t usedCoreNum      = 0;
+    // 多核（fused aLoop，按 coreNum 均衡分大小核）
+    int64_t aLoopCntTotal     = 0;
+    int64_t aSplitChunkCnt    = 0;
+    int64_t aBigCoreLoopCnt   = 0;
+    int64_t aSmallCoreLoopCnt = 0;
+    int32_t aBigCoreCnt       = 0;
+    int32_t usedCoreNum       = 0;
 
     // 外层 R loop
     int64_t rLoopCntTotal = 0;
@@ -580,50 +584,26 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, Eucli
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 8) 多核切分：选 A 轴 + 算 aBlkFactor + 算 usedCoreNum
+// 8) 多核切分（fused aLoop，§6）：把 aSplit 左侧所有 A 整根 + aSplit 的 outer chunk 数
+//    fuse 成一根线性计数 aLoopCntTotal，按 coreNum 均衡分到大小核。
 // ─────────────────────────────────────────────────────────────────────────────
-static void PickBlockSplitAAxis(EuclideanNormCtx& ctx)
-{
-    int64_t prodOuterA = 1;
-    int32_t pick = -1;
-    for (int32_t i = 0; i <= ctx.aSplitAxisIdx; ++i) {
-        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
-            const int64_t aSize = ctx.axisShape[static_cast<size_t>(i)];
-            if (prodOuterA * aSize >= ctx.coreNum) {
-                pick = i;
-                break;
-            }
-            prodOuterA *= aSize;
-        }
-    }
-    if (pick < 0) {
-        // 不够 coreNum：取 aSplit 自身
-        pick = ctx.aSplitAxisIdx;
-    }
-    ctx.aBlkSplitAxisIdx = pick;
-}
-
-static void ComputeBlkFactor(EuclideanNormCtx& ctx)
+static void ComputeFusedALoopSplit(EuclideanNormCtx& ctx)
 {
     int64_t outerAProd = 1;
-    for (int32_t i = 0; i < ctx.aBlkSplitAxisIdx; ++i) {
-        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
-            outerAProd *= ctx.axisShape[static_cast<size_t>(i)];
-        }
+    for (int32_t i = 0; i < ctx.aSplitAxisIdx; i += 2) {       // 严格 A R A R...，A 轴在偶位
+        outerAProd *= ctx.axisShape[static_cast<size_t>(i)];
     }
-    const int64_t coreNumEff = std::max<int64_t>(1, ctx.coreNum / outerAProd);
-    const int64_t aBlkAxis   = ctx.axisShape[static_cast<size_t>(ctx.aBlkSplitAxisIdx)];
+    const int64_t aSplitAxisSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
+    ctx.aSplitChunkCnt = Ops::Base::CeilDiv(aSplitAxisSize, ctx.aUbFactor);
+    ctx.aLoopCntTotal  = outerAProd * ctx.aSplitChunkCnt;
 
-    ctx.aBlkFactor = Ops::Base::CeilDiv(aBlkAxis, coreNumEff);
-
-    // 同根：aBlk 切完后还在同一根上做 aUbFactor 二次切，每核至少装一次 UB
-    if (ctx.aBlkSplitAxisIdx == ctx.aSplitAxisIdx) {
-        ctx.aBlkFactor = std::max(ctx.aBlkFactor, ctx.aUbFactor);
-    }
-
-    const int64_t slicesAtBlk = Ops::Base::CeilDiv(aBlkAxis, ctx.aBlkFactor);
-    ctx.usedCoreNum = static_cast<int32_t>(std::min(outerAProd * slicesAtBlk, ctx.coreNum));
-    ctx.usedCoreNum = std::max(ctx.usedCoreNum, 1);
+    ctx.aSmallCoreLoopCnt = ctx.aLoopCntTotal / ctx.coreNum;                       // floor
+    ctx.aBigCoreCnt       = static_cast<int32_t>(ctx.aLoopCntTotal % ctx.coreNum); // 大核个数
+    ctx.aBigCoreLoopCnt   = ctx.aSmallCoreLoopCnt + (ctx.aBigCoreCnt > 0 ? 1 : 0);
+    ctx.usedCoreNum       = (ctx.aSmallCoreLoopCnt > 0)
+                                ? static_cast<int32_t>(ctx.coreNum)
+                                : ctx.aBigCoreCnt;
+    ctx.usedCoreNum = std::max(ctx.usedCoreNum, 1);                                // aLoopCntTotal==0 时兜底（实际不应触发）
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -678,9 +658,12 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
         td->axisShape[i]  = (i < ctx.axisNum) ? ctx.axisShape[static_cast<size_t>(i)] : 1;
         td->axisStride[i] = (i < ctx.axisNum) ? axisStride[i] : 0;
     }
-    td->aBlkSplitAxisIdx = ctx.aBlkSplitAxisIdx;
-    td->aBlkFactor       = ctx.aBlkFactor;
-    td->usedCoreNum      = ctx.usedCoreNum;
+    td->aLoopCntTotal     = ctx.aLoopCntTotal;
+    td->aSplitChunkCnt    = ctx.aSplitChunkCnt;
+    td->aBigCoreLoopCnt   = ctx.aBigCoreLoopCnt;
+    td->aSmallCoreLoopCnt = ctx.aSmallCoreLoopCnt;
+    td->aBigCoreCnt       = ctx.aBigCoreCnt;
+    td->usedCoreNum       = ctx.usedCoreNum;
     td->aSplitAxisIdx    = ctx.aSplitAxisIdx;
     td->rSplitAxisIdx    = ctx.rSplitAxisIdx;
     td->aUbFactor        = ctx.aUbFactor;
@@ -705,8 +688,13 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
             td->axisShape[0], td->axisShape[1], td->axisShape[2], td->axisShape[3], td->axisShape[4],
             td->axisShape[5], td->axisShape[6], td->axisShape[7], td->axisShape[8]);
     OP_LOGI(context,
-            "  aBlkSplit=%d aBlkFactor=%ld | aSplit=%d aUbFactor=%ld aUbFactorAlign=%ld",
-            td->aBlkSplitAxisIdx, td->aBlkFactor, td->aSplitAxisIdx, td->aUbFactor, td->aUbFactorAlign);
+            "  aLoopCntTotal=%ld aSplitChunkCnt=%ld | bigCore=%ld*%d smallCore=%ld*%d",
+            td->aLoopCntTotal, td->aSplitChunkCnt,
+            td->aBigCoreLoopCnt, td->aBigCoreCnt,
+            td->aSmallCoreLoopCnt, td->usedCoreNum - td->aBigCoreCnt);
+    OP_LOGI(context,
+            "  aSplit=%d aUbFactor=%ld aUbFactorAlign=%ld",
+            td->aSplitAxisIdx, td->aUbFactor, td->aUbFactorAlign);
     OP_LOGI(context,
             "  rSplit=%d rUbFactor=%ld rUbFactorAlign=%ld | innerAProd=%ld iAPAlign=%ld innerRProd=%ld iRPAlign=%ld",
             td->rSplitAxisIdx, td->rUbFactor, td->rUbFactorAlign,
@@ -736,8 +724,7 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(ExpandAIfRFullyLoaded(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    PickBlockSplitAAxis(ctx);
-    ComputeBlkFactor(ctx);
+    ComputeFusedALoopSplit(ctx);
     ComputeRLoopCnt(ctx);
     ComputeUbSizes(ctx);
 
