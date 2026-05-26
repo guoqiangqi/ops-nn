@@ -221,7 +221,7 @@ class IndexFillCommonBase
 {
 public:
     __aicore__ inline IndexFillCommonBase() : blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
-    }
+    };
 
 protected:
     __aicore__ inline void BuildIndicesMask(int64_t indicesUbFactor, int64_t indicesNum);
