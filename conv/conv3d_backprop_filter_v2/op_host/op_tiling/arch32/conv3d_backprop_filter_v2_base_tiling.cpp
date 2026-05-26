@@ -403,7 +403,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
         tilingParams.bl1Pbuffer = 1;
     }
 
-    // Temperary fix for current logic: When k cannot be fully loaded
+    // Temporary fix for current logic: When k cannot be fully loaded
     // into BL1, kIter / stepKb > bl1Pbuffer, the buffer in N direction
     // cannot be fully utilized. Thus stepN should be set to be 1. However,
     // this fix should be removed once different iteration direction is
