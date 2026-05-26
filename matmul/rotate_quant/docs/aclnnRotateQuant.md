@@ -45,11 +45,11 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
   const aclTensor   *x,
   const aclTensor   *rotation,
   const aclTensor   *alpha,
-  int64_t           *axis,
-  string            *round_mode,
-  int64_t           *scale_alg,
-  float             *dst_type_max,
-  bool              *trans,
+  int64_t            axis,
+  char              *roundMode,
+  int64_t            scaleAlg,
+  double             dstTypeMax,
+  bool               trans,
   aclTensor         *yOut,
   aclTensor         *scaleOut,
   uint64_t          *workspaceSize,
@@ -90,7 +90,7 @@ aclnnStatus aclnnRotateQuant(
       <th>非连续Tensor</th>
     </tr>
   </thead>
-  <tbody>
+<tbody>
     <tr>
       <td>x(aclTensor*)</td>
       <td>输入</td>
@@ -98,51 +98,51 @@ aclnnStatus aclnnRotateQuant(
       <td>支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1~7（MX场景），2（INT场景）</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rotation(aclTensor*)</td>
       <td>输入</td>
       <td>旋转矩阵</td>
-      <td>支持非连续Tensor，不支持空Tensor。</td>
+      <td>支持非连续Tensor，不支持空Tensor。目前只支持shape为[32,32]、[64,64]、[128,128]。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2或3（MX场景），2（INT场景）</td>
       <td>√</td>
     </tr>
 <tr>
         <td>alpha(aclTensor*)</td>
         <td>输入</td>
         <td>clamp需要限制的范围的缩放系数</td>
-        <td>shape为一维Tensor且只有一个值，数据类型与x保持一致。如果为空或值为0.0，不做clamp处理，默认值为[0.0]。</td>
-        <td>FLOAT16、BFLOAT16</td>
+        <td>可选参数。shape为(1,)，数据类型为BFLOAT16，取值范围[0.0, 1.0]。如果为空或值为0.0，不做clamp处理。</td>
+        <td>BFLOAT16</td>
         <td>ND</td>
         <td>1</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>axis(int64_t*)</td>
+        <td>axis(int64_t)</td>
         <td>输入</td>
         <td>表示量化发生的轴（reduce轴）</td>
-        <td>取值范围[-2, 1]，默认值为-1。</td>
+        <td>目前只支持-1。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>round_mode(string*)</td>
+        <td>roundMode(char*)</td>
         <td>输入</td>
         <td>表示数据转换的模式</td>
-        <td>支持"rint"、"round_down"、"round_up"、"floor"、"ceil"，默认值为"rint"。</td>
+        <td>支持"rint"、"round"、"floor"，默认值为"rint"。</td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>scale_alg(int64_t*)</td>
+        <td>scaleAlg(int64_t)</td>
         <td>输入</td>
         <td>表示scale的计算算法</td>
         <td>默认值为0，支持取值0、1、2。在mxfp4场景中只支持0和2。</td>
@@ -152,20 +152,20 @@ aclnnStatus aclnnRotateQuant(
         <td>-</td>
     </tr>
     <tr>
-        <td>dst_type_max(float*)</td>
+        <td>dstTypeMax(double)</td>
         <td>输入</td>
         <td>表示量化目标类型的最大值</td>
-        <td>取值范围0.0或6.0~12.0。取值为0.0表示Amax为量化结果数据类型的最大值；取值为6.0~12.0表示Amax为传入值。</td>
-        <td>FLOAT</td>
+        <td>在MX场景（mxfp4/float8_xx）中：当scaleAlg=0时，dstTypeMax必须为0.0（表示Amax为量化结果数据类型的最大值）；当scaleAlg=2时，dstTypeMax必须在[6.0, 12.0]范围内（表示Amax为传入值）。在INT场景中不校验此参数。</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>trans(bool*)</td>
+        <td>trans(bool)</td>
         <td>输入</td>
         <td>表示输出y是否转置</td>
-        <td>默认值为false，为true时输出y进行转置。</td>
+        <td>目前只支持false。</td>
         <td>BOOL</td>
         <td>-</td>
         <td>-</td>
@@ -175,20 +175,20 @@ aclnnStatus aclnnRotateQuant(
         <td>yOut(aclTensor*)</td>
         <td>输出</td>
         <td>量化后的输出张量</td>
-        <td>输出Tensor需预先分配。当trans为true时，shape为(N, M)；当trans为false时，shape为(M, N)。</td>
-        <td>FLOAT4_E2M1</td>
+        <td>输出Tensor需预先分配。yOut的数据类型即为量化输出类型（y_dtype），torch单算子调用时通过参数传入，aclnn调用时无需单独传入y_dtype参数，通过yOut获取dtype即可。</td>
+        <td>MX场景：FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2；INT场景：INT8、INT32</td>
         <td>ND</td>
-        <td>2</td>
+        <td>2（INT场景）；1~7（MX场景，与x维度相同）</td>
         <td>√</td>
     </tr>
 <tr>
         <td>scaleOut(aclTensor*)</td>
         <td>输出</td>
         <td>动态量化计算出的缩放系数</td>
-        <td>输出Tensor需预先分配。shape为(M,)。</td>
-        <td>FLOAT8_E8M0</td>
+        <td>输出Tensor需预先分配。MX场景shape为(*, CeilDiv(N,64), 2)；INT场景shape为(M,)。</td>
+        <td>MX场景：FLOAT8_E8M0；INT场景：FLOAT</td>
         <td>ND</td>
-        <td>1</td>
+        <td>3（MX场景）；1（INT场景）</td>
         <td>√</td>
     </tr>
     <tr>
@@ -235,22 +235,122 @@ aclnnStatus aclnnRotateQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、rotation或yOut、scaleOut是空指针。</td>
+      <td>x、rotation、yOut或scaleOut是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>x、rotation、alpha、yOut、scaleOut的数据类型和格式不在支持的范围内。</td>
+      <td>x或rotation的数据类型不在支持列表{BFLOAT16, FLOAT16}中。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>axis、round_mode、scale_alg、dst_type_max、trans不在支持的取值范围内。</td>
+      <td>x和rotation的数据类型不一致。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>x、rotation、yOut、scaleOut的shape不满足约束条件。</td>
+      <td>MX场景（scaleOut为FLOAT8_E8M0）中，yOut的数据类型不在支持列表{FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2}中。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，scaleOut的数据类型不为FLOAT8_E8M0。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>INT场景中，yOut的数据类型不在支持列表{INT32, INT8}中。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>INT场景中，scaleOut的数据类型不为FLOAT。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>x、rotation、yOut或scaleOut的存储格式为FRACTAL_NZ（当前仅支持ND格式）。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>alpha不为空时，数据类型不为BFLOAT16，或shape不为(1,)。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，x的维度不在范围[1, 7]内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，rotation的维度不在范围[2, 3]内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>INT场景中，x或rotation的维度不为2。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>rotation矩阵不是方阵，或K不大于0。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>x第二维的长度N不是K的整数倍。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，yOut的shape与x的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，scaleOut的shape不为(*, CeilDiv(N,64), 2)。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>INT场景中，yOut或scaleOut的shape不满足约束条件。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>INT场景中，N不能被8整除。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>axis不为-1。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>scaleAlg不在范围[0, 2]内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MXFP4场景（yOut为FLOAT4_E2M1）中，scaleAlg不为0或2。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，当scaleAlg=0时dstTypeMax不为0.0。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>MX场景中，当scaleAlg=2时dstTypeMax不在范围[6.0, 12.0]内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>trans不为false。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -310,27 +410,33 @@ aclnnStatus aclnnRotateQuant(
 ## 约束说明
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
-  - x的shape为(M, N)，rotation的shape为(K, K)。
-  - rotation的shape必须是方阵(K, K)。
-  - x第二维的长度(N)必须是K的整数倍。
-  - yOut的输出类型为FLOAT4_E2M1。
-  - 当trans为false时，yOut的shape为(M, N)；当trans为true时，yOut的shape为(N, M)。
+  - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
+  - rotation目前只支持shape为[32,32]、[64,64]、[128,128]的方阵。
+  - x最后一维的长度(N)必须是K的整数倍。
+  - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
   - x和rotation的数据类型必须相同。
-  - scaleOut的shape必须是(M,CeilDiv(N,64),2)，数据类型为FLOAT8_E8M0。
-  - alpha为可选输入，shape为(1,)，数据类型与x相同。如果alpha为空或值为0.0，不做clamp处理。
-  - axis取值范围为[-2, 1]，默认值为-1。
-  - round_mode支持"rint"、"round_down"、"round_up"、"floor"、"ceil"，默认值为"rint"。
-  - scale_alg支持取值0、1、2，在mxfp4场景中只支持0和2，默认值为0。
-  - dst_type_max取值范围0.0或6.0~12.0，默认值为0.0。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，数据类型为FLOAT8_E8M0。
+  - alpha为可选输入，shape为(1,)，数据类型为BFLOAT16，取值范围[0.0, 1.0]。如果alpha为空或值为0.0，不做clamp处理。
+  - axis目前只支持-1。
+  - roundMode支持"rint"、"round"、"floor"，默认值为"rint"。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
+  - scaleAlg支持取值0、1、2，在mxfp4场景中只支持0和2，默认值为0。
+  - dstTypeMax：在MX场景中，当scaleAlg=0时dstTypeMax必须为0.0；当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内。
+  - trans目前只支持false。
 
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
   - x的shape为(M, N)，rotation的shape为(K, K)。
-  - rotation的shape必须是方阵(K, K)。
+  - rotation目前只支持shape为[32,32]、[64,64]、[128,128]的方阵。
   - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。
   - 当yOut的输出类型为int8时，y的shape必须和x相同(M, N)。
   - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
   - x和rotation的数据类型必须相同。
-  - scaleOut的shape必须是(M)。
+  - scaleOut的shape必须是(M)，数据类型为FLOAT。
+  - alpha为可选输入，shape为(1,)，数据类型为BFLOAT16，取值范围[0.0, 1.0]。如果alpha为空或值为0.0，不做clamp处理。
+  - axis目前只支持-1。
+  - roundMode支持"rint"、"round"、"floor"，默认值为"rint"。
+  - scaleAlg支持取值0、1、2，默认值为0。
+  - dstTypeMax：在INT场景中不校验此参数。
+  - trans目前只支持false。
   - N的范围为[128, 16000]。
   - K的范围为[16, 1024]。
 
@@ -492,11 +598,15 @@ int aclnnRotateQuantTest(int32_t deviceId, aclrtStream& stream)
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("Create scale tensor failed.\n"); return ret);
 
     // 调用aclnnRotateQuant第一段接口
-    float alpha = 0.0f;
+    int64_t axis = -1;
+    char* roundMode = "rint";
+    int64_t scaleAlg = 0;
+    double dstTypeMax = 0.0;
+    bool trans = false;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, alpha, yTensor, scaleTensor,
-                                            &workspaceSize, &executor);
+    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax, trans,
+                                            yTensor, scaleTensor, &workspaceSize, &executor);
     CHECK_FREE_RET(ret == ACL_SUCCESS,
                    LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

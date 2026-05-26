@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file rotate_quant_apt_tiling.h
- * \brief RotateQuant APT算子arch35 tiling类定义
+ * \file rotate_quant_tiling.h
+ * \brief RotateQuant算子arch35 tiling类定义
  */
-#ifndef __OP_HOST_ROTATE_QUANT_APT_TILING_H__
-#define __OP_HOST_ROTATE_QUANT_APT_TILING_H__
+#ifndef __OP_HOST_ROTATE_QUANT_TILING_H__
+#define __OP_HOST_ROTATE_QUANT_TILING_H__
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/arch35/rotate_quant_apt_tiling_data.h"
+#include "../../op_kernel/arch35/rotate_quant_tiling_data.h"
 
 namespace optiling {
 using namespace RotateQuantAptOpt;
@@ -56,7 +56,7 @@ public:
     uint64_t rotType = 0; // 旋转类型，1：单旋转，0：多旋转
     float alpha = 0.0;
     float dstTypeMax = 0.0;
-    int32_t axis = 0;
+    int32_t axis = -1;
     int32_t roundMode = 0;
     int32_t scaleAlg = 0;
     bool trans = false;
@@ -103,4 +103,4 @@ protected:
     size_t tilingDataSize_ = 0;
 };
 }  // namespace optiling
-#endif  // __OP_HOST_ROTATE_QUANT_APT_TILING_H__
+#endif  // __OP_HOST_ROTATE_QUANT_TILING_H__

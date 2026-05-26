@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file rotate_quant_apt.cpp
+ * \file rotate_quant.cpp
  * \brief Unified kernel entry point for RotateQuant operator
  */
 
 #include "kernel_operator.h"
-#include "arch35/rotate_quant_basic_cmct.h"
+#include "rotate_quant_basic_cmct.h"
 
 using namespace AscendC;
 using namespace RotateQuantNS;

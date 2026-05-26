@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file rotate_quant_apt_tiling_data.h
+ * \file rotate_quant_tiling_data.h
  * \brief RotateQuant APT算子arch35 tiling数据结构定义
  */
 
@@ -41,7 +41,7 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     
     // 属性参数
     int32_t axis = 0;           // reduce轴
-    int32_t roundMode = 0;      // round模式（0:rint, 1:round_down, 2:round_up, 3:floor, 4:ceil等）
+    int32_t roundMode = 0;      // round模式（0:rint, 1:round, 2:floor）
     int32_t scaleAlg = 0;       // scale算法
     uint8_t trans = 0;          // 是否转置（0:false, 1:true）
     uint8_t hasAlpha = 0;       // alpha是否有值（0:false, 1:true）

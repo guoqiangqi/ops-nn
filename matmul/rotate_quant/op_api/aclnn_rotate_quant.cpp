@@ -246,16 +246,30 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
     return true;
 }
 
-static bool CheckDstTypeMaxValid(double dstTypeMax, const aclTensor* yOut, int64_t scaleAlg)
+static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclTensor* yOut)
 {
-    if (yOut->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
-        OP_CHECK(dstTypeMax >= SIX && dstTypeMax <= TWELVE,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When yOut's data type is FLOAT4_E2M1 and scaleAlg is 2, dstTypeMax must be in [6.0, 12.0], dstTypeMax [%f].", dstTypeMax),
-                 return false);
+    auto yDtype = yOut->GetDataType();
+    if (yDtype == op::DataType::DT_INT32 || yDtype == op::DataType::DT_INT8) {
+        return true;
     }
-    OP_CHECK(dstTypeMax == ZERO || (dstTypeMax >= SIX && dstTypeMax <= TWELVE),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6, 12], dstTypeMax [%f].", dstTypeMax),
-             return false);
+    if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 0) {
+        OP_CHECK(
+            dstTypeMax == ZERO,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is 0, dstTypeMax [%f].", dstTypeMax),
+            return false);
+    } else if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
+        OP_CHECK(
+            dstTypeMax >= SIX && dstTypeMax <= TWELVE,
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be in range [6.0, 12.0] when scaleAlg is 2, dstTypeMax [%f].",
+                dstTypeMax),
+            return false);
+    }
+    OP_CHECK(
+        dstTypeMax == ZERO || (dstTypeMax >= SIX && dstTypeMax <= TWELVE),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6.0, 12.0], dstTypeMax [%f].", dstTypeMax),
+        return false);
+
     return true;
 }
 
@@ -293,7 +307,7 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 
 aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
-    char* round_mode, int64_t scale_alg, double dst_type_max, bool trans,
+    char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans,
     aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rotation, alpha), DFX_OUT(yOut, scaleOut));
@@ -304,10 +318,10 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
-    const char* roundModeValue = (round_mode != nullptr) ? round_mode : "rint";
+    const char* roundModeValue = (roundMode != nullptr) ? roundMode : "rint";
     CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckScaleAlgValid(scale_alg, yOut), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckDstTypeMaxValid(dst_type_max, yOut, scale_alg), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScaleAlgValid(scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDstTypeMaxValid(dstTypeMax, scaleAlg, yOut, yOut, scale_alg), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTransValid(trans), ACLNN_ERR_PARAM_INVALID);
 
     if (x->IsEmpty() || rotation->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
@@ -332,8 +346,8 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     int64_t dstDtype = static_cast<int64_t>(yDtype);
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
-        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scale_alg,
-        static_cast<float>(dst_type_max), trans, dstDtype, yOut, scaleOut, uniqueExecutor.get());
+        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg,
+        static_cast<float>(dstTypeMax), trans, dstDtype, yOut, scaleOut, uniqueExecutor.get());
 
     const aclTensor* y = std::get<0>(result);
     const aclTensor* scale = std::get<1>(result);
