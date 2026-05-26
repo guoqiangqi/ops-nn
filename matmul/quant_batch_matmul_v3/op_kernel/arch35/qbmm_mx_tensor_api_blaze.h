@@ -14,7 +14,7 @@
  */
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
-#include "blaze/epilogue/block_epilogue_empty.h"
+#include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_mmad_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 
