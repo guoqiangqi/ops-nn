@@ -12,7 +12,6 @@
 # arch22 (ascend910b, kirinx90, kirin9030, ascend910_93)
 add_kernel_sources(
     COMPUTE_UNITS ascend910b kirinx90 kirin9030 ascend910_93
-    SIMPLIFIED_KEY None
     AUTO_SYNC false
 )
 
@@ -20,6 +19,5 @@ add_kernel_sources(
 add_kernel_sources(
     KERNEL_SRC arch35/foreach_acos.cpp
     COMPUTE_UNITS ascend950
-    SIMPLIFIED_KEY None
     AUTO_SYNC false
 )
