@@ -421,8 +421,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       aclTensor* x1Scale = nullptr;
       aclTensor* yOutput = nullptr;
 
-      std::vector<uint8_t> x1HostData(M * K, 0b00111000); // 0b00111000 为 fp8_e4m3fn 的 1.0
-      std::vector<uint8_t> x2HostData(N * K, 0b00111000); // 0b00111000 为 fp8_e4m3fn 的 1.0
+      std::vector<uint8_t> x1HostData(M * K, 1); // 示例填充值
+      std::vector<uint8_t> x2HostData(N * K, 1); // 示例填充值
       std::vector<uint8_t> x2ScaleHostData(CeilDiv(K, 64) * N * 2, 1);
       std::vector<float> yInputHostData(M * N, 1);                        // fp32的1.0
       std::vector<uint8_t> x1ScaleHostData(M * CeilDiv(K, 64) * 2, 1);
@@ -487,8 +487,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧
       auto size = GetShapeSize(yInputShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(resultData.data(), size * sizeof(resultData[0]), yInputDeviceAddr,
-                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), size * sizeof(uint32_t), yInputDeviceAddr,
+                      size * sizeof(uint32_t), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t j = 0; j < size; j++) {
           LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
