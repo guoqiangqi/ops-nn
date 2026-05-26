@@ -477,8 +477,9 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
     auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
     auto x2ScaleKDim = x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex);
-    bool x1ScaleHasOne = (x1ScaleMDim == 1 || x1ScaleKDim == 1);
-    bool x2ScaleHasOne = (x2ScaleNDim == 1 || x2ScaleKDim == 1);
+    // shape里有1时,x和scale的转置可以不一致,放开转置一致性校验
+    bool x1ScaleHasOne = (x1ScaleMDim == 1 && x1ScaleKDim == x1MDim_) || (x1ScaleMDim == x1MDim_ && x1ScaleKDim == 1);
+    bool x2ScaleHasOne = (x2ScaleNDim == 1 && x2ScaleKDim == x2NDim_) || (x2ScaleNDim == x2NDim_ && x2ScaleKDim == 1);
     if ((!x1ScaleHasOne && x1ScaleMDim != x1MDim_) || (!x2ScaleHasOne && x2ScaleNDim != x2NDim_)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "In mx quantification, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
@@ -487,7 +488,8 @@ x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %
                 GetX2ScaleName().c_str(), x2NDim_, x2ScaleNDim);
         return false;
     }
-
+    x1ScaleHasOne = (x1ScaleMDim == 1 && x1ScaleKDim == x1KDim_) || (x1ScaleMDim == x1KDim_ && x1ScaleKDim == 1);
+    x2ScaleHasOne = (x2ScaleNDim == 1 && x2ScaleKDim == x2KDim_) || (x2ScaleNDim == x2KDim_ && x2ScaleKDim == 1);
     if ((!x1ScaleHasOne && (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1ScaleKDim)) ||
         (!x2ScaleHasOne && (CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2ScaleKDim))) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,

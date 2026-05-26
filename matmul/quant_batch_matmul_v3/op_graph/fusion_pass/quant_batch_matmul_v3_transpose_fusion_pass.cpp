@@ -78,6 +78,14 @@ bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
     return std::find(legalDtypes.begin(), legalDtypes.end(), dtype) != legalDtypes.end();
 }
 
+bool IsUnknownShape(const Shape& shape)
+{
+    const auto dims = shape.GetDims();
+    return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
+        return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
+    });
+}
+
 PlatformSupport GetPlatformSupport()
 {
     PlatformSupport platformSupport;
@@ -155,7 +163,7 @@ bool IsDynamicNode(const GNode& nodeQuantBmmv3)
         return false;
     }
 
-    const bool nodeIsDynamic = x1Desc.GetShape().IsUnknownShape() || x2Desc.GetShape().IsUnknownShape();
+    const bool nodeIsDynamic = IsUnknownShape(x1Desc.GetShape()) || IsUnknownShape(x2Desc.GetShape());
     OP_LOGD(PASS_NAME, "isDynamic %d", nodeIsDynamic);
     return nodeIsDynamic;
 }
