@@ -70,6 +70,9 @@ bool AdaptiveSlidingWindowCubeTiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
+    if (!compileInfo_.supportMmadS8S4 && IsWeightNzCubeBasicApiCapable(inputParams_)) {
+        return false;
+    }
     return compileInfo_.supportMmadS8S4 ||
            (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
             inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
