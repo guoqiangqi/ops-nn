@@ -44,7 +44,7 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
         IsInputTensorNull(context) != ge::GRAPH_SUCCESS,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             context->GetNodeName(), "x1, x2, x2Scale, y, x1Scale", "null",
-            "x1, x2, x2Scale, y and x1Scale can not be null."),
+            "x1, x2, x2Scale, y and x1Scale can not be null"),
         return ge::GRAPH_FAILED);
 
     auto shape_x1 = context->GetInputShape(X1_INDEX);
@@ -57,7 +57,7 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             context->GetNodeName(), "x1, x2",
             (std::to_string(dim_a) + ", " + std::to_string(dim_b)).c_str(),
-            "The shape dims of x1 and x2 must be 2.");
+            "the shape dims of x1 and x2 must be 2");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(

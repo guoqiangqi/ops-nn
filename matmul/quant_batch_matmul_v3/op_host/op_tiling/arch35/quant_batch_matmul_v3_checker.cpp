@@ -82,7 +82,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of one input is INT4, the dtype of the other input must be INT4."),
+            "when the dtype of one input is INT4, the dtype of the other input must be INT4"),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_INT8, inputParams_.bDtype == ge::DT_INT8),
@@ -91,7 +91,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of one input is INT8, the dtype of the other input must be INT8."),
+            "when the dtype of one input is INT8, the dtype of the other input must be INT8"),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_HIFLOAT8, inputParams_.bDtype == ge::DT_HIFLOAT8),
@@ -100,7 +100,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of one input is HIFLOAT8, the dtype of the other input must be HIFLOAT8."),
+            "when the dtype of one input is HIFLOAT8, the dtype of the other input must be HIFLOAT8"),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_FLOAT4_E2M1, inputParams_.bDtype == ge::DT_FLOAT4_E2M1),
@@ -109,7 +109,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of one input is FLOAT4, the dtype of the other input must be FLOAT4."),
+            "when the dtype of one input is FLOAT4, the dtype of the other input must be FLOAT4"),
         return false);
     OP_TILING_CHECK(
         LogicXOR((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2),
@@ -119,7 +119,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
             FormatString("%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of one input is FLOAT8, the dtype of the other input must be FLOAT8."),
+            "when the dtype of one input is FLOAT8, the dtype of the other input must be FLOAT8"),
         return false);
     return true;
 }
@@ -140,7 +140,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypes() const
                     "%s, %s",
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-                "The dtypes of x1 and x2 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8."),
+                "the dtypes of x1 and x2 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8"),
             return false);
     }
     return true;
@@ -158,33 +158,33 @@ bool QuantBatchMatmulV3Checker::CheckScaleDtypeWithPertoken() const
                             "%s, %s",
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
-                        "When the dtype of input is not INT4/INT8, the dtypes of pertokenScale and scale must be the same."),
+                        "when the dtype of input is not INT4/INT8, the dtypes of pertokenScale and scale must be the same"),
                     return false);
     OP_TILING_CHECK(
         isFp4 && inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "When the dtype of input is FLOAT4 and pertokenScale exists, the dtype of scale must be FLOAT8_E8M0."),
+            "when the dtype of input is FLOAT4 and pertokenScale exists, the dtype of scale must be FLOAT8_E8M0"),
         return false);
     OP_TILING_CHECK(isFp8 &&
                     (inputParams_.scaleDtype != ge::DT_FLOAT && inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "scale",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                        "When the dtype of input is FLOAT8 and pertokenScale exists, the dtype of scale must be FLOAT or FLOAT8_E8M0."),
+                        "when the dtype of input is FLOAT8 and pertokenScale exists, the dtype of scale must be FLOAT or FLOAT8_E8M0"),
                     return false);
     OP_TILING_CHECK(!(isFp4 || isFp8)  && inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "pertokenScale",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
-                        "When the dtype of input is INT8/HIFLOAT8, the dtype of pertokenScale must be FLOAT."),
+                        "when the dtype of input is INT8/HIFLOAT8, the dtype of pertokenScale must be FLOAT"),
                     return false);
 
     OP_TILING_CHECK((inputParams_.aDtype == ge::DT_INT4 || inputParams_.aDtype == ge::DT_INT8) &&
                     inputParams_.cDtype == ge::DT_FLOAT16 && inputParams_.scaleDtype != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "When the dtype of input is INT4/INT8, the dtype of output is FLOAT16, and pertokenScale exists, the dtype of scale must be FLOAT."),
+            "when the dtype of input is INT4/INT8, the dtype of output is FLOAT16, and pertokenScale exists, the dtype of scale must be FLOAT"),
         return false);
     OP_TILING_CHECK((inputParams_.aDtype == ge::DT_INT4 || inputParams_.aDtype == ge::DT_INT8) &&
                     inputParams_.cDtype == ge::DT_BF16 &&
@@ -192,7 +192,7 @@ bool QuantBatchMatmulV3Checker::CheckScaleDtypeWithPertoken() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "scale",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                        "When the dtype of input is INT4/INT8, the dtype of output is BFLOAT16, and pertokenScale exists, the dtype of scale must be FLOAT/BFLOAT16."),
+                        "when the dtype of input is INT4/INT8, the dtype of output is BFLOAT16, and pertokenScale exists, the dtype of scale must be FLOAT/BFLOAT16"),
                     return false);
     return true;
 }
@@ -210,7 +210,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
             isFp4,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "pertokenScale", "null",
-                "When the dtype of input is FLOAT4, pertokenScale can not be null."),
+                "when the dtype of input is FLOAT4, pertokenScale can not be null"),
             return false);
         OP_TILING_CHECK(
             inputParams_.aDtype != ge::DT_INT8 &&
@@ -218,7 +218,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "scale",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                "When the dtype of input is not INT8 and pertokenScale does not exist, the dtype of scale must be UINT64/INT64."),
+                "when the dtype of input is not INT8 and pertokenScale does not exist, the dtype of scale must be UINT64/INT64"),
             return false);
         OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT8 &&
                             (inputParams_.cDtype == ge::DT_INT8 || inputParams_.cDtype == ge::DT_FLOAT16) &&
@@ -226,7 +226,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
                         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                             inputParams_.opName, "scale",
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                            "When the dtype of input is INT8, the dtype of output is INT8 or FLOAT16, and pertokenScale does not exist, the dtype of scale must be UINT64/INT64."),
+                            "when the dtype of input is INT8, the dtype of output is INT8 or FLOAT16, and pertokenScale does not exist, the dtype of scale must be UINT64/INT64"),
                         return false);
         OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype == ge::DT_BF16 &&
                             !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT ||
@@ -234,7 +234,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
                         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                             inputParams_.opName, "scale",
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                            "When the dtype of input is INT8, the dtype of output is BFLOAT16, and pertokenScale does not exist, the dtype of scale must be UINT64/FLOAT/BFLOAT16/INT64."),
+                            "when the dtype of input is INT8, the dtype of output is BFLOAT16, and pertokenScale does not exist, the dtype of scale must be UINT64/FLOAT/BFLOAT16/INT64"),
                         return false);
     }
     return true;
@@ -248,7 +248,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
         inputParams_.aDtype != ge::DT_INT4 && inputParams_.aDtype != ge::DT_INT8,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-            "When the dtype of input is not INT4/INT8, the dtype of bias must be FLOAT."),
+            "when the dtype of input is not INT4/INT8, the dtype of bias must be FLOAT"),
         return false);
 
     OP_TILING_CHECK(
@@ -258,7 +258,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
             inputParams_.biasDtype != ge::DT_INT32,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-            "When the dtype of input is INT4/INT8, the dtype of output is INT8/FLOAT16/BFLOAT16, and the dtype of scale is UINT64/INT64, the dtype of bias must be INT32."),
+            "when the dtype of input is INT4/INT8, the dtype of output is INT8/FLOAT16/BFLOAT16, and the dtype of scale is UINT64/INT64, the dtype of bias must be INT32"),
         return false);
 
     OP_TILING_CHECK(biasDesc != nullptr && (inputParams_.aDtype == ge::DT_INT4 || inputParams_.aDtype == ge::DT_INT8) &&
@@ -269,7 +269,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "bias",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                        "When the dtype of input is INT4/INT8, the dtype of output is FLOAT16, and the dtype of scale is FLOAT, the dtype of bias must be INT32/FLOAT/FLOAT16."),
+                        "when the dtype of input is INT4/INT8, the dtype of output is FLOAT16, and the dtype of scale is FLOAT, the dtype of bias must be INT32/FLOAT/FLOAT16"),
                     return false);
 
     OP_TILING_CHECK(biasDesc != nullptr && (inputParams_.aDtype == ge::DT_INT4 || inputParams_.aDtype == ge::DT_INT8) &&
@@ -281,7 +281,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "bias",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                        "When the dtype of input is INT4/INT8, the dtype of output is BFLOAT16, and the dtype of scale is FLOAT/BFLOAT16, the dtype of bias must be INT32/FLOAT/BFLOAT16."),
+                        "when the dtype of input is INT4/INT8, the dtype of output is BFLOAT16, and the dtype of scale is FLOAT/BFLOAT16, the dtype of bias must be INT32/FLOAT/BFLOAT16"),
                     return false);
 
     return true;
@@ -295,19 +295,19 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
             inputParams_.cDtype == ge::DT_INT8,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-            "When the dtype of input is FLOAT8/FLOAT4, the dtype of output can not be INT8."),
+            "when the dtype of input is FLOAT8/FLOAT4, the dtype of output can not be INT8"),
         return false);
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.cDtype == ge::DT_INT8,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "output",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "When the dtype of input is HIFLOAT8, the dtype of output can not be INT8."),
+                        "when the dtype of input is HIFLOAT8, the dtype of output can not be INT8"),
                     return false);
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && inputParams_.cDtype == ge::DT_INT32,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "output",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "When the dtype of input is INT4, the dtype of output can not be INT32."),
+                        "when the dtype of input is INT4, the dtype of output can not be INT32"),
                     return false);
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     bool isFp8 = inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
@@ -319,20 +319,20 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
                                     inputParams_.cDtype == ge::DT_BF16),
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "When the dtype of input is FLOAT8/FLOAT4 and pertokenScale exists, the dtype of output must be FLOAT/FLOAT16/BFLOAT16."),
+                "when the dtype of input is FLOAT8/FLOAT4 and pertokenScale exists, the dtype of output must be FLOAT/FLOAT16/BFLOAT16"),
             return false);
         OP_TILING_CHECK(
             !(isFp8 || isFp4) && !(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "When the dtype of input is INT4/INT8 and pertokenScale exists, the dtype of output must be FLOAT16/BFLOAT16."),
+                "when the dtype of input is INT4/INT8 and pertokenScale exists, the dtype of output must be FLOAT16/BFLOAT16"),
             return false);
         OP_TILING_CHECK(
             !(inputParams_.cDtype == ge::DT_FLOAT || inputParams_.cDtype == ge::DT_FLOAT16 ||
                 inputParams_.cDtype == ge::DT_BF16),
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "When pertokenScale exists, the dtype of output must be FLOAT/FLOAT16/BFLOAT16."),
+                "when pertokenScale exists, the dtype of output must be FLOAT/FLOAT16/BFLOAT16"),
             return false);
     }
     return true;
@@ -348,19 +348,19 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
         std::find(legalInputDtypes.begin(), legalInputDtypes.end(), inputParams_.aDtype) == legalInputDtypes.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "x1", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-            "The dtype of x1 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1."),
+            "the dtype of x1 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1"),
         return false);
     OP_TILING_CHECK(
         std::find(legalInputDtypes.begin(), legalInputDtypes.end(), inputParams_.bDtype) == legalInputDtypes.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-            "The dtype of x2 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1."),
+            "the dtype of x2 must be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1"),
         return false);
     OP_TILING_CHECK(
         std::find(legalOutputDtypes.begin(), legalOutputDtypes.end(), inputParams_.cDtype) == legalOutputDtypes.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "output", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-            "The dtype of output must be INT8/FLOAT16/BFLOAT16/FLOAT/INT32."),
+            "the dtype of output must be INT8/FLOAT16/BFLOAT16/FLOAT/INT32"),
         return false);
     OP_TILING_CHECK(
         inputParams_.cDtype == ge::DT_INT32 && (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8),
@@ -370,13 +370,13 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
                 "%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the dtype of output is INT32, the dtypes of x1 and x2 must be INT8."),
+            "when the dtype of output is INT32, the dtypes of x1 and x2 must be INT8"),
         return false);
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
     OP_TILING_CHECK(offsetDesc != nullptr && offsetDesc->GetDataType() != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "offset", ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
-            "The dtype of offset must be FLOAT."),
+            "the dtype of offset must be FLOAT"),
         return false);
     return true;
 }
@@ -396,7 +396,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
                 "%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()).c_str(),
-            "When the format of x2 is FRACTAL_NZ, the dtype of input must be INT8/HIFLOAT8/FLOAT8_E4M3FN/FLOAT4_E2M1."),
+            "when the format of x2 is FRACTAL_NZ, the dtype of input must be INT8/HIFLOAT8/FLOAT8_E4M3FN/FLOAT4_E2M1"),
         return false);
     OP_TILING_CHECK(
         (isFp8E4M3Pair || isFp4Pair) &&
@@ -407,13 +407,13 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
                 "%s, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()).c_str(),
-            "When the format of x2 is FRACTAL_NZ and the dtype of input is FLOAT8_E4M3FN/FLOAT4_E2M1, the dtypes of scale and pertokenScale must be FLOAT8_E8M0."),
+            "when the format of x2 is FRACTAL_NZ and the dtype of input is FLOAT8_E4M3FN/FLOAT4_E2M1, the dtypes of scale and pertokenScale must be FLOAT8_E8M0"),
         return false);
     OP_TILING_CHECK(
         isHifloat8Pair && !isHifloat8Scale,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "When the format of x2 is FRACTAL_NZ and the dtype of input is HIFLOAT8, the dtype of scale must be UINT64/INT64."),
+            "when the format of x2 is FRACTAL_NZ and the dtype of input is HIFLOAT8, the dtype of scale must be UINT64/INT64"),
         return false);
     return true;
 }
@@ -452,7 +452,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInPerblockMode(const gert::Shape&
     OP_TILING_CHECK(inputParams_.hasBias,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "bias", "not null",
-                        "When the quant mode is G-B or B-B, bias must be null."),
+                        "when the quant mode is G-B or B-B, bias must be null"),
                     return false);
     auto scaleShapeLen = scaleShape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
@@ -482,17 +482,17 @@ bool QuantBatchMatmulV3Checker::CheckGroupValidInPerblockMode() const
     OP_TILING_CHECK(inputParams_.groupSizeM != PER_BLOCK_SIZE && inputParams_.groupSizeM != 1UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "groupSizeM", std::to_string(inputParams_.groupSizeM).c_str(),
-                        "When the quant mode is G-B or B-B, input or inferred groupSizeM must be 128 or 1, groupSizeM = (groupSize >> 32) & 0xFFFF."),
+                        "when the quant mode is G-B or B-B, input or inferred groupSizeM must be 128 or 1, groupSizeM = (groupSize >> 32) & 0xFFFF"),
                     return false);
     OP_TILING_CHECK(inputParams_.groupSizeK != PER_BLOCK_SIZE,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(),
-                        "When the quant mode is G-B or B-B, input or inferred groupSizeK must be 128, groupSizeK = groupSize & 0xFFFF."),
+                        "when the quant mode is G-B or B-B, input or inferred groupSizeK must be 128, groupSizeK = groupSize & 0xFFFF"),
                     return false);
     OP_TILING_CHECK(inputParams_.groupSizeN != PER_BLOCK_SIZE,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "groupSizeN", std::to_string(inputParams_.groupSizeN).c_str(),
-                        "When the quant mode is G-B or B-B, input or inferred groupSizeN must be 128, groupSizeN = (groupSize >> 16) & 0xFFFF."),
+                        "when the quant mode is G-B or B-B, input or inferred groupSizeN must be 128, groupSizeN = (groupSize >> 16) & 0xFFFF"),
                     return false);
   return true;
 }
@@ -514,7 +514,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
                 "scaleShape[-1]=%ld, x2Shape[-1]=%ld, scaleShape[-2]=%ld, x2Shape[-2]=%ld",
                 scaleShape.GetDim(x2ShapeLen - 1), x2Shape.GetDim(x2ShapeLen - 1),
                 scaleShape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 2)).c_str(),
-            "When the quant mode is G-B or B-B, the last two dimensions of scale must be equal to the last two dimensions of x2 ceildivided by groupSize 128."),
+            "when the quant mode is G-B or B-B, the last two dimensions of scale must be equal to the last two dimensions of x2 ceildivided by groupSize 128"),
         return false);
     int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
     int64_t x1KIndex = inputParams_.transA ? (x1ShapeLen - 2) : (x1ShapeLen - 1);
@@ -527,14 +527,14 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "pertokenScale",
             FormatString("groupSizeM=%lu, pertokenScaleM=%lu, x1M=%lu", inputParams_.groupSizeM, scaleX1M, x1M).c_str(),
-            "When the quant mode is G-B or B-B, the m dimension size of pertokenScale must be equal to the m dimension size of x1 ceildivided by groupSizeM."),
+            "when the quant mode is G-B or B-B, the m dimension size of pertokenScale must be equal to the m dimension size of x1 ceildivided by groupSizeM"),
         return false);
     OP_TILING_CHECK(
         (ops::CeilDiv(x1K, inputParams_.groupSizeK) != scaleX1K),
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "pertokenScale",
             FormatString("groupSizeK=%lu, pertokenScaleK=%lu, x1K=%lu", inputParams_.groupSizeK, scaleX1K, x1K).c_str(),
-            "When the quant mode is G-B or B-B, the k dimension size of pertokenScale must be equal to the k dimension size of x1 ceildivided by groupSizeK."),
+            "when the quant mode is G-B or B-B, the k dimension size of pertokenScale must be equal to the k dimension size of x1 ceildivided by groupSizeK"),
         return false);
     return true;
 }
@@ -546,14 +546,14 @@ bool QuantBatchMatmulV3Checker::CheckDimValidInPerblockMode(size_t x1ShapeLen, s
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x2, scale",
                         FormatString("%zu, %zu", x2ShapeLen, scaleShapeLen).c_str(),
-                        "When the quant mode is G-B or B-B, the dimension of scale must be equal to the dimension of x2."),
+                        "when the quant mode is G-B or B-B, the dimension of scale must be equal to the dimension of x2"),
                     return false);
     OP_TILING_CHECK(
         pertokenShapeLen != x1ShapeLen,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             inputParams_.opName, "x1, pertokenScale",
             FormatString("%zu, %zu", x1ShapeLen, pertokenShapeLen).c_str(),
-            "When the quant mode is G-B or B-B, the dimension of pertokenScale must be equal to the dimension of x1."),
+            "when the quant mode is G-B or B-B, the dimension of pertokenScale must be equal to the dimension of x1"),
         return false);
     return true;
 }
@@ -571,7 +571,7 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape&
                                 inputParams_.opName, "scale",
                                 FormatString("dim=%zu, x2Batch=%ld, scaleBatch=%ld",
                                              i, x2Shape.GetDim(i), scaleShape.GetDim(i)).c_str(),
-                                "When the quant mode is G-B or B-B, the batch dimension of scale must be equal to the batch dimension of x2."),
+                                "when the quant mode is G-B or B-B, the batch dimension of scale must be equal to the batch dimension of x2"),
                             return false);
         }
     }
@@ -582,7 +582,7 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape&
                                 inputParams_.opName, "pertokenScale",
                                 FormatString("dim=%zu, x1Batch=%ld, pertokenBatch=%ld",
                                              i, x1Shape.GetDim(i), pertoken.GetDim(i)).c_str(),
-                                "When the quant mode is G-B or B-B, the batch dimension of pertokenScale must be equal to the batch dimension of x1."),
+                                "when the quant mode is G-B or B-B, the batch dimension of pertokenScale must be equal to the batch dimension of x1"),
                             return false);
         }
     }
@@ -596,7 +596,7 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     OP_TILING_CHECK(pertokenShapeLen != SCALE_THREE_DIM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "pertokenScale", std::to_string(pertokenShapeLen).c_str(),
-                        "When the quant mode is mx, the shape dim of pertokenScale must be 3."),
+                        "when the quant mode is mx, the shape dim of pertokenScale must be 3"),
                     return false);
     auto mDimIdx = inputParams_.transA ? 1 : 0;
     auto kDimIdx = inputParams_.transA ? 0 : 1;
@@ -607,7 +607,7 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
             FormatString(
                 "transX1=%s, dimIdx=%d, x1K=%lu, pertokenScaleK=%ld",
                 inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
-            "When the quant mode is mx, the k dimension of pertokenScale must be equal to the k dimension size of x1 ceildivided by 64."),
+            "when the quant mode is mx, the k dimension of pertokenScale must be equal to the k dimension size of x1 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -616,13 +616,13 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
                             "transX1=%s, dimIdx=%d, x1M=%lu, pertokenScaleM=%ld",
                             inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize,
                             pertoken.GetDim(mDimIdx)).c_str(),
-                        "When the quant mode is mx, the m dimension of pertokenScale must be equal to the m dimension size of x1."),
+                        "when the quant mode is mx, the m dimension of pertokenScale must be equal to the m dimension size of x1"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(pertokenShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "pertokenScale",
                         std::to_string(pertoken.GetDim(pertokenShapeLen - 1)).c_str(),
-                        "When the quant mode is mx, the last dimension of pertokenScale must be equal to 2."),
+                        "when the quant mode is mx, the last dimension of pertokenScale must be equal to 2"),
                     return false);
     return true;
 }
@@ -634,7 +634,7 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
         scaleShapeLen != SCALE_THREE_DIM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "scale", std::to_string(scaleShapeLen).c_str(),
-            "When the quant mode is mx, the shape dim of scale must be 3."),
+            "when the quant mode is mx, the shape dim of scale must be 3"),
         return false);
     auto kDimIdx = inputParams_.transB ? 1 : 0;
     auto nDimIdx = inputParams_.transB ? 0 : 1;
@@ -646,7 +646,7 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
                 "transX2=%s, dimIdx=%d, x2K=%lu, scaleK=%ld",
                 inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
                 scaleShape.GetDim(kDimIdx)).c_str(),
-            "When the quant mode is mx, the k dimension of scale must be equal to the k dimension size of x2 ceildivided by 64."),
+            "when the quant mode is mx, the k dimension of scale must be equal to the k dimension size of x2 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -655,12 +655,12 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
                             "transX2=%s, dimIdx=%d, x2N=%lu, scaleN=%ld",
                             inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
                             scaleShape.GetDim(nDimIdx)).c_str(),
-                        "When the quant mode is mx, the n dimension of scale must be equal to the n dimension size of x2."),
+                        "when the quant mode is mx, the n dimension of scale must be equal to the n dimension size of x2"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "scale", std::to_string(scaleShape.GetDim(scaleShapeLen - 1)).c_str(),
-                        "When the quant mode is mx, dimension 2 of scale must be equal to 2."),
+                        "when the quant mode is mx, dimension 2 of scale must be equal to 2"),
                     return false);
     return true;
 }
@@ -670,7 +670,7 @@ bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
     if (inputParams_.kSize <= 2UL) { // FLOAT4 input requires K to be greater than 2.
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "k", std::to_string(inputParams_.kSize).c_str(),
-            "When the dtype of input is FLOAT4_E2M1, the K dimension must be greater than 2.");
+            "when the dtype of input is FLOAT4_E2M1, the K dimension must be greater than 2");
         return false;
     }
     return true;
@@ -683,7 +683,7 @@ bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> 
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "x1 inner, x2 inner",
                         FormatString("%ld, %ld", dimValueOfMKN[X1_INNER_IDX], dimValueOfMKN[X2_INNER_IDX]).c_str(),
-                            "When the dtype of input is FLOAT4, the inner axis of x1 and x2 must be an even number."),
+                            "when the dtype of input is FLOAT4, the inner axis of x1 and x2 must be an even number"),
                     return false);
     return true;
 }
@@ -713,12 +713,12 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shap
                         inputParams_.opName, "groupSizeM, groupSizeN, groupSizeK",
                         FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, inputParams_.groupSizeN,
                                      inputParams_.groupSizeK).c_str(),
-                        "When the quant mode is mx, input or inferred [groupSizeM, groupSizeN, groupSizeK] must be [1, 1, 32], groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32."),
+                        "when the quant mode is mx, input or inferred [groupSizeM, groupSizeN, groupSizeK] must be [1, 1, 32], groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32"),
                     return false);
     if (pertokenShape == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "pertokenScale", "null",
-            "When the quant mode is mx, pertokenScale can not be null.");
+            "when the quant mode is mx, pertokenScale can not be null");
         return false;
     }
     OP_TILING_CHECK(!MxPertokenScaleShapeCheck(pertokenShape),
@@ -744,31 +744,31 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
         OP_TILING_CHECK(!(biasDimNum == 1 || biasDimNum == BIAS_THREE_DIM),
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "bias", std::to_string(biasDimNum).c_str(),
-                            "The shape dim of bias must be 1 or 3."),
+                            "the shape dim of bias must be 1 or 3"),
                         return false);
         OP_TILING_CHECK(biasDimNum == BIAS_THREE_DIM && outDimNum != biasDimNum,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "output", std::to_string(outDimNum).c_str(),
-                            "When the shape dim of bias is 3, the shape dim of output must be 3."),
+                            "when the shape dim of bias is 3, the shape dim of output must be 3"),
                         return false);
     }
     if (offsetShape != nullptr) {
         OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype != ge::DT_INT8,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             inputParams_.opName, "offset", "not null",
-                            "When the dtype of input is INT8 and the dtype of output is not INT8, offset must be null."),
+                            "when the dtype of input is INT8 and the dtype of output is not INT8, offset must be null"),
                         return false);
         OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && offsetShape->GetStorageShape().GetDimNum() != 1,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "offset",
                             std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(),
-                            "The shape dim of offset must be 1."),
+                            "the shape dim of offset must be 1"),
                         return false);
         OP_TILING_CHECK(
             inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "offset", "not null",
-                "When the dtype of scale is not UINT64/INT64, offset must be null."),
+                "when the dtype of scale is not UINT64/INT64, offset must be null"),
             return false);
     }
     if (pertokenShape != nullptr) {
@@ -779,7 +779,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 inputParams_.opName, "pertokenScale dimNum, scale dimNum",
                 FormatString("%zu, %zu", pertokenDimNum, scaleShape.GetDimNum()).c_str(),
-                "When the quant mode is not G-B, B-B or mx, the shape dim of pertokenScale and scale must be 1."),
+                "when the quant mode is not G-B, B-B or mx, the shape dim of pertokenScale and scale must be 1"),
             return false);
     }
     return true;
@@ -797,7 +797,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, dimName,
                             FormatString("dimIndex=%zu, dimValue=%ld", i, curDim).c_str(),
-                            FormatString("The shape dim of %s must be within the range of [1,%d].",
+                            FormatString("the shape dim of %s must be within the range of [1,%d]",
                                          dimName, INT32_MAX).c_str()),
                         return false);
 
@@ -805,7 +805,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
         OP_TILING_CHECK(mulBound / curDim != mul,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             inputParams_.opName, dimName, Shape2String(shape).c_str(),
-                            "The product of shape dimensions must be within the range of INT64_MAX."),
+                            "the product of shape dimensions must be within the range of INT64_MAX"),
                         return false);
         mul = mulBound;
     }
@@ -825,18 +825,18 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "bias",
                             FormatString("biasFirstDim=%zu, batchC=%lu", biasFirstDim, inputParams_.batchC).c_str(),
-                            "Dimension 1 of bias must be equal to batchC."),
+                            "dimension 1 of bias must be equal to batchC"),
                         return false);
         OP_TILING_CHECK(biasSecondDim != 1UL,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "bias", std::to_string(biasSecondDim).c_str(),
-                            "Dimension 2 of bias must be equal to 1."),
+                            "dimension 2 of bias must be equal to 1"),
                         return false);
         OP_TILING_CHECK(biasThirdDim != inputParams_.nSize,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "bias",
                             FormatString("biasThirdDim=%zu, n=%lu", biasThirdDim, inputParams_.nSize).c_str(),
-                            "Dimension 3 of bias must be equal to n."),
+                            "dimension 3 of bias must be equal to n"),
                         return false);
     }
     if (biasDimNum == 1) {
@@ -844,7 +844,7 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                             inputParams_.opName, "bias",
                             FormatString("biasDim=%ld, n=%lu", biasShape.GetDim(0), inputParams_.nSize).c_str(),
-                            "Dimension 1 of bias must be equal to n."),
+                            "dimension 1 of bias must be equal to n"),
                                                return false);
     }
     OP_TILING_CHECK(
@@ -855,7 +855,7 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
             pertokenShape->GetStorageShape().GetDim(0) == 1L && inputParams_.mSize != 1UL,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "bias", "not null",
-            "When the dtype of input is FLOAT8/HIFLOAT8, the dtype of scale is FLOAT, scale dimension 0 is n, pertokenScale exists, the dtype of pertokenScale is FLOAT, pertokenScale dimension 0 is 1, and m and n are not 1, bias must be null."),
+            "when the dtype of input is FLOAT8/HIFLOAT8, the dtype of scale is FLOAT, scale dimension 0 is n, pertokenScale exists, the dtype of pertokenScale is FLOAT, pertokenScale dimension 0 is 1, and m and n are not 1, bias must be null"),
         return false);
 
     return true;
@@ -867,7 +867,7 @@ bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
                     context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset", "not null",
-                        "When the dtype of input is HIFLOAT8/FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1, offset must be null."),
+                        "when the dtype of input is HIFLOAT8/FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1, offset must be null"),
                     return false);
     return true;
 }
@@ -885,7 +885,7 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "pertokenScale",
             FormatString("m=%lu, pertokenScaleDim0=%ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
-            "When the quant mode is not mx and dimension 0 of scale is 1, dimension 0 of pertokenScale must be equal to m or 1."),
+            "when the quant mode is not mx and dimension 0 of scale is 1, dimension 0 of pertokenScale must be equal to m or 1"),
         return false);
     OP_TILING_CHECK(
         isFp8HiF8 && !inputParams_.isMxPerGroup && inputParams_.mSize != 1UL && perTokenDim0 == 1UL &&
@@ -894,7 +894,7 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "scale",
             FormatString("n=%lu, scaleDim0=%ld", inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
-            "When the quant mode is not mx, dimension 0 of pertokenScale is 1, and m is not 1, dimension 0 of scale must be equal to 1 or n."),
+            "when the quant mode is not mx, dimension 0 of pertokenScale is 1, and m is not 1, dimension 0 of scale must be equal to 1 or n"),
         return false);
     OP_TILING_CHECK(
         pertoken.GetDimNum() == 1 && static_cast<uint64_t>(perTokenDim0) == inputParams_.mSize &&
@@ -904,13 +904,13 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
             inputParams_.opName, "scale",
             FormatString("m=%lu, n=%lu, scaleDim0=%ld",
                          inputParams_.mSize, inputParams_.nSize, scaleShape.GetDim(0)).c_str(),
-            "When dimension 0 of pertokenScale is m, dimension 0 of scale must be equal to 1 or n."),
+            "when dimension 0 of pertokenScale is m, dimension 0 of scale must be equal to 1 or n"),
         return false);
     OP_TILING_CHECK(perTokenDim0 != inputParams_.mSize && inputParams_.aDtype == ge::DT_INT8,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "pertokenScale",
                         FormatString("m=%lu, pertokenScaleDim0=%ld", inputParams_.mSize, pertoken.GetDim(0)).c_str(),
-                        "Dimension 0 of pertokenScale must be equal to m."),
+                        "dimension 0 of pertokenScale must be equal to m"),
                     return false);
     return true;
 }
@@ -928,7 +928,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         inputParams_.opName, "x1, x2",
                         FormatString("x1 K=%lu, x2 K=%lu", inputParams_.kSize, kBSize).c_str(),
-                        "The K dimension of x1 must be equal to the K dimension of x2."), return false);
+                        "the K dimension of x1 must be equal to the K dimension of x2"), return false);
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
         return false;
     }
@@ -939,7 +939,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                             inputParams_.opName, "offset",
                             FormatString("n=%lu, offsetDim=%ld",
                                          inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)).c_str(),
-                            "Dimension 0 of offset must be 1 or n."), return false);
+                            "dimension 0 of offset must be 1 or n"), return false);
     }
     auto scaleShapeLen = scaleShape.GetDimNum();
     OP_TILING_CHECK(
@@ -947,7 +947,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
             (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64 || pertokenShape == nullptr),
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "scale", std::to_string(scaleShapeLen).c_str(),
-            "When the dtype of scale is UINT64/INT64 or pertokenScale does not exist, the shape dim of scale must be 1."),
+            "when the dtype of scale is UINT64/INT64 or pertokenScale does not exist, the shape dim of scale must be 1"),
         return false);
     if (pertokenShape != nullptr) {
         OP_TILING_CHECK(!PerTokenDimValueCheck(scaleShape, pertokenShape),
@@ -961,13 +961,13 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                             inputParams_.opName, "x1 last axis, x2 last axis",
                             FormatString("%ld, %ld", x1Inner, x2Inner).c_str(),
-                            "When the dtype of input is INT4, the last axis of x1 and x2 must be a positive even number."),
+                            "when the dtype of input is INT4, the last axis of x1 and x2 must be a positive even number"),
                         return false);
         // 当输入为INT4, transA必须为false
         OP_TILING_CHECK(inputParams_.transA,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             inputParams_.opName, "transposeX1", "true",
-                            "When the dtype of input is INT4, transposeX1 must be false."), return false);
+                            "when the dtype of input is INT4, transposeX1 must be false"), return false);
     }
     return true;
 }
