@@ -223,7 +223,7 @@ public:
     __aicore__ inline IndexFillCommonBase() {};
 
 protected:
-    __aicore__ inline void BuildIndicesMask(int64_t indicesUbFactor, int64_t indicesNum, COM_T n);
+    __aicore__ inline void BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum, COM_T n);
 
 private:
     static __simt_vf__ __aicore__ inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length);
