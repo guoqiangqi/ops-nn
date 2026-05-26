@@ -41,8 +41,8 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
-    const aclTensor* scalesXOptional, const aclTensor* zeroPointXOptional,
-    char* quantMode, bool divMode, int64_t dstType,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
+    char* quantMode, bool divModeOptional,
     const aclTensor* dxOut, const aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
