@@ -789,7 +789,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
         enAtomic = (kIdx == 0) ? 0 : 1;
         uint32_t iterCnt = 0;
-        while (self->template Iterate<sync>(false, hasBias, false)) {
+        while (self->template Iterate<sync, hasBias, false>(false)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
             if constexpr (hasBias) {
