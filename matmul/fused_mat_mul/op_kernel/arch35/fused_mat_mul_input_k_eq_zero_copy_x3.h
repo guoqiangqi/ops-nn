@@ -14,8 +14,6 @@
  */
 #pragma once
 
-#endif
-
 #include "kernel_tiling/kernel_tiling.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -31,6 +29,7 @@ namespace MatmulV3Advanced {
 using namespace AscendC;
 
 constexpr uint64_t K_EQ_ZERO_COPY_UB_SIZE = 32 * 1024;
+
 template <class X_DTYPE>
 __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
     GM_ADDR x3GM, GM_ADDR yGM, const MatMulV3KEqZeroBasicTilingData& tilingData)
@@ -74,15 +73,15 @@ __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(
 
     for (uint64_t copied = 0; copied < copyDataAmount; copied += chunkDataCount) {
         uint64_t curCopyCount = AscendC::Std::min(chunkDataCount, copyDataAmount - copied);
-        CopyGmToUbufAlign<X_DTYPE>(
-            tmpBuf, x3Global[coreOffset + copied], 1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0, 0,
-            0);
-        SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
-        CopyUbufToGmAlign<X_DTYPE>(
-            outputGlobal[coreOffset + copied], tmpBuf, 1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0);
-        SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
+        DataCopyExtParams copyInParams{1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0, 0};
+        DataCopyPadExtParams<X_DTYPE> padParams{false, 0, 0, static_cast<X_DTYPE>(0)};
+        DataCopyPad(tmpBuf, x3Global[coreOffset + copied], copyInParams, padParams);
+        SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
+        DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curCopyCount * sizeof(X_DTYPE)), 0, 0, 0};
+        DataCopyPad(outputGlobal[coreOffset + copied], tmpBuf, copyOutParams);
+        SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
     }
 }
 } // namespace MatmulV3Advanced
