@@ -75,21 +75,25 @@ __aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
     xGm_.SetGlobalBuffer((__gm__ T_IN*)x + startOffset, blockLength_);
     yGm_.SetGlobalBuffer((__gm__ T_IN*)y + startOffset, blockLength_);
 
-    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, ubLength_ * static_cast<int64_t>(sizeof(T_IN)));
-    pipe_.InitBuffer(outQueueY_, BUFFER_NUM, ubLength_ * static_cast<int64_t>(sizeof(T_IN)));
+    constexpr int64_t COMPARE_MIN_BYTES = 256;
+    constexpr int64_t COMPARE_MIN_ELEMS = COMPARE_MIN_BYTES / static_cast<int64_t>(sizeof(T_COMPUTE));
+    int64_t allocElems = (ubLength_ < COMPARE_MIN_ELEMS) ? COMPARE_MIN_ELEMS : ubLength_;
 
-    pipe_.InitBuffer(workBuf1_, ubLength_ * static_cast<int64_t>(sizeof(T_COMPUTE)));
-    pipe_.InitBuffer(workBuf2_, ubLength_ * static_cast<int64_t>(sizeof(T_COMPUTE)));
-    pipe_.InitBuffer(workBuf3_, ubLength_ * static_cast<int64_t>(sizeof(T_COMPUTE)));
+    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, allocElems * static_cast<int64_t>(sizeof(T_IN)));
+    pipe_.InitBuffer(outQueueY_, BUFFER_NUM, allocElems * static_cast<int64_t>(sizeof(T_IN)));
 
-    int64_t cmpBufSize = ((ubLength_ / 8 + 255) / 256) * 256;
+    pipe_.InitBuffer(workBuf1_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
+    pipe_.InitBuffer(workBuf2_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
+    pipe_.InitBuffer(workBuf3_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
+
+    int64_t cmpBufSize = ((allocElems / 8 + 255) / 256) * 256;
     if (cmpBufSize < 256) {
         cmpBufSize = 256;
     }
     pipe_.InitBuffer(cmpBuf_, cmpBufSize);
 
     if constexpr (NEED_CAST) {
-        pipe_.InitBuffer(castBuf_, ubLength_ * static_cast<int64_t>(sizeof(T_COMPUTE)));
+        pipe_.InitBuffer(castBuf_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
     }
 }
 
