@@ -137,7 +137,7 @@ public:
             if (validIndicesFactorNumber == 0) {
                 Duplicate(outYLocal_, static_cast<T>(0), static_cast<int32_t>(curWeightNumber));
             } else {
-                DivForMean<T>(outYLocal_, weightBuf, validIndicesFactorNumber, curWeightNumber);
+                DivForMean<T>(outYLocal_, validIndicesFactorNumber, curWeightNumber);
             }
             int64_t outYOfset = curOffsetStart * tiling_.embeddingDim + weightOfset;
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -206,7 +206,7 @@ public:
             if (validIndicesFactorNumber == 0) {
                 Duplicate(outYLocal_, static_cast<T>(0), static_cast<int32_t>(curWeightNumber));
             } else {
-                DivForMean<T>(outYLocal_, weightBuf, validIndicesFactorNumber, curWeightNumber);
+                DivForMean<T>(outYLocal_, validIndicesFactorNumber, curWeightNumber);
             }
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);

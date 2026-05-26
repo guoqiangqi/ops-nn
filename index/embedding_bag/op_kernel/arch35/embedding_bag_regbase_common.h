@@ -65,10 +65,10 @@ __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t data
 }
 
 template <typename T>
-__aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTensor<T> sumLocal,
+__aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTensor<float> sumLocal,
         float val, int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
-    __local_mem__ T* sumLocalAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
@@ -84,7 +84,7 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
         for (uint16_t i = 0; i < loopCnt; ++i) {
             uint32_t colOffset = i * vfLen; //
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
-            ops::LoadOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
             for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
@@ -92,17 +92,17 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
                 AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     sumCastReg, sumCastReg, weightCastReg, maskRegUpdate);
             }
-            ops::StoreOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
     }
 }
 
-template <typename T, typename U = T>
-__aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<U> sumLocal,
+template <typename T>
+__aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<float> sumLocal,
             int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-    __local_mem__ U* sumLocalAddr = (__ubuf__ U*)sumLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
@@ -117,23 +117,22 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<U> su
         for (uint16_t i = 0; i < loopCnt; ++i) {
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
             uint32_t colOffset = i * vfLen; //
-            ops::LoadOneTensorForDtypeT<U>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
             for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                 AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     sumCastReg, sumCastReg, weightCastReg, maskRegUpdate);
             }
-            ops::StoreOneTensorForDtypeT<U>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
     }
 }
 
 template <typename T>
-__aicore__ inline void DivForMean(LocalTensor<T> sumOutLocal, LocalTensor<float> sumLocal, int64_t count, int64_t dataLen)
+__aicore__ inline void DivForMean(LocalTensor<T> sumOutLocal, int64_t count, int64_t dataLen)
 {
     __local_mem__ T* sumOutAddr = (__local_mem__ T*)sumOutLocal.GetPhyAddr();
-    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopSize = ops::CeilDiv(static_cast<uint32_t>(dataLen), vfLen);
@@ -149,7 +148,7 @@ __aicore__ inline void DivForMean(LocalTensor<T> sumOutLocal, LocalTensor<float>
         for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
             maskReg = AscendC::MicroAPI::UpdateMask<float>(maskLen);
             auto sumAddrOffet = j * vfLen;
-            DataCopy(castReg, ((__local_mem__ float *)(sumAddr) + (sumAddrOffet)));
+            ops::LoadOneTensorForDtypeT<T>(sumOutAddr, castReg, maskReg, sumAddrOffet);
             AscendC::MicroAPI::Div(castReg, castReg, countReg, maskReg);
             ops::StoreOneTensorForDtypeT<T>(sumOutAddr, castReg, maskReg, sumAddrOffet);
         }
