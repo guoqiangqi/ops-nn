@@ -1255,7 +1255,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
             boundsVec.emplace_back(selfRef->GetViewShape().GetDim(i));
         }
         aclIntArray *boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
-        aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+        const aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
         l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
     }
   }
