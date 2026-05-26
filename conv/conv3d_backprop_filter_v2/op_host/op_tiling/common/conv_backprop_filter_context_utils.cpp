@@ -58,6 +58,7 @@ namespace {
 }
 
 using namespace optiling;
+using namespace optiling::conv_ops_tiling;
 namespace Ops {
 namespace NN {
 namespace Conv {
