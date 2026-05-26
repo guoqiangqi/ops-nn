@@ -18,7 +18,7 @@
  *   - OpType：`ApplyAdadelta`
  *   - 7 输入 + 1 输出（var；accum / accum_update 通过 inplace 语义随输入 GM 地址更新）
  *   - 属性：`use_locking`（语义占位）
- *   - dtype：本算子目前仅支持 FLOAT / FLOAT16，比 canndev 通用 NumberType() 更严格
+ *   - dtype：`TensorType::NumberType()`（与 canndev 原型保持一致；Kernel 实际只走 FLOAT / FLOAT16 路径）
  */
 #ifndef OPS_OP_PROTO_INC_APPLY_ADADELTA_H_
 #define OPS_OP_PROTO_INC_APPLY_ADADELTA_H_
@@ -56,14 +56,14 @@ namespace ge {
 * Compatible with the TensorFlow operator ApplyAdadelta.
 */
 REG_OP(ApplyAdadelta)
-    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(accum_update, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(lr, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(rho, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(epsilon, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(accum, TensorType::NumberType())
+    .INPUT(accum_update, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(rho, TensorType::NumberType())
+    .INPUT(epsilon, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdadelta)
 
