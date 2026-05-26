@@ -72,36 +72,55 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
+    std::cout<<"==============IsCapable============"<<std::endl;
     InitializationVars();
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
-        baseData.dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
-    if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        return false;
-    }
+
+    // int64_t gradDataCount = inputData.nGrad * inputData.cGrad * inputData.dGrad * inputData.hGrad * inputData.wGrad;
+    // if (gradDataCount < 2560) {
+ 	//     return false;
+ 	// }
+    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
+    //     baseData.dProBatchSize >= inputData.dGrad) {
+    //     std::cout<<"==============ProBatchSize > Grad============"<<std::endl;
+    //     return false;
+    // }
+    // if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    //     std::cout<<"==============dDilation============"<<std::endl;
+    //     return false;
+    // }
 
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
  	if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
+        std::cout<<"==============<int64_t>============"<<std::endl;
  	    return false;
  	}
 
-    std::cout<<"==============max(dKsize/dKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.dKernel / inputData.dStride, static_cast<int64_t>(1))) <<std::endl;
+    // std::cout<<"==============std::min(inputData.dStride, inputData.dX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.dStride, inputData.dX)) <<std::endl;
 
-    std::cout<<"==============max(hKsize/hKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.hKernel / inputData.hStride, static_cast<int64_t>(1))) <<std::endl;
+    // std::cout<<"==============inputData.dKernel / std::min(inputData.dStride, inputData.dX)============"<<std::endl;
+    // std::cout<< (inputData.dKernel / std::min(inputData.dStride, inputData.dX)) <<std::endl;
 
-    std::cout<<"==============max(wKsize/wKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.wKernel / inputData.wStride, static_cast<int64_t>(1))) <<std::endl;
+    // std::cout<<"==============std::min(inputData.hStride, inputData.hX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.hStride, inputData.hX)) <<std::endl;
 
- 	if ((std::max(inputData.dKernel / inputData.dStride,  static_cast<int64_t>(1)) * std::max(inputData.hKernel / inputData.hStride,  static_cast<int64_t>(1)) 
-            * std::max(inputData.wKernel / inputData.wStride,  static_cast<int64_t>(1))) < 5) {
- 	    return false;
- 	}
+    // std::cout<<"==============inputData.hKernel / std::min(inputData.hStride, inputData.hX)============"<<std::endl;
+    // std::cout<< (inputData.hKernel / std::min(inputData.hStride, inputData.hX)) <<std::endl;
+
+    // std::cout<<"==============std::min(inputData.wStride, inputData.wX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.wStride, inputData.wX)) <<std::endl;
+
+    // std::cout<<"==============inputData.wKernel / std::min(inputData.wStride, inputData.wX)============"<<std::endl;
+    // std::cout<< (inputData.wKernel / std::min(inputData.wStride, inputData.wX)) <<std::endl;
+
+
+ 	// if ((std::max(inputData.dKernel / std::min(inputData.dStride, inputData.dX),  static_cast<int64_t>(1)) * std::max(inputData.hKernel / std::min(inputData.hStride, inputData.hX),  static_cast<int64_t>(1)) 
+ 	//              * std::max(inputData.wKernel / std::min(inputData.wStride, inputData.wX),  static_cast<int64_t>(1))) < 1) {
+ 	//   	return false;
+ 	// }
 
     // ub is not enough
     splitData.highAxisInner = 1;
@@ -197,6 +216,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitNC()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
 {
+    std::cout<<"==============TrySplitAlignD=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.hOutputInner = inputData.hX;
     splitData.wOutputInner = inputData.wX;
@@ -220,14 +240,17 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
         }
 
         splitData.dOutputInner = std::min(bestSplit * inputData.dStride, inputData.dX);
+        std::cout<<"==============TrySplitAlignD=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignD=======false========="<<std::endl;
         return false;
     }
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
 {
+    std::cout<<"==============TrySplitAlignH=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.dOutputInner = inputData.dX;
     splitData.wOutputInner = inputData.wX;
@@ -252,14 +275,17 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
         }
 
         splitData.hOutputInner = std::min(bestSplit * inputData.hStride, inputData.hX);
+        std::cout<<"==============TrySplitAlignH=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignH=======false========="<<std::endl;
         return false;
     }
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
 {
+    std::cout<<"==============TrySplitAlignW=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.hOutputInner = inputData.hStride;
     splitData.dOutputInner = inputData.dStride;
@@ -283,8 +309,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
         }
 
         splitData.wOutputInner = std::min(bestSplit * inputData.wStride, inputData.wX);
+        std::cout<<"==============TrySplitAlignW=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignW=======false========="<<std::endl;
         return false;
     }
 }
