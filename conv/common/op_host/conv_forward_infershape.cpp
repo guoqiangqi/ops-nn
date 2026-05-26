@@ -101,6 +101,13 @@ constexpr size_t IDX_LIST_D_IDX = 2;
 constexpr size_t IDX_LIST_H_IDX = 3;
 constexpr size_t IDX_LIST_W_IDX = 4;
 
+constexpr size_t IDX_PAD_H_IDX = 0;
+constexpr size_t IDX_PAD_T_IDX = 1;
+constexpr size_t IDX_PAD_U_IDX = 2;
+constexpr size_t IDX_PAD_D_IDX = 3;
+constexpr size_t IDX_PAD_L_IDX = 4;
+constexpr size_t IDX_PAD_R_IDX = 5;
+
 using gert::InferShapeContext;
 
 struct ConvInputShapes {
@@ -303,7 +310,7 @@ static bool GetConvFilterShape(const InferShapeContext* context, ConvOpInfo& opI
     if (opInfo.unknownRankW) { // unknownRankW scene quit
         return GetConvUnknownRankWShape(context, opInfo);
     }
-
+    ToString()
     // already checked in shape range infer logic, no need to use error manager here
     if (opInfo.isConv3DLike) {
         OP_LOGE_IF(filterShape->GetDimNum() != CONV3DV2_SUPPORTED_DIM_NUM, false, context->GetNodeName(),
@@ -324,8 +331,11 @@ static bool GetConvFilterShape(const InferShapeContext* context, ConvOpInfo& opI
     }
 
     if (opInfo.kh == 0 || opInfo.kw == 0) {
-        OP_LOGE(context->GetNodeName(),
-                "Input kh [%ld] or kw [%ld] can't be equal to 0.", opInfo.kh, opInfo.kw);
+        std::string reason = "Shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_H_IDX]) +
+            "] and shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_W_IDX]) +
+            "] of this parameter must be greater than or equal to 1"
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter",
+            Ops::Base::ToString(filterShape), reason.c_str());
         return false;
     }
 
@@ -349,7 +359,9 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
     size_t biasDimNum = biasShape->GetDimNum();
     size_t biasDimNumExpect = opInfo.isConv3DLike ? CONV3DV2_SUPPORTED_DIM_NUM : CONV2DV2_SUPPORTED_DIM_NUM;
     if (biasDimNum != static_cast<size_t>(1) && biasDimNum != biasDimNumExpect) {
-        OP_LOGE(context->GetNodeName(), "Input bias shape should be 1 D or %zu D.", biasDimNumExpect);
+        std::string correctDim = "1 or " + std::to_string(biasDimNumExpect);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "bias",
+            std::to_string(biasDimNum).c_str(), correctDim.c_str());
         return false;
     }
     if (opInfo.kn == UNKNOWN_DIM_VALUE_) { // cout dynamic scene quit after dim check
@@ -361,19 +373,24 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
     OPS_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
     ge::Format biasFormat = biasDesc->GetOriginFormat();
     GetConvShapeIdx(biasFormat, opInfo.biasFormatIdx);
+    auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
+    std::vector<const gert::Shape*> biasFilterShape = {biasShape, filterShape};
+    std::string reason = "Shape[" + std::to_string(opInfo.biasFormatIdx[IDX_LIST_C_IDX]) +
+        "] of bias must be equal to shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_N_IDX]) + "] of filter";
     // Check bias other dim
     if (biasDimNum != biasDimNumExpect) {
         if (biasShape->GetDim(0) != opInfo.kn) {
-            OP_LOGE(context->GetNodeName(), "Input bias size of dim_c: %ld should be equal to out_channels: %ld.",
-                    biasShape->GetDim(opInfo.biasFormatIdx[IDX_LIST_C_IDX]), opInfo.kn);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "bias, filter",
+                Ops::Base::ToString(biasFilterShape).c_str(), reason.c_str());
             return false;
         }
         return true;
     }
     // Check bias channel
     if (biasShape->GetDim(opInfo.biasFormatIdx[IDX_LIST_C_IDX]) != opInfo.kn) {
-        OP_LOGE(context->GetNodeName(), "Input bias size of dim_c: %ld should be equal to out_channels: %ld.",
-                biasShape->GetDim(opInfo.biasFormatIdx[IDX_LIST_C_IDX]), opInfo.kn);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "bias, filter",
+            Ops::Base::ToString(biasFilterShape).c_str(), reason.c_str());
         return false;
     }
     for (size_t i = 0; i < biasDimNum; i++) {
@@ -382,7 +399,9 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
             continue;
         }
         if (biasShape->GetDim(i) != 1) {
-            OP_LOGE(context->GetNodeName(), "Input bias size of other dim except dim_c should be equal to 1.");
+            std::string reason = "Shape[" + std::to_string(i) + "] of this parameter must be equal to 1";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "bias",
+                Ops::Base::ToString(biasShape).c_str(), reason.c_str());
             return false;
         }
     }
@@ -430,14 +449,16 @@ static bool GetConvStrides(const T* context, ConvOpInfo& opInfo)
     if (opInfo.isConv3DLike) {
         opInfo.strd = strides[opInfo.xFormatIdx[IDX_LIST_D_IDX]];
     }
-
+    std::string reason = "All dimensions of this parameter must be greater than or equal to 1";
     if (opInfo.isConv3DLike && (opInfo.strd <= 0 || opInfo.strh <= 0 || opInfo.strw <= 0)) {
-        OP_LOGE(context->GetNodeName(),
-            "strides should be positive, actual is [%ld,%ld,%ld].", opInfo.strd, opInfo.strh, opInfo.strw);
+        std::vector<int64_t> incorrectShape = {1, 1, opInfo.strd, opInfo.strh, opInfo.strw};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "strides",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     } else if (opInfo.isConv2DLike && (opInfo.strh <= 0 || opInfo.strw <= 0)) {
-        OP_LOGE(context->GetNodeName(),
-            "strides should be positive, actual is [%ld,%ld].", opInfo.strh, opInfo.strw);
+        std::vector<int64_t> incorrectShape = {1, 1, opInfo.strh, opInfo.strw};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "strides",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     }
 
@@ -468,13 +489,16 @@ static bool GetConvDilations(const T* context, ConvOpInfo& opInfo)
         opInfo.dild = dilations[opInfo.xFormatIdx[IDX_LIST_D_IDX]];
     }
 
+    std::string reason = "All dimensions of this parameter must be greater than or equal to 1";
     if (opInfo.isConv3DLike && (opInfo.dild <= 0 || opInfo.dilh <= 0 || opInfo.dilw <= 0)) {
-        OP_LOGE(context->GetNodeName(),
-            "dilations should be positive, actual is [%ld,%ld,%ld].", opInfo.dild, opInfo.dilh, opInfo.dilw);
+        std::vector<int64_t> incorrectShape = {1, 1, opInfo.dild, opInfo.dilh, opInfo.dilw};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dilations",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     } else if (opInfo.isConv2DLike && (opInfo.dilh <= 0 || opInfo.dilw <= 0)) {
-        OP_LOGE(context->GetNodeName(),
-            "dilations should be positive, actual is [%ld,%ld].", opInfo.dilh, opInfo.dilw);
+        std::vector<int64_t> incorrectShape = {1, 1, opInfo.dilh, opInfo.dilw};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dilations",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     }
 
@@ -490,13 +514,18 @@ static bool CheckPositivePads(const char* nodeName, const ConvOpInfo& opInfo)
         (opInfo.padu < 0 || opInfo.padd < 0 || opInfo.padl < 0 || opInfo.padr < 0);
     bool staticRankAndShape = !opInfo.unknownShapeX && !opInfo.unknownRankX &&
                               !opInfo.unknownShapeW && !opInfo.unknownRankW;
+    std::string reason = "All dimensions of this parameter must be greater than or equal to 0";
     if (staticRankAndShape && negConv3DPadFlag) {
-        OP_LOGE(nodeName, "pads should be positive, but the actual is [%ld,%ld,%ld,%ld,%ld,%ld].",
-            opInfo.padh, opInfo.padt, opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr);
+        std::vector<int64_t> incorrectShape =
+            {opInfo.padh, opInfo.padt, opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "pads",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     } else if (staticRankAndShape && negConv2DPadFlag) {
-        OP_LOGE(nodeName, "pads should be positive, but the actual is [%ld,%ld,%ld,%ld].",
-            opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr);
+        std::vector<int64_t> incorrectShape =
+            {opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr};
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "pads",
+            ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
         return false;
     }
     return true;
@@ -595,7 +624,8 @@ static bool GetPadModeAndUpdatePad(const T* context, ConvOpInfo& opInfo)
         opInfo.padl = 0;
         opInfo.padr = 0;
     } else {
-        OP_LOGE(context->GetNodeName(), "pad mode is invalid which is %s.", opInfo.padMode);
+        std::string correctValue = "SAME, SAME_UPPER, SAME_LOWER, VALID, SPECIFIC";
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "pad_mode", opInfo.padMode, correctValue.c_str());
         return false;
     }
     return true;
@@ -674,32 +704,45 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
             opInfo.ic, opInfo.kc, groups);
         return true;
     }
-
+    const gert::Shape* xShape = context->GetInputShape(opInfo.paramIdx.fMapIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, xShape);
+    const gert::Shape* filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
+    std::vector<const gert::Shape*> xFilterShape = {xShape, filterShape};
     if (opInfo.opType == ConvOptype::CONV2DV2 && groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
         if (opInfo.ic % opInfo.kc == 0) {
             groups = opInfo.ic / opInfo.kc;
             OP_LOGD(context->GetNodeName(), "Attr groups is implicitly changed.");
         } else {
-            OP_LOGE(context->GetNodeName(), "In_channels(>0) should be divisible by kernel_channels when groups = 1.");
+            std::string reason = "Shape[" + std::to_string(opInfo.xFormatIdx[IDX_LIST_C_IDX]) +
+                "] of x must be exactly divisible by Shape[" +
+                std::to_string(opInfo.wFormatIdx[IDX_LIST_C_IDX]) + "] of filter";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, filter",
+                ops::Base::ToString(xFilterShape).c_str(), reason.c_str());
             return false;
         }
     }
 
     if (opInfo.ic != opInfo.kc * groups) {
-        OP_LOGE(context->GetNodeName(),
-                "The input channel should be equal to filter_channel*groups. input channel is %ld, "
-                "filter channel is %ld, groups is: %ld.",
-                opInfo.ic, opInfo.kc, groups);
+        std::string reason = "Shape[" + std::to_string(opInfo.xFormatIdx[IDX_LIST_C_IDX]) +
+            "] of x must be equal to shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_C_IDX]) +
+            "] of filter multiplied by groups " + std::to_string(groups);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, filter",
+                ops::Base::ToString(xFilterShape).c_str(), reason.c_str());
         return false;
     }
     if (opInfo.kn % groups != 0) {
-        OP_LOGE(context->GetNodeName(), "The output channels %ld should be divisible by groups %ld.",
-                opInfo.kn, groups);
+        std::string reason = "Shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_N_IDX]) +
+            "] of this parameter must be exactly divisible by attribute groups " + std::to_string(groups);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter",
+            ops::Base::ToString(filterShape).c_str(), reason.c_str());
         return false;
     }
     return true;
 }
+static bool CheckInputWithPad(const ConvOpInfo& opInfo) {
 
+}
 static bool CheckConvInputWithPad(const InferShapeContext* context, const ConvOpInfo& opInfo)
 {
     bool unknownRank = opInfo.unknownRankX || opInfo.unknownRankW;
@@ -710,20 +753,59 @@ static bool CheckConvInputWithPad(const InferShapeContext* context, const ConvOp
     int64_t idPad = opInfo.id + opInfo.padh + opInfo.padt - opInfo.dild * (opInfo.kd - 1) - 1;
     int64_t ihPad = opInfo.ih + opInfo.padu + opInfo.padd - opInfo.dilh * (opInfo.kh - 1) - 1;
     int64_t iwPad = opInfo.iw + opInfo.padl + opInfo.padr - opInfo.dilw * (opInfo.kw - 1) - 1;
-    if (opInfo.isConv3DLike && (idPad < 0 || ihPad < 0 || iwPad < 0)) {
-        std::stringstream convLogStr;
-        convLogStr << "Fmap size(DHW) after padding should be greater than or equal to filtersize(DHW)."
-                << "idPad " << idPad << ", ihPad " << ihPad << ", iwPad " << iwPad;
-        OP_LOGE(context->GetNodeName(), "%s", convLogStr.str().c_str());
-        return false;
-    } else if (opInfo.isConv2DLike && (ihPad < 0 || iwPad < 0)) {
-        OP_LOGE(context->GetNodeName(),
-            "Fmap size(HW) after padding should be greater than or equal to filtersize(HW). ihPad %ld, iwPad %ld",
-            ihPad, iwPad);
-        return false;
-    }
 
-    return true;
+    std::stringstream ss;
+    bool checkFlag = true;
+    size_t xIdx = -1;
+    size_t filterIdx = -1;
+    size_t pad1Idx = -1;
+    size_t pad2Idx = -1;
+    size_t dilationIdx = -1;
+    if (opInfo.isConv3DLike && idPad < 0) {
+        xIdx = opInfo.xFormatIdx[IDX_LIST_D_IDX];
+        filterIdx = opInfo.wFormatIdx[IDX_LIST_D_IDX];
+        pad1Idx = IDX_PAD_H_IDX;
+        pad2Idx = IDX_PAD_T_IDX;
+        dilationIdx = opInfo.xFormatIdx[IDX_LIST_D_IDX];
+        checkFlag = false;
+    } else if ((opInfo.isConv2DLike || opInfo.isConv3DLike) && ihPad < 0) {
+        xIdx = opInfo.xFormatIdx[IDX_LIST_H_IDX];
+        filterIdx = opInfo.wFormatIdx[IDX_LIST_H_IDX];
+        pad1Idx = IDX_PAD_U_IDX;
+        pad2Idx = IDX_PAD_D_IDX;
+        dilationIdx = opInfo.xFormatIdx[IDX_LIST_H_IDX];
+        checkFlag = false;
+    } else if ((opInfo.isConv2DLike || opInfo.isConv3DLike) && iwPad < 0) {
+        xIdx = opInfo.xFormatIdx[IDX_LIST_W_IDX];
+        filterIdx = opInfo.wFormatIdx[IDX_LIST_W_IDX];
+        pad1Idx = IDX_PAD_L_IDX;
+        pad2Idx = IDX_PAD_R_IDX;
+        dilationIdx = opInfo.xFormatIdx[IDX_LIST_W_IDX];
+        checkFlag = false;
+    }
+    ss << "x[" + std::to_string(xIdx) +"] + pads[" + std::to_string(pad1Idx) + "] + pads[" + std::to_string(pad2Idx) +
+    "] < dilations[" + std::to_string(dilationIdx) + "] * (filter[" + std::to_string(filterIdx) + "] - 1) + 1, ";
+    ss << "indicating that the filter is greater than the feature map and convolution compute cannot be performed";
+    if (!checkFlag) {
+        const gert::RuntimeAttrs* attrs = context->GetAttrs();
+        OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, attrs);
+        const gert::ContinuousVector* dilationsList =
+            attrs->GetAttrPointer<gert::ContinuousVector>(opInfo.paramIdx.dilationIdx);
+        const int64_t* dilationsPtr = static_cast<const int64_t *>(dilationsList->GetData());
+        OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsPtr);
+        const gert::Shape* xShapePtr = context->GetInputShape(opInfo.paramIdx.fMapIdx);
+        OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, xShapePtr);
+        const gert::Shape* filterShapePtr = context->GetInputShape(opInfo.paramIdx.weightIdx);
+        OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShapePtr);
+        std::vector<int64_t> dilations(dilationsPtr, dilationsPtr + CONV3DV2_SUPPORTED_DIM_NUM);
+        std::vector<int64_t> pads = {opInfo.padh, opInfo.padt, opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr};
+        string incorrectShapes = ops::Base::ToString(xShapePtr) +
+            ops::Base::ToString(filterShapePtr) + ops::Base::ToString(pads) + ops::Base::ToString(dilations);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, filter, pads, dilations",
+            incorrectShapes.c_str(), ss.str().c_str());
+        return checkFlag;
+    }
+    return checkFlag;
 }
 
 static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& opInfo)
@@ -733,37 +815,36 @@ static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& 
     }
     bool conv2dNegFlag = opInfo.on < 0 || opInfo.oc < 0 || opInfo.oh < 0 || opInfo.ow < 0;
     bool conv2dNoneZeroFlag = opInfo.on != 0 && opInfo.oc != 0 && opInfo.oh != 0 && opInfo.ow != 0;
-    std::stringstream convLogStr;
+    std::string reason = "All dimensions of this shape cannot be a negative value";
+    std::stringstream ss;
+    ss << "If x is an empty tensor, y cannot be an empty tensor. ";
+    ss << "Empty tensor definition: A dimension in the shape is 0";
     if (opInfo.isConv2DLike) {
         if (conv2dNegFlag) {
-            convLogStr << "Invalid input [in: "<< opInfo.in << ", ic: " << opInfo.ic << ", ih: "
-                    << opInfo.ih << ", iw: " << opInfo.iw << "], output [on: " << opInfo.on << ", oc: "
-                    << opInfo.oc << ", oh: " << opInfo.oh << ", ow: " << opInfo.ow << "] infers negative value!";
-            OP_LOGE(context->GetNodeName(), "%s", convLogStr.str().c_str());
+            std::vector<int64_t> incorrectShape = {opInfo.on, opInfo.oc, opInfo.oh, opInfo.ow};
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(infered)",
+                ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
             return false;
         }
         if (conv2dNoneZeroFlag) {
-            convLogStr << "zero tensor input [in: "<< opInfo.in << ", ic: " << opInfo.ic << ", ih: "
-                    << opInfo.ih << ", iw: " << opInfo.iw << "] and non-zero tensor output [on: " << opInfo.on
-                    << ", oc: " << opInfo.oc << ", oh: " << opInfo.oh << ", ow: " << opInfo.ow << "] are not supported!";
-            OP_LOGE(context->GetNodeName(), "%s", convLogStr.str().c_str());
+            std::vector<vector<int64_t>> incorrectShapes = {{opInfo.in, opInfo.ic, opInfo.ih, opInfo.iw},
+                {opInfo.on, opInfo.oc, opInfo.oh, opInfo.ow}};
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(infered)",
+                ops::Base::ToString(incorrectShapes), ss.str().c_str());
             return false;
         }
     } else if (opInfo.isConv3DLike) {
         if (conv2dNegFlag || opInfo.od < 0) {
-            convLogStr << "Invalid input [in: "<< opInfo.in << ", ic: " << opInfo.ic << ", id: " << opInfo.id
-                    << ", ih: " << opInfo.ih << ", iw: " << opInfo.iw << "], output [on: " << opInfo.on << ", oc: "
-                    << opInfo.oc << ", od: " << opInfo.od << ", oh: " << opInfo.oh << ", ow: " << opInfo.ow
-                    << "] infers negative value!";
-            OP_LOGE(context->GetNodeName(), "%s", convLogStr.str().c_str());
+            std::vector<int64_t> incorrectShape = {opInfo.on, opInfo.oc, opInfo.od, opInfo.oh, opInfo.ow};
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(infered)",
+                ops::Base::ToString(incorrectShape).c_str(), reason.c_str());
             return false;
         }
         if (conv2dNoneZeroFlag && opInfo.od != 0) {
-            convLogStr << "Zero tensor input [in: "<< opInfo.in << ", ic: " << opInfo.ic << ", id: " << opInfo.id
-                    << ", ih: " << opInfo.ih << ", iw: " << opInfo.iw << "] and non-zero tensor output [on: "
-                    << opInfo.on << ", oc: " << opInfo.oc << ", od: " << opInfo.od << ", oh: " << opInfo.oh
-                    << ", ow: " << opInfo.ow << "] are not supported!";
-            OP_LOGE(context->GetNodeName(), "%s", convLogStr.str().c_str());
+            std::vector<vector<int64_t>> incorrectShapes = {{opInfo.in, opInfo.ic, opInfo.id, opInfo.ih, opInfo.iw},
+                {opInfo.on, opInfo.oc, opInfo.od, opInfo.oh, opInfo.ow}};
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(infered)",
+                ops::Base::ToString(incorrectShapes), ss.str().c_str());
             return false;
         }
     }
@@ -806,8 +887,12 @@ static bool SetConvYDim(InferShapeContext* context, ConvOpInfo& opInfo, const ge
         yShape->AppendDim(opInfo.oh);
         yShape->AppendDim(opInfo.ow);
     } else {
-        OP_LOGE(context->GetNodeName(), "The format of output y not support format %s.",
-                ge::TypeUtils::FormatToSerialString(yFormat).c_str());
+        std::string correctFormat = Ops::Base::ToString(ge::Format::FORMAT_NCDHW) + ", " +
+            Ops::Base::ToString(ge::Format::FORMAT_NDHWC) + ", " +
+            Ops::Base::ToString(ge::Format::FORMAT_NHWC) + ", " +
+            Ops::Base::ToString(ge::Format::FORMAT_NCHW);
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y", Ops::Base::ToString(yFormat).c_str(),
+            correctFormat.c_str());
         return false;
     }
 
@@ -864,14 +949,15 @@ static bool CheckQuantRoundMode(const InferShapeContext* context, ConvOpInfo& op
     const ge::DataType yDtype = yDesc->GetDataType();
     if (yDtype == ge::DT_HIFLOAT8) {
         if (strcmp(roundMode, "round") != 0) {
-            OP_LOGE(context->GetNodeName(),
-                    "round_mode only support round in hif8 dtype, now round_mode is %s.", roundMode);
+            std::string reason = "If the dtype of output y is hifloat8, parameter round_mode must be 'round'";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode", roundMode, reason.c_str());
             return false;
         }
     } else if (yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_INT8) {
         if (strcmp(roundMode, "rint") != 0) {
-            OP_LOGE(context->GetNodeName(),
-                    "round_mode only support rint in not_hif8 dtype, now round_mode is %s.", roundMode);
+            std::string reason =
+                "If the dtype of output y is int8 or float8_e4m3fn, parameter round_mode must be 'rint'";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode", roundMode, reason.c_str());
             return false;
       }
     }
@@ -890,13 +976,14 @@ static bool CheckDualOutputCase(const InferShapeContext* context, ConvOpInfo& op
     const auto reluWeight1Desc = context->GetOptionalInputDesc(opInfo.paramIdx.reluWeight1Idx);
     const auto clipValue1Desc = context->GetOptionalInputDesc(opInfo.paramIdx.clipValue1Idx);
     if (*dualOut) {
-        OP_LOGE(context->GetNodeName(),
-                "ExtendConv2D only support one output now, dualOut attr is %d.", *dualOut);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "dual_output", "true", "false");
         return false;
     } else {
         if (scale1Desc != nullptr || reluWeight1Desc != nullptr || clipValue1Desc != nullptr || *enableRelu1) {
-            OP_LOGE(context->GetNodeName(),
-                    "when dualoutput is false, the second related input and attr is not allowed.");
+            std::stringstream ss;
+            ss << "When this parameter is false, parameters scale1, relu_weight1, clip_value1 ";
+            ss << "and attribute enable_relu1 cannot be passed";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dual_output", "false", ss.str().c_str());
             return false;
         }
     }
@@ -909,10 +996,12 @@ static bool CheckSupportReluCase(const InferShapeContext* context, ConvOpInfo& o
     const auto clipValue0Desc = context->GetOptionalInputDesc(opInfo.paramIdx.clipValue0Idx);
     const auto reluWeight1Desc = context->GetOptionalInputDesc(opInfo.paramIdx.reluWeight1Idx);
     const auto clipValue1Desc = context->GetOptionalInputDesc(opInfo.paramIdx.clipValue1Idx);
-    if (reluWeight0Desc != nullptr || clipValue0Desc != nullptr ||
-        reluWeight1Desc != nullptr || clipValue1Desc != nullptr) {
-        OP_LOGE(context->GetNodeName(),
-                "ExtendConv2D only support normal relu now, reluweight/clipvalue should be null.");
+    if (reluWeight0Desc != nullptr || reluWeight1Desc != nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "relu_weight0(1)", "not null", "null");
+        return false;
+    }
+    if (clipValue0Desc != nullptr || clipValue1Desc != nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "clip_value0(1)", "not null", "null");
         return false;
     }
     return true;
@@ -925,8 +1014,9 @@ static bool CheckExtendConvScaleDtype(const InferShapeContext* context, const Co
     if (scale0Tensor != nullptr) {
         const ge::DataType scale0Dtype = scale0Tensor->GetDataType();
         if (scale0Dtype != ge::DT_UINT64 && scale0Dtype != ge::DT_INT64) {
-            OP_LOGE(context->GetNodeName(),
-                    "unSupported params data type [scale0]: [%s]", DTypeToStr(scale0Dtype).c_str());
+            std::string correctDtype = ops::Base::ToString(ge::DT_UINT64) + ", " + ops::Base::ToString(ge::DT_INT64);
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "scale0", ops::Base::ToString(scale0Dtype).c_str(),
+                correctDtype.c_str());
             return false;
         }
     }
@@ -934,8 +1024,9 @@ static bool CheckExtendConvScaleDtype(const InferShapeContext* context, const Co
     if (scale1Tensor != nullptr) {
         const ge::DataType scale1Dtype = scale1Tensor->GetDataType();
         if (scale1Dtype != ge::DT_UINT64 && scale1Dtype != ge::DT_INT64) {
-            OP_LOGE(context->GetNodeName(),
-                    "unSupported params data type [scale1]: [%s]", DTypeToStr(scale1Dtype).c_str());
+            std::string correctDtype = ops::Base::ToString(ge::DT_UINT64) + ", " + ops::Base::ToString(ge::DT_INT64);
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "scale1", ops::Base::ToString(scale1Dtype).c_str(),
+                correctDtype.c_str());
             return false;
         }
     }
@@ -958,11 +1049,15 @@ static ge::graphStatus CheckInputZeroTensor(const InferShapeContext* context, Co
 
     bool conv2dInputZeroFlag = opInfo.ic == 0 || opInfo.in == 0 || opInfo.ih == 0 || opInfo.iw == 0 || opInfo.kn == 0;
     bool conv2dUnsupportZeroFlag = opInfo.kh == 0 || opInfo.kw == 0;
+    const auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
     if (opInfo.isConv2DLike) {
         if (conv2dUnsupportZeroFlag) {
-            OP_LOGE(context->GetNodeName(),
-                    "Input kh or kw can't be 0, [kn: %ld, kc: %ld, kh: %ld, kw: %ld] is not supported!",
-                    opInfo.kn, opInfo.kc, opInfo.kh, opInfo.kw);
+            std::string reason = "Shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_H_IDX]) +
+                "] and shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_W_IDX]) +
+                "] of this parameter must be greater than or equal to 1"
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter",
+                Ops::Base::ToString(filterShape), reason.c_str());
             return ge::GRAPH_FAILED;
         }
         if (conv2dInputZeroFlag) {
@@ -973,9 +1068,12 @@ static ge::graphStatus CheckInputZeroTensor(const InferShapeContext* context, Co
     }
     // Conv3DV2 and QuantConv3D
     if (conv2dUnsupportZeroFlag || opInfo.kd == 0) {
-        OP_LOGE(context->GetNodeName(),
-                "Input kd or kh or kw can't be 0, [kn: %ld, kc: %ld, kd: %ld, kh: %ld, kw: %ld] is not supported!",
-                opInfo.kn, opInfo.kc, opInfo.kd, opInfo.kh, opInfo.kw);
+        std::string reason = "Shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_D_IDX]) +
+            "], shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_H_IDX]) +
+            "], and shape[" + std::to_string(opInfo.wFormatIdx[IDX_LIST_W_IDX]) +
+            "] of this parameter must be greater than or equal to 1"
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter",
+            Ops::Base::ToString(filterShape), reason.c_str());
         return ge::GRAPH_FAILED;
     }
     if (conv2dInputZeroFlag || opInfo.id == 0) {
@@ -1200,7 +1298,7 @@ static ge::graphStatus InferShapeForConvInner(InferShapeContext* context, OpPara
 
     if (opInfo.opType == ConvOptype::QUANT_CONV2D &&
         context->GetInputDesc(OFFSET_IDX_QUANT_CONV) != nullptr) {
-        OP_LOGE(context->GetNodeName(), "QuantConv2d don't support to set offset parameter.");
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "offset", "not null", "null");
         return ge::GRAPH_FAILED;
     }
     const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(opInfo.paramIdx.fMapIdx);
@@ -1307,7 +1405,7 @@ ge::graphStatus InferShapeRangeForConvInner(gert::InferShapeRangeContext* contex
 
     if (opInfo.opType == ConvOptype::QUANT_CONV2D &&
         context->GetInputDesc(OFFSET_IDX_QUANT_CONV) != nullptr) {
-        OP_LOGE(context->GetNodeName(), "QuantConv2d don't support to set offset parameter.");
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "offset", "not null", "null");
         return ge::GRAPH_FAILED;
     }
 

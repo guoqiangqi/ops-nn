@@ -143,7 +143,7 @@ ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo&
     if (oriShapeAttrInfo.oriFmapC != oriShapeAttrInfo.oriWeightC * oriShapeAttrInfo.oriGroups) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeType(), "x, filter",
             VectorsToString(std::vector<std::vector<int64_t>>{
-                GetInputShapeVec(context, INPUT_FMAP_INDEX), GetOutputShapeVec(context, OUTPUT_INDEX)},
+                GetInputShapeVec(context, INPUT_FMAP_INDEX), GetInputShapeVec(context, INPUT_WEIGHT_INDEX)},
                 IntToString<int64_t>).c_str(),
             FormatString("Shape[%zu] of %s must be equal to shape[%zu] of %s multiplied by %s %ld",
                 paramInfo.paramsIdxVec[paramInfo.FMAP_PARAM_IDX][IDX_LIST_C_IDX], "x",
