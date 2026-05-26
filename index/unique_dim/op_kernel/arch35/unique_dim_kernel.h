@@ -530,7 +530,7 @@ private:
 
         // Shape0: valueOut — preserve original ndim, replace dim_k with numOut
         if (dim_ == 0) {
-            if (rowLen_ > 1) {
+            if (inputDimNum_ >= 2) {
                 shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_TWO);
                 shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
                 shapeTensor.SetValue(SHAPE0_DIM1_IDX, rowLen_);
