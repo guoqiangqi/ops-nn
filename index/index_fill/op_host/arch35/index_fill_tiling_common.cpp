@@ -176,6 +176,23 @@ ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+uint32_t IndexFillCommonTiling::GetSortTmpSize(ge::DataType dtype, uint32_t shapeSize, bool isDescend)
+{
+    std::vector<int64_t> shapeVec = { shapeSize };
+    ge::Shape srcShape(shapeVec);
+    AscendC::SortConfig config;
+    config.type = AscendC::SortType::RADIX_SORT;
+    config.isDescend = isDescend;
+    config.hasSrcIndex = false;
+    config.hasDstIndex = true;
+
+    uint32_t maxValue = 0;
+    uint32_t minValue = 0;
+    AscendC::GetSortMaxMinTmpSize(srcShape, dtype, ge::DT_UINT32, false, config, maxValue, minValue);
+    OP_LOGI(context_->GetNodeName(), "Need tmp buffer %u byte for ascendc sort api", maxValue);
+    return maxValue;
+}
+
 ge::graphStatus IndexFillCommonTiling::PostTiling()
 {
     // 设置blockDim，即参与计算的Vector核数
