@@ -1074,8 +1074,6 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
         MicroAPI::Duplicate(absMax2Dim2, static_cast<uint16_t>(0));
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::Duplicate(regA, static_cast<xDtype>(0));
-            MicroAPI::Duplicate(regB, static_cast<xDtype>(0));
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 regA, regB, xAddr, dataLen);
 
