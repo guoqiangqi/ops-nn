@@ -169,7 +169,8 @@ public:
             float dstTypeMax = bs.GetDstTypeMax();
             float invDstTypeMax = bs.GetInvDstTypeMax();
             epilogueOp.Init(
-                params.epilogueParams, problemShape_, alpha_, needClamp_, axis, round_mode, scale_alg, dstTypeMax, invDstTypeMax);
+                params.epilogueParams, problemShape_, alpha_, needClamp_, axis, round_mode, scale_alg, dstTypeMax,
+                invDstTypeMax);
         }
 
         auto ubLocal = epilogueOp.GetTensor();
@@ -199,7 +200,7 @@ public:
             if ASCEND_IS_AIV {
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
-                    epilogueOp(offset, blkM, k_);// 给ub的是blkM * k的数据量
+                    epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
                     if (tileIdx + blockNum < tileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }

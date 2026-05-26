@@ -196,8 +196,8 @@ public:
 
     template <typename T>
     __aicore__ inline void operator()(
-        T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> rotGlobal,
-        TupleL1L0Shape tileShape, bool isFirstRound)
+        T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> rotGlobal, TupleL1L0Shape tileShape,
+        bool isFirstRound)
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
@@ -215,7 +215,8 @@ public:
         uint64_t al1Offset = (l0PingPong_ & 0x1) * aL1OneBuffer_;
         uint64_t bl1Offset = aL1OneBuffer_ * NUM_TWO;
         if (b_ > 1) {
-            bL1OneBuffer_ = Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
+            bL1OneBuffer_ =
+                Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
             bl1Offset += (l0PingPong_ & 0x1) * bL1OneBuffer_;
         }
 

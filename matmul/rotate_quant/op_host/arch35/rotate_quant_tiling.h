@@ -36,8 +36,7 @@ struct RotateQuantAptCompileInfo {
     uint64_t cubeFreq{0};
 };
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -63,22 +62,18 @@ public:
     bool initFlag = false;
     ge::DataType dataType = ge::DT_FLOAT16;
     ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
-    const char *opName = "RotateQuantApt";
+    const char* opName = "RotateQuantApt";
     bool hasAlpha = false;
     uint32_t realCoreNum = 0;
 };
 
 class RotateQuantAptTiling : public TilingBaseClass {
 public:
-    explicit RotateQuantAptTiling(gert::TilingContext* context) : TilingBaseClass(context){
-        InitCompileInfo();
-    };
+    explicit RotateQuantAptTiling(gert::TilingContext* context) : TilingBaseClass(context) { InitCompileInfo(); };
     ~RotateQuantAptTiling() override = default;
 
 protected:
-    bool IsCapable() override {
-        return true;
-    }
+    bool IsCapable() override { return true; }
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
@@ -102,5 +97,5 @@ protected:
     RotateQuantAptCompileInfo compileInfo_;
     size_t tilingDataSize_ = 0;
 };
-}  // namespace optiling
-#endif  // __OP_HOST_ROTATE_QUANT_TILING_H__
+} // namespace optiling
+#endif // __OP_HOST_ROTATE_QUANT_TILING_H__

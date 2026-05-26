@@ -72,9 +72,9 @@ public:
         n_ = shape.n; // x :(m_,n_)
         k_ = shape.k; // rot: (k_,k_)
         b_ = shape.b;
-        mL1_ = params.tilingData->mL1; // m_line * nKRatio 
-        kL1_ = params.tilingData->kL1;// K
-        nL1_ = params.tilingData->nL1;// K
+        mL1_ = params.tilingData->mL1; // m_line * nKRatio
+        kL1_ = params.tilingData->kL1; // K
+        nL1_ = params.tilingData->nL1; // K
         baseM_ = params.tilingData->baseM;
         baseN_ = params.tilingData->baseN;
         baseK_ = params.tilingData->baseK;
@@ -94,45 +94,27 @@ public:
             loopM_ = (totalM_ + blockNum - 1) / blockNum;
             tailM_ = totalM_ % blockNum;
             return;
-        } 
+        }
         tailML1_ = params.tilingData->tailML1;
         uint32_t totalDataM = m_ * nKRatio_;
         totalM_ = (totalDataM + mL1_ - 1) / mL1_;
     }
 
-    __aicore__ inline int64_t GetTileNum() 
-    {
-        return totalM_;
-    }
+    __aicore__ inline int64_t GetTileNum() { return totalM_; }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {mL1_, nL1_, kL1_, 1}; }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() { return {baseM_, baseN_, baseK_, 1}; }
 
-    __aicore__ inline int64_t GetAxis()
-    {
-        return axis_;
-    }
+    __aicore__ inline int64_t GetAxis() { return axis_; }
 
-    __aicore__ inline int64_t GetRoundMode()
-    {
-        return roundMode_;
-    }
+    __aicore__ inline int64_t GetRoundMode() { return roundMode_; }
 
-    __aicore__ inline int64_t GetScaleAlg()
-    {
-        return scaleAlg_;
-    }
+    __aicore__ inline int64_t GetScaleAlg() { return scaleAlg_; }
 
-    __aicore__ inline float GetDstTypeMax()
-    {
-        return dstTypeMax_;
-    }
+    __aicore__ inline float GetDstTypeMax() { return dstTypeMax_; }
 
-    __aicore__ inline float GetInvDstTypeMax()
-    {
-        return invDstTypeMax_;
-    }
+    __aicore__ inline float GetInvDstTypeMax() { return invDstTypeMax_; }
 
     __aicore__ inline int64_t GetBlockNum(int64_t blockNum)
     {
