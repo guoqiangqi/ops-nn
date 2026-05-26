@@ -328,7 +328,30 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     }
 
     DoCommonTiling();
-    DoL1FullLoadTiling();
+    
+    // 注意：vector kernel被实现为特殊的VECTOR_FULL_LOAD模式，这是为了架构一致性
+    // 从vector是否可以被full load的角度：
+    // - 技术上：vector计算不使用L1全载，而是使用UB（Unified Buffer）进行数据处理
+    // - 理念上：它符合full load的核心优化目标：
+    //   * 数据复用：B矩阵最后一维为1，会被广播复用多次
+    //   * 减少全局内存访问：避免重复从GM加载相同数据
+    // 这种设计选择允许我们：
+    // 1. 复用算子架构中现有的load mode机制
+    // 2. 保持统一的tiling key生成和kernel选择框架
+    // 3. 确保与其他优化策略的代码结构一致
+    if (CheckVectorComputationCondition()) {
+        // 满足vector计算条件，设置相关参数
+        tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
+        tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
+        tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::VECTOR_FULL_LOAD;
+        tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
+        tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+        // 对于vector计算，我们使用与基础模式相同的tiling，但使用不同的load mode
+        DoCommonTiling();
+        UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
+    } else {
+        DoL1FullLoadTiling();
+    }
     DoL2CacheAndCalOrderTiling();
     if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
         std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
@@ -943,8 +966,10 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     enum class L1FullLoad { NONE, AL1, BL1 };
     const uint64_t totalL1Size = compileInfo_.l1Size + 256;  // 256B为预留给rpc使用，单算子不涉及
     auto getL1FullLoad = [totalL1Size](uint64_t aBatchDim, uint64_t bBatchDim, const MatmulV3CompileInfo &compileInfo,
-                                       const matmul_v3::MatmulV3Args &args) -> enum L1FullLoad
+                                       const matmul_v3::MatmulV3Args &args, const gert::TilingContext* context) -> enum L1FullLoad
     {
+        
+        // Original L1 full load logic
         const bool aNoBatch = aBatchDim <= 1UL;
         const bool bNoBatch = bBatchDim <= 1UL;
         if ((aNoBatch == bNoBatch) && !(bNoBatch && !args.isATrans)) {
@@ -971,7 +996,7 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
         }
         return L1FullLoad::NONE;
     };
-    switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_)) {
+    switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_, context_)) {
         case L1FullLoad::AL1:
             tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
             tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
@@ -988,10 +1013,47 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
             tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
             BL1FullLoadTiling(args_, totalL1Size, compileInfo_.l0CSize, bmmTilingData_.matmulTiling.matmulTiling);
             return UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
+
         case L1FullLoad::NONE:
         default:
             return;
     }
+}
+
+bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
+{
+    // 获取输入张量的原始形状
+    auto aShape = context_->GetInputShape(0)->GetOriginShape();
+    auto bShape = context_->GetInputShape(1)->GetOriginShape();
+    size_t aDims = aShape.GetDimNum();
+    size_t bDims = bShape.GetDimNum();
+    
+    // 检查是否都为4-6维
+    bool aValidDims = (aDims >= 4 && aDims <= 6);
+    bool bValidDims = (bDims >= 4 && bDims <= 6);
+    
+    // 检查B的最后一维是否为1
+    bool bLastDimIsOne = (bShape.GetDim(bDims - 1) == 1);
+    
+    // 检查是否可以互相广播
+    bool canBroadcast = true;
+    size_t maxDims = std::max(aDims, bDims);
+    size_t minDims = std::min(aDims, bDims);
+    size_t aStart = maxDims - aDims;
+    size_t bStart = maxDims - bDims;
+    
+    for (size_t i = 0; i < maxDims; i++) {
+        uint64_t aDim = (i >= aStart) ? aShape.GetDim(i - aStart) : 1;
+        uint64_t bDim = (i >= bStart) ? bShape.GetDim(i - bStart) : 1;
+        
+        if (aDim != bDim && aDim != 1 && bDim != 1) {
+            canBroadcast = false;
+            break;
+        }
+    }
+    
+    // 返回是否满足所有条件
+    return aValidDims && bValidDims && bLastDimIsOne && canBroadcast;
 }
 
 ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()

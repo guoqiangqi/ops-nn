@@ -66,6 +66,7 @@ enum class TilingEnableLoadMode : int32_t // 互斥flag, 对应不同全载模�
     BASE = 0,
     AL1_FULL_LOAD = 1,
     BL1_FULL_LOAD = 2,
+    VECTOR_FULL_LOAD = 3,
     MAX = 10 //模板类别不能超过10个
 };
 
@@ -137,6 +138,14 @@ protected:
     void CalculateNd2nzWorkspaceSize();
     void CheckandSetDiagonalConflict(uint64_t mCnt, uint64_t nCnt, uint64_t batch, uint64_t usedCoreNum, uint64_t transConflict, uint64_t newMcnt);
     void DoL2CacheAndCalOrderTiling();
+    
+    // 检查是否满足vector计算条件
+    // vector计算适用于：
+    // 1. x1（A矩阵）：形状为4-6维，且可以与x2互相广播
+    // 2. x2（B矩阵）：形状为4-6维，最后一维为1，且可以与x1互相广播
+    // 注意：虽然vector kernel被实现为VECTOR_FULL_LOAD模式，但实际上它不使用L1全载，而是使用UB
+    // 这种设计选择是为了架构一致性，便于复用现有的load mode机制和kernel选择框架
+    bool CheckVectorComputationCondition();
 protected:
     BatchShapeInfo batchInfo_;
     BatchMatmulTilingData &bmmTilingData_;
