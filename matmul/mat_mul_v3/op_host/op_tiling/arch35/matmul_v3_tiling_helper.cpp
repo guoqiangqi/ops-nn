@@ -270,6 +270,12 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
 {
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_16);
     uint64_t maxBaseK = compileInfo.l0ASize / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN);
+    constexpr uint64_t EXPERIMENT_BASE_K = 32;
+    OP_LOGI(context->GetNodeName(), "try to change basek");
+    if (kValueAlign >= EXPERIMENT_BASE_K && maxBaseK >= EXPERIMENT_BASE_K) {
+        runInfo.baseK = EXPERIMENT_BASE_K;
+        return;
+    }
     if (kValueAlign <= maxBaseK) {
         runInfo.baseK = kValueAlign;
         return;
