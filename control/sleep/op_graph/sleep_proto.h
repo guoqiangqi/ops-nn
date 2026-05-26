@@ -31,9 +31,7 @@ namespace ge {
 *@par Third-party framework compatibility
 *Compatible with the PyTorch operator torch.cuda._sleep.
 */
-REG_OP(Sleep)
-    .ATTR(cycles, Int, 0)
-    .OP_END_FACTORY_REG(Sleep)
+REG_OP(Sleep).ATTR(cycles, Int, 0).OP_END_FACTORY_REG(Sleep)
 
 } // namespace ge
 #endif // SLEEP_PROTO_H_

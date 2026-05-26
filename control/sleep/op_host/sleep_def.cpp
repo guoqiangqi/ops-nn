@@ -17,8 +17,7 @@
 
 namespace ops {
 
-class Sleep : public OpDef
-{
+class Sleep : public OpDef {
 public:
     explicit Sleep(const char* name) : OpDef(name)
     {
