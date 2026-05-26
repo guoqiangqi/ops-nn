@@ -116,7 +116,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0、FLOAT32</td>
       <td>ND</td>
-      <td>mx量化为3，HIFLOAT8 TT为1</td>
+      <td>3、1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -128,7 +128,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0、FLOAT32</td>
       <td>ND</td>
-      <td>mx量化为3，HIFLOAT8 TT为1</td>
+      <td>3、1</td>
       <td>√</td>
     </tr>
     <tr>
