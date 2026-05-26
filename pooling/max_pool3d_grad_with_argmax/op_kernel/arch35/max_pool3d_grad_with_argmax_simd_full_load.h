@@ -252,12 +252,12 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
-    int64_t dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_, strideD_);
-    int64_t dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
-    int64_t hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
-    int64_t hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
-    int64_t wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
-    int64_t wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
+    int64_t dArgmaxActualStart = 0;
+    int64_t dArgmaxActualEnd = dArgmax_;
+    int64_t hArgmaxActualStart = 0;
+    int64_t hArgmaxActualEnd = hArgmax_;
+    int64_t wArgmaxActualStart = 0;
+    int64_t wArgmaxActualEnd = wArgmax_;
 
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
     wArgmaxAligned_ =
@@ -319,30 +319,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-
-    // if (blockIdx_ == 0) {
-    //     AscendC::PRINTF("highAxisActual_=%d \n", highAxisActual_);
-    //     AscendC::PRINTF("dOutputActual_=%d \n", dOutputActual_);
-    //     AscendC::PRINTF("hOutputActual_=%d \n", hOutputActual_);
-    //     AscendC::PRINTF("wOutputActual_=%d \n", wOutputActual_);
-
-    //     AscendC::PRINTF("argmaxGmOffset=%d \n", argmaxGmOffset);
-
-    //     AscendC::PRINTF("highAxisArgmaxOffset_=%d \n", highAxisArgmaxOffset_);
-    //     AscendC::PRINTF("dAxisArgmaxOffset_=%d \n", dAxisArgmaxOffset_);
-    //     AscendC::PRINTF("hAxisArgmaxOffset_=%d \n", hAxisArgmaxOffset_);
-    //     AscendC::PRINTF("wAxisArgmaxOffset_=%d \n", wAxisArgmaxOffset_);
-
-    //     AscendC::PRINTF("dstStrideT2=%d \n", dstStrideT2);
-
-    //     AscendC::PRINTF("wArgmaxAligned_=%d \n", wArgmaxAligned_);
-
-
-    //     // for (int i =0 ; i< 16 ;i++) {
-    //     //     AscendC::PRINTF("argmaxLocal(%d)=%d \n", i, argmaxLocal(i));
-    //     // }
-    // }
-
 
     gradQue_.EnQue(gradLocal);
     argmaxQue_.EnQue(argmaxLocal);
@@ -410,8 +386,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
         fullLoadMultipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
     }
-    // fullLoadMultipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
-
 
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
@@ -462,8 +436,6 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxRe
     AscendC::MicroAPI::Muls(ncIndexIncReg, ncIndexIncReg, highOutputSize,
                             pregT3);
 
-    //  argmaxReg() + nc * outDHW = ub
-    // argmaxReg (dhwnc)
     AscendC::MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
     AscendC::MicroAPI::Add(argmaxReg, argmaxReg, ncIndexIncReg, pregT3);
 }
@@ -473,8 +445,6 @@ template <typename T>
 __aicore__ inline void IndexConvNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg,
                                      int64_t highOutputOffset, MicroAPI::MaskReg& pregT3)
 {
-    //  argmaxReg() + nc * outDHW = ub
-    //  argmaxReg (dhwnc)
     AscendC::MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
 }
 
@@ -498,7 +468,6 @@ __aicore__ inline void DoMulNCNcdhwFullLoad(__local_mem__ computeType* yAddr, __
     IndexConvNcNcdhwFullLoad<int32_t>(argmaxReg, highArgmaxPlaneActual, highOutputOffset, highOutputPlaneActual, pregT3);
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
-
     GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
@@ -522,7 +491,6 @@ __aicore__ inline void DoSingleNchwFullLoad(__local_mem__ computeType* yAddr, __
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
 
     IndexConvNcdhwFullLoad<int32_t>(argmaxReg, highOutputOffset, pregT3);
-
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
 
@@ -608,7 +576,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         }
     }
 }
-
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineHwProcessVF(
@@ -756,7 +723,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     }
 }
 
-
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineDhwProcessVF(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
@@ -859,7 +825,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                         }
                     }
                 }
-
 
                 __VEC_SCOPE__
                 {
