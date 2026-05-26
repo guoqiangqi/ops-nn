@@ -59,6 +59,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> perSamplWeightQue_;
 
     TBuf<QuePosition::VECCALC> offset2BagBuf_;
+    TBuf<QuePosition::VECCALC> weightBuf_;
     TBuf<QuePosition::VECCALC> bagSizeBuf_;
     TBuf<QuePosition::VECCALC> maxIndicesOutBuf_;
     TBuf<QuePosition::VECCALC> maxIndicesCalcBuf_;
@@ -88,7 +89,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::Init(GM_ADDR gmParam[
     maxIndicesGm_.SetGlobalBuffer((__gm__ P*)(gmParam[MAXINDICES_OUTPUT_IDX]));
 
     pipe_.InitBuffer(weightQue_, DOUBLE_BUFFER,
-                    ops::CeilAlign((tilingData_.weightRowFactor * tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));
+                    ops::CeilAlign((tilingData_.weightRowFactor * tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));         
     pipe_.InitBuffer(weightOutQue_, DOUBLE_BUFFER,
                     ops::CeilAlign((tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));
     pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER,
@@ -107,6 +108,8 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::Init(GM_ADDR gmParam[
         pipe_.InitBuffer(maxIndicesOutBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
         pipe_.InitBuffer(maxIndicesCalcBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
         pipe_.InitBuffer(compareMaskBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(uint8_t), UB_AGLIN_VALUE));
+    } else if (tilingData_.mode == MODE_MEAN) {
+        pipe_.InitBuffer(weightBuf_, ops::CeilAlign((tilingData_.weightRowFactor * tilingData_.weightDimFactor) * sizeof(float), UB_AGLIN_VALUE)); 
     }
 
     /* 计算搬运的起始偏移 */
@@ -365,6 +368,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMean(
 
     LocalTensor<P> bagSizeBuf = bagSizeBuf_.Get<P>();
     LocalTensor<P> offset2BagBuf = offset2BagBuf_.Get<P>();
+    LocalTensor<float> weightBuf = weightBuf_.Get<float>();
 
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), 
                                     static_cast<uint32_t>(weightDimLen * sizeof(W)),
@@ -384,6 +388,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMean(
         event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
+        Duplicate(weightBuf, static_cast<float>(0), static_cast<int32_t>(weightDimLen));
         Duplicate(weightLocalOut, static_cast<W>(0), static_cast<int32_t>(weightDimLen));
         for (auto loopIdx = 0; loopIdx < weightRowLoop_; loopIdx++) {
             int64_t weightRowNum = (loopIdx == weightRowLoop_ - 1) ? weightRowTailLen_ : weightRowMainLen_;
@@ -405,10 +410,10 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMean(
             event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-            ComputeSum<W>(weightLocal, weightLocalOut, weightRowNum - padNumInLoop, weightDimLen, tilingData_.weightDimFactor);
+            ComputeSum<W, float>(weightLocal, weightBuf, weightRowNum - padNumInLoop, weightDimLen, tilingData_.weightDimFactor);
             padNum += padNumInLoop;
         }
-        DivForMean<W>(weightLocalOut, tilingData_.indiceSize - padNum, weightDimLen);
+        DivForMean<W>(weightLocalOut, weightBuf, tilingData_.indiceSize - padNum, weightDimLen);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);

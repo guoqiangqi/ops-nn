@@ -147,6 +147,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUM) inline void SimtComputeMax1
     COMP_T numBags, COMP_T numIndices,  COMP_T chunkPerBag, COMP_T magic, COMP_T shift,
     COMP_T embeddingDimSize, COMP_T paddingIdx)
 {
+    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
+    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    W negInf;
+    if constexpr (std::is_same<W, float>::value) {
+        negInf = *reinterpret_cast<const W*>(&FLOAT32_NEG_INF);
+    } else if constexpr (std::is_same<W, half>::value) {
+        negInf = *reinterpret_cast<const W*>(&FLOAT16_NEG_INF);
+    } else {
+        negInf = *reinterpret_cast<const W*>(&BFLOAT16_NEG_INF);
+    }
     COMP_T numChunks = chunkPerBag * numBags;
     COMP_T chunkOffset = blockIdx.x * blockDim.y + threadIdx.y;
     COMP_T chunkStride = gridDim.x * blockDim.y;
@@ -161,7 +172,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUM) inline void SimtComputeMax1
             COMP_T end = (bag < numBags - 1 ? offsets[bag + 1] : numIndices);
             COMP_T eachBagSize = 0;
             P maxIdx = static_cast<P>(-1);
-            W maxVal = 0;
+            W maxVal = begin == end ? 0: negInf;
             for (COMP_T embedIdx = begin; embedIdx < end; embedIdx++) {
                 bool pad = (indices[embedIdx] == paddingIdx);
                 COMP_T weightOffset = embeddingDimSize * indices[embedIdx];
