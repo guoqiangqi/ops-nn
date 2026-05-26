@@ -20,7 +20,6 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator_list_tensor_intf.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
@@ -33,24 +32,66 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 512;
 
-template <typename T>
-__simt_callee__ inline T ComputeTan(T val)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
+inline void OpForeachTanSimtFloat(
+    int32_t tensorNum, __gm__ int64_t* tensorElements,
+    GM_ADDR xList, GM_ADDR yList)
 {
-    float fval = static_cast<float>(val);
-    float result = tanf(fval);
-    return static_cast<T>(result);
+    ListTensorDesc xDesc(reinterpret_cast<__gm__ void*>(xList));
+    ListTensorDesc yDesc(reinterpret_cast<__gm__ void*>(yList));
+    for (int32_t i = 0; i < tensorNum; i++) {
+        int64_t count = tensorElements[i];
+        if (count == 0) { continue; }
+        __gm__ float* xPtr = xDesc.GetDataPtr<float>(i);
+        __gm__ float* yPtr = yDesc.GetDataPtr<float>(i);
+        uint64_t tid = static_cast<uint64_t>(
+            Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+        uint64_t stride = static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum());
+        for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
+            yPtr[idx] = tanf(xPtr[idx]);
+        }
+    }
 }
 
-template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachTanSimt(
-    __gm__ T* xPtr, __gm__ T* yPtr, int64_t elemCount)
+inline void OpForeachTanSimtHalf(
+    int32_t tensorNum, __gm__ int64_t* tensorElements,
+    GM_ADDR xList, GM_ADDR yList)
 {
-    for (uint64_t idx = static_cast<uint64_t>(
-             Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-         idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
-        yPtr[idx] = ComputeTan(xPtr[idx]);
+    ListTensorDesc xDesc(reinterpret_cast<__gm__ void*>(xList));
+    ListTensorDesc yDesc(reinterpret_cast<__gm__ void*>(yList));
+    for (int32_t i = 0; i < tensorNum; i++) {
+        int64_t count = tensorElements[i];
+        if (count == 0) { continue; }
+        __gm__ half* xPtr = xDesc.GetDataPtr<half>(i);
+        __gm__ half* yPtr = yDesc.GetDataPtr<half>(i);
+        uint64_t tid = static_cast<uint64_t>(
+            Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+        uint64_t stride = static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum());
+        for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
+            yPtr[idx] = __float2half(tanf(__half2float(xPtr[idx])));
+        }
+    }
+}
+
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
+inline void OpForeachTanSimtBf16(
+    int32_t tensorNum, __gm__ int64_t* tensorElements,
+    GM_ADDR xList, GM_ADDR yList)
+{
+    ListTensorDesc xDesc(reinterpret_cast<__gm__ void*>(xList));
+    ListTensorDesc yDesc(reinterpret_cast<__gm__ void*>(yList));
+    for (int32_t i = 0; i < tensorNum; i++) {
+        int64_t count = tensorElements[i];
+        if (count == 0) { continue; }
+        __gm__ bfloat16_t* xPtr = xDesc.GetDataPtr<bfloat16_t>(i);
+        __gm__ bfloat16_t* yPtr = yDesc.GetDataPtr<bfloat16_t>(i);
+        uint64_t tid = static_cast<uint64_t>(
+            Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+        uint64_t stride = static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum());
+        for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
+            yPtr[idx] = __float2bfloat16(tanf(__bfloat162float(xPtr[idx])));
+        }
     }
 }
 
@@ -58,23 +99,22 @@ template <typename T>
 __aicore__ inline void Process(
     GM_ADDR x, GM_ADDR y, const ForeachTanTilingData* tilingData)
 {
-    ListTensorDesc xList(reinterpret_cast<__gm__ void*>(x));
-    ListTensorDesc yList(reinterpret_cast<__gm__ void*>(y));
+    __gm__ int64_t* elems = reinterpret_cast<__gm__ int64_t*>(
+        reinterpret_cast<__gm__ char*>(const_cast<__gm__ ForeachTanTilingData*>(tilingData)) +
+        offsetof(ForeachTanTilingData, tensorElements));
 
-    for (int32_t i = 0; i < tilingData->tensorNum; i++) {
-        int64_t count = tilingData->tensorElements[i];
-        if (count == 0) {
-            continue;
-        }
-
-        __gm__ T* xPtr = xList.GetDataPtr<T>(i);
-        __gm__ T* yPtr = yList.GetDataPtr<T>(i);
-
-        Simt::VF_CALL<OpForeachTanSimt<T>>(
-            Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+    if constexpr (std::is_same_v<T, float>) {
+        Simt::VF_CALL<OpForeachTanSimtFloat>(
+            Simt::Dim3(THREAD_NUM), tilingData->tensorNum, elems, x, y);
+    } else if constexpr (std::is_same_v<T, half>) {
+        Simt::VF_CALL<OpForeachTanSimtHalf>(
+            Simt::Dim3(THREAD_NUM), tilingData->tensorNum, elems, x, y);
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        Simt::VF_CALL<OpForeachTanSimtBf16>(
+            Simt::Dim3(THREAD_NUM), tilingData->tensorNum, elems, x, y);
     }
 }
 
 } // namespace NsForeachTan
 
-#endif
+#endif // ASCENDC_FOREACH_TAN_SIMT_H
