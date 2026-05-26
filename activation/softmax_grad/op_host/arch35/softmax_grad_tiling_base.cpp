@@ -99,7 +99,6 @@ ge::graphStatus SoftmaxGradTilingBase::GetDimsAndCheckShapeValid()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
     auto yStorageShape = Ops::Base::EnsureNotScalar(yShape->GetStorageShape());
     int64_t yShapeSize = yStorageShape.GetDimNum();
-
     if (xShapeSize_ != yShapeSize || xShapeSize_ != xShapeSize1) {
         std::string dimNumMsg = std::to_string(xShapeSize_) + ", " + std::to_string(xShapeSize1) + " and " + std::to_string(yShapeSize);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
