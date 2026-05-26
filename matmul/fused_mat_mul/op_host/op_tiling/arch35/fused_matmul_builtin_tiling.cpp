@@ -104,8 +104,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         supportList = GELU_DTYPE_SUPPORT_LIST;
     }
     for (auto& supported : supportList) {
-        // Guard equal() because different fused ops append different optional input dtypes.
-        if (dtype.size() == supported.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+        if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
     }
