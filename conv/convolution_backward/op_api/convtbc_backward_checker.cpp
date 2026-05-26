@@ -111,16 +111,21 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   auto b = inputTensor_.input->GetViewShape().GetDim(1);
   auto c0 = inputTensor_.weight->GetViewShape().GetDim(2);
   OP_CHECK(t >= 0,
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-           "Try to create tensor with negative dimension %ld:[%ld, %ld, %ld]",
-           t, t, b, c0),
+           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "input[0], weight[0]",
+              (std::to_string(inputTensor_.input->GetViewShape().GetDim(0)) + "," 
+               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(0))).c_str
+              ,
+              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"
+           ),
            return false);
   OP_CHECK(inputTensor_.self->GetViewShape().GetDim(0) == t && inputTensor_.self->GetViewShape().GetDim(1) == b &&
            inputTensor_.self->GetViewShape().GetDim(2) == c0,
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                   "Mismatch in shape: grad_output has a shape of %s but output has a shape of [%ld, %ld, %ld],"
-                   "which output shape is deduced from the input and the weight",
-                   op::ToString(inputTensor_.self->GetViewShape()).GetString(), t, b, c0),
+           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self"
+            std::to_string(inputTensor_.self->GetViewShape()).c_str,
+            ("the shape of self should be [" + std::to_string(t) +  ","
+            + std::to_string(b) + ","
+            + std::to_string(c0) + "]").c_str()
+           ),
            return false);
 
   // input和gradInput的shape必须一致
@@ -166,8 +171,12 @@ aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
     CHECK_RET(CheckTbcBiasFormat(outputTensor_.gradBias, "gradBias"), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查self不能为空
-    OP_CHECK(inputTensor_.self->Size() != 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The self can not be empty tensor."),
-             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(inputTensor_.self->Size() != 0, 
+        OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_CONV_TBC_BACKWARD_NAME,
+        "self",std::to_string(inputTensor_.self->Size()).c_str(),
+        "greater than 0"
+        ),
+        return ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查输入aclTensor的shape是否符合约束
     CHECK_RET(CheckTbcShape(), ACLNN_ERR_PARAM_INVALID);

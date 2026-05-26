@@ -111,8 +111,10 @@ static bool IsPostInsertDilation(const aclTensor *weight, const ConvolutionBackw
 
 static bool CheckDeterministic(const int64_t deterministicValue, int groups) {
     OP_CHECK(!((deterministicValue == 1) && (groups > 1)),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilter cannot support groups(%d) > 1 "
-                "in deterministic calculations.", groups),
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups"
+        (std::to_string(groups)).c_str(),
+        "the value of groups must be greater than 1 when deterministic"
+        ),
         return false;
     );
     return true;
