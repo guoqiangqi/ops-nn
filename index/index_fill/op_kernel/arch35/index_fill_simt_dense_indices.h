@@ -147,7 +147,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     SyncAll();
 
     // ub按照indicesNum重新切分，构建maskGm位图
-    BuildIndicesMask(pipe_, tilingData_->indicesUbFactor, tilingData_->indicesNum);
+    BuildIndicesMask(pipe_, tilingData_->indicesUbFactor, tilingData_->indicesNum, static_cast<COM_T>(tilingData_->n));
 
     // 同步等待
     SyncAll();

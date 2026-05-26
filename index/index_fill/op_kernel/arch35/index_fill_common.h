@@ -223,7 +223,7 @@ public:
     __aicore__ inline IndexFillCommonBase() {};
 
 protected:
-    __aicore__ inline void BuildIndicesMask(int64_t indicesUbFactor, int64_t indicesNum);
+    __aicore__ inline void BuildIndicesMask(int64_t indicesUbFactor, int64_t indicesNum, COM_T n);
 
 private:
     static __simt_vf__ __aicore__ inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length);
@@ -276,7 +276,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUniqueIndices(int64_t length)
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUniqueIndices(COM_T n, int64_t length)
 {
     // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
     int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
@@ -285,7 +285,6 @@ __aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUn
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
     uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
 
-    COM_T n = static_cast<COM_T>(tilingData_->n);
     __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
     AscendC::Simt::VF_CALL<SetMaskSimt<INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, actualSortOut,
         (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n, length);
@@ -294,7 +293,7 @@ __aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUn
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum)
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum, COM_T n)
 {
     int64_t totalBlocks = ops::Ceil(indicesNum, indicesUbFactor);
     int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(GetBlockNum()));
