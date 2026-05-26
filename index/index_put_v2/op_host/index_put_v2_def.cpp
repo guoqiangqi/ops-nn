@@ -13,6 +13,8 @@
  * \brief IndexPutV2 ophost
  */
 #include "register/op_def_registry.h"
+#include "graph/ge_local_context.h"
+#include "common/ge_common/ge_types.h"
 namespace {
 static const std::vector<ge::Format> format = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
