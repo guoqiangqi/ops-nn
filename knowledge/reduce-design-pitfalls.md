@@ -42,7 +42,7 @@ type: lessons-log
 
 ---
 
-## 三、ClearPadVf 算法
+## 三、ClearInnerBurstTailPadVf 算法（曾名 ClearPadVf / ClearLastRPadVf / ClearTmpBuf0TailRPad）
 
 ### 5. mask 三段边界没算清，会清掉 valid 数据
 - **错**：以 "从最后一个对齐点开始全部清零" 为目标写 mask，把 `[lastBlockStart, validR)` 也写 0
@@ -52,7 +52,7 @@ type: lessons-log
   - `[partialStartInBlock, padEnd)` → mask=1，**写 0**
   - `[padEnd, VL)` → mask=0，**不写过界**
   - 构造：`padMask = mask(padEnd) AND NOT mask(partialStartInBlock)`
-- **出处**：design §11.1.3
+- **出处**：design §11.3.3
 
 ### 6. b16 cast→fp32 后 padding 跨多个 fp32 block 未考虑
 - **错**：用 "padding 一定在最后一个 block 内" 的假设写实现，单类型模板 `<T=float>` 只传 `rowStride / validLen`
@@ -63,7 +63,7 @@ type: lessons-log
   ClearPadVf(__ubuf__ TmpT* base, uint32_t rowCnt, uint32_t validR);
   ```
   `BS_INPUT = 32/sizeof(InputT)` 推 `rowStride`，`BS_TMP = 32/sizeof(TmpT)` 推 mask 块边界
-- **出处**：design §11.1.2、§11.1.3
+- **出处**：design §11.3.2、§11.3.3
 
 ### 7. 跨块 padding 拆成 partial+full 循环是多余的
 - **错**：`[partial block]` + `[若干 full block]` 分两段写，外层 row 循环里再套 block 循环
@@ -72,7 +72,23 @@ type: lessons-log
   - 视窗起点 = `partialBlockIdx * BS_TMP`（block 对齐，满足 StoreAlign 要求）
   - mask = `mask(padEnd) AND NOT mask(partialStartInBlock)`
   - `partialStartInBlock = 0`（aligned 边界）自动退化为 `mask(padEnd) AND all = mask(padEnd)`，无需特殊分支
-- **出处**：design §11.1.3
+- **出处**：design §11.3.3
+
+### 14. ClearInnerBurstTailPadVf 落地用 `validR` 直接做 offset 而不是 `FloorAlign(validR, BS_TMP)`
+- **错**：VF 内写 `AscendC::Reg::StoreAlign(base + rowOff + validR, idReg, mask)`，把 `validR`（= R_inner，业务有效列数）直接当作起点偏移
+  ```cpp
+  // 错的写法
+  int32_t off = rowOff + validR + r * VL;
+  AscendC::Reg::StoreAlign(base + off, idReg, mask);
+  ```
+- **因**：`StoreAlign` 要求起点 32B 对齐（lane offset 必须是 `BS_TMP = 8` 的倍数）。当 `R_inner % BS_TMP ≠ 0`（典型：axisShape[LastR]=31 fp32），起点 lane offset 不是 8 的倍数 → 硬件抛"UB 非对齐访问"错误。design §11.3.3 给的正确写法是 `windowOff = (validR / BS_TMP) × BS_TMP`（= FloorAlign），配合三段 mask 覆盖：`[0, validR % BS_TMP)` 保留 valid 头 lane、`[validR % BS_TMP, padEnd)` 清 padding、`[padEnd, VL)` 不写过界
+- **典型症状**：UB 非对齐访问运行时错。Trigger 条件：
+  - tail-R + Generic 算子 + 多 R 轴 + axisShape[LastR] 非 BS_TMP 倍数（典型组合：ARAR LastR=31 fp32）
+  - tail-R + Generic 算子 + 单 R 轴 + bisection=false + partial chunk + rLen 非 BS_TMP 倍数
+- **正**：严格按 §11.3.3 伪码用 `windowOff = FloorAlign(validR, BS_TMP)` 做起点；mask 按"保留 valid 头 + 清 padding + 不写过界"三段构造。同 #5 / #7 同源约束
+- **出处**：design §11.3.3；reduce_euclidean_norm 真机 (64, 31, 64, 31) fp32 axes=[1,3] 复现（已通过整体删 VF 修复，落地参考保留给未来 Generic 算子）
+
+> 与 #5 / #6 / #7 同一 VF 家族（ClearPadVf → ClearLastRPadVf → ClearInnerBurstTailPadVf）的实现陷阱。#5 是 mask 边界错、#6 是双类型未拆、#7 是循环冗余、#14 是起点未 FloorAlign。**写 ClearInnerBurstTailPadVf 时这四条要逐条核对**。
 
 ---
 
@@ -129,27 +145,7 @@ type: lessons-log
 
 ---
 
-## 五、ClearChunkExtensionVf 算法
-
-### 11. `extStart` 非 32B 对齐时直接 `StoreAlign` 崩
-- **错**：ClearChunkExtensionVf 内对每个 A 入口直接写
-  ```cpp
-  uint32_t extStart = rLen * innerRProdAlign;
-  AscendC::Reg::StoreAlign(base + aOff + extStart + rOff, idReg, mask);
-  ```
-  `rLen × innerRProdAlign` 不是 32B 倍数时（fp32 视角下不是 8 lane 倍数），起点非对齐
-- **因**：`StoreAlign` 硬件强约束 dstAddr 必须 32B 对齐；多 R 轴时 `innerRProdAlign ≥ BS_TMP = 8`，`extStart` 天然对齐，问题被掩盖；**单 R 轴**（`innerRProdAlign = 1`）+ **tail-R** + **rSplit == LastR** + **partial chunk** + `rLen` 非 8 对齐的组合才暴露
-- **典型症状**：算子真机报"UB 非对齐访问，可能是搬运指令中 UB 地址非对齐，也可能是 vector 计算中使用 LoadAlign 或 StoreAlign 从 UB 非对齐位置访问了"
-- **正**：算子设计阶段按 design §11.4.5 决策表确定 VF 入参 `extStart / headLanes / headLoops`，VF 内一份代码同时容纳 Fast / Generic 两条 path：
-  - **判定核心**：DataCopyPad 写入 padding 区后经 pre_elewise 变换的值，在 fp32 视图下是否等于 `Reducer::identity`
-  - **Fast path**（满足上述条件的算子，如 sum / sum+square / sum+abs / max[fp32]）：VF 外令 `extStart = extStartAligned = CeilAlign(rLen × innerRProdAlign, BS_TMP)`、`headLanes = 0`、`headLoops = 0`；VF 内只走 tail 子循环（全 `StoreAlign`）。依据：`[原 extStart, extStartAligned)` 这段 lane 落在 DataCopyPad 的 per-row pad 区内，已经等价 identity，可省去清零
-  - **Generic path**（pre_elewise 改写 pad 值的算子，如 sum+log / sum+exp / max[int8]）：VF 外令 `extStart = rLen × innerRProdAlign`（非对齐）、`headLanes = extStartAligned - extStart`、`headLoops = (headLanes > 0 ? 1 : 0)`；VF 内 head 子循环用 `StoreUnAlign + UnalignRegForStore + StoreUnAlignPost` 配对清非对齐头，tail 子循环用 `StoreAlign` 清对齐段
-  - **VF 内零 `if/else`**：`headLoops` 取 0 时 head for `for (h = 0; h < 0; ++h)` 不展开执行，等价跳过；选 path 由 VF 入参体现，不在 VF 内部做运行时分支，符合 [[ascendc-regbase-vf-programming]] §VF 函数约束
-- **出处**：design §11.4.3 / §11.4.5；reduce_euclidean_norm 真机 (511, 14099) fp32 axes=[1] 复现
-
----
-
-## 六、CopyOut DataCopyPad
+## 五、CopyOut DataCopyPad
 
 ### 13. tail-R CopyOut 套用 tail-A 多 burst 公式导致每隔一个 a0 错位
 - **错**：CopyOut 对 tail-R 也用 `blockLen = LastA × sizeof, blockCount = aLen × innerAProd / LastA, srcStride = 0`
@@ -170,6 +166,78 @@ type: lessons-log
 
 ---
 
+## 六、Kernel 落地工程约束
+
+### 15. LoopMode `loop1Size / loop2Size = 0` 让整批搬运空跑
+
+- **错**：DataCopyPad + LoopMode 时只设置实际用到的层数，未用的层 size 不显式置 1
+  ```cpp
+  // 错的写法（K=3 时只设 loop1，loop2Size 漏赋值或显式 = 0）
+  if (K >= 3) {
+      loopParams.loop1Size = ubAxes[2].ubSize;
+      // loop2Size 沿用初始 0 ← ★ 整批 0 次搬运
+  }
+  ```
+- **因**：HW 对 LoopMode 的 `loop1Size / loop2Size` 是 "外层迭代次数" 语义，**0 表示循环跑 0 轮**（不是"该层不存在"）。即便只用 1 层 loop，外层 loop2 仍要显式置 1 让"外层跑 1 轮"。`loop2Size=0` 让整个 DataCopyPad 调用搬运 0 个元素，UB 没数据，下游 reduce 全是初始 0 / stale。
+- **正**：用到的层置实际 ubSize，**未用的层显式置 1**，绝不留 0：
+  ```cpp
+  loopParams.loop2Size = 0;           // 初始化（防未赋值 warning）
+  if (K >= 3) {
+      loopParams.loop1Size = ubAxes[2].ubSize;
+      loopParams.loop2Size = 1;       // ★ 哪怕外层不用，也必须 ≥ 1
+  }
+  if (K >= 4) {
+      loopParams.loop2Size = ubAxes[3].ubSize;
+  }
+  ```
+- **典型症状**：输出全 0 / 全初始值（fp sum 输出 0，fp max 输出 -inf）；只在 K=3 路径触发，K=4 路径恰好被 `if (K >= 4)` 重赋为非 0。
+- **出处**：reduce_euclidean_norm DataCopyPad + LoopMode 接入路径真踩过；护栏注释 "★ 哪怕外层不用，也必须 ≥ 1，loop2Size==0 会让整批搬运 0 次" 是事后补的。**写 DataCopyPad + LoopMode 时必须显式把未用层赋 1**
+
+### 16. blockIdx 早退条件用 `>= usedCoreNum` 而非 `>= slicesPerOuter × outerProd`
+
+- **错**：早退用 `slicesPerOuter` 或 `outerProd × CeilDiv(axisShape[aBlk], aBlkFactor)` 等"手算量"
+  ```cpp
+  // 错的写法
+  if (blockIdx >= slicesPerOuter * outerProd) return;
+  // 看似与 usedCoreNum 等价，但当 tiling 端有 min(*, coreNum) 截断时会差
+  ```
+- **因**：tiling 端 §6.2 的 `usedCoreNum = min(outerProd × CeilDiv(...), coreNum)`，**带物理核数截断**。早退条件用未截断的算式时，当 `outerProd × CeilDiv > coreNum`、tiling 实际只用 coreNum 核，超出 coreNum 的 blockIdx 不存在 → 早退表达式无意义，但 kernel 多写一段算式 + 增加 icache 压力；若 tiling 截断后某些 blockIdx ∈ [coreNum, outerProd × CeilDiv) 因 framework 调度没分到核，kernel 还是会跑出 stale 偏移。
+- **正**：早退一律用 tilingdata 里的 `usedCoreNum`（tiling 端唯一权威值）：
+  ```cpp
+  if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) return;
+  ```
+- **配套**：tilingdata 必须包含 `usedCoreNum` 字段（§四 TilingData），不能让 kernel 现算。
+- **出处**：design §6.2（usedCoreNum 截断公式）+ §11.2 主骨架伪码（早退条件）
+
+### 17. DataCopyPad partial chunk `dstStride` 公式：`paddedSize` 与 `ubSize` 不能混用
+
+- **错**：partial chunk 下计算 `dstStride` 时把 `paddedSize` 与 `ubSize` 来源搞混：
+  ```cpp
+  // 错的混用形态 1：target0Bytes 用 ubSize（partial 时 = rLen），而非 paddedSize（= rUbFactor / rUbFactorAlign）
+  const int64_t target0Bytes = ubAxes[0].ubSize * dtBytes;     // ← 错
+  const int64_t copyPadBytes = CeilAlign(blockLen, 32);
+  extParams.dstStride = (target0Bytes - copyPadBytes) / 32;     // 永远 = 0，partial chunk 后续行覆盖前行
+
+  // 错的混用形态 2：copyPadBytes 用 paddedSize，而非 blockLen CeilAlign
+  const int64_t copyPadBytes = ubAxes[0].paddedSize * dtBytes;  // ← 错
+  // dstStride 偏小，HW 跳过的 32B 块数不够
+  ```
+- **因**：DataCopyPad 在 UB 上"每行实际占 `CeilAlign(blockLen, 32B)`"是 HW 强制 32B-block 颗粒（[[DataCopyPad_detail]] §6.3）；UB 上每行**逻辑步距**是 `paddedSize × sizeof(D_T)`（= 固定 UB layout 行宽，与 chunk 是否 partial 无关）。dstStride 的语义 = 每 burst 写完后 HW 跳过的 32B 块数 = (paddedSize 行宽 − blockLen CeilAlign 后的占用) / 32B。
+- **正**：两个量来源严格分开：
+  ```cpp
+  // blockLen / copyPadBytes 用 actual ubSize（per-chunk 变化的真实数据长度）
+  extParams.blockLen          = ubAxes[0].ubSize * dtBytes;
+  const int64_t copyPadBytes  = CeilAlign(extParams.blockLen, 32);   // HW 实际占的 UB 字节
+  // target0Bytes / dstStride 用 paddedSize（固定 UB 行宽）
+  const int64_t target0Bytes  = ubAxes[0].paddedSize * dtBytes;      // UB layout 行步距
+  extParams.dstStride         = (target0Bytes - copyPadBytes) / 32;  // 32B 块数
+  ```
+- **关键不变量**：`paddedSize ≥ CeilAlign(ubSize, BS_INPUT)` 始终成立，故 `target0Bytes ≥ copyPadBytes`，dstStride ≥ 0 永远成立。
+- **典型症状**：partial chunk 时输出按行错位 `(paddedSize − rLen)` 个元素的累计——与 #10 同源，但 #10 是 tilingdata 字段缺失（valid vs padded 双字段），#17 是 kernel 拿对了字段但用错位置。
+- **出处**：design §11.4.3 partial chunk 几何 / §8.3.1 DataCopyPad 字段映射规律
+
+---
+
 ## 通用教训
 
 1. **VF 编程前先回查 [[ascendc-regbase-vf-programming]]**：约束容易忘（uint16_t / 无 if-else / 无类成员 / 无数组 / 最多 4 层循环）
@@ -183,3 +251,31 @@ type: lessons-log
 9. **valid 与 padded 必须分字段存**：`xxxFactor`（valid count）与 `xxxFactorAlign`（padded UB 行宽）是两份数据，不要用单一字段同时承担——A 端早就拆成 `aUbFactor / aUbFactorAlign`，R 端容易遗漏对称处理。判定标准：这个 factor 会被乘到 UB 行 stride / ReduceSum 内层 srcShape / `totalElems` 上吗？如果是、且对应轴可能是 burst tail，必须有 Align 版
 10. **`DataCopyPad isPad=true` 的写入语义必须显式利用**：HW 把每个 burst 的 `[blockLen, CeilAlign(blockLen, 32B))` 范围按 `paddingValue` 填满。如果算子满足「`pre_elewise(paddingValue)` 在 fp32 视图下等于 `Reducer::identity`」（典型如 sum、sum+square、sum+abs、max[fp 类型] 等），这片 pad 区在 ReduceSum 前已经天然等价 identity，可以省去一段非对齐头的 `StoreUnAlign` 清零（即 ClearChunkExtensionVf 的 Fast path）。**新算子接入时先按这条性质查 [[reduce-normal-pattern-design]] §11.4.5 决策表，确定本算子的 `headLoops / extStart` VF 入参取值**，再决定 ClearChunkExtensionVf VF 外标量怎么算。判错会导致 UB 非对齐访问（StoreAlign 从非对齐起点访问）或污染 valid 数据。参 [[DataCopyPad_detail]] §6
 11. **设计文档里的"一般够用 / 通常足够 / 大多够"是危险信号**：意味着作者也不确定边界、只是给了个直觉判断。读到这种 hedge 不能照抄"不写 check"，必须把它当成"作者欠的反例"——追到具体放大因子（如 BS 对齐 / 累乘形态），算出真实边界，再把约束写成硬 check 而不是注释。pitfalls #12 是典型：§5.3 "A 一般够用"让落地跳过 cacheBuf 钳制，结果 tail-A 深 pattern 翻车。设计文档里发现"一般够用"时也应同步改成"必须钳制"+反例
+12. **VF / 函数形参被实现完全不读（含显式 `(void)param;` discard），必须当成接口设计与实现脱节的红色警报**：立刻两选一追问——
+    - 调用方为何传？设计文档怎么说？
+    - 实现为何不用？是有意（参数无用、应删）还是粘贴错误（应该用入参）？
+
+    显式 `(void)` 比隐式不读更危险——它表示作者主动跳过、对参数语义不再负责。**比 #11 的"一般够用"信号更强**。
+
+    典型反例：`ClearLastRPadVf(int64_t validR)` 形参 `validR` 在 VF 实现内被 `(void)validR;` 显式 discard，实现按类成员 `axisShape_[lastR]` 算；调用方 Phase A 配对处花心思算的 `MaxRLenOfPair(...)` 入参被完全无视。多 R 轴下 `validR == axisShape[LastR]` 恰好等价（巧合），单 R 轴 partial chunk 下 `validR != axisShape[LastR]` 立刻暴露 latent bug——reduce_euclidean_norm 真机 (64, 31, 64, 31) fp32 axes=[1,3] 复现。VF 已整体删除，落地参考保留给未来 Generic 算子。
+
+    **review 第一问**："这个形参被读了吗？没被读，那是删它还是修实现？"——参 #14 元方法论。
+13. **类成员的 default member init 不是"未初始化检测"的依据**：kernel 类（如 `EuclideanNormKernel`）里 `int64_t aBlkStart_ = 0;` 这种 in-class default value，语法上是初始化，**运行时 `Init()` 会无条件 overwrite**。所以"读到 0 就说明 Init 没跑过"这种推断是错的——Init 跑过、把它重新设成 0 也可能。
+
+    **正用法**：要检测 Init 跑过没，加显式 `bool inited_ = false; Init() { ...; inited_ = true; }`；要保留"用户没传 → 默认值"语义，用 `optional` 或 sentinel 值（如 `INT64_MIN`），而不是 0。
+
+    **反面教训**：曾经依赖"成员初始化为 0"判断某条路径没走，结果该路径走了但 reset 回 0，调试时被 default value 误导。
+14. **review 元方法论：发现 kernel 与 design 不一致时，第一问 = "是设计漏写还是落地照抄了过时设计"**
+
+    具体两选一：
+
+    | 第一问的两个答案 | 处置 |
+    |---|---|
+    | "设计漏写"（design 里这部分被遗漏 / 简化掉了，kernel 因业务必须而展开）| 改 design 补全，kernel 不动 |
+    | "落地照抄过时设计"（design 已迭代到新方案，kernel 还跟着旧设计写）| 改 kernel 跟进新设计，design 不动 |
+
+    **不要回避问的过程**——一旦凭直觉判断"反正能跑就不管了"，过几个版本 design 与 kernel 就漂移成两份独立文档，互相找不到出处。
+
+    **典型反例**：[[reduce-normal-pattern-design]] §11.4 已重写为 limited merge + shrunk paddedSize；kernel 仍用 ClearChunkExt + 全段 MergeTmpBuf + 固定 paddedSize（参 todo.md TODO 21）。这就是"落地照抄了过时设计"——design 是新的，kernel 是旧的，两边都对自己内部一致、但不互通。
+
+    与 #12（形参被无视的红色警报）联动：#12 是接口层的不一致信号、#14 是文档 / 代码层的不一致信号；两者都要求 "停下来追问"，不能滑过去。

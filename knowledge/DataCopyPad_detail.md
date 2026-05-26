@@ -118,6 +118,16 @@ struct DataCopyExtParams {
 DataCopyExtParams cp{blockCount, blockLen, srcStride, dstStride, 0};
 ```
 
+**字段默认值速查**（构造时遗漏的字段会取下列默认；为避免 SDK 升级导致默认值漂移，建议**永远显式赋值**所有字段）：
+
+| 字段 | 类型 | 必填 / 默认 | 用途 |
+|------|------|-----------|------|
+| `blockCount` | `uint16_t` | 必填，无意义默认 | burst 个数，`[1, 4095]`；填 0 = 整批 0 次（不会报错） |
+| `blockLen` | `uint32_t` | 必填，无意义默认 | 每 burst 字节数，`[1, 2097151]`；填 0 = 0 字节搬运 |
+| `srcStride` | `int64_t` | 必填 / 0 | 源相邻 burst gap（见 §五 单位规则）；单 burst 时填 0 |
+| `dstStride` | `int64_t` | 必填 / 0 | 目的相邻 burst gap（见 §五 单位规则）；UB 端不允许负值 |
+| `rsv` | `uint32_t` | **必填 0** | 保留位；纯 aggregate struct 可省略（默认 0），但 SDK 升级若加显式构造会报错。建议永远显式补 0 |
+
 ### 4.2 `DataCopyPadExtParams<T>`
 
 ```cpp
@@ -234,6 +244,46 @@ loop1SrcStride = axisStride[A1_idx] * sizeof(D_T);   // 直接用，不减
 ```
 
 UB 端 bundled layout 通常紧密排列，`DataCopyExtParams.dstStride = 0`（gap=0）；`LoopModeParams.loop*DstStride` 是 UB 上一整段的字节数（advance）。
+
+### 5.6 partial chunk 下 `dstStride` 与 `paddedSize` 的关系
+
+partial chunk 场景下（如 reduce 算子 last R chunk，`rLen < rUbFactor`），`dstStride` 的计算必须区分**两套尺寸来源**——`paddedSize` 与 `ubSize` 不能混用。
+
+**两套尺寸的角色**：
+
+| 量 | 来源 | 性质 | 用途 |
+|---|------|------|------|
+| `paddedSize` | tilingdata（固定 UB layout 行宽，per algorithm）| 与 chunk 是否 partial **无关**，全程一个值 | UB 行步距、`dstStride` 推算 |
+| `ubSize` | per-chunk 真实数据长度（partial chunk = `rLen`，full chunk = `rUbFactor`）| **per-iter 变化** | `blockLen` = 字节数；`copyPadBytes` = HW 在 UB 占用的字节数 |
+
+**正确公式**：
+
+```cpp
+extParams.blockLen          = ubSize * sizeof(D_T);              // per-chunk 真实数据字节数
+const int64_t copyPadBytes  = CeilAlign(extParams.blockLen, 32); // HW 在 UB 上实际占的字节（§6.3 32B 颗粒）
+const int64_t target0Bytes  = paddedSize * sizeof(D_T);          // 固定 UB 行步距字节数
+extParams.dstStride         = (target0Bytes - copyPadBytes) / 32;// 32B 块数，HW 写完一行后跳过
+```
+
+**关键不变量**：`paddedSize ≥ CeilAlign(ubSize, BS_INPUT)` 始终成立 → `target0Bytes ≥ copyPadBytes` → `dstStride ≥ 0` 永远合法。
+
+**两类典型错形态**：
+
+```cpp
+// ❌ 错形态 1：target0Bytes 用 ubSize（partial 时变小）
+const int64_t target0Bytes = ubSize * sizeof(D_T);      // ← 错
+extParams.dstStride = (target0Bytes - copyPadBytes) / 32;
+// → partial chunk 下 dstStride = 0，后续行覆盖前行
+
+// ❌ 错形态 2：copyPadBytes 用 paddedSize（多算 padding）
+const int64_t copyPadBytes = paddedSize * sizeof(D_T);  // ← 错
+extParams.dstStride = (target0Bytes - copyPadBytes) / 32;
+// → dstStride 偏小，HW 跳过不够，UB 行间互踩
+```
+
+**典型症状**：partial chunk 时输出按行错位 `(paddedSize − rLen)` 个元素的累计错位；full chunk 时恰好 ubSize == paddedSize 看不出问题，partial 一上来就翻车。
+
+参 `[[reduce-design-pitfalls]]` #17（公式 + 反例同源条目）。
 
 ---
 
@@ -524,7 +574,7 @@ for (uint32_t r0 = 0; r0 < rUbFactor; ++r0)
 | **64-bit dtype 的 `paddingValue` 非 0** | `int64_t/uint64_t/double` 等 64-bit T 时 paddingValue 只允许 0 | 64-bit 输入 + 需要非 0 填充时，要先 cast 或用 Duplicate 显式写入 |
 | **Loop 模式目的迭代重叠** | 不同迭代写到 UB 同一片地址，硬件不报错但结果错乱 | 设计 stride 时严格保证 `loop1DstStride ≥ blockCount × dstStride`、`loop2DstStride ≥ loop1Size × loop1DstStride`，迭代之间不能重叠（允许相邻迭代之间紧密排列、甚至交织，但不能重叠） |
 | **UB 内逻辑轴数超过 4 还想单次搬入** | Loop 模式上限 4 根，超出会写溢 / 报错 | host kernel 加 for 循环拆外层（§9.4 例子） |
-| **DataCopyExtParams 漏填 `rsv`** | 构造函数需要 5 个参数（含 rsv 保留位），漏掉编译报错 | 末尾补 0：`{count, len, srcStride, dstStride, 0}` |
+| **DataCopyExtParams 漏填 `rsv`** | 行为依 SDK 版本而异：纯 aggregate struct 下 omit 通过编译且默认 0；若 SDK 加显式构造或字段顺序变更可能编译报错。无论哪种情形，依赖默认值都不安全 | **永远显式末尾补 0**：`{count, len, srcStride, dstStride, 0}`，不依赖默认初始化 |
 
 ---
 
