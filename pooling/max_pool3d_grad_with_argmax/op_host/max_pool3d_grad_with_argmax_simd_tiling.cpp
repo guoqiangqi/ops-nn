@@ -90,16 +90,16 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
  	}
 
     std::cout<<"==============max(dKsize/dKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.dKernel / inputData.dStride, 1)) <<std::endl;
+    std::cout<< (std::max(inputData.dKernel / inputData.dStride, static_cast<int64_t>(1))) <<std::endl;
 
     std::cout<<"==============max(hKsize/hKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.hKernel / inputData.hStride, 1)) <<std::endl;
+    std::cout<< (std::max(inputData.hKernel / inputData.hStride, static_cast<int64_t>(1))) <<std::endl;
 
     std::cout<<"==============max(wKsize/wKStride)============"<<std::endl;
-    std::cout<< (std::max(inputData.wKernel / inputData.wStride, 1)) <<std::endl;
+    std::cout<< (std::max(inputData.wKernel / inputData.wStride, static_cast<int64_t>(1))) <<std::endl;
 
- 	if ((std::max(inputData.dKernel / inputData.dStride, 1) * std::max(inputData.hKernel / inputData.hStride, 1) 
-            * std::max(inputData.wKernel / inputData.wStride, 1)) < 15) {
+ 	if ((std::max(inputData.dKernel / inputData.dStride,  static_cast<int64_t>(1)) * std::max(inputData.hKernel / inputData.hStride,  static_cast<int64_t>(1)) 
+            * std::max(inputData.wKernel / inputData.wStride,  static_cast<int64_t>(1))) < 5) {
  	    return false;
  	}
 
