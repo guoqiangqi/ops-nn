@@ -34,5 +34,4 @@ inline std::string FormatString(const char *format, ...)
 } // namespace NN
 } // namespace Ops
 
-using Ops::NN::FormatString;
 

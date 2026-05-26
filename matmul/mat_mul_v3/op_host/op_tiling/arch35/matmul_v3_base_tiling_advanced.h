@@ -51,7 +51,7 @@ protected:
         if (args_.kValue == 0UL && args_.hasBias) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "self", Ops::Base::ToString(selfShape).c_str(),
-                FormatString(
+                Ops::NN::FormatString(
                     "When optional parameter %s exists, %s of %s must be a positive number.", "bias", "k-axis", "self")
                     .c_str());
             return ge::GRAPH_FAILED;
@@ -65,9 +65,9 @@ protected:
         if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args_.opName, "self, mat2",
-                FormatString("%s, %s", Ops::Base::ToString(selfShape).c_str(), Ops::Base::ToString(mat2Shape).c_str())
+                Ops::NN::FormatString("%s, %s", Ops::Base::ToString(selfShape).c_str(), Ops::Base::ToString(mat2Shape).c_str())
                     .c_str(),
-                FormatString("%s of %s must be within the range %s.", "m, k, n", "self, mat2", "[0, INT32_MAX]")
+                Ops::NN::FormatString("%s of %s must be within the range %s.", "m, k, n", "self, mat2", "[0, INT32_MAX]")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -237,12 +237,12 @@ protected:
         } catch (const std::out_of_range &e) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 args_.opName, "x1, x2, y, bias",
-                FormatString(
+                Ops::NN::FormatString(
                     "%s, %s, %s, %s", Ops::Base::ToString(args_.aType).c_str(),
                     Ops::Base::ToString(args_.bType).c_str(), Ops::Base::ToString(args_.cType).c_str(),
                     Ops::Base::ToString(args_.biasType).c_str())
                     .c_str(),
-                FormatString("The dtypes of %s must be within the range %s.", "x1/x2/y/bias", "matmul_tiling dtypeMap")
+                Ops::NN::FormatString("The dtypes of %s must be within the range %s.", "x1/x2/y/bias", "matmul_tiling dtypeMap")
                     .c_str());
             return ge::GRAPH_FAILED;
         }

@@ -37,7 +37,7 @@ bool CheckBatchDav3510(const MatMulV3Args& args)
     if (args.batchInfo->batchC > 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "output", "",
-            FormatString("Batch-axis of output cannot be greater than 1.").c_str());
+            Ops::NN::FormatString("Batch-axis of output cannot be greater than 1.").c_str());
         return false;
     }
     return true;

@@ -64,16 +64,16 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
     if (biasShape[biasDims - FINAL_SHAPE_DIM] != outputShape[cDims - FINAL_SHAPE_DIM]) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "bias, output",
-            FormatString("%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
                 .c_str(),
-            FormatString("%s of %s must be equal to %s of %s.", "Last dim", "bias", "last dim", "output").c_str());
+            Ops::NN::FormatString("%s of %s must be equal to %s of %s.", "Last dim", "bias", "last dim", "output").c_str());
         return ge::GRAPH_FAILED;
     }
     if (biasDims >= NUM_TWO) {
         if (biasShape[biasDims - NO_BATCH_SHAPE_DIM] != 1) { // bias的倒数第二维必须为1
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-                FormatString("%s of %s must be equal to %d.", "M-axis", "bias", 1).c_str());
+                Ops::NN::FormatString("%s of %s must be equal to %d.", "M-axis", "bias", 1).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -83,11 +83,11 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
             batchInfo.batchA2 != batchInfo.batchB2 || batchInfo.batchA3 != batchInfo.batchB3) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args.opName, "x1, x2",
-                FormatString(
+                Ops::NN::FormatString(
                     "%s, %s", Ops::Base::ToString(context.GetInputShape(0)->GetOriginShape()).c_str(),
                     Ops::Base::ToString(context.GetInputShape(1)->GetOriginShape()).c_str())
                     .c_str(),
-                FormatString(
+                Ops::NN::FormatString(
                     "When optional parameter %s exists, %s of %s must be the same.", "bias", "batch-axis", "x1, x2")
                     .c_str());
             return ge::GRAPH_FAILED;
@@ -100,9 +100,11 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
               batchBias0 == batchInfo.batchC0)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args.opName, "bias, output",
-                FormatString("%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
+                Ops::NN::FormatString(
+                    "%s, %s", Ops::Base::ToString(biasShape).c_str(),
+                    Ops::Base::ToString(context.GetOutputShape(0)->GetOriginShape()).c_str())
                     .c_str(),
-                FormatString("%s of %s must be equal to %s of %s.", "Batch-axis", "bias", "batch-axis", "output")
+                Ops::NN::FormatString("%s of %s must be equal to %s of %s.", "Batch-axis", "bias", "batch-axis", "output")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -124,8 +126,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     size_t cDims = cShape.GetDimNum();
     if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            args.opName, "x1, x2", FormatString("%zu, %zu", aDims, bDims).c_str(),
-            FormatString("The shape dims of %s must be %s %d.", "x1, x2", "less than or equal to", 6).c_str());
+            args.opName, "x1, x2", Ops::NN::FormatString("%zu, %zu", aDims, bDims).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %s %d.", "x1, x2", "less than or equal to", 6).c_str());
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = aDims > NO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -149,8 +151,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     if (isBatchZero) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must be a positive number.", "Batch axis", "x1, x2").c_str());
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s of %s must be a positive number.", "Batch axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -165,8 +167,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            FormatString("%s of %s must satisfy broadcast rule %s.", "Batch-axis", "x1, x2", "(equal or one is 1)")
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s of %s must satisfy broadcast rule %s.", "Batch-axis", "x1, x2", "(equal or one is 1)")
                 .c_str());
         return ge::GRAPH_FAILED;
     }

@@ -90,11 +90,11 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias",
-            FormatString(
+            Ops::NN::FormatString(
                 "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
                 Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
-            FormatString(
+            Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
                 "%s must be %s.",
                 "x1, x2, y, bias", "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y, bias", "FLOAT")
@@ -103,11 +103,11 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y",
-            FormatString(
+            Ops::NN::FormatString(
                 "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
                 Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
-            FormatString(
+            Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
                 "%s must be %s.",
                 "x1, x2, y", "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y", "FLOAT")
@@ -126,8 +126,8 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
     if (format == ge::FORMAT_ND) {
         if (dimNum < TWO_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                "MatMulV3", paramName, FormatString("%zu", dimNum).c_str(),
-                FormatString(
+                "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
+                Ops::NN::FormatString(
                     "When the format of %s is %s, the shape dim of %s must be at least %d.", paramName, "ND", paramName,
                     2)
                     .c_str());
@@ -136,8 +136,8 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
     } else {
         if (dimNum < FOUR_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                "MatMulV3", paramName, FormatString("%zu", dimNum).c_str(),
-                FormatString(
+                "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
+                Ops::NN::FormatString(
                     "When the format of %s is %s, the shape dim of %s must be at least %d.", paramName, "FRACTAL_NZ",
                     paramName, 4)
                     .c_str());
@@ -149,9 +149,9 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "MatMulV3", paramName,
-                FormatString("%s, %s", Ops::Base::ToString(oriShape).c_str(), Ops::Base::ToString(storageShape).c_str())
+                Ops::NN::FormatString("%s, %s", Ops::Base::ToString(oriShape).c_str(), Ops::Base::ToString(storageShape).c_str())
                     .c_str(),
-                FormatString(
+                Ops::NN::FormatString(
                     "The NZ aligned %s of %s must be equal to %s of %s.", "oriShape", paramName, "storageShape",
                     paramName)
                     .c_str());
@@ -170,8 +170,8 @@ ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
     auto selfShape = context_->GetInputShape(0)->GetOriginShape();
     if (args_.isATrans) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args_.opName, "transposeA", FormatString("%s", args_.isATrans ? "true" : "false").c_str(),
-            FormatString("In %s case, the value of %s cannot be %s.", "non-contiguous self-slice", "transposeA", "true")
+            args_.opName, "transposeA", Ops::NN::FormatString("%s", args_.isATrans ? "true" : "false").c_str(),
+            Ops::NN::FormatString("In %s case, the value of %s cannot be %s.", "non-contiguous self-slice", "transposeA", "true")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -188,8 +188,8 @@ ge::graphStatus MatMulV3Tiling::CheckInputTranspose(int64_t (&dims)[TWO_BATCH_DI
     const char* paramName = (idx == 0) ? "self" : "mat2";
     if (oriDimNum != THREE_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            args_.opName, paramName, FormatString("%zu", oriDimNum).c_str(),
-            FormatString("In %s scene, the shape dim of %s must be %d.", "non-contiguous transpose", paramName, 3)
+            args_.opName, paramName, Ops::NN::FormatString("%zu", oriDimNum).c_str(),
+            Ops::NN::FormatString("In %s scene, the shape dim of %s must be %d.", "non-contiguous transpose", paramName, 3)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -271,11 +271,11 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.outFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args_.opName, "self, out",
-            FormatString(
+            Ops::NN::FormatString(
                 "%s, %s", (args_.aFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND",
                 (args_.outFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND")
                 .c_str(),
-            FormatString("The formats of %s must be %s.", "self, out", "ND").c_str());
+            Ops::NN::FormatString("The formats of %s must be %s.", "self, out", "ND").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -290,11 +290,11 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     if (k != knDims[kIdxB]) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args_.opName, "self, mat2",
-            FormatString(
+            Ops::NN::FormatString(
                 "%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
                 Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
                 .c_str(),
-            FormatString("%s of %s must be equal.", "K-axis", "self, mat2").c_str());
+            Ops::NN::FormatString("%s of %s must be equal.", "K-axis", "self, mat2").c_str());
         return ge::GRAPH_FAILED;
     }
     uint64_t mIdx = args_.isATrans ? 1ULL : 0ULL;
@@ -307,7 +307,7 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     if (args_.kValue == 0UL && args_.hasBias) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args_.opName, "self", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
-            FormatString(
+            Ops::NN::FormatString(
                 "When optional parameter %s exists, %s of %s must be a positive number.", "bias", "k-axis", "self")
                 .c_str());
         return ge::GRAPH_FAILED;
@@ -321,11 +321,11 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args_.opName, "self, mat2",
-            FormatString(
+            Ops::NN::FormatString(
                 "%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
                 Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
                 .c_str(),
-            FormatString("%s of %s must be within the range %s.", "m, k, n", "self, mat2", "[0, INT32_MAX]").c_str());
+            Ops::NN::FormatString("%s of %s must be within the range %s.", "m, k, n", "self, mat2", "[0, INT32_MAX]").c_str());
         return ge::GRAPH_FAILED;
     }
     // check output dim num
@@ -333,8 +333,8 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            args_.opName, "output", FormatString("%zu", cDimNum).c_str(),
-            FormatString("The shape dim of %s must be at least %d.", "output", 2).c_str());
+            args_.opName, "output", Ops::NN::FormatString("%zu", cDimNum).c_str(),
+            Ops::NN::FormatString("The shape dim of %s must be at least %d.", "output", 2).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -362,11 +362,11 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
             !isMatrix(context_->GetInputShape(1)->GetOriginShape())) {
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 args_.opName, "self, mat2",
-                FormatString(
+                Ops::NN::FormatString(
                     "%zu, %zu", context_->GetInputShape(0)->GetOriginShape().GetDimNum(),
                     context_->GetInputShape(1)->GetOriginShape().GetDimNum())
                     .c_str(),
-                FormatString("The shape dims of %s must be %s.", "self, mat2", "2 or 3").c_str());
+                Ops::NN::FormatString("The shape dims of %s must be %s.", "self, mat2", "2 or 3").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -380,7 +380,7 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
         if (biasValue != nOriValue) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-                FormatString(
+                Ops::NN::FormatString(
                     "%s of %s must be equal to %s of %s (%ld).", "Shape[-1]", "bias", "Shape[-1]", "output", nOriValue)
                     .c_str());
             return ge::GRAPH_FAILED;
