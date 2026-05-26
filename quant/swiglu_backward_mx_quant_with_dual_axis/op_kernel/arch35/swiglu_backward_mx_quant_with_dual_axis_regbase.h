@@ -653,12 +653,15 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<xDtype> gradATReg;
         MicroAPI::RegTensor<xDtype> gradBTReg;
 
-        MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg mask1 = MicroAPI::UpdateMask<float>(mask1Num);
+        // MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        // MicroAPI::MaskReg mask1 = MicroAPI::UpdateMask<float>(mask1Num);
+        MicroAPI::MaskReg mask;
 
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             // Full VF iterations (no tail)
+            uint32_t length = dataLen;
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
+                mask = MicroAPI::UpdateMask<float>(length);
                 MicroAPI::AddrReg srcIdxOffset =
                     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, 64);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcIdxOffset);
@@ -707,45 +710,45 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, gradBTReg, outOffsetB, mask);
             }
 
-            if (dim1TailTimes > 0) {
-                MicroAPI::AddrReg srcIdxOffset1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In);
-                MicroAPI::AddrReg outOffsetA1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
-                MicroAPI::AddrReg outOffsetB1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
+            // if (dim1TailTimes > 0) {
+            //     MicroAPI::AddrReg srcIdxOffset1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In);
+            //     MicroAPI::AddrReg outOffsetA1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
+            //     MicroAPI::AddrReg outOffsetB1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
 
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr1, srcIdxOffset1);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr1, srcIdxOffset1);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregYGrad, yGradAddr1, srcIdxOffset1);
+            //     MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr1, srcIdxOffset1);
+            //     MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr1, srcIdxOffset1);
+            //     MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregYGrad, yGradAddr1, srcIdxOffset1);
 
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregYGradF, vregYGrad, mask1);
+            //     MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
+            //     MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
+            //     MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregYGradF, vregYGrad, mask1);
 
-                // sigmoid(A)
-                MicroAPI::Muls(negReg, vregActF, negScalarOne, mask1);
-                MicroAPI::Exp(expReg, negReg, mask1);
-                MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                MicroAPI::Duplicate(tempReg1, scalarOne, mask1);
-                MicroAPI::Div(sigmoidReg, tempReg1, addsReg, mask1);
+            //     // sigmoid(A)
+            //     MicroAPI::Muls(negReg, vregActF, negScalarOne, mask1);
+            //     MicroAPI::Exp(expReg, negReg, mask1);
+            //     MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
+            //     MicroAPI::Duplicate(tempReg1, scalarOne, mask1);
+            //     MicroAPI::Div(sigmoidReg, tempReg1, addsReg, mask1);
 
-                // grad_A
-                MicroAPI::Muls(tempReg1, sigmoidReg, negScalarOne, mask1);
-                MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask1);
-                MicroAPI::Mul(tempReg1, tempReg1, vregActF, mask1);
-                MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask1);
-                MicroAPI::Mul(tempReg2, vregYGradF, sigmoidReg, mask1);
-                MicroAPI::Mul(gradAFReg, tempReg1, tempReg2, mask1);
-                MicroAPI::Mul(gradAFReg, gradAFReg, vregGateF, mask1);
+            //     // grad_A
+            //     MicroAPI::Muls(tempReg1, sigmoidReg, negScalarOne, mask1);
+            //     MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask1);
+            //     MicroAPI::Mul(tempReg1, tempReg1, vregActF, mask1);
+            //     MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask1);
+            //     MicroAPI::Mul(tempReg2, vregYGradF, sigmoidReg, mask1);
+            //     MicroAPI::Mul(gradAFReg, tempReg1, tempReg2, mask1);
+            //     MicroAPI::Mul(gradAFReg, gradAFReg, vregGateF, mask1);
 
-                // grad_B
-                MicroAPI::Mul(gradBFReg, sigmoidReg, vregYGradF, mask1);
-                MicroAPI::Mul(gradBFReg, gradBFReg, vregActF, mask1);
+            //     // grad_B
+            //     MicroAPI::Mul(gradBFReg, sigmoidReg, vregYGradF, mask1);
+            //     MicroAPI::Mul(gradBFReg, gradBFReg, vregActF, mask1);
 
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradATReg, gradAFReg, mask1);
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradBTReg, gradBFReg, mask1);
+            //     MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradATReg, gradAFReg, mask1);
+            //     MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradBTReg, gradBFReg, mask1);
 
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradAAddr1, gradATReg, outOffsetA1, mask1);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradBAddr1, gradBTReg, outOffsetB1, mask1);
-            }
+            //     DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradAAddr1, gradATReg, outOffsetA1, mask1);
+            //     DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradBAddr1, gradBTReg, outOffsetB1, mask1);
+            // }
         }
     }
 }
