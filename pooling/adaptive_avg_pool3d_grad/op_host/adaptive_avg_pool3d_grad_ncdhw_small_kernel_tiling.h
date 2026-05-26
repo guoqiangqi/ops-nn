@@ -14,9 +14,8 @@
  * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (27) USING BLANK LINES.
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_SMALL_KERNEL_TILING_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_SMALL_KERNEL_TILING_H_
-
+#ifndef ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
+#define ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -57,6 +56,7 @@ struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
 };
 
 struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
+    // DoUBTiling
     int64_t isCheckRange{0};
 
     int64_t highAxisInner{0};
@@ -75,11 +75,13 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t wOutputTail{0};
     int64_t wOutputOuter{0};
 
+    // DoBlockTiling
     int64_t normalCoreProcessNum{0};
     int64_t tailCoreProcessNum{0};
     int64_t usedCoreNum{0};
     int64_t totalBaseBlockNum{0};
 
+    // DoBufferCalculate
     int64_t inputQueBufferSize{0};
     int64_t transOutQueBufferSize{0};
     int64_t transQueBufferSize{0};
@@ -92,8 +94,7 @@ public:
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingSmallKernel() override
-    {}
+    ~AdaptiveAvgPool3dGradTilingSmallKernel() override {}
 
     AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35* tilingData =
         context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35>();
@@ -109,36 +110,33 @@ protected:
 
     void InitializationVars();
     void DoBufferCalculate();
-
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
-
     bool TrySplitNC();
-    void SplitUnalignDHW();
-    void DynamicAdjustmentDWH();
-
     void SearchBestTiling();
     void DoUBTiling();
+    void DynamicAdjustmentDHW();
+    void SplitUnalignDHW();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
 
 public:
-    int64_t gradInputN{0};
-    int64_t gradInputC{0};
-    int64_t gradInputD{0};
-    int64_t gradInputH{0};
-    int64_t gradInputW{0};
+    int64_t gradInputN;
+    int64_t gradInputC;
+    int64_t gradInputD;
+    int64_t gradInputH;
+    int64_t gradInputW;
 
-    int64_t gradOutputN{0};
-    int64_t gradOutputC{0};
-    int64_t gradOutputD{0};
-    int64_t gradOutputH{0};
-    int64_t gradOutputW{0};
+    int64_t gradOutputN;
+    int64_t gradOutputC;
+    int64_t gradOutputD;
+    int64_t gradOutputH;
+    int64_t gradOutputW;
 
-    int64_t kernelD{0};
-    int64_t kernelH{0};
-    int64_t kernelW{0};
+    int64_t kernelD;
+    int64_t kernelH;
+    int64_t kernelW;
 
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;
     AdaptiveAvgPool3dGradNCDHWSplitInfo splitData;
@@ -146,4 +144,4 @@ public:
 
 } // namespace optiling
 
-#endif // ADAPTIVE_AVG_POOL3D_GRAD_SMALL_KERNEL_TILING_H_
+#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ADAPTIVE_AVG_POOL3D_GRAD_H_
