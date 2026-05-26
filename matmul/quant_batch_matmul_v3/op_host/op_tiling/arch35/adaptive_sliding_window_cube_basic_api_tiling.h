@@ -31,7 +31,9 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4Cube();
+    void CalculateNBufferNum4WeightNzCube();
     void UpdateAFullLoadStatus();
+    void UpdateAFullLoadStatus4WeightNz();
 
 protected:
     bool IsCapable() override;

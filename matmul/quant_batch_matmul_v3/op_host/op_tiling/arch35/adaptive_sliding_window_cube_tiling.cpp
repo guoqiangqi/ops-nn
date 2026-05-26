@@ -70,6 +70,11 @@ bool AdaptiveSlidingWindowCubeTiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
+    // When the WeightNz BasicAPI gate is on, defer the matching WeightNz Cube cases to the lower-priority
+    // CubeBasicAPI strategy. This keeps the legacy low-api ASW path untouched when the gate is off.
+    if (!compileInfo_.supportMmadS8S4 && IsWeightNzCubeBasicApiCapable(inputParams_)) {
+        return false;
+    }
     return compileInfo_.supportMmadS8S4 ||
            (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
             inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);

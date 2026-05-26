@@ -52,6 +52,23 @@ enum class BiasMode : uint32_t {
     CUBE_BIAS_FP16_TEMPLATE = 2
 };
 
+// TODO(WeightNz BasicAPI): keep host/kernel version gating consistent with IS_BLAZE.
+// Prefer the same build-time gate when host sees ASC_DEVKIT_*; otherwise keep the
+// WeightNz BasicAPI path disabled until the host-side rule is finalized.
+#if defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR)
+inline constexpr bool kQbmmV3WeightNzUseBasicApi = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
+#else
+inline constexpr bool kQbmmV3WeightNzUseBasicApi = false;
+#endif
+
+inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return kQbmmV3WeightNzUseBasicApi && inputParams.bFormat == ge::FORMAT_FRACTAL_NZ &&
+           inputParams.aDtype == ge::DT_INT8 && inputParams.bDtype == ge::DT_INT8 && !inputParams.isPerBlock &&
+           !inputParams.isPertoken &&
+           (inputParams.isDoubleScale || inputParams.isPerTensor || inputParams.isPerChannel);
+}
+
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
     NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI = 1,
