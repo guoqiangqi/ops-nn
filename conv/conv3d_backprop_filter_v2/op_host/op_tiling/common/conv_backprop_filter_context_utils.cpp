@@ -19,10 +19,6 @@
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv_backprop_filter_context_utils.h"
 #include <cstdarg>
-#include "conv/common/op_host/op_tiling/math_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
-#include "conv_backprop_filter_context_utils.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "securec.h"
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
