@@ -113,16 +113,10 @@
 
 ## 约束说明
 
-- `var`、`accum`、`accum_update`、`grad` 的 shape 必须**完全相同**，不支持广播；rank ∈ [1, 8]。
-- 所有 Tensor 输入的 dtype 必须**完全一致**。
-- `lr`、`rho`、`epsilon` 必须是 shape 为 `{1}` 的 1 元素 Tensor。
-- 不支持 0 维标量 Tensor 作为 `var` / `accum` / `accum_update` / `grad`。
-- 参数值域：`epsilon > 0`，`rho ∈ [0, 1)`。
-- **Inplace 语义**：GE IR 仅声明单输出 `var`，但 Adadelta 算法语义要求 `accum` 与 `accum_update` 也被原地更新——Kernel 在执行中会显式将新的 accum / accum_update 写回输入 GM 地址。
-- FP16 精度路径：Kernel 内部提升为 FP32 计算，输出时转回 FP16。
-
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式 | [test_geir_apply_adadelta](./examples/test_geir_apply_adadelta.cpp) | 通过 [算子IR](./op_graph/apply_adadelta_proto.h) 构图方式调用 ApplyAdadelta 算子。兼容 TensorFlow `tf.raw_ops.ApplyAdadelta` 与 ONNX 入图通路。当前默认 `ACLNNTYPE=aclnn_exclude` 不生成 aclnn 兜底接口，仅支持 GE IR 图模式调用。 |
+| 图模式 | [test_geir_apply_adadelta](./examples/test_geir_apply_adadelta.cpp) | 通过 [算子IR](./op_graph/apply_adadelta_proto.h) 构图方式调用 ApplyAdadelta 算子。 |
+| TensorFlow 入图 | - | 兼容 `tf.raw_ops.ApplyAdadelta`，由 GE 自动转换为 ApplyAdadelta 算子入图执行。 |
+| ONNX 入图 | - | 通过 ONNX 入图通路调用，由 GE 自动转换为 ApplyAdadelta 算子入图执行。 |
