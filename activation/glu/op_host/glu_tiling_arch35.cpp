@@ -25,7 +25,7 @@ static const int64_t BUFFER_SIZE_FACTOR = 6; // UB size divided by 6 for buffer 
 constexpr int64_t RESERVED_SIZE_8K = 8 * 1024;
 constexpr int64_t SIZE_2 = 2;
 
-ge::graphStatus GluRegbaseTiling::RunFusionKernelTiling(gert::TilingContext* context)
+ge::graphStatus GluRegbaseTiling::RunFusionKernelTiling(gert::TilingContext* context) const
 {
     OP_LOGD(context, "RunFusionKernelTiling enter.");
 

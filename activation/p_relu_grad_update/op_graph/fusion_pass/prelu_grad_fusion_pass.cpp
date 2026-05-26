@@ -241,16 +241,16 @@ GraphUniqPtr PReluGradFusionPass::Replacement(const std::unique_ptr<MatchResult>
 }
 
 static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shape,
-    std::vector<DataType>& input_dtype, std::vector<Format>& input_format)
+    const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
+    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats)
 {
     for (const auto& sub_input : subgraph_inputs) {
         auto match_node = sub_input.GetAllInputs().at(0);
         TensorDesc tensor_desc;
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shape.emplace_back(tensor_desc.GetShape());
-        input_dtype.emplace_back(tensor_desc.GetDataType());
-        input_format.emplace_back(tensor_desc.GetFormat());
+        input_shapes.emplace_back(tensor_desc.GetShape());
+        input_dtypes.emplace_back(tensor_desc.GetDataType());
+        input_formats.emplace_back(tensor_desc.GetFormat());
     }
 }
 
