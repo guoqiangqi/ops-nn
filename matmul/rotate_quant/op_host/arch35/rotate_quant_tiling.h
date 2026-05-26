@@ -20,25 +20,40 @@
 #include "op_host/tiling_base.h"
 #include "../../op_kernel/arch35/rotate_quant_tiling_data.h"
 
-namespace Ops {
-namespace NN {
-namespace RotateQuant {
+namespace optiling {
+using namespace RotateQuantAptOpt;
+using Ops::NN::Optiling::TilingBaseClass;
 
 struct RotateQuantAptCompileInfo {
+    uint64_t ubSize{0};
     uint64_t l1Size{0};
     uint64_t l2Size{0};
     uint64_t l0ASize{0};
     uint64_t l0BSize{0};
     uint64_t l0CSize{0};
     uint64_t aicNum{0};
+    uint64_t aivNum{0};
+    uint64_t cubeFreq{0};
+};
+
+enum class RoundModeList
+{
+    MODE_ROUND = 0,
+    MODE_FLOOR = 1,
+    MODE_CEIL = 2,
+    MODE_TRUNC = 3,
+    MODE_RINT = 4,
+    MODE_HYBRID = 5,
+    MODE_UNDEFINED = -1,
 };
 
 struct RotateQuantAptInfo {
+public:
     int64_t M = 0;
     int64_t N = 0;
     int64_t K = 0;
     int64_t nKRatio = 0;
-    uint64_t rotType = 0;
+    uint64_t rotType = 0; // 旋转类型，1：单旋转，0：多旋转
     float alpha = 0.0;
     float dstTypeMax = 0.0;
     int32_t axis = -1;
@@ -48,25 +63,29 @@ struct RotateQuantAptInfo {
     bool initFlag = false;
     ge::DataType dataType = ge::DT_FLOAT16;
     ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
-    const char* opName = "RotateQuantApt";
+    const char *opName = "RotateQuantApt";
     bool hasAlpha = false;
     uint32_t realCoreNum = 0;
 };
 
-class RotateQuantAptTiling : public Ops::NN::Optiling::TilingBaseClass {
+class RotateQuantAptTiling : public TilingBaseClass {
 public:
-    explicit RotateQuantAptTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) { InitCompileInfo(); };
+    explicit RotateQuantAptTiling(gert::TilingContext* context) : TilingBaseClass(context){
+        InitCompileInfo();
+    };
     ~RotateQuantAptTiling() override = default;
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override {
+        return true;
+    }
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
 
 protected:
     void InitCompileInfo();
@@ -74,20 +93,14 @@ protected:
     ge::graphStatus AnalyzeDtype();
     ge::graphStatus AnalyzeAttrs();
     ge::graphStatus AnalyzeShapes();
-    ge::graphStatus ParseAttrValues();
-    ge::graphStatus CheckAlphaInput();
-    ge::graphStatus ValidateRotShape(const gert::Shape& rotShape);
-    ge::graphStatus ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape);
     void PrintTilingData();
     ge::graphStatus CalcTilingData();
     bool SetMatmulTiling();
 
-    RotateQuantAptOpt::RotateQuantAptTilingData tilingData_;
+    RotateQuantAptTilingData tilingData_;
     RotateQuantAptInfo inputParams_;
     RotateQuantAptCompileInfo compileInfo_;
     size_t tilingDataSize_ = 0;
 };
-} // namespace RotateQuant
-} // namespace NN
-} // namespace Ops
-#endif // __OP_HOST_ROTATE_QUANT_TILING_H__
+}  // namespace optiling
+#endif  // __OP_HOST_ROTATE_QUANT_TILING_H__

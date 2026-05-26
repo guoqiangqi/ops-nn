@@ -21,7 +21,7 @@
 #include "cmct/kernel/kernel_rotate_quant.h"
 #include "cmct/epilogue/block_epilogue_rotate_quant.h"
 #include "block_scheduler_rotate_quant.h"
-#include "rotate_quant_apt_tiling_data.h"
+#include "rotate_quant_tiling_data.h"
 
 namespace RotateQuantNS {
 using namespace Cmct;
