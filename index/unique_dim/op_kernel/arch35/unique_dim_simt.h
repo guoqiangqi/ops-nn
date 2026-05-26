@@ -89,17 +89,17 @@ __simt_callee__ __aicore__ inline int SimtRowCompare(__gm__ T *inputFlat, int64_
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t *indices)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         indices[i] = static_cast<uint32_t>(i);
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -110,17 +110,17 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm__ uint32_t *dst)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = start + tid; i < end; i += threadNum) {
         dst[i] = src[i];
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -135,12 +135,12 @@ inline void SimtTransposeDim(int64_t coreStart, int64_t coreLen,
                               int64_t outerSize, int64_t dkSize, int64_t innerSize,
                               __gm__ T *src, __gm__ T *dst)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     int64_t dkInner = dkSize * innerSize;
 
     for (int64_t flat = coreStart + tid; flat < coreStart + coreLen; flat += threadNum) {
@@ -151,7 +151,7 @@ inline void SimtTransposeDim(int64_t coreStart, int64_t coreLen,
         dst[i * outerSize * innerSize + j * innerSize + l] = src[flat];
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -163,17 +163,17 @@ template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
 inline void SimtCopyFlat(int64_t coreStart, int64_t coreLen, __gm__ T *src, __gm__ T *dst)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         dst[i] = src[i];
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -187,12 +187,12 @@ inline void SimtAdjacentDiff(int64_t coreStart, int64_t coreLen,
                              __gm__ uint32_t *indices, __gm__ uint32_t *flags,
                              __gm__ T *inputFlat, int64_t rowLen)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         if (i == 0) {
             flags[0] = 1;
@@ -204,7 +204,7 @@ inline void SimtAdjacentDiff(int64_t coreStart, int64_t coreLen,
         }
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -217,11 +217,11 @@ inline void SimtLocalScan(int64_t coreStart, int64_t coreLen,
                           __gm__ uint32_t *flags, int64_t coreId,
                           __gm__ uint32_t *partialSum, int64_t psStride)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
+    int32_t tid = threadIdx.x;
     if (tid == 0) {
         int64_t runningSum = 0;
         for (int64_t i = 0; i < coreLen; i++) {
@@ -231,7 +231,7 @@ inline void SimtLocalScan(int64_t coreStart, int64_t coreLen,
         partialSum[coreId * psStride] = static_cast<uint32_t>(runningSum);
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -244,18 +244,18 @@ inline void SimtAddGlobalPrefix(int64_t coreStart, int64_t coreLen,
                                 __gm__ uint32_t *flags, int64_t coreId,
                                 __gm__ uint32_t *globalPrefix)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     int64_t myPrefix = static_cast<int64_t>(globalPrefix[coreId]);
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         flags[i] = flags[i] + static_cast<uint32_t>(myPrefix);
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -269,19 +269,19 @@ inline void SimtScatterInverse(int64_t coreStart, int64_t coreLen,
                                __gm__ uint32_t *sortedBackup, __gm__ uint32_t *flags,
                                __gm__ int64_t *inverseOut)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         int64_t origIdx = static_cast<int64_t>(sortedBackup[i]);
         int64_t groupIdx = static_cast<int64_t>(flags[i]) - 1;
         inverseOut[origIdx] = groupIdx;
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -295,12 +295,12 @@ inline void SimtUniqueDetect(int64_t coreStart, int64_t coreLen,
                              __gm__ uint32_t *compactKeys,
                              __gm__ uint32_t *positions, int64_t returnCounts)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         int64_t curGroup = static_cast<int64_t>(flags[i]);
         int64_t prevGroup = (i == 0) ? 0 : static_cast<int64_t>(flags[i - 1]);
@@ -314,7 +314,7 @@ inline void SimtUniqueDetect(int64_t coreStart, int64_t coreLen,
         }
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -329,12 +329,12 @@ inline void SimtGatherRows(int64_t outStart, int64_t outEnd,
                            __gm__ T *inputFlat, __gm__ T *valueOut,
                            int64_t rowLen)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     int64_t totalElements = (outEnd - outStart) * rowLen;
     for (int64_t flat = tid; flat < totalElements; flat += threadNum) {
         int64_t outIdx = outStart + flat / rowLen;
@@ -343,7 +343,7 @@ inline void SimtGatherRows(int64_t outStart, int64_t outEnd,
         valueOut[outIdx * rowLen + j] = inputFlat[srcIdx * rowLen + j];
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -356,17 +356,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtComputeCounts(int64_t cntStart, int64_t cntEnd,
                               __gm__ uint32_t *positions, __gm__ int64_t *countsOut)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     for (int64_t i = cntStart + tid; i < cntEnd; i += threadNum) {
         countsOut[i] = static_cast<int64_t>(positions[i + 1]) - static_cast<int64_t>(positions[i]);
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -380,11 +380,11 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
                                   __gm__ uint32_t *partialSum,
                                   __gm__ uint32_t *globalPrefix)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
+    int32_t tid = threadIdx.x;
     if (tid == 0) {
         int64_t prefix = 0;
         for (int64_t c = 0; c < coreNum; c++) {
@@ -395,7 +395,7 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
         globalPrefix[coreNum] = static_cast<uint32_t>(prefix);
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -406,16 +406,16 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
+    int32_t tid = threadIdx.x;
     if (tid == 0) {
         dst[offset] = value;
     }
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }

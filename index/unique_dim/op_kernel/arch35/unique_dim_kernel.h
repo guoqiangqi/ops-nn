@@ -186,8 +186,8 @@ private:
     // ============================================================
     __aicore__ inline void Phase0_InitIndices()
     {
-        Simt::VF_CALL<SimtInitIndices>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtInitIndices>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
     }
@@ -208,8 +208,8 @@ private:
         SplitWorkByCore(total, myStart, myLen);
 
         if (myLen > 0) {
-            Simt::VF_CALL<SimtTransposeDim<T>>(
-                Simt::Dim3(GM_BLOCK_DIM),
+            asc_vf_call<SimtTransposeDim<T>>(
+                dim3(GM_BLOCK_DIM),
                 myStart, myLen,
                 outerSize_, numInp_, innerSize_,
                 effectiveInputFlat_,
@@ -237,8 +237,8 @@ private:
 
         // valueOut [numOut, outerSize, innerSize] → workspace [outerSize, numOut, innerSize]
         if (myLen > 0) {
-            Simt::VF_CALL<SimtTransposeDim<T>>(
-                Simt::Dim3(GM_BLOCK_DIM),
+            asc_vf_call<SimtTransposeDim<T>>(
+                dim3(GM_BLOCK_DIM),
                 myStart, myLen,
                 numOut, outerSize_, innerSize_,
                 (__gm__ T *)valueOutGm_.GetPhyAddr(),
@@ -251,8 +251,8 @@ private:
         int64_t copyStart, copyLen;
         SplitWorkByCore(totalCopy, copyStart, copyLen);
         if (copyLen > 0) {
-            Simt::VF_CALL<SimtCopyFlat<T>>(
-                Simt::Dim3(GM_BLOCK_DIM),
+            asc_vf_call<SimtCopyFlat<T>>(
+                dim3(GM_BLOCK_DIM),
                 copyStart, copyLen,
                 (__gm__ T *)(ws_ + transposeDstOffset_),
                 (__gm__ T *)valueOutGm_.GetPhyAddr());
@@ -272,8 +272,8 @@ private:
         int64_t numLocalTiles = CeilDiv64(coreLen_, tileSize_);
 
         // Single VF_CALL: sort tiles in UB + multi-round merge on GM
-        Simt::VF_CALL<SimtPhase1AllInOne<T>>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtPhase1AllInOne<T>>(
+            dim3(blockDimX_),
             coreStart_, coreLen_, tileSize_, numLocalTiles,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
@@ -298,8 +298,8 @@ private:
                 __gm__ uint32_t *tailDst = (round % 2 == 0) ?
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr() :
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
+                asc_vf_call<SimtCopyRange>(
+                    dim3(blockDimX_),
                     tailOff, tailOff + tailLen, tailSrc, tailDst);
             }
             PipeBarrier<PIPE_ALL>();
@@ -317,8 +317,8 @@ private:
             int64_t copyStart = coreId_ * copyPerCore;
             int64_t copyEnd = Min64(copyStart + copyPerCore, numInp_);
             if (copyStart < copyEnd) {
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
+                asc_vf_call<SimtCopyRange>(
+                    dim3(blockDimX_),
                     copyStart, copyEnd,
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
@@ -353,8 +353,8 @@ private:
                 int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
 
                 if (mergeMid < mergeEnd) {
-                    Simt::VF_CALL<SimtMergePathPair<T>>(
-                        Simt::Dim3(blockDimX_),
+                    asc_vf_call<SimtMergePathPair<T>>(
+                        dim3(blockDimX_),
                         coreId_, coreNum_,
                         mergeStart, mergeMid, mergeEnd,
                         src, dst,
@@ -379,8 +379,8 @@ private:
     // ============================================================
     __aicore__ inline void Phase3_AdjacentDiff()
     {
-        Simt::VF_CALL<SimtAdjacentDiff<T>>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtAdjacentDiff<T>>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
@@ -394,8 +394,8 @@ private:
     __aicore__ inline void Phase4_PrefixSum()
     {
         int64_t psStride = MAGIC_GM_PAGE_SIZE / sizeof(uint32_t);
-        Simt::VF_CALL<SimtLocalScan>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtLocalScan>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             coreId_,
@@ -404,8 +404,8 @@ private:
         SyncAll();
 
         if (coreId_ == 0) {
-            Simt::VF_CALL<SimtGlobalPrefixScan>(
-                Simt::Dim3(blockDimX_),
+            asc_vf_call<SimtGlobalPrefixScan>(
+                dim3(blockDimX_),
                 coreNum_, psStride,
                 (__gm__ uint32_t *)partialSumGm_.GetPhyAddr(),
                 (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
@@ -417,8 +417,8 @@ private:
         __gm__ uint32_t *gpPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
         totalUnique_ = static_cast<int64_t>(gpPtr[coreNum_]);
 
-        Simt::VF_CALL<SimtAddGlobalPrefix>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtAddGlobalPrefix>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             coreId_,
@@ -430,8 +430,8 @@ private:
     // ============================================================
     __aicore__ inline void Phase5_ScatterInverse()
     {
-        Simt::VF_CALL<SimtScatterInverse>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtScatterInverse>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
@@ -444,8 +444,8 @@ private:
     __aicore__ inline void Phase6_UniqueDetectAndGather()
     {
         int64_t returnCountsFlag = RETURN_COUNTS ? 1 : 0;
-        Simt::VF_CALL<SimtUniqueDetect>(
-            Simt::Dim3(blockDimX_),
+        asc_vf_call<SimtUniqueDetect>(
+            dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
@@ -454,8 +454,8 @@ private:
             returnCountsFlag);
 
         if (coreId_ == 0) {
-            Simt::VF_CALL<SimtWriteValue>(
-                Simt::Dim3(blockDimX_),
+            asc_vf_call<SimtWriteValue>(
+                dim3(blockDimX_),
                 (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr(),
                 coreNum_, static_cast<uint32_t>(totalUnique_));
         }
@@ -469,8 +469,8 @@ private:
         int64_t outEnd = Min64(outStart + outPerCore, numOut);
 
         if (outStart < outEnd) {
-            Simt::VF_CALL<SimtGatherRows<T>>(
-                Simt::Dim3(blockDimX_),
+            asc_vf_call<SimtGatherRows<T>>(
+                dim3(blockDimX_),
                 outStart, outEnd,
                 (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                 effectiveInputFlat_,
@@ -482,8 +482,8 @@ private:
 
         if constexpr (RETURN_COUNTS) {
             if (coreId_ == 0) {
-                Simt::VF_CALL<SimtWriteValue>(
-                    Simt::Dim3(blockDimX_),
+                asc_vf_call<SimtWriteValue>(
+                    dim3(blockDimX_),
                     (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
                     numOut, static_cast<uint32_t>(numInp_));
             }
@@ -502,8 +502,8 @@ private:
         int64_t cntEnd = Min64(cntStart + cntPerCore, numOut);
 
         if (cntStart < cntEnd) {
-            Simt::VF_CALL<SimtComputeCounts>(
-                Simt::Dim3(blockDimX_),
+            asc_vf_call<SimtComputeCounts>(
+                dim3(blockDimX_),
                 cntStart, cntEnd,
                 (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
                 (__gm__ int64_t *)countsOutGm_.GetPhyAddr());

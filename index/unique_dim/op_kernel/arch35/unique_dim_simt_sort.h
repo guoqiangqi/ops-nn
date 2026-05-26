@@ -163,7 +163,7 @@ __simt_callee__ __aicore__ inline bool SimtTileMergeRounds(
             SimtMergeOneUBElement<T>(outIdx, pairSize, mergeWidth, tileLen, rOff, wOff,
                                       inputFlat, rowLen, ubBuf);
         }
-        Simt::ThreadBarrier();
+        __syncthreads();
         readFirst = !readFirst;
     }
 
@@ -202,7 +202,7 @@ __simt_callee__ __aicore__ inline void SimtSortOneTile(
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         ubBuf[tid * ITEMS_PER_THREAD + j] = items[j];
     }
-    Simt::ThreadBarrier();
+    __syncthreads();
 
     // Cooperative merge rounds
     bool readFirst = SimtTileMergeRounds<T>(tid, threadNum, tileLen, inputFlat, rowLen, ubBuf);
@@ -249,7 +249,7 @@ __simt_callee__ __aicore__ inline void SimtMergeTilesGM(
             SimtMergePathImpl<T>(static_cast<int64_t>(tid), static_cast<int64_t>(threadNum),
                                   start, mid, end, src, dst, inputFlat, rowLen);
         }
-        Simt::ThreadBarrier();
+        __syncthreads();
         width *= 2;
         round++;
     }
@@ -259,7 +259,7 @@ __simt_callee__ __aicore__ inline void SimtMergeTilesGM(
         for (int64_t i = tid; i < coreLen; i += threadNum) {
             indices[coreStart + i] = sortBuf[coreStart + i];
         }
-        Simt::ThreadBarrier();
+        __syncthreads();
     }
 }
 
@@ -276,13 +276,13 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
                                 __gm__ T *inputFlat, int64_t rowLen,
                                 __local_mem__ int64_t *ubBuf)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
 
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
 
     // Step 1: Sort each tile cooperatively in UB
     for (int64_t t = 0; t < numLocalTiles; t++) {
@@ -294,7 +294,7 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
     }
 
     // Ensure all tiles written to GM before merge reads them
-    Simt::ThreadBarrier();
+    __syncthreads();
 
     // Step 2: Multi-round merge from GM
     if (numLocalTiles > 1) {
@@ -303,7 +303,7 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
     }
 
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
@@ -320,18 +320,18 @@ inline void SimtMergePathPair(int64_t coreId, int64_t coreNum,
                                __gm__ uint32_t *src, __gm__ uint32_t *dst,
                                __gm__ T *inputFlat, int64_t rowLen)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
+    int32_t tid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
     int64_t globalTid = coreId * static_cast<int64_t>(threadNum) + tid;
     int64_t totalThreads = coreNum * static_cast<int64_t>(threadNum);
     SimtMergePathImpl<T>(globalTid, totalThreads,
                           start, mid, end, src, dst, inputFlat, rowLen);
     __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
