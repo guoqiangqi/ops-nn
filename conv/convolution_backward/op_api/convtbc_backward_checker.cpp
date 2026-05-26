@@ -119,11 +119,10 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   OP_CHECK(inputTensor_.self->GetViewShape().GetDim(0) == t && inputTensor_.self->GetViewShape().GetDim(1) == b &&
            inputTensor_.self->GetViewShape().GetDim(2) == c0,
            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self",
-            std::to_string(inputTensor_.self->GetViewShape()).c_str(),
+            op::ToString(inputTensor_.self->GetViewShape()).GetString(),
             ("the shape of self should be [" + std::to_string(t) +  ","
             + std::to_string(b) + ","
-            + std::to_string(c0) + "]").c_str()
-           ),
+            + std::to_string(c0) + "]").c_str()),
            return false);
 
   // input和gradInput的shape必须一致
