@@ -240,8 +240,8 @@ protected:
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
     AscendC::GlobalTensor<int8_t> maskGm_;
 
-    uint32_t blockIdx_ = 0;
-    uint32_t blockNum_ = 0;
+    int64_t blockIdx_ = 0;
+    int64_t blockNum_ = 0;
 };
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
