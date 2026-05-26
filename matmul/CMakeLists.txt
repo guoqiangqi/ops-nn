@@ -18,4 +18,5 @@ foreach(SUB_DIR ${CURRENT_DIRS})
             add_subdirectory(${SUB_DIR}/op_host)
         endif()
     endif()
+    
 endforeach()
