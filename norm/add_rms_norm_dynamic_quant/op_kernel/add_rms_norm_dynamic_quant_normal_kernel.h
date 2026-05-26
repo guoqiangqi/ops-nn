@@ -220,7 +220,7 @@ private:
         if constexpr (is_same<T, half>::value) {
             Cast(tmpTensor, xLocalFp32, RoundMode::CAST_NONE, this->numLastDim);
         } else if constexpr (is_same<T, bfloat16_t>::value) {
-            Cast(tmpTensor, xLocalFp32, RoundMode::CAST_NONE, this->numLastDim);
+            Cast(tmpTensor, xLocalFp32, RoundMode::CAST_RINT, this->numLastDim);
         }
         PipeBarrier<PIPE_V>();
         Cast(xLocalFp32, tmpTensor, RoundMode::CAST_NONE, this->numLastDim);
