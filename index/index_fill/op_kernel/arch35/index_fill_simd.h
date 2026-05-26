@@ -326,7 +326,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Process()
     uint64_t n = tilingData_.n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_.indicesNum);
     if (indicesNum * sizeof(INDEX_TYPE) > 1024 && indicesNum >= n * 10) {
-        BuildIndicesMask<INDEX_TYPE, COM_T>(pipe_, tilingData_.indicesUbFactor, tilingData_.indicesNum, tilingData_.n);
+        BuildIndicesMask(pipe_, tilingData_.indicesUbFactor, tilingData_.indicesNum, tilingData_.n);
     } else {
         asc_vf_call<IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::IndexFillSimtMaskFill>(
             dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(this->maskGm_.GetPhyAddr()), indicesNum, n);
