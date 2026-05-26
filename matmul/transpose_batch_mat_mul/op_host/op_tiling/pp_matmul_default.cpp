@@ -62,7 +62,7 @@ void PpMatmulDefaultTilingData::SetBaseShape(uint64_t batchSize, uint64_t m, uin
     opShape.n = n;
 }
 
-void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo &mmInfo, bool isAscend310P) {
+void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo &mmInfo, bool isNpuArch2002) {
     opShape.m0 = mBase;
     opShape.n0 = nBase;
     mLoop = CeilDiv(opShape.m, opShape.m0);
@@ -81,7 +81,7 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
             }
         }
     }
-    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
+    if (!isNpuArch2002 && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
         static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
         mBase = RoundUp(opShape.m, CONST_16);
         opShape.m0 = mBase;
@@ -100,9 +100,9 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
     blockDim = std::min(coreLoop, coreNum);
 }
 
-void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P) {
+void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isNpuArch2002) {
     uint64_t shapeSum = opShape.m0 + opShape.n0;
-    if (isAscend310P) {
+    if (isNpuArch2002) {
         uint32_t l1AbPpBuffLen = L0AB_PINGPONG_BUFFER_LEN_FP16;
         if (mmInfo.isCompress) {
             l1AbPpBuffLen = L1AB_PINGPONG_BUFFER_LEN_INT8_SPARSE;
@@ -115,7 +115,7 @@ void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P)
         uint32_t k0Init = mmInfo.isCompress ? mmInfo.tilingK * BLOCK_SIZE_INT8_K : ALIGNMENT_256;
         opShape.k0 = k0Max < k0Init ? k0Max / ALIGNMENT_16 * ALIGNMENT_16 : k0Max / k0Init * k0Init;
     }
-    if (!isAscend310P) {
+    if (!isNpuArch2002) {
         uint64_t cubeBlockSize = mmInfo.isInt8 ? CUBE_BLOCK_SIZE_INT8 : CUBE_BLOCK_SIZE;
         uint64_t kBlockSize = mmInfo.isInt8 ? BLOCK_SIZE_INT8_K : BLOCK_SIZE;
         uint64_t scaleBlockSize = mmInfo.isInt8 ? L1_DESCALE_BUFFER_SIZE_MAX : 0UL;

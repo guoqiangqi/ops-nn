@@ -24,7 +24,7 @@ __global__ __aicore__ void matmul_compress(
 {
     REGISTER_TILING_DEFAULT(MatmulCompressTilingDataArch20);
     GET_TILING_DATA(tilingData, tilingGM);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2002)
     SetPadding<uint64_t>((uint64_t)0x0);
     SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
     SetAtomicnone();
