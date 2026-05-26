@@ -41,16 +41,23 @@ const int32_t TRANSPOSE_BATCH_MATMUL_PATTERN1_INPUT_DIM = 3;
 const int32_t TRANSPOSE_BATCH_MATMUL_PATTERN2_INPUT_DIM = 4;
 }
 
+#define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
+    static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
+    do {                                                                                                         \
+        if (condition) {                                                                                         \
+            log_func;                                                                                            \
+            return_expr;                                                                                         \
+        }                                                                                                        \
+    } while (0)
 
 std::string TransposeBatchMatMulFusionPass::GetPlatform()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(
-            platformInfo, optionalInfo) != SUCCESS) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Get platform_info failed.");
-        return "";
-    }
+    FUSION_PASS_CHECK(fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(
+                      platformInfo, optionalInfo) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Get platform_info failed."),
+                      return "");
     return platformInfo.str_info.short_soc_version;
 }
 
@@ -58,11 +65,10 @@ bool TransposeBatchMatMulFusionPass::IsTargetPlatform()
 {
     currentPlatform_ = GetPlatform();
     static const std::set<std::string> supportPlatList = {"Ascend910B", "Ascend910_93", "Ascend950"};
-    if (supportPlatList.count(currentPlatform_) == 0) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Fusion TransposeBatchMatMul not supported in platform: %s", 
-                  currentPlatform_.c_str());
-        return false;
-    }
+    FUSION_PASS_CHECK(supportPlatList.count(currentPlatform_) == 0,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Fusion TransposeBatchMatMul not supported in platform: %s",
+                                currentPlatform_.c_str()),
+                      return false);
     return true;
 }
 
@@ -76,31 +82,28 @@ bool TransposeBatchMatMulFusionPass::CheckPattern2Limit(const GNode& bmmNode)
     bmmNode.GetOutputDesc(0, outputDesc);
 
     // input need 4 dims
-    if (input0Desc.GetShape().GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN2_INPUT_DIM ||
-        input1Desc.GetShape().GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN2_INPUT_DIM) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 need input 4 dims");
-        return false;
-    }
+    FUSION_PASS_CHECK(input0Desc.GetShape().GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN2_INPUT_DIM ||
+                      input1Desc.GetShape().GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN2_INPUT_DIM,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 need input 4 dims"),
+                      return false);
 
     // input need satisfy A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K)
     std::vector<int64_t> x1Dims = input0Desc.GetShape().GetDims();
     std::vector<int64_t> x2Dims = input1Desc.GetShape().GetDims();
-    if (x1Dims[2] != 1 || x2Dims[0] != 1 ||
-        x1Dims[1] != x2Dims[1] ||
-        (x1Dims[3] != x2Dims[2] && x1Dims[3] != x2Dims[3])) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME,
-                  "Shape must be A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K)");
-        return false;
-    }
+    FUSION_PASS_CHECK(x1Dims[2] != 1 || x2Dims[0] != 1 ||
+                      x1Dims[1] != x2Dims[1] ||
+                      (x1Dims[3] != x2Dims[2] && x1Dims[3] != x2Dims[3]),
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME,
+                                "Shape must be A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K)"),
+                      return false);
 
     // input need fp32
     DataType x1Dtype = input0Desc.GetDataType();
     DataType x2Dtype = input1Desc.GetDataType();
     DataType yDtype = outputDesc.GetDataType();
-    if (x1Dtype != DT_FLOAT || x1Dtype != x2Dtype || x1Dtype != yDtype) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 need input fp32");
-        return false;
-    }
+    FUSION_PASS_CHECK(x1Dtype != DT_FLOAT || x1Dtype != x2Dtype || x1Dtype != yDtype,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 need input fp32"),
+                      return false);
 
     return true;
 }
@@ -108,17 +111,16 @@ bool TransposeBatchMatMulFusionPass::CheckPattern2Limit(const GNode& bmmNode)
 bool TransposeBatchMatMulFusionPass::CheckBmmTranspose(GNode* inNode0, GNode* inNode1)
 {
     // Reject if x1 predecessor has perm [0,2,1] (not supported)
-    if (inNode0 != nullptr && CheckTransposeNode(*inNode0, TRANSPOSE_BATCH_MATMUL_PERM_021)) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "x1 trans with perm [0,2,1] not supported");
-        return false;
-    }
+    FUSION_PASS_CHECK(CheckTransposeNode(*inNode0, TRANSPOSE_BATCH_MATMUL_PERM_021),
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "x1 trans with perm [0,2,1] not supported"),
+                      return false);
     // Accept if x2 predecessor has perm [0,2,1] with single output consumer
-    if (inNode1 != nullptr && CheckTransposeNode(*inNode1, TRANSPOSE_BATCH_MATMUL_PERM_021)) {
-        auto outNodesOfIn1 = inNode1->GetOutDataNodesAndPortIndexs(0);
-        if (outNodesOfIn1.size() == 1) {
+    if (CheckTransposeNode(*inNode1, TRANSPOSE_BATCH_MATMUL_PERM_021)) {
+        auto outNodesOfIn = inNode1->GetOutDataNodesAndPortIndexs(0);
+        if (inNode1->GetOutDataNodesAndPortIndexs(0)!=nullptr && inNode1->GetOutDataNodesAndPortIndexs(0).size() == 1) {
             hasTransNode2_ = true;
             x2TransFlag_ = true;
-            OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_2 with perm [0,2,1]");
+            OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_2 with perm [0,2,1]");
             return true;
         }
     }
@@ -129,6 +131,9 @@ bool TransposeBatchMatMulFusionPass::CheckBmmTranspose(GNode* inNode0, GNode* in
 bool TransposeBatchMatMulFusionPass::CheckTransposeNode(const GNode& transNode, 
                                                         const std::vector<int64_t>& expectedPerm)
 {
+    FUSION_PASS_CHECK(trans_node == nullptr,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "node is null, not support fusion"),
+                      return false);
     AscendString nodeType;
     transNode.GetType(nodeType);
     std::string typeStr = nodeType.GetString();
@@ -136,19 +141,15 @@ bool TransposeBatchMatMulFusionPass::CheckTransposeNode(const GNode& transNode,
         return false;
     }
 
-    if (currentPlatform_ == "Ascend950") {
-        return CheckTransposeNodeFor950(transNode, expectedPerm);
-    }
-
     std::vector<int64_t> perm;
     transNode.GetAttr("perm", perm);
+    //TODO 可能有950的特殊perm判断
     
-    if (perm != expectedPerm) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Perm not match: expected %s, got different", 
-                  (expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_102 ? "[1,0,2]" : 
-                   expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_021 ? "[0,2,1]" : "[0,1,2]"));
-        return false;
-    }
+    FUSION_PASS_CHECK(perm != expectedPerm,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Perm not match: expected %s, got different",
+                                (expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_102 ? "[1,0,2]" :
+                                 expectedPerm == TRANSPOSE_BATCH_MATMUL_PERM_021 ? "[0,2,1]" : "[0,1,2]")),
+                      return false);
     
     return true;
 }
@@ -161,45 +162,40 @@ bool TransposeBatchMatMulFusionPass::CheckBatchMatMulNodePattern1(const GNode& b
     bool adjX2 = false;
     bmmNode.GetAttr("adj_x1", adjX1);
     bmmNode.GetAttr("adj_x2", adjX2);
-    if (adjX1 || adjX2) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support no transpose");
-        return false;
-    }
+    FUSION_PASS_CHECK(adjX1 || adjX2,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support no transpose"),
+                      return false);
 
     TensorDesc input0Desc;
-    bmmNode.GetInputDesc(0, input0Desc);
     TensorDesc input1Desc;
-    bmmNode.GetInputDesc(1, input1Desc);
     TensorDesc outputDesc;
+    bmmNode.GetInputDesc(0, input0Desc);
+    bmmNode.GetInputDesc(1, input1Desc);
     bmmNode.GetOutputDesc(0, outputDesc);
 
     DataType x1Dtype = input0Desc.GetDataType();
     DataType x2Dtype = input1Desc.GetDataType();
     DataType yDtype = outputDesc.GetDataType();
 
-    if (!(x1Dtype == DT_FLOAT || x1Dtype == DT_FLOAT16 || x1Dtype == DT_BF16)) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support fp32/fp16/bf16");
-        return false;
-    }
-    if (x1Dtype != x2Dtype || x1Dtype != yDtype) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Input and output dtype must be same");
-        return false;
-    }
+    FUSION_PASS_CHECK(!(x1Dtype == DT_FLOAT || x1Dtype == DT_FLOAT16 || x1Dtype == DT_BF16),
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support fp32/fp16/bf16"),
+                      return false);
+    FUSION_PASS_CHECK(x1Dtype != x2Dtype || x1Dtype != yDtype,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Input and output dtype must be same"),
+                      return false);
 
     x1Shape_ = input0Desc.GetShape();
     x2Shape_ = input1Desc.GetShape();
     yShape_ = outputDesc.GetShape();
 
-    if (x1Shape_.GetShapeSize() == -1 || x2Shape_.GetShapeSize() == -1 || yShape_.GetShapeSize() == -1) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support static shape");
-        return false;
-    }
+    FUSION_PASS_CHECK(x1Shape_.GetShapeSize() == -1 || x2Shape_.GetShapeSize() == -1 || yShape_.GetShapeSize() == -1,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Only support static shape"),
+                      return false);
 
-    if (x1Shape_.GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN1_INPUT_DIM ||
-        x2Shape_.GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN1_INPUT_DIM) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern1 need input 3 dims");
-        return false;
-    }
+    FUSION_PASS_CHECK(x1Shape_.GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN1_INPUT_DIM ||
+                      x2Shape_.GetDimNum() != TRANSPOSE_BATCH_MATMUL_PATTERN1_INPUT_DIM,
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern1 need input 3 dims"),
+                      return false);
 
     std::vector<int64_t> x1Dims = x1Shape_.GetDims();
     std::vector<int64_t> x2Dims = x2Shape_.GetDims();
@@ -221,15 +217,13 @@ bool TransposeBatchMatMulFusionPass::CheckBatchMatMulNodePattern1(const GNode& b
             hasTransNode1_ = false;
         }
 
-        if (!(supportTransNode1 || notSupportTransNode1)) {
-            OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Shape not support: K=%ld, N=%ld, batch=%ld", inputK, inputN, batch_);
-            return false;
-        }
+        FUSION_PASS_CHECK(!(supportTransNode1 || notSupportTransNode1),
+                          OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Shape not support: K=%ld, N=%ld, batch=%ld", inputK, inputN, batch_),
+                          return false);
     } else {
-        if (!hasTransNode1_ && !CheckOptimizedBatch(bmmNode)) {
-            OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "bmm node's shape not support fusion for Ascend950");
-            return false;
-        }
+        FUSION_PASS_CHECK(!hasTransNode1_ && !CheckOptimizedBatch(bmmNode),
+                          OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "bmm node's shape not support fusion for Ascend950"),
+                          return false);
     }
 
     return true;
@@ -240,9 +234,9 @@ bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_
     // Step 1: Get input0 predecessor, check if valid Transpose with perm [1,0,2]
     hasTransNode1_ = false;
     auto [inNode0, port0] = bmmNode.GetInDataNodesAndPortIndexs(0);
-    if (inNode0 != nullptr && CheckTransposeNode(*inNode0, TRANSPOSE_BATCH_MATMUL_PERM_102)) {
+    if (CheckTransposeNode(*inNode0, TRANSPOSE_BATCH_MATMUL_PERM_102)) {
         hasTransNode1_ = true;
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_1 with perm [1,0,2]");
+        OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_1 with perm [1,0,2]");
     }
 
     // Step 2: Get input1 predecessor, handle transNode2 based on platform
@@ -250,31 +244,29 @@ bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_
     x2TransFlag_ = false;
     auto [inNode1, port1] = bmmNode.GetInDataNodesAndPortIndexs(1);
     if (currentPlatform_ == "Ascend950") {
-        if (!CheckBmmTranspose(inNode0, inNode1)) {
-            return false;
-        }
+        FUSION_PASS_CHECK(!CheckBmmTranspose(inNode0, inNode1),
+                          OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "bmm node's attr not support trans"),
+                          return false);
     }
 
     // Step 3: Get output0 successor, check if valid Transpose with perm [1,0,2]
     auto outNodes = bmmNode.GetOutDataNodesAndPortIndexs(0);
-    if (outNodes.empty()) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "BatchMatMul has no output node");
-        return false;
-    }
+    FUSION_PASS_CHECK(outNodes.empty(),
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "BatchMatMul has no output node"),
+                      return false);
     auto [outNode, outPort] = outNodes[0];
-    if (outNode == nullptr || !CheckTransposeNode(*outNode, TRANSPOSE_BATCH_MATMUL_PERM_102)) {
-        OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Output Transpose perm must be [1,0,2]");
-        return false;
-    }
+    FUSION_PASS_CHECK(!CheckTransposeNode(*outNode, TRANSPOSE_BATCH_MATMUL_PERM_102),
+                      OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Output Transpose perm must be [1,0,2]"),
+                      return false);
     transNode3_ = *outNode;
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_3 with perm [1,0,2]");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Found trans_node_3 with perm [1,0,2]");
 
     // Step 4: Check transNode1 has only one output consumer
     if (hasTransNode1_ && inNode0 != nullptr) {
-        auto outNodesOfIn0 = inNode0->GetOutDataNodesAndPortIndexs(0);
-        if (outNodesOfIn0.size() > 1) {
+        auto outNodesOfIn = inNode->GetOutDataNodesAndPortIndexs(0);
+        if (outNodesOfIn.size() > 1) {
             hasTransNode1_ = false;
-            OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "trans_node_1 has multiple output consumers, ignoring");
+            OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "trans_node_1 has multiple output consumers, ignoring");
         }
     }
 
@@ -291,7 +283,7 @@ bool TransposeBatchMatMulFusionPass::MeetRequirementsPattern1(const std::unique_
 
 std::vector<PatternUniqPtr> TransposeBatchMatMulFusionPass::Patterns()
 {
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Patterns for TransposeBatchMatMulFusionPass");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Patterns for TransposeBatchMatMulFusionPass");
     std::vector<PatternUniqPtr> patternGraphs;
 
     const std::vector<std::string> bmmOpTypes = {TRANSPOSE_BATCH_MATMUL_OP_TYPE, TRANSPOSE_BATCH_MATMUL_OP_TYPE_V2};
@@ -319,34 +311,30 @@ std::vector<PatternUniqPtr> TransposeBatchMatMulFusionPass::Patterns()
 
 bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter MeetRequirements for TransposeBatchMatMulFusionPass");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter MeetRequirements for TransposeBatchMatMulFusionPass");
 
     if (!IsTargetPlatform()) {
         return false;
     }
 
     NodeIo bmmNodeIo;
-    if (matchResult->GetCapturedTensor(TRANSPOSE_BATCH_MATMUL_CAPTURE_TENSOR_INDEX, bmmNodeIo) != SUCCESS) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetCapture tensor");
-        return false;
-    }
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(TRANSPOSE_BATCH_MATMUL_CAPTURE_TENSOR_INDEX, bmmNodeIo) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetCapture tensor"),
+                      return false);
 
     GNode bmmNode = bmmNodeIo.node;
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc yDesc;
-    if(bmmNode.GetInputDesc(0, x1Desc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x1.");
-        return false;
-    }
-    if(bmmNode.GetInputDesc(1, x2Desc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x2.");
-        return false;
-    }
-    if(bmmNode.GetOutputDesc(0, yDesc) != SUCCESS){
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for y.");
-        return false;
-    }
+    FUSION_PASS_CHECK(bmmNode.GetInputDesc(0, x1Desc) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x1."),
+                      return false);
+    FUSION_PASS_CHECK(bmmNode.GetInputDesc(1, x2Desc) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for x2."),
+                      return false);
+    FUSION_PASS_CHECK(bmmNode.GetOutputDesc(0, yDesc) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Failed to GetInputDesc for y."),
+                      return false);
     if (!CheckPattern2Limit(bmmNode)) {
         return MeetRequirementsPattern1(matchResult, bmmNode);
     } else {
@@ -368,14 +356,14 @@ bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<Matc
 //     bmmNode.GetType(nodeType);
 //     std::string typeStr = nodeType.GetString();
 //     if (typeStr != TRANSPOSE_BATCH_MATMUL_OP_TYPE && typeStr != TRANSPOSE_BATCH_MATMUL_OP_TYPE_V2) {
-//         OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Node type must be BatchMatMul/BatchMatMulV2");
+//         OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Node type must be BatchMatMul/BatchMatMulV2");
 //         return false;
 //     }
 
 //     bool adjX1 = false;
 //     bmmNode.GetAttr("adj_x1", adjX1);
 //     if (adjX1) {
-//         OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 not support x1 trans");
+//         OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 not support x1 trans");
 //         return false;
 //     }
 
@@ -391,7 +379,7 @@ bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<Matc
 //     DataType yDtype = outputDesc.GetDataType();
 
 //     if (x1Dtype != DT_FLOAT || x1Dtype != x2Dtype || x1Dtype != yDtype) {
-//         OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 only support fp32");
+//         OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 only support fp32");
 //         return false;
 //     }
 
@@ -401,20 +389,20 @@ bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<Matc
 //     if (x1Dims[2] != 1 || x2Dims[0] != 1 ||
 //         x1Dims[1] != x2Dims[1] ||
 //         (x1Dims[3] != x2Dims[2] && x1Dims[3] != x2Dims[3])) {
-//         OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Shape must be A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K)");
+//         OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Shape must be A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K)");
 //         return false;
 //     }
 
 //     bool supportInnerAxis = (currentPlatform_ == "Ascend950") || 
 //                             (x1Dims[1] * x1Dims[3] < 65536);
 //     if (!supportInnerAxis) {
-//         OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Inner axis must < 65536");
+//         OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Inner axis must < 65536");
 //         return false;
 //     }
 
 //     if (currentPlatform_ == "Ascend950" && typeStr == TRANSPOSE_BATCH_MATMUL_OP_TYPE_V2) {
 //         if (bmmNode.GetInputsSize() > TRANSPOSE_BATCH_MATMUL_INPUT_SIZE_WITHOUT_BIAS) {
-//             OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "TransposeBatchMatMul not support bias");
+//             OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "TransposeBatchMatMul not support bias");
 //             return false;
 //         }
 //     }
@@ -422,48 +410,6 @@ bool TransposeBatchMatMulFusionPass::MeetRequirements(const std::unique_ptr<Matc
 //     batchSplitFactor_ = 1;
 //     return true;
 // }
-
-bool TransposeBatchMatMulFusionPass::CheckTransposeNodeFor950(const GNode& transNode,
-                                                              const std::vector<int64_t>& expectedPerm)
-{
-    std::vector<int64_t> perm;
-    if (!GetTransposePermFor950(transNode, perm)) {
-        return false;
-    }
-    return perm == expectedPerm;
-}
-
-bool TransposeBatchMatMulFusionPass::GetTransposePermFor950(const GNode& transNode, 
-                                                            std::vector<int64_t>& perm)
-{
-    TensorDesc permDesc;
-    if (transNode.GetInputDesc(1, permDesc) != SUCCESS) {
-        return false;
-    }
-    
-    Shape permShape = permDesc.GetShape();
-    if (permShape.GetDimNum() != 1) {
-        return false;
-    }
-    
-    DataType permDtype = permDesc.GetDataType();
-    if (permDtype != DT_INT32 && permDtype != DT_INT64) {
-        return false;
-    }
-    
-    std::vector<int64_t> permData;
-    transNode.GetAttr("perm", permData);
-    
-    if (permDtype == DT_INT32) {
-        for (size_t i = 0; i < permData.size(); ++i) {
-            perm.push_back(static_cast<int64_t>(permData[i]));
-        }
-    } else {
-        perm = permData;
-    }
-    
-    return true;
-}
 
 bool TransposeBatchMatMulFusionPass::CheckOptimizedBatch(const GNode& bmmNode)
 {
@@ -665,13 +611,13 @@ void TransposeBatchMatMulFusionPass::GetBatchSplitFactor(const GNode& bmmNode, c
     }
     
     batchSplitFactor_ = outShape4[0];
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "batch_split_factor = %ld", batchSplitFactor_);
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "batch_split_factor = %ld", batchSplitFactor_);
 }
 
 std::unique_ptr<Graph> TransposeBatchMatMulFusionPass::Replacement(
     const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Replacement for TransposeBatchMatMulFusionPass");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Enter Replacement for TransposeBatchMatMulFusionPass");
 
     int32_t x1DimNum = static_cast<int32_t>(x1Shape_.GetDimNum());
     
@@ -734,12 +680,11 @@ GraphUniqPtr TransposeBatchMatMulFusionPass::BuildPattern1Replacement(
         }
     }
 
-    if (GeUtils::InferShape(*replaceGraph, inferInputShapes) != SUCCESS) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "InferShape failed for pattern1 replacement");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(GeUtils::InferShape(*replaceGraph, inferInputShapes) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "InferShape failed for pattern1 replacement"),
+                      return nullptr);
 
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern1 replacement success");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern1 replacement success");
     return replaceGraph;
 }
 
@@ -772,7 +717,7 @@ GraphUniqPtr TransposeBatchMatMulFusionPass::BuildPattern2Replacement(
     tbmmShapeX2_ = {x2Dims[1], x2Dims[2], x2Dims[3]};
     tbmmShapeY_ = {yDims[0], yDims[1], yDims[3]};
 
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2: tbmmShapeX1=%ld,%ld,%ld tbmmShapeX2=%ld,%ld,%ld tbmmShapeY=%ld,%ld,%ld",
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2: tbmmShapeX1=%ld,%ld,%ld tbmmShapeX2=%ld,%ld,%ld tbmmShapeY=%ld,%ld,%ld",
               tbmmShapeX1_[0], tbmmShapeX1_[1], tbmmShapeX1_[2],
               tbmmShapeX2_[0], tbmmShapeX2_[1], tbmmShapeX2_[2],
               tbmmShapeY_[0], tbmmShapeY_[1], tbmmShapeY_[2]);
@@ -799,12 +744,11 @@ GraphUniqPtr TransposeBatchMatMulFusionPass::BuildPattern2Replacement(
     inferInputShapes.emplace_back(tbmmX1Shape);
     inferInputShapes.emplace_back(tbmmX2Shape);
 
-    if (GeUtils::InferShape(*replaceGraph, inferInputShapes) != SUCCESS) {
-        OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "InferShape failed for pattern2 replacement");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(GeUtils::InferShape(*replaceGraph, inferInputShapes) != SUCCESS,
+                      OPS_LOG_E(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "InferShape failed for pattern2 replacement"),
+                      return nullptr);
 
-    OPS_LOG_D(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 replacement success");
+    OPS_LOG_I(TRANSPOSE_BATCH_MATMUL_PASS_NAME, "Pattern2 replacement success");
     return replaceGraph;
 }
 
