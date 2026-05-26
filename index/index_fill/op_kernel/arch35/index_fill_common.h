@@ -220,7 +220,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillCommonBase
 {
 public:
-    __aicore__ inline IndexFillCommonBase(TPipe* pipe) : pipe_(pipe), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
+    __aicore__ inline IndexFillCommonBase() : blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
     }
 
 protected:
@@ -232,7 +232,6 @@ private:
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
 
 protected:
-    TPipe *pipe_;
     TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
     TBuf<QuePosition::VECCALC> indicesBuff_;
     TBuf<QuePosition::VECCALC> uniqueIdBuff_;
@@ -299,7 +298,7 @@ __aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUn
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMask(int64_t indicesUbFactor, int64_t indicesNum)
+__aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMask(TPipe& pipe, int64_t indicesUbFactor, int64_t indicesNum)
 {
     int64_t totalBlocks = ops::Ceil(indicesNum, indicesUbFactor);
     int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(GetBlockNum()));
@@ -330,10 +329,10 @@ __aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::BuildIndicesMa
 
     int64_t vfLen = platform::GetVRegSize() / sizeof(INDEX_TYPE);
     int64_t indicesBuffSize = ops::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE;
-    pipe_->Reset();
-    pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(indicesBuff_, indicesBuffSize);
-    pipe_->InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
+    pipe.Reset();
+    pipe.InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
+    pipe.InitBuffer(indicesBuff_, indicesBuffSize);
+    pipe.InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
 
     int64_t offset = 0;
     for (int64_t i = start; i < end; i++) {

@@ -30,8 +30,8 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 template <typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimtDenseIndicesImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
 public:
-    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtDenseIndicesTilingData* __restrict tilingData, TPipe *pipe): IndexFillCommonBase(pipe), tilingData_(tilingData) {
-    }
+    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtDenseIndicesTilingData* __restrict tilingData, TPipe& pipe) : 
+        IndexFillCommonBase(), pipe_(pipe), tilingData_(tilingData) {};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
     __aicore__ inline void Process(__gm__ T* y);
@@ -43,6 +43,7 @@ private:
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
 
 private:
+    TPipe& pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
 
     AscendC::GlobalTensor<T> xGm_;
@@ -74,7 +75,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
         offset_ = (tilingData_->frontCoreNum * tilingData_->loopsPerFrontCore * tilingData_->blockSize) + ((blockIdx_ - tilingData_->frontCoreNum) * tilingData_->loopsPerTailCore * tilingData_->blockSize);
     }
 
-    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
+    pipe_.InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
     xGm_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
     yGm_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
 }
@@ -144,7 +145,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     SyncAll();
 
     // ub按照indicesNum重新切分，构建maskGm位图
-    BuildIndicesMask(tilingData_->indicesUbFactor, tilingData_->indicesNum);
+    BuildIndicesMask(pipe_, tilingData_->indicesUbFactor, tilingData_->indicesNum);
 
     // 同步等待
     SyncAll();

@@ -28,10 +28,10 @@ using namespace AscendC;
 constexpr int32_t DOUBLE_BUFFER = 2;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-class IndexFillSimdImpl {
+class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
-        tilingData_(tilingData), pipe_(pipe) {};
+        IndexFillCommonBase(), tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
 
@@ -327,7 +327,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Process()
     uint64_t n = tilingData_.n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_.indicesNum);
     if (indicesNum * sizeof(INDEX_TYPE) > 1024 && indicesNum >= n * 10) {
-        BuildIndicesMask<INDEX_TYPE, COM_T>(tilingData_.indicesUbFactor, tilingData_.indicesNum);
+        BuildIndicesMask<INDEX_TYPE, COM_T>(pipe_, tilingData_.indicesUbFactor, tilingData_.indicesNum);
     } else {
         asc_vf_call<IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::IndexFillSimtMaskFill>(
             dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
