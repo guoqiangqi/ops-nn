@@ -321,7 +321,7 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
         IsConv8bit(outputTensor_.gradWeight->GetDataType())) {     
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
           "gradOutput, input, weight, gradInput, gradWeight",
-          std::to_string(inputTensor_.gradOutput->GetDataType()).c_str(),
+          (std::to_string(inputTensor_.gradOutput->GetDataType()) + ",").c_str(),
           // (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
           // + std::to_string(inputTensor_.input->GetDataType()) + ","
           // std::to_string(inputTensor_.weight->GetDataType()) + "," 
