@@ -124,6 +124,7 @@ public:
         bool useWorkspace)
     {
         BlockShape epilogueShape = {Get<0>(blockShape), Get<1>(blockShape), 1, 1};
+        // With GM workspace, epilogue reloads the MMAD result from the same C offset.
         epilogueOp(epilogueShape, offsetC, workspaceGlobal_, offsetC, useWorkspace, flagId);
     }
 
@@ -132,6 +133,7 @@ public:
         int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
     {
         if (useWorkspace) {
+            // Store MMAD output in GM when the paired AIV epilogue cannot hold the aligned tile in UB.
             blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
                 workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
                 blockShape, mOffset, nOffset, false, true);

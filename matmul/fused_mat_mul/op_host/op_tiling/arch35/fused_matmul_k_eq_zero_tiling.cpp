@@ -44,6 +44,7 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     if (opType != "gelu_erf" && opType != "gelu_tanh") {
         return false;
     }
+    // Without bias, K=0 produces zero MMAD output and gelu(0) is still zero.
     return true;
 }
 

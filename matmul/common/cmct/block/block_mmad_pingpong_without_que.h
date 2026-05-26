@@ -565,6 +565,7 @@ public:
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
         if constexpr (DispatchPolicy::enableGelu) {
+            // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
             fixpipeParams.dstStride = Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>());
         } else {
             fixpipeParams.dstStride = fixpipeParams.nSize;

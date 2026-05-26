@@ -149,6 +149,7 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
         return;
     }
 
+    // Spread tail tiles across M and N until the remaining work can occupy available AICs.
     while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum) {
         runInfo_.tailInfo.mCnt += 1UL;
         if (runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
@@ -186,9 +187,10 @@ void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
 {
     uint64_t remainSizeForAL1BL1 =
         args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+    // A/B share the remaining L1 space, so keep stepKa and stepKb identical for ASWT.
     runInfo_.stepKa =
         remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
-    runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
+    runInfo_.stepKb = runInfo_.stepKa;
     runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
@@ -265,6 +267,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling
         return ge::GRAPH_FAILED;
     }
     ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
+    // Small-N GELU writes MMAD results to GM first because the aligned UB tile can exceed epilogue capacity.
     tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_) ? 1U : 0U;
     tiling.tilingData = tilingDataPtr;
     tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);
