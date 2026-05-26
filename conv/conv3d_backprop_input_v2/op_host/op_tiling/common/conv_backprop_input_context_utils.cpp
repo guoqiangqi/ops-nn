@@ -2079,7 +2079,6 @@ bool CheckAttrs(const gert::TilingContext *context, Conv3dBpInputV2RunInfo &runI
   OP_CHECK_IF(dilationDFlag,
       CUBE_INNER_ERR_REPORT(opName, FormatString("cannot support dilation_d: [%d] != 1 while kernel_d: [%ld] = 1",
       runInfoV2.dilation_d, otherParams.b_shape.d).c_str()), return false);
-
   OP_CHECK_IF(dilationHFlag,
       CUBE_INNER_ERR_REPORT(opName, FormatString("cannot support dilation_h: [%d] != 1 while kernel_h: [%ld] = 1",
       runInfoV2.dilation_h, otherParams.b_shape.h).c_str()), return false);
