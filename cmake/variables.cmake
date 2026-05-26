@@ -44,22 +44,26 @@ set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
 # global variables
 set(COMPILED_OPS CACHE STRING "Compiled Ops" FORCE)
 set(COMPILED_OP_DIRS CACHE STRING "Compiled Ops Dirs" FORCE)
+set(AICPU_HOST_OBJ_TARGETS)
 
-# kernel compile options
+# kernel source and compile options
+set(kernel_src_list CACHE INTERNAL "kernel source" FORCE)
 set(simplified_key_list CACHE STRING "kernel compile simplified key list" FORCE)
 set(impl_mode_list CACHE STRING "kernel compile impl mode list" FORCE)
 set(auto_sync_list CACHE STRING "kernel compile auto sync list" FORCE)
 set(option_list CACHE STRING "kernel compile options list" FORCE)
 
 # src path
-get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                               REALPATH)
+get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                           REALPATH)
 get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/inc"                      REALPATH)
-get_filename_component(OPS_NN_COMMON_INC_COMMON   "${OPS_NN_COMMON_INC}/common"                       REALPATH)
-get_filename_component(OPS_NN_COMMON_INC_EXTERNAL "${OPS_NN_COMMON_INC}/external"                     REALPATH)
-get_filename_component(OPS_NN_COMMON_INC_HEADERS  "${OPS_NN_COMMON_INC_EXTERNAL}/aclnn_kernels"       REALPATH)
-get_filename_component(OPS_KERNEL_BINARY_SCRIPT     "${OPS_NN_DIR}/scripts/kernel/binary_script"       REALPATH)
-get_filename_component(OPS_KERNEL_BINARY_CONFIG     "${OPS_NN_DIR}/scripts/kernel/binary_config"       REALPATH)
-get_filename_component(OPS_CMCT               "${OPS_NN_DIR}/matmul/common/cmct"           REALPATH)
+get_filename_component(OPS_NN_COMMON_INC_COMMON   "${OPS_NN_COMMON_INC}/common"                   REALPATH)
+get_filename_component(OPS_NN_COMMON_INC_EXTERNAL "${OPS_NN_COMMON_INC}/external"                 REALPATH)
+get_filename_component(OPS_NN_COMMON_INC_HEADERS  "${OPS_NN_COMMON_INC_EXTERNAL}/aclnn_kernels"   REALPATH)
+get_filename_component(OPS_KERNEL_BINARY_SCRIPT   "${OPS_NN_DIR}/scripts/kernel/binary_script"    REALPATH)
+get_filename_component(OPS_KERNEL_BINARY_CONFIG   "${OPS_NN_DIR}/scripts/kernel/binary_config"    REALPATH)
+get_filename_component(OPS_CMCT                   "${OPS_NN_DIR}/matmul/common/cmct"              REALPATH)
+get_filename_component(BLAZE                      "${OPTENSOR_SOURCE_PATH}/include/blaze"         REALPATH)
+get_filename_component(TENSOR_API                 "${OPTENSOR_SOURCE_PATH}/include/tensor_api"    REALPATH)
 
 # python
 if(NOT DEFINED ASCEND_PYTHON_EXECUTABLE)
@@ -103,6 +107,7 @@ else()
   set(BIN_KERNEL_CONFIG_INSTALL_DIR   ${OPP_PREFIX}/built-in/op_impl/ai_core/tbe/kernel/config)
   set(OPHOST_LIB_INSTALL_PATH         ${OPP_PREFIX}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${CMAKE_SYSTEM_PROCESSOR})
   set(AICPU_KERNEL_IMPL               ${OPP_PREFIX}/built-in/op_impl/aicpu/kernel)
+  set(AICPU_HOST_KERNEL_IMPL          ${OPP_PREFIX}/built-in/op_impl/host_cpu)
   set(AICPU_JSON_CONFIG               ${OPP_PREFIX}/built-in/op_impl/aicpu/config)
   set(OPTILING_LIB_INSTALL_DIR        ${OPHOST_LIB_INSTALL_PATH})
   set(OPGRAPH_INC_INSTALL_DIR         ${OPP_PREFIX}/built-in/op_graph/inc)
@@ -145,6 +150,20 @@ execute_process(
 
 # pack path
 set(CMAKE_INSTALL_PREFIX ${CMAKE_SOURCE_DIR}/build_out)
+
+if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+  set(JSON_INCLUDE ${JSON_SOURCE_PATH}/include)
+  if (EXISTS "${PROTOBUF_INCLUDE_DIRS}")
+    set(Protobuf_INCLUDE ${PROTOBUF_INCLUDE_DIRS})
+  else()
+    set(Protobuf_INCLUDE ${PROTOBUF_SRC_DIR}/src)
+  endif()
+  if (TARGET host_protoc)
+    get_target_property(Protobuf_PROTOC_EXECUTABLE host_protoc IMPORTED_LOCATION)
+  else()
+    set(Protobuf_PROTOC_EXECUTABLE ${CMAKE_BINARY_DIR}/bin/protoc)
+  endif()
+endif()
 
 set(OPAPI_INCLUDE
   ${C_SEC_INCLUDE}
@@ -202,13 +221,6 @@ set(AICPU_INCLUDE
   ${METADEF_INCLUDE_DIRS}
 )
 
-set(ONNX_PLUGIN_COMMON_INCLUDE
-  ${OPS_NN_DIR}
-  ${OPS_NN_DIR}/common/inc/framework
-  ${OPS_NN_DIR}/common/stub/inc/framework
-  ${OPS_NN_DIR}/common/inc/op_graph
-)
-
 set(AICPU_DEFINITIONS
   -O2
   -std=c++14
@@ -233,10 +245,22 @@ set(TF_PLUGIN_INCLUDE
   ${Protobuf_PATH} 
   ${CMAKE_BINARY_DIR}/proto 
   ${JSON_INCLUDE} 
-  ${ABSL_SOURCE_DIR}
+  ${ABS_INSTALL_DIR}
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/inc/framework
   ${OPS_NN_DIR}/common/stub/inc/framework
   ${OPS_NN_DIR}/common/inc/op_graph
 )
 
+set(ONNX_PLUGIN_INCLUDE
+  ${OP_PROTO_INCLUDE} 
+  ${Protobuf_INCLUDE} 
+  ${Protobuf_PATH} 
+  ${CMAKE_BINARY_DIR}/proto 
+  ${JSON_INCLUDE} 
+  ${ABS_INSTALL_DIR}
+  ${OPS_NN_DIR}
+  ${OPS_NN_DIR}/common/inc/framework
+  ${OPS_NN_DIR}/common/stub/inc/framework
+  ${OPS_NN_DIR}/common/inc/op_graph
+)

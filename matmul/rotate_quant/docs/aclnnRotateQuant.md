@@ -17,24 +17,28 @@
 
 - 接口功能：对张量x进行旋转变换，再执行对称动态量化。
 - 计算公式：
-
-    1. 旋转变换
+    1.  旋转变换
 
         $$
         Y = (x.\text{reshape}(*,k) @ \text{rotation}).\text{reshape}(m, n)
         $$
+        
         其中：$\mathbf{x} \in \mathbb{R}^{m \times n}$，$\mathbf{Y} \in \mathbb{R}^{m \times n}$，$\mathbf{rotation} \in \mathbb{R}^{k \times k}$。
 
-    2. 对称动态量化（pertoken 逐行量化）
+    2.  对称动态量化（pertoken 逐行量化）
         - 缩放因子计算（逐行计算）
+
             $$
             s_i = \frac{\max_{j \in [0,\ n-1]} |Y_{i,j}|}{C_{\text{MAX}}}
             $$
+
             其中：$s_i$ 是第 $i$ 行的缩放因子；$C_{\text{MAX}}$ 是量化范围最大值，int8 取 127，quint4x2 取 7。
         - 量化计算
+
             $$
             y_{i,j} = \frac{Y_{i,j}}{s_i}
             $$
+            
 
 ## 函数原型
 
@@ -68,7 +72,7 @@ aclnnStatus aclnnRotateQuant(
 
 - **参数说明**
   
-  <table style="undefined;table-layout: fixed; width: 1447px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1491px"><colgroup>
   <col style="width: 162px">
   <col style="width: 121px">
   <col style="width: 332px">
@@ -76,7 +80,7 @@ aclnnStatus aclnnRotateQuant(
   <col style="width: 275px">
   <col style="width: 118px">
   <col style="width: 138px">
-  <col style="width: 101px">
+  <col style="width: 145px">
   </colgroup>
   <thead>
     <tr>
@@ -95,7 +99,7 @@ aclnnStatus aclnnRotateQuant(
       <td>x(aclTensor*)</td>
       <td>输入</td>
       <td>待旋转量化的输入张量</td>
-      <td>支持非连续Tensor，不支持空Tensor。</td>
+      <td>不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>1~7（MX场景），2（INT场景）</td>
@@ -105,7 +109,7 @@ aclnnStatus aclnnRotateQuant(
       <td>rotation(aclTensor*)</td>
       <td>输入</td>
       <td>旋转矩阵</td>
-      <td>支持非连续Tensor，不支持空Tensor。目前只支持shape为[32,32]、[64,64]、[128,128]。</td>
+      <td>不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2或3（MX场景），2（INT场景）</td>
@@ -399,10 +403,11 @@ aclnnStatus aclnnRotateQuant(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream流。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
+
 - **返回值**
   
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

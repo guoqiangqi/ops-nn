@@ -12,7 +12,7 @@
  * \file conv_common_infer.cpp
  * \brief
  */
-#include "cube_util.h"
+#include "conv_common_cube_util.h"
 #include "util/shape_util.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
@@ -357,7 +357,9 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
         return true;
     }
     // Get bias channel index
-    ge::Format biasFormat = context->GetOptionalInputDesc(opInfo.paramIdx.biasIdx)->GetOriginFormat();
+    auto biasDesc = context->GetOptionalInputDesc(opInfo.paramIdx.biasIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
+    ge::Format biasFormat = biasDesc->GetOriginFormat();
     GetConvShapeIdx(biasFormat, opInfo.biasFormatIdx);
     // Check bias other dim
     if (biasDimNum != biasDimNumExpect) {
@@ -729,8 +731,8 @@ static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& 
     if (!opInfo.isInputZeroTensor) {
         return true;
     }
-    bool conv2dNegFlag = opInfo.in < 0 || opInfo.kn < 0 || opInfo.oh < 0 || opInfo.ow < 0;
-    bool conv2dNoneZeroFlag = opInfo.in != 0 && opInfo.kn != 0 && opInfo.oh != 0 && opInfo.ow != 0;
+    bool conv2dNegFlag = opInfo.on < 0 || opInfo.oc < 0 || opInfo.oh < 0 || opInfo.ow < 0;
+    bool conv2dNoneZeroFlag = opInfo.on != 0 && opInfo.oc != 0 && opInfo.oh != 0 && opInfo.ow != 0;
     std::stringstream convLogStr;
     if (opInfo.isConv2DLike) {
         if (conv2dNegFlag) {
@@ -1107,7 +1109,6 @@ static void GetConvOutShapeRangeNeedInfer(size_t dimIdx, ConvOpInfo& opInfo,
     }
 
     if (stride <= 0) {
-        OP_LOGE("GetConvOutShapeRangeNeedInfer", "diviser stride must > 0.");
         return;
     }
 
@@ -1367,6 +1368,7 @@ static ge::graphStatus InferDataTypeQuantConv3D(gert::InferDataTypeContext* cont
     const auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t *dtypeNum = attrs->GetAttrPointer<int64_t>(DTYPE_IDX_QUANT_CONV);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, dtypeNum);
     ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
     context->SetOutputDataType(0, outDtype);
     OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(outDtype).c_str());

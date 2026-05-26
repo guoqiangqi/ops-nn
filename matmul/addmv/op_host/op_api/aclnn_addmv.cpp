@@ -145,7 +145,7 @@ static bool CheckPromoteType(
 }
 
 static bool CheckTensorDimAndSize(
-    const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclTensor* out)
+    const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, const aclTensor* out)
 {
     // 需要根据算子实际情况添加校验
     Shape selfShape = self->GetViewShape();
@@ -162,7 +162,8 @@ static bool CheckTensorDimAndSize(
     }
 
     if ((matShape.GetDim(1) != vecShape.GetDim(0)) || (matShape.GetDim(0) != outShape.GetDim(0)) ||
-        (selfShape.GetDimNum() != 0 && selfShape.GetDim(0) != 1 && matShape.GetDim(0) != selfShape.GetDim(0))) {
+        (selfShape.GetDimNum() != 0 && matShape.GetDim(0) != selfShape.GetDim(0) &&
+         (selfShape.GetDim(0) != 1 || std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Input tensor shape not statisify, current shape : self [%s], mat [%s], vec [%s], out [%s].",
@@ -171,6 +172,22 @@ static bool CheckTensorDimAndSize(
         return false;
     }
 
+    return true;
+}
+
+static bool CheckFormat(const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclTensor* out)
+{
+    auto selfFormat = self->GetStorageFormat();
+    auto matFormat = mat->GetStorageFormat();
+    auto vecFormat = vec->GetStorageFormat();
+    auto outTensorFormat = out->GetStorageFormat();
+    bool noSupportFormat =
+        ((selfFormat == Format::FORMAT_FRACTAL_NZ) || (matFormat == Format::FORMAT_FRACTAL_NZ) ||
+         (vecFormat == Format::FORMAT_FRACTAL_NZ) || (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
+    if (noSupportFormat) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "One of the tensors ('self', 'mat', 'vec', 'out') does not support NZ format");
+        return false;
+    }
     return true;
 }
 
@@ -189,10 +206,13 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckPromoteType(self, mat, vec, alpha, beta, out), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查输入是否满足矩阵乘法和加法要求
-    CHECK_RET(CheckTensorDimAndSize(self, mat, vec, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorDimAndSize(self, mat, vec, alpha, out), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查cubeMathType
     CHECK_RET(CheckMathType(mat, vec, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
+    // 6. 检查self、mat和vec的format是否符合要求
+    CHECK_RET(CheckFormat(self, mat, vec, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -238,6 +258,7 @@ const aclTensor* GetMatMulResult(
     // 调用matmul之前需要把vec转换成2维矩阵
     const int64_t appendDim[] = {1};
     aclIntArray* vecToMatShape = executor->AllocIntArray(appendDim, 1);
+    OP_CHECK_NULL(vecToMatShape, return nullptr);
     auto mat2 = l0op::UnsqueezeNd(vecContiguous, vecToMatShape, executor);
 
     // 调用matmul之前需要对mat和vec做数据类型转换，以满足运算条件
@@ -293,6 +314,7 @@ const aclTensor* GetMulResult(
     // 将矩阵乘结果转换为vec
     const int64_t reduceDim[] = {1};
     aclIntArray* reduceDimArray = executor->AllocIntArray(reduceDim, 1);
+    OP_CHECK_NULL(reduceDimArray, return nullptr);
     const aclTensor* vecResult = nullptr;
     if (promoteType == DataType::DT_BOOL) {
         vecResult = l0op::ReduceAny(matMulOut, reduceDimArray, false, executor);
@@ -325,6 +347,9 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
+    
     // 参数检查
     auto ret = CheckParams(self, mat, vec, alpha, beta, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

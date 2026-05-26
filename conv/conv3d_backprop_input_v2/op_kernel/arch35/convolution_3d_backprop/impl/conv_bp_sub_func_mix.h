@@ -414,8 +414,8 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(Intf *self, const Lo
     }
 }
 
-template <class Intf>
-static __aicore__ inline void SetQuantInt32ToHalf(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams) {
+template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
+static __aicore__ inline void SetQuantInt32ToHalf(Intf *self, FixpipeParamsC310<layout> &fixPipeParams) {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::VDEQF16;  // int32 -> fp16 tensor quant
@@ -429,8 +429,8 @@ static __aicore__ inline void SetQuantInt32ToHalf(Intf *self, FixpipeParamsC310<
     }
 }
 
-template <class Intf>
-static __aicore__ inline void SetQuantInt8(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams) {
+template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
+static __aicore__ inline void SetQuantInt8(Intf *self, FixpipeParamsC310<layout> &fixPipeParams) {
     if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         fixPipeParams.quantPre = QuantMode_t::VREQ8;
     } else {
@@ -439,14 +439,14 @@ static __aicore__ inline void SetQuantInt8(Intf *self, FixpipeParamsC310<CO2Layo
     }
 }
 
-template <class Intf>
-static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
+template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
+static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<layout> &fixPipeParams)
 {
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322BF16;
     } else if constexpr((std::is_same<typename Intf::L0cT, int32_t>::value) &&
         (std::is_same<typename Intf::DstT, half>::value)) {
-        SetQuantInt32ToHalf(self, fixPipeParams);
+        SetQuantInt32ToHalf<Intf, layout>(self, fixPipeParams);
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
@@ -456,7 +456,7 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<C
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr(std::is_same<typename Intf::DstT, int8_t>::value) {
-        SetQuantInt8(self, fixPipeParams);
+        SetQuantInt8<Intf, layout>(self, fixPipeParams);
     }
 }
 
@@ -474,8 +474,8 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf *self, const Loca
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
     fixPipeParams.params.srcNzC0Stride = 1; // src M stride, loop0_src_stride (unit: 32B)
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
-#if (__NPU_ARCH__ == 5102)
     fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
+#if (__NPU_ARCH__ == 5102)
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
 #endif
     // loop1_src_stride, c0_size, cin1
@@ -750,29 +750,35 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
 }
 
 template <class Intf>
-__aicore__ inline void DataCopyCastVecToOutput(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
+__aicore__ inline void DataCopyCastVecToOutput(Intf *self,
+                                               const GlobalTensor<typename Intf::DstT> &output,
+                                               uint32_t dinIdx = 0,
+                                               uint32_t mOffsetInOutput = 0,
+                                               uint32_t curSegM = 0)
 {
     uint64_t dstOffset = 0;
     DataCopyExtParams mte3Param;
     // for Split K
     if (self->ctx.useUbAccumForSplitK_) {
-        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        uint32_t segM = (curSegM > 0) ? curSegM : static_cast<uint32_t>(self->ctx.realMSize_);
+        if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             // UB->GM: NCDHW
             dstOffset =
                 static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
-                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
-                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+                (static_cast<uint64_t>(self->ctx.curDinStartIdx_) + dinIdx) * self->ctx.hiWi_ + // di offset
+                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
+                mOffsetInOutput; // hi&wi offset
             mte3Param.blockCount = self->ctx.baseUseN_;
-            mte3Param.blockLen = self->ctx.realMSize_ * sizeof(typename Intf::DstT);
+            mte3Param.blockLen = segM * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
-        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
+        } else if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
             // UB->GM: NDHWC
             dstOffset =
-                static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
-                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
-                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
-            mte3Param.blockCount = self->ctx.realMSize_;
+                static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
+                (static_cast<uint64_t>(self->ctx.curDinStartIdx_) + dinIdx) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset
+                (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM + mOffsetInOutput) * self->ctx.tiling_->cin; // hi&wi offset
+            mte3Param.blockCount = segM;
             mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
@@ -849,41 +855,71 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 }
 
 template <class Intf>
-__aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
+__aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self,
+                                                const GlobalTensor<typename Intf::DstT> &output)
 {
-    // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
-    // workspace格式: D singleCoreCinAlignBaseN singleCoreMAlignBaseM
+    // 计算workspace中当前核切片的偏移
+    // workspace格式: [Din][singleCoreCinAlignBaseN][singleCoreMAlignBaseM]
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
     uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
     uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
-                                       self->ctx.tiling_->di;
-    uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
+                                       self->ctx.tiling_->singleCoreDin;
+    uint64_t coreOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
+    uint64_t dinStride  = singleCoreCinAlignBaseN * singleCoreMAlignBaseM;
 
     // 获取UB cast缓冲区
     self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
 
-    // 从workspace读取fp32数据到UB
-    DataCopyExtParams mte2Param;
-    mte2Param.blockCount = 1;
-    mte2Param.blockLen = self->ctx.singleShapeDin_ * self->ctx.realMSize_ * self->ctx.baseUseN_ * sizeof(float);
-    mte2Param.srcStride = 0;
-    mte2Param.dstStride = 0;
+    uint32_t totalM = static_cast<uint32_t>(self->ctx.realMSize_);
+    uint32_t baseM  = self->ctx.tiling_->baseM;
+
+    event_t eventIdMte2ToVec  = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    event_t eventIdVecToMte3  = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
     DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
-    DataCopyPad<float, PaddingMode::Compact>(self->ctx.castVecTensor_,
-                                             self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
 
-    event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-    WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+    bool isFirstSeg = true;
+    // note: singleCoreDin在inner product tiling中设置为1，为后续拓展din维度保留din循环
+    for (uint32_t dinIdx = 0; dinIdx < self->ctx.singleShapeDin_; dinIdx++) {
+        uint64_t dinSrcOffset = coreOffset + static_cast<uint64_t>(dinIdx) * dinStride;
+        for (uint32_t mSegIdx = 0; mSegIdx < totalM; mSegIdx += baseM) {
+            uint32_t curSegM = (totalM - mSegIdx < baseM) ? (totalM - mSegIdx) : baseM;
+            uint64_t srcOffset = dinSrcOffset + static_cast<uint64_t>(mSegIdx) * self->ctx.baseUseN_;
 
-    // fp32 cast to DstT
-    Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
-         self->ctx.castVecTensor_, RoundMode::CAST_RINT,
-         self->ctx.realMSize_ * self->ctx.baseUseN_);
+            if (!isFirstSeg) {
+                WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+            }
 
-    event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
-    WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+            // workspace → UB
+            DataCopyExtParams mte2Param;
+            mte2Param.blockCount = 1;
+            mte2Param.blockLen = curSegM * self->ctx.baseUseN_ * sizeof(float);
+            mte2Param.srcStride = 0;
+            mte2Param.dstStride = 0;
+            DataCopyPad<float, PaddingMode::Compact>(
+                self->ctx.castVecTensor_, self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+
+            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+
+            // fp32 → DstT cast
+            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
+                 RoundMode::CAST_RINT,
+                 curSegM * self->ctx.baseUseN_);
+
+            SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+
+            // UB → output
+            DataCopyCastVecToOutput<Intf>(self, output, dinIdx, mSegIdx, curSegM);
+
+            bool isLastSeg = (dinIdx + 1 == self->ctx.singleShapeDin_) && (mSegIdx + curSegM >= totalM);
+            if (!isLastSeg) {
+                SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+            }
+            isFirstSeg = false;
+        }
+    }
 }
 
 template <class Intf>
@@ -903,8 +939,7 @@ __aicore__ inline void AccumulateSegmentOnWorkspace(Intf *self,
         return;
     }
 
-    MoveFromUsrSpaceToUbCast<Intf>(self);
-    DataCopyCastVecToOutput<Intf>(self, output);
+    MoveFromUsrSpaceToUbCast<Intf>(self, output);
 }
 
 template <class Intf>
@@ -1532,16 +1567,6 @@ __aicore__ inline void InitUbByteSize(Intf *self)
         }
     }
 #endif
-}
-
-template <class Intf>
-__aicore__ inline bool IsL1bUseTQue(Intf *self)
-{
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE &&
-        !Intf::conv3dConfig.enableC04Flag) {
-        return true;
-    }
-    return false;
 }
 
 template <class Intf>

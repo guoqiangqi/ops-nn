@@ -18,7 +18,7 @@
 #include <numeric>
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/platform_util.h"
+#include "common/op_host/op_tiling/conv_platform_util.h"
 #include "error_util.h"
 
 
@@ -45,7 +45,7 @@ static ge::graphStatus TilingParseForConv3DBackpropFilterV2(gert::TilingParseCon
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
 	compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
-    OP_LOGD(context->GetNodeName(), "compileInfoPtr npuarch: %d", compileInfoPtr->npuArch);
+    OP_LOGD(context->GetNodeName(), "compileInfoPtr npuArch: %d", compileInfoPtr->npuArch);
     return ge::GRAPH_SUCCESS;
 }
 

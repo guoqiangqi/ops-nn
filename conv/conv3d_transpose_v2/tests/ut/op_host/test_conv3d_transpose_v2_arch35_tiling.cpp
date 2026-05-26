@@ -26,7 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../../common/op_host/op_tiling/platform_util.h"
+#include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -288,7 +288,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      50331648,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
@@ -318,7 +318,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16842754,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 0 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
@@ -348,7 +348,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      20,
      16842754,
-     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 0 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
@@ -378,7 +378,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "3510",
      "3510",
@@ -408,7 +408,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
 };
 
 static void ThreadFunc(

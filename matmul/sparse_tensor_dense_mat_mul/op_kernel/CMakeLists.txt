@@ -13,7 +13,8 @@ add_kernel_sources(
 )
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend950
+    KERNEL_SRC arch35/sparse_tensor_dense_mat_mul.cpp
+    COMPUTE_UNITS ascend950 ascend350
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )

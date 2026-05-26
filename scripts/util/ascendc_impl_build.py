@@ -169,11 +169,12 @@ def {}({}, kernel_name="{}", impl_mode=""):
     bisheng = os.environ.get('BISHENG_REAL_PATH')
     if bisheng is None:
         bisheng = shutil.which("bisheng")
-    if bisheng != None:
+    if bisheng is not None:
         bisheng_path = os.path.dirname(bisheng)
         tikcpp_path = os.path.realpath(os.path.join(bisheng_path, "..", "..", "tikcpp"))
     else:
         tikcpp_path = os.path.realpath("/usr/local/Ascend/cann/compiler/tikcpp")
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api"))
     options.append("-I" + tikcpp_path)
     options.append("-I" + os.path.join(tikcpp_path, "..", "..", "include"))
     options.append("-I" + os.path.join(tikcpp_path, "tikcfw"))
@@ -344,18 +345,20 @@ class AdpBuilder(opdesc_parser.OpDesc):
     def write_adapt(self: any, impl_path, path: str, op_compile_option_all: list = None):
         self._build_paradefault()
         if os.environ.get('BUILD_BUILTIN_OPP') != '1' and impl_path != "":
+            if not self.kernel_src:
+                self.kernel_src = self.op_file
             if self.op_file.endswith("_apt"):
                 op_dir = self.op_file.replace("_apt", "")
-                src_file = os.path.join(impl_path, op_dir, self.op_file + ".cpp")
+                src_file = os.path.join(impl_path, op_dir, self.kernel_src + ".cpp")
             elif self.op_file.endswith("_910b"):
                 op_dir = self.op_file.replace("_910b", "")
                 if (op_dir == "dynamic_rnn_v2"):
                     op_dir = "dynamic_rnnv2"
-                src_file = os.path.join(impl_path, op_dir, self.op_file + ".cpp")
+                src_file = os.path.join(impl_path, op_dir, self.kernel_src + ".cpp")
             else:
-                src_file = os.path.join(impl_path, self.op_file, self.op_file + ".cpp")
+                src_file = os.path.join(impl_path, self.op_file, self.kernel_src + ".cpp")
             if not os.path.exists(src_file):
-                print(f"[ERROR]: operator: {self.op_file} source file: {src_file} does not found, please check.")
+                print(f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check.")
                 return
         out_path = os.path.abspath(path)
         if self.dynamic_shape and not out_path.endswith('dynamic'):
@@ -519,7 +522,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('def _build_args({}):\n'.format(args))
         fd.write('    __inputs__ = []\n')
         fd.write('    for arg in [{}]:\n'.format(', '.join(self.input_name)))
-        fd.write('        if arg != None:\n')
+        fd.write('        if arg is not None:\n')
         fd.write('            if isinstance(arg, (list, tuple)):\n')
         fd.write('                if len(arg) == 0:\n')
         fd.write('                    continue\n')
@@ -530,7 +533,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('            __inputs__.append(arg)\n')
         fd.write('    __outputs__ = []\n')
         fd.write('    for arg in [{}]:\n'.format(', '.join(self.output_name)))
-        fd.write('        if arg != None:\n')
+        fd.write('        if arg is not None:\n')
         fd.write('            if isinstance(arg, (list, tuple)):\n')
         fd.write('                if len(arg) == 0:\n')
         fd.write('                    continue\n')
@@ -541,7 +544,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('            __outputs__.append(arg)\n')
         fd.write('    __attrs__ = []\n')
         for attr in self.attr_list:
-            fd.write('    if {} != None:\n'.format(attr))
+            fd.write('    if {} is not None:\n'.format(attr))
             fd.write('        attr = {}\n')
             fd.write('        attr["name"] = "{}"\n'.format(attr))
             fd.write('        attr["dtype"] = "{}"\n'.format(self.attr_val.get(attr).get('type')))
@@ -581,7 +584,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
             kern_name = self.kern_name
         else:
             kern_name = self.op_intf
-        src = self.op_file + '.cpp'
+        src = self.kernel_src + '.cpp'
         virt_exprs = self._build_virtual()
         fd.write(IMPL_API.format(self.op_type, pchk, self.op_intf, argsdef, kern_name, virt_exprs, argsval,\
                                  self.custom_compile_options, self.custom_all_compile_options, self.op_intf,\

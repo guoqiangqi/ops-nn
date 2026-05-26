@@ -140,6 +140,7 @@ function(gen_opgraph_symbol)
             c_sec
             -Wl,--no-as-needed
             register
+            nnopbase
             -Wl,--as-needed
             -Wl,--whole-archive
             rt2_registry_static
@@ -332,10 +333,25 @@ function(gen_cust_proto_symbol)
     )
 endfunction()
 
+function(gen_aicpu_op_def_symbol)
+  get_property(ALL_AICPU_OPDEF_FILES GLOBAL PROPERTY AICPU_OP_DEF_FILES)
+  if(NOT ALL_AICPU_OPDEF_FILES)
+    message(STATUS "No AICPU OpDef files found, skip opdef ini generation.")
+    return()
+  endif()
+
+  gen_aicpu_ini_from_opdef(
+    OPS_SRC ${ALL_AICPU_OPDEF_FILES}
+    OUT_DIR ${ASCEND_AUTOGEN_PATH}
+  )
+  set(AICPU_OPDEF_INI ${OPBUILD_AICPU_INI} PARENT_SCOPE)
+endfunction()
+
 function(gen_aicpu_json_symbol enable_built_in)
   get_property(ALL_AICPU_JSON_FILES GLOBAL PROPERTY AICPU_JSON_FILES)
-  if(NOT ALL_AICPU_JSON_FILES)
-    message(STATUS "No aicpu json files to merge, skipping.")
+  get_property(ALL_AICPU_OP_DEF_FILES GLOBAL PROPERTY AICPU_OP_DEF_FILES)
+  if(NOT ALL_AICPU_OP_DEF_FILES AND NOT ALL_AICPU_JSON_FILES)
+    message(STATUS "No aicpu opdef/json files to merge, skipping.")
     return()
   endif()
 
@@ -343,14 +359,39 @@ function(gen_aicpu_json_symbol enable_built_in)
   if(enable_built_in)
     set(MERGED_JSON ${CMAKE_BINARY_DIR}/aicpu_nn.json)
   endif()
+  set(INPUT_JSONS "")
+
+  if(ALL_AICPU_OP_DEF_FILES)
+    gen_aicpu_op_def_symbol()
+    set(OPDEF_INI ${AICPU_OPDEF_INI})
+    set(OPDEF_JSON ${CMAKE_BINARY_DIR}/aicpu_opdef_kernel.json)
+    if(enable_built_in)
+      set(OPDEF_JSON ${CMAKE_BINARY_DIR}/aicpu_nn_opdef_kernel.json)
+    endif()
+    add_custom_command(
+      OUTPUT ${OPDEF_JSON}
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/kernel/binary_script/aicpu_parser_ini_to_json.py
+              ${OPDEF_INI} ${OPDEF_JSON}
+      DEPENDS ${ALL_AICPU_OP_DEF_FILES} ${OPDEF_INI}
+      COMMENT "Generating ${OPDEF_JSON} from aicpu_kernel.ini"
+      VERBATIM
+    )
+    list(APPEND INPUT_JSONS ${OPDEF_JSON})
+  endif()
+
+  if(ALL_AICPU_JSON_FILES)
+    list(APPEND INPUT_JSONS ${ALL_AICPU_JSON_FILES})
+  endif()
 
   add_custom_command(
     OUTPUT ${MERGED_JSON}
-    COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/merge_aicpu_info_json.sh ${CMAKE_SOURCE_DIR} ${MERGED_JSON} ${ALL_AICPU_JSON_FILES}
-    DEPENDS ${ALL_AICPU_JSON_FILES}
-    COMMENT "Merging Json files into ${MERGED_JSON}"
+    COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/merge_aicpu_info_json.sh
+            ${CMAKE_SOURCE_DIR} ${MERGED_JSON} ${INPUT_JSONS}
+    DEPENDS ${INPUT_JSONS}
+    COMMENT "Merging aicpu json inputs into ${MERGED_JSON}"
     VERBATIM
   )
+  add_custom_target(gen_aicpu_json_from_opdef DEPENDS ${MERGED_JSON})
   add_custom_target(merge_aicpu_json ALL DEPENDS ${MERGED_JSON})
   install(
     FILES ${MERGED_JSON}
@@ -453,6 +494,66 @@ function(gen_tf_plugin_symbol)
 
 endfunction()
 
+# Collects AICPU_HOST_OBJ_TARGETS (registered by add_aicpu_host_kernel_modules in func.cmake)
+# and links all host OBJECT files into one SHARED library libnn_constant_folding_ops.so.
+function(gen_aicpu_const_symbol)
+  get_property(AICPU_HOST_OBJ_TARGETS GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
+  message(STATUS "All host targets: ${AICPU_HOST_OBJ_TARGETS}")
+
+  if(NOT DEFINED AICPU_HOST_OBJ_TARGETS OR
+    "${AICPU_HOST_OBJ_TARGETS}" STREQUAL "")
+    message(STATUS "No builtin host aicpu targets found, skipping.")
+    return()
+  endif()
+
+  set(CONST_SO_OUTPUT ${CMAKE_BINARY_DIR}/libnn_constant_folding_ops.so)
+
+  set(ALL_OBJECTS "")
+  foreach(tgt IN LISTS AICPU_HOST_OBJ_TARGETS)
+    list(APPEND ALL_OBJECTS $<TARGET_OBJECTS:${tgt}>)
+  endforeach()
+
+  message(STATUS "Linking libnn_constant_folding_ops.so with host compiler")
+  message(STATUS "Objects: ${ALL_OBJECTS}")
+  message(STATUS "Output: ${CONST_SO_OUTPUT}")
+
+  set(AICPU_HOST_CONST_LIBS
+    -lc_sec
+    -lgraph
+    -lexe_graph
+    -lregister
+    -lpthread
+    -ldl
+  )
+
+  add_custom_command(
+    OUTPUT ${CONST_SO_OUTPUT}
+    COMMAND ${CMAKE_CXX_COMPILER} -shared ${ALL_OBJECTS}
+      -Wl,--whole-archive
+          ${ASCEND_DIR}/lib64/libaicpu_context_host.a
+          ${ASCEND_DIR}/lib64/libaicpu_nodedef_host.a
+          ${ASCEND_DIR}/lib64/libhost_ascend_protobuf.a
+      -Wl,--no-whole-archive
+      -Wl,-Bsymbolic
+      -Wl,--exclude-libs=libhost_ascend_protobuf.a
+      -Wl,-z,now
+      -s
+      -L${ASCEND_DIR}/lib64
+      ${AICPU_HOST_CONST_LIBS}
+      -o ${CONST_SO_OUTPUT}
+    DEPENDS ${AICPU_HOST_OBJ_TARGETS}
+    COMMENT "Linking libnn_constant_folding_ops.so using host compiler"
+    COMMAND_EXPAND_LISTS
+  )
+
+  add_custom_target(nn_constant_folding_ops_builtin ALL DEPENDS ${CONST_SO_OUTPUT})
+  install(
+    FILES ${CONST_SO_OUTPUT}
+    DESTINATION ${AICPU_HOST_KERNEL_IMPL}
+    OPTIONAL
+  )
+endfunction()
+
 function(gen_norm_symbol)
   gen_ophost_symbol()
 
@@ -463,6 +564,8 @@ function(gen_norm_symbol)
   gen_onnx_plugin_symbol()
 
   gen_tf_plugin_symbol()
+
+  gen_aicpu_const_symbol()
 endfunction()
 
 function(gen_cust_symbol)
