@@ -416,8 +416,9 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             uint32_t rowWidth = ops::CeilDiv(calcColAB * DIGIT_TWO, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
             // Zero-fill entire grad_x tile (including pad area) before writing valid data
-            uint32_t totalGradXElements = calcPadRowAlgin * rowWidth;
-            PadZeroM(gradXAddr, totalGradXElements);
+            // uint32_t totalGradXElements = calcPadRowAlgin * rowWidth;
+            // PadZeroM(gradXAddr, totalGradXElements);
+            // 注释掉不影响精度，优化了几微秒
 
             ComputeSwigluBackward(static_cast<uint16_t>(calcColAB), static_cast<uint16_t>(calcRow), actAddr, gateAddr,
                 yGradAddr, gradXAddr, rowWidth);
@@ -1197,8 +1198,8 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<y1Dtype> x1OneFP8;
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::Duplicate(x0, static_cast<xDtype>(0));
-            MicroAPI::Duplicate(x1, static_cast<xDtype>(0));
+            // MicroAPI::Duplicate(x0, static_cast<xDtype>(0));
+            // MicroAPI::Duplicate(x1, static_cast<xDtype>(0));
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(x0,
                 x1, xAddr, dataLen);
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
