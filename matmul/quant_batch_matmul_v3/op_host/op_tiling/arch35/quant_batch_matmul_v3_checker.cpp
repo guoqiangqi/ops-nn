@@ -600,18 +600,14 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     OP_TILING_CHECK(
         static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "transX1, dimIdx, x1K, pertokenScaleK",
-            FormatString("%s, %d, %lu, %ld",
-                         inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize,
-                         pertoken.GetDim(kDimIdx)).c_str(),
+            inputParams_.opName, "x1K, pertokenScaleK",
+            FormatString("%lu, %ld", inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
             "when the quant mode is mx, the k dimension of pertokenScale must be equal to the k dimension size of x1 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "transX1, dimIdx, x1M, pertokenScaleM",
-                        FormatString("%s, %d, %lu, %ld",
-                                     inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize,
-                                     pertoken.GetDim(mDimIdx)).c_str(),
+                        inputParams_.opName, "x1M, pertokenScaleM",
+                        FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(mDimIdx)).c_str(),
                         "when the quant mode is mx, the m dimension of pertokenScale must be equal to the m dimension size of x1"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(pertokenShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
@@ -637,18 +633,14 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
     OP_TILING_CHECK(
         static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "transX2, dimIdx, x2K, scaleK",
-            FormatString("%s, %d, %lu, %ld",
-                         inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
-                         scaleShape.GetDim(kDimIdx)).c_str(),
+            inputParams_.opName, "x2K, scaleK",
+            FormatString("%lu, %ld", inputParams_.kSize, scaleShape.GetDim(kDimIdx)).c_str(),
             "when the quant mode is mx, the k dimension of scale must be equal to the k dimension size of x2 ceildivided by 64"),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "transX2, dimIdx, x2N, scaleN",
-                        FormatString("%s, %d, %lu, %ld",
-                                     inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
-                                     scaleShape.GetDim(nDimIdx)).c_str(),
+                        inputParams_.opName, "x2N, scaleN",
+                        FormatString("%lu, %ld", inputParams_.nSize, scaleShape.GetDim(nDimIdx)).c_str(),
                         "when the quant mode is mx, the n dimension of scale must be equal to the n dimension size of x2"),
                     return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
