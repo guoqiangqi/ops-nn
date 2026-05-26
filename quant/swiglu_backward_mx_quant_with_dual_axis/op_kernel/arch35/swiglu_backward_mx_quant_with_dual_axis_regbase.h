@@ -659,7 +659,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             // Full VF iterations (no tail)
-            uint32_t length = dataLen;
+            uint32_t length = dataLenAB;
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
                 mask = MicroAPI::UpdateMask<float>(length);
                 MicroAPI::AddrReg srcIdxOffset =
