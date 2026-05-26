@@ -47,6 +47,21 @@ constexpr uint32_t BLOCK_DIM_0 = 32;
 constexpr uint32_t BLOCK_DIM_1 = USED_THREAD_NUM / BLOCK_DIM_0;
 
 template <typename T>
+__simt_callee__ __aicore__ inline T GetNegInf()
+{
+    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
+    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    if constexpr (std::is_same<T, float>::value) {
+        return *reinterpret_cast<const T*>(&FLOAT32_NEG_INF);
+    } else if constexpr (std::is_same<T, half>::value) {
+        return *reinterpret_cast<const T*>(&FLOAT16_NEG_INF);
+    } else {
+        return *reinterpret_cast<const T*>(&BFLOAT16_NEG_INF);
+    }
+}
+
+template <typename T>
 __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t dataLen)
 {
     // -inf
