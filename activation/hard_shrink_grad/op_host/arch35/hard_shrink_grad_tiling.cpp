@@ -177,7 +177,7 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     }
 
     int64_t ubBlockSize = GetUbBlockSize(context);
-    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    bool useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
 
     // 精确扣除系统/API 固定开销，最大化每元素 buffer 预算
     //   8KB: TPipe + 队列管理等系统保留（DESIGN §3.4.7）

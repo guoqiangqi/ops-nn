@@ -143,7 +143,7 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
 
-    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    bool useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
     int64_t bufferNum;
     if (dataType == ge::DT_FLOAT) {
         bufferNum = useDoubleBuffer ? SIZE_8 : SIZE_5;

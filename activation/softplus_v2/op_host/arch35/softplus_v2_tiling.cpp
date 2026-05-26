@@ -40,7 +40,7 @@ static const gert::Shape g_vec_1_shape = {1};
 
 static inline float SafeInvBeta(float beta)
 {
-    if (beta == 0.0f) {
+    if (std::fabs(beta) <= std::numeric_limits<float>::epsilon()) {
         return std::numeric_limits<float>::infinity();
     }
     return 1.0f / beta;
