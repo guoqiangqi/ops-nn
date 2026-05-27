@@ -925,7 +925,7 @@ but it is %ld.",
         OP_TILING_CHECK(x1Inner < 0 || x1Inner % 2 != 0 || x2Inner < 0 || x2Inner % 2 != 0,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is int4, \
 last axis of input x1 and x2 should be a positive even number, \
-but atcually last axis of x1 is [%ld], last axis of x2 is [%ld].",
+but actually last axis of x1 is [%ld], last axis of x2 is [%ld].",
                                               x1Inner, x2Inner), return false);
         // 当输入为INT4, transA必须为false
         OP_TILING_CHECK(inputParams_.transA,

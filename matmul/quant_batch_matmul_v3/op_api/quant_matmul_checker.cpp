@@ -209,7 +209,7 @@ static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK &group
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
         groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
+                "Unsupported groupSize. In mx quantification, input or inferred groupSize should be \
 4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %lu(for torch api \
 group_sizes is [%lu, %lu, %lu]).",
                 groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k);
@@ -235,21 +235,21 @@ static inline bool CheckPerblockGroupSize(const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or inferred \
 groupSizeK(for torch api, group_size[2]) should be 128. Actual groupSizeK: %lu, groupSizeK = groupSize & 0xFFFF.",
                 groupSizeMnk.k);
         return false;
     }
     if (groupSizeMnk.n != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or inferred \
 groupSizeN(for torch api, group_size[1]) should be 128. Actual groupSizeN: %lu, groupSizeN = (groupSize >> 16) & 0xFFFF.",
                 groupSizeMnk.n);
         return false;
     }
     if (groupSizeMnk.m != PERBLOCK_BLOCK_SIZE && groupSizeMnk.m != 1UL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or inferred \
 groupSizeM(for torch api, group_size[0]) \
 should be 128 or 1. Actual groupSizeM: %lu, groupSizeM = (groupSize >> 32) & 0xFFFF.", groupSizeMnk.m);
         return false;
@@ -661,7 +661,7 @@ bool QuantMatmulChecker::InferGroupSize(int64_t& groupSize)
     CHECK_RET(InferGroupSizeN(x2, x1Scale, x2Scale, transX2, groupSizeMnk.k, groupSizeMnk.n), false);
 
     OP_LOGD(
-        "Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeMnk.m, groupSizeMnk.n,
+        "Inferred groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeMnk.m, groupSizeMnk.n,
         groupSizeMnk.k);
     groupSize = EncodeGroupSizeMnk(groupSizeMnk);
     return true;
@@ -785,16 +785,16 @@ the size of %s's last dimension should equal to the size of x2's n dimension %ld
 
 int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) const
 {
-    int64_t inferedOutbatchValue = 1;
+    int64_t inferredOutbatchValue = 1;
     auto x1DimNum = x1_->GetViewShape().GetDimNum();
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
-    size_t vaildOffset = outDimNum - std::min(x1DimNum, x2DimNum);
+    size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
     auto &longShapeTensor = x1DimNum > x2DimNum ? x1_ : x2_;
     auto &shortShapeTensor = x1DimNum > x2DimNum ? x2_ : x1_;
     for (size_t i = 0; i < outDimNum - PENULTIMATE_DIM; i++) {
         auto longDimVal = longShapeTensor->GetViewShape().GetDim(i);
-        auto shortDimVal = i < vaildOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - vaildOffset);
+        auto shortDimVal = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
         if (shortDimVal > 1 && longDimVal > 1 && shortDimVal != longDimVal) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "Current short dim value %ld and long dim value %ld are not supported for broadcasting.",
@@ -802,13 +802,13 @@ int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) 
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimVal, longDimVal));
-        inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
+        inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }
-    return inferedOutbatchValue;
+    return inferredOutbatchValue;
 }
 
-bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord, int64_t inferedOutbatchValue) const
+bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord, int64_t inferredOutbatchValue) const
 {
     auto biasDimNum = bias_->GetViewShape().GetDimNum();
     // 3 is bias with batch dim-num
@@ -851,12 +851,12 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
             x2NDim_, biasThirdDim),
         return false);
     OP_CHECK(
-        biasFirstDim == inferedOutbatchValue,
+        biasFirstDim == inferredOutbatchValue,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "The size of bias's 1st dimension should be equal to the size of out batch dimension, but it is %ld and "
-            "infered out batch dimension's size is %ld.",
-            biasFirstDim, inferedOutbatchValue),
+            "inferred out batch dimension's size is %ld.",
+            biasFirstDim, inferredOutbatchValue),
         return false);
     return true;
 }
@@ -866,16 +866,16 @@ bool QuantMatmulChecker::CheckOutShape(bool twoDimMatmulCaseFlag, const std::vec
     auto outDimNum = out_->GetViewShape().GetDimNum();
     int64_t outMDim = out_->GetViewShape().GetDim(outDimNum - PENULTIMATE_DIM);
     int64_t outNDim = out_->GetViewShape().GetDim(outDimNum - 1);
-    size_t inferedOutDimNum = batchRecord.size() + 2;
+    size_t inferredOutDimNum = batchRecord.size() + 2;
     // x1 and x2 are 2 dim and out is 3 dim speical case
-    if (outMDim == 1 && inferedOutDimNum == 2 && outDimNum == 3 && twoDimMatmulCaseFlag) {
+    if (outMDim == 1 && inferredOutDimNum == 2 && outDimNum == 3 && twoDimMatmulCaseFlag) {
         outDimNum -= 1;
         outMDim = out_->GetViewShape().GetDim(0);
     }
-    if (inferedOutDimNum != outDimNum) {
+    if (inferredOutDimNum != outDimNum) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Infered output dimension should be equal to actual out dimension. Infered: %zu, actual: %zu.",
-                inferedOutDimNum, outDimNum);
+                "Inferred output dimension should be equal to actual out dimension. Inferred: %zu, actual: %zu.",
+                inferredOutDimNum, outDimNum);
         return false;
     }
     OP_CHECK(outMDim == x1MDim_,
@@ -892,7 +892,7 @@ the size of x2's n dimension is %ld.",
         OP_CHECK(out_->GetViewShape().GetDim(i) == batchRecord[i],
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                          "Output dimension should be equal to inferred output dimension. Output dimension is %ld, \
-infered output dimension is %ld, shape index is %zu.",
+inferred output dimension is %ld, shape index is %zu.",
                          out_->GetViewShape().GetDim(i), batchRecord[i], i),
                  return false);
     }
@@ -1031,12 +1031,12 @@ should be same, but x1's is %ld, x2's is %ld.",
     CHECK_RET(CheckDimValue(), false);
 
     std::vector<int64_t> batchRecord;
-    int64_t inferedOutbatchValue = InferOutputShape(batchRecord);
-    if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+    int64_t inferredOutbatchValue = InferOutputShape(batchRecord);
+    if (inferredOutbatchValue == OUTPUT_INFER_FAIL) {
         return false;
     }
     if (bias_ != nullptr) {
-        if (!CheckBiasShape(batchRecord, inferedOutbatchValue)) {
+        if (!CheckBiasShape(batchRecord, inferredOutbatchValue)) {
             return false;
         }
     }

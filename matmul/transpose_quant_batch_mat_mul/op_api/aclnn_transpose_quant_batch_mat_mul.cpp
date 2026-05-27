@@ -259,7 +259,7 @@ static inline bool InferGroupSize(int64_t& groupSize, bool isMxFp)
                 groupSizeN);
         return false;
     }
-    OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
+    OP_LOGD("Inferred groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
             groupSizeK);
     groupSize = groupSizeK;
     return true;
