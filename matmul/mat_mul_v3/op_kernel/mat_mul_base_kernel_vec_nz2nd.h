@@ -88,17 +88,13 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
         uint64_t mBlocks = this->block_.params_.singleCoreM;
 
         if (mCntIndex == this->block_.params_.mCntUse - 1) {
-            mBlocks = this->block_.matmulTilingData_->matmulTiling.M % this->block_.params_.singleCoreM == 0 ?
-                this->block_.params_.singleCoreM :
-                this->block_.params_.mBaseTail;
+            mBlocks = this->block_.params_.mBaseTail;
         }
 
-        uint64_t nBlocks = this->block_.params_.singleCoreN;
-        this->alignedN_ = this->block_.params_.singleCoreN;
+        uint64_t nBlocks = this->block_.matmulTilingData_->matmulTiling.baseN;
+        this->alignedN_ = this->block_.matmulTilingData_->matmulTiling.baseN;
         if (nCntIndex == this->block_.params_.nCntUse - 1) {
-            nBlocks = this->block_.matmulTilingData_->matmulTiling.N % this->block_.params_.singleCoreN == 0 ?
-                this->block_.params_.singleCoreN :
-                this->block_.params_.nBaseTail;
+            nBlocks = this->block_.params_.nBaseTail;
             this->alignedN_ = AlignUp(nBlocks, BLOCK_SIZE);
         }
 
@@ -120,10 +116,14 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
         if (subIdx == 1) {
             srcGmOffset = ubProcessMNum * ALIGNED_H;
             dstGmOffset = ubProcessMNum * this->block_.matmulTilingData_->matmulTiling.N;
-            ubProcessMNum = this->block_.params_.singleCoreM - ubProcessMNum;
+            ubProcessMNum = mBlocks - ubProcessMNum;
         }
 
         if (ubProcessMNum == 0UL) {
+            //补充同步信号
+            WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + pingPongId));
+            CrossCoreSetFlag<0x2, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + pingPongId);
+            SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + pingPongId));
             return;
         }
         uint64_t ndOffset = (TOTAL_UB_SIZE >> 2) / cDtypeSize;
@@ -148,6 +148,8 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
             dataCopyExtParams.dstStride = (this->block_.matmulTilingData_->matmulTiling.N - nBlocks) * sizeof(C_T);
             dataCopyExtParams.rsv = 0;
             DataCopyPad(this->cGlobal_[this->block_.offset_.offsetC + dstGmOffset], tensorND, dataCopyExtParams);
+        }else{
+            CrossCoreSetFlag<0x2, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + pingPongId);
         }
         SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + pingPongId));
     }
@@ -193,7 +195,6 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
 
                     this->block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(mTileIndex, nTileIndex);
                     this->AicProcess(tempCGlobal, enAtomic, aicNeedWaitAiv, pingPongId);
-
                     AivNz2NdProcess(tempCGlobal, pingPongId);
 
                     aicNeedWaitAiv = aicNeedWaitAiv || bool(pingPongId);
