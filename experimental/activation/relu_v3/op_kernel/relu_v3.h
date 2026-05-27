@@ -35,6 +35,29 @@ __aicore__ inline constexpr T ceil_round(T x, T y)
     return ceil_div(x, y) * y;
 }
 
+#define relu_v3_0()                                                                                         \
+    int block_index = GetBlockIdx();                                                                        \
+    int block_dim = GetBlockNum();                                                                          \
+    constexpr int MTE_BLOCK_SIZE = 512 / sizeof(uint8_t);                                                   \
+    int compute_blocks = ceil_div(tiling.size, MTE_BLOCK_SIZE);                                             \
+    int compute_start = compute_blocks * block_index / block_dim * MTE_BLOCK_SIZE;                          \
+    int compute_end = min(compute_blocks * (block_index + 1) / block_dim * MTE_BLOCK_SIZE, tiling.size);    \
+                                                                                                            \
+    GlobalTensor<T> x_global_tensor, y_global_tensor;                                                       \
+    GlobalTensor<uint8_t> mask_global_tensor;                                                               \
+    x_global_tensor.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(x));                                       \
+    y_global_tensor.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(y));                                       \
+    mask_global_tensor.SetGlobalBuffer(mask);                                                               \
+                                                                                                            \
+    TPipe t_pipe;                                                                                           \
+    TQue<TPosition::VECIN, 1> x_t_que;                                                                      \
+    TQue<TPosition::VECOUT, 1> y_t_que, mask_t_que;                                                         \
+                                                                                                            \
+    constexpr int MAX_TILE_SIZE = (30 << 10) / sizeof(U);                                                   \
+    t_pipe.InitBuffer(x_t_que, 2, MAX_TILE_SIZE * sizeof(U));                                               \
+    t_pipe.InitBuffer(y_t_que, 2, MAX_TILE_SIZE * sizeof(U));                                               \
+    t_pipe.InitBuffer(mask_t_que, 2, MAX_TILE_SIZE * sizeof(U));
+
 template<typename T, typename U, typename V>
 __aicore__ inline std::enable_if_t<std::is_same_v<T, half>> ReluV3(LocalTensor<U> &y, LocalTensor<uint8_t> &mask, LocalTensor<U> &x, int _)
 {
@@ -89,27 +112,7 @@ __aicore__ inline std::enable_if_t<std::is_same_v<T, bfloat16_t>> ReluV3(LocalTe
 template<typename T, typename U, typename V>
 __aicore__ inline void relu_v3(GM_ADDR x, GM_ADDR y, GM_ADDR mask, const ReluV3TilingData &tiling)
 {
-    int block_index = GetBlockIdx();
-    int block_dim = GetBlockNum();
-    constexpr int MTE_BLOCK_SIZE = 512 / sizeof(uint8_t);
-    int compute_blocks = ceil_div(tiling.size, MTE_BLOCK_SIZE);
-    int compute_start = compute_blocks * block_index / block_dim * MTE_BLOCK_SIZE;
-    int compute_end = min(compute_blocks * (block_index + 1) / block_dim * MTE_BLOCK_SIZE, tiling.size);
-
-    GlobalTensor<T> x_global_tensor, y_global_tensor;
-    GlobalTensor<uint8_t> mask_global_tensor;
-    x_global_tensor.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(x));
-    y_global_tensor.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(y));
-    mask_global_tensor.SetGlobalBuffer(mask);
-
-    TPipe t_pipe;
-    TQue<TPosition::VECIN, 1> x_t_que;
-    TQue<TPosition::VECOUT, 1> y_t_que, mask_t_que;
-
-    constexpr int MAX_TILE_SIZE = (30 << 10) / sizeof(U);
-    t_pipe.InitBuffer(x_t_que, 2, MAX_TILE_SIZE * sizeof(U));
-    t_pipe.InitBuffer(y_t_que, 2, MAX_TILE_SIZE * sizeof(U));
-    t_pipe.InitBuffer(mask_t_que, 2, MAX_TILE_SIZE * sizeof(U));
+    relu_v3_0()
 
     for (int i = compute_start; i < compute_end; i += MAX_TILE_SIZE)
     {
