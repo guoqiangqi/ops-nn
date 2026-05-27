@@ -1721,7 +1721,7 @@ static bool CheckAShapeRangeInParams(const char* opName, const OtherParams& othe
         return false);
     OP_CHECK_IF(!CheckLowerBound(otherParams.a_shape.c, kDimLow), 
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "co", std::to_string(otherParams.a_shape.c), FormatString("co must be greater than or equal to %d", kDimLow).c_str()),
-        return false;
+        return false);
     return true;
 }
 
