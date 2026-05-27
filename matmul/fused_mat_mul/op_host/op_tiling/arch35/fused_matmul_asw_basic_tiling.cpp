@@ -24,6 +24,11 @@ using namespace optiling::matmul_v3_advanced;
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
+    OP_LOGI(args.opName, "lifei flag7 args.batchInfo->batchA = %d", args.batchInfo->batchA);
+    OP_LOGI(args.opName, "lifei flag7 args.batchInfo->batchB = %d", args.batchInfo->batchB);
+    OP_LOGI(args.opName, "lifei flag7 args.batchInfo->batchC = %d", args.batchInfo->batchC);
+    //OP_LOGI(args.opName, "lifei flag7 args.mValue = %d", args.mValue);
+    //OP_LOGI(args.opName, "lifei flag7 args.mOriValue = %d", args.mOriValue);
     if (args.batchInfo->batchC > 1) {
         OP_LOGD(args.opName, "FusedMatMulAswBasicApiTiling does not support multiple batches");
         return false;
@@ -101,8 +106,18 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
         return ge::GRAPH_SUCCESS;
     }
+    OP_LOGI(args_.opName, "lifei flag8 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag8 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag8 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    //OP_LOGI(args_.opName, "lifei flag8 args_.mValue = %d", args_.mValue);
+    //OP_LOGI(args_.opName, "lifei flag8 args_.mOriValue = %d", args_.mOriValue);
     // 16cast32 "" 等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
+    OP_LOGI(args_.opName, "lifei flag9 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag9 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag9 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    //OP_LOGI(args_.opName, "lifei flag9 args_.mValue = %d", args_.mValue);
+    //OP_LOGI(args_.opName, "lifei flag9 args_.mOriValue = %d", args_.mOriValue);
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
     }
