@@ -26,7 +26,7 @@ ReluGradV2 算子TBE版本的整体流程图如下图所示：
 
 ```mermaid
 flowchart TD
-    A[开始: relu_grad_v2] --> B[检查输入形状与数据类型]
+    A["开始: relu_grad_v2"] --> B[检查输入形状与数据类型]
     B --> C{分类输入 gradients/mask<br>按 OpPatternMode.ELEWISE}
     C --> D[对每个分类执行计算]
 
@@ -34,16 +34,16 @@ flowchart TD
 
     E --> F{dtype 判断与类型转换}
 
-    F -->|float32 + 高性能条件| G[转为 float16 做 Select<br>然后 cast 回 float32]
-    F -->|int32 + tik.vcopy 支持| H[转为 float16 做 Select<br>然后 cast 回 int32]
+    F -->|float32 + 高性能条件| G[转为 float16 做 vsel<br>然后 cast 回 float32]
+    F -->|int32 + tik.vcopy 支持| H[转为 float16 做 vsel<br>然后 cast 回 int32]
     F -->|bfloat16| I[cast 到 float32<br>后续计算]
-    F -->|int8/uint8 或 Select 不支持| J[cast 到 float16<br>后续计算]
+    F -->|int8/uint8 或 vsel 不支持| J[cast 到 float16<br>后续计算]
     F -->|其他 dtype| K[直接使用原 dtype]
 
     G & H & I & J & K --> L{是否支持 tik.vcopy?}
 
-    L -->|是 (如 Milan)| M[使用 Select(mask, gradients, 0)]
-    L -->|否| N[使用 Select(mask, gradients, const 0)]
+    L -->|是| M[使用 vsel mask, gradients, 0]
+    L -->|否| N[使用 vsel mask, gradients, const 0]
 
     M --> O{是否需要回写原 dtype?}
     N --> O
@@ -173,54 +173,39 @@ Kernel 侧核心分为Init初始化阶段和Process计算阶段，其中Process�
 
 #### 3.2.2.2 AscendC实现流程图  
 ```mermaid
-flowchart TD
-    A[Kernel 入口: ReluGradV2] --> B[读取输入 Tensor]
-    B --> C[gradients: 梯度输入<br>mask: ReLU 输出特征图]
+graph TD
+    A["Kernel 入口: ReluGradV2"] --> B["读取输入 CopyIn"]
+    B --> C["gradients 和 mask"]
     
-    C --> D{检查数据类型与硬件特性}
+    C --> D{"dtype 判断"}
     
-    D --> E[根据条件选择计算路径]
+    D -->|float32| E["使用Select把mask转到float16，得到gradients_mask"]
+    D -->|int32| F["使用Select把mask转到float16，得到gradients_mask"]
+    D -->|bfloat16| G["gradients cast 到 float32"]
+    D -->|int8/uint8| H["gradients cast 到 float16"]
+    D -->|float16| I["直接计算"]
     
-    subgraph Kernel "Kernel 侧计算核心"
-        E --> F{分支判断}
-        
-        F -->|float32 + 非Milan + 高性能模式| G1[Path 1: FP32 高性能路径]
-        G1 --> G1a[将 gradients cast 到 float16]
-        G1a --> G1b[生成全1和全0的 float16 向量]
-        G1b --> G1c[执行 Select 指令:<br>mask>0 选1,否则选0]
-        G1c --> G1d[Select 结果 cast 回 float32]
-        G1d --> G1e[Mul 乘法: mask_out * gradients]
-        
-        F -->|int32 + 支持 vcopy| H1[Path 2: INT32 路径]
-        H1 --> H1a[cast gradients 到 float16]
-        H1a --> H1b[执行 Select 生成 mask_out]
-        H1b --> H1c[cast 回 int32]
-        H1c --> H1d[Mul 乘法]
-        
-        F -->|bfloat16| I1[Path 3: BF16 路径]
-        I1 --> I1a[cast gradients 到 float32]
-        I1a --> I1b[执行 Select]
-        I1b --> I1c[round 回 bfloat16]
-        
-        F -->|int8/uint8 或不支持 Select| J1[Path 4: 低精度路径]
-        J1 --> J1a[cast gradients 到 float16]
-        J1a --> J1b[执行 Select]
-        J1b --> J1c[cast 回原类型]
-        
-        F -->|其他 dtype + 支持 vcopy| K1[Path 5: 标准路径]
-        K1 --> K1a[直接执行 Select:<br>mask ? gradients : 0]
-    end
+    E --> E2["gradients_mask cast到float"]
+    E2 --> E3["Mul gradients_mask*gradients"]
+    E3 --> N
+
+    F --> F2["gradients_mask cast到int32"]
+    F2 --> F3["Mul gradients_mask*gradients"]
+    F3 --> N
+    I --> I2["执行 Select 指令"]
+    H --> J["执行 Select 指令"]
+    I2 --> N
     
-    G1e & H1d & I1c & J1c & K1a --> L[得到最终结果 Tensor]
+    G --> K["执行 Select"]
+    K --> L["cast round 回 bfloat16"]
     
-    L --> M[向量化写回结果]
-    M --> N[Kernel 结束]
+    J --> M["cast 回原类型"]
+    M --> N["输出结果 CopyOut"]
+    L --> N
+    N --> N2{"还有未处理的切片？"}
     
-    style G1 fill:#e1f5fe
-    style H1 fill:#fff3e0
-    style I1 fill:#f3e5f5
-    style J1 fill:#ffebee
-    style K1 fill:#e8f5e9
+    N2 -->|否| O["Kernel 结束"]
+    N2 -->|是| B
 ```
 #### 3.2.2.3 AscendC实现流程图与TBE流程图存在差异点和原因
 
