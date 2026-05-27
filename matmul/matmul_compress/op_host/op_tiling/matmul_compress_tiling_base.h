@@ -22,16 +22,16 @@
 namespace optiling {
 namespace matmul_compress {
 
-class MatmulCompressArch20{
+class MatmulCompressTilingBase{
 public:
-    explicit MatmulCompressArch20(gert::TilingContext* context) 
+    explicit MatmulCompressTilingBase(gert::TilingContext* context) 
         : context_(context),
           tiling_(context),
           params_(tiling_.matMulInfo_),
           hwInfo_(tiling_.hardwareInfo_),
           tilingData_(tiling_.ppMatmulDefaultTilingData_)
     {}
-    ~MatmulCompressArch20() = default;
+    ~MatmulCompressTilingBase() = default;
 
     bool GetMatMulInfo();
     bool GetTilingKey();

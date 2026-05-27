@@ -60,7 +60,7 @@ constexpr uint32_t TRANS_B_MASK = 0b1000;
 namespace optiling {
 namespace matmul_compress {
 
-bool MatmulCompressArch20::GetMatMulInfo()
+bool MatmulCompressTilingBase::GetMatMulInfo()
 {
     params_.opName = context_->GetNodeName();
     params_.formatA = context_->GetInputDesc(INDEX_X1)->GetStorageFormat();
@@ -100,7 +100,7 @@ bool MatmulCompressArch20::GetMatMulInfo()
     return true;
 }
 
-bool MatmulCompressArch20::GetTilingKey() {
+bool MatmulCompressTilingBase::GetTilingKey() {
     uint64_t ppMatmulMode = 1;  // PpMatmulMode
     uint64_t TRANS = 2;         // B Trans
     tilingKey_ = GET_TPL_TILING_KEY(ppMatmulMode, TRANS);
@@ -109,7 +109,7 @@ bool MatmulCompressArch20::GetTilingKey() {
     return true;
 }
 
-ge::graphStatus MatmulCompressArch20::DoTiling() {
+ge::graphStatus MatmulCompressTilingBase::DoTiling() {
 
     OP_TILING_CHECK(context_->GetInputDesc(0) == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), 
                     "Desc of input matmul A should not be nullptr!"), return ge::GRAPH_FAILED);
@@ -130,7 +130,7 @@ ge::graphStatus MatmulCompressArch20::DoTiling() {
     return ge::GRAPH_SUCCESS;
 }
 
-void MatmulCompressArch20::PrintTiling() {
+void MatmulCompressTilingBase::PrintTiling() {
     OP_LOGD(context_->GetNodeName(), "tilingKey: %ld.", tilingKey_);
     OP_LOGD(context_->GetNodeName(), "batchSize: %ld.", tilingData_.opShape.batchSize);
     OP_LOGD(context_->GetNodeName(), "m: %ld.", tilingData_.opShape.m);
@@ -153,7 +153,7 @@ void MatmulCompressArch20::PrintTiling() {
     OP_LOGD(context_->GetNodeName(), "compressOverlapN: %d.", tilingData_.compressOverlapN);
 }
 
-ge::graphStatus MatmulCompressArch20::PostTiling() {
+ge::graphStatus MatmulCompressTilingBase::PostTiling() {
     // TilingData
     matmulCompressTilingDataArch20_.batch = tilingData_.opShape.batchSize;
     matmulCompressTilingDataArch20_.m = tilingData_.opShape.m;

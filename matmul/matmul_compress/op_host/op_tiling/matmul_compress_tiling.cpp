@@ -26,7 +26,7 @@ static ge::graphStatus MatmulCompressTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(
         context == nullptr, CUBE_INNER_ERR_REPORT("MatmulCompress", "context is null"), return ge::GRAPH_FAILED);
-    auto ret = MatmulCompressArch20(context).DoTiling();
+    auto ret = MatmulCompressTilingBase(context).DoTiling();
     OP_TILING_CHECK(
         ret == ge::GRAPH_FAILED, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "do tiling failed!"),
         return ge::GRAPH_FAILED);
