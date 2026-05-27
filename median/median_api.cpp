@@ -1,16 +1,5 @@
-#include "aclnn/acl_op_compiler.h"
-#include "common/util/error_manager.h"
+#include "median_api.h"
+#include "median_host.h"
 
-extern "C" {
-apex_status_t aclnnMedian(...)
-{
-    // 对外接口
-    return APEX_SUCCESS;
-}
-
-apex_status_t aclnnMedianDim(...)
-{
-    // 按维度求中位数
-    return APEX_SUCCESS;
-}
-}
+// API 入口
+void MedianImpl(const float* input, float* output, int64_t num_elements) { MedianHost(input, output, num_elements); }
