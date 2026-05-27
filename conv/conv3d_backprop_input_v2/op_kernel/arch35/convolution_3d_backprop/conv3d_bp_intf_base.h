@@ -170,6 +170,7 @@ public:
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
             return Local::call(this, enPartialSum);
         }
+        return false;
     }
 
     template <bool sync = true>
