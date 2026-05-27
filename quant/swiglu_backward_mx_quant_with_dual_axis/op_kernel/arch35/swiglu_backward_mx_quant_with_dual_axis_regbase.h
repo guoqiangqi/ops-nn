@@ -617,41 +617,17 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     uint32_t mask1Num = dim1Tail;
     uint32_t alignDim1In = ((dataLenAB + localOneBlockNum - 1) / localOneBlockNum) * localOneBlockNum;
 
-    __ubuf__ xDtype *actAddr1 = actAddr;
-    __ubuf__ xDtype *gateAddr1 = gateAddr;
-    __ubuf__ xDtype *yGradAddr1 = yGradAddr;
-    __ubuf__ xDtype *gradAAddr1 = gradXAddr;
-    __ubuf__ xDtype *gradBAddr1 = gradXAddr + dataLenAB;
-
-    if (dim1Tail > 0) {
-        int32_t offsetAlign = dim1VfTimes * localVfLenFp32;
-        actAddr1 = actAddr + offsetAlign;
-        gateAddr1 = gateAddr + offsetAlign;
-        yGradAddr1 = yGradAddr + offsetAlign;
-        gradAAddr1 = gradXAddr + offsetAlign;
-        gradBAddr1 = gradXAddr + dataLenAB + offsetAlign;
-    }
     float scalarOne = 1.0f;
     float negScalarOne = -1.0f;
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<xDtype> vregAct;
-        MicroAPI::RegTensor<xDtype> vregGate;
-        MicroAPI::RegTensor<xDtype> vregYGrad;
-        MicroAPI::RegTensor<float> vregActF;
-        MicroAPI::RegTensor<float> vregGateF;
-        MicroAPI::RegTensor<float> vregYGradF;
-        MicroAPI::RegTensor<float> negReg;
-        MicroAPI::RegTensor<float> expReg;
-        MicroAPI::RegTensor<float> addsReg;
-        MicroAPI::RegTensor<float> sigmoidReg;
-        MicroAPI::RegTensor<float> tempReg1;
-        MicroAPI::RegTensor<float> tempReg2;
-        MicroAPI::RegTensor<float> gradAFReg;
-        MicroAPI::RegTensor<float> gradBFReg;
-        MicroAPI::RegTensor<xDtype> gradATReg;
-        MicroAPI::RegTensor<xDtype> gradBTReg;
+        MicroAPI::RegTensor<xDtype> regHalf;
+        MicroAPI::RegTensor<float> regA;
+        MicroAPI::RegTensor<float> regB;
+        MicroAPI::RegTensor<float> regGrad;
+        MicroAPI::RegTensor<float> regSig;
+        MicroAPI::RegTensor<float> regOut;
 
         // MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
         // MicroAPI::MaskReg mask1 = MicroAPI::UpdateMask<float>(mask1Num);
@@ -660,54 +636,52 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             // Full VF iterations (no tail)
             uint32_t length = dataLenAB;
-            for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
+            for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes + dim1TailTimes; dim1vfLoopIdx++) {
                 mask = MicroAPI::UpdateMask<float>(length);
                 MicroAPI::AddrReg srcIdxOffset =
                     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, 64);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcIdxOffset);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcIdxOffset);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregYGrad, yGradAddr, srcIdxOffset);
-
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregYGradF, vregYGrad, mask);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(regHalf, actAddr, srcIdxOffset);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regA, regHalf, mask);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(regHalf, gateAddr, srcIdxOffset);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regB, regHalf, mask);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(regHalf, yGradAddr, srcIdxOffset);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regGrad, regHalf, mask);
 
                 // sigmoid(A) = 1 / (1 + exp(-A))
-                MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
-                MicroAPI::Exp(expReg, negReg, mask);
-                MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Duplicate(tempReg1, scalarOne, mask);
-                MicroAPI::Div(sigmoidReg, tempReg1, addsReg, mask);
+                MicroAPI::Muls(regSig, regA, negScalarOne, mask);
+                MicroAPI::Exp(regSig, regSig, mask);
+                MicroAPI::Adds(regSig, regSig, scalarOne, mask);
+                MicroAPI::Duplicate(regOut, scalarOne, mask);
+                MicroAPI::Div(regSig, regOut, regSig, mask);
 
                 // grad_A = yGrad * B * sigmoid(A) * (1 + A - A * sigmoid(A))
                 // Step 1: tempReg1 = 1 - sigmoid(A)
-                MicroAPI::Muls(tempReg1, sigmoidReg, negScalarOne, mask);
-                MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask);
+                MicroAPI::Muls(regOut, regSig, negScalarOne, mask);
+                MicroAPI::Adds(regOut, regOut, scalarOne, mask);
                 // Step 2: tempReg1 = A * (1 - sigmoid(A))
-                MicroAPI::Mul(tempReg1, tempReg1, vregActF, mask);
+                MicroAPI::Mul(regOut, regOut, regA, mask);
                 // Step 3: tempReg1 = 1 + A * (1 - sigmoid(A))
-                MicroAPI::Adds(tempReg1, tempReg1, scalarOne, mask);
+                MicroAPI::Adds(regOut, regOut, scalarOne, mask);
                 // Step 4: tempReg2 = yGrad * sigmoid(A)
-                MicroAPI::Mul(tempReg2, vregYGradF, sigmoidReg, mask);
+                MicroAPI::Mul(regOut, regOut, regB, mask);
                 // Step 5: gradAF = tempReg1 * tempReg2
-                MicroAPI::Mul(gradAFReg, tempReg1, tempReg2, mask);
+                MicroAPI::Mul(regOut, regOut, regSig, mask);
                 // Step 6: gradAF = gradAF * B
-                MicroAPI::Mul(gradAFReg, gradAFReg, vregGateF, mask);
-
-                // grad_B = yGrad * A * sigmoid(A)
-                MicroAPI::Mul(gradBFReg, sigmoidReg, vregYGradF, mask);
-                MicroAPI::Mul(gradBFReg, gradBFReg, vregActF, mask);
-
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradATReg, gradAFReg, mask);
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(gradBTReg, gradBFReg, mask);
+                MicroAPI::Mul(regOut, regOut, regGrad, mask);
 
                 MicroAPI::AddrReg outOffsetA =
                     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr, gradATReg, outOffsetA, mask);
+                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regOut, mask);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr, regHalf, outOffsetA, mask);
 
-                MicroAPI::AddrReg outOffsetB =
-                    MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, gradBTReg, outOffsetB, mask);
+                // grad_B = yGrad * A * sigmoid(A)
+                MicroAPI::Mul(regSig, regSig, regGrad, mask);
+                MicroAPI::Mul(regSig, regSig, regA, mask);
+
+                // MicroAPI::AddrReg outOffsetB =
+                //     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
+                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regSig, mask);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, regHalf, outOffsetA, mask);
             }
 
             // if (dim1TailTimes > 0) {
