@@ -14,6 +14,7 @@
  #include "elu_grad_v2.h"
 
 using NsEluGradV2::KernelEluGradV2;
+using NsEluGradV2::KernelEluGradV2Float16AlignedFast;
 using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
  
  template <uint32_t schMode>
@@ -36,6 +37,26 @@ using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
         KernelEluGradV2MixedAlignedFast<DTYPE_X, true> op;
         op.Init(grads, activations, y, &tilingData, &pipe);
         op.Process();
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_FLOAT16_EXP_FAST) {
+        if constexpr (!std::is_same_v<DTYPE_X, float> && !std::is_same_v<DTYPE_X, bfloat16_t>) {
+            KernelEluGradV2Float16AlignedFast<DTYPE_X, false> op;
+            op.Init(grads, activations, y, &tilingData, &pipe);
+            op.Process();
+        } else {
+            KernelEluGradV2<DTYPE_X, false> op;
+            op.Init(grads, activations, y, &tilingData, &pipe);
+            op.Process();
+        }
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_FLOAT16_RESULT_FAST) {
+        if constexpr (!std::is_same_v<DTYPE_X, float> && !std::is_same_v<DTYPE_X, bfloat16_t>) {
+            KernelEluGradV2Float16AlignedFast<DTYPE_X, true> op;
+            op.Init(grads, activations, y, &tilingData, &pipe);
+            op.Process();
+        } else {
+            KernelEluGradV2<DTYPE_X, true> op;
+            op.Init(grads, activations, y, &tilingData, &pipe);
+            op.Process();
+        }
     } else {
         KernelEluGradV2<DTYPE_X, false> op;
         op.Init(grads, activations, y, &tilingData, &pipe);

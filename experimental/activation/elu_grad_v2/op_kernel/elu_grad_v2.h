@@ -157,10 +157,10 @@
          return tileIdx * tileLength_;
      }
  
-     __aicore__ inline uint32_t GetTileLength(uint32_t tileIdx)
-     {
-         return (tileIdx + 1U == tileCount_) ? lastTileLength_ : tileLength_;
-     }
+    __aicore__ inline uint32_t GetTileLength(uint32_t tileIdx)
+    {
+        return (tileIdx + 1U == tileCount_) ? lastTileLength_ : tileLength_;
+    }
 
     __aicore__ inline bool IsSmallDirectPath() const
     {
@@ -338,29 +338,29 @@
          }
      }
  
-     __aicore__ inline void ComputeFloatExpMode(
-         LocalTensor<float> gradsRaw, LocalTensor<float> actRaw, LocalTensor<float> yRaw, uint32_t length)
-     {
-         LocalTensor<float> tmp = tmpBufF32_.Get<float>();
-         LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
- 
-         for (uint32_t offset = 0; offset < length; offset += computeChunk_) {
-             uint32_t currentLength = Min(length - offset, computeChunk_);
-             uint32_t execLength = GetExecLength(currentLength);
+    __aicore__ inline void ComputeFloatExpMode(
+        LocalTensor<float> gradsRaw, LocalTensor<float> actRaw, LocalTensor<float> yRaw, uint32_t length)
+    {
+        LocalTensor<float> tmp = tmpBufF32_.Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+
+        for (uint32_t offset = 0; offset < length; offset += computeChunk_) {
+            uint32_t currentLength = Min(length - offset, computeChunk_);
+            uint32_t execLength = GetExecLength(currentLength);
  
              LocalTensor<float> gradsChunk = gradsRaw[offset];
              LocalTensor<float> actChunk = actRaw[offset];
-             LocalTensor<float> yChunk = yRaw[offset];
- 
-             CompareScalar(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
-             Muls(tmp, actChunk, inputScale_, execLength);
-             Exp(tmp, tmp, execLength);
-             Muls(tmp, tmp, factorNeg_, execLength);
-             Mul(tmp, tmp, gradsChunk, execLength);
-             Muls(actChunk, gradsChunk, factorPos_, execLength);
-             Select(yChunk, mask, tmp, actChunk, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
-         }
-     }
+            LocalTensor<float> yChunk = yRaw[offset];
+
+            CompareScalar(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
+            Muls(tmp, actChunk, inputScale_, execLength);
+            Exp(tmp, tmp, execLength);
+            Muls(tmp, tmp, factorNeg_, execLength);
+            Mul(tmp, tmp, gradsChunk, execLength);
+            Muls(actChunk, gradsChunk, factorPos_, execLength);
+            Select(yChunk, mask, tmp, actChunk, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+        }
+    }
  
      __aicore__ inline void ComputeMixedResultMode(
          LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw, uint32_t length)
@@ -449,16 +449,16 @@
          }
      }
  
-     __aicore__ inline void ComputeMixedExpMode(
-         LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw, uint32_t length)
-     {
-         LocalTensor<float> gradsF32 = gradsBufF32_.Get<float>();
-         LocalTensor<float> actF32 = actBufF32_.Get<float>();
-         LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
- 
-         for (uint32_t offset = 0; offset < length; offset += computeChunk_) {
-             uint32_t currentLength = Min(length - offset, computeChunk_);
-             uint32_t execLength = GetExecLength(currentLength);
+    __aicore__ inline void ComputeMixedExpMode(
+        LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw, uint32_t length)
+    {
+        LocalTensor<float> gradsF32 = gradsBufF32_.Get<float>();
+        LocalTensor<float> actF32 = actBufF32_.Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+
+        for (uint32_t offset = 0; offset < length; offset += computeChunk_) {
+            uint32_t currentLength = Min(length - offset, computeChunk_);
+            uint32_t execLength = GetExecLength(currentLength);
  
              LocalTensor<T> gradsChunkRaw = gradsRaw[offset];
              LocalTensor<T> actChunkRaw = actRaw[offset];
@@ -466,34 +466,34 @@
  
              Cast(gradsF32, gradsChunkRaw, RoundMode::CAST_NONE, execLength);
              Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
-             if constexpr (std::is_same_v<T, bfloat16_t>) {
-                 PipeBarrier<PIPE_V>();
-                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
-                 CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
-                 Muls(tmp, actF32, inputScale_, execLength);
-                 Exp(tmp, tmp, execLength);
-                 Muls(tmp, tmp, factorNeg_, execLength);
-                 Mul(tmp, tmp, gradsF32, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Muls(actF32, gradsF32, factorPos_, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Select(gradsF32, mask, tmp, actF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
-                 PipeBarrier<PIPE_V>();
-             } else {
-                 CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Muls(actF32, actF32, inputScale_, execLength);
-                 Exp(actF32, actF32, execLength);
-                 Muls(actF32, actF32, factorNeg_, execLength);
-                 Mul(actF32, actF32, gradsF32, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Muls(gradsF32, gradsF32, factorPos_, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
-                 PipeBarrier<PIPE_V>();
-                 Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
+            if constexpr (std::is_same_v<T, bfloat16_t>) {
+                PipeBarrier<PIPE_V>();
+                LocalTensor<float> tmp = tmpBufF32_.Get<float>();
+                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Muls(tmp, actF32, inputScale_, execLength);
+                Exp(tmp, tmp, execLength);
+                Muls(tmp, tmp, factorNeg_, execLength);
+                Mul(tmp, tmp, gradsF32, execLength);
+                PipeBarrier<PIPE_V>();
+                Muls(actF32, gradsF32, factorPos_, execLength);
+                PipeBarrier<PIPE_V>();
+                Select(gradsF32, mask, tmp, actF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+                PipeBarrier<PIPE_V>();
+                Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
+                PipeBarrier<PIPE_V>();
+            } else {
+                CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+                PipeBarrier<PIPE_V>();
+                Muls(actF32, actF32, inputScale_, execLength);
+                Exp(actF32, actF32, execLength);
+                Muls(actF32, actF32, factorNeg_, execLength);
+                Mul(actF32, actF32, gradsF32, execLength);
+                PipeBarrier<PIPE_V>();
+                Muls(gradsF32, gradsF32, factorPos_, execLength);
+                PipeBarrier<PIPE_V>();
+                Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+                PipeBarrier<PIPE_V>();
+                Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
                  PipeBarrier<PIPE_V>();
              }
          }
@@ -532,6 +532,253 @@ private:
      float factorNegBias_ = 1.0F;
      float inputScale_ = 1.0F;
  };
+
+template <typename T, bool IS_RESULT_MODE>
+class KernelEluGradV2Float16AlignedFast {
+public:
+    __aicore__ inline KernelEluGradV2Float16AlignedFast() {}
+
+    __aicore__ inline void Init(
+        GM_ADDR grads, GM_ADDR activations, GM_ADDR y, const EluGradV2TilingData* tilingData, TPipe* pipe)
+    {
+        uint32_t coreIdx = GetBlockIdx();
+        pipe_ = pipe;
+
+        coreNum_ = tilingData->coreNum;
+        bigCoreNum_ = tilingData->bigCoreNum;
+        bigCoreDataNum_ = tilingData->bigCoreDataNum;
+        smallCoreDataNum_ = tilingData->smallCoreDataNum;
+        lastCoreDataNum_ = tilingData->lastCoreDataNum;
+        tileLength_ = tilingData->tileDataNum;
+        bufferNum_ = tilingData->bufferOpen != 0U ? ELU_GRAD_V2_MAX_BUFFER_NUM : 1U;
+        computeChunk_ = tilingData->computeChunk;
+
+        if (coreIdx < bigCoreNum_) {
+            startOffset_ = coreIdx * bigCoreDataNum_;
+            processLength_ = bigCoreDataNum_;
+        } else {
+            startOffset_ = bigCoreNum_ * bigCoreDataNum_ + (coreIdx - bigCoreNum_) * smallCoreDataNum_;
+            processLength_ = smallCoreDataNum_;
+        }
+        if (coreIdx == coreNum_ - 1U) {
+            processLength_ = lastCoreDataNum_;
+        }
+        tileCount_ = CeilDiv(processLength_, tileLength_);
+        lastTileLength_ = GetTailLength(processLength_, tileLength_);
+        gradsGm_.SetGlobalBuffer((__gm__ T*)grads + startOffset_, processLength_);
+        activationsGm_.SetGlobalBuffer((__gm__ T*)activations + startOffset_, processLength_);
+        yGm_.SetGlobalBuffer((__gm__ T*)y + startOffset_, processLength_);
+
+        factorPos_ = tilingData->scale;
+        factorNeg_ = tilingData->alpha * tilingData->scale * tilingData->inputScale;
+        factorNegBias_ = (tilingData->inputScale == 0.0F)
+            ? 0.0F
+            : (tilingData->alpha * tilingData->scale);
+        inputScale_ = tilingData->inputScale;
+        unitFactorPos_ = IsNearlyOne(factorPos_);
+        unitFactorNeg_ = IsNearlyOne(factorNeg_);
+        unitInputScale_ = IsNearlyOne(inputScale_);
+
+        pipe_->InitBuffer(inQueueGrads_, bufferNum_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(inQueueAct_, bufferNum_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(outQueueY_, bufferNum_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(maskBuf_, computeChunk_ * sizeof(uint8_t));
+        pipe_->InitBuffer(gradsBufF32_, computeChunk_ * sizeof(float));
+        pipe_->InitBuffer(actBufF32_, computeChunk_ * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (processLength_ == 0U) {
+            return;
+        }
+        if (bufferNum_ == 1U || tileCount_ <= 1U) {
+            for (uint32_t i = 0; i < tileCount_; ++i) {
+                uint32_t currentLength = GetTileLength(i);
+                CopyIn(GetTileOffset(i), currentLength);
+                Compute(currentLength);
+                CopyOut(GetTileOffset(i), currentLength);
+            }
+            return;
+        }
+
+        CopyIn(0U, GetTileLength(0U));
+        for (uint32_t i = 1U; i <= tileCount_; ++i) {
+            if (i < tileCount_) {
+                CopyIn(GetTileOffset(i), GetTileLength(i));
+            }
+            Compute(GetTileLength(i - 1U));
+            if (i > 1U) {
+                CopyOut(GetTileOffset(i - 2U), GetTileLength(i - 2U));
+            }
+        }
+        CopyOut(GetTileOffset(tileCount_ - 1U), GetTileLength(tileCount_ - 1U));
+    }
+
+private:
+    __aicore__ inline bool IsNearlyOne(float value) const
+    {
+        return value > 0.999F && value < 1.001F;
+    }
+
+    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t divisor)
+    {
+        if (divisor == 0U) {
+            return 0U;
+        }
+        return (value + divisor - 1U) / divisor;
+    }
+
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs)
+    {
+        return lhs < rhs ? lhs : rhs;
+    }
+
+    __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t factor)
+    {
+        if (factor == 0U) {
+            return value;
+        }
+        return ((value + factor - 1U) / factor) * factor;
+    }
+
+    __aicore__ inline uint32_t GetTailLength(uint32_t total, uint32_t tile)
+    {
+        if (total == 0U) {
+            return 0U;
+        }
+        uint32_t tail = total % tile;
+        return tail == 0U ? tile : tail;
+    }
+
+    __aicore__ inline uint32_t GetExecLength(uint32_t length)
+    {
+        uint32_t alignNum = ELU_GRAD_V2_BLOCK_BYTES / sizeof(T);
+        if (alignNum == 0U) {
+            return length;
+        }
+        return Min(AlignUp(length, alignNum), computeChunk_);
+    }
+
+    __aicore__ inline uint32_t GetTileOffset(uint32_t tileIdx)
+    {
+        return tileIdx * tileLength_;
+    }
+
+    __aicore__ inline uint32_t GetTileLength(uint32_t tileIdx)
+    {
+        return (tileIdx + 1U == tileCount_) ? lastTileLength_ : tileLength_;
+    }
+
+    __aicore__ inline void CopyIn(uint32_t offset, uint32_t length)
+    {
+        LocalTensor<T> gradsLocal = inQueueGrads_.AllocTensor<T>();
+        LocalTensor<T> actLocal = inQueueAct_.AllocTensor<T>();
+        DataCopy(gradsLocal, gradsGm_[offset], length);
+        DataCopy(actLocal, activationsGm_[offset], length);
+        inQueueGrads_.EnQue(gradsLocal);
+        inQueueAct_.EnQue(actLocal);
+    }
+
+    __aicore__ inline void Compute(uint32_t length)
+    {
+        LocalTensor<T> gradsRaw = inQueueGrads_.DeQue<T>();
+        LocalTensor<T> actRaw = inQueueAct_.DeQue<T>();
+        LocalTensor<T> yRaw = outQueueY_.AllocTensor<T>();
+
+        ComputeFloat16(gradsRaw, actRaw, yRaw, length);
+
+        outQueueY_.EnQue(yRaw);
+        inQueueGrads_.FreeTensor(gradsRaw);
+        inQueueAct_.FreeTensor(actRaw);
+    }
+
+    __aicore__ inline void CopyOut(uint32_t offset, uint32_t length)
+    {
+        LocalTensor<T> yLocal = outQueueY_.DeQue<T>();
+        DataCopy(yGm_[offset], yLocal, length);
+        outQueueY_.FreeTensor(yLocal);
+    }
+
+    __aicore__ inline void ComputeFloat16(
+        LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw, uint32_t length)
+    {
+        LocalTensor<float> gradsF32 = gradsBufF32_.Get<float>();
+        LocalTensor<float> actF32 = actBufF32_.Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+
+        for (uint32_t offset = 0; offset < length; offset += computeChunk_) {
+            uint32_t currentLength = Min(length - offset, computeChunk_);
+            uint32_t execLength = GetExecLength(currentLength);
+
+            LocalTensor<T> gradsChunkRaw = gradsRaw[offset];
+            LocalTensor<T> actChunkRaw = actRaw[offset];
+            LocalTensor<T> yChunkRaw = yRaw[offset];
+
+            CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+            Cast(gradsF32, gradsChunkRaw, RoundMode::CAST_NONE, execLength);
+            Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
+            PipeBarrier<PIPE_V>();
+
+            if constexpr (IS_RESULT_MODE) {
+                Adds(actF32, actF32, factorNegBias_, execLength);
+                if (!unitInputScale_) {
+                    Muls(actF32, actF32, inputScale_, execLength);
+                }
+                Mul(actF32, actF32, gradsF32, execLength);
+            } else {
+                if (!unitInputScale_) {
+                    Muls(actF32, actF32, inputScale_, execLength);
+                }
+                Exp(actF32, actF32, execLength);
+                if (!unitFactorNeg_) {
+                    Muls(actF32, actF32, factorNeg_, execLength);
+                }
+                Mul(actF32, actF32, gradsF32, execLength);
+            }
+            if (!unitFactorPos_) {
+                Muls(gradsF32, gradsF32, factorPos_, execLength);
+            }
+            PipeBarrier<PIPE_V>();
+            Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+            PipeBarrier<PIPE_V>();
+            Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
+private:
+    TPipe* pipe_ = nullptr;
+    TQue<QuePosition::VECIN, MAX_BUFFER_NUM> inQueueGrads_;
+    TQue<QuePosition::VECIN, MAX_BUFFER_NUM> inQueueAct_;
+    TQue<QuePosition::VECOUT, MAX_BUFFER_NUM> outQueueY_;
+    TBuf<QuePosition::VECCALC> maskBuf_;
+    TBuf<QuePosition::VECCALC> gradsBufF32_;
+    TBuf<QuePosition::VECCALC> actBufF32_;
+    GlobalTensor<T> gradsGm_;
+    GlobalTensor<T> activationsGm_;
+    GlobalTensor<T> yGm_;
+
+    uint32_t coreNum_ = 0U;
+    uint32_t bigCoreNum_ = 0U;
+    uint32_t bigCoreDataNum_ = 0U;
+    uint32_t smallCoreDataNum_ = 0U;
+    uint32_t lastCoreDataNum_ = 0U;
+    uint32_t startOffset_ = 0U;
+    uint32_t processLength_ = 0U;
+    uint32_t tileLength_ = 0U;
+    uint32_t tileCount_ = 0U;
+    uint32_t lastTileLength_ = 0U;
+    uint32_t bufferNum_ = 1U;
+    uint32_t computeChunk_ = ELU_GRAD_V2_MIXED_EXP_COMPUTE_CHUNK;
+    float factorPos_ = 1.0F;
+    float factorNeg_ = 1.0F;
+    float factorNegBias_ = 1.0F;
+    float inputScale_ = 1.0F;
+    bool unitFactorPos_ = false;
+    bool unitFactorNeg_ = false;
+    bool unitInputScale_ = false;
+};
 
 template <typename T, bool IS_RESULT_MODE>
 class KernelEluGradV2MixedAlignedFast {
