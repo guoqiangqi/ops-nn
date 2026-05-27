@@ -10,11 +10,11 @@
 
 
 #include "aclnn_median.h"
-#include "../common/op_api/median_dim.h"
+#include "../../common/op_api/median_dim.h"
 #include "level0/add.h"
 #include "level0/masked_fill.h"
 #include "level0/reduce_min.h"
-#include "../common/op_api/gather_elements.h"
+#include "../../common/op_api/gather_elements.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/select.h"
