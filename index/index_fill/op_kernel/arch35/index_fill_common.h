@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "simt_api/asc_simt.h"
 #include "index_fill_struct.h"
 
 namespace IndexFill {

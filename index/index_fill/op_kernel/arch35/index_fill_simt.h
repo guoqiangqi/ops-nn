@@ -20,7 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "index_fill_common.h"
 
-#include "simt_api/asc_simt.h"
 namespace IndexFill {
 using namespace AscendC;
 
