@@ -153,7 +153,13 @@ static ge::graphStatus CeluTilingFunc(gert::TilingContext* context)
             static_cast<long long>(typeSize), static_cast<long long>(ubBlockSize));
         return ge::GRAPH_FAILED;
     }
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, BUFFER_NUM), ubBlockSize);
+    tiling->ubFactor = FloorAlign(FloorDiv(FloorDiv(static_cast<int64_t>(ubSize), typeSize), BUFFER_NUM), ubBlockSize);
+    if (tiling->ubFactor <= 0) {
+        OP_LOGE(context, "Celu: invalid ubFactor=%lld, ubSize=%u, typeSize=%lld, ubBlockSize=%lld",
+            static_cast<long long>(tiling->ubFactor), ubSize,
+            static_cast<long long>(typeSize), static_cast<long long>(ubBlockSize));
+        return ge::GRAPH_FAILED;
+    }
 
     tiling->alpha1 = alpha1;
     tiling->alpha2 = alpha2;

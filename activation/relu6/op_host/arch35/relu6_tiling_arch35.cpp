@@ -152,9 +152,10 @@ static ge::graphStatus Relu6TilingFunc(gert::TilingContext* context)
     // 公式：(UB总大小 / 类型大小) / buffer数量，然后按 UB 块大小对齐
     // bufferNum = 4（inputLocal x2 双缓冲 + tmpLocal + outputLocal）
     int64_t typeSize = ge::GetSizeByDataType(dataType);
-    OP_CHECK_IF(typeSize == 0, OP_LOGE(context, "typeSize is 0, invalid dataType"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(typeSize <= 0, OP_LOGE(context, "typeSize is 0, invalid dataType"), return ge::GRAPH_FAILED);
     int64_t ubBlockSize = GetUbBlockSize(context);
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, BUFFER_NUM), ubBlockSize);
+    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "ubBlockSize is 0"), return ge::GRAPH_FAILED);
+    tiling->ubFactor = FloorAlign(FloorDiv(FloorDiv(static_cast<int64_t>(ubSize), typeSize), BUFFER_NUM), ubBlockSize);
     OP_CHECK_IF(tiling->ubFactor == 0, OP_LOGE(context, "ubFactor is 0, UB too small"), return ge::GRAPH_FAILED);
 
     // 设置 dataType 字段：保存原始 ge::DataType 枚举值，供 Kernel 侧模板参数实例化使用
