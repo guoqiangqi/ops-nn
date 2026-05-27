@@ -357,15 +357,15 @@ public:
 
     __aicore__ inline void CopyOutDx(int64_t rowIdx, int64_t calcRow)
     {
-        LocalTensor<T_DX> dxLocal = outQueueDx_.DeQue<T_DX>();
+        LocalTensor<uint8_t> dxLocal = outQueueDx_.DeQue<uint8_t>();
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(calcRow),             // blockCount
-            static_cast<uint32_t>(cols_ * sizeof(T_DX)), // blockLen
+            static_cast<uint32_t>(cols_ * sizeof(uint8_t)), // blockLen
             0,                                          // srcStride
             0,                                          // dstStride
             0                                           // rsv
         };
-        DataCopyPad(dxGm_[rowIdx * cols_], dxLocal, copyParams);
+        DataCopyPad<uint8_t>(dxGm_[rowIdx * cols_], dxLocal, copyParams);
         outQueueDx_.FreeTensor(dxLocal);
     }
 
