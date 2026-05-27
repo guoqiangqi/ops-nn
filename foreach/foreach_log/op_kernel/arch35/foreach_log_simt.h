@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
@@ -75,10 +76,10 @@ inline void OpForeachLogSimt(
         __gm__ T* yData = SimtGetTensorAddr<T>(yList, t);
 
         uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
+            blockIdx.x * blockDim.x +
+            threadIdx.x);
         uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+            blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             T val = xData[idx];
@@ -99,8 +100,8 @@ __aicore__ inline void Process(
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachLogSimt<T>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
+    asc_vf_call<OpForeachLogSimt<T>>(
+        dim3(THREAD_NUM),
         tensorCount,
         elemCounts,
         x,
