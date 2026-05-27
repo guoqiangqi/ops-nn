@@ -1,0 +1,19 @@
+任务：ascend950上实现clipped_swiglu算子
+已有信息：
+1) /home/chenfeng/clapswiglu/ops-nn/activation/clipped_swiglu是A3的clipped_swiglu算子实现。可以参照A3的实现学习这个算子的
+计算步骤以及方案。
+2) 此算子合轴逻辑，例如输入shape是（a,b,c,d,e,f....），axis之前的合成一个轴为B，axis对应以及之后的维度合成一维，2H，例如axis=2，
+那么合轴后的shape就是（a*b, c*d*e*f）.对应的axis维度必须为偶数，例如axis=2，那么c %2必须等于0。合轴后输出shape是（B,H）
+3）interleaved为False为左右激活，True为奇偶激活。分核分为2种，当interleaved=True时，按照B*H分核，合A3分核逻辑一致。
+当interleaved=False,优先按照B分核，B方向使用核数是bCore，H方向默认核数hCore=1，总核数=bCore * hCore.当allCoreNum / bCore > 1,
+那么allCoreNum / bCore 这个剩下的核就给H方向用于分核，这个分核策略和A3不一致，A3在interleaved=False时，只有B参与分核，H不参与
+4）ub切分分为3块，inputUb,outputUb,vectorUb,当可选输入group_index存在时，多一块reduceSumUb,固定32B，用于存放group_index做reducesum
+的结果。outputUb = vectorUb， outputUb = inputUb / 2。 按照这个计算出ubFactor，从而计算出每个核的循环次数以及尾块大小
+5）tilingKey以及tilingData参数使用最新要求的tilingKey变量化写法，可以参考/home/chenfeng/clapswiglu/ops-nn/quant/swiglu_mx_quant_with_dual_axis
+这个算子的tilingKey以及tilingData使用方法。本算子tilingKey的参数有IsInterleaved,isGroup,IsInterleaved为0时表示interleaved是False，为1时表示True.
+isGroup为1时表示可选输入group_index存在，为0时表示不存在
+6）swiglu的VF实现可以参考/home/chenfeng/clapswiglu/ops-nn/quant/swiglu_mx_quant算子的ComputeVfSwigluV2实现。
+整体计算步骤就是: input搬入到inputUb， 进行ComputeVfSwigluV2的vector实现，输出搬出到vectorUb，然后释放inputUb,
+把vectorUb数据搬入到outputUb，outputUb搬出到输出的gm上，流程结束
+
+
