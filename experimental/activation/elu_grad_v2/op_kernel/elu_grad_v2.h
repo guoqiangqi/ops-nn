@@ -68,7 +68,7 @@
          factorNegBias_ = (inputScale_ == 0.0F) ? 0.0F : (factorNeg_ / inputScale_);
  
         InitScratchBuffers();
-        if (IsSmallDirectPath()) {
+        if (IsDirectSingleTilePath()) {
             pipe_->InitBuffer(gradsDirectBuf_, tileLength_ * sizeof(T));
             pipe_->InitBuffer(actDirectBuf_, tileLength_ * sizeof(T));
             pipe_->InitBuffer(yDirectBuf_, tileLength_ * sizeof(T));
@@ -85,7 +85,7 @@
          if (processLength_ == 0U) {
              return;
          }
-         if (IsSmallDirectPath()) {
+         if (IsDirectSingleTilePath()) {
              ProcessSmallDirect();
              return;
          }
@@ -162,9 +162,14 @@
         return (tileIdx + 1U == tileCount_) ? lastTileLength_ : tileLength_;
     }
 
-    __aicore__ inline bool IsSmallDirectPath() const
+    __aicore__ inline bool IsDirectSingleTilePath() const
     {
-        return coreNum_ == 1U && processLength_ <= ELU_GRAD_V2_CORE_CHUNK;
+        return tileCount_ == 1U && processLength_ <= ELU_GRAD_V2_CORE_CHUNK;
+    }
+
+    __aicore__ inline bool IsNearlyOne(float value) const
+    {
+        return value > 0.999F && value < 1.001F;
     }
 
     __aicore__ inline void InitScratchBuffers()
@@ -202,7 +207,7 @@
         if constexpr (std::is_same_v<T, float>) {
             ComputeFloat(gradsLocal, actLocal, yLocal, processLength_);
         } else {
-            ComputeMixed(gradsLocal, actLocal, yLocal, processLength_);
+            ComputeMixedDirect(gradsLocal, actLocal, yLocal, processLength_);
         }
         VToMTE3Sync();
 
@@ -304,6 +309,55 @@
              ComputeMixedExpMode(gradsRaw, actRaw, yRaw, length);
          }
      }
+
+    __aicore__ inline void ComputeMixedDirect(
+        LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw, uint32_t length)
+    {
+        LocalTensor<float> gradsF32 = gradsBufF32_.Get<float>();
+        LocalTensor<float> actF32 = actBufF32_.Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+        uint32_t execLength = GetExecLength(length);
+        const bool unitFactorPos = IsNearlyOne(factorPos_);
+        const bool unitFactorNeg = IsNearlyOne(factorNeg_);
+        const bool unitInputScale = IsNearlyOne(inputScale_);
+
+        if constexpr (std::is_same_v<T, bfloat16_t>) {
+            Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength);
+            Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength);
+            PipeBarrier<PIPE_V>();
+            CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+        } else {
+            CompareScalar(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+            Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength);
+            Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength);
+            PipeBarrier<PIPE_V>();
+        }
+
+        if constexpr (IS_RESULT_MODE) {
+            Adds(actF32, actF32, factorNegBias_, execLength);
+            if (!unitInputScale) {
+                Muls(actF32, actF32, inputScale_, execLength);
+            }
+            Mul(actF32, actF32, gradsF32, execLength);
+        } else {
+            if (!unitInputScale) {
+                Muls(actF32, actF32, inputScale_, execLength);
+            }
+            Exp(actF32, actF32, execLength);
+            if (!unitFactorNeg) {
+                Muls(actF32, actF32, factorNeg_, execLength);
+            }
+            Mul(actF32, actF32, gradsF32, execLength);
+        }
+        if (!unitFactorPos) {
+            Muls(gradsF32, gradsF32, factorPos_, execLength);
+        }
+        PipeBarrier<PIPE_V>();
+        Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+        PipeBarrier<PIPE_V>();
+        Cast(yRaw, gradsF32, RoundMode::CAST_RINT, execLength);
+        PipeBarrier<PIPE_V>();
+    }
  
      __aicore__ inline void ComputeFloatResultMode(
          LocalTensor<float> gradsRaw, LocalTensor<float> actRaw, LocalTensor<float> yRaw, uint32_t length)
@@ -532,6 +586,241 @@ private:
      float factorNegBias_ = 1.0F;
      float inputScale_ = 1.0F;
  };
+
+template <typename T, bool IS_RESULT_MODE>
+class KernelEluGradV2SingleTile {
+public:
+    __aicore__ inline KernelEluGradV2SingleTile() {}
+
+    __aicore__ inline void Init(
+        GM_ADDR grads, GM_ADDR activations, GM_ADDR y, const EluGradV2TilingData* tilingData, TPipe* pipe)
+    {
+        uint32_t coreIdx = GetBlockIdx();
+        pipe_ = pipe;
+
+        coreNum_ = tilingData->coreNum;
+        bigCoreNum_ = tilingData->bigCoreNum;
+        bigCoreDataNum_ = tilingData->bigCoreDataNum;
+        smallCoreDataNum_ = tilingData->smallCoreDataNum;
+        lastCoreDataNum_ = tilingData->lastCoreDataNum;
+        tileLength_ = tilingData->tileDataNum;
+
+        if (coreIdx < bigCoreNum_) {
+            startOffset_ = coreIdx * bigCoreDataNum_;
+            processLength_ = bigCoreDataNum_;
+        } else {
+            startOffset_ = bigCoreNum_ * bigCoreDataNum_ + (coreIdx - bigCoreNum_) * smallCoreDataNum_;
+            processLength_ = smallCoreDataNum_;
+        }
+        if (coreIdx == coreNum_ - 1U) {
+            processLength_ = lastCoreDataNum_;
+        }
+
+        gradsGm_.SetGlobalBuffer((__gm__ T*)grads + startOffset_, processLength_);
+        activationsGm_.SetGlobalBuffer((__gm__ T*)activations + startOffset_, processLength_);
+        yGm_.SetGlobalBuffer((__gm__ T*)y + startOffset_, processLength_);
+
+        factorPos_ = tilingData->scale;
+        factorNeg_ = tilingData->alpha * tilingData->scale * tilingData->inputScale;
+        factorNegBias_ = (tilingData->inputScale == 0.0F) ? 0.0F : (factorNeg_ / tilingData->inputScale);
+        inputScale_ = tilingData->inputScale;
+        unitFactorPos_ = IsNearlyOne(factorPos_);
+        unitFactorNeg_ = IsNearlyOne(factorNeg_);
+        unitInputScale_ = IsNearlyOne(inputScale_);
+
+        execLength_ = GetExecLength(processLength_);
+        pipe_->InitBuffer(gradsDirectBuf_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(actDirectBuf_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(yDirectBuf_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(maskBuf_, execLength_ * sizeof(uint8_t));
+        if constexpr (!std::is_same_v<T, float>) {
+            pipe_->InitBuffer(gradsBufF32_, execLength_ * sizeof(float));
+            pipe_->InitBuffer(actBufF32_, execLength_ * sizeof(float));
+        }
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (processLength_ == 0U) {
+            return;
+        }
+
+        LocalTensor<T> gradsLocal = gradsDirectBuf_.Get<T>();
+        LocalTensor<T> actLocal = actDirectBuf_.Get<T>();
+        LocalTensor<T> yLocal = yDirectBuf_.Get<T>();
+
+        if (processLength_ == tileLength_) {
+            DataCopy(gradsLocal, gradsGm_[0], processLength_);
+            DataCopy(actLocal, activationsGm_[0], processLength_);
+        } else {
+            AscendC::DataCopyParams copyParams;
+            copyParams.blockCount = 1;
+            copyParams.blockLen = processLength_ * sizeof(T);
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            AscendC::DataCopyPad(gradsLocal, gradsGm_[0], copyParams, {false, 0, 0, 0});
+            AscendC::DataCopyPad(actLocal, activationsGm_[0], copyParams, {false, 0, 0, 0});
+        }
+
+        MTE2ToVSync();
+        if constexpr (std::is_same_v<T, float>) {
+            ComputeFloatDirect(gradsLocal, actLocal, yLocal);
+        } else {
+            ComputeMixedDirect(gradsLocal, actLocal, yLocal);
+        }
+        VToMTE3Sync();
+
+        if (processLength_ == tileLength_) {
+            DataCopy(yGm_[0], yLocal, processLength_);
+        } else {
+            AscendC::DataCopyParams copyParams;
+            copyParams.blockCount = 1;
+            copyParams.blockLen = processLength_ * sizeof(T);
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            AscendC::DataCopyPad(yGm_[0], yLocal, copyParams);
+        }
+    }
+
+private:
+    __aicore__ inline bool IsNearlyOne(float value) const
+    {
+        return value > 0.999F && value < 1.001F;
+    }
+
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
+    {
+        return lhs < rhs ? lhs : rhs;
+    }
+
+    __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t factor) const
+    {
+        if (factor == 0U) {
+            return value;
+        }
+        return ((value + factor - 1U) / factor) * factor;
+    }
+
+    __aicore__ inline uint32_t GetExecLength(uint32_t length) const
+    {
+        uint32_t alignNum = ELU_GRAD_V2_BLOCK_BYTES / sizeof(T);
+        if (alignNum == 0U) {
+            return length;
+        }
+        return AlignUp(length, alignNum);
+    }
+
+    __aicore__ inline void MTE2ToVSync()
+    {
+        event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventId);
+        WaitFlag<HardEvent::MTE2_V>(eventId);
+    }
+
+    __aicore__ inline void VToMTE3Sync()
+    {
+        event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventId);
+        WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+
+    __aicore__ inline void ComputeFloatDirect(
+        LocalTensor<float> gradsRaw, LocalTensor<float> actRaw, LocalTensor<float> yRaw)
+    {
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+        CompareScalar(mask, actRaw, 0.0F, CMPMODE::LE, execLength_);
+
+        if constexpr (IS_RESULT_MODE) {
+            Adds(yRaw, actRaw, factorNegBias_, execLength_);
+            if (!unitInputScale_) {
+                Muls(yRaw, yRaw, inputScale_, execLength_);
+            }
+            Mul(yRaw, yRaw, gradsRaw, execLength_);
+        } else {
+            Muls(yRaw, actRaw, unitInputScale_ ? 1.0F : inputScale_, execLength_);
+            Exp(yRaw, yRaw, execLength_);
+            if (!unitFactorNeg_) {
+                Muls(yRaw, yRaw, factorNeg_, execLength_);
+            }
+            Mul(yRaw, yRaw, gradsRaw, execLength_);
+        }
+        Muls(actRaw, gradsRaw, unitFactorPos_ ? 1.0F : factorPos_, execLength_);
+        Select(yRaw, mask, yRaw, actRaw, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength_);
+    }
+
+    __aicore__ inline void ComputeMixedDirect(LocalTensor<T> gradsRaw, LocalTensor<T> actRaw, LocalTensor<T> yRaw)
+    {
+        LocalTensor<float> gradsF32 = gradsBufF32_.Get<float>();
+        LocalTensor<float> actF32 = actBufF32_.Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
+
+        if constexpr (std::is_same_v<T, bfloat16_t>) {
+            Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength_);
+            Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength_);
+            PipeBarrier<PIPE_V>();
+            CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength_);
+        } else {
+            CompareScalar(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength_);
+            Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength_);
+            Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength_);
+            PipeBarrier<PIPE_V>();
+        }
+
+        if constexpr (IS_RESULT_MODE) {
+            Adds(actF32, actF32, factorNegBias_, execLength_);
+            if (!unitInputScale_) {
+                Muls(actF32, actF32, inputScale_, execLength_);
+            }
+            Mul(actF32, actF32, gradsF32, execLength_);
+        } else {
+            if (!unitInputScale_) {
+                Muls(actF32, actF32, inputScale_, execLength_);
+            }
+            Exp(actF32, actF32, execLength_);
+            if (!unitFactorNeg_) {
+                Muls(actF32, actF32, factorNeg_, execLength_);
+            }
+            Mul(actF32, actF32, gradsF32, execLength_);
+        }
+        if (!unitFactorPos_) {
+            Muls(gradsF32, gradsF32, factorPos_, execLength_);
+        }
+        PipeBarrier<PIPE_V>();
+        Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength_);
+        PipeBarrier<PIPE_V>();
+        Cast(yRaw, gradsF32, RoundMode::CAST_RINT, execLength_);
+        PipeBarrier<PIPE_V>();
+    }
+
+private:
+    TPipe* pipe_ = nullptr;
+    TBuf<QuePosition::VECCALC> gradsDirectBuf_;
+    TBuf<QuePosition::VECCALC> actDirectBuf_;
+    TBuf<QuePosition::VECCALC> yDirectBuf_;
+    TBuf<QuePosition::VECCALC> maskBuf_;
+    TBuf<QuePosition::VECCALC> gradsBufF32_;
+    TBuf<QuePosition::VECCALC> actBufF32_;
+    GlobalTensor<T> gradsGm_;
+    GlobalTensor<T> activationsGm_;
+    GlobalTensor<T> yGm_;
+
+    uint32_t coreNum_ = 0U;
+    uint32_t bigCoreNum_ = 0U;
+    uint32_t bigCoreDataNum_ = 0U;
+    uint32_t smallCoreDataNum_ = 0U;
+    uint32_t lastCoreDataNum_ = 0U;
+    uint32_t startOffset_ = 0U;
+    uint32_t processLength_ = 0U;
+    uint32_t tileLength_ = 0U;
+    uint32_t execLength_ = 0U;
+    float factorPos_ = 1.0F;
+    float factorNeg_ = 1.0F;
+    float factorNegBias_ = 1.0F;
+    float inputScale_ = 1.0F;
+    bool unitFactorPos_ = false;
+    bool unitFactorNeg_ = false;
+    bool unitInputScale_ = false;
+};
 
 template <typename T, bool IS_RESULT_MODE>
 class KernelEluGradV2Float16AlignedFast {

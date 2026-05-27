@@ -14,6 +14,7 @@
  #include "elu_grad_v2.h"
 
 using NsEluGradV2::KernelEluGradV2;
+using NsEluGradV2::KernelEluGradV2SingleTile;
 using NsEluGradV2::KernelEluGradV2Float16AlignedFast;
 using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
  
@@ -27,6 +28,14 @@ using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
     AscendC::TPipe pipe;
     if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_SAFE_RESULT) {
         KernelEluGradV2<DTYPE_X, true> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_SINGLE_TILE_EXP) {
+        KernelEluGradV2SingleTile<DTYPE_X, false> op;
+        op.Init(grads, activations, y, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_SINGLE_TILE_RESULT) {
+        KernelEluGradV2SingleTile<DTYPE_X, true> op;
         op.Init(grads, activations, y, &tilingData, &pipe);
         op.Process();
     } else if constexpr (schMode == ELU_GRAD_V2_TPL_SCH_MODE_MIXED_EXP_FAST) {
