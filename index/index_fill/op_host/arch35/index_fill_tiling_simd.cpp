@@ -223,6 +223,7 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << "\n blockTailTileNumQ: " << tilingData->blockTailTileNumQ;
     info << "\n blockTailUbFactorQ: " << tilingData->blockTailUbFactorQ;
     info << "\n blockTailUbTailQ: " << tilingData->blockTailUbTailQ;
+    info << "\n indicesUbFactor: " << tilingData->indicesUbFactor;
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
 }
 
