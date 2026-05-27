@@ -109,20 +109,12 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     const auto attrs = context->GetAttrs();
-    if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
-        return false;
-    } 
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
 
     const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
-    if (strides == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value");
-        return false;
-    }
-    if (strides->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "strides length", std::to_string(strides->GetSize()), std::to_string(CONV_BACKPROP_SHAPE_DIM));
-        return false;
-    }
+    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(strides->GetSize() != CONV_BACKPROP_SHAPE_DIM, 
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "strides length", std::to_string(strides->GetSize()), std::to_string(CONV_BACKPROP_SHAPE_DIM)), return false);
     const int64_t *strides_data = static_cast<const int64_t *>(strides->GetData());
     std::vector<int64_t> normalized_strides(strides->GetSize(), 0);
     const ge::Format input_format = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
@@ -130,24 +122,20 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
 
     // check param limit
-    if (normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1) {
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "stride_n or stride_c", std::to_string(normalized_strides[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_strides[NCDHW_C_INDEX]), "1");
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_strides[NCDHW_D_INDEX],
-                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(normalized_strides[NCDHW_D_INDEX]), FormatString("The value of stride_d must be [%d, %d]", STRIDE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_strides[NCDHW_H_INDEX],
-                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER))) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(normalized_strides[NCDHW_H_INDEX]), FormatString("The value of stride_h must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_strides[NCDHW_W_INDEX], static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER))) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(normalized_strides[NCDHW_W_INDEX]), FormatString("The value of stride_w must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1,
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "stride_n or stride_c", std::to_string(normalized_strides[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_strides[NCDHW_C_INDEX]), "1"),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_D_INDEX],
+                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(normalized_strides[NCDHW_D_INDEX]), FormatString("The value of stride_d must be [%d, %d]", STRIDE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_H_INDEX],
+                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_h", std::to_string(normalized_strides[NCDHW_H_INDEX]), FormatString("The value of stride_h must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_W_INDEX], static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_w", std::to_string(normalized_strides[NCDHW_W_INDEX]), FormatString("The value of stride_w must be [%d, %d]", STRIDE_LOWER, STRIDE_UPPER).c_str()),
+        return false);
         
     // stride attrs
     runInfoV2.stride_d = normalized_strides[NCDHW_D_INDEX];
@@ -159,52 +147,41 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
 static bool ValidateDilationsBasicInfo(const char* op_name, const gert::RuntimeAttrs* attrs,
     const gert::ContinuousVector*& dilations)
 {
-    if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
-        return false;
-    }
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
     dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
-    if (dilations == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value");
-        return false;
-    }
-    if (dilations->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilations length", std::to_string(dilations->GetSize()), std::to_string(CONV_BACKPROP_SHAPE_DIM));
-        return false;
-    }
+    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(dilations->GetSize() != CONV_BACKPROP_SHAPE_DIM, 
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilations length", std::to_string(dilations->GetSize()), std::to_string(CONV_BACKPROP_SHAPE_DIM)), return false);
     return true;
 }
 
 static bool CheckDilationsNC(const char* op_name, const std::vector<int64_t>& normalized_dilations)
 {
-    if (normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1) {
+    OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, 
         OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", 
-            std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1");
-        return false;
-    }
+            std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1"),
+        return false);
     return true;
 }
 
 static bool CheckDilationsRange(const char* op_name, const std::vector<int64_t>& normalized_dilations, int32_t dilation_limit)
 {
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
-            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER))) {
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER)), 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_d", std::to_string(normalized_dilations[NCDHW_D_INDEX]), 
-            FormatString("The value of dilation_d must be [%d, %d]", DILATION_LOWWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
-            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
+            FormatString("The value of dilation_d must be [%d, %d]", DILATION_LOWWER, SHAPE_UPPER).c_str()), 
+        return false);
+    
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit)), 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_h", std::to_string(normalized_dilations[NCDHW_H_INDEX]), 
-            FormatString("The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],
-            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit))) {
+            FormatString("The value of dilation_h must be [%d, %d]", DILATION_LOWWER, dilation_limit).c_str()), 
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],
+            static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit)), 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "dilation_w", std::to_string(normalized_dilations[NCDHW_W_INDEX]), 
-            FormatString("The value of dilation_w must be [%d, %d]", DILATION_LOWWER, dilation_limit).c_str());
-        return false;
-    }
+            FormatString("The value of dilation_w must be [%d, %d]", DILATION_LOWWER, dilation_limit).c_str()),
+        return false);
     return true;
 }
 
@@ -269,20 +246,11 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs *attrs, Conv3dBpF
 
 static bool ValidateGroupsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, int32_t& groups)
 {
-    if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
-        return false;
-    }
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
     const auto groups_attr = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);
-    if (groups_attr == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value");
-        return false;
-    }
+    OP_CHECK_IF(groups_attr == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"), return false);
     groups = static_cast<int32_t>(*groups_attr);
-    if (groups <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(groups), "The value of groups must be greater than 0");
-        return false;
-    }
+    OP_CHECK_IF(groups <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(groups), "The value of groups must be greater than 0"), return false);
     return true;
 }
 
@@ -365,26 +333,21 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
 
 bool ValidateInputShapeRange(const char *op_name, const std::vector<int64_t> &shape)
 {
-    if (!CheckRange<int64_t>(shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_batch", std::to_string(shape[NCDHW_N_INDEX]), FormatString("x_shape_batch must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_c", std::to_string(shape[NCDHW_C_INDEX]), FormatString("x_shape_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_d", std::to_string(shape[NCDHW_D_INDEX]), FormatString("x_shape_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_h", std::to_string(shape[NCDHW_H_INDEX]), FormatString("x_shape_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_w", std::to_string(shape[NCDHW_W_INDEX]), FormatString("x_shape_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_batch", std::to_string(shape[NCDHW_N_INDEX]), FormatString("x_shape_batch must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_c", std::to_string(shape[NCDHW_C_INDEX]), FormatString("x_shape_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_d", std::to_string(shape[NCDHW_D_INDEX]), FormatString("x_shape_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_h", std::to_string(shape[NCDHW_H_INDEX]), FormatString("x_shape_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x_shape_w", std::to_string(shape[NCDHW_W_INDEX]), FormatString("x_shape_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
     return true;
 }
 
@@ -402,10 +365,9 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
         CUBE_INNER_ERR_REPORT(op_name, "failed to get x shape.");
         return false;
     }
-    if (CONV_BACKPROP_SHAPE_DIM != inputShape->GetOriginShape().GetDimNum()) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "x origin shape dims", std::to_string(inputShape->GetOriginShape().GetDimNum()), FormatString("%ld", CONV_BACKPROP_SHAPE_DIM).c_str());
-        return false;
-    }
+    OP_CHECK_IF(CONV_BACKPROP_SHAPE_DIM != inputShape->GetOriginShape().GetDimNum(),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "x origin shape dims", std::to_string(inputShape->GetOriginShape().GetDimNum()), FormatString("%ld", CONV_BACKPROP_SHAPE_DIM).c_str()),
+        return false);
     std::vector<int64_t> normalized_input_shape(CONV_BACKPROP_SHAPE_DIM, 0);
     OP_CHECK_IF(!GetNCDHWShape(inputShape->GetOriginShape(), normalized_input_shape.data(), input_format),
         OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
@@ -462,26 +424,21 @@ static bool ValidateGradOutputDesc(const char* op_name, const gert::TilingContex
 
 static bool CheckGradOutputShapeRange(const char* op_name, const std::vector<int64_t>& normalized_dedy_shape)
 {
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_batch", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]), FormatString("out_backprop_batch must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_c", std::to_string(normalized_dedy_shape[NCDHW_C_INDEX]), FormatString("out_backprop_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(normalized_dedy_shape[NCDHW_D_INDEX]), FormatString("out_backprop_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_h", std::to_string(normalized_dedy_shape[NCDHW_H_INDEX]), FormatString("out_backprop_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_w", std::to_string(normalized_dedy_shape[NCDHW_W_INDEX]), FormatString("out_backprop_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_batch", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]), FormatString("out_backprop_batch must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_c", std::to_string(normalized_dedy_shape[NCDHW_C_INDEX]), FormatString("out_backprop_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(normalized_dedy_shape[NCDHW_D_INDEX]), FormatString("out_backprop_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_h", std::to_string(normalized_dedy_shape[NCDHW_H_INDEX]), FormatString("out_backprop_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dedy_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_w", std::to_string(normalized_dedy_shape[NCDHW_W_INDEX]), FormatString("out_backprop_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
     return true;
 }
 
@@ -548,36 +505,30 @@ static bool ValidateOutputDescBasic(const char* op_name, const gert::TilingConte
 static bool ValidateFilterShapeC(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2,
     const std::vector<int64_t>& normalized_output_shape, int32_t& filter_shape_ci)
 {
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(normalized_output_shape[NCDHW_C_INDEX]), FormatString("filter_shape_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_output_shape[NCDHW_C_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(normalized_output_shape[NCDHW_C_INDEX]), FormatString("filter_shape_c must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
     filter_shape_ci = normalized_output_shape[NCDHW_C_INDEX];
-    if (filter_shape_ci <= 0) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(filter_shape_ci), "filter_shape_c must be a positive number");
-        return false;
-    }
-    if (runInfoV2.ci % filter_shape_ci != 0) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), FormatString("x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci).c_str());
-        return false;
-    }
+    OP_CHECK_IF(filter_shape_ci <= 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(filter_shape_ci), "filter_shape_c must be a positive number"),
+        return false);
+    OP_CHECK_IF(runInfoV2.ci % filter_shape_ci != 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "filter_shape_c", std::to_string(runInfoV2.ci), FormatString("x_channel(%d) %% filter_channel(%d) != 0", runInfoV2.ci, filter_shape_ci).c_str()),
+        return false);
     return true;
 }
 
 static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>& normalized_output_shape)
 {
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_d", std::to_string(normalized_output_shape[NCDHW_D_INDEX]), FormatString("output_shape_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_h", std::to_string(normalized_output_shape[NCDHW_H_INDEX]), FormatString("output_shape_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange<int64_t>(normalized_output_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER))) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_w", std::to_string(normalized_output_shape[NCDHW_W_INDEX]), FormatString("output_shape_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_output_shape[NCDHW_D_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_d", std::to_string(normalized_output_shape[NCDHW_D_INDEX]), FormatString("output_shape_d must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_output_shape[NCDHW_H_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_h", std::to_string(normalized_output_shape[NCDHW_H_INDEX]), FormatString("output_shape_h must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_output_shape[NCDHW_W_INDEX], static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "output_shape_w", std::to_string(normalized_output_shape[NCDHW_W_INDEX]), FormatString("output_shape_w must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
     return true;
 }
 
@@ -663,36 +614,25 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     int64_t wo_expect =
         (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
         runInfoV2.stride_w + 1;
-    if (do_expect != runInfoV2.dout) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(runInfoV2.dout), FormatString("The out_backprop's D must be equal to the inferred D[%ld]", do_expect).c_str());
-        return false;
-    }
-    if (ho_expect != runInfoV2.ho) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_h", std::to_string(runInfoV2.ho), FormatString("The out_backprop's H must be equal to the inferred H[%ld]", ho_expect).c_str());
-        return false;
-    }
-    if (wo_expect != runInfoV2.wo) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_w", std::to_string(runInfoV2.wo), FormatString("The out_backprop's W must be equal to the inferred W[%ld]", wo_expect).c_str());
-        return false;
-    }
+    OP_CHECK_IF(do_expect != runInfoV2.dout,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(runInfoV2.dout), FormatString("The out_backprop's D must be equal to the inferred D[%ld]", do_expect).c_str()),
+        return false);
+    OP_CHECK_IF(ho_expect != runInfoV2.ho,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_h", std::to_string(runInfoV2.ho), FormatString("The out_backprop's H must be equal to the inferred H[%ld]", ho_expect).c_str()),
+        return false);
+    OP_CHECK_IF(wo_expect != runInfoV2.wo,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_w", std::to_string(runInfoV2.wo), FormatString("The out_backprop's W must be equal to the inferred W[%ld]", wo_expect).c_str()),
+        return false);
     return true;
 }
 
 static bool ValidatePadsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, const gert::ContinuousVector*& pads)
 {
-    if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value");
-        return false;
-    }
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
     pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
-    if (pads == nullptr) {
-        CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail.");
-        return false;
-    }
-    if (pads->GetSize() != CONV_BACKPROP_PADS_DIM) {
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()), std::to_string(CONV_BACKPROP_PADS_DIM));
-        return false;
-    }
+    OP_CHECK_IF(pads == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail."), return false);
+    OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM, 
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()), std::to_string(CONV_BACKPROP_PADS_DIM)), return false);
     return true;
 }
 
@@ -709,30 +649,18 @@ static void SetPadsData(Conv3dBpFilterV2RunInfo& runInfoV2, const int64_t* pads_
 
 static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
 {
-    if (!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_f", std::to_string(runInfoV2.pad_f), FormatString("The value of pad_f must be [%d, %d]", PAD_LOWWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange(runInfoV2.pad_b, PAD_LOWWER, SHAPE_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_b", std::to_string(runInfoV2.pad_b), FormatString("The value of pad_b must be [%d, %d]", PAD_LOWWER, SHAPE_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange(runInfoV2.pad_u, PAD_LOWWER, PAD_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_u", std::to_string(runInfoV2.pad_u), FormatString("The value of pad_u must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange(runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_d", std::to_string(runInfoV2.pad_d), FormatString("The value of pad_d must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange(runInfoV2.pad_l, PAD_LOWWER, PAD_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_l", std::to_string(runInfoV2.pad_l), FormatString("The value of pad_l must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str());
-        return false;
-    }
-    if (!CheckRange(runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_r", std::to_string(runInfoV2.pad_r), FormatString("The value of pad_r must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str());
-        return false;
-    }
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_f", std::to_string(runInfoV2.pad_f), FormatString("The value of pad_f must be [%d, %d]", PAD_LOWWER, SHAPE_UPPER).c_str()), return false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_b, PAD_LOWWER, SHAPE_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_b", std::to_string(runInfoV2.pad_b), FormatString("The value of pad_b must be [%d, %d]", PAD_LOWWER, SHAPE_UPPER).c_str()), return false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_u, PAD_LOWWER, PAD_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_u", std::to_string(runInfoV2.pad_u), FormatString("The value of pad_u must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str()), return false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_d", std::to_string(runInfoV2.pad_d), FormatString("The value of pad_d must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str()), return false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_l, PAD_LOWWER, PAD_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_l", std::to_string(runInfoV2.pad_l), FormatString("The value of pad_l must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str()), return false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER), 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "pad_r", std::to_string(runInfoV2.pad_r), FormatString("The value of pad_r must be [%d, %d]", PAD_LOWWER, PAD_UPPER).c_str()), return false);
     return true;
 }
 
