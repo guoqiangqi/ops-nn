@@ -1,0 +1,19 @@
+{
+  "op_type": "MedianCustom",
+  "op_list": [
+    {
+      "bin_filename": "MedianCustom_fp32",
+      "inputs": [
+        {"name": "input", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+      ],
+      "attrs": [
+        {"name": "dim", "dtype": "int", "value": 0, "paramType": "required"},
+        {"name": "keepdim", "dtype": "bool", "value": false, "paramType": "required"}
+      ],
+      "outputs": [
+        {"name": "values", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "indices", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+      ]
+    }
+  ]
+}
