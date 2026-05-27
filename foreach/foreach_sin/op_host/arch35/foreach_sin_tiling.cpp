@@ -46,15 +46,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static int64_t CeilDiv(int64_t a, int64_t b)
-{
-    return (a + b - 1) / b;
-}
 
-static int64_t AlignUp(int64_t value, int64_t alignment)
-{
-    return (value + alignment - 1) / alignment * alignment;
-}
 
 static ge::graphStatus ForeachSinTilingFunc(gert::TilingContext* context)
 {
@@ -91,10 +83,10 @@ static ge::graphStatus ForeachSinTilingFunc(gert::TilingContext* context)
         maxTensorElements = std::max(maxTensorElements, elemCount);
     }
 
-    int64_t perCoreElements = std::max(MIN_PER_CORE_ELEMENTS, CeilDiv(maxTensorElements, maxCoreNum));
-    perCoreElements = AlignUp(perCoreElements, ALIGN_SIZE);
+    int64_t perCoreElements = std::max(MIN_PER_CORE_ELEMENTS, Ops::Base::CeilDiv(maxTensorElements, maxCoreNum));
+    perCoreElements = Ops::Base::CeilAlign(perCoreElements, ALIGN_SIZE);
     int32_t needCoreNum = static_cast<int32_t>(
-        std::min(maxCoreNum, CeilDiv(maxTensorElements, perCoreElements)));
+        std::min(maxCoreNum, Ops::Base::CeilDiv(maxTensorElements, perCoreElements)));
     needCoreNum = std::max(1, needCoreNum);
 
     ForeachSinTilingData* tiling = context->GetTilingData<ForeachSinTilingData>();
