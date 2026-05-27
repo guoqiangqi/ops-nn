@@ -443,18 +443,18 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
 
 static aclnnStatus CheckInputDtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    if (!CheckType(params.x1->GetDataType(), x1_DTYPE_SUPPORT_LIST)) {
+    if (!CheckType(params.x1->GetDataType(), X1_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1", op::ToString(params.x1->GetDataType()).GetString(),
             FormatString("the dtype of x1 must be in dtype support list %s",
-                op::ToString(x1_DTYPE_SUPPORT_LIST).GetString()).c_str());
+                op::ToString(X1_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!CheckType(params.x2->GetDataType(), x2_DTYPE_SUPPORT_LIST)) {
+    if (!CheckType(params.x2->GetDataType(), X2_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2", op::ToString(params.x2->GetDataType()).GetString(),
             FormatString("the dtype of x2 must be in dtype support list %s",
-                op::ToString(x2_DTYPE_SUPPORT_LIST).GetString()).c_str());
+                op::ToString(X2_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -486,7 +486,7 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
                 op::ToString(YREF_DTYPE_SUPPORT_LIST).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    OP_LOGD("QuantBatchMatmulInplaceAdd CheckMxfp8DtypeVaild success.");
+    OP_LOGD("QuantBatchMatmulInplaceAdd CheckMxfp8DtypeValid success.");
     return ACLNN_SUCCESS;
 }
 
