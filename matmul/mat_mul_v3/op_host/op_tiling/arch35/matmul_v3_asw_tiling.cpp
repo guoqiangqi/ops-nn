@@ -338,6 +338,14 @@ void MatMulV3AswTiling::FormulateLoadBalanceBlock()
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
         L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
+    constexpr uint64_t EXPERIMENT_BASE_K = 32;
+    OP_LOGI(args_.opName, "lwjlwjlwj");
+    if (kValueAlign >= EXPERIMENT_BASE_K && kValueMax >= EXPERIMENT_BASE_K) {
+        OP_LOGI(args_.opName, "MatMulV3 experiment force baseK from %lu to %lu.",
+                std::min(kValueAlign, kValueMax), EXPERIMENT_BASE_K);
+        runInfo_.baseK = EXPERIMENT_BASE_K;
+        return;
+    }
     runInfo_.baseK = std::min(kValueAlign, kValueMax);
 }
 
