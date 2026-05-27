@@ -97,6 +97,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Init(GM_A
     blockIdx_ = GetBlockIdx();
     realCoreNum_ = tiling_->realCoreNum;
     dimH_ = tiling_->dim2H / DIM_HALVE;
+    hBlockFactor_ = dimH_;
     vfLenT_ = Ops::Base::GetVRegSize() / sizeof(T);
     hUbFactor_ = tiling_->hUbFactor;
     bUbFactor_ = tiling_->bUbFactor;
@@ -201,7 +202,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeTi
         hLoopTimes_ = (hPreBlockNum_ + hUbFactor_ - 1) / hUbFactor_;
         hTailNum_ = hPreBlockNum_ - hUbFactor_ * (hLoopTimes_ - 1);
 
-        int64_t tailBcoreNum = dimH_ - bBlockFactor_ * (bCore_ - 1);
+        int64_t tailBcoreNum = dimB_ - bBlockFactor_ * (bCore_ - 1);
         bPreBlockNum_ = bBlockIdx_ == (bCore_ - 1) ? tailBcoreNum : bBlockFactor_;
         bLoopTimes_ = (bPreBlockNum_ + bUbFactor_ - 1) / bUbFactor_;
         bTailNum_ = bPreBlockNum_ - bUbFactor_ * (bLoopTimes_ - 1);
@@ -269,17 +270,17 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::CopyIn(in
     int64_t blockLen)
 {
     LocalTensor<T> xDTypeUb = inQueX_.AllocTensor<T>();
-    DataCopyPadParams padParams{false, 0, 0, 0};
-
+    DataCopyPadExtParams<T> padParams = { false, 0, 0, 0 };
+    DataCopyExtParams copyParams = { 1, 0, 0, 0, 0 };
     if constexpr(isInterleaved) {
-        DataCopyParams copyParams;
+        
         copyParams.blockCount = 1;
-        copyParams.blockLen = DIM_HALVE * blockLen * sizeof(T);
+        copyParams.blockLen = blockLen * sizeof(T);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
         DataCopyPad(xDTypeUb, xGm_[gmOffset], copyParams, padParams);
     } else {
-        DataCopyParams copyParams;
+
         copyParams.blockCount = count;
         copyParams.blockLen = blockLen * sizeof(T);
         copyParams.srcStride = (dimH_ * DIM_HALVE - blockLen) * sizeof(T);
@@ -324,7 +325,12 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
         vfLen = VF_LEN_FP32;
     }
     int64_t oneBlockNum = BLOCK_SIZE / sizeof(T);
-    int64_t alignDim1Out = ((dim1OnceSize + oneBlockNum - 1) / oneBlockNum) * oneBlockNum;
+    int64_t alignDim1Out = 0;
+    if constexpr(isInterleaved) {
+        alignDim1Out = ((dim1OnceSize + oneBlockNum - 1) / oneBlockNum) * oneBlockNum;
+    } else {
+        alignDim1Out = alignDim1In;
+    }
     uint16_t dim1VfTimes = dim1OnceSize / VF_LEN_FP32;
     uint32_t tail = dim1OnceSize % VF_LEN_FP32;
     uint16_t tailTimes = 0;
@@ -356,19 +362,34 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
                 AscendC::MicroAPI::AddrReg srcIdxOffset =
                     AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, vfLen);
-                if constexpr(sizeof(T) == sizeof(half)) {
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
-                        srcIdxOffset);
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
-                        srcIdxOffset);
-                    AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask);
-                    AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask);
+                if constexpr(isInterleaved) {
+                    if constexpr(sizeof(T) == sizeof(half)) {
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
+                            srcIdxOffset);
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
+                            srcIdxOffset);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask);
+                    } else {
+                        // float
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1F, x1UbAddr, srcIdxOffset);
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2F, x2UbAddr, srcIdxOffset);
+                    }
+                    AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 } else {
-                    // float
-                    AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1F, x1UbAddr, srcIdxOffset);
-                    AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2F, x2UbAddr, srcIdxOffset);
+                    if constexpr(sizeof(T) == sizeof(half)) {
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
+                            srcIdxOffset);
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
+                            srcIdxOffset);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, mask);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, mask);
+                    } else {
+                        // float
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1DeF, x1UbAddr, srcIdxOffset);
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2DeF, x2UbAddr, srcIdxOffset);
+                    }
                 }
-                AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask);
@@ -392,19 +413,34 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
             AscendC::MicroAPI::AddrReg srcIdxOffset1 = AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In);
             AscendC::MicroAPI::AddrReg outOffset1 = AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out);
             for (uint16_t ti = 0; ti < tailTimes; ti++) {
-                if constexpr(sizeof(T) == sizeof(half)) {
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddrT,
-                        srcIdxOffset1);
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
-                        srcIdxOffset1);
-                    AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, maskT);
-                    AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, maskT);
+                if constexpr(isInterleaved) {
+                    if constexpr(sizeof(T) == sizeof(half)) {
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddrT,
+                            srcIdxOffset1);
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
+                            srcIdxOffset1);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, maskT);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, maskT);
+                    } else {
+                        // float
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1F, x1UbAddrT, srcIdxOffset1);
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2F, x2UbAddrT, srcIdxOffset1);
+                    }
+                    AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 } else {
-                    // float
-                    AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1F, x1UbAddr, srcIdxOffset1);
-                    AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2F, x2UbAddr, srcIdxOffset1);
+                    if constexpr(sizeof(T) == sizeof(half)) {
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddrT,
+                            srcIdxOffset1);
+                        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
+                            srcIdxOffset1);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, maskT);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, maskT);
+                    } else {
+                        // float
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1DeF, x1UbAddrT, srcIdxOffset1);
+                        AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX2DeF, x2UbAddrT, srcIdxOffset1);
+                    }
                 }
-                AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, maskT);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, maskT);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, maskT);
@@ -418,9 +454,9 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                 AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2DeF, maskT);
                 if constexpr(sizeof(T) == sizeof(half)) {
                     AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, maskT);
-                    DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swigluUbAddr, outTReg, outOffset1, maskT);
+                    DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swigluUbAddrT, outTReg, outOffset1, maskT);
                 } else {
-                    DataCopy(swigluUbAddr, (MicroAPI::RegTensor<T> &)outFReg, outOffset1, maskT);
+                    DataCopy(swigluUbAddrT, (MicroAPI::RegTensor<T> &)outFReg, outOffset1, maskT);
                 }
             }
         }
@@ -434,7 +470,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::CopyOut(i
     LocalTensor<T> outputUb = outQueY_.DeQue<T>();
     outQueY_.EnQue(outputUb);
 
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams = { 1, 0, 0, 0, 0 };
     if constexpr(isInterleaved) {
         copyParams.blockCount = 1;
         copyParams.dstStride = 0;

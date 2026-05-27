@@ -39,7 +39,7 @@ constexpr int64_t INTERLEAVED_INDEX = 4;
 
 constexpr int64_t CONST_2 = 2;
 constexpr int64_t CONST_4 = 4;
-constexpr int64_t CONST_7 = 4; // inputUb = 2x*db outputUb = x*db vectorUb = x
+constexpr int64_t CONST_7 = 7; // inputUb = 2x*db outputUb = x*db vectorUb = x
 constexpr int64_t CONST_8 = 8; // int64 size is 8
 constexpr int64_t DB_BUFFER = 2;
 
