@@ -40,15 +40,6 @@ static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachSignTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIGN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachAcosTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -328,15 +319,6 @@ static ge::graphStatus Tiling4ForeachSigmoidTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachSinTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachSinhTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -472,10 +454,6 @@ IMPL_OP_OPTILING(ForeachAbs)
 
 IMPL_OP_OPTILING(ForeachCopy)
     .Tiling(Tiling4ForeachCopyTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSign)
-    .Tiling(Tiling4ForeachSignTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachAcos)
@@ -616,10 +594,6 @@ IMPL_OP_OPTILING(ForeachRoundOffNumber)
 
 IMPL_OP_OPTILING(ForeachSigmoid)
     .Tiling(Tiling4ForeachSigmoidTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSin)
-    .Tiling(Tiling4ForeachSinTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSinh)
