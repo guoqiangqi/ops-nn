@@ -206,9 +206,8 @@ static bool IsSortEnable(const aclTensor *self) {
           inputSize *= inputShape.GetDim(i);
       }
       
-      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE &&
+      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE && 
           inputShape.GetDim(tmpDim - 1) < MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
-          OP_LOGI("aclnn topk int64 type aicpu");
           return false;
       }
   }
