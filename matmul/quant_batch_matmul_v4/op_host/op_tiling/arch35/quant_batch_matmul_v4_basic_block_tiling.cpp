@@ -180,7 +180,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateInputParam() const
 
     OP_TILING_CHECK(
         basicBlockParam_.groupSize < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", basicBlockParam_.groupSize, "must be >= 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", std::to_string(basicBlockParam_.groupSize).c_str(), "must be >= 0"),
         return false);
 
     return true;

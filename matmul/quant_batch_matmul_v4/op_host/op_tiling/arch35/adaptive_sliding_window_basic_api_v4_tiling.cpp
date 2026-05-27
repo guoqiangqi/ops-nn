@@ -224,17 +224,17 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckGroupValidInPertileMode() const
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeM", inputParams_.groupSizeM, "must be 1 in G-B quantification"),
+            inputParams_.opName, "groupSizeM", std::to_string(inputParams_.groupSizeM).c_str(), "must be 1 in G-B quantification"),
         return false);
     OP_TILING_CHECK(
         inputParams_.groupSizeK != PER_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeK", inputParams_.groupSizeK, "must be 128 in G-B quantification"),
+            inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(), "must be 128 in G-B quantification"),
         return false);
     OP_TILING_CHECK(
         inputParams_.groupSizeN != PER_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeN", inputParams_.groupSizeN, "must be 128 in G-B quantification"),
+            inputParams_.opName, "groupSizeN", std::to_string(inputParams_.groupSizeN).c_str(), "must be 128 in G-B quantification"),
         return false);
     return true;
 }

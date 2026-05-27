@@ -52,14 +52,14 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
             return false);
     OP_CHECK_IF(
         inputParams_.groupSize <= 0 || inputParams_.kSize < inputParams_.groupSize,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", inputParams_.groupSize, "must be > 0 and < kSize"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "must be > 0 and < kSize"),
         return false);
     OP_CHECK_IF(inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", inputParams_.groupSize, "must be 32 aligned"),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "must be 32 aligned"),
              return false);
     // A8W4 Nz场景要求n为32B对齐
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "nSize", inputParams_.nSize, "must be aligned to 64 in NZ format"),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(), "must be aligned to 64 in NZ format"),
             return false);
     return true;
 }
@@ -68,11 +68,11 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
     OP_CHECK_IF(
         inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "kSize", inputParams_.kSize, "must be aligned to 32 and > 32"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(), "must be aligned to 32 and > 32"),
         return false);
 
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
-             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y", inputParams_.cDtype, "only DT_BF16 or DT_FLOAT16"),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), "only DT_BF16 or DT_FLOAT16"),
              return false);
 
     bool a8w4Flag = (inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||

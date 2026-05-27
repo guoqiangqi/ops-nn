@@ -30,7 +30,7 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV4(gert::InferShapeContext* 
          dim_b < QUANT_BATCH_MATMUL_V4_MIN_SHAPE_SIZE || dim_b > QUANT_BATCH_MATMUL_V4_MAX_SHAPE_SIZE)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             context->GetNodeName(), "x1, x2", (std::to_string(dim_a) + ", " + std::to_string(dim_b)).c_str(),
-            "维度数量必须在区间[2, 6]内");
+            "dim num must be in [2, 6]");
         return ge::GRAPH_FAILED;
     }
     // first transpose attr is transpose_x1, its index is 2 and bias input tensor index is 2, is_x2_packed is true

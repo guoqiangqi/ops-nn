@@ -195,13 +195,13 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2TableShape() const
     OP_TILING_CHECK(
         ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) * singleLutSize != inputParams_.x2TableKSize,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            inputParams_.opName, "x2TableKSize", inputParams_.x2TableKSize,
+            inputParams_.opName, "x2TableKSize", std::to_string(inputParams_.x2TableKSize).c_str(),
             "should be ceilDiv(kSize, groupSizeK) * singleLutSize"),
         return false);
     OP_TILING_CHECK(
         ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN) != inputParams_.x2TableNSize,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            inputParams_.opName, "x2TableNSize", inputParams_.x2TableNSize, "should be ceilDiv(nSize, groupSizeN)"),
+            inputParams_.opName, "x2TableNSize", std::to_string(inputParams_.x2TableNSize).c_str(), "should be ceilDiv(nSize, groupSizeN)"),
         return false);
     return true;
 }
@@ -221,21 +221,21 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape 
     // bias shape必须等于shapeN
     OP_TILING_CHECK(
         biasShape != nullptr && static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias", biasShape->GetStorageShape().GetDim(0), "must equal nSize"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias", std::to_string(biasShape->GetStorageShape().GetDim(0)).c_str(), "must equal nSize"),
         return false);
     // offset shape必须是1或shapeN
     OP_TILING_CHECK(
         offsetShape != nullptr &&
             !(offsetShape->GetStorageShape().GetDim(0) == 1 ||
               static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Offset", offsetShape->GetStorageShape().GetDim(0), "must be 1 or nSize"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Offset", std::to_string(offsetShape->GetStorageShape().GetDim(0)).c_str(), "must be 1 or nSize"),
         return false);
     // scale维数必须存在
     OP_TILING_CHECK(scaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2Scale does not exist"),
                     return false);
     // scale维数必须是1维
     OP_TILING_CHECK(scaleShape->GetStorageShape().GetDimNum() != 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale", scaleShape->GetStorageShape().GetDimNum(), "must be 1"),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale", std::to_string(scaleShape->GetStorageShape().GetDimNum()).c_str(), "must be 1"),
                     return false);
     // 当x1为INT8时，支持perchannel量化模式
     OP_TILING_CHECK(
@@ -321,7 +321,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckOffset(const gert::StorageShape* o
         // x2Offset维数只能是1维
         OP_TILING_CHECK(
             offsetShape->GetStorageShape().GetDimNum() != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Offset", offsetShape->GetStorageShape().GetDimNum(), "must be 1 dimension"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Offset", std::to_string(offsetShape->GetStorageShape().GetDimNum()).c_str(), "must be 1 dimension"),
             return false);
     }
     return true;
