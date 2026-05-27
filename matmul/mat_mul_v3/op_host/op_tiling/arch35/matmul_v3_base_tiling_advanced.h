@@ -236,13 +236,13 @@ protected:
             }
         } catch (const std::out_of_range &e) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                args_.opName, "x1, x2, y, bias",
+                args_.opName, "self, mat2, out, bias",
                 Ops::NN::FormatString(
                     "%s, %s, %s, %s", Ops::Base::ToString(args_.aType).c_str(),
                     Ops::Base::ToString(args_.bType).c_str(), Ops::Base::ToString(args_.cType).c_str(),
                     Ops::Base::ToString(args_.biasType).c_str())
                     .c_str(),
-                Ops::NN::FormatString("The dtypes of %s must be within the range %s.", "x1/x2/y/bias", "matmul_tiling dtypeMap")
+                Ops::NN::FormatString("The dtypes of %s must be within the range %s.", "self/mat2/out/bias", "matmul_tiling dtypeMap")
                     .c_str());
             return ge::GRAPH_FAILED;
         }

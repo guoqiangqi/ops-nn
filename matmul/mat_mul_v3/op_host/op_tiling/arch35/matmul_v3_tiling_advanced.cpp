@@ -89,7 +89,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
 
     if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            args.opName, "x1, x2, y, bias",
+            args.opName, "self, mat2, out, bias",
             Ops::NN::FormatString(
                 "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
                 Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
@@ -97,12 +97,12 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
                 "%s must be %s.",
-                "x1, x2, y, bias", "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y, bias", "FLOAT")
+                "self, mat2, out, bias", "{FLOAT16, FLOAT, BF16}", "self/mat2", "FLOAT16 or BF16", "out, bias", "FLOAT")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            args.opName, "x1, x2, y",
+            args.opName, "self, mat2, out",
             Ops::NN::FormatString(
                 "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
                 Ops::Base::ToString(args.cType).c_str())
@@ -110,7 +110,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
                 "%s must be %s.",
-                "x1, x2, y", "{FLOAT16, FLOAT, BF16}", "x1/x2", "FLOAT16 or BF16", "y", "FLOAT")
+                "self, mat2, out", "{FLOAT16, FLOAT, BF16}", "self/mat2", "FLOAT16 or BF16", "out", "FLOAT")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -333,8 +333,8 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            args_.opName, "output", Ops::NN::FormatString("%zu", cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dim of %s must be at least %d.", "output", 2).c_str());
+            args_.opName, "out", Ops::NN::FormatString("%zu", cDimNum).c_str(),
+            Ops::NN::FormatString("The shape dim of %s must be at least %d.", "out", 2).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -381,7 +381,7 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
                 Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%ld).", "Shape[-1]", "bias", "Shape[-1]", "output", nOriValue)
+                    "%s of %s must be equal to %s of %s (%ld).", "Shape[-1]", "bias", "Shape[-1]", "out", nOriValue)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
