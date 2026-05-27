@@ -55,6 +55,7 @@ public:
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config_310p_910;
         config_310p_910.Input("x")
@@ -213,7 +214,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "dynamic_quant_v2_apt");
-        this->AICore().AddConfig("ascend950", config950);
+        // this->AICore().AddConfig("ascend950", config950);
     }
 };
 

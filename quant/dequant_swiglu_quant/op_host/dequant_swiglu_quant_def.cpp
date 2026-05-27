@@ -103,7 +103,7 @@ class DequantSwigluQuant : public OpDef
 
     this->AICore().AddConfig("ascend910b");
     this->AICore().AddConfig("ascend910_93");
-
+    this->AICore().AddConfig("ascend950");
     OpAICoreConfig config_950;
     config_950.Input("x")
         .ParamType(REQUIRED)
@@ -562,7 +562,7 @@ class DequantSwigluQuant : public OpDef
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true)
         .ExtendCfgInfo("opFile.value", "dequant_swiglu_quant_apt");
-    this->AICore().AddConfig("ascend950", config_950);
+    // this->AICore().AddConfig("ascend950", config_950);
 
     OpAICoreConfig config_kirin = GetKirinCoreConfig();
     this->AICore().AddConfig("kirinx90", config_kirin);
