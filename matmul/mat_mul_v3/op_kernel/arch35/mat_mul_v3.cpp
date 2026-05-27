@@ -100,7 +100,7 @@ __global__ __aicore__ void mat_mul_v3(
     using bLayout = std::conditional_t<
         (format_x2 == CubeFormat::NZ), std::conditional_t<bTran, layout::Zn, layout::Nz>,
         std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>>;
-#if IS_BLAZE
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)) && IS_BLAZE
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<
         bTran,
