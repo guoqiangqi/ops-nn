@@ -320,7 +320,7 @@ def _process_conv3d_padding(x_np, pads, pad_mode, filter_shape, stride_d, stride
     return input_pad, torch_pad
 
 
-def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
+def quant_conv3d_golden(x, filter, scale, bias=None, offset=None,
                         *,
                         dtype: int,
                         strides: list,

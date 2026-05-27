@@ -13,8 +13,8 @@
 import numpy as np
 
 __input__ = {
-    "kernel": {
-        "deformable_conv2d": "deformable_conv2d_input"
+    "aclnn": {
+        "aclnnDeformableConv2d": "deformable_conv2d_input"
     }
 }
 
