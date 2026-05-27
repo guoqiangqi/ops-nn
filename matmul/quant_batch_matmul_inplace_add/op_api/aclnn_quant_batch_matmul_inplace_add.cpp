@@ -334,8 +334,8 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
 
 static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, X1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, X2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     CHECK_COND(
         params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID,
         "In mx quant mode, x1Scale dtype must be FLOAT8_E8M0.");
@@ -343,14 +343,14 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulIn
         params.x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID,
         "In mx quant mode, x2Scale dtype must be FLOAT8_E8M0.");
     OP_CHECK_DTYPE_NOT_SUPPORT(params.yRef, YREF_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_LOGD("QuantBatchMatmulInplaceAdd CheckMxfp8DtypeVaild success.");
+    OP_LOGD("QuantBatchMatmulInplaceAdd CheckMxfp8DtypeValid success.");
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, X1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, X2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     CHECK_COND(
         params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID,
         "In HiFloat8 per-tensor quant, x1Scale dtype must be FLOAT32.");
