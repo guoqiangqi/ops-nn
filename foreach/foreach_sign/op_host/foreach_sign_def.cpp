@@ -42,7 +42,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_sign_apt");
+            .ExtendCfgInfo("opFile.value", "foreach_sign");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
