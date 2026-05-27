@@ -33,13 +33,12 @@
  *               var   var_scale var_offset
  */
 
+#include "dynamic_quant_update_scatter_v2_fusion_pass.h"
+
 #include "ge/ge_utils.h"
 #include "common/inc/error_util.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
-// #include "build/generated_ops/es_all_ops.h"
-
-#include "dynamic_quant_update_scatter_v2_fusion_pass.h"
 
 using namespace ge;
 using namespace fe;
@@ -51,7 +50,6 @@ static constexpr uint32_t IDX_2 = 2;
 static constexpr uint32_t IDX_3 = 3;
 static constexpr uint32_t IDX_4 = 4;
 static constexpr uint32_t IDX_5 = 5;
-static constexpr uint32_t IDX_6 = 6;
 static constexpr uint32_t IDX_8 = 8;
 static constexpr int64_t FULL_LOAD_H_SIZE = 14960;
 
@@ -61,7 +59,6 @@ const string FUSED_OP_TYPE = "DynamicQuantUpdateScatterV2";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
 const string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
-const std::set<string> layer_norm_type{"LayerNorm", "LayerNormV3", "LayerNormV4"};
 
 void MakePatternForDynamicQuantUpdateScatterV2(std::vector<UniqueGraphPtr>& pattern_graphs)
 {
@@ -111,6 +108,10 @@ bool IsAllInputDtypeRight(const std::vector<DataType>& input_dtypes)
         (indices_dtype != DT_INT32), false, PASS_NAME.c_str(), "indices dtype is not right.");
     OP_LOGE_IF(
         (input0_dtype != DT_INT32), false, PASS_NAME.c_str(), "var dtype is not right.");
+    OP_LOGE_IF(
+        (input1_dtype != DT_FLOAT), false, PASS_NAME.c_str(), "var_scale dtype is not right.");
+    OP_LOGE_IF(
+        (input2_dtype != DT_FLOAT), false, PASS_NAME.c_str(), "var_offset dtype is not right.");
     return true;
 }
 
@@ -141,18 +142,12 @@ bool IsTargetPlatform()
     OP_LOGE_IF(
         !is_platform910b, false, PASS_NAME.c_str(),
         "Platform is not support, only work on 910b.");
-    // OP_LOGE_IF(
-    //     !is_platform910_93 && !is_platform910_95, false, PASS_NAME.c_str(),
-    //     "Platform is not support, only work on 910_95 or 910_93.");
-    // OP_LOGE_IF(
-    //     !is_platform910_95 && is_lnv4, false, PASS_NAME.c_str(),
-    //     "Platform is not support, layerNormV4 only work on 910_95.");
     return true;
 }
 
 bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
 {
-    OPS_LOG_I(PASS_NAME.c_str(), "Begin check  if all node not null.");
+    OPS_LOG_I(PASS_NAME.c_str(), "Begin check if all node not null.");
 
     AscendString node_type;
     for (const auto& input_node : input_nodes) {
