@@ -11,8 +11,20 @@
 # ----------------------------------------------------------------------------
 
 """
-TTK plugin golden for aclnnDeformableConv2d.
-Exact implementation from ops-nn-dev executor_aclnnDeformableConv2d.py.
+Golden function for aclnnDeformableConv2d.
+
+Based on deformable_conv2d_def.cpp (ACLNN API level):
+- Inputs: x, weight, offset, bias (all Format=ND)
+- Output: y (Format=ND)
+
+Format and DataType support:
+- x: Format=ND, DataType=FLOAT/FLOAT16/BF16
+- weight: Format=ND, DataType=FLOAT/FLOAT16/BF16
+- offset: Format=ND, DataType=FLOAT/FLOAT16/BF16
+- bias: Format=ND, DataType=FLOAT/FLOAT16/BF16
+- y(output): Format=ND, DataType=FLOAT/FLOAT16/BF16
+
+Supported dtypes: float16, float32, bfloat16
 Returns BOTH outputs: (out, deformOut)
 """
 
