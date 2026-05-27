@@ -260,14 +260,34 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
 {
     // 重写BMM校验Batch和bias
     MatMulV3BatchInfo tempBatchInfo;
+    OP_LOGI(args_.opName, "lifei flag1 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag1 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag1 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag1 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag1 args_.mOriValue = %d", args_.mOriValue);
     OP_TILING_CHECK(
         (GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
+    OP_LOGI(args_.opName, "lifei flag2 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag2 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag2 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag2 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag2 args_.mOriValue = %d", args_.mOriValue);
     args_.batchInfo = &tempBatchInfo;
+    OP_LOGI(args_.opName, "lifei flag3 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag3 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag3 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag3 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag3 args_.mOriValue = %d", args_.mOriValue);
     // 需要先获取batchInfo再做shape校验
     if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    OP_LOGI(args_.opName, "lifei flag4 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag4 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag4 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag4 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag4 args_.mOriValue = %d", args_.mOriValue);
     FusedMatmulTilingKey fusedMatmulTilingKey;
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -276,7 +296,17 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     MatMulTilingCfg tilingCfg(
         false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_), &fusedMatmulTilingKey);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
+    OP_LOGI(args_.opName, "lifei flag5 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag5 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag5 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag5 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag5 args_.mOriValue = %d", args_.mOriValue);
     MMRegisterCfg registerCfg{"FusedMatMul", npuArch_, strategy::GetFusedMatMulPriorities(npuArch_)};
+    OP_LOGI(args_.opName, "lifei flag6 args_.batchInfo->batchA = %d", args_.batchInfo->batchA);
+    OP_LOGI(args_.opName, "lifei flag6 args_.batchInfo->batchB = %d", args_.batchInfo->batchB);
+    OP_LOGI(args_.opName, "lifei flag6 args_.batchInfo->batchC = %d", args_.batchInfo->batchC);
+    OP_LOGI(args_.opName, "lifei flag6 args_.mValue = %d", args_.mValue);
+    OP_LOGI(args_.opName, "lifei flag6 args_.mOriValue = %d", args_.mOriValue);
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
