@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "matmul_compress_tiling_arch20.h"
+#include "matmul_compress_tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "error_util.h"

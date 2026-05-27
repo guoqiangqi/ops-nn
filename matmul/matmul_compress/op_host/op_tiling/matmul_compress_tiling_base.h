@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file matmul_compress_tiling_arch20.h
+ * \file matmul_compress_tiling_base.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_COMPRESS_TILING_ARCH20_H__
-#define __OP_HOST_MATMUL_COMPRESS_TILING_ARCH20_H__
+#ifndef __OP_HOST_MATMUL_COMPRESS_TILING_BASE_H__
+#define __OP_HOST_MATMUL_COMPRESS_TILING_BASE_H__
 
 #include "register/op_def_registry.h"
 #include "../../../transpose_batch_mat_mul/op_host/op_tiling/pp_matmul_default.h"

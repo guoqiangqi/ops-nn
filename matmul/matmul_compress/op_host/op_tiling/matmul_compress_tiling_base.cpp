@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file matmul_compress_tiling_arch20.cpp
+ * \file matmul_compress_tiling_base.cpp
  * \brief
  */
 
-#include "matmul_compress_tiling_arch20.h"
+#include "matmul_compress_tiling_base.h"
 #include "matmul_compress/op_kernel/matmul_compress_tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
