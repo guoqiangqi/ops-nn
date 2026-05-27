@@ -231,7 +231,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x2Scale", Ops::Base::ToString(scaleX2ShapePtr->GetStorageShape()).c_str(),
                 Ops::NN::FormatString(
-                    "In %s case, the shape of %s must be %s.", "MXFp8", "x2Scale", "[b, numGroup, n, 2] after X2Perm")
+                    "In %s case, the shape of %s must be %s.", "MXFp8", "x2Scale", "[b, numGroup, n, 2] after permX2")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
