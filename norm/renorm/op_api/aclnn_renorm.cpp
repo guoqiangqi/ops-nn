@@ -22,7 +22,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/mul.h"
-#include "op_api/renorm.h"
+#include "../common/renorm.h"
 #include "aclnn_renorm.h"
 
 using namespace op;

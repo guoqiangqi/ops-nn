@@ -13,12 +13,12 @@
  * \brief IndexPut Aclnn file
  */
 #include "aclnn_index_put_impl.h"
-#include "op_api/index_put.h"
+#include "../common/index_put.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
-#include "op_api/index_put_with_sort_v2.h"
-#include "op_api/index_put_with_sort.h"
+#include "../common/index_put_with_sort_v2.h"
+#include "../common/index_put_with_sort.h"
 #include "level0/sort.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
