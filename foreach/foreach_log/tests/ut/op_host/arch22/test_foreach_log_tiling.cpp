@@ -19,7 +19,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
 class ForeachCommonTiling : public testing::Test
 {
@@ -49,9 +49,9 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_log10_test_tiling_float16_1)
+TEST_F(ForeachCommonTiling, foreach_log_test_tiling_float16_1)
 {
-    std::string op_type("ForeachLog10");
+    std::string op_type("ForeachLog");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -135,9 +135,9 @@ TEST_F(ForeachCommonTiling, foreach_log10_test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_log10_test_tiling_float32_2)
+TEST_F(ForeachCommonTiling, foreach_log_test_tiling_float32_2)
 {
-    std::string op_type("ForeachLog10");
+    std::string op_type("ForeachLog");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
