@@ -7,6 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+add_library(gtest ALIAS GTest::gtest)
 function(add_opbase_ut_common)
     if(TARGET opbase_ut_common)
         return()
@@ -154,13 +155,16 @@ endfunction()
 function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     # set variables
     set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/../common CACHE STRING "ut common include path" FORCE)
+    set(UT_KERNEL_INC ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel CACHE STRING "ut kernel include path" FORCE)
 
     ## add opkernel ut common object: nn_op_kernel_ut_common_obj
     add_library(${OP_KERNEL_MODULE_NAME}_common_obj OBJECT)
     add_dependencies(${OP_KERNEL_MODULE_NAME}_common_obj json)
     file(GLOB OP_KERNEL_UT_COMMON_SRC
         ${UT_COMMON_INC}/test_cube_util.cpp
-        ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel/data_utils.cpp
+        ${UT_KERNEL_INC}/data_utils.cpp
+        ${UT_KERNEL_INC}/kernel_ut_data_helper.cpp
+        ${UT_KERNEL_INC}/kernel_ut_data_executor.cpp
     )
     target_sources(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${OP_KERNEL_UT_COMMON_SRC}
@@ -169,6 +173,7 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${ASCEND_DIR}/include/base/context_builder
+        ${UT_KERNEL_INC}
     )
     target_link_libraries(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -200,8 +205,12 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
 
     # add op graph ut test cases obj
     add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
+    target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_PATH}/op_api/stub/opdev/platform.cpp
+    )
     
     target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_PATH}/op_api/stub
         ${UT_COMMON_INC}
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
@@ -213,6 +222,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
         ${ASCEND_DIR}/include/ge/
+        ${ASCEND_DIR}/include/aclnn
         ${CMAKE_BINARY_DIR}/es_packages/include/es_math/
         ${CMAKE_BINARY_DIR}/es_packages/include/es_nn/
     )
@@ -267,7 +277,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         gtest
         c_sec
-        Eigen3::EigenNn
+        Eigen3::Eigen
     )
 
     ## add opkernel ut cases object: nn_aicpu_op_kernel_ut_cases_obj
@@ -297,7 +307,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
         -Wl,--no-whole-archive
         -Wl,-Bsymbolic
         -Wl,--exclude-libs=libhost_ascend_protobuf.a
-        Eigen3::EigenNn
+        Eigen3::Eigen
         ${AICPU_OP_KERNEL_MODULE_NAME}_common_obj
         ${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj
     )
@@ -380,7 +390,7 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     set(fastOpTestSocVersions "" CACHE STRING "fastOp Test SocVersions")
 endif()
 
-# supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599
+# supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599 ascend350_355e
 function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS "")
     set(temp_ops "")
@@ -424,6 +434,10 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         add_custom_target(${KERNEL_COMMON_COPY_TARGET}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+            COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
+            COMMAND cp -r ${TENSOR_API}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
@@ -741,7 +755,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             -ldl
             gtest
             c_sec
-            Eigen3::EigenNn
+            Eigen3::Eigen
             )
 
     ## add object: nn_op_kernel_ut_cases_obj
@@ -761,7 +775,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             $<TARGET_OBJECTS:${opName}_cases_obj>
             gtest
             c_sec
-            Eigen3::EigenNn
+            Eigen3::Eigen
             )
   endfunction()
 endif()

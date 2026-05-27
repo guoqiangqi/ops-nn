@@ -23,8 +23,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
-#include "conv/common/op_host/op_tiling/math_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "tbe_tiling_api.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_tiling_key.h"
@@ -344,7 +344,7 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
           (aDtype == ge::DT_FLOAT16 && bDtype == ge::DT_FLOAT16 && cDtype == ge::DT_FLOAT16)),
         CUBE_INNER_ERR_REPORT(
             opName_,
-            "x/weight/y only support DT_BF16/DT_FLOAT16/DT_FLOAT dtype, get actual aDtype[%s] bDtype[%s] cDtype[%s]",
+            "x/weight/y only supports DT_BF16/DT_FLOAT16/DT_FLOAT dtype, get actual aDtype[%s] bDtype[%s] cDtype[%s]",
             ge::TypeUtils::DataTypeToAscendString(aDtype).GetString(),
             ge::TypeUtils::DataTypeToAscendString(bDtype).GetString(),
             ge::TypeUtils::DataTypeToAscendString(cDtype).GetString()),

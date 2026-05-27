@@ -60,11 +60,11 @@ bool ConvFusionUtilsPass::CheckSocSupport(const std::map<std::string, NpuArch> &
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != GRAPH_SUCCESS,
-        OP_LOGE(UTIL_NAME, "Get platform_info failed."), return false);
+        OP_LOGW(UTIL_NAME, "Get platform_info failed."), return false);
     const std::string soc = platformInfo.str_info.short_soc_version;
 
     FUSION_PASS_CHECK(supportSocList.find(soc) == supportSocList.end(),
-        OP_LOGE(UTIL_NAME, "Current soc %s not supported.", soc.c_str()), return false);
+        OP_LOGD(UTIL_NAME, "Current soc %s not supported.", soc.c_str()), return false);
 
     npuArch = supportSocList.at(soc);
     OP_LOGD(UTIL_NAME, "Current NpuArch is DAV_%u.", npuArch);
@@ -113,9 +113,6 @@ bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode &convNode, ConvBaseAttrs &
 
     // Set Node's implMode to default
     baseAttrs.opImplModeEnum = 0x1;
-    FUSION_PASS_CHECK(convNode.SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for %s failed.", convDescInfo.nodeNameStr.c_str()),
-        return false);
 
     return true;
 }
@@ -202,7 +199,7 @@ GNodePtr ConvFusionUtilsPass::GetNodePtr(const GNode &node, const ConvDescInfo &
 AscendString ConvFusionUtilsPass::ListToAscendString(const std::vector<AscendString> &strList)
 {
     std::string res = "";
-    for (uint32_t index = 0; index < strList.size(); ++index) {
+    for (auto index = 0; index < strList.size(); ++index) {
         res += strList[index].GetString();
         if (index != strList.size() - 1) {
             res += ", ";
