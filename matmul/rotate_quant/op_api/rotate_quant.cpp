@@ -49,7 +49,7 @@ const std::tuple<aclTensor*, aclTensor*> RotateQuant(
     aclOpExecutor* executor)
 {
     if (scaleOut->GetDataType() != DataType::DT_FLOAT8_E8M0) {
-        yOut = executor->AllocTensor(op::DataType(dstType), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
+        yOut = executor->AllocTensor(x->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
         int64_t M = x->GetViewShape().GetDim(0);
         scaleOut = executor->AllocTensor(op::Shape({M}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
     }

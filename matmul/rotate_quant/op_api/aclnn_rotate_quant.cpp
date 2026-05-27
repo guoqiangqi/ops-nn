@@ -375,6 +375,9 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     }
 
     auto yDtype = yOut->GetDataType();
+    if (yDtype == op::DataType::DT_INT32) {
+        yDtype = op::DataType::DT_INT4;
+    }
     int64_t dstDtype = static_cast<int64_t>(yDtype);
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
