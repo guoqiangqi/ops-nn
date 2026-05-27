@@ -21,7 +21,7 @@
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
-#include "../../common/threshold.h"
+#include "../../common/op_api/threshold.h"
 #include "aclnn_threshold.h"
 
 using namespace op;
