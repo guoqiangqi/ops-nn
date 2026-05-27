@@ -61,11 +61,11 @@ static ge::graphStatus Tiling4ForeachAcosTiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4ForeachAddListTiling(gert::TilingContext* context) 
  { 
-     ForeachCommonTiling tilingObject(context); 
-     if (tilingObject.Init(FOREACH_ADD_LIST_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) { 
-         return ge::GRAPH_FAILED; 
-     } 
-     return tilingObject.RunBigScalarKernelTiling(); 
+    ForeachCommonTiling tilingObject(context); 
+    if (tilingObject.Init(FOREACH_ADD_LIST_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) { 
+        return ge::GRAPH_FAILED; 
+    } 
+    return tilingObject.RunBigScalarKernelTiling(); 
  }
 
 static ge::graphStatus Tiling4ForeachAddScalarTiling(gert::TilingContext* context)
@@ -466,8 +466,8 @@ IMPL_OP_OPTILING(ForeachAcos)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachAddList) 
-     .Tiling(Tiling4ForeachAddListTiling) 
-     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling); 
+    .Tiling(Tiling4ForeachAddListTiling) 
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling); 
 
 IMPL_OP_OPTILING(ForeachAddScalar)
     .Tiling(Tiling4ForeachAddScalarTiling)
