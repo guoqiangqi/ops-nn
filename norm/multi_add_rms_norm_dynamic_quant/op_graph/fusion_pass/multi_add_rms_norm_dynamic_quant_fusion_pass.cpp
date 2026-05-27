@@ -36,8 +36,6 @@
 
 #include "multi_add_rms_norm_dynamic_quant_fusion_pass.h"
 
-#include <map>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -48,13 +46,6 @@
 using namespace ge;
 using namespace fe;
 using namespace fusion;
-
-namespace {
-
-REG_PASS(
-    "MultiAddRmsNormDynamicQuantFusionPass", BUILT_IN_GRAPH_PASS, MultiAddRmsNormDynamicQuantFusionPass,
-    SINGLE_SCENE_OPEN);
-} // namespace
 
 namespace {
 
@@ -98,51 +89,6 @@ bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
     return true;
 }
 
-bool IsMaxAdd(const std::vector<NodeIo>& input_nodes)
-{
-    OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxAdd for specify subgraph.");
-    std::vector<NodeIo> matched_adds;
-    for (const auto& input_node : input_nodes) {
-        AscendString node_type;
-        input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
-        if (node_type == "Add") {
-            matched_adds.push_back(input_node);
-        }
-    }
-    for (const auto& input_node : matched_adds) {
-        AscendString node_type;
-        input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
-
-        auto prev_second_node = input_node.node.GetInDataNodesAndPortIndexs(1);
-        AscendString prev_node_name;
-        prev_second_node.first->GetType(prev_node_name);
-        if (node_type == "Add") {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool IsMaxSmooth(const std::vector<NodeIo>& input_nodes)
-{
-    OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSmooth for specify subgraph.");
-    int64_t smooth_cnt = 0;
-    for (const auto& input_node : input_nodes) {
-        AscendString node_type;
-        input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
-        if (node_type == "DynamicQuant") {
-            smooth_cnt++;
-        }
-    }
-    return true;
-}
-
 Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin infershape for replacements.");
@@ -155,78 +101,6 @@ Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<SubgraphInput
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
-
-// void GetInputShapeAndDtype(
-//     std::vector<Shape>& input_shapes, std::vector<DataType>& input_dtypes, const std::vector<NodeIo>& input_nodes)
-// {
-//     OPS_LOG_I(PASS_NAME.c_str(), "Begin get input_shape and input_dtype.");
-//     for (const auto& input_node : input_nodes) {
-//         AscendString node_type;
-//         input_node.node.GetType(node_type);
-//         TensorDesc tensor_desc;
-//         input_node.node.GetInputDesc(input_node.index, tensor_desc);
-//         if (node_type == "DynamicQuantV2") {
-//             input_shapes[0] = tensor_desc.GetShape();
-//             input_dtypes[0] = tensor_desc.GetDataType();
-//         } else if (node_type == "Scatter") {
-//             auto prev_second_node = input_node.node.GetInDataNodesAndPortIndexs(1);
-//             AscendString prev_node_name;
-//             prev_second_node.first->GetType(prev_node_name);
-//             if (prev_node_name == "Reshape") {
-//                 if (input_node.index == 1) {
-//                     input_shapes[1] = tensor_desc.GetShape();
-//                     input_dtypes[1] = tensor_desc.GetDataType();
-//                 } else if (input_node.index == 0) {
-//                     input_shapes[2] = tensor_desc.GetShape();
-//                     input_dtypes[2] = tensor_desc.GetDataType();
-//                 }
-//             } else if (prev_node_name == "DynamicQuantV2") {
-//                 if (input_node.index == 0) {
-//                     input_shapes[3] = tensor_desc.GetShape();
-//                     input_dtypes[3] = tensor_desc.GetDataType();
-//                 }
-//             } else if (prev_node_name == "Neg") {
-//                 if (input_node.index == 0) {
-//                     input_shapes[4] = tensor_desc.GetShape();
-//                     input_dtypes[4] = tensor_desc.GetDataType();
-//                 }
-//             }
-//         }
-//     }
-// }
-
-// void GetOutputDtype(
-//     std::vector<DataType>& output_dtypes, const std::vector<NodeIo>& input_nodes,
-//     const std::vector<NodeIo>& output_nodes)
-// {
-//     OPS_LOG_I(PASS_NAME.c_str(), "Begin get output_dtype.");
-//     for (const auto& input_node : input_nodes) {
-//         AscendString node_type;
-//         input_node.node.GetType(node_type);
-//         TensorDesc tensor_desc;
-//         input_node.node.GetOutputDesc(input_node.index, tensor_desc);
-//         if (node_type == "DynamicQuantV2") {
-//             if (input_node.index == 0) {
-//                 output_dtypes[0] = tensor_desc.GetDataType();
-//                 break;
-//             }
-//         }
-//     }
-//     for (const auto& output_node : output_nodes) {
-//         AscendString node_type;
-//         output_node.node.GetType(node_type);
-//         TensorDesc tensor_desc;
-//         output_node.node.GetOutputDesc(output_node.index, tensor_desc);
-//         if (node_type == "Reshape") {
-//             auto prev_second_node = output_node.node.GetInDataNodesAndPortIndexs(1);
-//             AscendString prev_node_name;
-//             prev_second_node.first->GetType(prev_node_name);
-//             if (prev_node_name == "Bitcast") {
-//                 output_dtypes[1] = tensor_desc.GetDataType();
-//             }
-//         }
-//     }
-// }
 
 } // namespace
 
@@ -251,7 +125,7 @@ void MultiAddRmsNormDynamicQuantFusionPass::MakePatternForMultiAddRmsNormDynamic
 
     es::EsTensorHolder x1;
     if (p_num_add_nodes == 0) {
-        x1 = p_num_add_nodes;
+        x1 = x1_0;
     } else if (p_num_add_nodes == 1) {
         x1 = es::Add(x1_0, x1_1);
     } else if (p_num_add_nodes == 2) {
@@ -268,15 +142,20 @@ void MultiAddRmsNormDynamicQuantFusionPass::MakePatternForMultiAddRmsNormDynamic
         x1 = es::Add(x1_add3, x1_4);
     }
 
-    auto [x, y] = es::AddRmsNorm(x1, x2, gamma)
+    auto [x, y] = es::AddRmsNorm(x1, x2, gamma);
 
-        auto y_reshape = p_has_reshape ? es::ReShape(y, es::Const(graph_bdr)) : y;
+    auto y_reshape = p_has_reshape ? es::Reshape(y, es::Const(graph_bdr)) : y;
 
     auto [y1, scale1] = p_num_smooth == 0 ? es::DynamicQuant(y_reshape) : es::DynamicQuant(y_reshape, smooth1);
-    auto [y2, scale2] = p_num_smooth == 2 ? es::DynamicQuant(y_reshape, smooth2) : [ y1, scale1 ];
-    auto graph =
-        p_num_smooth == 2 ? graph_bdr.Build({y1, y2, x, y, scale1, scale2}) : graph_bdr.Build({y1, x, y, scale1});
-    pattern_graphs.emplace_back(std::move(graph));
+
+    if (p_num_smooth == 2) {
+        auto [y2, scale2] = es::DynamicQuant(y_reshape, smooth2);
+        auto graph = graph_bdr.Build({y1, y2, x, y, scale1, scale2});
+        pattern_graphs.emplace_back(std::move(graph));
+    } else {
+        auto graph = graph_bdr.Build({y1, x, y, scale1});
+        pattern_graphs.emplace_back(std::move(graph));
+    }
 }
 
 bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSubGraph(
@@ -287,15 +166,14 @@ bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSubGraph(
     std::vector<NodeIo> matched_addrns;
     std::vector<NodeIo> matched_reshapes;
 
-    [ patern_add_num, patern_smooth_num ] =
+    std::tie(patern_add_num, patern_smooth_num) =
         GetMatchedNodes(input_nodes, matched_adds, matched_addrns, matched_reshapes);
 
-    if (this->add_num > patern_add_num || !IsMaxAdd(input_nodes, matched_adds, patern_add_num)) {
+    if (this->add_num > patern_add_num || !IsMaxAdd(input_nodes, patern_add_num)) {
         OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxAdd failed.");
         return false;
     }
-    if (this->smooth_num > patern_smooth_num ||
-        !IsMaxSmooth(input_nodes, matched_addrns, matched_reshapes, patern_smooth_num)) {
+    if (this->smooth_num > patern_smooth_num || !IsMaxSmooth(input_nodes, patern_smooth_num)) {
         OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxSmooth failed.");
         return false;
     }
@@ -318,10 +196,10 @@ std::tuple<int64_t, int64_t> MultiAddRmsNormDynamicQuantFusionPass::GetMatchedNo
         input_node.node.GetInputDesc(input_node.index, tensor_desc);
         if (node_type == "Add") {
             p_add_num++;
-            matched_adds.emplace_back(std::move(input_node));
+            matched_adds.emplace_back(input_node);
         }
         if (node_type == "AddRmsNorm") {
-            matched_addrns.emplace_back(std::move(input_node));
+            matched_addrns.emplace_back(input_node);
         }
         if (node_type == "DynamicQuant") {
             p_smooth_num++;
@@ -330,7 +208,7 @@ std::tuple<int64_t, int64_t> MultiAddRmsNormDynamicQuantFusionPass::GetMatchedNo
             AscendString prev_node_name;
             prev_node.first->GetType(prev_node_name);
             if (prev_node_name == "Reshape") {
-                matched_reshapes.emplace_back(std::move(prev_node));
+                matched_reshapes.emplace_back(prev_node);
             }
         }
     }
@@ -338,29 +216,22 @@ std::tuple<int64_t, int64_t> MultiAddRmsNormDynamicQuantFusionPass::GetMatchedNo
 }
 
 bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxAdd(
-    const std::vector<NodeIo>& input_nodes, std::vector<NodeIo>& matched_adds, int64_t& patern_add_num)
+    const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxAdd for specify subgraph.");
-    std::vector<NodeIo> matched_adds;
+    std::vector<NodeIo> local_matched_adds;
     for (const auto& input_node : input_nodes) {
         AscendString node_type;
         input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
         if (node_type == "Add") {
-            matched_adds.emplace_back(std::move(input_node));
+            local_matched_adds.emplace_back(input_node);
         }
     }
-    for (const auto& input_node : matched_adds) {
-        AscendString node_type;
-        input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
-
-        auto prev_second_node = input_node.node.GetInDataNodesAndPortIndexs(1);
+    for (const auto& add_node : local_matched_adds) {
+        auto prev_second_node = add_node.node.GetInDataNodesAndPortIndexs(1);
         AscendString prev_node_name;
         prev_second_node.first->GetType(prev_node_name);
-        if (node_type == "Add") {
+        if (prev_node_name == "Add") {
             return false;
         }
     }
@@ -368,19 +239,16 @@ bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxAdd(
 }
 
 bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSmooth(
-    const std::vector<NodeIo>& input_nodes, std::vector<NodeIo>& matched_addrns, std::vector<NodeIo>& matched_reshapes,
-    int64_t& patern_smooth_num)
+    const std::vector<NodeIo>& input_nodes, int64_t& patern_smooth_num)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSmooth for specify subgraph.");
     int64_t smooth_cnt = 0;
     for (const auto& input_node : input_nodes) {
         AscendString node_type;
         input_node.node.GetType(node_type);
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
         if (node_type == "DynamicQuant") {
             smooth_cnt++;
-            // find preceding node
+            // check if preceding node is AddRmsNorm (unmatched external DQ)
             auto prev_second_node = input_node.node.GetInDataNodesAndPortIndexs(1);
             AscendString prev_node_name;
             prev_second_node.first->GetType(prev_node_name);
@@ -390,11 +258,6 @@ bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSmooth(
         }
     }
     patern_smooth_num = smooth_cnt;
-
-    if (smooth_cnt < 2) { // if matched single DQ and has external DQ following AddRmsNorm or Reshape, return false
-        x
-    }
-
     return true;
 }
 
@@ -473,9 +336,10 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::BuildGraphFromOutputs(
         replace_outputs.emplace_back(marndq_out.scale1);
         replace_outputs.emplace_back(marndq_out.scale2);
     }
-    if (this->smooth_num != 2) { // 单 DQ 模式不构图 s2、scale2
-        replace_outputs.erase(1);
-        replace_outputs.erase(4);
+    if (this->smooth_num != 2) {
+        // 单 DQ 模式不构图 y2、scale2，先删后面的索引再删前面的
+        replace_outputs.erase(replace_outputs.begin() + 5); // scale2
+        replace_outputs.erase(replace_outputs.begin() + 1); // y2
     }
 
     UniqueGraphPtr replace_graph = replace_bdr.Build(replace_outputs);
@@ -516,27 +380,15 @@ bool MultiAddRmsNormDynamicQuantFusionPass::MeetRequirements(const std::unique_p
         input_nodes.emplace_back(boundary_node);
     }
 
-    std::vector<NodeIo> output_nodes;
-    for (const auto& subgraph_output : subgraph_outputs) {
-        auto boundary_node = subgraph_output.GetAllOutputs().at(0);
-        output_nodes.emplace_back(boundary_node);
-    }
-
     if (!IsAllNodeNotNull(input_nodes)) {
         OPS_LOG_I(PASS_NAME.c_str(), "Check All NodeNotNull Fail");
         return false;
     }
-    // check if num of Add notes properly matched
+    // check if num of Add nodes properly matched
     int64_t patern_add_num = 0;
     int64_t patern_smooth_num = 0;
     if (!IsMaxSubGraph(input_nodes, patern_add_num, patern_smooth_num)) {
         OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSubGraph Fail");
-        return false;
-    }
-
-    bool is_output_inproper = InferShape(matched_subgraph, subgraph_inputs) != SUCCESS;
-    if (is_output_inproper) {
-        OP_LOGW_IF(is_output_inproper, PASS_NAME.c_str(), "Infershape for replacement failed.");
         return false;
     }
 
@@ -557,10 +409,11 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::Replacement(const std::uni
 
     MakeFusedOutput(replace_bdr, dummy_bdr, marndq_out);
 
-    UniqueGraphPtr replace_graph = BuildReplaceOutputs(replace_bdr, marndq_out);
+    UniqueGraphPtr replace_graph = BuildGraphFromOutputs(replace_bdr, marndq_out);
 
     OP_LOGW_IF(
         InferShape(replace_graph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(), "Infershape for replacement failed.");
     return std::move(replace_graph);
 }
+
 REG_FUSION_PASS(MultiAddRmsNormDynamicQuantFusionPass).Stage(CustomPassStage::kAfterInferShape);
