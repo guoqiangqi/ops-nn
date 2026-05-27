@@ -78,7 +78,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.inputQueBufferSize = Ops::Base::CeilAlign(inputElemNum * baseData.inputBytes, baseData.ubBlockSize);
     splitData.transQueBufferSize =
         Ops::Base::CeilAlign(std::max(inputElemNum, outputElemNum) * FLOAT32_SIZE, baseData.ubBlockSize);
-    splitData.transOutQueBufferSize = Ops::Base::CeilAlign(outputElemNum * baseData.inputBytes, baseData.ubBlockSize);
+    splitData.transOutQueBufferSize = Ops::Base::CeilAlign(outputElemNum * FLOAT32_SIZE, baseData.ubBlockSize);
 
     splitData.totalBufferSize =
         BUFFER_NUM * (splitData.inputQueBufferSize + splitData.transQueBufferSize + splitData.transOutQueBufferSize);
