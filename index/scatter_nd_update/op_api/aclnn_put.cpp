@@ -13,7 +13,7 @@
  */
 
 #include "aclnn_kernels/reshape.h"
-#include "../common/op_api/scatter_nd_add.h"
+#include "../../common/op_api/scatter_nd_add.h"
 #include "scatter_nd_update.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
