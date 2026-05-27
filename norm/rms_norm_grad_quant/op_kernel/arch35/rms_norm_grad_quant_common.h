@@ -71,7 +71,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 
 constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_ROUND,
 };

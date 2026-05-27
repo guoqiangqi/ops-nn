@@ -25,14 +25,7 @@ using namespace AscendC;
 using namespace RmsNormGradQuant;
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
-
-#ifndef DTYPE_SCALES_X
-#define DTYPE_SCALES_X float
-#endif
-
-#ifndef DTYPE_OFFSET_X
 #define DTYPE_OFFSET_X int32_t
-#endif
 
 template <int8_t COMPUTE_DX_MODE, int8_t COMPUTE_DGAMMA_MODE, int8_t COMPUTE_OFFSET_X_MODE, int8_t COMPUTE_DIV_MODE>
 __global__ __aicore__ void rms_norm_grad_quant(
