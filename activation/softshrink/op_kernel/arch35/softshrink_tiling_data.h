@@ -21,7 +21,7 @@
 #ifndef _SOFTSHRINK_TILING_DATA_H_
 #define _SOFTSHRINK_TILING_DATA_H_
 
-#inclue <cstdint>
+#include <cstdint>
 
 struct SoftshrinkTilingData {
     int64_t totalNum = 0;     // 总元素数量
