@@ -395,7 +395,8 @@ static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMx
     } else if (tilingParam.scaleAlg == NUM_ONE) {
         tilingParam.calcMode = MODE_ONE;
     } else if (tilingParam.scaleAlg == NUM_TWO) {
-        if (tilingParam.dstTypeMax == NUM_ZERO || Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT) ||
+        if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_ZERO) ||
+            Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT) ||
             Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SEVEN_FLOAT)) {
             tilingParam.calcMode = MODE_TWO;
         } else {
@@ -407,7 +408,8 @@ static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMx
     }
 
     if (tilingParam.calcMode == MODE_TWO) {
-        if (tilingParam.dstTypeMax == NUM_ZERO || Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT)) {
+        if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_ZERO) ||
+            Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT)) {
             tilingParam.subNumForScale = 0x000000c1;
             tilingParam.subNumForFP16Scale = 0x00c00001;
         } else {
