@@ -57,8 +57,6 @@ constexpr AscendC::MicroAPI::CastTrait ctHalf2Fp32One = {
     AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
 
-constexpr uint64_t DEQ_SCALE_MUL = 0xFFFFE000;
-
 template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, CubeFormat aFormat,
           CubeFormat bFormat, CubeFormat cFormat, bool aTrans, bool bTrans, class l0cDtype,
           class blockType = QuantBmmAswBlock, const MatmulConfig &mmCfg = MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG>
@@ -144,7 +142,6 @@ protected:
     uint32_t biasDtype_;
     uint32_t dequantOutInUBPingPongID_ = 0;
     bool isBiasEpilogue_ = false;
-    bool isFixpipeDequantBiasEpilogue_ = false;
     constexpr static uint16_t INPUT_BUFFER_FLAG_0 = 0;
     constexpr static uint16_t INPUT_BUFFER_FLAG_1 = 1;
     constexpr static uint16_t INPUT_BUFFER_FLAG_2 = 2;
@@ -198,11 +195,6 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
     isBiasEpilogue_ = (IsSameType<aType, int8_t>::value &&
                        (biasDtype_ == DT_BF16 || biasDtype_ == DT_FLOAT16 || biasDtype_ == DT_FLOAT)) ||
                       ((isFp8Input || isHif8Input) && biasDtype_ == DT_FLOAT);
-    isFixpipeDequantBiasEpilogue_ =
-        (isFp8Input || isHif8Input) && IsSameType<scaleType, float>::value &&
-        IsSameType<ptScaleType, float>::value && static_cast<bool>(tilingData_->matmulTiling.isBias) &&
-        isBiasEpilogue_ && biasDtype_ == DT_FLOAT && static_cast<bool>(tilingData_->params.isPerTensor) &&
-        static_cast<bool>(tilingData_->params.isDoubleScale) && !static_cast<bool>(tilingData_->params.isPertoken);
     UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
     if ASCEND_IS_AIC{
         mm.Init(&tilingData_->matmulTiling, pipe);
@@ -250,17 +242,10 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
         if (static_cast<bool>(tilingData_->matmulTiling.isBias) && !isBiasEpilogue_) {
             biasGlobal_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        if (isFixpipeDequantBiasEpilogue_) {
-            float deqScale = *((__gm__ float *)scale) * *((__gm__ float *)ptScale);
-            uint32_t uint32Scale = *(reinterpret_cast<uint32_t *>(&deqScale));
-            block_.offset_.scaleScalar = uint32Scale & DEQ_SCALE_MUL;
-        }
     }
     if ASCEND_IS_AIV {
         if (static_cast<bool>(tilingData_->params.isPerTensor)) {
-            if (isFixpipeDequantBiasEpilogue_) {
-                scaleScalar_ = 1.0F;
-            } else if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
+            if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
                 bfloat16_t scaleBf16 = *((__gm__ scaleType *)scale);
                 uint16_t uint16Scale = *(reinterpret_cast<uint16_t *>(&scaleBf16));
                 uint32_t uint32Scale = static_cast<uint32_t>(uint16Scale << BMM_BLOCK_NUM);
@@ -272,11 +257,7 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
             scaleGlobal_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
         if (static_cast<bool>(tilingData_->params.isDoubleScale)) {
-            if (isFixpipeDequantBiasEpilogue_) {
-                pertokenScaleScalar_ = 1.0F;
-            } else {
-                pertokenScaleScalar_ = *((__gm__ ptScaleType *)ptScale);
-            }
+            pertokenScaleScalar_ = *((__gm__ ptScaleType *)ptScale);
         } else if (static_cast<bool>(tilingData_->params.isPertoken)) {
             pertokenScaleGlobal_.SetGlobalBuffer((__gm__ ptScaleType *)ptScale);
         }
@@ -385,9 +366,6 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::MMCompute()
 {
-    if (isFixpipeDequantBiasEpilogue_) {
-        mm.SetQuantScalar(block_.offset_.scaleScalar);
-    }
     mm.SetTensorA(aGlobal_[block_.offset_.offsetA], aTrans);
     mm.SetTensorB(bGlobal_[block_.offset_.offsetB], bTrans);
     if (static_cast<bool>(tilingData_->matmulTiling.isBias) && !isBiasEpilogue_) {
