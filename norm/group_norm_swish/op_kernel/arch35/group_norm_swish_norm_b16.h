@@ -219,7 +219,9 @@ __aicore__ inline void GroupNormSwishNormB16<T1, T2>::ComputeMeanAndRstd(const i
     this->c[1] = 0;
     this->sum[0] = 0;
     this->sum[1] = 0;
-    PipeBarrier<PIPE_V>();
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
     this->TwoPassSumOneLoop(this->tiling->loopTimes);
 }
 
@@ -362,18 +364,24 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::SubSquareReduceWithMeanVf
     uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
     __ubuf__ float* workStorePtr = workPtr;
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             vSrc0B16, srcPtr + offset0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            vSrc1B16, srcPtr + offset1);
         AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc0, vSrc0B16, maskFull0);
-        AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc1, vSrc1B16, maskFull1);
         AscendC::MicroAPI::ReduceSum(vReduce0, vSrc0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vReduce1, vSrc1, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                vSrc1B16, srcPtr + offset1);
+            AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc1, vSrc1B16, maskFull1);
+            AscendC::MicroAPI::ReduceSum(vReduce1, vSrc1, maskFull1);
+        } else {
+            AscendC::MicroAPI::Duplicate(vReduce1, float(0.0), maskScalar);
+        }
         AscendC::MicroAPI::StoreUnAlign(workStorePtr, vReduce0, uStoreMeanWork, scalarCount);
         AscendC::MicroAPI::StoreUnAlign(workStorePtr, vReduce1, uStoreMeanWork, scalarCount);
     }
@@ -402,24 +410,30 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::SubSquareReduceWithMeanVf
 
     workStorePtr = workPtr;
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             vSrc0B16, srcPtr + offset0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            vSrc1B16, srcPtr + offset1);
         AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc0, vSrc0B16, maskFull0);
-        AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc1, vSrc1B16, maskFull1);
         AscendC::MicroAPI::Duplicate(vMean0, vMeanScalar, maskFull0);
-        AscendC::MicroAPI::Duplicate(vMean1, vMeanScalar, maskFull1);
         AscendC::MicroAPI::Sub(vSub0, vSrc0, vMean0, maskFull0);
-        AscendC::MicroAPI::Sub(vSub1, vSrc1, vMean1, maskFull1);
         AscendC::MicroAPI::Mul(vSquare0, vSub0, vSub0, maskFull0);
-        AscendC::MicroAPI::Mul(vSquare1, vSub1, vSub1, maskFull1);
         AscendC::MicroAPI::ReduceSum(vReduce0, vSquare0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vReduce1, vSquare1, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                vSrc1B16, srcPtr + offset1);
+            AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vSrc1, vSrc1B16, maskFull1);
+            AscendC::MicroAPI::Duplicate(vMean1, vMeanScalar, maskFull1);
+            AscendC::MicroAPI::Sub(vSub1, vSrc1, vMean1, maskFull1);
+            AscendC::MicroAPI::Mul(vSquare1, vSub1, vSub1, maskFull1);
+            AscendC::MicroAPI::ReduceSum(vReduce1, vSquare1, maskFull1);
+        } else {
+            AscendC::MicroAPI::Duplicate(vReduce1, float(0.0), maskScalar);
+        }
         AscendC::MicroAPI::StoreUnAlign(workStorePtr, vReduce0, uStoreRstdWork, scalarCount);
         AscendC::MicroAPI::StoreUnAlign(workStorePtr, vReduce1, uStoreRstdWork, scalarCount);
     }
@@ -460,32 +474,36 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasSwishVf(
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
         vBeta, betaPtr + gammaBetaOffset);
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
-        AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
         AscendC::MicroAPI::Mul(vMul0, vX0, vGamma, maskFull0);
-        AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Muls(vMul0, vMul0, rstd, maskFull0);
-        AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
         AscendC::MicroAPI::Muls(vBias0, vGamma, -rstd * mean, maskFull0);
-        AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
         AscendC::MicroAPI::Add(vBias0, vBias0, vBeta, maskFull0);
-        AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
         AscendC::MicroAPI::Add(vY0, vMul0, vBias0, maskFull0);
-        AscendC::MicroAPI::Add(vY1, vMul1, vBias1, maskFull1);
         AscendC::MicroAPI::Muls(vDenScaled0, vY0, scaleFactor, maskFull0);
-        AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
         AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
-        AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
-        AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
         AscendC::MicroAPI::Div(vOut0, vY0, vDen0, maskFull0);
-        AscendC::MicroAPI::Div(vOut1, vY1, vDen1, maskFull1);
         AscendC::MicroAPI::StoreAlign(xPtr + offset0, vOut0, maskFull0);
-        AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
+            AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
+            AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
+            AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
+            AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
+            AscendC::MicroAPI::Add(vY1, vMul1, vBias1, maskFull1);
+            AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
+            AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
+            AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
+            AscendC::MicroAPI::Div(vOut1, vY1, vDen1, maskFull1);
+            AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+        }
     }
 }
 
@@ -508,40 +526,44 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasSwishVf(
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
         vBeta, betaPtr + gammaBetaOffset);
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             vX0B16, xPtr + offset0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            vX1B16, xPtr + offset1);
         AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX0, vX0B16, maskFull0);
-        AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX1, vX1B16, maskFull1);
         AscendC::MicroAPI::Mul(vMul0, vX0, vGamma, maskFull0);
-        AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Muls(vMul0, vMul0, rstd, maskFull0);
-        AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
         AscendC::MicroAPI::Muls(vBias0, vGamma, -rstd * mean, maskFull0);
-        AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
         AscendC::MicroAPI::Add(vBias0, vBias0, vBeta, maskFull0);
-        AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
         AscendC::MicroAPI::Add(vY0, vMul0, vBias0, maskFull0);
-        AscendC::MicroAPI::Add(vY1, vMul1, vBias1, maskFull1);
         AscendC::MicroAPI::Muls(vDenScaled0, vY0, scaleFactor, maskFull0);
-        AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
         AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
-        AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
         AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
-        AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
         AscendC::MicroAPI::Div(vOut0, vY0, vDen0, maskFull0);
-        AscendC::MicroAPI::Div(vOut1, vY1, vDen1, maskFull1);
         AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut0B16, vOut0, maskFull0);
-        AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut1B16, vOut1, maskFull1);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
             yPtr + offset0, vOut0B16, maskFull0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-            yPtr + offset1, vOut1B16, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                vX1B16, xPtr + offset1);
+            AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX1, vX1B16, maskFull1);
+            AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
+            AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
+            AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
+            AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
+            AscendC::MicroAPI::Add(vY1, vMul1, vBias1, maskFull1);
+            AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
+            AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
+            AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
+            AscendC::MicroAPI::Div(vOut1, vY1, vDen1, maskFull1);
+            AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut1B16, vOut1, maskFull1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                yPtr + offset1, vOut1B16, maskFull1);
+        }
     }
 }
 
@@ -564,32 +586,36 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasNoSwishVf(
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
         vBeta, betaPtr + gammaBetaOffset);
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             vX0B16, xPtr + offset0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            vX1B16, xPtr + offset1);
         AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX0, vX0B16, maskFull0);
-        AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX1, vX1B16, maskFull1);
         AscendC::MicroAPI::Mul(vMul0, vX0, vGamma, maskFull0);
-        AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Muls(vMul0, vMul0, rstd, maskFull0);
-        AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
         AscendC::MicroAPI::Muls(vBias0, vGamma, -rstd * mean, maskFull0);
-        AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
         AscendC::MicroAPI::Add(vBias0, vBias0, vBeta, maskFull0);
-        AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
         AscendC::MicroAPI::Add(vOut0, vMul0, vBias0, maskFull0);
-        AscendC::MicroAPI::Add(vOut1, vMul1, vBias1, maskFull1);
         AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut0B16, vOut0, maskFull0);
-        AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut1B16, vOut1, maskFull1);
         AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
             yPtr + offset0, vOut0B16, maskFull0);
-        AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-            yPtr + offset1, vOut1B16, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                vX1B16, xPtr + offset1);
+            AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(vX1, vX1B16, maskFull1);
+            AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
+            AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
+            AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
+            AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
+            AscendC::MicroAPI::Add(vOut1, vMul1, vBias1, maskFull1);
+            AscendC::MicroAPI::Cast<T1, float, castB32ToB16>(vOut1B16, vOut1, maskFull1);
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                yPtr + offset1, vOut1B16, maskFull1);
+        }
     }
 }
 
@@ -611,24 +637,28 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasNoSwishVf(
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
         vBeta, betaPtr + gammaBetaOffset);
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t count0 = calCount - offset0;
+        uint32_t count1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(count0);
         AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
-        AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
         AscendC::MicroAPI::Mul(vMul0, vX0, vGamma, maskFull0);
-        AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
         AscendC::MicroAPI::Muls(vMul0, vMul0, rstd, maskFull0);
-        AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
         AscendC::MicroAPI::Muls(vBias0, vGamma, -rstd * mean, maskFull0);
-        AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
         AscendC::MicroAPI::Add(vBias0, vBias0, vBeta, maskFull0);
-        AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
         AscendC::MicroAPI::Add(vOut0, vMul0, vBias0, maskFull0);
-        AscendC::MicroAPI::Add(vOut1, vMul1, vBias1, maskFull1);
         AscendC::MicroAPI::StoreAlign(xPtr + offset0, vOut0, maskFull0);
-        AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+        if (count1 > 0) {
+            maskFull1 = AscendC::MicroAPI::UpdateMask<float>(count1);
+            AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
+            AscendC::MicroAPI::Mul(vMul1, vX1, vGamma, maskFull1);
+            AscendC::MicroAPI::Muls(vMul1, vMul1, rstd, maskFull1);
+            AscendC::MicroAPI::Muls(vBias1, vGamma, -rstd * mean, maskFull1);
+            AscendC::MicroAPI::Add(vBias1, vBias1, vBeta, maskFull1);
+            AscendC::MicroAPI::Add(vOut1, vMul1, vBias1, maskFull1);
+            AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+        }
     }
 }
 
