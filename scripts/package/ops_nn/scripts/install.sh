@@ -382,21 +382,12 @@ path_version_check() {
 }
 
 do_version_check() {
-  if [ "${IS_INPUT_PATH}" = "y" ]; then
-    if [ ! -f "${VERCHECK_FILE}" ]; then
-      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file (${VERCHECK_FILE}) not exists. Please make sure that the ops_nn module installed in (${VERCHECK_FILE}) and then set the correct install path."
-      exitlog
-      exit 1
-    fi
-    bash "${VERCHECK_FILE}" "${TARGET_INSTALL_PATH}"
+  local path_env_list_val=$(env | grep -w PATH)
+  local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
+  if [ "${path_ccec_compile_val}" != "" ]; then
+    path_version_check "${path_env_list_val}"
   else
-    local path_env_list_val=$(env | grep -w PATH)
-    local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
-    if [ "${path_ccec_compile_val}" != "" ]; then
-      path_version_check "${path_env_list_val}"
-    else
-      find_version_check
-    fi
+    find_version_check
   fi
 }
 
