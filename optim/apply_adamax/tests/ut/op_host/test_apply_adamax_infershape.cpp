@@ -29,9 +29,9 @@
  *   case_4  8D shape         {2,2,2,2,2,2,2,2}  (README rank=1-8 boundary)
  */
 
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>
 #include <iostream>
-#include "infershape_test_util.h" // NOLINT
+#include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_adamax_proto.h"
 

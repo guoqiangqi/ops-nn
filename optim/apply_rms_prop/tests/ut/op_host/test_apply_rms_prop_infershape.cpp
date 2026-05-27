@@ -31,10 +31,10 @@
  *   case_6_3d    3D shape         {8, 32, 64}
  */
 
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>
 #include <iostream>
 #include <vector>
-#include "infershape_test_util.h" // NOLINT
+#include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_rms_prop_proto.h"
 
