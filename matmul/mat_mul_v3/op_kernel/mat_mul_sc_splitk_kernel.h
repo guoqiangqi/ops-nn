@@ -146,15 +146,21 @@ MatMulBaseKernelSingleCoreSplitK<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BIAS_TYP
 {
     if constexpr (A_TYPE::format == CubeFormat::NZ && B_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.params_.alignedOriM, block_.params_.alignedOriN, block_.params_.alignedKaSize,
-            block_.params_.alignedKbSize, block_.params_.outNAlign);
+            block_.params_.alignedKbSize,
+            sizeof(typename OUTPUT_TYPE::T) == sizeof(float) ?
+            block_.matmulTilingData_->matmulTiling.N : block_.params_.outNAlign);
     } else if constexpr (A_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.params_.alignedOriM, block_.matmulTilingData_->matmulTiling.N,
-            block_.params_.alignedKaSize, block_.matmulTilingData_->matmulTiling.Kb, block_.params_.outNAlign);
+            block_.params_.alignedKaSize, block_.matmulTilingData_->matmulTiling.Kb,
+            sizeof(typename OUTPUT_TYPE::T) == sizeof(float) ?
+            block_.matmulTilingData_->matmulTiling.N : block_.params_.outNAlign);
     } else if constexpr (B_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.matmulTilingData_->matmulTiling.M, block_.params_.alignedOriN,
-            block_.matmulTilingData_->matmulTiling.Ka, block_.params_.alignedKbSize, block_.params_.outNAlign);
+            block_.matmulTilingData_->matmulTiling.Ka, block_.params_.alignedKbSize,
+            sizeof(typename OUTPUT_TYPE::T) == sizeof(float) ?
+            block_.matmulTilingData_->matmulTiling.N : block_.params_.outNAlign);
     } else {
-        if (n128AlignFlag_) {
+        if (n128AlignFlag_ || sizeof(typename OUTPUT_TYPE::T) == sizeof(float)) {
             mm_.SetOrgShape(block_.matmulTilingData_->matmulTiling.M, block_.matmulTilingData_->matmulTiling.N,
                 block_.matmulTilingData_->matmulTiling.Ka, block_.matmulTilingData_->matmulTiling.Kb, block_.matmulTilingData_->matmulTiling.N);
         } else {
@@ -357,6 +363,15 @@ MatMulBaseKernelSingleCoreSplitK<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BIAS_TYP
             }
         } else {
             block_.params_.atomicAddFlag = true;
+        }
+        if constexpr (sizeof(typename OUTPUT_TYPE::T) == sizeof(float)) {
+            uint64_t alignedN = block_.params_.outNAlign;
+            uint64_t realN = block_.matmulTilingData_->matmulTiling.N;
+            if (alignedN != realN) {
+                uint64_t nOff = block_.offset_.offsetC % alignedN;
+                uint64_t mRow = block_.offset_.offsetC / alignedN;
+                block_.offset_.offsetC = mRow * realN + nOff;
+            }
         }
         mm_.IterateAll(cGlobal_[block_.offset_.offsetC], block_.params_.atomicAddFlag);
         mm_.ClearBias();

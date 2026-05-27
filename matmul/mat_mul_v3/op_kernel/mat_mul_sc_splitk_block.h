@@ -132,8 +132,7 @@ __aicore__ inline void MatmulSingleCoreSplitKBaseBlock::Init(const MatmulTilingD
     uint64_t cTypeSize = 64; // 64 means 256Byte
     params_.outNAlign = MMV3DivCeil(matmulTilingData_->matmulTiling.N, cTypeSize) * cTypeSize;
     using A_T = typename A_TYPE::T;
-    using C_T = typename C_TYPE::T;
-    if constexpr (sizeof(A_T) == sizeof(float) || sizeof(C_T) == sizeof(float)) {
+    if constexpr (sizeof(A_T) == sizeof(float)) {
         params_.outNAlign = matmulTilingData_->matmulTiling.N;
     }
 

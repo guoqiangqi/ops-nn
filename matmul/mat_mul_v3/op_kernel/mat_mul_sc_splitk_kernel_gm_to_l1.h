@@ -692,8 +692,9 @@ MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BI
     params.nSize = n_real;
     params.dstStride = block_.params_.outNAlign;
     params.mSize = pingMReal;
-    if (A_TYPE::format == CubeFormat::ND && B_TYPE::format == CubeFormat::ND &&
-        (block_.matmulTilingData_->matmulTiling.N % ALIGN_128_BYTE == 0)) {
+    if ((A_TYPE::format == CubeFormat::ND && B_TYPE::format == CubeFormat::ND &&
+         block_.matmulTilingData_->matmulTiling.N % ALIGN_128_BYTE == 0) ||
+        sizeof(typename OUTPUT_TYPE::T) == sizeof(float)) {
         params.dstStride = block_.matmulTilingData_->matmulTiling.N;
     }
     uint32_t eidMte2Mte1 = bpingflag ? eventIdBPingMte2Mte1 : eventIdBPongMte2Mte1;
@@ -724,7 +725,19 @@ MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BI
     mm_.Iterate(false, l0c_);
     SetFlag<HardEvent::M_FIX>(static_cast<event_t>(l0cFixMAndMFIX));
     WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(l0cFixMAndMFIX));
-    Fixpipe(cGlobal_[block_.offset_.offsetC + mloop * params.dstStride * M0 + nloop * N0], l0c_, params);
+    {
+        uint64_t fixedOffsetC = block_.offset_.offsetC;
+        if constexpr (sizeof(typename OUTPUT_TYPE::T) == sizeof(float)) {
+            uint64_t alignedN = block_.params_.outNAlign;
+            uint64_t realN = block_.matmulTilingData_->matmulTiling.N;
+            if (alignedN != realN) {
+                uint64_t nOff = fixedOffsetC % alignedN;
+                uint64_t mRow = fixedOffsetC / alignedN;
+                fixedOffsetC = mRow * realN + nOff;
+            }
+        }
+        Fixpipe(cGlobal_[fixedOffsetC + mloop * params.dstStride * M0 + nloop * N0], l0c_, params);
+    }
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(l0cFixMAndMFIX));
     mm_.ClearBias();
     mm_.End();
