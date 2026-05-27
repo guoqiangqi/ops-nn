@@ -13,7 +13,7 @@
 #include "aclnn_adaptive_avg_pool3d_backward.h"
 #include "aclnn_adaptive_avg_pool2d_backward.h"
 #include "adaptive_avg_pool3d_backward.h"
-#include "op_api/adaptive_avg_pool2d_assist_matrix.h"
+#include "../common/adaptive_avg_pool2d_assist_matrix.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
@@ -33,7 +33,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/fast_vector.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/shape_op.h"
+#include "../common/shape_op.h"
 
 using namespace op;
 #ifdef __cplusplus
