@@ -112,6 +112,33 @@ static __aicore__ inline uint64_t GetAicBlockIdx()
     template <bool sync>                                   \
     using MEMBER = typename __##MEMBER<__AuxCheckImpl::_has_impl_##MEMBER<Config, U, sync>::value, Config, sync>::Type
 
+// 定义成员函数MEMBER<U, sync, bool2>, 支持两个bool模板参数
+#define DECLARE_CHECK_SYNC2_IMPL(MEMBER, args...)                                                                     \
+    namespace __AuxCheckImpl {                                                                                        \
+    template <typename T, typename U, bool sync, bool flag1, bool flag2>                                              \
+    struct _has_impl_##MEMBER {                                                                                       \
+        template <typename C>                                                                                         \
+        static auto check(int)                                                                                        \
+            -> decltype(std::declval<typename C::template MEMBER<U, sync, flag1, flag2, ##args>>(), TrueType());      \
+        template <typename C>                                                                                         \
+        static FalseType check(...);                                                                                  \
+        static constexpr bool value = IsSameType<decltype(check<T>(0)), TrueType>::value;                             \
+    };                                                                                                                \
+    }
+
+#define DECLARE_SYNC2_IMPL(Config, Current, MEMBER, U)                                \
+    template <bool Default, class T, bool sync, bool flag1, bool flag2>               \
+    struct __##MEMBER {                                                               \
+        using Type = typename Current::MEMBER<U, sync, flag1, flag2>;                 \
+    };                                                                                \
+    template <class T, bool sync, bool flag1, bool flag2>                             \
+    struct __##MEMBER<true, T, sync, flag1, flag2> {                                  \
+        using Type = typename T::template MEMBER<U, sync, flag1, flag2>;              \
+    };                                                                                \
+    template <bool sync, bool flag1 = false, bool flag2 = false>                      \
+    using MEMBER = typename __##MEMBER<                                               \
+        __AuxCheckImpl::_has_impl_##MEMBER<Config, U, sync, flag1, flag2>::value, Config, sync, flag1, flag2>::Type
+
 /*
 定义一个模板类，用于判断类型T是否具有成员MEMBER
 和宏CHECK_MEMBER配套使用，调用方式_has_member_MEMBER<T>::value

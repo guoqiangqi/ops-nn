@@ -21,7 +21,7 @@
 DECLARE_CHECK_IMPL(SetKernelSplitParams);
 DECLARE_CHECK_IMPL(SetSingleShapeParams);
 DECLARE_CHECK_IMPL(FreeB1Tensor);
-DECLARE_CHECK_SYNC_IMPL(IterateAllForKernelSplit);
+DECLARE_CHECK_SYNC2_IMPL(IterateAllForKernelSplit);
 namespace Convolution3DBackpropFunc {
 
 template <class Intf>

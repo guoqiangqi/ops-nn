@@ -57,14 +57,9 @@ public:
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBatchCoreIdx, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeB1Tensor, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeBiasTensor, Intf);
-    // Iterate and IterateAllForKernelSplit have extra bool template params (hasBias, kSCoutFullLoad)
-    // that cannot be passed through DECLARE_SYNC_IMPL macro, use direct type aliases instead
-    template <bool sync, bool hasBias, bool kSCoutFullLoad>
-    using Iterate = typename Convolution3DBackpropFunc::Iterate<Intf, sync, hasBias, kSCoutFullLoad>;
+    DECLARE_SYNC2_IMPL(Config_, Convolution3DBackpropFunc, Iterate, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, IterateAll, Intf);
-    template <bool sync, bool hasBias, bool kSCoutFullLoad>
-    using IterateAllForKernelSplit =
-        typename Convolution3DBackpropFunc::IterateAllForKernelSplit<Intf, sync, hasBias, kSCoutFullLoad>;
+    DECLARE_SYNC2_IMPL(Config_, Convolution3DBackpropFunc, IterateAllForKernelSplit, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, GetTensorC, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, VecPreProcess, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, VecPostProcess, Intf);
