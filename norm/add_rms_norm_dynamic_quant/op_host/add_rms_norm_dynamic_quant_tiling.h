@@ -239,6 +239,12 @@ public:
     void SetTilingData();
     void PrintTilingData();
 
+private:
+    bool TryPerfTiling();
+    bool TryNormTiling();
+    bool TrySingleRowTiling();
+    bool TrySplitTiling();
+
 protected:
     // Order: GetShapeAttrsInfo->GetPlatformInfo->
     //        IsCapable->DoOpTiling->DoLibApiTiling->
