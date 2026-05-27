@@ -66,6 +66,7 @@ void UnsortedSegmentSumDetermTiling::SetTilingData()
     tilingData_.set_normalCoreProcessNum(normalCoreProcessNum_);
     tilingData_.set_tailCoreProcessNum(tailCoreProcessNum_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
+    tilingData_.set_dequantCoreNum(dequantCoreNum_);
 }
 
 
@@ -129,6 +130,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
         usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
         tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
     }
+    dequantCoreNum_ = static_cast<uint32_t>(totalCoreNum_);
     usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) + DOUBLE * NUMBER_KB;
     sortSharedBufSize_ = GetSortTmpSize(rowsNumInUB);
     rowsNumInUB_ = rowsNumInUB;
@@ -138,7 +140,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 
 ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
 {
-    context_->SetBlockDim(usedCoreNum_);
+    context_->SetBlockDim(dequantCoreNum_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF(
@@ -159,6 +161,7 @@ void UnsortedSegmentSumDetermTiling::DumpTilingInfo()
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
+    info << ", dequantCoreNum: " << dequantCoreNum_;
     info << ", inputOuterDim: " << tilingData_.get_inputOuterDim();
     info << ", outputOuterDim: " << tilingData_.get_outputOuterDim();
     info << ", innerDim: " << tilingData_.get_innerDim();
