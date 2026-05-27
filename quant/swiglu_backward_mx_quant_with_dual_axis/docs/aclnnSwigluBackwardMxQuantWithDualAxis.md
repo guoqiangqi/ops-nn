@@ -15,70 +15,76 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现 SwiGLU 激活函数与双轴动态块量化的组合计算。先对输入计算 SwiGLU 激活函数，然后对结果同时在 -1 轴和 -2 轴进行基于块的动态量化，输出低精度的 FP4/FP8 张量和对应的缩放因子。
+- 接口功能：融合算子，实现 SwiGLU 激活函数反向梯度计算与双轴动态块量化的组合计算。先对输入 x 和梯度 yGrad 计算 SwiGLU 反向梯度，然后对梯度结果分别在 -1 轴和 -2 轴进行基于块的动态量化，输出低精度的 FP8 张量和对应的缩放因子。
 
 - 计算公式：
 
-  **阶段 1：SwiGLU 激活函数**
+  **阶段 1：SwiGLU 反向梯度计算**
 
   - 当 `activateLeft=true` 时：
-    
-    $$
-    A_i = x_i \text{的前半部分}, B_i = x_i \text{的后半部分}
-    $$
+
+  $$
+  A_i = x_i \text{的前半部分}, B_i = x_i \text{的后半部分}
+  $$
 
   - 当 `activateLeft=false` 时：
-    
-    $$
-    A_i = x_i \text{的后半部分}, B_i = x_i \text{的前半部分}
-    $$
 
-  - SwiGLU 计算：
-    
-    $$
-    swigluOut_i = Swish(A_i) * B_i = \frac{A_i}{1 + e^{-A_i}} * B_i
-    $$
+  $$
+  A_i = x_i \text{的后半部分}, B_i = x_i \text{的前半部分}
+  $$
+
+  - SwiGLU 正向计算：
+
+  $$
+  swigluOut_i = Swish(A_i) * B_i = \frac{A_i}{1 + e^{-A_i}} * B_i
+  $$
+
+  - SwiGLU 反向计算：
+
+  $$
+  grad\_A = yGrad * B * sigmoid(A) * (1 + A - (A * sigmoid(A))) \\
+  grad\_B = yGrad * A * sigmoid(A) \\
+  grad\_x = concat(grad\_A, grad\_B)
+  $$
 
   **阶段 2：双轴动态块量化**
 
-  - **-1 轴量化（列方向）**：将 SwiGLU 结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+- **-1 轴量化（列方向）**：将 SwiGLU 结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
-    $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
-    $$
+  $$
+  shared\_exp = floor(log_2(max_i(|V_i|))) - emax
+  $$
 
-    $$
-    mxscale1 = 2^{shared\_exp}
-    $$
+  $$
+  mxscale1 = 2^{shared\_exp}
+  $$
 
-    $$
-    P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
-    $$
+  $$
+  P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
+  $$
+- **-2 轴量化（行方向）**：将 SwiGLU 结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
-  - **-2 轴量化（行方向）**：将 SwiGLU 结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
+  $$
+  shared\_exp = floor(log_2(max_j(|V_j|))) - emax
+  $$
 
-    $$
-    shared\_exp = floor(log_2(max_j(|V_j|))) - emax
-    $$
+  $$
+  mxscale2 = 2^{shared\_exp}
+  $$
 
-    $$
-    mxscale2 = 2^{shared\_exp}
-    $$
+  $$
+  P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
+  $$
+- -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。
+- emax: 对应数据类型的最大正则数的指数位。
 
-    $$
-    P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
-    $$
 
-  - -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。
-
-  - emax: 对应数据类型的最大正则数的指数位。
-
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+  |   DataType   | emax |
+  | :-----------: | :--: |
+  |  FLOAT4_E2M1  |  2  |
+  |  FLOAT4_E1M2  |  0  |
+  | FLOAT8_E4M3FN |  8  |
+  |  FLOAT8_E5M2  |  15  |
 
 ## 函数原型
 
@@ -87,11 +93,12 @@
 ```cpp
 aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
+  const aclTensor *yGrad,
   const aclTensor *groupIndexOptional,
   bool             activateLeft,
   char            *roundModeOptional,
   int64_t          scaleAlg,
-  int64_t          dstType,
+  int64_t          dstDtype,
   double           maxDtypeValue,
   const aclTensor *y1Out,
   const aclTensor *mxscale1Out,
@@ -146,6 +153,16 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>√</td>
     </tr>
     <tr>
+      <td>yGrad (aclTensor*)</td>
+      <td>输入</td>
+      <td>反向梯度输入，shape 为 [M, N]，即正向 SwiGLU 输出的梯度。</td>
+      <td><ul><li>shape 为 [M, N]，其中 N = x 最后一维 / 2。</li><li>数据类型必须与 x 一致。</li><li>不支持空 Tensor。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
       <td>groupIndexOptional (aclTensor*)</td>
       <td>输入</td>
       <td>分组索引，用于控制分组量化边界。</td>
@@ -169,7 +186,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>roundModeOptional (char*)</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
-      <td><ul><li>仅支持dstType为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
+      <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -186,7 +203,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>-</td>
     </tr>
     <tr>
-      <td>dstType (int64_t)</td>
+      <td>dstDtype (int64_t)</td>
       <td>输入</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
@@ -209,7 +226,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>y1Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 <i>P<sub>i</sub></i>。</td>
-      <td><ul><li>shape 为 [M, N]，即 SwiGLU 输出的一半。</li></ul></td>
+      <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -229,7 +246,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>y2Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 <i>P<sub>j</sub></i>。</td>
-      <td><ul><li>shape 为 [M, N]。</li></ul></td>
+      <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -289,18 +306,18 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、y1Out、mxscale1Out、y2Out 或 mxscale2Out 是空指针。</td>
+      <td>x、yGrad、y1Out、mxscale1Out、y2Out 或 mxscale2Out 是空指针。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>x、roundModeOptional、dstType、scaleAlg、y1Out、mxscale1Out、y2Out、mxscale2Out 的数据类型和数据格式不在支持的范围之内。</td>
+      <td>x、roundModeOptional、dstDtype、scaleAlg、y1Out、mxscale1Out、y2Out、mxscale2Out 的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x、y1Out、y2Out、mxscale1Out 或 mxscale2Out 的 shape 不满足校验条件。</td>
     </tr>
     <tr>
-      <td>roundModeOptional、dstType、scaleAlg 不符合当前支持的值。</td>
+      <td>roundModeOptional、dstDtype、scaleAlg 不符合当前支持的值。</td>
     </tr>
     <tr>
       <td>x 的最后一维不能被2整除。</td>
@@ -356,7 +373,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
 
 ## 约束说明
 
-- 输入 x 必须为 2 维张量，最后一维必须能被 2 整除（shape 为 [M, 2N]）。
+- 输入 x 的最后一维必须能被 64 整除。
 - FP8 输出类型（FLOAT8_E4M3FN）仅支持 "rint" 舍入模式。
 - groupIndexOptional采用 cumsum 模式，每个值表示对应 group 的行数累积值，groupIndexOptional的每个元素值需要大于0且最后一个元素值要等于M。
 - 关于 mxscale1Out、mxscale2Out 的 shape 约束说明：
@@ -459,17 +476,20 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     // 输入 x shape: [M, 2N] = [256, 1024]
     std::vector<int64_t> xShape = {256, 1024};
+    // 输入 yGrad shape: [M, N] = [256, 512]
+    std::vector<int64_t> yGradShape = {256, 512};
     // group_index shape: [G] = [1]，采用 cumsum 模式，值为 256 表示一个 group 包含所有 256 行
     std::vector<int64_t> groupIndexShape = {1};
-    // SwiGLU 输出 shape: [M, N] = [256, 512]
-    std::vector<int64_t> y1OutShape = {256, 512};
-    std::vector<int64_t> y2OutShape = {256, 512};
-    // mxscale1 shape: [M, ceil(N/32)/2 pad偶数, 2] = [256, 8, 2]
-    std::vector<int64_t> mxscale1OutShape = {256, 8, 2};
-    // mxscale2 shape: [floor(M/64) + G, N, 2] = [4 + 1, 512, 2] = [5, 512, 2]
-    std::vector<int64_t> mxscale2OutShape = {5, 512, 2};
+    // 反向输出 shape: [M, 2N] = [256, 1024] (concat(gradA, gradB) 的量化结果)
+    std::vector<int64_t> y1OutShape = {256, 1024};
+    std::vector<int64_t> y2OutShape = {256, 1024};
+    // mxscale1 shape: [M, ceil(2N/32), 2] = [256, 32, 2]
+    std::vector<int64_t> mxscale1OutShape = {256, 32, 2};
+    // mxscale2 shape: [ceil(M/32) + G, 2N, 2] = [8 + 1, 1024, 2] = [9, 1024, 2]
+    std::vector<int64_t> mxscale2OutShape = {9, 1024, 2};
 
     void* xDeviceAddr = nullptr;
+    void* yGradDeviceAddr = nullptr;
     void* groupIndexDeviceAddr = nullptr;
     void* y1OutDeviceAddr = nullptr;
     void* mxscale1OutDeviceAddr = nullptr;
@@ -477,6 +497,7 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     void* mxscale2OutDeviceAddr = nullptr;
 
     aclTensor* x = nullptr;
+    aclTensor* yGrad = nullptr;
     aclTensor* groupIndex = nullptr;
     aclTensor* y1Out = nullptr;
     aclTensor* mxscale1Out = nullptr;
@@ -488,17 +509,22 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     for (int64_t i = 0; i < 256 * 1024; i++) {
         xHostData[i] = static_cast<uint16_t>(i % 100);
     }
+    // yGrad 数据初始化（BF16）
+    std::vector<uint16_t> yGradHostData(256 * 512, 0);
+    for (int64_t i = 0; i < 256 * 512; i++) {
+        yGradHostData[i] = static_cast<uint16_t>(i % 50);
+    }
     // group_index 数据：cumsum 模式，值为 256 表示只有一个 group，包含所有行
     std::vector<int64_t> groupIndexHostData = {256};
-    std::vector<uint8_t> y1OutHostData(256 * 512, 0);
-    std::vector<uint8_t> y2OutHostData(256 * 512, 0);
-    std::vector<uint8_t> mxscale1OutHostData(256 * 8 * 2, 0);
-    std::vector<uint8_t> mxscale2OutHostData(5 * 512 * 2, 0);
+    std::vector<uint8_t> y1OutHostData(256 * 1024, 0);
+    std::vector<uint8_t> y2OutHostData(256 * 1024, 0);
+    std::vector<uint8_t> mxscale1OutHostData(256 * 32 * 2, 0);
+    std::vector<uint8_t> mxscale2OutHostData(9 * 1024 * 2, 0);
 
     // 参数设置
     bool activateLeft = true;
     char* roundModeOptional = const_cast<char*>("rint");
-    int64_t dstType = 36;  // FLOAT8_E4M3FN
+    int64_t dstDtype = 36;  // FLOAT8_E4M3FN
     int64_t scaleAlg = 1;  // cuBLAS
     double maxDtypeValue = 0.0;
 
@@ -506,6 +532,12 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 创建 yGrad aclTensor
+    ret = CreateAclTensor(yGradHostData, yGradShape, &yGradDeviceAddr, aclDataType::ACL_BF16, &yGrad);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yGradTensorPtr(yGrad, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yGradDeviceAddrPtr(yGradDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建 groupIndex aclTensor
@@ -543,8 +575,8 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     aclOpExecutor* executor;
 
     // 调用aclnnSwigluBackwardMxQuantWithDualAxis第一段接口（带 groupIndex 输入）
-    ret = aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, roundModeOptional,
-        scaleAlg, dstType, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
+    ret = aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(x, yGrad, groupIndex, activateLeft, roundModeOptional,
+        scaleAlg, dstDtype, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
