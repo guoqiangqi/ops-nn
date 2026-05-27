@@ -170,7 +170,33 @@ public:
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
             return Local::call(this, enPartialSum);
         }
-        return false;
+    }
+
+    template <bool sync = true, bool hasBias = true, bool kSCoutFullLoad = false>
+    __aicore__ inline bool Iterate(bool enPartialSum = false)
+    {
+        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
+            return Local::call(this, enPartialSum);
+        }
+    }
+
+    template <bool sync = true, bool hasBias = true, bool kSCoutFullLoad = true>
+    __aicore__ inline bool Iterate(bool enPartialSum = false)
+    {
+        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
+            return Local::call(this, enPartialSum);
+        }
+    }
+
+    template <bool sync = true, bool hasBias = false, bool kSCoutFullLoad = true>
+    __aicore__ inline bool Iterate(bool enPartialSum = false)
+    {
+        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
+            return Local::call(this, enPartialSum);
+        }
     }
 
     template <bool sync = true>
