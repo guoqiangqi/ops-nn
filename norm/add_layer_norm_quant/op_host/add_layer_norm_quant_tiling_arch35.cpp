@@ -96,6 +96,19 @@ void AddLayerNormQuantRegbaseTiling::ComputeBinaryAddVars()
         this->binaryAddK_, this->binaryAddLastNum_);
 }
 
+void AddLayerNormQuantRegbaseTiling::ApplyFullLoadTilingResult(int64_t rowStep, int64_t binaryAddNum)
+{
+    this->rowsPerLoop_ = (rowStep <= this->rowsPerCore_) ? rowStep : this->rowsPerCore_;
+    this->rowsPerLoop_ = (this->rowsPerLoop_ <= MAX_ROW_STEP) ? this->rowsPerLoop_ : MAX_ROW_STEP;
+    this->colsPerLoop_ = this->cols_;
+    this->colsLoopCount_ = 1;
+    this->colsTail_ = this->colsPerLoop_;
+
+    this->binaryAddNum_ = binaryAddNum;
+    ComputeBinaryAddVars();
+    this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
+}
+
 void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling)
 {
     tiling->set_rowsPerCore(this->rowsPerCore_);
@@ -460,15 +473,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
         "CheckDynQuantFullLoadTiling", "inOutCols=%ld, rowFactor=%ld, rowStep: %ld, ret: %d", inOutCols, rowFactor,
         rowStep, ret);
     if (ret) {
-        this->rowsPerLoop_ = (rowStep <= this->rowsPerCore_) ? rowStep : this->rowsPerCore_;
-        this->rowsPerLoop_ = (this->rowsPerLoop_ <= MAX_ROW_STEP) ? this->rowsPerLoop_ : MAX_ROW_STEP;
-        this->colsPerLoop_ = this->cols_;
-        this->colsLoopCount_ = 1;
-        this->colsTail_ = this->colsPerLoop_;
-
-        this->binaryAddNum_ = tmpBinaryAddNum;
-        ComputeBinaryAddVars();
-        this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
+        ApplyFullLoadTilingResult(rowStep, tmpBinaryAddNum);
     }
     return ret;
 }
@@ -541,15 +546,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
         "CheckStcQuantFullLoadTiling", "inOutCols=%ld, tmpBufsCols=%ld, rowFactor=%ld, rowStep: %ld, ret: %d",
         inOutCols, tmpBufsCols, rowFactor, rowStep, ret);
     if (ret) {
-        this->rowsPerLoop_ = (rowStep <= this->rowsPerCore_) ? rowStep : this->rowsPerCore_;
-        this->rowsPerLoop_ = (this->rowsPerLoop_ <= MAX_ROW_STEP) ? this->rowsPerLoop_ : MAX_ROW_STEP;
-        this->colsPerLoop_ = this->cols_;
-        this->colsLoopCount_ = 1;
-        this->colsTail_ = this->colsPerLoop_;
-
-        this->binaryAddNum_ = tmpBinaryAddNum;
-        ComputeBinaryAddVars();
-        this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
+        ApplyFullLoadTilingResult(rowStep, tmpBinaryAddNum);
     }
     return ret;
 }
