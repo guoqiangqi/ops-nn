@@ -604,7 +604,7 @@ int aclnnRotateQuantTest(int32_t deviceId, aclrtStream& stream)
 
     // 调用aclnnRotateQuant第一段接口
     int64_t axis = -1;
-    char* roundMode = "rint";
+    char* roundMode = const_cast<char*>("rint");
     int64_t scaleAlg = 0;
     double dstTypeMax = 0.0;
     bool trans = false;
