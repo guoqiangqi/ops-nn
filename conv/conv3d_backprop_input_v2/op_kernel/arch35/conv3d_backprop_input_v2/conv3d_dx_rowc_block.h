@@ -306,6 +306,8 @@ protected:
      __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
         bool firstloadbias = false;
         uint64_t basicIdx = blockIdx;
+
+        this->CrossCoreWaitVecTrans();
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(basicIdx);
             basicIdx += blockNum;
@@ -341,9 +343,6 @@ protected:
 
             if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
-            }
-            if (j == 0) {
-                this->CrossCoreWaitVecTrans();
             }
 
             if (unlikely(this->hasBias_)) {
