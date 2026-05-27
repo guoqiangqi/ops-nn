@@ -14,6 +14,8 @@
  */
 #include "fused_matmul_k_equal_zero_tiling.h"
 
+#include <algorithm>
+
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -26,20 +28,41 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulKEqZeroTiling, DAV_3510, INP
 bool FusedMatMulKEqZeroTiling::IsCapable()
 {
     auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu" && !opType.empty()) {
+    const char* opTypePtr = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    std::string opType = opTypePtr == nullptr ? "" : std::string(opTypePtr);
+    if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" && !opType.empty()) {
+        return false;
+    }
+    if ((opType == "gelu_erf" || opType == "gelu_tanh") && batchInfo_ != nullptr && batchInfo_->batchC > 1UL) {
         return false;
     }
     return BatchMatMulV3KEqZeroTiling::IsCapable();
+}
+
+ge::graphStatus FusedMatMulKEqZeroTiling::DoOpTiling()
+{
+    uint64_t batchC = batchInfo_ == nullptr ? 1UL : batchInfo_->batchC;
+    runInfo_.totalDataAmount = args_.mValue * args_.nValue * batchC;
+    runInfo_.usedCoreNum = std::min(runInfo_.totalDataAmount, static_cast<uint64_t>(compileInfo_.aivNum));
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t FusedMatMulKEqZeroTiling::GetNumBlocks() const
+{
+    return runInfo_.usedCoreNum;
 }
 
 uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    MatMulV3ApiLevel apiLevel =
+        (opType == "gelu_erf" || opType == "gelu_tanh") ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::HIGH_LEVEL;
     return tilingKey.SetTrans(false, false)
-        .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
+        .SetApiLevel(apiLevel)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::K_EQUAL_ZERO)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
