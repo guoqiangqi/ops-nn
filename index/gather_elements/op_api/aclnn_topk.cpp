@@ -53,9 +53,9 @@ const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n�
 const float MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // 走先排序后取前K个值k/n的比值的阈值
 const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_NUM = 8900; // 能走到singleBlock模板的最大尾轴的值
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
-const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 22;
-const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 25000000;
-const int64_t MIN_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 65000;
+const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
+const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
+const int64_t MIN_AICPU_CALC_REG_BASE_INT64_DIM = 22;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
@@ -206,8 +206,7 @@ static bool IsSortEnable(const aclTensor *self) {
           inputSize *= inputShape.GetDim(i);
       }
       
-      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE && 
-          inputSize > MIN_AICORE_CALC_REG_BASE_INT64_INPUTSIZE &&
+      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE &&
           inputShape.GetDim(tmpDim - 1) < MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
           OP_LOGI("aclnn topk int64 type aicpu");
           return false;
@@ -404,15 +403,19 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
       return false;
     }
     
-    // int32和int64数据类型，对于非排序轴比较多, 尾轴比较小的场景, sortAndTopk会比singleblock性能更优
+    // int64数据类型，针对尾轴做如下处理： 
+    // 1. 尾轴比较小[22, 1024]的场景, sortAndTopk会比singleblock性能更优
+    // 2. 尾轴小于22 走aicpu性能更优
+    // 3. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT64 || xDataType == op::DataType::DT_UINT64) && 
          sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD && 
-         sortDimValue >= MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
+         sortDimValue >= MIN_AICPU_CALC_REG_BASE_INT64_DIM) {
         OP_LOGD("int64 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
         return true;
     }
 
-    // int32和int64数据类型，对于非排序轴比较多, 尾轴比较小的场景, sortAndTopk会比singleblock性能更优
+    // int32数据类型，1. sortAndTopk在小于1024的情况下性能较优
+    // 2. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT32 || xDataType == op::DataType::DT_UINT32) && 
          sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
         OP_LOGD("int32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
