@@ -57,6 +57,8 @@ constexpr AscendC::MicroAPI::CastTrait ctHalf2Fp32One = {
     AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
 
+constexpr uint32_t FIXPIPE_DEQ_SCALE_MASK = 0xFFFFE000U;
+
 template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, CubeFormat aFormat,
           CubeFormat bFormat, CubeFormat cFormat, bool aTrans, bool bTrans, class l0cDtype,
           class blockType = QuantBmmAswBlock, const MatmulConfig &mmCfg = MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG>
@@ -234,6 +236,19 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateGlobalAddr(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR ptScale, GM_ADDR cGM, GM_ADDR workSpace)
 {
+    constexpr bool isFp8Input = (IsSameType<aType, fp8_e4m3fn_t>::value ||
+                                 IsSameType<aType, fp8_e5m2_t>::value) &&
+                                (IsSameType<bType, fp8_e4m3fn_t>::value ||
+                                 IsSameType<bType, fp8_e5m2_t>::value);
+    constexpr bool isHif8Input = IsSameType<aType, hifloat8_t>::value && IsSameType<bType, hifloat8_t>::value;
+    constexpr bool isFp8Hif8FloatScale =
+        (isFp8Input || isHif8Input) && IsSameType<scaleType, float>::value &&
+        IsSameType<ptScaleType, float>::value;
+    bool isTtBiasEpilogue = isFp8Hif8FloatScale && static_cast<bool>(tilingData_->matmulTiling.isBias) &&
+                            isBiasEpilogue_ && biasDtype_ == DT_FLOAT &&
+                            static_cast<bool>(tilingData_->params.isPerTensor) &&
+                            static_cast<bool>(tilingData_->params.isDoubleScale) &&
+                            !static_cast<bool>(tilingData_->params.isPertoken);
     block_.template Init<bType, false>(tilingData_, blockIdx_);
     if ASCEND_IS_AIC {
         aGlobal_.SetGlobalBuffer((__gm__ aType *)aGM);
@@ -245,7 +260,12 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
     }
     if ASCEND_IS_AIV {
         if (static_cast<bool>(tilingData_->params.isPerTensor)) {
-            if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
+            if (isTtBiasEpilogue) {
+                float deqScale = *((__gm__ float *)scale) * *((__gm__ float *)ptScale);
+                uint32_t uint32Scale = *(reinterpret_cast<uint32_t *>(&deqScale));
+                uint32Scale &= FIXPIPE_DEQ_SCALE_MASK;
+                scaleScalar_ = *(reinterpret_cast<float *>(&uint32Scale));
+            } else if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
                 bfloat16_t scaleBf16 = *((__gm__ scaleType *)scale);
                 uint16_t uint16Scale = *(reinterpret_cast<uint16_t *>(&scaleBf16));
                 uint32_t uint32Scale = static_cast<uint32_t>(uint16Scale << BMM_BLOCK_NUM);
@@ -257,7 +277,11 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
             scaleGlobal_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
         if (static_cast<bool>(tilingData_->params.isDoubleScale)) {
-            pertokenScaleScalar_ = *((__gm__ ptScaleType *)ptScale);
+            if (isTtBiasEpilogue) {
+                pertokenScaleScalar_ = 1.0F;
+            } else {
+                pertokenScaleScalar_ = *((__gm__ ptScaleType *)ptScale);
+            }
         } else if (static_cast<bool>(tilingData_->params.isPertoken)) {
             pertokenScaleGlobal_.SetGlobalBuffer((__gm__ ptScaleType *)ptScale);
         }
