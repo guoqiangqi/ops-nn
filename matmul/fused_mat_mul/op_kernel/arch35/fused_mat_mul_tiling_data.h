@@ -14,6 +14,12 @@
  */
 #pragma once
 
+#if defined(__CCE_AICORE__)
+#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#else
+#include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
+#endif
+
 #ifndef __CCE_AICORE__
 #include <cstdint>
 #endif
@@ -27,3 +33,10 @@ struct FusedMatMulTilingData {
 };
 #pragma pack(pop)
 
+#pragma pack(push, 8)
+struct FusedMatMulBasicTilingData {
+    MatMulV3BasicTilingData matMulTilingData;
+    uint32_t useGmWorkspace = 0;
+    uint32_t reserved = 0;
+};
+#pragma pack(pop)
