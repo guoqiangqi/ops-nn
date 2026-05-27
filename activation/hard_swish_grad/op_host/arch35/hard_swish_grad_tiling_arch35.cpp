@@ -143,12 +143,12 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
 
-    bool useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
+    uint64_t useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
     int64_t bufferNum;
     if (dataType == ge::DT_FLOAT) {
-        bufferNum = useDoubleBuffer ? SIZE_8 : SIZE_5;
+        bufferNum = (useDoubleBuffer != 0) ? SIZE_8 : SIZE_5;
     } else {
-        bufferNum = useDoubleBuffer ? SIZE_11 : SIZE_8;
+        bufferNum = (useDoubleBuffer != 0) ? SIZE_11 : SIZE_8;
     }
 
     constexpr int64_t VECTOR_ALIGN_ELEM = 256 / static_cast<int64_t>(sizeof(float));
@@ -158,7 +158,7 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
         FloorDiv((static_cast<int64_t>(ubSize) / typeSize), bufferNum),
         alignUnit);
 
-    context->SetBlockDim(usedCoreNum);
+    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);

@@ -20,6 +20,7 @@
 
 #ifndef _SOFTPLUS_V2_TILING_DATA_H_
 #define _SOFTPLUS_V2_TILING_DATA_H_
+
 #include <cstdint>
 
 struct SoftplusV2TilingData {

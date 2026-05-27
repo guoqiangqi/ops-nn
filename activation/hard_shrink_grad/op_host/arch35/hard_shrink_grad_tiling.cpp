@@ -177,7 +177,7 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     }
 
     int64_t ubBlockSize = GetUbBlockSize(context);
-    bool useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
+    uint64_t useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
 
     // 精确扣除系统/API 固定开销，最大化每元素 buffer 预算
     //   8KB: TPipe + 队列管理等系统保留（DESIGN §3.4.7）
@@ -196,7 +196,7 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     //     bf16 double: 3*2*2 + 2*4 = 20 bytes/elem
     //     bf16 single: 3*1*2 + 2*4 = 14 bytes/elem
     int64_t bufferBytes;
-    int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
+    int64_t numTQueBuffers = (useDoubleBuffer != 0) ? 2 : 1;
     if (dataType == ge::DT_BF16) {
         // bf16: 3 queues * BUFFER_NUM * 2B + 2 float TBuf * 4B
         bufferBytes = 3 * numTQueBuffers * typeSize + 2 * static_cast<int64_t>(sizeof(float));
