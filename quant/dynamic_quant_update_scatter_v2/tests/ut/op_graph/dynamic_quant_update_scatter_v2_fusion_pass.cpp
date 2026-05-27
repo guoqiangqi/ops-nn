@@ -62,15 +62,15 @@ TEST_F(dynamic_quant_update_scatter_v2_test, dynamic_quant_update_scatter_v2_fus
     std::cout << "DynamicQuantUpdateScatterV2FusionPass Test 1" << std::endl;
 
     std::vector<int64_t> dims_x{192, 1, 128};
-    std::vector<int64_t> indices{192};
-    std::vector<int64_t> input0{192, 1024, 1, 16};
-    std::vector<int64_t> input1{192, 1024};
-    std::vector<int64_t> input2{192, 1024};
+    std::vector<int64_t> dims_indices{192};
+    std::vector<int64_t> dims_input0{192, 1024, 1, 16};
+    std::vector<int64_t> dims_input1{192, 1024};
+    std::vector<int64_t> dims_input2{192, 1024};
     Shape shape_x(dims_x);
-    Shape shape_indices(indices);
-    Shape shape_input0(input0);
-    Shape shape_input1(input1);
-    Shape shape_input2(input2);
+    Shape shape_indices(dims_indices);
+    Shape shape_input0(dims_input0);
+    Shape shape_input1(dims_input1);
+    Shape shape_input2(dims_input2);
 
     dlog_setlevel(-1, 0, 0);
     auto graph_builder = es::EsGraphBuilder("dynamic_quant_update_scatter_v2_fusion_third_patten");
@@ -95,12 +95,6 @@ TEST_F(dynamic_quant_update_scatter_v2_test, dynamic_quant_update_scatter_v2_fus
     auto neg = es::Neg(dynamic_quant_v2.offset);
     auto scatter2 = es::Scatter(input2, indices, neg);
     auto unsqueeze1 = es::Unsqueeze(scatter2);
-
-    // auto add1 = es::Add(x2,bias);
-    // auto add2 = es::Add(x1,add1);
-    // auto cast1 = es::Cast(add2,DT_FLOAT);
-    // auto layernorm = es::LayerNorm(cast1,gama,beta,2, 0, 1e-5);
-    // auto cast2 = es::Cast(layernorm.y,DT_FLOAT16);
 
     // x
     TensorDesc dynamicquantv2_input_0_desc;
@@ -150,10 +144,10 @@ TEST_F(dynamic_quant_update_scatter_v2_test, dynamic_quant_update_scatter_v2_fus
     scatter2.GetProducer()->UpdateInputDesc(0, scatter2_input_0_desc);
 
     std::shared_ptr<Graph> graph = graph_builder.Build({reshape3, unsqueeze0, unsqueeze1});
-    CustomPassContext pass_contex;
+    CustomPassContext pass_context;
 
     DynamicQuantUpdateScatterV2FusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
+    Status status = pass.Run(graph, pass_context);
     EXPECT_EQ(status, SUCCESS);
 
     bool findDynamicQuantUpdateScatterV2 = false;
@@ -167,108 +161,6 @@ TEST_F(dynamic_quant_update_scatter_v2_test, dynamic_quant_update_scatter_v2_fus
     }
     EXPECT_EQ(findDynamicQuantUpdateScatterV2, true);
 }
-
-// TEST_F(dynamic_quant_update_scatter_v2_test, test_1)
-// {
-//     ut::GraphBuilder builder = ut::GraphBuilder(this->test_info_->name());
-//     auto x = builder.AddNode("X", "Data", 0, 1, {192, 1, 128}, ge::FORMAT_ND, ge::DT_FLOAT16);
-//     auto indices = builder.AddNode("Indices", "Data", 0, 1, {192}, ge::FORMAT_ND, ge::DT_INT32);
-//     auto input0 = builder.AddNode("Input0", "Data", 0, 1, {192, 1024, 1, 16}, ge::FORMAT_ND, ge::DT_INT32);
-//     auto input1 = builder.AddNode("Input1", "Data", 0, 1, {192, 1024}, ge::FORMAT_ND, ge::DT_FLOAT);
-//     auto input2 = builder.AddNode("Input2", "Data", 0, 1, {192, 1024}, ge::FORMAT_ND, ge::DT_FLOAT);
-//     auto dynamicQuantV2 = builder.AddNode(
-//         "DynamicQuantV2", "DynamicQuantV2", {{Format::FORMAT_ND, ge::DT_FLOAT16, {192, 1, 128}}},
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1, 128}},
-//          {Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}},
-//          {Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}}});
-//     auto const0 = builder.AddNode("Const0", "Const", {}, {{Format::FORMAT_ND, ge::DT_INT32, {4}}});
-//     auto const1 = builder.AddNode("Const1", "Const", {}, {{Format::FORMAT_ND, ge::DT_INT64, {4}}});
-//     auto const2 = builder.AddNode("Const2", "Const", {}, {{Format::FORMAT_ND, ge::DT_INT64, {3}}});
-//     auto const3 = builder.AddNode("Const3", "Const", {}, {{Format::FORMAT_ND, ge::DT_INT64, {3}}});
-//     auto reshape0 = builder.AddNode(
-//         "Reshape0", "Reshape",
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1, 128}}, {Format::FORMAT_ND, ge::DT_INT32, {4}}},
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1, 16, 8}}});
-//     auto bitcast0 = builder.AddNode(
-//         "Bitcast0", "Bitcast", {{Format::FORMAT_ND, ge::DT_INT4, {192, 1, 16, 8}}},
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1, 16}}});
-//     auto reshape1 = builder.AddNode(
-//         "Reshape1", "Reshape",
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1, 16}}, {Format::FORMAT_ND, ge::DT_INT64, {4}}},
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1, 1, 16}}});
-//     auto scatter0 = builder.AddNode(
-//         "Scatter0", "Scatter",
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1024, 1, 16}},
-//          {Format::FORMAT_ND, ge::DT_INT32, {192}},
-//          {Format::FORMAT_ND, ge::DT_INT32, {192, 1, 1, 16}}},
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1024, 1, 16}}});
-//     auto reshape2 = builder.AddNode(
-//         "Reshape2", "Reshape",
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1024, 1, 16}}, {Format::FORMAT_ND, ge::DT_INT64, {3}}},
-//         {{Format::FORMAT_ND, ge::DT_INT32, {192, 1024, 16}}});
-//     auto bitcast1 = builder.AddNode(
-//         "Bitcast1", "Bitcast", {{Format::FORMAT_ND, ge::DT_INT32, {192, 1024, 16}}},
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1024, 16, 8}}});
-//     auto reshape3 = builder.AddNode(
-//         "Reshape3", "Reshape",
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1024, 16, 8}}, {Format::FORMAT_ND, ge::DT_INT64, {3}}},
-//         {{Format::FORMAT_ND, ge::DT_INT4, {192, 1024, 128}}});
-//     auto scatter1 = builder.AddNode(
-//         "Scatter1", "Scatter",
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}},
-//          {Format::FORMAT_ND, ge::DT_INT32, {192}},
-//          {Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}}},
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}}});
-//     auto unsqueeze0 = builder.AddNode(
-//         "Unsqueeze0", "Unsqueeze", {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}}},
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {1, 192, 1024}}});
-//     auto neg = builder.AddNode(
-//         "Neg", "Neg", {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}}}, {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}}});
-//     auto scatter2 = builder.AddNode(
-//         "Scatter2", "Scatter",
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}},
-//          {Format::FORMAT_ND, ge::DT_INT32, {192}},
-//          {Format::FORMAT_ND, ge::DT_FLOAT, {192, 1}}},
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}}});
-//     auto unsqueeze1 = builder.AddNode(
-//         "Unsqueeze1", "Unsqueeze", {{Format::FORMAT_ND, ge::DT_FLOAT, {192, 1024}}},
-//         {{Format::FORMAT_ND, ge::DT_FLOAT, {1, 192, 1024}}});
-//     auto net_output = builder.AddNode("NetOutput", "NetOutput", 1, 0, {192, 1024, 128}, Format::FORMAT_ND, ge::DT_INT4);
-
-//     builder.AddDataEdge(x, 0, dynamicQuantV2, 0);
-//     builder.AddDataEdge(dynamicQuantV2, 0, reshape0, 0);
-//     builder.AddDataEdge(const0, 0, reshape0, 1);
-//     builder.AddDataEdge(reshape0, 0, bitcast0, 0);
-//     builder.AddDataEdge(bitcast0, 0, reshape1, 0);
-//     builder.AddDataEdge(const1, 0, reshape1, 1);
-//     builder.AddDataEdge(input0, 0, scatter0, 0);
-//     builder.AddDataEdge(indices, 0, scatter0, 1);
-//     builder.AddDataEdge(reshape1, 0, scatter0, 2);
-//     builder.AddDataEdge(scatter0, 0, reshape2, 0);
-//     builder.AddDataEdge(const2, 0, reshape2, 1);
-//     builder.AddDataEdge(reshape2, 0, bitcast1, 0);
-//     builder.AddDataEdge(bitcast1, 0, reshape3, 0);
-//     builder.AddDataEdge(const3, 0, reshape3, 1);
-//     builder.AddDataEdge(reshape3, 0, net_output, 0);
-//     builder.AddDataEdge(input1, 0, scatter1, 0);
-//     builder.AddDataEdge(indices, 0, scatter1, 1);
-//     builder.AddDataEdge(dynamicQuantV2, 1, scatter1, 2);
-//     builder.AddDataEdge(scatter1, 0, unsqueeze0, 0);
-//     builder.AddDataEdge(dynamicQuantV2, 2, neg, 0);
-//     builder.AddDataEdge(input2, 0, scatter2, 0);
-//     builder.AddDataEdge(indices, 0, scatter2, 1);
-//     builder.AddDataEdge(neg, 0, scatter2, 2);
-//     builder.AddDataEdge(scatter2, 0, unsqueeze1, 0);
-//     builder.AddControlEdge(dynamicQuantV2, const0);
-//     builder.AddControlEdge(dynamicQuantV2, reshape1);
-//     builder.AddControlEdge(reshape2, const3);
-//     auto graph = builder.GetGraph();
-
-//     GraphUtils::DumpGEGraphToOnnx(*graph, "0");
-//     auto ret = fe::FusionPassTestUtils::RunGraphFusionPass(
-//         "DynamicQuantUpdateScatterV2FusionPass", fe::BUILT_IN_GRAPH_PASS, *graph);
-//     EXPECT_EQ(ret, fe::SUCCESS);
-// }
 
 TEST_F(dynamic_quant_update_scatter_v2_test, test_3)
 {
