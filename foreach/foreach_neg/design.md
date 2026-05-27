@@ -16,7 +16,7 @@ y_i = -x_i, i = 0, 1, ..., n - 1
 
 当前算子已支持 `FLOAT16`、`FLOAT32`、`INT32`、`BFLOAT16` 数据类型。本需求在现有一元 foreach 框架下新增 `INT16`、`INT8`、`UINT8` 支持，并要求满足泛化 shape、空 TensorList、非连续 Tensor、不同 TensorList 长度及多种合法数据分布下的计算需求。
 
-整体思路与 `foreach_sub_list` 新增低精度类型类似，核心差异是 `ForeachNeg` 为一元算子，不涉及 `x2` 或 `alpha`。新增整型数据需要先提升到可计算类型完成取负，再 Cast 回原始输出类型：
+`ForeachNeg` 为一元算子，新增整型数据需要先提升到可计算类型完成取负，再 Cast 回原始输出类型：
 
 - `INT16`：Cast 到 `float32` 计算，再 Cast 回 `int16_t`。
 - `INT8`、`UINT8`：Cast 到 `half` 计算，再 Cast 回 `int8_t`/`uint8_t`。AICore 上 8-bit 整型不直接 Cast 到 `float32`，需先走 `half` 中转。
@@ -55,6 +55,15 @@ y_i = -x_i, i = 0, 1, ..., n - 1
 
 ### 3.2 算子原型设计
 
+### 算子原型表格
+
+该表格清晰界定了算子的输入输出类型、维度约束及格式要求。
+
+| 名称 | 类别 | 数据类型 | Format | Shape | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| **x** | 输入 | FLOAT16、FLOAT32、INT32、BFLOAT16、**INT16、INT8、UINT8** | ND | 0-8 维 | 输入张量列表，支持空 TensorList；列表中所有 Tensor 数据类型保持一致 |
+| **y** | 输出 | FLOAT16、FLOAT32、INT32、BFLOAT16、**INT16、INT8、UINT8** | ND | 与 `x` 对应 Tensor 一致 | 输出张量列表，数据类型和数据格式与 `x` 一致，计算结果为 $y_i = -x_i$ |
+
 修改 `foreach/foreach_neg/op_graph/foreach_neg_proto.h` 和 `foreach/foreach_neg/op_host/foreach_neg_def.cpp`，将 `x`、`y` 的数据类型范围由：
 
 ```cpp
@@ -69,8 +78,7 @@ DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8
 
 硬件配置说明：
 
-- `ascend910_93`、`ascend910b`：支持新增 `INT16/INT8/UINT8`。
-- `ascend950`：保持原有支持范围，本次不调整。
+- `ascend910_93`、`ascend910b`、`ascend950`：支持新增 `INT16/INT8/UINT8`。
 - `kirinx90`、`kirin9030`：保持原有支持范围，不扩展 `BFLOAT16/INT16/INT8/UINT8`。
 - 其他未声明支持的硬件维持原有行为，不额外放开 dtype。
 
@@ -189,7 +197,7 @@ void CastNegAndCastBack(LocalTensor<T> dataLocal,
 
 - Atlas A2 训练系列产品 / Atlas A2 推理系列产品
 - Atlas A3 训练系列产品 / Atlas A3 推理系列产品
-Ascend 950PR/Ascend 950DT、Kirin X90/Kirin 9030 处理器系列产品保持原有类型支持，不新增 `INT16/INT8/UINT8`。
+Kirin X90/Kirin 9030 处理器系列产品保持原有类型支持，不新增 `BFLOAT16/INT16/INT8/UINT8`。
 
 ### 3.5 算子约束与异常拦截机制
 
