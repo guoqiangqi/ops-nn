@@ -9,6 +9,26 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""
+Golden function for conv3d_v2 kernel.
+
+Based on conv3d_v2_def.cpp:
+- Inputs: x (REQUIRED), filter (REQUIRED), bias (OPTIONAL), scale (OPTIONAL), offset (OPTIONAL), offset_w (OPTIONAL)
+- Output: y (REQUIRED)
+
+Format and DataType support based on SoC version:
+- Ascend910B/Ascend910_93:
+    - x: Format=NDC1HWC0/NCDHW, DataType=BF16/FLOAT/FLOAT16/INT8
+    - filter: Format=FRACTAL_Z_3D/NCDHW, DataType=BF16/FLOAT/FLOAT16/INT8
+    - bias: Format=ND, DataType=FLOAT/FLOAT16/BF16
+    - y(output): Format=NDC1HWC0/NCDHW, DataType=BF16/FLOAT/FLOAT16
+- Ascend950:
+    - x: Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
+    - filter: Format=NCDHW/DHWCN, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
+    - y(output): Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
+
+Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int32
+"""
 
 import numpy as np
 

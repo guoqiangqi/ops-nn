@@ -9,6 +9,23 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""
+Golden function for quant_conv3d kernel.
+
+Based on quant_conv3d_def.cpp:
+- Inputs: x (REQUIRED), filter (REQUIRED), scale (REQUIRED), bias (OPTIONAL), offset (OPTIONAL)
+- Output: y (REQUIRED)
+
+Format and DataType support:
+- x: Format=NCDHW, DataType=INT8
+- filter: Format=NCDHW, DataType=INT8
+- scale: Format=ND, DataType=INT32/INT64 (存储FLOAT32二进制)
+- bias: Format=ND, DataType=INT32
+- offset: Format=ND, DataType=INT32
+- y(output): Format=NCDHW, DataType=INT8/INT32/FLOAT16/BF16/FLOAT
+
+Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int32
+"""
 
 import numpy as np
 
