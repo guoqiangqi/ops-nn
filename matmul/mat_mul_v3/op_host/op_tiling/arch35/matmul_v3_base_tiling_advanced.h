@@ -52,7 +52,7 @@ protected:
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "self", Ops::Base::ToString(selfShape).c_str(),
                 Ops::NN::FormatString(
-                    "When optional parameter %s exists, %s of %s must be a positive number.", "bias", "k-axis", "self")
+                    "When optional parameter %s exists, %s of %s must be a positive number", "bias", "k-axis", "self")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -67,7 +67,7 @@ protected:
                 args_.opName, "self, mat2",
                 Ops::NN::FormatString("%s, %s", Ops::Base::ToString(selfShape).c_str(), Ops::Base::ToString(mat2Shape).c_str())
                     .c_str(),
-                Ops::NN::FormatString("%s of %s must be within the range %s.", "m, k, n", "self, mat2", "[0, INT32_MAX]")
+                Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "self, mat2", "[0, INT32_MAX]")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -242,7 +242,7 @@ protected:
                     Ops::Base::ToString(args_.bType).c_str(), Ops::Base::ToString(args_.cType).c_str(),
                     Ops::Base::ToString(args_.biasType).c_str())
                     .c_str(),
-                Ops::NN::FormatString("The dtypes of %s must be within the range %s.", "self/mat2/out/bias", "matmul_tiling dtypeMap")
+                Ops::NN::FormatString("The dtypes of %s must be within the range %s", "self/mat2/out/bias", "matmul_tiling dtypeMap")
                     .c_str());
             return ge::GRAPH_FAILED;
         }

@@ -83,7 +83,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
         args.opName, "A, B, out", incorrectDtypes.c_str(),
         Ops::NN::FormatString(
-            "The dtypes of %s must be within the range %s.", "A, B, out",
+            "The dtypes of %s must be within the range %s", "A, B, out",
             "(FLOAT16,FLOAT16,FLOAT), (BF16,BF16,FLOAT), (FLOAT,FLOAT,FLOAT)")
             .c_str());
     return ge::GRAPH_FAILED;
@@ -103,7 +103,7 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "A, B",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            Ops::NN::FormatString("%s of %s must be equal.", "K-axis", "A, B").c_str());
+            Ops::NN::FormatString("%s of %s must be equal", "K-axis", "A, B").c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t m = aShape[args.isATrans ? 1 : 0];
@@ -119,7 +119,7 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "A, B",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
-            Ops::NN::FormatString("%s of %s must be within the range %s.", "m, k, n", "A, B", "(0, INT32_MAX]").c_str());
+            Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "A, B", "(0, INT32_MAX]").c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -165,14 +165,14 @@ ge::graphStatus GemmV3Tiling::GetShape()
     if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args_.opName, "A, B", Ops::NN::FormatString("[%zu, %zu]", aDimNum, bDimNum).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %zu.", "A, B", ALLOW_DIM).c_str());
+            Ops::NN::FormatString("The shape dims of %s must be %zu", "A, B", ALLOW_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     // 输出y维度校验
     if (yDimNum != ALLOW_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args_.opName, "out", std::to_string(yDimNum).c_str(),
-            Ops::NN::FormatString("The shape dim of %s must be %zu.", "out", ALLOW_DIM).c_str());
+            Ops::NN::FormatString("The shape dim of %s must be %zu", "out", ALLOW_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     // get transpose
@@ -188,7 +188,7 @@ ge::graphStatus GemmV3Tiling::GetShape()
         if (cDimNum != ALLOW_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 args_.opName, "C", std::to_string(cDimNum).c_str(),
-                Ops::NN::FormatString("The shape dim of %s must be %zu.", "C", ALLOW_DIM).c_str());
+                Ops::NN::FormatString("The shape dim of %s must be %zu", "C", ALLOW_DIM).c_str());
             return ge::GRAPH_FAILED;
         }
         // c和y相同shape
@@ -197,7 +197,7 @@ ge::graphStatus GemmV3Tiling::GetShape()
                 args_.opName, "C, out",
                 Ops::NN::FormatString("%s, %s", Ops::Base::ToString(cShape).c_str(), Ops::Base::ToString(yShape).c_str())
                     .c_str(),
-                Ops::NN::FormatString("The shapes of %s must be the same.", "C, out").c_str());
+                Ops::NN::FormatString("The shapes of %s must be the same", "C, out").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -233,7 +233,7 @@ ge::graphStatus GemmV3Tiling::CheckArgs()
     if (std::abs(*alphaValue - 1.0f) > epsilon || std::abs(*betaValue - 1.0f) > epsilon) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "alpha, beta", Ops::NN::FormatString("%f, %f", *alphaValue, *betaValue).c_str(),
-            Ops::NN::FormatString("The values of %s must be %s.", "alpha, beta", "1.0").c_str());
+            Ops::NN::FormatString("The values of %s must be %s", "alpha, beta", "1.0").c_str());
         return ge::GRAPH_FAILED;
     }
     // transA和transB必须有bool值，默认false
