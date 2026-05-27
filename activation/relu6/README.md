@@ -61,7 +61,7 @@ relu6/
 │       ├── relu6_tiling_arch35.cpp   # Tiling 策略
 │       └── relu6_tiling_arch35.h     # Tiling 头文件
 ├── op_kernel/                      # Kernel 实现代码
-│   ├── relu6_apt.cpp                 # Kernel 入口
+│   ├── relu6.cpp                     # Kernel 入口
 │   └── arch35/
 │       ├── relu6.h                   # Kernel 类实现
 │       ├── relu6_tiling_data.h       # TilingData 结构体

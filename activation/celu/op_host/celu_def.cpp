@@ -46,7 +46,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "celu_apt");
+            .ExtendCfgInfo("opFile.value", "celu");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

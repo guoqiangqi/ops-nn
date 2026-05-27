@@ -37,7 +37,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "bnll_apt");
+            .ExtendCfgInfo("opFile.value", "bnll");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
