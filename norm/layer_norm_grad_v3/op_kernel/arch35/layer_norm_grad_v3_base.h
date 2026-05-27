@@ -446,15 +446,15 @@ __aicore__ inline void LayerNormGradV3Base::VectorMul(
         __local_mem__ float* src0 = (__local_mem__ float*)src0Tensor.GetPhyAddr();
         __local_mem__ float* src1 = (__local_mem__ float*)src1Tensor.GetPhyAddr();
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
+        AscendC::MicroAPI::RegTensor<float> aReg, bReg, mulReg;
         AscendC::MicroAPI::MaskReg pMask;
 
         for (uint16_t i = 0; i < loopTimes; ++i) {
             pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
             DataCopy(aReg, (__local_mem__ float*)src0 + i * VL_FP32);
             DataCopy(bReg, (__local_mem__ float*)src1 + i * VL_FP32);
-            Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            DataCopy((__local_mem__ float*)dst + i * VL_FP32, cReg, pMask);
+            Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(mulReg, aReg, bReg, pMask);
+            DataCopy((__local_mem__ float*)dst + i * VL_FP32, mulReg, pMask);
         }
     }
 }

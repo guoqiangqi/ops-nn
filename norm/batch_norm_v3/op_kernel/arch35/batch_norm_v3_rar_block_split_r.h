@@ -585,8 +585,8 @@ private:
     {
         uint32_t rNum = static_cast<uint32_t>(numR);
         uint32_t rNumAlign = static_cast<uint32_t>(numRAlign);
-        uint32_t rFlodNum = static_cast<uint32_t>(rFlodFactor); // numR对齐后 向下的2幂次
         uint16_t curAloops = static_cast<uint16_t>(curAUbFactor); // A
+        uint32_t rFlodNum = static_cast<uint32_t>(rFlodFactor); // numR对齐后 向下的2幂次
 
         // first flod  首次累加
         uint32_t firstFlodTial = static_cast<uint32_t>(rNum - rFlodFactor); // R - 向下的2幂次
@@ -598,8 +598,8 @@ private:
         uint32_t firstVcaddNumCeilAlign = static_cast<uint32_t>((firstVcaddNum + FP32_BLOCK_ALIGN_SIZE - 1) / FP32_BLOCK_ALIGN_SIZE * FP32_BLOCK_ALIGN_SIZE);
 
         // n的作用  sum / allcount
-        float numScale = this->nFactor;
         float scaleCorrection = this->nCorrectionFactor;
+        float numScale = this->nFactor;
 
         __VEC_SCOPE__
         {

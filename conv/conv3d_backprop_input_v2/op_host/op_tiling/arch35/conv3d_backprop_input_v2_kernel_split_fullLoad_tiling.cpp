@@ -20,7 +20,7 @@
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 
 namespace Ops {
@@ -137,7 +137,6 @@ void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, 
         std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     baseM = std::min(baseM, maxBaseMByL0a);
     baseN = std::min(baseN, maxBaseNByL0b);
-
     if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
         uint32_t maxBaseNByL0c =
             std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;

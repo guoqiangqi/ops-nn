@@ -310,8 +310,8 @@ public:
 
                 LocalTensor<X1_TYPE> xLocal = xQueue_.template AllocTensor<X1_TYPE>();
 
-                uint16_t loopCount = CEIL_DIV(copyLen, vlFp32_);
                 count += 1;
+                uint16_t loopCount = CEIL_DIV(copyLen, vlFp32_);
                 float scale = static_cast<float>(1.0) / static_cast<float>(count);
 
                 if (j == 0) {

@@ -32,11 +32,11 @@ __aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Init
     }
 
     if (GetBlockIdx() < (td_->gammaBetaBlockDim - 1)) {
-        NTotalloop = td_->gammaBetaNloopMainBlock;
         Ntail = td_->gammaBetaNtailMainBlock;
+        NTotalloop = td_->gammaBetaNloopMainBlock;
     } else {
-        NTotalloop = td_->gammaBetaNloopTailBlock;
         Ntail = td_->gammaBetaNtailTailBlock;
+        NTotalloop = td_->gammaBetaNloopTailBlock;
     }
 
     // Init GM Tensor
@@ -49,8 +49,8 @@ __aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Init
 
     // Init Pipe
     pipe_ = pipeIn;
-    int64_t dyBufSize = td_->gammaBetaMfactor * td_->gammaBetaNfactor * sizeof(float);
     int64_t cacheBufSize = td_->gammaBetaCacheBufferCount * td_->gammaBetaNfactor * sizeof(float);
+    int64_t dyBufSize = td_->gammaBetaMfactor * td_->gammaBetaNfactor * sizeof(float);
     pipe_->InitBuffer(inQueueDy, 3, dyBufSize);
     pipe_->InitBuffer(inQueueX, 3, dyBufSize);
     pipe_->InitBuffer(inQueueParam, 2, td_->gammaBetaMfactor * sizeof(float));
