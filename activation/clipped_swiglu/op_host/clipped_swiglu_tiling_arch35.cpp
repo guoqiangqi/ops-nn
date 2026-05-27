@@ -86,8 +86,8 @@ private:
     float gluLimit_ = 0.0;
     float gluAlpha_ = 0.0;
     float gluBias_ = 0.0;
-    int64_t ubHFactor_ = 1;
-    int64_t ubBFactor_ = 1;
+    int64_t hUbFactor_ = 1;
+    int64_t bUbFactor_ = 1;
     int64_t hLoopTimes_ = 1;
     int64_t hTail_ = 1;
     int64_t groupNum_ = 0;
@@ -326,29 +326,29 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
 
 ge::graphStatus ClippedSwigluArch35Tiling::CountUbFactor()
 {
-    ubHFactor_ = 1;
+    hUbFactor_ = 1;
     int64_t groupIndexBuf = 0;
     if (isGroup_ != 0) {
         groupIndexBuf = blockSize_;
     }
     int64_t oneBlockNum = blockSize_ / dtypeSize_;
     int64_t oneBlockNumG = blockSize_ / CONST_8;
-    int64_t allUbNum = (static_cast<int64_t>(ubSize_) - groupIndexBuf) / dtypeSize_;
-    int64_t ubFactor = allUbNum / CONST_7;
+    int64_t allUbNum = (static_cast<int64_t>(ubSize_) - groupIndexBuf);
+    int64_t ubFactor = allUbNum / (CONST_7 * dtypeSize_);
     ubFactor = Ops::Base::FloorDiv(ubFactor, oneBlockNum) * oneBlockNum;
-    ubHFactor_ = ubFactor;
+    hUbFactor_ = ubFactor;
     int64_t groupNumAlign = Ops::Base::CeilDiv(groupNum_, oneBlockNumG) * oneBlockNumG;
     int64_t groupUb = groupNumAlign * CONST_8;
     OP_CHECK_IF(
         (groupUb > (ubFactor*CONST_2) || ubFactor <= 0),
-        OP_LOGE(context_, "ubHFactor must > 0 and groupUb <= (ubHFactor_*CONST_2), but ubHFactor is %ld, groupUb is %ld",ubHFactor_, groupUb),
+        OP_LOGE(context_, "ubHFactor must > 0 and groupUb <= (hUbFactor_*CONST_2), but ubHFactor is %ld, groupUb is %ld",hUbFactor_, groupUb),
         return ge::GRAPH_FAILED);
     int64_t dimH = dim2H_ / CONST_2;
-    if ((dimH < ubHFactor_) && (isInterleaved_ == 0)) {
-        ubHFactor_ = Ops::Base::FloorDiv(dimH, oneBlockNum) * oneBlockNum;
-        ubBFactor_ = ubFactor / ubHFactor_;
+    if ((dimH < hUbFactor_) && (isInterleaved_ == 0)) {
+        hUbFactor_ = Ops::Base::FloorDiv(dimH, oneBlockNum) * oneBlockNum;
+        bUbFactor_ = ubFactor / hUbFactor_;
     } else {
-        ubBFactor_ = 1;
+        bUbFactor_ = 1;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -384,6 +384,7 @@ void ClippedSwigluArch35Tiling::SetTilingKey()
 {
     uint64_t isInterleavedKey = (isInterleaved_ != 0) ? TPL_INTERLEAVED_TRUE : TPL_INTERLEAVED_FALSE;
     uint64_t isGroupKey = (isGroup_ != 0) ? TPL_GROUP_INDEX : TPL_NO_GROUP_INDEX;
+    OP_LOGI(context_->GetNodeName(), "isInterleavedKey = %lu, isGroupKey = %lu", isInterleavedKey, isGroupKey);
     tilingKey_ = GET_TPL_TILING_KEY(isInterleavedKey, isGroupKey);
 }
 
@@ -394,8 +395,8 @@ void ClippedSwigluArch35Tiling::FillTilingData()
     tilingData_->gluAlpha = gluAlpha_;
     tilingData_->gluLimit = gluLimit_;
     tilingData_->gluBias = gluBias_;
-    tilingData_->hUbFactor = ubHFactor_;
-    tilingData_->bUbFactor = ubBFactor_;
+    tilingData_->hUbFactor = hUbFactor_;
+    tilingData_->bUbFactor = bUbFactor;
     tilingData_->groupNum = groupNum_;
     tilingData_->realCoreNum = realCoreNum_;
 }
@@ -403,7 +404,7 @@ void ClippedSwigluArch35Tiling::FillTilingData()
 void ClippedSwigluArch35Tiling::PrintTilingInfo()
 {
     std::ostringstream info;
-    info << "tilingKey_: " << tilingKey_;
+    info << "!!!!!! tilingKey_: " << tilingKey_;
     info << ", coreNumAll: " << coreNumAll_;
     info << ", ubSize_: " << ubSize_;
     info << ", dimBatchSize: " << dimBatchSize_;
@@ -413,8 +414,8 @@ void ClippedSwigluArch35Tiling::PrintTilingInfo()
     info << ", gluLimit: " << gluLimit_;
     info << ", gluAlpha: " << gluAlpha_;
     info << ", gluBias: " << gluBias_;
-    info << ", ubHFactor: " << ubHFactor_;
-    info << ", ubBFactor: " << ubBFactor_;
+    info << ", hUbFactor: " << hUbFactor_;
+    info << ", bUbFactor: " << bUbFactor_;
     info << ", groupNum: " << groupNum_;
     info << ", realCoreNum: " << realCoreNum_;
     info << ", bCore: " << bCore_;

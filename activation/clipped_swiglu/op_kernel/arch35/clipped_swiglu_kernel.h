@@ -105,14 +105,14 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Init(GM_A
     bias_ = tiling_->gluBias;
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(x));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T *>(y));
-    if (isGroup) {
+    if constexpr(isGroup) {
         groupIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t *>(groupIndex));
     }
     int64_t ub =  hUbFactor_ * bUbFactor_ * sizeof(T);
     pipe_->InitBuffer(inQueX_, DB_BUFFER, ub * DIM_HALVE);
     pipe_->InitBuffer(outQueY_, DB_BUFFER, ub);
     pipe_->InitBuffer(vectorBuf_, ub);
-    if (isGroup) {
+    if constexpr(isGroup) {
         pipe_->InitBuffer(reduceSumBuf_, BLOCK_SIZE);
     }
 }
