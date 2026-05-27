@@ -14,9 +14,6 @@
 # 模式一：自动发现（推荐）
 ./cann-xxx-ops-nn_xxx.run --check
 
-# 模式二：指定组件路径检查
-./cann-xxx-ops-nn_xxx.run --check --install-path=/usr/local/Ascend/compiler
-
 # 帮助信息
 ./cann-xxx-ops-nn_xxx.run --help
 ```
@@ -31,7 +28,6 @@
 ├─────────────────────────────────────────────────────────────┤
 │  1. 参数解析 (get_opts)                                      │
 │     ├── 识别 --check，设置 IS_CHECK=y                       │
-│     ├── 识别 --install-path，设置 IS_INPUT_PATH=y           │
 │     └── CONFLICT_CMD_NUMS 计数确保四选一互斥                │
 │                                                              │
 │  2. 互斥校验 (check_opts)                                    │
@@ -39,8 +35,7 @@
 │                                                              │
 │  3. --check 分支 (main)                                      │
 │     └── 若 IS_CHECK=y，调用 do_version_check()              │
-│         ├── 有 --install-path → 调用 ver_check.sh           │
-│         └── 无 --install-path → 自动发现模式                │
+│         └── 自动发现模式                                    │
 │             ├── PATH 含 ccec_compiler → path_version_check  │
 │             └── PATH 不含 ccec_compiler → find_version_check│
 │                                                              │
@@ -83,12 +78,6 @@ while true; do
     --check)
       IS_CHECK="y"
       CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
-      shift
-      ;;
-    --install-path=*)
-      IS_INPUT_PATH="y"
-      IN_INSTALL_PATH=$(echo ${1} | cut -d"=" -f2-)
-      check_install_path "${IN_INSTALL_PATH}"
       shift
       ;;
     ...
@@ -140,33 +129,23 @@ main() {
 
 ### 4.3 模式分发器：do_version_check()
 
-`do_version_check()` 是 `--check` 的入口函数，根据是否传入 `--install-path` 分发到两种模式：
+`do_version_check()` 是 `--check` 的入口函数，执行自动发现模式：
 
 ```bash
 do_version_check() {
-  if [ "${IS_INPUT_PATH}" = "y" ]; then
-    # 模式二：指定路径 → 调用 ver_check.sh 脚本
-    if [ ! -f "${VERCHECK_FILE}" ]; then
-      logandprint "[ERROR]: ..."
-      exit 1
-    fi
-    bash "${VERCHECK_FILE}" "${TARGET_INSTALL_PATH}"
+  local path_env_list_val=$(env | grep -w PATH)
+  local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
+  if [ "${path_ccec_compile_val}" != "" ]; then
+    path_version_check "${path_env_list_val}"
   else
-    # 模式一：自动发现
-    local path_env_list_val=$(env | grep -w PATH)
-    local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
-    if [ "${path_ccec_compile_val}" != "" ]; then
-      path_version_check "${path_env_list_val}"
-    else
-      find_version_check
-    fi
+    find_version_check
   fi
 }
 ```
 
 ---
 
-### 4.4 模式一：PATH 环境变量检查（path_version_check）
+### 4.4 PATH 环境变量检查（path_version_check）
 
 当用户环境 PATH 中包含 `ccec_compiler` 时，直接遍历 PATH 中的相关路径进行版本检查，**无需全盘搜索**，性能最优：
 
@@ -198,7 +177,7 @@ path_version_check() {
 
 ---
 
-### 4.5 模式一兜底：文件系统搜索（find_version_check）
+### 4.5 兜底：文件系统搜索（find_version_check）
 
 当 PATH 中不存在 `ccec_compiler` 时，退而使用 `find` 在文件系统中搜索。搜索范围因用户权限而异：
 
@@ -239,85 +218,7 @@ find_version_check() {
 
 ---
 
-### 4.6 模式二：指定路径检查（ver_check.sh）
-
-当用户传入 `--install-path` 时，`install.sh` 调用同目录下的 `ver_check.sh` 脚本。该脚本负责：
-
-1. **路径预处理**（`check_path_pre`）：提取有效的组件路径
-2. **组件名识别**（`select_last_dir_component`）：从路径尾目录名识别组件类型
-3. **version.info 校验**：确保目标路径和 ops_nn 路径下均存在 version.info
-4. **兼容性检查**：调用 `check_pkg_ver_deps` 进行判定
-5. **交互式结果展示**（`show_relation`）：若检查失败，会提示用户是否继续
-
-**ver_check.sh 核心流程：**
-
-```bash
-version_check () {
-    path_val="$1"
-    # 1. 获取 ops_nn 自身版本
-    check_opp_version_file
-    ret_check_opp_version_file=$ver_info
-
-    # 2. 预处理用户传入的路径
-    check_path_pre "${path_val}"
-    ret_check_path_pre=$checked_path
-
-    if [ "${ret_check_path_pre}" != "" ]; then
-        for var in ${ret_check_path_pre}; do
-            # 3. 识别组件名（atc/fwkacllib/compiler/fwkplugin）
-            select_last_dir_component "${var}"
-            ret_last_component=$last_component
-
-            # 4. 校验目标组件 version.info 存在
-            check_version_file "${var}" "${ret_last_component}"
-            ret_check_version_file=$version_file
-
-            # 5. 调用 common_func.inc 进行兼容性判定
-            check_relation "${ret_check_opp_version_file}" \
-                           "${ret_last_component}" \
-                           "${ret_check_version_file}"
-            ret_check_relation=$ret_situation
-
-            # 6. 输出结果（失败时会交互式询问是否继续）
-            show_relation "${ret_check_relation}" "${ret_last_component}" "${var}"
-        done
-    fi
-}
-
-version_check "${req_ver_path}"
-```
-
-**`show_relation` 的交互式处理：**
-
-```bash
-show_relation () {
-    relation_situation="$1"
-    req_pkg_name_val="$2"
-    req_pkg_path="$3"
-    if [ "$relation_situation" = "SUCC" ]; then
-        logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} \
-                     in path ${req_pkg_path} check successfully"
-        return 0
-    else
-        logandprint "[WARNING]: Relationship ... check failed. do you want to continue. [y/n]"
-        while true; do
-            read yn
-            if [ "$yn" == "n" ]; then
-                echo "stop check!"
-                exit 1
-            elif [ "$yn" = y ]; then
-                break
-            else
-                echo "[WARNING]: Input error, please input y or n to choose!"
-            fi
-        done
-    fi
-}
-```
-
----
-
-### 4.7 公共基础函数
+### 4.6 公共基础函数
 
 #### select_last_dir_component —— 组件名识别
 
@@ -392,16 +293,16 @@ check_relation() {
 
 ---
 
-## 5. 两种模式对比
+## 5. 模式说明
 
-| 特性 | 模式一：自动发现 | 模式二：指定路径 |
-|------|-----------------|-----------------|
-| 触发方式 | `--check` | `--check --install-path=<path>` |
-| 核心逻辑 | `find_version_check` / `path_version_check` | `ver_check.sh` |
-| 路径来源 | 自动从 PATH 或文件系统发现 | 用户手动指定 |
-| 交互行为 | 失败直接输出 WARNING（不中断） | 失败时交互式询问是否继续 |
-| 适用场景 | 快速检查系统已安装的所有 CANN 组件 | 精确检查某个特定路径下的组件 |
-| 性能 | PATH 模式下极快；find 模式较慢 | 快（直接校验指定路径） |
+| 特性 | 自动发现模式 |
+|------|-------------|
+| 触发方式 | `--check` |
+| 核心逻辑 | `find_version_check` / `path_version_check` |
+| 路径来源 | 自动从 PATH 或文件系统发现 |
+| 交互行为 | 失败直接输出 WARNING（不中断） |
+| 适用场景 | 快速检查系统已安装的所有 CANN 组件 |
+| 性能 | PATH 模式下极快；find 模式较慢 |
 
 ---
 
@@ -410,7 +311,7 @@ check_relation() {
 | 文件 | 修改内容 |
 |------|----------|
 | `scripts/package/ops_nn/scripts/install.sh` | 新增 `--check` 参数解析、`do_version_check` 入口、7 个版本检查辅助函数、main() 中的检查分支 |
-| `scripts/package/ops_nn/scripts/help.info` | 新增 `--check` 及 `--install-path` 使用说明 |
+| `scripts/package/ops_nn/scripts/help.info` | 新增 `--check` 使用说明 |
 | `scripts/package/ops_nn/scripts/ver_check.sh` | 修正 `check_opp_version_file` 的 `version.info` 查找路径（`../version.info`），新增 `share/info/version.info` 查找 |
 
 ---

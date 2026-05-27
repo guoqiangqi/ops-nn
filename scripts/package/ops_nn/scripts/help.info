@@ -9,4 +9,3 @@
     --install-for-all               Install for all user
     --quiet                         Quiet install mode, skip human-computer interactions
   --check                           Check version compatibility with other CANN components
-    --install-path=<path>           Check specific component dir path (optional)

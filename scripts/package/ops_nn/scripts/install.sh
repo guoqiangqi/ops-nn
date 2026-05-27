@@ -548,6 +548,14 @@ check_opts() {
     exitlog
     exit 1
   fi
+
+  if [ "${IS_CHECK}" = "y" ] && [ "${IS_INPUT_PATH}" = "y" ]; then
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
+ Parameter --install-path is not supported when using --check, operation execute failed!\
+ Please use [--help] to see the usage."
+    exitlog
+    exit 1
+  fi
 }
 
 # init target_dir and log for install
