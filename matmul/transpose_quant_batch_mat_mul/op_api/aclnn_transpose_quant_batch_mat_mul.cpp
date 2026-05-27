@@ -356,11 +356,11 @@ static inline bool InferGroupSize(int64_t& groupSize, bool isMxFp)
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     if (isMxFp && !validGroupSize(groupSizeM, groupSizeN, groupSizeK)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "groupSize",
-            Ops::NN::FormatString("groupSizeM=%lu, groupSizeN=%lu, groupSizeK=%lu", groupSizeM, groupSizeN, groupSizeK).c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            OP_NAME, "groupSizeM, groupSizeN, groupSizeK",
+            Ops::NN::FormatString("%lu, %lu, %lu", groupSizeM, groupSizeN, groupSizeK).c_str(),
             Ops::NN::FormatString(
-                "The value of %s must be %s and the value of %s must be %d.", "groupSizeM and groupSizeN", "0 or 1",
+                "The values of %s must be %s, and the value of %s must be %d.", "groupSizeM and groupSizeN", "0 or 1",
                 "groupSizeK", static_cast<int>(SUPPORTED_GROUP_SIZE))
                 .c_str());
         return false;
@@ -390,17 +390,17 @@ inline static aclnnStatus CheckParams(
     // Check permX1, permX2, permY
     OP_CHECK(
         permX1 != nullptr && permX2 != nullptr && permY != nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             OP_NAME, "permX1, permX2, permY", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s.", "permX1, permX2, permY", "null").c_str()),
+            Ops::NN::FormatString("The values of %s cannot be %s.", "permX1, permX2, permY", "null").c_str()),
         return ACLNN_ERR_PARAM_INVALID);
 
     // Only support Scale not null
     OP_CHECK(
         x1Scale != nullptr && x2Scale != nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             OP_NAME, "x1Scale, x2Scale", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str()),
+            Ops::NN::FormatString("The values of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str()),
         return ACLNN_ERR_PARAM_INVALID);
 
     op::Shape x1Shape = x1->GetViewShape();

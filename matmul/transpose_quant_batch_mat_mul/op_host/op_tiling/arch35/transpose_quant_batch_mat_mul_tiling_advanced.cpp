@@ -146,9 +146,9 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     auto scaleX1Desc = context.GetOptionalInputDesc(SCALE_X1_IDX);
     auto scaleX2Desc = context.GetOptionalInputDesc(SCALE_X2_IDX);
     if (scaleX1Desc == nullptr || scaleX2Desc == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args.opName, "x1Scale, x2Scale", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str());
+            Ops::NN::FormatString("The values of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str());
         return ge::GRAPH_FAILED;
     }
     auto scaleX1Dtype = scaleX1Desc->GetDataType();
@@ -202,9 +202,9 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
     auto scaleX1ShapePtr = context_->GetOptionalInputShape(SCALE_X1_IDX);
     auto scaleX2ShapePtr = context_->GetOptionalInputShape(SCALE_X2_IDX);
     if (scaleX1ShapePtr == nullptr || scaleX2ShapePtr == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "x1Scale, x2Scale", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str());
+            Ops::NN::FormatString("The values of %s cannot be %s.", "x1Scale, x2Scale", "null").c_str());
         return ge::GRAPH_FAILED;
     }
     auto scaleX1DimNum = scaleX1ShapePtr->GetStorageShape().GetDimNum();
@@ -278,9 +278,9 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
     const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_Y_IDX);
     if (aPermList == nullptr || bPermList == nullptr || yPermList == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "permX1, permX2, permY", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s.", "permX1, permX2, permY", "null").c_str());
+            Ops::NN::FormatString("The values of %s cannot be %s.", "permX1, permX2, permY", "null").c_str());
         return ge::GRAPH_FAILED;
     }
     if (aPermList->GetSize() != ALLOW_DIM || bPermList->GetSize() != ALLOW_DIM || yPermList->GetSize() != ALLOW_DIM) {
