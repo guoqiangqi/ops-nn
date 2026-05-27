@@ -10,7 +10,7 @@
 
 /*!
  * \file mat_mul_v3.cpp
- * \brief
+ * \brief MatMul v3 kernel entry (compile trial tweak)
  */
 
 #include "kernel_operator.h"
@@ -177,6 +177,7 @@ __global__ __aicore__ void mat_mul_v3(
 {
     REGISTER_TILING_DEFAULT(MatmulTilingData);
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
+    (void)user;  // compile trial: touch workspace ptr
     GET_TILING_DATA(tilingData, tilingGM);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
     // 第一个模板使用mix类型的，使得整个算子的coreType在dyn场景都为mix，静态则根据选择的tilingkey决定coreType
