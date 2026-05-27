@@ -50,15 +50,7 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_add_list");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
