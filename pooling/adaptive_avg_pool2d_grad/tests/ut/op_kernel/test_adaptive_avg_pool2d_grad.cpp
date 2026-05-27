@@ -24,8 +24,6 @@ using namespace std;
 
 extern "C" void adaptive_avg_pool2d_grad(GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, GM_ADDR tiling);
 
-// ============================ Big Kernel Test ============================
-
 struct AdaptiveAvgPool2dGradBigKernelTestParam {
     string case_name;
 
@@ -85,102 +83,100 @@ TEST_P(AdaptiveAvgPool2dGradBigKernelTest, test_big_kernel)
 static AdaptiveAvgPool2dGradBigKernelTestParam bigKernelCases[] = {
     {
         "big_kernel_float32_single_core",
-        1, // N
-        8, // C
-        8, // hIn
-        8, // wIn
-        4, // hOut
-        4, // wOut
+        1,
+        8,
+        8,
+        8,
+        4,
+        4,
         sizeof(float),
         0,
         {
-            8,    // hInput
-            8,    // wInput
-            4,    // hOutput
-            4,    // wOutput
-            8,    // highAxisInner
-            8,    // highAxisTail
-            1,    // highAxisOuter
-            4,    // hOutputInner
-            4,    // hOutputTail
-            1,    // hOutputOuter
-            4,    // wOutputInner
-            4,    // wOutputTail
-            1,    // wOutputOuter
-            1,    // normalCoreProcessNum
-            1,    // tailCoreProcessNum
-            1,    // usedCoreNum
-            1024, // outputBufferSize
-            2048, // gradInputBufferSize
+            8,
+            8,
+            4,
+            4,
+            8,
+            8,
+            1,
+            4,
+            4,
+            1,
+            4,
+            4,
+            1,
+            1,
+            1,
+            1,
+            1024,
+            2048,
         },
     },
     {
         "big_kernel_float16_single_core",
-        1, // N
-        8, // C
-        8, // hIn
-        8, // wIn
-        4, // hOut
-        4, // wOut
+        1,
+        8,
+        8,
+        8,
+        4,
+        4,
         sizeof(half),
         10,
         {
-            8,    // hInput
-            8,    // wInput
-            4,    // hOutput
-            4,    // wOutput
-            8,    // highAxisInner
-            8,    // highAxisTail
-            1,    // highAxisOuter
-            4,    // hOutputInner
-            4,    // hOutputTail
-            1,    // hOutputOuter
-            4,    // wOutputInner
-            4,    // wOutputTail
-            1,    // wOutputOuter
-            1,    // normalCoreProcessNum
-            1,    // tailCoreProcessNum
-            1,    // usedCoreNum
-            1024, // outputBufferSize
-            1024, // gradInputBufferSize
+            8,
+            8,
+            4,
+            4,
+            8,
+            8,
+            1,
+            4,
+            4,
+            1,
+            4,
+            4,
+            1,
+            1,
+            1,
+            1,
+            1024,
+            1024,
         },
     },
     {
         "big_kernel_float32_multi_core",
-        1,  // N
-        8,  // C
-        12, // hIn
-        12, // wIn
-        4,  // hOut
-        4,  // wOut
+        1,
+        8,
+        12,
+        12,
+        4,
+        4,
         sizeof(float),
         20,
         {
-            12,  // hInput
-            12,  // wInput
-            4,   // hOutput
-            4,   // wOutput
-            8,   // highAxisInner
-            8,   // highAxisTail
-            1,   // highAxisOuter
-            2,   // hOutputInner
-            2,   // hOutputTail
-            2,   // hOutputOuter
-            2,   // wOutputInner
-            2,   // wOutputTail
-            2,   // wOutputOuter
-            1,   // normalCoreProcessNum
-            1,   // tailCoreProcessNum
-            4,   // usedCoreNum
-            512, // outputBufferSize
-            288, // gradInputBufferSize
+            12,
+            12,
+            4,
+            4,
+            8,
+            8,
+            1,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            1,
+            1,
+            4,
+            512,
+            288,
         },
     },
 };
 
 INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool2dGrad, AdaptiveAvgPool2dGradBigKernelTest, testing::ValuesIn(bigKernelCases));
-
-// ============================ SIMT Kernel Test ============================
 
 struct AdaptiveAvgPool2dGradSimtTestParam {
     string case_name;
@@ -239,59 +235,59 @@ TEST_P(AdaptiveAvgPool2dGradSimtTest, test_simt)
 static AdaptiveAvgPool2dGradSimtTestParam simtCases[] = {
     {
         "simt_float32_small",
-        1, // N
-        2, // C
-        4, // hIn
-        4, // wIn
-        2, // hOut
-        2, // wOut
+        1,
+        2,
+        4,
+        4,
+        2,
+        2,
         sizeof(float),
         30,
         {
-            1, // nDim
-            2, // cDim
-            4, // hInDim
-            4, // wInDim
-            2, // hOutDim
-            2, // wOutDim
+            1,
+            2,
+            4,
+            4,
+            2,
+            2,
         },
     },
     {
         "simt_float16_medium",
-        1, // N
-        8, // C
-        8, // hIn
-        8, // wIn
-        4, // hOut
-        4, // wOut
+        1,
+        8,
+        8,
+        8,
+        4,
+        4,
         sizeof(half),
         40,
         {
-            1, // nDim
-            8, // cDim
-            8, // hInDim
-            8, // wInDim
-            4, // hOutDim
-            4, // wOutDim
+            1,
+            8,
+            8,
+            8,
+            4,
+            4,
         },
     },
     {
         "simt_float32_large",
-        2,  // N
-        16, // C
-        16, // hIn
-        16, // wIn
-        4,  // hOut
-        4,  // wOut
+        2,
+        16,
+        16,
+        16,
+        4,
+        4,
         sizeof(float),
         50,
         {
-            2,  // nDim
-            16, // cDim
-            16, // hInDim
-            16, // wInDim
-            4,  // hOutDim
-            4,  // wOutDim
+            2,
+            16,
+            16,
+            16,
+            4,
+            4,
         },
     },
 };
