@@ -73,6 +73,13 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
         (IsSameType<aType, int8_t>::value &&
          (this->biasDtype_ == DT_BF16 || this->biasDtype_ == DT_FLOAT16 || this->biasDtype_ == DT_FLOAT)) ||
         ((isFp8Input || isHif8Input) && this->biasDtype_ == DT_FLOAT);
+    this->isFixpipeDequantBiasEpilogue_ =
+        (isFp8Input || isHif8Input) && IsSameType<scaleType, float>::value &&
+        IsSameType<ptScaleType, float>::value && static_cast<bool>(this->tilingData_->matmulTiling.isBias) &&
+        this->isBiasEpilogue_ && this->biasDtype_ == DT_FLOAT &&
+        static_cast<bool>(this->tilingData_->params.isPerTensor) &&
+        static_cast<bool>(this->tilingData_->params.isDoubleScale) &&
+        !static_cast<bool>(this->tilingData_->params.isPertoken);
     this->UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
 }
 
@@ -199,6 +206,9 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::MMCompute()
 {
+    if (this->isFixpipeDequantBiasEpilogue_) {
+        mm.SetQuantScalar(this->block_.offset_.scaleScalar);
+    }
     mm.SetTensorA(al1Local_, aTrans);
     mm.SetTensorB(this->bGlobal_[this->block_.offset_.offsetB], bTrans);
     if (static_cast<bool>(this->tilingData_->matmulTiling.isBias) && !this->isBiasEpilogue_) {
