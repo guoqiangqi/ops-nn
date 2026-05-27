@@ -10,15 +10,17 @@
 
 /*!
  * \file median_custom_tiling_data.h
- * \brief tiling data struct
+ * \brief median_custom tiling data struct
  */
 
- #ifndef _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
- #define _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
+#ifndef MEDIAN_CUSTOM_TILING_DATA_H
+#define MEDIAN_CUSTOM_TILING_DATA_H
 
 struct MedianCustomTilingData {
-    int64_t batch = 0;
-    int64_t redLen = 0;
-    int64_t mid = 0;
+    int64_t batch = 0;     // 行数 = numel / redLen
+    int64_t redLen = 0;    // 归约长度（末轴）
+    int64_t mid = 0;       // 下中位下标 (redLen-1)/2
+    int64_t dtype = 0;     // 0=fp16 1=fp32 2=int32 3=bf16 4=int64
+    int64_t nSeg = 0;      // fp 单行大N(>24576) 排序路径分段数（0=不走排序路径）
 };
-#endif
+#endif // MEDIAN_CUSTOM_TILING_DATA_H
