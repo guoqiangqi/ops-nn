@@ -62,4 +62,3 @@ inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
 } // namespace strategy
 } // namespace fused_matmul
 } // namespace optiling
-
