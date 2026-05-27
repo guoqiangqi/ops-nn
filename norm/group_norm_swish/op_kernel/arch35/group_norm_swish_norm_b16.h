@@ -219,9 +219,7 @@ __aicore__ inline void GroupNormSwishNormB16<T1, T2>::ComputeMeanAndRstd(const i
     this->c[1] = 0;
     this->sum[0] = 0;
     this->sum[1] = 0;
-    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIdVToS);
-    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    PipeBarrier<PIPE_V>();
     this->TwoPassSumOneLoop(this->tiling->loopTimes);
 }
 
