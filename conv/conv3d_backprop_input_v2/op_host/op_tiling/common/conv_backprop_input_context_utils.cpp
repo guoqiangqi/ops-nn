@@ -668,7 +668,7 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
               (ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype) + ", " +
               ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype) + " and " +
               ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype)).c_str(),
-              "The dtypes of out_backprop, filter and y must be within the range {HIFLOAT8, FLOAT8_E4M3FN, FLOAT16, FLOAT, INT8}"),
+              "The dtypes of out_backprop, filter and y must be within the range {DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_FLOAT16, DT_FLOAT, DT_INT8}"),
             return false);                         
   // a_shape means out_backprop shape
   otherParams.a_shape.c = out_backprop_shape_ncdhw.c;
@@ -950,7 +950,7 @@ static bool CheckInputSizeAllZero(gert::TilingContext *context, bool &allzero) {
     allzero = CheckAllZero(tensor_data, input_size_dim_num);
   } else {
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input_size", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), 
-      "The dtype of input_size must be int32 or int64");
+      "The dtype of input_size must be within the range {DT_INT32, DT_INT64}");
     return false;
   }
   return true;

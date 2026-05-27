@@ -314,7 +314,9 @@ static ge::graphStatus InferShapeForConv3DTranspose(gert::InferShapeContext* con
         y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
     const auto y_format = y_desc->GetOriginFormat();
     int32_t d_index = GetConvBackpropIndex(y_format);
-    OP_CHECK_IF(d_index == UNKNOWN_SHAPE_DIM, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format does not support"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(d_index == UNKNOWN_SHAPE_DIM, 
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(), "NCDHW or NDHWC or DHWCN"), 
+        return ge::GRAPH_FAILED);
 
     bool from_2D = const_tensor_dim_num == kConv2dDimSizeLimit;
     if (CheckOutputAllZero(y_shape) || (from_2D && CheckOutputAllZeroFrom2D(context, y_shape, d_index))) {

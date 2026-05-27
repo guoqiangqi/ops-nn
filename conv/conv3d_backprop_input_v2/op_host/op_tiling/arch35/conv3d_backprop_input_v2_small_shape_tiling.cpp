@@ -103,7 +103,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
             Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(
                 coreParams, l0Params); // 重新设置核间切分数据，只允许调小baseMN
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }

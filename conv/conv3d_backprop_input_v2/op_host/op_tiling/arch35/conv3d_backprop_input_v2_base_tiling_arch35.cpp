@@ -198,7 +198,7 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     }
 
     if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "GetTbeTiling failed.");
         return ge::GRAPH_FAILED;
     }
 
@@ -367,13 +367,11 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeFuseDtype(const bool f16flag, con
 
     OP_TILING_CHECK(
         !f16flag && !int8flag && !fp16int8flag,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the fuse dtype of outputBackprop, filter, y only supports DT_FLOAT16/DT_INT8"
-            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "out_backprop, filter and y",   
+            (ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype) + ", " +
+            ge::TypeUtils::DataTypeToSerialString(filterDtype) + " and " +
+            ge::TypeUtils::DataTypeToSerialString(yDtype)).c_str(),
+            "The dtypes of out_backprop, filter and y must be within the range {DT_FLOAT16, DT_INT8}"),
         return false);
     return true;
 }
@@ -420,21 +418,18 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
     } else {
         OP_TILING_CHECK(
         !flags.hif8flag && !flags.fp8e4m3flag && !flags.bf16flag && !flags.f16flag && !flags.f32flag && !flags.int8flag,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the dtype of outputBackprop, filter, y only supports DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT/DT_INT8,"
-            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "out_backprop, filter and y",   
+            (ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype) + ", " +
+            ge::TypeUtils::DataTypeToSerialString(filterDtype) + " and " +
+            ge::TypeUtils::DataTypeToSerialString(yDtype)).c_str(),
+            "The dtypes of out_backprop, filter and y must be within the range {DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT8}"),
         return false);
     }
 
     OP_TILING_CHECK(
         (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
-        CUBE_INNER_ERR_REPORT(
-            opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input_size", ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str(), 
+            "The dtype of input_size must be within the range {DT_INT32, DT_INT64}"),
         return false);
     if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, flags.hif8flag, flags.fp8e4m3flag)) {
         return false;
