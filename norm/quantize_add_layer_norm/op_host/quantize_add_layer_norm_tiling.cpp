@@ -96,7 +96,7 @@ static inline uint64_t ComputeTilingKey(ge::DataType dataType, bool enableAdditi
 }
 
 
-static ge::graphStatus GetWkSize(gert::TilingContext* context, uint32_t numCore, int32_t numCol)
+static ge::graphStatus GetWkSize(gert::TilingContext* context, QuantizeAddLayerNormTilingData tiling, uint32_t numCore, int32_t numCol)
 {
     // useCore * column_size * sizeof(float32) * count(beta, gamma, scales, offsets)
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
@@ -165,7 +165,7 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 
     uint64_t tilingKey = ComputeTilingKey(dataType, enableAdditionalOutput, axis);
     context->SetTilingKey(tilingKey);
-    GetWkSize(context, numCore, numCol);
+    GetWkSize(context, tiling, numCore, numCol);
 
     return ge::GRAPH_SUCCESS;
 }
