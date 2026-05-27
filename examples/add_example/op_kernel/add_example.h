@@ -10,7 +10,7 @@
 
 /*!
  * \file add_example.h
- * \brief Add算子Kernel实现，实现向量逐元素相加操作 z = x + y
+ * \brief Add算子Kernel实现，实现向量逐元素相减操作 z = x - y
  */
 #ifndef ADD_EXAMPLE_H
 #define ADD_EXAMPLE_H
@@ -104,7 +104,7 @@ __aicore__ inline void AddExample<T>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = inputQueueY.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
-    AscendC::Add(zLocal, xLocal, yLocal, currentNum);
+    AscendC::Sub(zLocal, xLocal, yLocal, currentNum);
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
     inputQueueY.FreeTensor(yLocal);

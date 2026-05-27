@@ -160,6 +160,7 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     
+    LOG_PRINT("aclnnAddExampleTest begin\n");
     auto ret = aclnnAddExampleTest(deviceId, stream);
     // 释放device资源以及acl去初始化
     aclrtDestroyStream(stream);
