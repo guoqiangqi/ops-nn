@@ -1,43 +1,24 @@
-#include "array_ops.h"
-#include "nn_quantize.h"
-#include "experiment_ops.h"
-#include "matrix_calculation_ops.h"
-#include "fusion_ops.h"
-#include "elewise_calculation_ops.h"
-#include "selection_ops.h"
-#include "fusion_pass_test_utils.h"
-#include "graph_dsl/graph_checker.h"
-#include "graph_dsl/graph_dsl.h"
-#include "graph/utils/graph_utils.h"
-#include "graph/utils/graph_utils_ex.h"
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include "gtest/gtest.h"
-#include "graph_builder_utils.h"
-#include "platform_info_stub.h"
-#include "graph/compute_graph.h"
-#include "graph/graph.h"
-#include "graph/utils/op_desc_utils.h"
-#include "graph/operator.h"
-#include "util/util.h"
+#include "multi_add_rms_norm_dynamic_quant_fusion_pass.h"
+#include "build/generated_ops/es_all_ops.h"
 #include "platform/platform_info.h"
-#include "common/configuration.h"
-#include "common/utils/ut_op_util.h"
-#include "graph/utils/attr_utils.h"
-#include "register/graph_optimizer/fusion_common/fusion_statistic_recorder.h"
-#include "graph/ge_context.h"
-#include "graph/ge_local_context.h"
-#include "nn_norm_ops.h"
-#include "nn_norm.h"
+#include "platform_info_stub.h"
 
 using namespace ge;
-using namespace op;
+using namespace fe;
+using namespace fusion;
 
-#define DESC_DATA(name, shape_in, format_in, shape_out, format_out, dtype) \
-    ge::GeTensorDesc desc_##name(shape_out, format_out, dtype);            \
-    desc_##name.SetOriginFormat(format_in);                                \
-    desc_##name.SetOriginShape(shape_in)
-
-class multi_add_rms_norm_dynamic_quant_fusion_test : public testing::Test
-{
+class multi_add_rms_norm_dynamic_quant_fusion_test : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
@@ -48,306 +29,149 @@ protected:
     {
         std::cout << "multi_add_rms_norm_dynamic_quant_fusion_test TearDown" << std::endl;
     }
+
+    void SetUpPlatform()
+    {
+        PlatformInfo platform_info;
+        OptionalInfo opti_compilation_info;
+        platform_info.soc_info.ai_core_cnt = 40;
+        opti_compilation_info.soc_version = "Ascend910B1";
+        platform_info.str_info.short_soc_version = "Ascend910B";
+        PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platform_info;
+        PlatformInfoManager::Instance().SetOptionalCompilationInfo(opti_compilation_info);
+    }
+
+    void ClearPlatform()
+    {
+        PlatformInfoManager::Instance().platform_info_map_.clear();
+    }
+
+    bool HasFusedOp(std::shared_ptr<Graph>& graph, const std::string& op_type)
+    {
+        for (auto node : graph->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            if (type == op_type.c_str()) {
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
+/**
+ * Test dual: 2 Add + AddRmsNorm + 2 DynamicQuant (with separate smooth_scales inputs)
+ * Graph topology:
+ *   x1_0, x1_1 -> Add1 -> Add2(with x1_2) -> AddRmsNorm(with x2, gamma) -> [y, x_out]
+ *   y, smooth1 -> DynamicQuant1 -> [y1, scale1]
+ *   y, smooth2 -> DynamicQuant2 -> [y2, scale2]
+ */
 TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_quant_fusion_test_dual)
 {
-    // set soc_version
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo opti_compilation_info;
-    platform_info.soc_info.ai_core_cnt = 40;
-    opti_compilation_info.soc_version = "Ascend910B1";
-    platform_info.str_info.short_soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platform_info;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(opti_compilation_info);
+    SetUpPlatform();
 
-    auto compute_graph_ptr = std::make_shared<ge::ComputeGraph>(this->test_info_->name());
+    std::vector<int64_t> dims_x{1, 1024, 8192};
+    std::vector<int64_t> dims_gamma{8192};
 
-    DESC_DATA(x2, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024, 8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(gamma, ge::GeShape({8192}), FORMAT_ND, ge::GeShape({8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(scale, ge::GeShape({1, 1024}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_FLOAT);
-    DESC_DATA(y, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_INT8);
+    auto graph_builder = es::EsGraphBuilder("multi_add_rms_norm_dq_dual");
+    auto x1_0 = graph_builder.CreateInput(0, "x1_0", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_1 = graph_builder.CreateInput(1, "x1_1", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_2 = graph_builder.CreateInput(2, "x1_2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x2 = graph_builder.CreateInput(3, "x2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto gamma = graph_builder.CreateInput(4, "gamma", DT_FLOAT16, FORMAT_ND, dims_gamma);
+    auto smooth1 = graph_builder.CreateInput(5, "smooth1", DT_FLOAT16, FORMAT_ND, dims_gamma);
+    auto smooth2 = graph_builder.CreateInput(6, "smooth2", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
-    ge::OpDescPtr data_x11 = std::make_shared<ge::OpDesc>("data_x11", "Data");
-    ge::OpDescPtr data_x12 = std::make_shared<ge::OpDesc>("data_x12", "Data");
-    ge::OpDescPtr data_x13 = std::make_shared<ge::OpDesc>("data_x13", "Data");
-    ge::OpDescPtr data_x2 = std::make_shared<ge::OpDesc>("data_x2", "Data");
-    ge::OpDescPtr data_gamma = std::make_shared<ge::OpDesc>("data_gamma", "Data");
-    ge::OpDescPtr data_smooth_scales1 = std::make_shared<ge::OpDesc>("data_smooth_scales1", "Data");
-    ge::OpDescPtr data_smooth_scales2 = std::make_shared<ge::OpDesc>("data_smooth_scales2", "Data");
-    ge::OpDescPtr add_1 = std::make_shared<ge::OpDesc>("add_1", "Add");
-    ge::OpDescPtr add_2 = std::make_shared<ge::OpDesc>("add_2", "Add");
-    ge::OpDescPtr add_rms_norm = std::make_shared<ge::OpDesc>("add_rms_norm", "AddRmsNorm");
-    ge::OpDescPtr dynamic_quant_1 = std::make_shared<ge::OpDesc>("dynamic_quant_1", "DynamicQuant");
-    ge::OpDescPtr dynamic_quant_2 = std::make_shared<ge::OpDesc>("dynamic_quant_2", "DynamicQuant");
-    ge::OpDescPtr netoutput = std::make_shared<ge::OpDesc>("output", "NetOutput");
+    // Build pattern: 2 Add -> AddRmsNorm -> 2 DynamicQuant(with smooth)
+    auto add1 = es::Add(x1_0, x1_1);
+    auto add2 = es::Add(add1, x1_2);
+    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto [y1, scale1] = es::DynamicQuant(y, smooth1);
+    auto [y2, scale2] = es::DynamicQuant(y, smooth2);
 
-    data_x11->AddOutputDesc(desc_x2);
-    data_x12->AddOutputDesc(desc_x2);
-    data_x13->AddOutputDesc(desc_x2);
-    data_x2->AddOutputDesc(desc_x2);
-    data_gamma->AddOutputDesc(desc_gamma);
-    data_smooth_scales1->AddOutputDesc(desc_gamma);
-    data_smooth_scales2->AddOutputDesc(desc_gamma);
-    add_1->AddInputDesc("x1", desc_x2);
-    add_1->AddInputDesc("x2", desc_x2);
-    add_1->AddOutputDesc("y", desc_x2);
-    add_2->AddInputDesc("x1", desc_x2);
-    add_2->AddInputDesc("x2", desc_x2);
-    add_2->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddInputDesc("x1", desc_x2);
-    add_rms_norm->AddInputDesc("x2", desc_x2);
-    add_rms_norm->AddInputDesc("gamma", desc_gamma);
-    add_rms_norm->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddOutputDesc("x", desc_x2);
-    dynamic_quant_1->AddInputDesc("x", desc_x2);
-    dynamic_quant_1->AddInputDesc("smooth_scales", desc_gamma);
-    dynamic_quant_1->AddOutputDesc("y", desc_y);
-    dynamic_quant_1->AddOutputDesc("scale", desc_scale);
-    dynamic_quant_2->AddInputDesc("x", desc_x2);
-    dynamic_quant_2->AddInputDesc("smooth_scales", desc_gamma);
-    dynamic_quant_2->AddOutputDesc("y", desc_y);
-    dynamic_quant_2->AddOutputDesc("scale", desc_scale);
-    netoutput->AddInputDesc(desc_y);
-    netoutput->AddInputDesc(desc_y);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_scale);
-    netoutput->AddInputDesc(desc_scale);
+    std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, y, scale1, scale2});
+    CustomPassContext pass_context;
 
-    ge::NodePtr data_x11_node = compute_graph_ptr->AddNode(data_x11);
-    ge::NodePtr data_x12_node = compute_graph_ptr->AddNode(data_x12);
-    ge::NodePtr data_x13_node = compute_graph_ptr->AddNode(data_x13);
-    ge::NodePtr data_x2_node = compute_graph_ptr->AddNode(data_x2);
-    ge::NodePtr data_gamma_node = compute_graph_ptr->AddNode(data_gamma);
-    ge::NodePtr data_smooth_scales1_node = compute_graph_ptr->AddNode(data_smooth_scales1);
-    ge::NodePtr data_smooth_scales2_node = compute_graph_ptr->AddNode(data_smooth_scales2);
-    ge::NodePtr add_1_node = compute_graph_ptr->AddNode(add_1);
-    ge::NodePtr add_2_node = compute_graph_ptr->AddNode(add_2);
-    ge::NodePtr add_rms_norm_node = compute_graph_ptr->AddNode(add_rms_norm);
-    ge::NodePtr dynamic_quant_1_node = compute_graph_ptr->AddNode(dynamic_quant_1);
-    ge::NodePtr dynamic_quant_2_node = compute_graph_ptr->AddNode(dynamic_quant_2);
-    ge::NodePtr netoutput_node = compute_graph_ptr->AddNode(netoutput);
-
-    // link node
-    ge::GraphUtils::AddEdge(data_x11_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x12_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_1_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x13_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(data_gamma_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), dynamic_quant_2_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_smooth_scales1_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(data_smooth_scales2_node->GetOutDataAnchor(0), dynamic_quant_2_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(dynamic_quant_2_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(3));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(4));
-    ge::GraphUtils::AddEdge(dynamic_quant_2_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(5));
-
-    auto ret = fe::FusionPassTestUtils::RunGraphFusionPass(
-        "MultiAddRmsNormDynamicQuantFusionPass", fe::BUILT_IN_GRAPH_PASS, *compute_graph_ptr);
-    fe::PlatformInfoManager::Instance().platform_info_map_.clear();
-    EXPECT_EQ(ret, fe::SUCCESS);
+    MultiAddRmsNormDynamicQuantFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    ClearPlatform();
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(HasFusedOp(graph, "MultiAddRmsNormDynamicQuant"));
 }
 
+/**
+ * Test dual_reshape: 2 Add + AddRmsNorm + Reshape + 2 DynamicQuant
+ * Graph topology:
+ *   x1_0, x1_1 -> Add1 -> Add2(with x1_2) -> AddRmsNorm(with x2, gamma) -> [y, x_out]
+ *   y -> Reshape -> smooth_reshaped
+ *   y, smooth_reshaped -> DynamicQuant1 -> [y1, scale1]
+ *   y, smooth_reshaped -> DynamicQuant2 -> [y2, scale2]
+ */
 TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_quant_fusion_test_dual_reshape)
 {
-    // set soc_version
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo opti_compilation_info;
-    platform_info.soc_info.ai_core_cnt = 40;
-    opti_compilation_info.soc_version = "Ascend910B1";
-    platform_info.str_info.short_soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platform_info;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(opti_compilation_info);
+    SetUpPlatform();
 
-    auto compute_graph_ptr = std::make_shared<ge::ComputeGraph>(this->test_info_->name());
+    std::vector<int64_t> dims_x{1, 1024, 8192};
+    std::vector<int64_t> dims_gamma{8192};
 
-    DESC_DATA(x2, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024, 8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(gamma, ge::GeShape({8192}), FORMAT_ND, ge::GeShape({8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(scale, ge::GeShape({1, 1024}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_FLOAT);
-    DESC_DATA(y, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_INT8);
-    DESC_DATA(reshape, ge::GeShape({1024, 8192}), FORMAT_ND, ge::GeShape({1024, 8192}), FORMAT_ND, DT_FLOAT);
+    auto graph_builder = es::EsGraphBuilder("multi_add_rms_norm_dq_dual_reshape");
+    auto x1_0 = graph_builder.CreateInput(0, "x1_0", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_1 = graph_builder.CreateInput(1, "x1_1", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_2 = graph_builder.CreateInput(2, "x1_2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x2 = graph_builder.CreateInput(3, "x2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto gamma = graph_builder.CreateInput(4, "gamma", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
-    ge::OpDescPtr data_x11 = std::make_shared<ge::OpDesc>("data_x11", "Data");
-    ge::OpDescPtr data_x12 = std::make_shared<ge::OpDesc>("data_x12", "Data");
-    ge::OpDescPtr data_x13 = std::make_shared<ge::OpDesc>("data_x13", "Data");
-    ge::OpDescPtr data_x2 = std::make_shared<ge::OpDesc>("data_x2", "Data");
-    ge::OpDescPtr data_gamma = std::make_shared<ge::OpDesc>("data_gamma", "Data");
-    ge::OpDescPtr data_smooth_scales1 = std::make_shared<ge::OpDesc>("data_smooth_scales1", "Data");
-    ge::OpDescPtr data_smooth_scales2 = std::make_shared<ge::OpDesc>("data_smooth_scales2", "Data");
-    ge::OpDescPtr add_1 = std::make_shared<ge::OpDesc>("add_1", "Add");
-    ge::OpDescPtr add_2 = std::make_shared<ge::OpDesc>("add_2", "Add");
-    ge::OpDescPtr add_rms_norm = std::make_shared<ge::OpDesc>("add_rms_norm", "AddRmsNorm");
-    ge::OpDescPtr reshape = std::make_shared<ge::OpDesc>("reshape", "Reshape");
-    ge::OpDescPtr dynamic_quant_1 = std::make_shared<ge::OpDesc>("dynamic_quant_1", "DynamicQuant");
-    ge::OpDescPtr dynamic_quant_2 = std::make_shared<ge::OpDesc>("dynamic_quant_2", "DynamicQuant");
-    ge::OpDescPtr netoutput = std::make_shared<ge::OpDesc>("output", "NetOutput");
+    // Build pattern: 2 Add -> AddRmsNorm -> Reshape -> 2 DynamicQuant
+    auto add1 = es::Add(x1_0, x1_1);
+    auto add2 = es::Add(add1, x1_2);
+    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto smooth_reshaped = es::Reshape(y, es::Const(graph_builder));
+    auto [y1, scale1] = es::DynamicQuant(y, smooth_reshaped);
+    auto [y2, scale2] = es::DynamicQuant(y, smooth_reshaped);
 
-    data_x11->AddOutputDesc(desc_x2);
-    data_x12->AddOutputDesc(desc_x2);
-    data_x13->AddOutputDesc(desc_x2);
-    data_x2->AddOutputDesc(desc_x2);
-    data_gamma->AddOutputDesc(desc_gamma);
-    data_smooth_scales1->AddOutputDesc(desc_gamma);
-    data_smooth_scales2->AddOutputDesc(desc_gamma);
-    add_1->AddInputDesc("x1", desc_x2);
-    add_1->AddInputDesc("x2", desc_x2);
-    add_1->AddOutputDesc("y", desc_x2);
-    add_2->AddInputDesc("x1", desc_x2);
-    add_2->AddInputDesc("x2", desc_x2);
-    add_2->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddInputDesc("x1", desc_x2);
-    add_rms_norm->AddInputDesc("x2", desc_x2);
-    add_rms_norm->AddInputDesc("gamma", desc_gamma);
-    add_rms_norm->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddOutputDesc("x", desc_x2);
-    reshape->AddInputDesc("x", desc_x2);
-    reshape->AddOutputDesc("y", desc_reshape);
-    dynamic_quant_1->AddInputDesc("x", desc_x2);
-    dynamic_quant_1->AddInputDesc("smooth_scales", desc_gamma);
-    dynamic_quant_1->AddOutputDesc("y", desc_y);
-    dynamic_quant_1->AddOutputDesc("scale", desc_scale);
-    dynamic_quant_2->AddInputDesc("x", desc_x2);
-    dynamic_quant_2->AddInputDesc("smooth_scales", desc_gamma);
-    dynamic_quant_2->AddOutputDesc("y", desc_y);
-    dynamic_quant_2->AddOutputDesc("scale", desc_scale);
-    netoutput->AddInputDesc(desc_y);
-    netoutput->AddInputDesc(desc_y);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_scale);
-    netoutput->AddInputDesc(desc_scale);
+    std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, smooth_reshaped, scale1, scale2});
+    CustomPassContext pass_context;
 
-    ge::NodePtr data_x11_node = compute_graph_ptr->AddNode(data_x11);
-    ge::NodePtr data_x12_node = compute_graph_ptr->AddNode(data_x12);
-    ge::NodePtr data_x13_node = compute_graph_ptr->AddNode(data_x13);
-    ge::NodePtr data_x2_node = compute_graph_ptr->AddNode(data_x2);
-    ge::NodePtr data_gamma_node = compute_graph_ptr->AddNode(data_gamma);
-    ge::NodePtr data_smooth_scales1_node = compute_graph_ptr->AddNode(data_smooth_scales1);
-    ge::NodePtr data_smooth_scales2_node = compute_graph_ptr->AddNode(data_smooth_scales2);
-    ge::NodePtr add_1_node = compute_graph_ptr->AddNode(add_1);
-    ge::NodePtr add_2_node = compute_graph_ptr->AddNode(add_2);
-    ge::NodePtr add_rms_norm_node = compute_graph_ptr->AddNode(add_rms_norm);
-    ge::NodePtr reshape_node = compute_graph_ptr->AddNode(reshape);
-    ge::NodePtr dynamic_quant_1_node = compute_graph_ptr->AddNode(dynamic_quant_1);
-    ge::NodePtr dynamic_quant_2_node = compute_graph_ptr->AddNode(dynamic_quant_2);
-    ge::NodePtr netoutput_node = compute_graph_ptr->AddNode(netoutput);
-
-    // link node
-    ge::GraphUtils::AddEdge(data_x11_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x12_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_1_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x13_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(data_gamma_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), dynamic_quant_2_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), reshape_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), dynamic_quant_2_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(dynamic_quant_2_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(3));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(4));
-    ge::GraphUtils::AddEdge(dynamic_quant_2_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(5));
-
-    auto ret = fe::FusionPassTestUtils::RunGraphFusionPass(
-        "MultiAddRmsNormDynamicQuantFusionPass", fe::BUILT_IN_GRAPH_PASS, *compute_graph_ptr);
-    fe::PlatformInfoManager::Instance().platform_info_map_.clear();
-    EXPECT_EQ(ret, fe::SUCCESS);
+    MultiAddRmsNormDynamicQuantFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    ClearPlatform();
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(HasFusedOp(graph, "MultiAddRmsNormDynamicQuant"));
 }
 
+/**
+ * Test sole: 2 Add + AddRmsNorm + 1 DynamicQuant (with smooth_scales)
+ * Graph topology:
+ *   x1_0, x1_1 -> Add1 -> Add2(with x1_2) -> AddRmsNorm(with x2, gamma) -> [y, x_out]
+ *   y, smooth -> DynamicQuant -> [y1, scale1]
+ */
 TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_quant_fusion_test_sole)
 {
-    // set soc_version
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo opti_compilation_info;
-    platform_info.soc_info.ai_core_cnt = 40;
-    opti_compilation_info.soc_version = "Ascend910B1";
-    platform_info.str_info.short_soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platform_info;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(opti_compilation_info);
+    SetUpPlatform();
 
-    auto compute_graph_ptr = std::make_shared<ge::ComputeGraph>(this->test_info_->name());
+    std::vector<int64_t> dims_x{1, 1024, 8192};
+    std::vector<int64_t> dims_gamma{8192};
 
-    DESC_DATA(x2, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024, 8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(gamma, ge::GeShape({8192}), FORMAT_ND, ge::GeShape({8192}), FORMAT_ND, DT_FLOAT16);
-    DESC_DATA(scale, ge::GeShape({1, 1024}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_FLOAT);
-    DESC_DATA(y, ge::GeShape({1, 1024, 8192}), FORMAT_ND, ge::GeShape({1, 1024}), FORMAT_ND, DT_INT8);
+    auto graph_builder = es::EsGraphBuilder("multi_add_rms_norm_dq_sole");
+    auto x1_0 = graph_builder.CreateInput(0, "x1_0", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_1 = graph_builder.CreateInput(1, "x1_1", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x1_2 = graph_builder.CreateInput(2, "x1_2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto x2 = graph_builder.CreateInput(3, "x2", DT_FLOAT16, FORMAT_ND, dims_x);
+    auto gamma = graph_builder.CreateInput(4, "gamma", DT_FLOAT16, FORMAT_ND, dims_gamma);
+    auto smooth = graph_builder.CreateInput(5, "smooth", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
-    ge::OpDescPtr data_x11 = std::make_shared<ge::OpDesc>("data_x11", "Data");
-    ge::OpDescPtr data_x12 = std::make_shared<ge::OpDesc>("data_x12", "Data");
-    ge::OpDescPtr data_x13 = std::make_shared<ge::OpDesc>("data_x13", "Data");
-    ge::OpDescPtr data_x2 = std::make_shared<ge::OpDesc>("data_x2", "Data");
-    ge::OpDescPtr data_gamma = std::make_shared<ge::OpDesc>("data_gamma", "Data");
-    ge::OpDescPtr data_smooth_scales = std::make_shared<ge::OpDesc>("data_smooth_scales", "Data");
-    ge::OpDescPtr add_1 = std::make_shared<ge::OpDesc>("add_1", "Add");
-    ge::OpDescPtr add_2 = std::make_shared<ge::OpDesc>("add_2", "Add");
-    ge::OpDescPtr add_rms_norm = std::make_shared<ge::OpDesc>("add_rms_norm", "AddRmsNorm");
-    ge::OpDescPtr dynamic_quant_1 = std::make_shared<ge::OpDesc>("dynamic_quant_1", "DynamicQuant");
-    ge::OpDescPtr netoutput = std::make_shared<ge::OpDesc>("output", "NetOutput");
+    // Build pattern: 2 Add -> AddRmsNorm -> 1 DynamicQuant(with smooth)
+    auto add1 = es::Add(x1_0, x1_1);
+    auto add2 = es::Add(add1, x1_2);
+    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto [y1, scale1] = es::DynamicQuant(y, smooth);
 
-    data_x11->AddOutputDesc(desc_x2);
-    data_x12->AddOutputDesc(desc_x2);
-    data_x13->AddOutputDesc(desc_x2);
-    data_x2->AddOutputDesc(desc_x2);
-    data_gamma->AddOutputDesc(desc_gamma);
-    data_smooth_scales->AddOutputDesc(desc_gamma);
-    add_1->AddInputDesc("x1", desc_x2);
-    add_1->AddInputDesc("x2", desc_x2);
-    add_1->AddOutputDesc("y", desc_x2);
-    add_2->AddInputDesc("x1", desc_x2);
-    add_2->AddInputDesc("x2", desc_x2);
-    add_2->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddInputDesc("x1", desc_x2);
-    add_rms_norm->AddInputDesc("x2", desc_x2);
-    add_rms_norm->AddInputDesc("gamma", desc_gamma);
-    add_rms_norm->AddOutputDesc("y", desc_x2);
-    add_rms_norm->AddOutputDesc("x", desc_x2);
-    dynamic_quant_1->AddInputDesc("x", desc_x2);
-    dynamic_quant_1->AddInputDesc("smooth_scales", desc_gamma);
-    dynamic_quant_1->AddOutputDesc("y", desc_y);
-    dynamic_quant_1->AddOutputDesc("scale", desc_scale);
-    netoutput->AddInputDesc(desc_y);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_x2);
-    netoutput->AddInputDesc(desc_scale);
+    std::shared_ptr<Graph> graph = graph_builder.Build({y1, x_out, y, scale1});
+    CustomPassContext pass_context;
 
-    ge::NodePtr data_x11_node = compute_graph_ptr->AddNode(data_x11);
-    ge::NodePtr data_x12_node = compute_graph_ptr->AddNode(data_x12);
-    ge::NodePtr data_x13_node = compute_graph_ptr->AddNode(data_x13);
-    ge::NodePtr data_x2_node = compute_graph_ptr->AddNode(data_x2);
-    ge::NodePtr data_gamma_node = compute_graph_ptr->AddNode(data_gamma);
-    ge::NodePtr data_smooth_scales_node = compute_graph_ptr->AddNode(data_smooth_scales);
-    ge::NodePtr add_1_node = compute_graph_ptr->AddNode(add_1);
-    ge::NodePtr add_2_node = compute_graph_ptr->AddNode(add_2);
-    ge::NodePtr add_rms_norm_node = compute_graph_ptr->AddNode(add_rms_norm);
-    ge::NodePtr dynamic_quant_1_node = compute_graph_ptr->AddNode(dynamic_quant_1);
-    ge::NodePtr netoutput_node = compute_graph_ptr->AddNode(netoutput);
-
-    ge::GraphUtils::AddEdge(data_x11_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x12_node->GetOutDataAnchor(0), add_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_1_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x13_node->GetOutDataAnchor(0), add_2_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_x2_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(data_gamma_node->GetOutDataAnchor(0), add_rms_norm_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(data_smooth_scales_node->GetOutDataAnchor(0), dynamic_quant_1_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(1));
-    ge::GraphUtils::AddEdge(add_rms_norm_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(2));
-    ge::GraphUtils::AddEdge(dynamic_quant_1_node->GetOutDataAnchor(1), netoutput_node->GetInDataAnchor(3));
-
-    auto ret = fe::FusionPassTestUtils::RunGraphFusionPass(
-        "MultiAddRmsNormDynamicQuantFusionPass", fe::BUILT_IN_GRAPH_PASS, *compute_graph_ptr);
-    fe::PlatformInfoManager::Instance().platform_info_map_.clear();
-    EXPECT_EQ(ret, fe::SUCCESS);
+    MultiAddRmsNormDynamicQuantFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    ClearPlatform();
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(HasFusedOp(graph, "MultiAddRmsNormDynamicQuant"));
 }
