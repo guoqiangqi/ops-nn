@@ -128,8 +128,6 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, big_kernel_compile_info_correct)
 
     EXPECT_GT(compile_info.coreNum, 0u);
     EXPECT_GT(compile_info.ubSize, 0u);
-    std::cout << "big kernel compile info: coreNum=" << compile_info.coreNum << " ubSize=" << compile_info.ubSize
-              << std::endl;
 }
 
 // ============ Simt Kernel Tiling Tests ============
@@ -205,6 +203,4 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, simt_kernel_compile_info_correct)
 
     EXPECT_GT(compile_info.coreNum, 0u);
     EXPECT_GT(compile_info.ubSize, 0u);
-    std::cout << "simt kernel compile info: coreNum=" << compile_info.coreNum << " ubSize=" << compile_info.ubSize
-              << std::endl;
 }
