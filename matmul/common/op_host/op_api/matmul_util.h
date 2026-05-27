@@ -71,7 +71,7 @@ struct MmOpInfo {
 struct TensorInfo {
   const aclTensor* tensor = nullptr;
   op::DataType dataType = op::DataType::DT_FLOAT;
-  op::Format format = Format::FORMAT_ND;
+  op::Format format = op::Format::FORMAT_ND;
 };
 
 op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last = 1UL, int64_t secondLast = 2UL);
