@@ -396,7 +396,7 @@ void ClippedSwigluArch35Tiling::FillTilingData()
     tilingData_->gluLimit = gluLimit_;
     tilingData_->gluBias = gluBias_;
     tilingData_->hUbFactor = hUbFactor_;
-    tilingData_->bUbFactor = bUbFactor;
+    tilingData_->bUbFactor = bUbFactor_;
     tilingData_->groupNum = groupNum_;
     tilingData_->realCoreNum = realCoreNum_;
 }
