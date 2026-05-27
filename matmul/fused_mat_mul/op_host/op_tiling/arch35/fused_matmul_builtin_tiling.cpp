@@ -51,6 +51,11 @@ static const std::vector<std::vector<ge::DataType>> CAST32_DTYPE_SUPPORT_LIST = 
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16}};
 
+static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
+    // x1,              x2,             y. GELU has no x3 input and rejects bias before dtype matching.
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
+
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -85,13 +90,21 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
 
     auto attrs = context.GetAttrs();
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
+    if (isGeluOp && args.hasBias) {
+        OP_LOGE(args.opName, "gelu opType does not support bias");
+        return ge::GRAPH_FAILED;
+    }
+
     // check dtype
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
     if (opType == "16cast32") {
         supportList = CAST32_DTYPE_SUPPORT_LIST;
+    } else if (isGeluOp) {
+        supportList = GELU_DTYPE_SUPPORT_LIST;
     }
     for (auto& supported : supportList) {
-        if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+        if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
     }

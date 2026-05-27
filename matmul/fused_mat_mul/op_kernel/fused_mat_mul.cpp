@@ -26,6 +26,7 @@
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"            // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"               // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h"
 #endif
@@ -172,23 +173,6 @@ __aicore__ void inline FusedOneEleMatMul(
     }
 }
 
-template <typename LayoutX1, typename LayoutX2, Block::GeluApproxiMate mate>
-__aicore__ void inline FusedGeluMatMul(
-    GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const FusedMatMulTilingData& tilingData)
-{
-    using BlockMmad = Block::BlockMmadBuilder<
-        DTYPE_X1, LayoutX1, DTYPE_X2, LayoutX2, float, layout::RowMajorAlign, DTYPE_BIAS, layout::RowMajor, L1TileShape,
-        L0TileShape, IterateKScheduler, MatmulMultiBlockWithLayout<>,
-        Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>>;
-    using MmadArgs = typename BlockMmad::Arguments;
-    MmadArgs mmadArgs{x1GM, x2GM, yGM, biasGM};
-    using Epilogue = Block::BlockEpilogue<L0TileShape, DTYPE_Y, float, Block::FusionGelu<float, float, mate>>;
-    using EpilogueArgs = typename Epilogue::Arguments;
-    EpilogueArgs epilogueArgs{yGM, {nullptr}};
-    using MatmulKernel = Kernel::KernelMatmulMix<MatmulShape, BlockMmad, Epilogue, IterateKScheduler>;
-    KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
-}
 #endif
 template <
     int8_t API_LEVEL, int8_t TRANS_MODEL, int8_t BATCH_ITER_MODEL, int8_t MODEL, int8_t FULL_LOAD, int8_t L0C2OUT_MODEL,
@@ -525,6 +509,30 @@ __global__ __aicore__ void fused_mat_mul(
             } else {
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
             }
+        } else if constexpr (OPTYPE == F_OPTYPE_GELU_ERF || OPTYPE == F_OPTYPE_GELU_TANH) { // Gelu
+            if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                          L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                TPipe pipe;
+                GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
+                // K=0时，输出置零
+                MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
+            } else if constexpr (MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                          L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                // Gelu当前仅支持BASIC模板
+                GET_TILING_DATA_WITH_STRUCT(FusedMatMulBasicTilingData, tilingData, tilingGM);
+                if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
+                    MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
+                        DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
+                        OP_TYPE_GELU_ERF>(x1GM, x2GM, biasGM, yGM, user, tilingData);
+                } else {
+                    MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
+                        DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
+                        OP_TYPE_GELU_TANH>(x1GM, x2GM, biasGM, yGM, user, tilingData);
+                }
+            } else {
+                // 不支持非Basic
+                static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
+            }
         } else if constexpr (OPTYPE == F_OPTYPE_ADD) { // Add
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
@@ -560,7 +568,7 @@ __global__ __aicore__ void fused_mat_mul(
                     MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, FULL_LOAD,
                         OP_TYPE_MUL>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
-                } else { 
+                } else {
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
             } else { // 不支持非Basic

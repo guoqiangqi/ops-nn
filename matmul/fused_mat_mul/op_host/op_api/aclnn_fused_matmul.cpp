@@ -93,7 +93,7 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, does not support fp32.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
         return false;
     }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
@@ -105,20 +105,20 @@ static bool CheckFormat(
 {
     if (x->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ || x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
         y->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
         return false;
     }
 
     if (bias != nullptr) {
         if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
             return false;
         }
     }
 
     if (x3 != nullptr) {
         if (x3->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
             return false;
         }
     }
@@ -135,7 +135,6 @@ static bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(x, dtypeSupportList, return false);
     // 检查x2的数据类型是否在fusedmatmul算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, dtypeSupportList, return false);
-    // x和x2数据类型必须一样
     OP_CHECK_DTYPE_NOT_MATCH(x2, x->GetDataType(), return false);
     if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
         // y fp32 x1=x2=fp16|bf16
@@ -144,7 +143,6 @@ static bool CheckDtypeValid(
     } else {
         // 检查y的数据类型是否在fusedmatmul算子的支持列表内
         OP_CHECK_DTYPE_NOT_SUPPORT(y, dtypeSupportList, return false);
-        // x和y数据类型必须一样
         OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
     }
     if (bias != nullptr) {
@@ -204,7 +202,7 @@ static inline bool CheckShape(
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "x dimension and y dimension should be the same, but x dimension is %d, y dimension is %d.",
+            "x dimension and x2 dimension should be the same, but x dimension is %d, y dimension is %d.",
             x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
         return false;
     }
@@ -244,19 +242,18 @@ static aclnnStatus CheckParams(
 {
     // 检验fusedOpType类型是否合法
     CHECK_RET(CheckFusedOpType(fusedOpType), ACLNN_ERR_PARAM_INVALID);
-    // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_NULLPTR);
     
-    // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
+    // 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入的数据类型是否在支持的数据类型之内
+    // 检查输入的数据类型是否在支持的数据类型之内
     CHECK_RET(CheckDtypeValid(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查Format是否支持
+    // 检查Format是否支持
     CHECK_RET(CheckFormat(x, x2, bias, x3, y), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 检查cubeMathType
+    // 检查cubeMathType
     CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -280,9 +277,8 @@ static const aclTensor* BuildFusedMatMulGraph(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y,
     const char* fusedOpType, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    // 空tensor 处理，对于relu或者空的场景放开空tensor，其余不支持
-    bool allowEmptyTensor = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
-    if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
+    // 空输出(M/N=0)在这里拦截；K=0且输出非空时需要进入tiling清零y。
+    if (y->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
         return nullptr;
     }
