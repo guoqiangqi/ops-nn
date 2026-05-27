@@ -2647,8 +2647,6 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
 {
     bool isNdNzInput = self->GetStorageFormat() == Format::FORMAT_ND &&
                        mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
-    auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
-    auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
     // reformat, 转成ND
     auto reformatSelf = self;
     reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
@@ -2679,8 +2677,8 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                                                  contiguousBias,
                                                                  alpha->ToFloat(),
                                                                  beta->ToFloat(),
-                                                                 transposeSelf,
-                                                                 transposeMat2,
+                                                                 false,
+                                                                 false,
                                                                  false,
                                                                  executor,
                                                                  enable16In32Out);

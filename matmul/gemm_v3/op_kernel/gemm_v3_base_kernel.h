@@ -584,6 +584,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
 #endif
 }
 
+// vector 数据搬运
 template <uint32_t swizzleDirect,
           bool transA,
           bool transB,
@@ -606,8 +607,10 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
         GetBlockIdx(loopIdx, tileIdx);
         uint64_t mTileActual = (tileIdx.m == (tileDim_.m - 1)) ? (m_ - tileIdx.m * mTile_) : mTile_;
         uint64_t nTileActual = (tileIdx.n == (tileDim_.n - 1)) ? (n_ - tileIdx.n * nTile_) : nTile_;
-        uint64_t nRound = RoundUp<CONST_16>(nTileActual);
+        constexpr uint32_t roundNum = CONST_32 / sizeof(BiasDtype);
+        uint64_t nRound = RoundUp<roundNum>(nTileActual);
         uint32_t prodDstGap = (nRound - nTileActual) * sizeof(AccumDtype) >= CONST_32 ? 1 : 0;
+        uint32_t sumSrcGap = std::is_same_v<OutDtype, BiasDtype> ? 0 : prodDstGap;
         uint64_t mTileHalf = (mTileActual + 1) / 2;
         uint64_t mTileHalfActual = (AscendC::GetSubBlockIdx() == 0) ? mTileHalf : (mTileActual - mTileHalf);
         uint64_t offsetCy = batchIdx * m_ * n_ + tileIdx.m * mTile_ * n_ + tileIdx.n * nTile_ +
@@ -700,7 +703,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
                               nTileActual * sizeof(OutDtype),         // lenBurst
                               0,                                      // leftPaddingNum
                               0,                                      // rightPaddingNum
-                              0,                                      // srcGap
+                              sumSrcGap,                                      // srcGap
                               (n_ - nTileActual) * sizeof(OutDtype)); // dstGap
             SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
         } else {
