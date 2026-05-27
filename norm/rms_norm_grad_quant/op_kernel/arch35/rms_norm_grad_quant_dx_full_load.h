@@ -70,14 +70,14 @@ public:
         Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
         Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));
-        Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));
+        Ppipe_->InitBuffer(inQueueGamma_, 1, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
         scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
-        Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
+        Ppipe_->InitBuffer(inQueueScalesX_, 1, sizeof(T_SCALES_X));
         if constexpr (HAS_OFFSET_X) {
             offsetXGm_.SetGlobalBuffer((__gm__ T_OFFSET_X*)offset_x);
-            Ppipe_->InitBuffer(offsetXBuf_, sizeof(T_OFFSET_X));
+            Ppipe_->InitBuffer(inQueueOffsetX_, 1, sizeof(T_OFFSET_X));
         }
     }
     __aicore__ inline void Process()
@@ -99,6 +99,13 @@ public:
             SubProcess(rowIdx, calcRowNumSub);
             calcRowNumRemain -= ubFactorN_;
         }
+        if (calcRowNum > 0) {
+            inQueueGamma_.FreeTensor(gammaLocal_);
+        }
+        inQueueScalesX_.FreeTensor(scalesXLocal_);
+        if constexpr (HAS_OFFSET_X) {
+            inQueueOffsetX_.FreeTensor(offsetXLocal_);
+        }
     }
 
     __aicore__ inline void SubProcess(int64_t rowIdx, int64_t calcRowNumSub)
@@ -112,7 +119,7 @@ public:
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
         CopyInRstd(rowIdx, calcRowNumSub);
         LocalTensor<float> rstdLocal = inQueueRstd_.DeQue<float>();
-        LocalTensor<T_GAMMA> gammaLocal = gammaBuf_.Get<T_GAMMA>();
+        LocalTensor<T_GAMMA> gammaLocal = gammaLocal_;
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
 
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
@@ -153,10 +160,10 @@ public:
         __local_mem__ T_SCALES_X* scalesXAddr;
         __local_mem__ T_OFFSET_X* offsetXAddr;
 
-        scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+        scalesXLocal = scalesXLocal_;
         scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
         if constexpr (HAS_OFFSET_X) {
-            offsetXLocal = offsetXBuf_.Get<T_OFFSET_X>();
+            offsetXLocal = offsetXLocal_;
             offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal.GetPhyAddr();
         }
 
@@ -242,7 +249,7 @@ public:
 
     __aicore__ inline void CopyInGamma()
     {
-        LocalTensor<T_GAMMA> gammaLocal = gammaBuf_.Get<T_GAMMA>();
+        LocalTensor<T_GAMMA> gammaLocal = inQueueGamma_.AllocTensor<T_GAMMA>();
         DataCopyExtParams copyParams{
             1,                                              // blockCount
             static_cast<uint32_t>(cols_ * sizeof(T_GAMMA)), // blockLen
@@ -252,11 +259,13 @@ public:
         };
 
         DataCopyPad(gammaLocal, gammaGm_, copyParams, {true, 0, 0, 0});
+        inQueueGamma_.EnQue(gammaLocal);
+        gammaLocal_ = inQueueGamma_.DeQue<T_GAMMA>();
     }
 
     __aicore__ inline void CopyInScalesX()
     {
-        LocalTensor<T_SCALES_X> scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+        LocalTensor<T_SCALES_X> scalesXLocal = inQueueScalesX_.AllocTensor<T_SCALES_X>();
         DataCopyExtParams copyParams{
             1,                                              // blockCount
             static_cast<uint32_t>(1 * sizeof(T_SCALES_X)), // blockLen
@@ -266,11 +275,13 @@ public:
         };
 
         DataCopyPad(scalesXLocal, scalesXGm_, copyParams, {true, 0, 0, 0});
+        inQueueScalesX_.EnQue(scalesXLocal);
+        scalesXLocal_ = inQueueScalesX_.DeQue<T_SCALES_X>();
     }
 
     __aicore__ inline void CopyInOffsetX()
     {
-        LocalTensor<T_OFFSET_X> offsetXLocal = offsetXBuf_.Get<T_OFFSET_X>();
+        LocalTensor<T_OFFSET_X> offsetXLocal = inQueueOffsetX_.AllocTensor<T_OFFSET_X>();
         DataCopyExtParams copyParams{
             1,                                                 // blockCount
             static_cast<uint32_t>(1 * sizeof(T_OFFSET_X)), // blockLen
@@ -280,6 +291,8 @@ public:
         };
 
         DataCopyPad(offsetXLocal, offsetXGm_, copyParams, {true, 0, 0, 0});
+        inQueueOffsetX_.EnQue(offsetXLocal);
+        offsetXLocal_ = inQueueOffsetX_.DeQue<T_OFFSET_X>();
     }
 
     __aicore__ inline void CopyInDy(int64_t rowIdx, int64_t calcRow)
@@ -383,11 +396,14 @@ private:
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
     TQue<QuePosition::VECOUT, DEPTH_TWO> outQueueDx_;
-    TBuf<TPosition::VECCALC> gammaBuf_;
+    TQue<QuePosition::VECIN, DEPTH_TWO> inQueueGamma_;
+    TQue<QuePosition::VECIN, DEPTH_TWO> inQueueScalesX_;
+    TQue<QuePosition::VECIN, DEPTH_TWO> inQueueOffsetX_;
     TBuf<TPosition::VECCALC> reduceBuf_;
     TBuf<TPosition::VECCALC> tmpSumBuf_;
-    TBuf<TPosition::VECCALC> scalesXBuf_;
-    TBuf<TPosition::VECCALC> offsetXBuf_;
+    LocalTensor<T_GAMMA> gammaLocal_;
+    LocalTensor<T_SCALES_X> scalesXLocal_;
+    LocalTensor<T_OFFSET_X> offsetXLocal_;
 
     uint32_t usedCoreNum_;
     int64_t rows_;
