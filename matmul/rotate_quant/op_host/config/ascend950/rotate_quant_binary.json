@@ -3,6 +3,7 @@
     "op_list": [
       {
         "bin_filename": "RotateQuant_bf16_mxfp4",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/40/37",
         "inputs": [
           {
             "name": "x",
@@ -82,6 +83,7 @@
       },
       {
         "bin_filename": "RotateQuant_fp16_mxfp4",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/40/37",
         "inputs": [
           {
             "name": "x",
@@ -161,6 +163,7 @@
       },
       {
         "bin_filename": "RotateQuant_bf16_mxfp8e4m3",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/36/37",
         "inputs": [
           {
             "name": "x",
@@ -240,6 +243,7 @@
       },
       {
         "bin_filename": "RotateQuant_fp16_mxfp8e4m3",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/36/37",
         "inputs": [
           {
             "name": "x",
@@ -319,6 +323,7 @@
       },
       {
         "bin_filename": "RotateQuant_bf16_mxfp8e5m2",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/35/37",
         "inputs": [
           {
             "name": "x",
@@ -398,6 +403,7 @@
       },
       {
         "bin_filename": "RotateQuant_fp16_mxfp8e5m2",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/35/37",
         "inputs": [
           {
             "name": "x",
