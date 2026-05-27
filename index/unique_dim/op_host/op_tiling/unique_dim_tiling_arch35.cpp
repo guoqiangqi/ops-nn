@@ -34,11 +34,11 @@ static inline int64_t CeilAlign(int64_t size, int64_t alignment)
 
 bool UniqueDimTilingHelper::DoTiling()
 {
-    OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE("DoTiling", "GetPlatformInfo failed."), return false);
-    OP_CHECK_IF(!GetShapeInfo(), OP_LOGE("DoTiling", "GetShapeInfo failed."), return false);
-    OP_CHECK_IF(!ReadAttrs(), OP_LOGE("DoTiling", "ReadAttrs failed."), return false);
-    OP_CHECK_IF(!DoBlockTiling(), OP_LOGE("DoTiling", "DoBlockTiling failed."), return false);
-    OP_CHECK_IF(!ComputeWorkspaces(), OP_LOGE("DoTiling", "ComputeWorkspaces failed."), return false);
+    OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."), return false);
+    OP_CHECK_IF(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed."), return false);
+    OP_CHECK_IF(!ReadAttrs(), OP_LOGE(context_->GetNodeName(), "ReadAttrs failed."), return false);
+    OP_CHECK_IF(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed."), return false);
+    OP_CHECK_IF(!ComputeWorkspaces(), OP_LOGE(context_->GetNodeName(), "ComputeWorkspaces failed."), return false);
     return true;
 }
 
@@ -69,6 +69,10 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     totalElements_ = inputShape.GetShapeSize();
     int64_t dimNum = inputShape.GetDimNum();
 
+    OP_CHECK_IF(dimNum > 8,
+        OP_LOGE(context_->GetNodeName(), "UniqueDim only supports up to 8 dimensions, got %ld.", dimNum),
+        return false);
+
     // Read dim from attrs (attr index 0)
     auto attrs = context_->GetAttrs();
     int64_t rawDim = 0;
@@ -90,7 +94,7 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     innerSize_ = (numInp_ > 0) ? rowLen_ / outerSize_ : 0;
 
     inputDimNum_ = dimNum;
-    for (int64_t i = 0; i < dimNum && i < 8; i++) {
+    for (int64_t i = 0; i < dimNum; i++) {
         inputDims_[i] = inputShape.GetDim(i);
     }
 
