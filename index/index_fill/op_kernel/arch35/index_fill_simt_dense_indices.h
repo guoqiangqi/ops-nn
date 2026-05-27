@@ -166,7 +166,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     GetUintDivMagicAndShift(magic_q, shift_q, q);
 
     // 执行index_fill核心逻辑
-    asc_vf_call<IndexFillSimtDenseIndicesCompute<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
+    asc_vf_call<IndexFillSimtDenseIndicesCompute<T, INDEX_TYPE, COM_T>>(dim3{THREAD_NUM}, y,
         (__gm__ int8_t*)this->maskGm_.GetPhyAddr(), fillValue, process_num, n, shift_n, magic_n, shift_q, magic_q);
 }
 
@@ -174,9 +174,9 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* maskAddr, T value, COM_T total_num, COM_T n,
     COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q)
 {
-    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
+    COM_T threadNumLocal = static_cast<COM_T>(gridDim.x * blockDim.x);
+    COM_T threadIdxLocal = static_cast<COM_T>(blockIdx.x * blockDim.x + threadIdx.x);
+    for (COM_T i = threadIdxLocal; i < total_num; i += threadNumLocal) {
         COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
         COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
         COM_T nIdx = pnIdx - (pIdx * n);

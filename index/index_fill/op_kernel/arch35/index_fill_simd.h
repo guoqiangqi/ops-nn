@@ -134,8 +134,8 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillSimdIm
 __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n)
 {
     COM_T threadIdxLocal = static_cast<COM_T>(blockIdx * blockDim.x + threadIdx.x);
-    COM_T threadNum = static_cast<COM_T>(blockNum * blockDim.x);
-    for (COM_T idx = threadIdxLocal; idx < indicesNum; idx += threadNum) {
+    COM_T threadNumLocal = static_cast<COM_T>(blockNum * blockDim.x);
+    for (COM_T idx = threadIdxLocal; idx < indicesNum; idx += threadNumLocal) {
         INDEX_TYPE nIdx = static_cast<INDEX_TYPE>(indices[idx]);
         nIdx = nIdx >= 0 ? nIdx : nIdx + n;
         if (nIdx < 0 || nIdx >= n) {

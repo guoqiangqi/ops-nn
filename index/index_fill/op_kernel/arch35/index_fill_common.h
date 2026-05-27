@@ -260,9 +260,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr,
     __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length)
 {
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(Simt::GetThreadNum());
-    for (COM_T i = threadIdx; i < processNum; i += threadNum) {
+    for (COM_T i = static_cast<COM_T>(threadIdx.x); i < processNum; i += static_cast<COM_T>(blockDim.x)) {
         int32_t id = uniqueIndicesAddr[i];
         if (id < 0 || id >= length) {
             continue;
@@ -287,7 +285,7 @@ __aicore__ inline void IndexFillCommonBase<T, INDEX_TYPE, COM_T>::FillMaskWithUn
     uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
 
     __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
-    asc_vf_call<IndexFillCommonBase<T, INDEX_TYPE, COM_T>::SetMaskSimt>(AscendC::Simt::Dim3{THREAD_NUM}, actualSortOut,
+    asc_vf_call<IndexFillCommonBase<T, INDEX_TYPE, COM_T>::SetMaskSimt>(dim3{THREAD_NUM}, actualSortOut,
         (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n, length);
 
     indicesQueue_.FreeTensor(indicesLocal);
