@@ -10,7 +10,7 @@
 
 /*!
  * \file mat_mul_v3.cpp
- * \brief MatMul v3 kernel entry (compile trial tweak)
+ * \brief MatMul v3 kernel entry (compile trial tweak) //
  */
 
 #include "kernel_operator.h"
