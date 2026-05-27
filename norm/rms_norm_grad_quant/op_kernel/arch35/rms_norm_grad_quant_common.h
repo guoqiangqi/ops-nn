@@ -14,6 +14,7 @@
  */
 #ifndef OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_QUANT_COMMON_H
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_QUANT_COMMON_H
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "kernel_operator.h"
 #include "../inc/platform.h"
