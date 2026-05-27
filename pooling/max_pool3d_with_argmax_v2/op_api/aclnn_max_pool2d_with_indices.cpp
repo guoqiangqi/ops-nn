@@ -9,9 +9,9 @@
  */
 
 #include "aclnn_max_pool2d_with_indices.h"
-#include "../common/max_pool_with_argmax_v1.h"
-#include "../common/max_pool3d_with_argmax_v2.h"
-#include "../common/max_pool_with_argmax_v3.h"
+#include "../common/op_api/max_pool_with_argmax_v1.h"
+#include "../common/op_api/max_pool3d_with_argmax_v2.h"
+#include "../common/op_api/max_pool_with_argmax_v3.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
