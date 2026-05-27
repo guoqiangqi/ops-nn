@@ -211,6 +211,7 @@ static bool IsSortEnable(const aclTensor *self) {
           return false;
       }
   }
+  OP_LOGI("topk sort enable");
   return true;
 }
 
