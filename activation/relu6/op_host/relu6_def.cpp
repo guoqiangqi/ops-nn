@@ -46,7 +46,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu6_apt");
+            .ExtendCfgInfo("opFile.value", "relu6");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
