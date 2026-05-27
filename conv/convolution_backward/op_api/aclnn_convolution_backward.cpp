@@ -2237,11 +2237,12 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
       auto status = GenDxInOutByConvBp2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
       CHECK_RET(status == ACLNN_SUCCESS, status);
       OP_LOGD("Enter Conv3DBackpropInput Calculation By Matmul Implementation.");
-      if (inputTensor.input->GetDataType() == DataType::DT_Float16 && !Ops::NN::AclnnUtil::IsRegbase()) {
-          auto gradInputND = ExecBatchMatmulOpWithBiasAndAttrs(batchMmInput.leftData, batchMmInput.rightData, nullptr, 
+      const aclTensor *gradInputND = nullptr;
+      if (inputTensor.input->GetDataType() == DataType::DT_FLOAT16 && !Ops::NN::AclnnUtil::IsRegbase()) {
+          gradInputND = ExecBatchMatmulOpWithBiasAndAttrs(batchMmInput.leftData, batchMmInput.rightData, nullptr, 
           batchMmInput.outputData, batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose, params.cubeMathType, executor, false, true);
       } else {
-          auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
+          gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
           batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose, params.cubeMathType, executor);
       }
       
