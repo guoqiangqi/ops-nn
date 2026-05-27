@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "../../common/gather_v3.h"
+#include "../../common/op_api/gather_v3.h"
 #include "op_api/gather_v2.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/aicpu/aicpu_task.h"
