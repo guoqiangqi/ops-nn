@@ -15,6 +15,7 @@
 
 #pragma once
 
+#define MAT_MUL_TENSOR_LEVEL 2// 数据类型定义
 #define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_HIGH_LEVEL 0
 
@@ -57,7 +58,8 @@ enum class MatMulV3BTrans : std::uint8_t
 enum class MatMulV3ApiLevel : std::uint8_t
 {
     HIGH_LEVEL = MAT_MUL_HIGH_LEVEL,
-    BASIC_LEVEL = MAT_MUL_BASIC_LEVEL
+    BASIC_LEVEL = MAT_MUL_BASIC_LEVEL,
+    TENSOR_LEVEL = MAT_MUL_TENSOR_LEVEL
 };
 
 enum class MatMulV3BatchModel : std::uint8_t
