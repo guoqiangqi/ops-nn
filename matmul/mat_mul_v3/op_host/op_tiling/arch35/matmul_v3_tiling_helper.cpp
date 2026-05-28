@@ -197,6 +197,9 @@ uint64_t GetMaxBaseWithLimit(
     // 输入shape约束
     maxBaseBlock =
         std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    if (shapeValue < baseAlignUnit) {
+        maxBaseBlock = std::min(maxBaseBlock, ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16));
+    }
     return maxBaseBlock;
 }
 
