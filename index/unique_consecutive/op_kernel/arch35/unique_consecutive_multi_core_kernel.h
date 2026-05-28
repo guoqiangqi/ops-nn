@@ -88,7 +88,7 @@ public:
 
         int64_t yOffset = 0;
         int64_t prevTailCount = 0;
-        FindOffset(yOffset, prevTailCount, coreCollectNums);
+        FindOffset(yOffset, prevTailCount);
 
         ProcessMerging(yOffset, coreCollectNums, prevTailCount);
 
@@ -123,8 +123,62 @@ public:
             yQueue_.FreeTensor(yLocal);
 
             if constexpr (COUNT_OUT) {
-                ProcessCountPhase4(
-                    offsetXGm, copyOutOffset, gatherCnt, prevTailCount, ubMainLength, baseCount_ + offsetXGm, false);
+                if constexpr (ISINT64) {
+                    int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
+                    LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                    uint64_t reduceCntIdx = -1;
+                    uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                    if (isFinalCore_) {
+                        CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, ubMainLength, ubMainLength, reduceCntIdx, alignPosition);
+                    } else {
+                        CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, ubMainLength, ubMainLength, reduceCntIdx, alignPosition);
+                    }
+                    LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
+                    CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
+                    int64_t firstValue = 0;
+                    if (gatherCnt > 0) {
+                        firstValue = idxLocal.GetValue(0) - prevTailCount;
+                        prevTailCount = idxLocal.GetValue(gatherCnt - 1);
+                    }
+                    countQueue_.FreeTensor(countLocal);
+
+                    LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
+                    PostAdjDiff<int64_t>(outCount, idxLocal, firstValue, gatherCnt, START_POSITION);
+                    countQueue_.EnQue(outCount);
+                    CopyOutCount(copyOutOffset, gatherCnt);
+                } else {
+                    LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                    uint64_t reduceCntIdx = -1;
+                    if (isFinalCore_) {
+                        CollectPostUniqueIdx<T, T1, true>(
+                            countLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubMainLength, reduceCntIdx, START_POSITION);
+                    } else {
+                        CollectPostUniqueIdx<T, T1, false>(
+                            countLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubMainLength, reduceCntIdx, START_POSITION);
+                    }
+
+                    int32_t firstValue = 0;
+                    if (gatherCnt > 0) {
+                        firstValue = countLocal.GetValue(0) - static_cast<int32_t>(prevTailCount);
+                        prevTailCount = countLocal.GetValue(gatherCnt - 1);
+                    }
+                    countQueue_.FreeTensor(countLocal);
+
+                    if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
+                        uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                        LocalTensor<int32_t> outCountInt32 = countQueue_.template AllocTensor<int32_t>();
+                        PostAdjDiff<int32_t>(outCountInt32, countLocal, firstValue, gatherCnt, alignPosition);
+                        LocalTensor<int64_t> outCount = outCountInt32.template ReinterpretCast<int64_t>();
+                        Cast(outCount, outCountInt32[alignPosition], RoundMode::CAST_NONE, gatherCnt);
+                        countQueue_.EnQue(outCount);
+                        CopyOutCount(copyOutOffset, gatherCnt);
+                    } else {
+                        LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
+                        PostAdjDiff<int32_t>(outCount, countLocal, firstValue, gatherCnt, START_POSITION);
+                        countQueue_.EnQue(outCount);
+                        CopyOutCount(copyOutOffset, gatherCnt);
+                    }
+                }
             }
 
             offsetXGm += ubTileLength_;
@@ -149,74 +203,65 @@ public:
         yQueue_.FreeTensor(yLocal);
 
         if constexpr (COUNT_OUT) {
-            ProcessCountPhase4(
-                offsetXGm, copyOutOffset, gatherCnt, prevTailCount, ubTailLength, baseCount_ + offsetXGm, isFinalCore_);
-        }
-
-        xQueue_.FreeTensor(xLocal);
-    }
-
-    __aicore__ inline void ProcessCountPhase4(
-        int64_t offsetXGm, int64_t copyOutOffset, int64_t gatherCnt, int64_t& prevTailCount, int64_t nums,
-        int64_t innerBaseCount, bool isTail)
-    {
-        LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
-        if constexpr (ISINT64) {
-            int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
-            LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-            uint64_t reduceCntIdx = -1;
-            uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-            if (isTail) {
-                CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
-            } else {
-                CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
-            }
-            LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
-            CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
-
-            int64_t firstValue = 0;
-            if (gatherCnt > 0) {
-                firstValue = idxLocal.GetValue(0) - prevTailCount;
-                prevTailCount = idxLocal.GetValue(gatherCnt - 1);
-            }
-
-            LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
-            PostAdjDiff<int64_t>(outCount, idxLocal, firstValue, gatherCnt, START_POSITION);
-            countQueue_.EnQue(outCount);
-            CopyOutCount(copyOutOffset, gatherCnt);
-        } else {
-            LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-            uint64_t reduceCntIdx = -1;
-            if (isTail) {
-                CollectPostUniqueIdx<T, T1, true>(
-                    countLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
-            } else {
-                CollectPostUniqueIdx<T, T1, false>(
-                    countLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
-            }
-
-            int32_t firstValue = 0;
-            if (gatherCnt > 0) {
-                firstValue = countLocal.GetValue(0) - prevTailCount;
-                prevTailCount = countLocal.GetValue(gatherCnt - 1);
-            }
-
-            if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
+            if constexpr (ISINT64) {
+                int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
+                LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                uint64_t reduceCntIdx = -1;
                 uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-                LocalTensor<int32_t> outCountInt32 = countQueue_.template AllocTensor<int32_t>();
-                PostAdjDiff<int32_t>(outCountInt32, countLocal, firstValue, gatherCnt, alignPosition);
-                LocalTensor<int64_t> outCount = outCountInt32.template ReinterpretCast<int64_t>();
-                Cast(outCount, outCountInt32[alignPosition], RoundMode::CAST_NONE, gatherCnt);
+                if (isFinalCore_) {
+                    CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, ubTailLength, ubTailLength, reduceCntIdx, alignPosition);
+                } else {
+                    CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, ubTailLength, ubTailLength, reduceCntIdx, alignPosition);
+                }
+                LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
+                CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
+
+                int64_t firstValue = 0;
+                if (gatherCnt > 0) {
+                    firstValue = idxLocal.GetValue(0) - prevTailCount;
+                    prevTailCount = idxLocal.GetValue(gatherCnt - 1);
+                }
+                countQueue_.FreeTensor(countLocal);
+
+                LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
+                PostAdjDiff<int64_t>(outCount, idxLocal, firstValue, gatherCnt, START_POSITION);
                 countQueue_.EnQue(outCount);
                 CopyOutCount(copyOutOffset, gatherCnt);
             } else {
-                LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
-                PostAdjDiff<int32_t>(outCount, countLocal, firstValue, gatherCnt, START_POSITION);
-                countQueue_.EnQue(outCount);
-                CopyOutCount(copyOutOffset, gatherCnt);
+                LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                uint64_t reduceCntIdx = -1;
+                if (isFinalCore_) {
+                    CollectPostUniqueIdx<T, T1, true>(
+                        countLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubTailLength, reduceCntIdx, START_POSITION);
+                } else {
+                    CollectPostUniqueIdx<T, T1, false>(
+                        countLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubTailLength, reduceCntIdx, START_POSITION);
+                }
+
+                int32_t firstValue = 0;
+                if (gatherCnt > 0) {
+                    firstValue = countLocal.GetValue(0) - prevTailCount;
+                    prevTailCount = countLocal.GetValue(gatherCnt - 1);
+                }
+                countQueue_.FreeTensor(countLocal);
+
+                if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
+                    uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                    LocalTensor<int32_t> outCountInt32 = countQueue_.template AllocTensor<int32_t>();
+                    PostAdjDiff<int32_t>(outCountInt32, countLocal, firstValue, gatherCnt, alignPosition);
+                    LocalTensor<int64_t> outCount = outCountInt32.template ReinterpretCast<int64_t>();
+                    Cast(outCount, outCountInt32[alignPosition], RoundMode::CAST_NONE, gatherCnt);
+                    countQueue_.EnQue(outCount);
+                    CopyOutCount(copyOutOffset, gatherCnt);
+                } else {
+                    LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
+                    PostAdjDiff<int32_t>(outCount, countLocal, firstValue, gatherCnt, START_POSITION);
+                    countQueue_.EnQue(outCount);
+                    CopyOutCount(copyOutOffset, gatherCnt);
+                }
             }
         }
-        xQueue_.EnQue(xLocal);
+        xQueue_.FreeTensor(xLocal);
     }
 
     __aicore__ inline void ProcessCollecting(int64_t& coreCollectNums, int64_t& lastUniqueIdx)
@@ -237,12 +282,39 @@ public:
             uint64_t reduceCntValue = -1;
             CollectPostUniqueValue<T, T1, false>(outTensor, xLocal, ubMainLength, reduceCntValue);
             gatherCnt = reduceCntValue;
-            yQueue_.EnQue(outTensor);
             yQueue_.FreeTensor(outTensor);
 
             if constexpr (COUNT_OUT) {
                 if (gatherCnt > 0) {
-                    ProcessCollectIdxPhase2(offsetXGm, gatherCnt, lastUniqueIdx, ubMainLength, innerBaseCount, false);
+                    if constexpr (ISINT64) {
+                        int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
+                        LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                        uint64_t reduceCntIdx = -1;
+                        uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                        if (isFinalCore_) {
+                            CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, ubMainLength, ubMainLength, reduceCntIdx, alignPosition);
+                        } else {
+                            CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, ubMainLength, ubMainLength, reduceCntIdx, alignPosition);
+                        }
+                        LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
+                        CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
+
+                        lastUniqueIdx = idxLocal.GetValue(gatherCnt - 1);
+                        countQueue_.FreeTensor(countLocal);
+                    } else {
+                        LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                        uint64_t reduceCntIdx = -1;
+                        if (isFinalCore_) {
+                            CollectPostUniqueIdx<T, T1, true>(
+                                countLocal, xLocal, innerBaseCount, totalSize_, ubMainLength, reduceCntIdx, START_POSITION);
+                        } else {
+                            CollectPostUniqueIdx<T, T1, false>(
+                                countLocal, xLocal, innerBaseCount, totalSize_, ubMainLength, reduceCntIdx, START_POSITION);
+                        }
+
+                        lastUniqueIdx = static_cast<int32_t>(countLocal.GetValue(gatherCnt - 1));
+                        countQueue_.FreeTensor(countLocal);
+                    }
                 }
             }
 
@@ -262,13 +334,39 @@ public:
             CollectPostUniqueValue<T, T1, false>(outTensor, xLocal, ubTailLength, reduceCntValue);
         }
         gatherCnt = reduceCntValue;
-        yQueue_.EnQue(outTensor);
         yQueue_.FreeTensor(outTensor);
 
         if constexpr (COUNT_OUT) {
             if (gatherCnt > 0) {
-                ProcessCollectIdxPhase2(
-                    offsetXGm, gatherCnt, lastUniqueIdx, ubTailLength, innerBaseCount, isFinalCore_);
+                if constexpr (ISINT64) {
+                    int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
+                    LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                    uint64_t reduceCntIdx = -1;
+                    uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+                    if (isFinalCore_) {
+                        CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, ubTailLength, ubTailLength, reduceCntIdx, alignPosition);
+                    } else {
+                        CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, ubTailLength, ubTailLength, reduceCntIdx, alignPosition);
+                    }
+                    LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
+                    CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
+
+                    lastUniqueIdx = idxLocal.GetValue(gatherCnt - 1);
+                    countQueue_.FreeTensor(countLocal);
+                } else {
+                    LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+                    uint64_t reduceCntIdx = -1;
+                    if (isFinalCore_) {
+                        CollectPostUniqueIdx<T, T1, true>(
+                            countLocal, xLocal, innerBaseCount, totalSize_, ubTailLength, reduceCntIdx, START_POSITION);
+                    } else {
+                        CollectPostUniqueIdx<T, T1, false>(
+                            countLocal, xLocal, innerBaseCount, totalSize_, ubTailLength, reduceCntIdx, START_POSITION);
+                    }
+
+                    lastUniqueIdx = static_cast<int32_t>(countLocal.GetValue(gatherCnt - 1));
+                    countQueue_.FreeTensor(countLocal);
+                }
             }
         }
 
@@ -276,42 +374,6 @@ public:
 
         CopyOutCnt2Workspace(coreCollectNums, lastUniqueIdx);
         xQueue_.FreeTensor(xLocal);
-    }
-
-    __aicore__ inline void ProcessCollectIdxPhase2(
-        int64_t offsetXGm, int64_t gatherCnt, int64_t& lastUniqueIdx, int64_t nums, int64_t innerBaseCount, bool isTail)
-    {
-        LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
-        if constexpr (ISINT64) {
-            int64_t offset = coreIdx_ * tileLengthPerCore_ + offsetXGm;
-            LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-            uint64_t reduceCntIdx = -1;
-            uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-            if (isTail) {
-                CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
-            } else {
-                CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
-            }
-            LocalTensor<int64_t> idxLocal = countLocal.template ReinterpretCast<int64_t>();
-            CastAndAddsOffsets(idxLocal, countLocal, reduceCntIdx, alignPosition, offset);
-
-            lastUniqueIdx = idxLocal.GetValue(gatherCnt - 1);
-            countQueue_.FreeTensor(countLocal);
-        } else {
-            LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-            uint64_t reduceCntIdx = -1;
-            if (isTail) {
-                CollectPostUniqueIdx<T, T1, true>(
-                    countLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
-            } else {
-                CollectPostUniqueIdx<T, T1, false>(
-                    countLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
-            }
-
-            lastUniqueIdx = countLocal.GetValue(gatherCnt - 1);
-            countQueue_.FreeTensor(countLocal);
-        }
-        xQueue_.EnQue(xLocal);
     }
 
     __aicore__ inline void CopyInX(int64_t offset, int64_t copyLen)
@@ -328,12 +390,14 @@ public:
     {
         LocalTensor<int64_t> countLocal = collectingCntBuf_.Get<int64_t>();
         countLocal.SetValue(0, coreCollectNums);
+        int64_t copyNums = 1;
         if constexpr (COUNT_OUT) {
             countLocal.SetValue(1, lastUniqueIdx);
+            copyNums = 2;
         }
         SimpleNativePipeSync<HardEvent::S_MTE3>();
         Copy2GmEx<int64_t>(
-            coreCollectWorkspaceGm_[CORE_COLLECT_NUM_OFFSET * coreIdx_], countLocal, 1, (COUNT_OUT ? 2 : 1), 0, 0);
+            coreCollectWorkspaceGm_[CORE_COLLECT_NUM_OFFSET * coreIdx_], countLocal, 1, copyNums, 0, 0);
     }
 
     __aicore__ inline void CopyInCounts(LocalTensor<int64_t>& countLocal)
@@ -348,7 +412,7 @@ public:
         DataCopyPad<int64_t, PaddingMode::Compact>(countLocal, coreCollectWorkspaceGm_, dataCopyParams, padParams);
     }
 
-    __aicore__ inline void FindOffset(int64_t& yOffset, int64_t& prevTail, int64_t coreCollectNums)
+    __aicore__ inline void FindOffset(int64_t& yOffset, int64_t& prevTail)
     {
         LocalTensor<int64_t> countLocal = collectingCntBuf_.Get<int64_t>();
         LocalTensor<int64_t> offsetLocal = offsetCntBuf_.Get<int64_t>();
@@ -370,8 +434,6 @@ public:
             if (first) {
                 prevTail = 0;
             }
-        } else {
-            prevTail = 0;
         }
         PipeBarrier<PIPE_ALL>();
     }
