@@ -78,61 +78,52 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 {
     OP_CHECK(inputTensor_.gradOutput->GetStorageFormat() == Format::FORMAT_NCHW,
              OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradOutput",
-                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"),
-                return false);
+                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"), return false);
 
     OP_CHECK(inputTensor_.input->GetStorageFormat() == Format::FORMAT_NCHW,
             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "input",
-                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"),
-                return false);
+                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"), return false);
 
     OP_CHECK(inputTensor_.weight->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "weight, input",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of weight and input must be the same"),
-                return false);
+                    "The formats of weight and input must be the same"), return false);
 
     OP_CHECK(inputTensor_.offsetOut->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offsetOut, input",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of offsetOut and input must be the same"),
-             return false);
+                    "The formats of offsetOut and input must be the same"), return false);
     
     OP_CHECK(inputTensor_.offset->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offset, input",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of offset and input must be the same"),
-             return false);
+                    "The formats of offset and input must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradInput->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradInput, input",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of gradInput and input must be the same"),
-             return false);
+                    "The formats of gradInput and input must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradWeight->GetStorageFormat() == inputTensor_.weight->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradWeight, weight",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of gradWeight and weight must be the same"),
-             return false);
+                    "The formats of gradWeight and weight must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradOffset->GetStorageFormat() == inputTensor_.offsetOut->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradOffset, offsetOut",
                 (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
-                    "The formats of gradOffset and offsetOut must be the same"),
-             return false);
+                    "The formats of gradOffset and offsetOut must be the same"), return false);
     
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradBias",
-                    op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString(), "ND"),
-                 return false);
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradBias",
+            op::ToString(outputTensor_.gradBias->GetStorageFormat()).GetString(), "ND"), return false);
     }
     
     return true;
@@ -239,18 +230,14 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t outC = inputTensor_.weight->GetViewShape()[INDEX_ZERO];
     OP_CHECK(inC % params_.deformableGroups == 0,
              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC", std::to_string(inC).c_str(), 
-             "inC must be exactly divisible by deformableGroups"),
-             return false);
+             "inC must be exactly divisible by deformableGroups"), return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC,outC", 
              (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
-             "all axis of [inC, outC] should be divisible by groups"),
-             return false);
-    OP_CHECK(inSize <= INT_MAX_VALUE,
-             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
+             "all axis of [inC, outC] should be divisible by groups"), return false);
+    OP_CHECK(inSize <= INT_MAX_VALUE, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
              (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
-             "inH * inW should not greater than 2147483647"),
-              return false);
+             "inH * inW should not greater than 2147483647"), return false);
 
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
@@ -283,8 +270,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     OP_CHECK(matmulK <= MAX_MATMUL_K,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "(kH * kW * inC) / params_.groups", 
              (std::to_string(matmulK)).c_str(), 
-             "kH * kW * inC / params_.groups should not greater than 65535"),
-             return false);
+             "kH * kW * inC / params_.groups should not greater than 65535"), return false);
     return true;
 }
 

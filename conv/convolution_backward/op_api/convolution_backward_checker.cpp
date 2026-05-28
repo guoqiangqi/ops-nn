@@ -411,11 +411,11 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
   } else {
     OP_CHECK(!is8bitFlag || all8bitFlag,
       OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-        "gradOutput, input, weight, gradWeight, gradBias", 
+      "gradOutput,input,weight,gradWeight,gradBias", 
         (std::to_string(inputTensor_.gradOutput->GetDataType()) + "," 
         + std::to_string(inputTensor_.input->GetDataType()) + ","
-        + std::to_string(inputTensor_.weight->GetDataType()) + "," 
-        + std::to_string(outputTensor_.gradWeight->GetDataType()) + ","
+         + std::to_string(inputTensor_.weight->GetDataType()) + "," 
+        + std::to_string(outputTensor_.gradWeight->GetDataType()) + "," 
         + std::to_string(outputTensor_.gradBias->GetDataType())).c_str(),
         ("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be" + std::to_string(dType)).c_str()),
       return false);

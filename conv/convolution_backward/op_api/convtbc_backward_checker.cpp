@@ -68,10 +68,8 @@ bool ConvTbcBackwardChecker::CheckTbcBiasFormat(const aclTensor *inputTensor, co
 bool ConvTbcBackwardChecker::CheckTbcShape() {
   auto validDim = [](const aclTensor *tensor, int64_t dims, const char* paramName) -> bool {
     int64_t curDims = tensor->GetViewShape().GetDimNum();
-    OP_CHECK(curDims == dims,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, paramName, 
-        std::to_string(curDims).c_str(), std::to_string(dims).c_str()),
-        return false);
+    OP_CHECK(curDims == dims, OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, paramName, 
+        std::to_string(curDims).c_str(), std::to_string(dims).c_str()), return false);
     return true;
   };
   constexpr int64_t tbcDims = 3;
@@ -89,42 +87,31 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "Input dim 2 , weight dim 1",
            (std::to_string(inputTensor_.input->GetViewShape().GetDim(2)) + "," 
               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
-              "Input dim 2 and weight tensor dim 1 must be the same"
-            ),
-           return false);
+              "Input dim 2 and weight tensor dim 1 must be the same"), return false);
   OP_CHECK(inputTensor_.bias->GetViewShape().GetDim(0) == inputTensor_.weight->GetViewShape().GetDim(2),
-           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "bias, weight", 
-              (std::to_string(inputTensor_.bias->GetViewShape().GetDim(0)) + "," 
-              + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
-              "Dim of bias and weight must be the same"
-            ),
-           return false);
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "bias, weight", 
+      (std::to_string(inputTensor_.bias->GetViewShape().GetDim(0)) + "," 
+      + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
+      "Dim of bias and weight must be the same"), return false);
   // pad >= 0
   OP_CHECK(params_.pad >= 0,
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
-           std::to_string(params_.pad).c_str(),
-           "the value of pad must be greater or equal to 0"
-           ),
-           return false);
+           std::to_string(params_.pad).c_str(), "the value of pad must be greater or equal to 0"),return false);
   // self 与input, weight shape 必须满足约束
   // 约束1：self shape必须与conv_tbc计算出的output match： self(T+2*pad+1-L,B,C0)
   auto t = inputTensor_.input->GetViewShape().GetDim(0) + 2 * params_.pad + 1 - inputTensor_.weight->GetViewShape().GetDim(0);
   auto b = inputTensor_.input->GetViewShape().GetDim(1);
   auto c0 = inputTensor_.weight->GetViewShape().GetDim(2);
-  OP_CHECK(t >= 0,
-           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "input[0], weight[0]",
+  OP_CHECK(t >= 0, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "input[0], weight[0]",
               (std::to_string(inputTensor_.input->GetViewShape().GetDim(0)) + "," 
                + std::to_string(inputTensor_.weight->GetViewShape().GetDim(0))).c_str(),
-              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"),
-           return false);
+              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"),return false);
   OP_CHECK(inputTensor_.self->GetViewShape().GetDim(0) == t && inputTensor_.self->GetViewShape().GetDim(1) == b &&
            inputTensor_.self->GetViewShape().GetDim(2) == c0,
            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self",
             op::ToString(inputTensor_.self->GetViewShape()).GetString(),
-            ("the shape of self should be [" + std::to_string(t) +  ","
-            + std::to_string(b) + ","
-            + std::to_string(c0) + "]").c_str()),
-           return false);
+            ("the shape of self should be [" + std::to_string(t) +  "," + std::to_string(b) + ","
+             + std::to_string(c0) + "]").c_str()),return false);
 
   // input和gradInput的shape必须一致
   OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.input, outputTensor_.gradInput, return false);
