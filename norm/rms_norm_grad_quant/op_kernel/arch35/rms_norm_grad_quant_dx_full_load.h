@@ -74,10 +74,10 @@ public:
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
         scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
-        Ppipe_->InitBuffer(inQueueScalesX_, 1, sizeof(T_SCALES_X));
+        Ppipe_->InitBuffer(inQueueScalesX_, 1, 16 * sizeof(T_SCALES_X));
         if constexpr (HAS_OFFSET_X) {
             offsetXGm_.SetGlobalBuffer((__gm__ T_OFFSET_X*)offset_x);
-            Ppipe_->InitBuffer(inQueueOffsetX_, 1, sizeof(T_OFFSET_X));
+            Ppipe_->InitBuffer(inQueueOffsetX_, 1, 16 * sizeof(T_OFFSET_X));
         }
     }
     __aicore__ inline void Process()
