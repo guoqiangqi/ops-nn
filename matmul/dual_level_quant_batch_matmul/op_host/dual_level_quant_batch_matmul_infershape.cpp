@@ -39,7 +39,7 @@ static ge::graphStatus ShapeCheckAndInfer(
         numDimA != SHAPE_SIZE || numDimB != SHAPE_SIZE,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             NODE_NAME, "x1, x2", dimMsg.c_str(),
-            "参数x1、x2的维度数量必须为2"),
+            "The dimensions of x1 and x2 must be 2"),
         return ge::GRAPH_FAILED);
     size_t mIdx = transposeX1 ? SECOND_DIM : FIRST_DIM;
     size_t kaIdx = transposeX1 ? FIRST_DIM : SECOND_DIM;
@@ -55,7 +55,7 @@ static ge::graphStatus ShapeCheckAndInfer(
         x1K != x2K && x1K > 0 && x2K > 0,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             NODE_NAME, "x1, x2", shapeMsg.c_str(),
-            "参数x1的shape[k-axis]值必须等于参数x2的shape[k-axis]值"),
+            "The K dimension of x1 must equal the K dimension of x2"),
         return ge::GRAPH_FAILED);
     size_t outDimNum = std::max(numDimA, numDimB);
     yShape->SetDimNum(outDimNum);
