@@ -21,22 +21,22 @@ namespace ops {
         {
             this->Input("grad_y")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Input("x")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Input("topk_weight")
                 .ParamType(OPTIONAL)
-                .DataType({ge::DT_FLOAT32, ge::DT_FLOAT32, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Input("y_origin")
                 .ParamType(OPTIONAL)
-                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Input("group_index")
@@ -46,12 +46,12 @@ namespace ops {
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Output("grad_x")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Output("grad_weight")
                 .ParamType(OPTIONAL)
-                .DataType({ge::DT_FLOAT32, ge::DT_FLOAT32, ge::DT_FLOAT32})
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
             this->Attr("clamp_value").AttrType(OPTIONAL).Float(0.0);
