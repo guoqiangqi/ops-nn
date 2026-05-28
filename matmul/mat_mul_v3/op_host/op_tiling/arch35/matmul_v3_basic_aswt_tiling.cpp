@@ -172,7 +172,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
         runInfo_.baseK <<= 1;
         maxBaseNWithL1 = remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
         uint64_t maxBaseNWithL0B = compileInfo_.l0BSize / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
-        runInfo_.baseN = std::min({runInfo_.baseN, maxBaseNWithL0B});
+        runInfo_.baseN = std::min(runInfo_.baseN, maxBaseNWithL0B);
         runInfo_.stepKa = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
     }
     uint64_t stepK = 1;
@@ -236,13 +236,13 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t maxStepK =
         std::min(std::min(MathUtil::CeilDivision(args_.kValue, runInfo_.baseK), maxStepKWithBufferLimit), 4UL);
     // A矩阵K为内轴，k_al1不满足256B对齐，尝试baseK放大一倍
-    if (args_.isATrans && maxStepK == maxStepKWithBufferLimit &&
+    if (!args_.isATrans && maxStepK == maxStepKWithBufferLimit &&
         maxStepK * runInfo_.baseK % BASIC_BLOCK_K_256_BYTE &&
         (runInfo_.baseK << 1) * runInfo_.baseN * args_.bDtypeSize * DB_SIZE <= compileInfo_.l0BSize) {
         runInfo_.baseK <<= 1;
         maxBaseMWithL1 = remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
         uint64_t maxBaseMWithL0A = compileInfo_.l0ASize / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
-        runInfo_.baseM = std::min({runInfo_.baseM, maxBaseMWithL0A});
+        runInfo_.baseM = std::min(runInfo_.baseM, maxBaseMWithL0A);
         runInfo_.stepKb = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
     }
     uint64_t stepK = 1;
