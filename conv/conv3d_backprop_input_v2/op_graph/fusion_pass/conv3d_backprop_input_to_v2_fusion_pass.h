@@ -100,29 +100,24 @@ private:
     void InitMember();
     bool CheckSocAndIntrinsic();
     bool CheckDtypeAndSaveDescs(const ge::GNode& node);
-    bool CheckInputFormatAndAttrs(const ge::GNode& node, ge::TensorDesc& filterDesc);
     bool CheckTransposeNeeded(const ge::GNode& node);
 
     bool GetNodeAttrs(
         const ge::GNode& node, std::vector<int64_t>& strides, std::vector<int64_t>& pads,
         std::vector<int64_t>& dilations, int64_t& groups, std::string& dataFormat, int64_t& opImplModeEnum);
 
-    ge::es::EsTensorHolder CreateTransposeNode(
+    bool CreateTransposeNode(
         ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& input, const std::vector<int32_t>& perm,
-        const std::string& nodeName);
+        const std::string& name, ge::Format format, ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc);
 
-    ge::es::EsTensorHolder CreateConvNode(
-        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& inputSize, const ge::es::EsTensorHolder& filter,
-        const ge::es::EsTensorHolder& dedy, const std::vector<int64_t>& strides, const std::vector<int64_t>& pads,
-        const std::vector<int64_t>& dilations, int64_t groups, const std::string& format, bool hf32);
+    bool CreateOutputWithTranspose(
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBpInputV2,
+        ge::GNode* conv3dBpInputV2Node, ge::es::EsTensorHolder& transOutput);
 
-    ge::es::EsTensorHolder CreateOutputWithTranspose(
-        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv, ge::GNode* convNode);
-
-    ge::TensorDesc inputSizeDescD;
-    ge::TensorDesc filterDescD;
-    ge::TensorDesc outBackpropDescD;
-    ge::TensorDesc outputDescD;
+    ge::TensorDesc srcInSizeDesc;
+    ge::TensorDesc srcFltDesc;
+    ge::TensorDesc srcDedyDesc;
+    ge::TensorDesc srcOutDesc;
 
     bool isDynamic = false;
     NpuArch npuArch = NpuArch::DAV_RESV;
