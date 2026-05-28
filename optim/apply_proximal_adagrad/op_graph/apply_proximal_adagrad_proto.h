@@ -19,54 +19,36 @@
 #include "graph/operator_reg.h"
 namespace ge {
 /**
-* @brief Update "var" and "accum" according to FOBOS with Adagrad learning rate.
-*
-*   accum  = accum + grad * grad
-*   eta    = lr / sqrt(accum)
-*   prox   = var - eta * grad
-*   if (l1 > 0):
-*     var  = sign(prox) * max(|prox| - eta*l1, 0) / (1 + eta*l2)
-*   else:
-*     var  = prox / (1 + eta*l2)
-*
-* @par Inputs:
-* @li var:   A mutable tensor of ND, dtype is float16, float32 or bfloat16.
-*            Specifying parameters to be updated. Should be from a Variable().
-* @li accum: A mutable tensor. Has the same type and shape as "var".
-*            Should be from a Variable().
-* @li lr:    A scalar (0-D or 1-element 1-D). Has the same type as "var".
-*            For the scaling factor. Required to be > 0.
-* @li l1:    A scalar (0-D or 1-element 1-D). Has the same type as "var".
-*            For L1 regularization. Required to be >= 0.
-* @li l2:    A scalar (0-D or 1-element 1-D). Has the same type as "var".
-*            For L2 regularization. Required to be >= 0.
-* @li grad:  A tensor for the gradient. Has the same type and shape as "var".
-*
-* @par Outputs:
-* @li var:   A mutable Tensor. Has the same type as input "var".
-* @li accum: A mutable Tensor. Has the same type as input "accum".
-*
-* @par attention Constraints:
-* @li The "var", "accum" and "grad" tensors must have the same shape and dtype.
-* @li The "lr", "l1", "l2" must be 0-D or 1-element 1-D scalar tensors of the
-*     same dtype as "var".
-* @li When "accum + grad^2 == 0", "rsqrt(accum)" returns +Inf, which propagates
-*     to NaN through the subsequent multiplication. This matches PyTorch /
-*     TensorFlow semantics; the caller is responsible for ensuring numerically
-*     safe inputs.
-*
-* @par Third-party framework compatibility
-* Compatible with the TensorFlow operator ApplyProximalAdagrad.
+*@brief Update "var" and "accum" according to FOBOS with Adagrad learning rate . \n
+
+*@par Inputs:
+*Six inputs, including:
+* @li var: A mutable Tensor of type TensorType::NumberType().
+*    Should be from a Variable().
+* @li accum: A mutable Tensor of the same type as "var". Should be from a Variable().
+* @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
+* @li l1: A Tensor of the same type as "var", for L1 regulariation. Must be a scalar.
+* @li l2: A Tensor of the same type as "var", for L2 regulariation. Must be a scalar.
+* @li grad: A Tensor of the same type as "var", for the gradient . \n
+
+*@par Attributes:
+*use_locking: An optional bool. Defaults to "False". If "True", updating of the "var" and "accum" *tensors will be protected by a lock; otherwise the behavior is undefined, but may exhibit less *contention . \n
+
+*@par Outputs:
+*var: A mutable tensor. Must have the same type as input "var" . \n
+
+*@par Third-party framework compatibility
+*Compatible with the TensorFlow operator ApplyProximalAdagrad.
 */
 REG_OP(ApplyProximalAdagrad)
-    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(lr, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(l1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(l2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(accum, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(l1, TensorType::NumberType())
+    .INPUT(l2, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyProximalAdagrad)
 }
 #endif

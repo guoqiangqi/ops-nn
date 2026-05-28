@@ -114,6 +114,23 @@ private:
     __aicore__ inline void Compute(int64_t currentNum);
     __aicore__ inline void CopyOutTile(int64_t gmOffset, int64_t currentNum);
 
+    // Per-tile fp32 compute kernel shared by both fp32 native and fp16/bf16
+    // cast paths. Inputs/outputs are all LocalTensor<float>; the cast path
+    // wraps this with Cast(native -> fp32) on entry and Cast(fp32 -> native)
+    // on exit.
+    __aicore__ inline void ComputeFp32Core(
+        const LocalTensor<float>& varF32,
+        const LocalTensor<float>& accumF32,
+        const LocalTensor<float>& gradF32,
+        const LocalTensor<float>& varOutF32,
+        const LocalTensor<float>& accumOutF32,
+        int32_t n);
+
+    // Init helpers split out of Init() to keep each step under the NBNC
+    // limit. All require ubFactor_ to be already set.
+    __aicore__ inline void InitUbBuffers();
+    __aicore__ inline void BuildBf16OneConstant();
+
     // NOTE: deliberately non-const: the bfloat16_t specialisation writes into
     // scalarLoadBuf_ / scalarLoadF32Buf_ to perform a vector-side Cast that
     // avoids the unsupported scalar-path bf16 -> float conversion.
@@ -234,6 +251,72 @@ __aicore__ inline float ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::LoadScalar(
 }
 
 // =============================================================================
+// InitUbBuffers: allocate every UB buffer needed by the chosen dtype path.
+//   - All paths: 3 IN queues + 2 OUT queues + 4 fp32 scratch buffers.
+//   - fp16/bf16 path: + 3 fp32 cast buffers.
+//   - bf16 path: + 3 x 32B scratch (scalar load + bf16 const buffer).
+//   The bf16 scratch buffers must be allocated BEFORE LoadScalar runs in Init().
+// =============================================================================
+template <typename T, bool PAD_TAIL, bool HAS_L1>
+__aicore__ inline void
+ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::InitUbBuffers()
+{
+    // Queue tensors at native dtype.
+    pipe_.InitBuffer(varInQue_,   2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(accumInQue_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(gradInQue_,  2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(varOutQue_,   2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(accumOutQue_, 2, ubFactor_ * sizeof(T));
+
+    // fp32 cast buffers only allocated on fp16/bf16 path (fp32 path operates
+    // directly on the queue tensors).
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe_.InitBuffer(varF32Buf_,   ubFactor_ * sizeof(float));
+        pipe_.InitBuffer(accumF32Buf_, ubFactor_ * sizeof(float));
+        pipe_.InitBuffer(gradF32Buf_,  ubFactor_ * sizeof(float));
+    }
+
+    // bf16 path scratch buffers for LoadScalar's vector-Cast workaround +
+    // bf16 constant buffer for tail-padding.
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        pipe_.InitBuffer(scalarLoadBuf_,    32);
+        pipe_.InitBuffer(scalarLoadF32Buf_, 32);
+        pipe_.InitBuffer(bf16ConstBuf_,     32);
+    }
+
+    // fp32 scratch (both paths share).
+    pipe_.InitBuffer(etaBuf_,    ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(proxBuf_,   ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(threshBuf_, ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(scaleBuf_,  ubFactor_ * sizeof(float));
+}
+
+// =============================================================================
+// BuildBf16OneConstant: build a bf16(1.0) constant once via the supported
+//   vector Cast path (scalar-side float -> bf16 is unsupported by bisheng).
+//   CopyInTile reads slot [0] via GetValue(0) on every tile to pre-fill the
+//   accumLocal tail.  No-op for non-bf16 paths.
+// =============================================================================
+template <typename T, bool PAD_TAIL, bool HAS_L1>
+__aicore__ inline void
+ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::BuildBf16OneConstant()
+{
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        LocalTensor<float> oneF32   = scalarLoadF32Buf_.template Get<float>();
+        LocalTensor<T>     oneConst = bf16ConstBuf_.template Get<T>();
+        constexpr int32_t kBlockF32 = 32 / sizeof(float);
+        Duplicate(oneF32, 1.0f, kBlockF32);
+        AscendC::PipeBarrier<PIPE_V>();
+        Cast(oneConst, oneF32, RoundMode::CAST_ROUND, kBlockF32);
+        // Sync V -> S so subsequent CopyInTile::GetValue reads the new value.
+        event_t evtVS = static_cast<event_t>(
+            GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evtVS);
+        WaitFlag<HardEvent::V_S>(evtVS);
+    }
+}
+
+// =============================================================================
 // Init
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
@@ -276,59 +359,15 @@ __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::Init(
     l1Gm_.SetGlobalBuffer((__gm__ T*)l1, 1);
     l2Gm_.SetGlobalBuffer((__gm__ T*)l2, 1);
 
-    // UB buffer allocation -- queue tensors at native dtype.
-    pipe_.InitBuffer(varInQue_,   2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(accumInQue_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(gradInQue_,  2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(varOutQue_,   2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(accumOutQue_, 2, ubFactor_ * sizeof(T));
+    InitUbBuffers();
 
-    // fp32 cast buffers only allocated on fp16/bf16 path (fp32 path operates
-    // directly on the queue tensors).
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(varF32Buf_,   ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(accumF32Buf_, ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(gradF32Buf_,  ubFactor_ * sizeof(float));
-    }
-
-    // bf16 path scratch buffers for LoadScalar's vector-Cast workaround +
-    // bf16 constant buffer for tail-padding. All allocated BEFORE LoadScalar
-    // since LoadScalar uses the scalar load buffers.
-    if constexpr (std::is_same_v<T, bfloat16_t>) {
-        pipe_.InitBuffer(scalarLoadBuf_,    32);
-        pipe_.InitBuffer(scalarLoadF32Buf_, 32);
-        pipe_.InitBuffer(bf16ConstBuf_,     32);
-    }
-
-    // fp32 scratch (both paths share). Allocated before LoadScalar so the
-    // overall UB layout stays compact / deterministic.
-    pipe_.InitBuffer(etaBuf_,    ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(proxBuf_,   ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(threshBuf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(scaleBuf_,  ubFactor_ * sizeof(float));
-
-    // Load lr / l1 / l2 into float registers (after scalar load buffers are
-    // ready on the bf16 path).
+    // LoadScalar requires the bf16 scratch buffers (allocated by
+    // InitUbBuffers) to be ready on the bf16 path.
     lrScalar_ = LoadScalar(lrGm_);
     l1Scalar_ = LoadScalar(l1Gm_);
     l2Scalar_ = LoadScalar(l2Gm_);
 
-    // Build a bf16(1.0) constant once via the supported vector Cast path.
-    // CopyInTile reads it via GetValue(0) every tile to pre-fill accumLocal's
-    // tail without ever invoking a scalar-side float -> bf16 conversion.
-    if constexpr (std::is_same_v<T, bfloat16_t>) {
-        LocalTensor<float> oneF32   = scalarLoadF32Buf_.template Get<float>();
-        LocalTensor<T>     oneConst = bf16ConstBuf_.template Get<T>();
-        constexpr int32_t kBlockF32 = 32 / sizeof(float);
-        Duplicate(oneF32, 1.0f, kBlockF32);
-        AscendC::PipeBarrier<PIPE_V>();
-        Cast(oneConst, oneF32, RoundMode::CAST_ROUND, kBlockF32);
-        // Sync V -> S so subsequent CopyInTile::GetValue reads the new value.
-        event_t evtVS = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(evtVS);
-        WaitFlag<HardEvent::V_S>(evtVS);
-    }
+    BuildBf16OneConstant();
 }
 
 // =============================================================================
@@ -474,17 +513,78 @@ __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::CopyOutTile(
 //   accum' = accum + grad*grad
 //   eta    = lr * rsqrt(accum')
 //   prox   = var - eta * grad
-//
-//   if (HAS_L1):
-//     if (l1Scalar_ == 0):   // runtime fast-path
-//       var' = prox / (1 + eta*l2)
-//     else:
-//       thresh = max(|prox| - eta*l1, 0)
-//       signed = sign(prox) * thresh
-//       var'   = signed / (1 + eta*l2)
-//   else:                    // HAS_L1 = false, statically dropped branch
-//     var' = prox / (1 + eta*l2)
+// HAS_L1 branch detail is documented inline at the call sites below.
 // =============================================================================
+template <typename T, bool PAD_TAIL, bool HAS_L1>
+__aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::ComputeFp32Core(
+    const LocalTensor<float>& varF32,
+    const LocalTensor<float>& accumF32,
+    const LocalTensor<float>& gradF32,
+    const LocalTensor<float>& varOutF32,
+    const LocalTensor<float>& accumOutF32,
+    int32_t n)
+{
+    LocalTensor<float> etaTmp    = etaBuf_.template Get<float>();
+    LocalTensor<float> proxTmp   = proxBuf_.template Get<float>();
+    LocalTensor<float> threshTmp = threshBuf_.template Get<float>();
+    LocalTensor<float> scaleTmp  = scaleBuf_.template Get<float>();
+
+    // S1: accumOut = accum + grad*grad. etaTmp is reused immediately by S2.
+    Mul(etaTmp, gradF32, gradF32, n);
+    Add(accumOutF32, accumF32, etaTmp, n);
+
+    // S2: eta = lr * rsqrt(accumOut)
+    // Caller contract guarantees accum >= 0 (typically > 0). If
+    // accum + grad^2 == 0, Rsqrt returns +Inf and downstream eta*grad becomes
+    // Inf*0 = NaN. This matches PyTorch / TensorFlow semantics; the
+    // safe-input contract is the caller's responsibility. CopyInTile pads
+    // the [currentNum, alignedNum) tail with accum=1, so padding lanes never
+    // trigger this path.
+    Rsqrt(etaTmp, accumOutF32, n);
+    Muls(etaTmp, etaTmp, lrScalar_, n);
+
+    // S3: prox = var - eta * grad
+    Mul(proxTmp, etaTmp, gradF32, n);
+    Sub(proxTmp, varF32, proxTmp, n);
+
+    if constexpr (HAS_L1) {
+        if (l1Scalar_ == 0.0f) {
+            // Runtime fast-path: sign + soft-threshold collapse.
+            // var = prox / (1 + eta*l2)
+            Muls(scaleTmp, etaTmp, l2Scalar_, n);
+            Adds(scaleTmp, scaleTmp, 1.0f, n);
+            Div(varOutF32, proxTmp, scaleTmp, n);
+        } else {
+            // S4a: thresh = max(|prox| - eta*l1, 0)
+            Abs(threshTmp, proxTmp, n);
+            Muls(scaleTmp, etaTmp, l1Scalar_, n);
+            Sub(threshTmp, threshTmp, scaleTmp, n);
+            Maxs(threshTmp, threshTmp, 0.0f, n);
+
+            // S4b: signed_thresh = prox >= 0 ? thresh : -thresh.
+            // Reuse varOutF32 storage as mask buffer; uint8_t mask occupies
+            // 1/4 the bytes, so the alias does not overflow. Safe because
+            // varOutF32 is not read again until the final Div writes it.
+            Muls(scaleTmp, threshTmp, -1.0f, n);
+            LocalTensor<uint8_t> maskTensor =
+                varOutF32.template ReinterpretCast<uint8_t>();
+            CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
+            Select(proxTmp, maskTensor, threshTmp, scaleTmp,
+                   SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+
+            // S5: var = signed_thresh / (1 + eta*l2)
+            Muls(scaleTmp, etaTmp, l2Scalar_, n);
+            Adds(scaleTmp, scaleTmp, 1.0f, n);
+            Div(varOutF32, proxTmp, scaleTmp, n);
+        }
+    } else {
+        // HAS_L1 == false: var = prox / (1 + eta*l2)
+        Muls(scaleTmp, etaTmp, l2Scalar_, n);
+        Adds(scaleTmp, scaleTmp, 1.0f, n);
+        Div(varOutF32, proxTmp, scaleTmp, n);
+    }
+}
+
 template <typename T, bool PAD_TAIL, bool HAS_L1>
 __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::Compute(
     int64_t currentNum)
@@ -504,146 +604,29 @@ __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::Compute(
         ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
     int32_t n = static_cast<int32_t>(alignedNum);
 
-    LocalTensor<float> etaTmp    = etaBuf_.template Get<float>();
-    LocalTensor<float> proxTmp   = proxBuf_.template Get<float>();
-    LocalTensor<float> threshTmp = threshBuf_.template Get<float>();
-    LocalTensor<float> scaleTmp  = scaleBuf_.template Get<float>();
-
     if constexpr (std::is_same_v<T, float>) {
-        // ===================== fp32 native path =============================
-        // ----- Common: S1 / S2 / S3 -----
-        // S1: accum' = accum + grad*grad  -> write into accumOutLocal.
-        Mul(accumOutLocal, gradLocal, gradLocal, n);
-        Add(accumOutLocal, accumLocal, accumOutLocal, n);
-
-        // S2: eta = lr * rsqrt(accum')
-        // NOTE: Caller contract guarantees accum >= 0 (typically > 0). If
-        // accum + grad^2 == 0, Rsqrt returns +Inf and downstream eta*grad
-        // becomes Inf*0 = NaN. This matches the semantics of PyTorch's
-        // ApplyProximalAdagrad and TensorFlow's ApplyProximalAdagrad, where
-        // the safe-input contract is the caller's responsibility (see
-        // README.md / DESIGN.md). Defensive padding in CopyInTile ensures
-        // the [currentNum, alignedNum) tail lanes use accum=1, not 0, so
-        // padding lanes never trigger this path.
-        Rsqrt(etaTmp, accumOutLocal, n);
-        Muls(etaTmp, etaTmp, lrScalar_, n);
-
-        // S3: prox = var - eta * grad
-        Mul(proxTmp, etaTmp, gradLocal, n);
-        Sub(proxTmp, varLocal, proxTmp, n);
-
-        // ----- S4 / S5 branch -----
-        if constexpr (HAS_L1) {
-            if (l1Scalar_ == 0.0f) {
-                // Runtime fast-path: sign + soft-threshold steps collapse.
-                // scale = 1 + eta*l2;  var = prox / scale
-                Muls(scaleTmp, etaTmp, l2Scalar_, n);
-                Adds(scaleTmp, scaleTmp, 1.0f, n);
-                Div(varOutLocal, proxTmp, scaleTmp, n);
-            } else {
-                // S4a: thresh = max(|prox| - eta*l1, 0)
-                Abs(threshTmp, proxTmp, n);
-                Muls(scaleTmp, etaTmp, l1Scalar_, n);   // scaleTmp reused as eta*l1
-                Sub(threshTmp, threshTmp, scaleTmp, n);
-                Maxs(threshTmp, threshTmp, 0.0f, n);
-
-                // S4b: signed_thresh = prox >= 0 ? thresh : -thresh
-                Muls(scaleTmp, threshTmp, -1.0f, n);   // scaleTmp = -thresh
-                // NOTE: temporarily reinterpret varOutLocal's storage as a
-                // uint8_t mask buffer.  This is safe only if varOutLocal is
-                // never read between this point and the final Div() below
-                // that overwrites it.  We do not read varOutLocal in this
-                // window; if future maintenance inserts any read of
-                // varOutLocal before the final Div, replace this aliasing
-                // by a dedicated mask buffer.
-                LocalTensor<uint8_t> maskTensor =
-                    varOutLocal.template ReinterpretCast<uint8_t>();
-                CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
-                Select(proxTmp, maskTensor, threshTmp, scaleTmp,
-                       SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-
-                // S5: scale = 1 + eta*l2
-                Muls(scaleTmp, etaTmp, l2Scalar_, n);
-                Adds(scaleTmp, scaleTmp, 1.0f, n);
-
-                // var' = signed_thresh / scale
-                Div(varOutLocal, proxTmp, scaleTmp, n);
-            }
-        } else {
-            // HAS_L1 == false: dedicated simplified path. var = prox / (1 + eta*l2)
-            Muls(scaleTmp, etaTmp, l2Scalar_, n);
-            Adds(scaleTmp, scaleTmp, 1.0f, n);
-            Div(varOutLocal, proxTmp, scaleTmp, n);
-        }
+        // fp32 native path: queue tensors are already LocalTensor<float>.
+        ComputeFp32Core(varLocal, accumLocal, gradLocal,
+                        varOutLocal, accumOutLocal, n);
     } else {
-        // ===================== fp16 / bf16 cast path ========================
+        // fp16 / bf16 cast path: Cast in -> compute in fp32 (in-place on the
+        // cast buffers) -> Cast back to native dtype.
         LocalTensor<float> varF32   = varF32Buf_.template Get<float>();
         LocalTensor<float> accumF32 = accumF32Buf_.template Get<float>();
         LocalTensor<float> gradF32  = gradF32Buf_.template Get<float>();
 
-        // 1. Cast inputs native -> fp32 (CAST_NONE for both half/bfloat16 ->
-        //    float).
+        // CAST_NONE for both half/bfloat16 -> float.
         Cast(varF32,   varLocal,   RoundMode::CAST_NONE, n);
         Cast(accumF32, accumLocal, RoundMode::CAST_NONE, n);
         Cast(gradF32,  gradLocal,  RoundMode::CAST_NONE, n);
 
-        // S1: accumOutF32 = accum + grad*grad. We need both the in-place
-        // accumulator (for downstream Rsqrt) and a Cast-back fp16/bf16
-        // output. Reuse accumF32 in place (overwrites the input copy, which
-        // is not read again).
-        Mul(etaTmp, gradF32, gradF32, n);          // etaTmp = grad*grad (tmp)
-        Add(accumF32, accumF32, etaTmp, n);        // accumF32 = accum + grad^2
+        // varF32 / accumF32 used as both input and output (in-place).
+        ComputeFp32Core(varF32, accumF32, gradF32, varF32, accumF32, n);
 
-        // S2: eta = lr * rsqrt(accum')
-        Rsqrt(etaTmp, accumF32, n);
-        Muls(etaTmp, etaTmp, lrScalar_, n);
-
-        // S3: prox = var - eta * grad
-        Mul(proxTmp, etaTmp, gradF32, n);
-        Sub(proxTmp, varF32, proxTmp, n);
-
-        // ----- S4 / S5 branch (operates on fp32; results land in varF32) ----
-        if constexpr (HAS_L1) {
-            if (l1Scalar_ == 0.0f) {
-                Muls(scaleTmp, etaTmp, l2Scalar_, n);
-                Adds(scaleTmp, scaleTmp, 1.0f, n);
-                Div(varF32, proxTmp, scaleTmp, n);
-            } else {
-                // S4a: thresh = max(|prox| - eta*l1, 0)
-                Abs(threshTmp, proxTmp, n);
-                Muls(scaleTmp, etaTmp, l1Scalar_, n);
-                Sub(threshTmp, threshTmp, scaleTmp, n);
-                Maxs(threshTmp, threshTmp, 0.0f, n);
-
-                // S4b: signed_thresh = prox >= 0 ? thresh : -thresh.
-                // Reuse varF32's storage as the mask buffer (uint8_t mask
-                // takes ubFactor_ bytes; varF32 occupies ubFactor_*4 bytes,
-                // so the alias does not overflow).
-                Muls(scaleTmp, threshTmp, -1.0f, n);  // scaleTmp = -thresh
-                LocalTensor<uint8_t> maskTensor =
-                    varF32.template ReinterpretCast<uint8_t>();
-                CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
-                Select(proxTmp, maskTensor, threshTmp, scaleTmp,
-                       SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-
-                // S5: scale = 1 + eta*l2
-                Muls(scaleTmp, etaTmp, l2Scalar_, n);
-                Adds(scaleTmp, scaleTmp, 1.0f, n);
-
-                // var' = signed_thresh / scale
-                Div(varF32, proxTmp, scaleTmp, n);
-            }
-        } else {
-            // HAS_L1 == false: var = prox / (1 + eta*l2)
-            Muls(scaleTmp, etaTmp, l2Scalar_, n);
-            Adds(scaleTmp, scaleTmp, 1.0f, n);
-            Div(varF32, proxTmp, scaleTmp, n);
-        }
-
-        // 3. Cast back fp32 -> native dtype on output queue tensors.
-        //    Round mode is dtype-specific:
-        //      half: CAST_RINT (round-half-to-even, matches IEEE half).
-        //      bf16: CAST_ROUND (matches PyTorch / apply_adam_w_v2_b16.h).
+        // Cast back fp32 -> native dtype on output queue tensors.
+        // Round mode is dtype-specific:
+        //   half: CAST_RINT (round-half-to-even, matches IEEE half).
+        //   bf16: CAST_ROUND (matches PyTorch / apply_adam_w_v2_b16.h).
         if constexpr (std::is_same_v<T, bfloat16_t>) {
             Cast(varOutLocal,   varF32,   RoundMode::CAST_ROUND, n);
             Cast(accumOutLocal, accumF32, RoundMode::CAST_ROUND, n);

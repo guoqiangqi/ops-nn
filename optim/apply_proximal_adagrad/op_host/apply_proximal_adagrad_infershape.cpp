@@ -19,8 +19,9 @@
  * \brief ApplyProximalAdagrad shape / dtype inference.
  *
  * - var_out.shape   = var.shape
- * - accum_out.shape = accum.shape
- * - both outputs inherit input dtype (fp32 / fp16 / bf16)
+ * - var_out dtype inherits input var dtype (fp32 / fp16 / bf16)
+ * - accum 通过 input ref 原地更新, 不在输出端口暴露 (与 CANN built-in
+ *   REG_OP(ApplyProximalAdagrad) 单输出兼容)。
  */
 
 #include "register/op_impl_registry.h"
@@ -33,36 +34,23 @@ namespace ops {
 
 static ge::graphStatus InferShape4ApplyProximalAdagrad(gert::InferShapeContext* context)
 {
-    // Input 0 = var, output 0 = var_out (inplace)
+    // Input 0 = var, Output 0 = var (inplace, shape unchanged).
     const gert::Shape* varShape = context->GetInputShape(0);
     if (varShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    // Input 1 = accum, output 1 = accum_out (inplace)
-    const gert::Shape* accumShape = context->GetInputShape(1);
-    if (accumShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
     gert::Shape* varOutShape = context->GetOutputShape(0);
     if (varOutShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    gert::Shape* accumOutShape = context->GetOutputShape(1);
-    if (accumOutShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
     *varOutShape = *varShape;
-    *accumOutShape = *accumShape;
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferDataType4ApplyProximalAdagrad(gert::InferDataTypeContext* context)
 {
-    // Outputs dtype follow var/accum (must be fp32 / fp16 / bf16 per spec).
+    // Output dtype follows input var (must be fp32 / fp16 / bf16 per spec).
     context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
     return ge::GRAPH_SUCCESS;
 }
 

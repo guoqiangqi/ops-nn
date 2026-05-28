@@ -99,20 +99,15 @@
     <td>ND</td>
   </tr>
   <tr>
-    <td>var_out</td>
+    <td>var (output)</td>
     <td>输出</td>
-    <td>更新后的参数，与输入 var 共享存储（inplace 更新）。</td>
-    <td>FLOAT32, FLOAT16, BFLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>accum_out</td>
-    <td>输出</td>
-    <td>更新后的累加器，与输入 accum 共享存储（inplace 更新）。</td>
+    <td>更新后的参数，与输入 var 共享存储（inplace 更新）。算子仅暴露此 1 个输出端口。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
 </tbody></table>
+
+> 备注：`accum` 通过 input ref 原地更新，**不在输出端口暴露**，与 CANN built-in `REG_OP(ApplyProximalAdagrad)` 单输出 IR 保持兼容。算子运行后，输入 `accum` 张量的 Device 显存就是更新后的累加器。
 
 ## 约束说明
 
@@ -122,20 +117,10 @@
 - `lr`、`l1`、`l2` 必须为 0-D 或 1 元素 1-D 的标量 Tensor。
 - 调用方需保证 `accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`；算子内部不做运行时值域校验。
 - `accum + grad^2 == 0` 时 `rsqrt` 输出 Inf/NaN，行为与 PyTorch / TensorFlow 原生实现一致，需由上游调用方规避。
-- `var` 与 `accum` 为 Ref Tensor，Host aclnn 侧必须显式构造两个占位输出 Tensor（`var_out`、`accum_out`），并与各自输入共享 Device 地址以保证 inplace 语义。
+- `var` 与 `accum` 均为 Ref Tensor：`var` 通过显式输出端口 inplace 写回，`accum` 直接通过 input ref 端口原地更新，调用方需将其视为可被算子修改的存储。
 
 ## 调用说明
 
-<table><thead>
-  <tr>
-    <th>调用方式</th>
-    <th>调用样例</th>
-    <th>说明</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>aclnn 调用</td>
-    <td><a href="./examples/test_aclnn_apply_proximal_adagrad.cpp">test_aclnn_apply_proximal_adagrad</a></td>
-    <td>Ascend 950 上通过 aclnn 两段式接口 <code>aclnnApplyProximalAdagradGetWorkspaceSize</code> → <code>aclnnApplyProximalAdagrad</code> 调用。<code>var_out</code> / <code>accum_out</code> 需与 <code>var</code> / <code>accum</code> 共享 Device 地址以保证 inplace 更新。</td>
-  </tr>
-</tbody></table>
+| 调用方式 | 样例代码 | 说明 |
+| -------- | -------- | ---- |
+| 图模式 | [test_geir_apply_proximal_adagrad.cpp](examples/test_geir_apply_proximal_adagrad.cpp) | 通过 GE IR 图模式构建并运行 ApplyProximalAdagrad 算子。示例按 `var → accum → lr → l1 → l2 → grad` 顺序串接 6 个 `Data`/标量输入，输出端口仅声明 `var`；`accum` 通过 input ref 端口原地更新。可执行参数 `fp16` / `bf16` 切换数据类型。 |

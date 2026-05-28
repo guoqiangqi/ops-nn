@@ -140,67 +140,33 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* context)
+// Multi-core split: ceil-aligned to DMA granularity.
+// ubBlockSize = 32B / sizeof(T), fp32 -> 8 elements, fp16/bf16 -> 16 elements.
+static ge::graphStatus ComputeMultiCoreSplit(gert::TilingContext* context,
+                                             int64_t totalElements,
+                                             int64_t coreNum,
+                                             int64_t& blockFactor,
+                                             int64_t& usedCoreNum,
+                                             int64_t& ubBlockSize)
 {
-    // 1. Platform info
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"),
-                return ge::GRAPH_FAILED);
-
-    // 2. Shape / dtype info
-    int64_t totalElements = 0;
-    ge::DataType dataType = ge::DT_FLOAT;
-    OP_CHECK_IF(GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeInfo error"),
-                return ge::GRAPH_FAILED);
-
-    // 3. Workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
-
-    // 4. Fill TilingData
-    ApplyProximalAdagradTilingData* tiling =
-        context->GetTilingData<ApplyProximalAdagradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ApplyProximalAdagradTilingData), 0,
-                 sizeof(ApplyProximalAdagradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
-
-    tiling->totalElements = totalElements;
-
-    // Empty tensor: run a single idle core so the launcher still succeeds.
-    if (totalElements == 0) {
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        context->SetBlockDim(1);
-        uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-        // Pick the simplest binary (PAD_TAIL=0, HAS_L1=1) for the empty path -
-        // Process() short-circuits before doing any compute.
-        uint32_t padTail = 0U;
-        uint32_t hasL1 = 1U;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // ubBlockSize = 32B / sizeof(T), with T = fp32 -> 8 elements,
-    //                            T = fp16/bf16 -> 16 elements.
-    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
+    ubBlockSize = Ops::Base::GetUbBlockSize(context);
     OP_CHECK_IF(ubBlockSize <= 0,
                 OP_LOGE(context, "invalid ubBlockSize=%ld", ubBlockSize),
                 return ge::GRAPH_FAILED);
 
-    // Multi-core split: ceil-aligned to DMA granularity.
-    int64_t blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
+    blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
+    usedCoreNum = CeilDiv(totalElements, blockFactor);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // UB split per dtype path. perElemBytes = sizeof(fp32) for the worst-case
-    // (cast/scratch) accounting; ubBufCount captures the actual per-element
-    // 4-byte-unit footprint.
+// UB split per dtype path. perElemBytes = sizeof(fp32) for the worst-case
+// (cast/scratch) accounting; ubBufCount captures the actual per-element
+// 4-byte-unit footprint. Caller must ensure ubBlockSize > 0.
+static ge::graphStatus ComputeUbSplit(gert::TilingContext* context,
+                                      uint64_t ubSize, ge::DataType dataType,
+                                      int64_t blockFactor, int64_t ubBlockSize,
+                                      int64_t& ubFactor)
+{
     int64_t ubBufCount =
         (dataType == ge::DT_FLOAT) ? UB_BUFFER_COUNT_FP32 : UB_BUFFER_COUNT_HALF;
     int64_t perElemBytes = SIZE_FP32;
@@ -214,9 +180,9 @@ static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* conte
                         ubCapacityElem),
                 return ge::GRAPH_FAILED);
 
-    int64_t ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem)
-                           ? TILE_ELEM_NUM_TARGET
-                           : ubCapacityElem;
+    ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem)
+                   ? TILE_ELEM_NUM_TARGET
+                   : ubCapacityElem;
 
     // Also cap by blockFactor so a single core does not allocate more UB
     // space than it will ever use.
@@ -226,24 +192,87 @@ static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* conte
             ubFactor = ubBlockSize;
         }
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+// TilingKey via ASCENDC_TPL_SEL_PARAM (template-argument mechanism).
+// HAS_L1 cannot be determined from host-side tiling without a Host<->Device
+// sync (lr/l1/l2 are aclTensor inputs whose values live in Device GM), so we
+// default it to 1 and rely on the kernel to take a runtime fast-path when
+// l1 == 0. The HAS_L1 = 0 binary is still produced so UT can drive TilingKey
+// directly (and a future L0-API hint can flip this from host).
+static void SetTilingKey(gert::TilingContext* context, ge::DataType dataType,
+                         uint32_t padTail)
+{
+    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
+    uint32_t hasL1 = 1U;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
+}
+
+static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"),
+                return ge::GRAPH_FAILED);
+
+    int64_t totalElements = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
+    OP_CHECK_IF(GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeInfo error"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
+
+    ApplyProximalAdagradTilingData* tiling =
+        context->GetTilingData<ApplyProximalAdagradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ApplyProximalAdagradTilingData), 0,
+                 sizeof(ApplyProximalAdagradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
+
+    tiling->totalElements = totalElements;
+
+    // Empty tensor: run a single idle core so the launcher still succeeds.
+    // Process() short-circuits before doing any compute.
+    if (totalElements == 0) {
+        tiling->blockFactor = 0;
+        tiling->ubFactor = 0;
+        context->SetBlockDim(1);
+        SetTilingKey(context, dataType, 0U);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    int64_t blockFactor = 0;
+    int64_t usedCoreNum = 0;
+    int64_t ubBlockSize = 0;
+    OP_CHECK_IF(ComputeMultiCoreSplit(context, totalElements, coreNum,
+                                      blockFactor, usedCoreNum,
+                                      ubBlockSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeMultiCoreSplit error"),
+                return ge::GRAPH_FAILED);
+
+    int64_t ubFactor = 0;
+    OP_CHECK_IF(ComputeUbSplit(context, ubSize, dataType, blockFactor,
+                               ubBlockSize, ubFactor) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeUbSplit error"),
+                return ge::GRAPH_FAILED);
 
     tiling->blockFactor = blockFactor;
     tiling->ubFactor = ubFactor;
-
     context->SetBlockDim(usedCoreNum);
 
-    // 5. TilingKey via ASCENDC_TPL_SEL_PARAM (template-argument mechanism).
-    //    Derive PAD_TAIL from shape alignment.  HAS_L1 cannot be determined
-    //    from host-side tiling without a Host<->Device sync (lr/l1/l2 are
-    //    aclTensor inputs whose values live in Device GM), so we default it
-    //    to 1 and rely on the kernel to take a runtime fast-path when
-    //    l1 == 0.  The HAS_L1 = 0 binary is still produced so UT can drive
-    //    TilingKey directly (and a future L0-API hint can flip this from
-    //    host).
-    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-    uint32_t padTail = ((totalElements % ubBlockSize) != 0) ? 1U : 0U;
-    uint32_t hasL1 = 1U;
-    ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
+    // Guard the modulo against ubBlockSize == 0; ComputeMultiCoreSplit already
+    // rejects ubBlockSize <= 0, the explicit check here just satisfies static
+    // analyzers that don't track the postcondition through the call.
+    uint32_t padTail =
+        (ubBlockSize > 0 && (totalElements % ubBlockSize) != 0) ? 1U : 0U;
+    SetTilingKey(context, dataType, padTail);
 
     return ge::GRAPH_SUCCESS;
 }
