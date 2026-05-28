@@ -88,6 +88,10 @@ protected:
     ge::graphStatus AnalyzeDtype();
     ge::graphStatus AnalyzeAttrs();
     ge::graphStatus AnalyzeShapes();
+    ge::graphStatus ParseAttrValues();
+    ge::graphStatus CheckAlphaInput();
+    ge::graphStatus ValidateRotShape(const gert::Shape& rotShape);
+    ge::graphStatus ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape);
     void PrintTilingData();
     ge::graphStatus CalcTilingData();
     bool SetMatmulTiling();

@@ -87,12 +87,12 @@ public:
         scaleAlg_ = params.tilingData->scaleAlg;
         trans_ = params.tilingData->trans;
 
-        blockNum_ = blockNum;
+        blockNum_ = (blockNum > 0) ? static_cast<uint32_t>(blockNum) : 1;
         if (b_ > 1) {
             mNum_ = (m_ + mL1_ - 1) / mL1_;
             totalM_ = mNum_ * b_;
-            loopM_ = (totalM_ + blockNum - 1) / blockNum;
-            tailM_ = totalM_ % blockNum;
+            loopM_ = (totalM_ + blockNum_ - 1) / blockNum_;
+            tailM_ = totalM_ % blockNum_;
             return;
         }
         tailML1_ = params.tilingData->tailML1;
