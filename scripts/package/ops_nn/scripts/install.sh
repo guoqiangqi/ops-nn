@@ -252,6 +252,12 @@ check_install_path() {
 }
 
 # ----- version check functions for --check -----
+# DEBUG_LOG: REMOVE BEFORE MERGE
+debug_log() {
+  echo "[DEBUG] [$(date '+%Y-%m-%d %H:%M:%S')] $1"
+}
+# DEBUG_LOG: REMOVE BEFORE MERGE
+
 select_last_dir_component() {
   local path="$1"
   local last_component=$(basename "${path}")
@@ -270,21 +276,58 @@ select_last_dir_component() {
 check_version_file() {
   local pkg_path="$1"
   local component_ret="$2"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_version_file called with pkg_path=${pkg_path}, component_ret=${component_ret}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+
   local run_pkg_path_temp=$(dirname "${pkg_path}")
   local run_pkg_path="${run_pkg_path_temp}/${component_ret}"
   local version_file="${run_pkg_path}/version.info"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_version_file: try old path version_file=${version_file}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   if [ -f "${version_file}" ]; then
     echo "${version_file}"
-  else
-    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${component_ret}] version.info in path [${pkg_path}] not exists."
-    exitlog
-    exit 1
+    return
   fi
+
+  # 尝试组件根目录
+  version_file="${run_pkg_path_temp}/version.info"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_version_file: try component root version_file=${version_file}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  if [ -f "${version_file}" ]; then
+    echo "${version_file}"
+    return
+  fi
+
+  # 尝试 ASCEND_HOME_PATH/share/info 目录
+  if [ -n "${ASCEND_HOME_PATH}" ]; then
+    version_file="${ASCEND_HOME_PATH}/share/info/${component_ret}/version.info"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "check_version_file: try ASCEND_HOME_PATH/share/info version_file=${version_file}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    if [ -f "${version_file}" ]; then
+      echo "${version_file}"
+      return
+    fi
+  fi
+
+  logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${component_ret}] version.info in path [${pkg_path}] not exists."
+  exitlog
+  exit 1
 }
 
 check_opp_version_file() {
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_opp_version_file called, CURR_PATH=${CURR_PATH}, ASCEND_HOME_PATH=${ASCEND_HOME_PATH}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   if [ -f "${CURR_PATH}/../version.info" ]; then
     opp_ver_info="${CURR_PATH}/../version.info"
+  elif [ -n "${ASCEND_HOME_PATH}" ] && [ -f "${ASCEND_HOME_PATH}/share/info/${OPP_PLATFORM_DIR}/version.info" ]; then
+    opp_ver_info="${ASCEND_HOME_PATH}/share/info/${OPP_PLATFORM_DIR}/version.info"
+  elif [ -n "${ASCEND_HOME_PATH}" ] && [ -f "${ASCEND_HOME_PATH}/opp/version.info" ]; then
+    opp_ver_info="${ASCEND_HOME_PATH}/opp/version.info"
   elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info" ]; then
     opp_ver_info="${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info"
   elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/version.info" ]; then
@@ -294,16 +337,25 @@ check_opp_version_file() {
     exitlog
     exit 1
   fi
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_opp_version_file: opp_ver_info=${opp_ver_info}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 }
 
 check_relation() {
   local opp_ver_info="$1"
   local req_pkg_name="$2"
   local req_pkg_version="$3"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "check_relation called with opp_ver_info=${opp_ver_info}, req_pkg_name=${req_pkg_name}, req_pkg_version=${req_pkg_version}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   if [ -f "${COMMON_INC_FILE}" ]; then
     . "${COMMON_INC_FILE}"
     check_pkg_ver_deps "${opp_ver_info}" "${req_pkg_name}" "${req_pkg_version}"
     local ret_situation=$ver_check_status
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "check_relation: ver_check_status=${ver_check_status}, ret_situation=${ret_situation}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
     echo "${ret_situation}"
   else
     logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The ${COMMON_INC_FILE} not exists."
@@ -315,6 +367,9 @@ show_relation() {
   local relation_situation="$1"
   local req_pkg_name_val="$2"
   local req_pkg_path="$3"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "show_relation called with relation_situation=${relation_situation}, req_pkg_name_val=${req_pkg_name_val}, req_pkg_path=${req_pkg_path}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   if [ "$relation_situation" = "SUCC" ]; then
     logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
   else
@@ -323,21 +378,33 @@ show_relation() {
 }
 
 find_version_check() {
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "find_version_check called, starting to find ccec_compiler..."
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   local ccec_compiler_path=""
+  local atc_res=""
+  local fwk_res=""
+  local comp_res=""
   if [ "$(id -u)" != "0" ]; then
-    local atc_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
-    local fwk_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
-    local comp_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
+    atc_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
+    fwk_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
+    comp_res=$(find ${HOME} -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
     ccec_compiler_path="$atc_res $fwk_res $comp_res"
   else
-    local atc_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
-    local fwk_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
-    local comp_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
+    atc_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep atc)
+    fwk_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep fwk)
+    comp_res=$(find /usr/local -name "ccec_compiler" 2>/dev/null | grep Ascend | grep Ascend/compiler)
     ccec_compiler_path="$atc_res $fwk_res $comp_res"
   fi
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "find_version_check: ccec_compiler_path=${ccec_compiler_path}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 
   check_opp_version_file
   local ret_check_opp_version_file=$opp_ver_info
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "find_version_check: ret_check_opp_version_file=${ret_check_opp_version_file}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 
   for var in ${ccec_compiler_path}; do
     if [ -z "${var}" ]; then
@@ -346,49 +413,128 @@ find_version_check() {
     local run_pkg_path_val=$(dirname "${var}")
     local last_component=$(select_last_dir_component "${run_pkg_path_val}")
     local ret_pkg_name=$last_component
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "find_version_check: processing var=${var}, run_pkg_path_val=${run_pkg_path_val}, ret_pkg_name=${ret_pkg_name}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
 
     local version_file=$(check_version_file "${run_pkg_path_val}" "${ret_pkg_name}")
     local ret_check_version_file=$version_file
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "find_version_check: ret_check_version_file=${ret_check_version_file}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
 
     local ret_check_relation=$(check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}")
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "find_version_check: ret_check_relation=${ret_check_relation}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
 
     show_relation "${ret_check_relation}" "${ret_pkg_name}" "${run_pkg_path_val}"
   done
+
+  # 当找不到 ccec_compiler 时，fallback 到 ASCEND_HOME_PATH/share/info 目录
+  if [ -z "${atc_res}" ] && [ -z "${fwk_res}" ] && [ -z "${comp_res}" ]; then
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "find_version_check: ccec_compiler not found, fallback to ASCEND_HOME_PATH/share/info"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    if [ -n "${ASCEND_HOME_PATH}" ] && [ -d "${ASCEND_HOME_PATH}/share/info" ]; then
+      for info_dir in ${ASCEND_HOME_PATH}/share/info/*/; do
+        [ -d "${info_dir}" ] || continue
+        local component_name=$(basename "${info_dir}")
+        # 跳过 ops_nn 自身
+        if [ "${component_name}" = "${OPP_PLATFORM_DIR}" ]; then
+          continue
+        fi
+        local info_version_file="${info_dir}/version.info"
+        if [ ! -f "${info_version_file}" ]; then
+          continue
+        fi
+        # DEBUG_LOG: REMOVE BEFORE MERGE
+        debug_log "find_version_check: fallback processing component=${component_name}, version_file=${info_version_file}"
+        # DEBUG_LOG: REMOVE BEFORE MERGE
+        local ret_check_version_file=${info_version_file}
+        local ret_check_relation=$(check_relation "${ret_check_opp_version_file}" "${component_name}" "${ret_check_version_file}")
+        # DEBUG_LOG: REMOVE BEFORE MERGE
+        debug_log "find_version_check: fallback ret_check_relation=${ret_check_relation}"
+        # DEBUG_LOG: REMOVE BEFORE MERGE
+        show_relation "${ret_check_relation}" "${component_name}" "${info_dir}"
+      done
+    fi
+  fi
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "find_version_check finished"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 }
 
 path_version_check() {
   local path_env_list="$1"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "path_version_check called with path_env_list=${path_env_list}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   check_opp_version_file
   local ret_check_opp_version_file=$opp_ver_info
 
   local path_list=$(echo "${path_env_list}" | cut -d"=" -f2)
   local array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "path_version_check: path_list=${path_list}, array=${array}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 
   for var in ${array}; do
     local path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
+    # DEBUG_LOG: REMOVE BEFORE MERGE
+    debug_log "path_version_check: processing var=${var}, path_ccec_compile=${path_ccec_compile}"
+    # DEBUG_LOG: REMOVE BEFORE MERGE
     if [ "${path_ccec_compile}" != "" ]; then
       local pkg_path_val=$(dirname $(dirname "${path_ccec_compile}"))
       local last_component=$(select_last_dir_component "${pkg_path_val}")
       local ret_pkg_name=$last_component
+      # DEBUG_LOG: REMOVE BEFORE MERGE
+      debug_log "path_version_check: pkg_path_val=${pkg_path_val}, ret_pkg_name=${ret_pkg_name}"
+      # DEBUG_LOG: REMOVE BEFORE MERGE
 
       local version_file=$(check_version_file "${pkg_path_val}" "${ret_pkg_name}")
       local ret_check_version_file=$version_file
+      # DEBUG_LOG: REMOVE BEFORE MERGE
+      debug_log "path_version_check: ret_check_version_file=${ret_check_version_file}"
+      # DEBUG_LOG: REMOVE BEFORE MERGE
 
       local ret_check_relation=$(check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}")
+      # DEBUG_LOG: REMOVE BEFORE MERGE
+      debug_log "path_version_check: ret_check_relation=${ret_check_relation}"
+      # DEBUG_LOG: REMOVE BEFORE MERGE
 
       show_relation "${ret_check_relation}" "${ret_pkg_name}" "${pkg_path_val}"
     fi
   done
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "path_version_check finished"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 }
 
 do_version_check() {
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "=========================================="
+  debug_log "do_version_check started"
+  debug_log "=========================================="
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   local path_env_list_val=$(env | grep -w PATH)
   local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
+  local env_print=$(env)
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "do_version_check: env=${env_print}"
+  debug_log "do_version_check: path_env_list_val=${path_env_list_val}"
+  debug_log "do_version_check: path_ccec_compile_val=${path_ccec_compile_val}"
+  # DEBUG_LOG: REMOVE BEFORE MERGE
   if [ "${path_ccec_compile_val}" != "" ]; then
     path_version_check "${path_env_list_val}"
   else
     find_version_check
   fi
+  # DEBUG_LOG: REMOVE BEFORE MERGE
+  debug_log "=========================================="
+  debug_log "do_version_check finished"
+  debug_log "=========================================="
+  # DEBUG_LOG: REMOVE BEFORE MERGE
 }
 
 # execute prereq_check file
