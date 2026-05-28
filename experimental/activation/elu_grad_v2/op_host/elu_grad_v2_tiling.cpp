@@ -34,6 +34,7 @@ constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_RESULT = 3U;
 constexpr uint32_t TARGET_PIPE_TILE_NUM_BFLOAT16 = 2U;
 constexpr uint32_t TARGET_PIPE_TILE_NUM_MIXED_FAST = 2U;
 constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_FAST = 2U;
+constexpr uint32_t SAFE_FLOAT16_GENERIC_EXP_TILE_CAP = 20480U;
 constexpr uint32_t MIN_PIPE_TILE_NUM = 2U;
  constexpr uint32_t SMALL_FAST_PATH_LIMIT = ELU_GRAD_V2_CORE_CHUNK;
  constexpr uint32_t MIXED_SINGLE_TILE_LIMIT = 2U * ELU_GRAD_V2_CORE_CHUNK;
@@ -139,10 +140,10 @@ uint32_t GetChunkFloatBufferNum(ge::DataType dt, bool isResult, bool isMixedAlig
     if (dt == ge::DT_FLOAT) {
         return isResult ? 0U : 1U;
     }
-     if (dt == ge::DT_FLOAT16) {
-         return 2U;
-     }
-     return 3U;
+    if (dt == ge::DT_FLOAT16) {
+        return isResult ? 2U : 3U;
+    }
+    return 3U;
  }
  
  uint32_t SelectComputeChunk(ge::DataType dt, bool isResult)
@@ -314,26 +315,39 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
     uint32_t bufferOpen = 0U;
     uint32_t targetTileNum = 1U;
     const bool isDedicatedFastPath = isMixedAlignedFast || isFloat16AlignedFast;
+    const bool isSafeFloat16GenericExp =
+        (inputDesc->GetDataType() == ge::DT_FLOAT16) && !isResult && !isFloat16AlignedFast;
+    const bool isSafeFloat16GenericResult =
+        (inputDesc->GetDataType() == ge::DT_FLOAT16) && isResult;
+    const bool isSafeFloat32GenericResult = (inputDesc->GetDataType() == ge::DT_FLOAT) && isResult;
+    const bool needsSingleChunkGenericTile =
+        isSafeFloat16GenericExp || isSafeFloat16GenericResult || isSafeFloat32GenericResult;
     const bool preferSingleTile =
          (!isDedicatedFastPath && inputDesc->GetDataType() == ge::DT_BF16 && isResult &&
              avgCoreData <= maxTileDataNumSingle) ||
          (!isDedicatedFastPath && isMixedType && avgCoreData <= MIXED_SINGLE_TILE_LIMIT);
-     if (!preferSingleTile && avgCoreData >= targetPipeTileNum * ELU_GRAD_V2_CORE_CHUNK) {
+     if (!needsSingleChunkGenericTile && !preferSingleTile && avgCoreData >= targetPipeTileNum * ELU_GRAD_V2_CORE_CHUNK) {
          bufferOpen = 1U;
          targetTileNum = targetPipeTileNum;
-     } else if (!preferSingleTile && !isMixedType && avgCoreData >= MIN_PIPE_TILE_NUM * ELU_GRAD_V2_CORE_CHUNK) {
+     } else if (!needsSingleChunkGenericTile && !preferSingleTile && !isMixedType &&
+                avgCoreData >= MIN_PIPE_TILE_NUM * ELU_GRAD_V2_CORE_CHUNK) {
          bufferOpen = 1U;
          targetTileNum = MIN_PIPE_TILE_NUM;
      }
  
-     uint32_t tileDataNum = AlignUp(CeilDiv(avgCoreData, targetTileNum), blockElems);
-     tileDataNum = Max(tileDataNum, blockElems);
-     if (bufferOpen != 0U) {
-         tileDataNum = Min(tileDataNum, maxTileDataNumDouble);
-     } else {
-         tileDataNum = Min(AlignUp(avgCoreData, blockElems), maxTileDataNumSingle);
-     }
-     tileDataNum = Max(tileDataNum, blockElems);
+    uint32_t tileDataNum = AlignUp(CeilDiv(avgCoreData, targetTileNum), blockElems);
+    tileDataNum = Max(tileDataNum, blockElems);
+    if (needsSingleChunkGenericTile) {
+        bufferOpen = (isSafeFloat16GenericExp || isSafeFloat16GenericResult) ? 1U : 0U;
+        tileDataNum = (isSafeFloat16GenericExp || isSafeFloat16GenericResult)
+                          ? Min(computeChunk, maxTileDataNumDouble)
+                          : Min(computeChunk, maxTileDataNumSingle);
+    } else if (bufferOpen != 0U) {
+        tileDataNum = Min(tileDataNum, maxTileDataNumDouble);
+    } else {
+        tileDataNum = Min(AlignUp(avgCoreData, blockElems), maxTileDataNumSingle);
+    }
+    tileDataNum = Max(tileDataNum, blockElems);
  
      const uint32_t smallCoreBlockNum = totalBlockNum / usedCoreNum;
      const uint32_t bigCoreNum = totalBlockNum % usedCoreNum;

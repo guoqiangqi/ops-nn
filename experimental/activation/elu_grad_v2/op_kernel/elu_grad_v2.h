@@ -175,7 +175,9 @@
     __aicore__ inline void InitScratchBuffers()
     {
         pipe_->InitBuffer(maskBuf_, computeChunk_ * sizeof(uint8_t));
-        if constexpr (std::is_same_v<T, bfloat16_t> || (std::is_same_v<T, float> && !IS_RESULT_MODE)) {
+        if constexpr (
+            std::is_same_v<T, bfloat16_t> || (std::is_same_v<T, float> && !IS_RESULT_MODE) ||
+            (!std::is_same_v<T, float> && !std::is_same_v<T, bfloat16_t> && !IS_RESULT_MODE)) {
             pipe_->InitBuffer(tmpBufF32_, computeChunk_ * sizeof(float));
         }
         if constexpr (!std::is_same_v<T, float>) {
@@ -367,9 +369,9 @@
          if (length <= computeChunk_) {
              uint32_t execLength = GetExecLength(length);
              CompareScalar(mask, actRaw, 0.0F, CMPMODE::LE, execLength);
-             Adds(yRaw, actRaw, factorNegBias_, execLength);
-             Muls(yRaw, yRaw, inputScale_, execLength);
-             Mul(yRaw, yRaw, gradsRaw, execLength);
+             Muls(yRaw, gradsRaw, inputScale_, execLength);
+             Adds(actRaw, actRaw, factorNegBias_, execLength);
+             Mul(yRaw, yRaw, actRaw, execLength);
              Muls(actRaw, gradsRaw, factorPos_, execLength);
              Select(yRaw, mask, yRaw, actRaw, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
              return;
@@ -384,9 +386,9 @@
              LocalTensor<float> yChunk = yRaw[offset];
  
              CompareScalar(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
-             Adds(yChunk, actChunk, factorNegBias_, execLength);
-             Muls(yChunk, yChunk, inputScale_, execLength);
-             Mul(yChunk, yChunk, gradsChunk, execLength);
+             Muls(yChunk, gradsChunk, inputScale_, execLength);
+             Adds(actChunk, actChunk, factorNegBias_, execLength);
+             Mul(yChunk, yChunk, actChunk, execLength);
              Muls(actChunk, gradsChunk, factorPos_, execLength);
              Select(yChunk, mask, yChunk, actChunk, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
          }
@@ -536,22 +538,23 @@
                 Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
                 PipeBarrier<PIPE_V>();
             } else {
-                CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+                LocalTensor<float> tmp = tmpBufF32_.Get<float>();
                 PipeBarrier<PIPE_V>();
-                Muls(actF32, actF32, inputScale_, execLength);
-                Exp(actF32, actF32, execLength);
-                Muls(actF32, actF32, factorNeg_, execLength);
-                Mul(actF32, actF32, gradsF32, execLength);
+                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Muls(tmp, actF32, inputScale_, execLength);
+                Exp(tmp, tmp, execLength);
+                Muls(tmp, tmp, factorNeg_, execLength);
+                Mul(tmp, tmp, gradsF32, execLength);
                 PipeBarrier<PIPE_V>();
                 Muls(gradsF32, gradsF32, factorPos_, execLength);
                 PipeBarrier<PIPE_V>();
-                Select(gradsF32, mask, actF32, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
+                Select(actF32, mask, tmp, gradsF32, SELMODE::VSEL_TENSOR_TENSOR_MODE, execLength);
                 PipeBarrier<PIPE_V>();
-                Cast(yChunkRaw, gradsF32, RoundMode::CAST_RINT, execLength);
-                 PipeBarrier<PIPE_V>();
-             }
-         }
-     }
+                Cast(yChunkRaw, actF32, RoundMode::CAST_RINT, execLength);
+                PipeBarrier<PIPE_V>();
+            }
+        }
+    }
  
 private:
     TPipe* pipe_ = nullptr;
@@ -731,11 +734,13 @@ private:
         CompareScalar(mask, actRaw, 0.0F, CMPMODE::LE, execLength_);
 
         if constexpr (IS_RESULT_MODE) {
-            Adds(yRaw, actRaw, factorNegBias_, execLength_);
             if (!unitInputScale_) {
-                Muls(yRaw, yRaw, inputScale_, execLength_);
+                Muls(yRaw, gradsRaw, inputScale_, execLength_);
+            } else {
+                DataCopy(yRaw, gradsRaw, execLength_);
             }
-            Mul(yRaw, yRaw, gradsRaw, execLength_);
+            Adds(actRaw, actRaw, factorNegBias_, execLength_);
+            Mul(yRaw, yRaw, actRaw, execLength_);
         } else {
             Muls(yRaw, actRaw, unitInputScale_ ? 1.0F : inputScale_, execLength_);
             Exp(yRaw, yRaw, execLength_);

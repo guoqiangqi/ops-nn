@@ -17,9 +17,11 @@ using NsEluGradV2::KernelEluGradV2;
 using NsEluGradV2::KernelEluGradV2SingleTile;
 using NsEluGradV2::KernelEluGradV2Float16AlignedFast;
 using NsEluGradV2::KernelEluGradV2MixedAlignedFast;
+
+// Dispatch specialized kernels by tiling mode selected on the host side.
  
  template <uint32_t schMode>
- __global__ __aicore__ void elu_grad_v2(
+__global__ __aicore__ void elu_grad_v2(
      GM_ADDR grads, GM_ADDR activations, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
  {
      (void)workspace;
