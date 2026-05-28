@@ -252,7 +252,7 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
     int64_t maxAInnerByUb =
         aicoreParams_.ubSize / DOUBLE_BUFFER /
-        (INPUT_OUTPUT_NUM * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
+        (NUM_TWO * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
          WEIGHT_BIAS_NUM * bytesPerWeightElement_ + MEAN_VAR_NUM * FLOAT32_BYTES);
     aInner = std::min(aInner, maxAInnerByUb);
     OP_CHECK_IF(aInner <= 0,
