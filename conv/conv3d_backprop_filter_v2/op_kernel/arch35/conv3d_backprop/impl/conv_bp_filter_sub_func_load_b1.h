@@ -18,6 +18,66 @@
 #include "conv_bp_filter_sub_func_load_common.h"
 
 namespace ConvolutionBackpropFunc {
+constexpr uint64_t SINGLE_SHAPE_CIN0 = 16;
+
+template <class Intf>
+static __aicore__ inline void CalOut2B1ParamsBaseNUndivided(Intf* self, Out2L1ScalarParams& params)
+{
+    // 计算L1上cin起始idx, 去掉cin1HkWkCin里的HkWk
+    uint64_t b1SrCin = (self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+                       (self->ctx.hwK_ * self->ctx.curSingleCoreDk_ * self->ctx.tiling_->n0);
+    if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
+        params.out2B1SrcAddr = static_cast<uint64_t>(b1SrCin) * self->ctx.tiling_->n0 * self->ctx.dhwI_ +
+                               (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_;
+    } else {
+        params.out2B1SrcAddr =
+            static_cast<uint64_t>(b1SrCin) * self->ctx.tiling_->n0 +
+            (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_ * self->ctx.tiling_->cin;
+    }
+
+    uint64_t bL1N =
+        ShiftCeilM0(self->ctx.curStepN_ * self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_, self->ctx.tiling_->n0);
+    uint32_t bL1cin1CopyLen = Ceil(bL1N, self->ctx.hwK_);
+    if (self->ctx.singleShapeCin_ > SINGLE_SHAPE_CIN0) {
+        // 当singleShapeCin_小于16时，搬运的bL1cin1CopyLen最大为1，无需多搬
+        if (self->ctx.hwK_ > bL1N) {
+            // 需判断过hwK_对bL1N取余不等于0了
+            if (self->ctx.hwK_ % bL1N != 0) {
+                ++bL1cin1CopyLen; // bL1cin1CopyLen本身就向上取整，也就是说会多搬一行，再多搬一行也就是说覆盖了跨三行的情况
+            }
+        } else if (2 * bL1N % self->ctx.hwK_ != 0) {
+            // 如果2 * bL1N % self->ctx.hwK_ == 0，仅需搬两行，不会出现跨三行的情况
+            ++bL1cin1CopyLen;
+        }
+    }
+    uint32_t cin1RemainLen = ShiftCeilM0(self->ctx.singleShapeCin_, self->ctx.tiling_->n0) - b1SrCin;
+    // L1上不能多载入数据，否则会导致underflow或者overflow问题
+    self->ctx.bL1cin1CopyLen = cin1RemainLen > bL1cin1CopyLen ?
+                                   (bL1cin1CopyLen * self->ctx.tiling_->n0) :
+                                   (self->ctx.singleShapeCin_ - b1SrCin * self->ctx.tiling_->n0);
+}
+
+template <class Intf>
+static __aicore__ inline void CalOut2B1Params(Intf* self, Out2L1ScalarParams& params)
+{
+    // 计算L1上cin起始idx, 去掉cin1HkWkCin里的HkWk
+    uint64_t b1SrCin = (self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+                       (self->ctx.hwK_ * self->ctx.curSingleCoreDk_);
+    if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
+        params.out2B1SrcAddr =
+            static_cast<uint64_t>(b1SrCin) * self->ctx.dhwI_ +
+            (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.curSingleCoreDk_ * self->ctx.hwI_;
+    } else {
+        params.out2B1SrcAddr = static_cast<uint64_t>(b1SrCin) + (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) *
+                                                                    self->ctx.curSingleCoreDk_ * self->ctx.hwI_ *
+                                                                    self->ctx.tiling_->cin;
+    }
+
+    uint64_t bL1N = self->ctx.curStepN_ * self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_;
+    uint32_t bL1cin1CopyLen = Ceil(bL1N, self->ctx.hwK_);
+    uint32_t cin1RemainLen = self->ctx.singleShapeCin_ - b1SrCin;
+    self->ctx.bL1cin1CopyLen = cin1RemainLen > bL1cin1CopyLen ? bL1cin1CopyLen : cin1RemainLen;
+}
 
 template <class Intf>
 static __aicore__ inline void LoadToB1Dn2Nz(
@@ -98,93 +158,6 @@ static __aicore__ inline void LoadToB1Nd2Nz(
         nd2NzParams.dstNzMatrixStride = nd2NzParams.nValue * self->ctx.tiling_->k0;
 
         DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
-    }
-}
-
-template <class Intf, class src1_T>
-__aicore__ inline void LoadToB1(
-    Intf* self, bool cachePosB1, const Out2L1ScalarParams& params, uint64_t kbStepIdx, bool& skipCurrentHiCompute)
-{
-    skipCurrentHiCompute = false;
-    // 需要载入BL1的条件为，被计算的BL0块是BL1上的第一块数据，一次载入完整BL1大小
-    // 此时满足以下条件之一需要载入BL1：
-    // 1.BL1上无db，并且K方向需要多于一个buffer，每次都需要载入；BL1开db，并且K方向buffer数量小于等于2
-    // 2.singleShapeK / stepKb > 2, 优先循环k方向，BL1上数据无法复用
-    // 3.order_M时，L1上驻留AL1, BL1数据不复用
-    // 4.order_N时，BL1驻留在L1上，且K <=
-    // 2，即L1上可以栽下全部Kb，此时遍历M方向，BL1数据上数据不会被覆盖，只在M方向循环第一次时载入BL1
-    if (params.isLoad2L1B) {
-        // L0shape到orgShape的对应关系，L0和L1是16对齐的，orgShape是Wi对齐的,先算Wo对齐再算Wi对齐
-        // 先算L0B所在BL1块的起始地址，16对齐的
-        uint64_t b1SrcKAlign = kbStepIdx * self->ctx.kbl1_;
-        // load3d必须有完整Wo，做Wo对齐，计算起始地址所在的Ho
-        uint32_t b1SrcHo = b1SrcKAlign / self->ctx.singleShapeWo_;
-        uint32_t b1SrcHoGm = b1SrcHo + self->ctx.hoStartIdx_;
-        // 计算Ho对应的Hi，根据卷积原理
-        int64_t b1SrcHiGm = static_cast<uint64_t>(b1SrcHoGm) * self->ctx.tiling_->strideH - self->ctx.tiling_->padUp;
-        uint32_t b1SrcHi = 0;
-        if (b1SrcHiGm > 0 && self->ctx.hiStartIdx_ > 0) {
-            b1SrcHi = b1SrcHiGm - self->ctx.hiStartIdx_;
-        } else if (b1SrcHiGm > 0) {
-            b1SrcHi = b1SrcHiGm;
-        }
-
-        uint32_t kbl1 = self->ctx.kbl1_;
-        if (self->ctx.stepKbRound == (kbStepIdx + 1)) {
-            kbl1 = self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - b1SrcKAlign;
-        }
-        uint32_t ho = CalRows2Copy(kbl1, self->ctx.singleShapeWo_);
-        uint32_t hiCopyLen = ho * self->ctx.tiling_->strideH + self->ctx.strideKernelDilationH;
-        if ((b1SrcHiGm + hiCopyLen <= 0) || (b1SrcHiGm >= self->ctx.tiling_->hi)) {
-            skipCurrentHiCompute = true;
-            return;
-        }
-
-        uint32_t padUp = 0;
-        if (b1SrcHiGm < 0) {
-            hiCopyLen = hiCopyLen + b1SrcHiGm;
-            padUp = -b1SrcHiGm;
-        }
-        if (b1SrcHiGm + hiCopyLen > self->ctx.tiling_->hi) {
-            hiCopyLen = self->ctx.tiling_->hi - b1SrcHiGm;
-        }
-
-        uint32_t hiRemainLen = params.singleShapeHi - b1SrcHi;
-        hiCopyLen = hiRemainLen > hiCopyLen ? hiCopyLen : hiRemainLen;
-        if (hiCopyLen == 0) {
-            skipCurrentHiCompute = true;
-            return;
-        }
-        LocalTensor<typename Intf::SrcT> useB1Buf;
-        if (cachePosB1) {
-            useB1Buf = self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>();
-        } else {
-            useB1Buf = self->ctx.b1Pong_.template AllocTensor<typename Intf::SrcT>();
-        }
-        // 得到gm的偏移量
-        uint64_t out2B1SrcAddrOffset = 0;
-        if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-            out2B1SrcAddrOffset = params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi;
-        } else {
-            out2B1SrcAddrOffset =
-                params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi * self->ctx.tiling_->cin;
-        }
-
-        if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-            LoadToB1Dn2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
-        } else {
-            LoadToB1Nd2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
-        }
-
-        if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiCopyLen;
-            self->ctx.bL1PadUpPing = padUp;
-            self->ctx.b1Ping_.EnQue(useB1Buf);
-        } else {
-            self->ctx.bL1HiCopyLenPong = hiCopyLen;
-            self->ctx.bL1PadUpPong = padUp;
-            self->ctx.b1Pong_.EnQue(useB1Buf);
-        }
     }
 }
 

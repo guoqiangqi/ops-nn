@@ -24,6 +24,7 @@
 namespace ConvolutionBackpropFunc {
 constexpr uint8_t FLAG_FIXP_ID = 5;
 constexpr uint8_t FLAG_MTE3_ID = 6;
+constexpr uint16_t MMAD_THRESHOLD = 2560;
 
 template <class Intf>
 static __aicore__ inline void InitLoadToA2Params(Intf* self)
@@ -118,7 +119,7 @@ static __aicore__ inline void MmadLocal(
     Mmad(l0c[self->ctx.dstL0cOffset_], l0a[self->ctx.srcL0aOffset_], l0b[self->ctx.srcL0bOffset_], self->ctx.mmad_);
 
     // MMAD计算量baseM*baseN小于一定阈值时需要添加PIPE_M同步,当前平台阈值为10*256
-    if (self->ctx.mmad_.m * self->ctx.mmad_.n < 2560) {
+    if (self->ctx.mmad_.m * self->ctx.mmad_.n < MMAD_THRESHOLD) {
         AscendC::PipeBarrier<PIPE_M>();
     }
 }

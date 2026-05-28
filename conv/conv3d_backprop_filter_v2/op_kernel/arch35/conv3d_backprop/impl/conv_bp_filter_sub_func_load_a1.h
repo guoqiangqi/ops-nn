@@ -351,47 +351,6 @@ static __aicore__ inline void LoadToA1ForTransFormat(
     }
 }
 
-template <class Intf, class src0_T>
-__aicore__ inline void LoadToA1(
-    Intf* self, bool cachePosA1, uint64_t kaIdx, const Out2L1ScalarParams& params, bool isLoadA1, uint64_t kaStepIdx)
-{
-    if (!isLoadA1) {
-        return;
-    }
-
-    auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
-                        self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
-                            kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
-                        self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK;
-    self->ctx.alignedL1UseKa_ = ShiftCeilChannelSize<Intf>(l1UseKa_, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
-
-    if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-        if (self->ctx.baseUseM_ != 1) {
-            auto l1UseM = params.isLastMAL1 ?
-                              ((self->ctx.curStepM_ - 1) * self->ctx.tiling_->baseM + self->ctx.tailM_) :
-                              (self->ctx.curStepM_ * self->ctx.tiling_->baseM);
-            self->ctx.alignedL1UseM_ = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        }
-    }
-
-    if (params.isLoad2L1A) {
-        LocalTensor<typename Intf::SrcT> useA1Buf;
-        if (cachePosA1) {
-            useA1Buf = self->ctx.a1Ping_.template AllocTensor<typename Intf::SrcT>();
-        } else {
-            useA1Buf = self->ctx.a1Pong_.template AllocTensor<typename Intf::SrcT>();
-        }
-
-        LoadToA1ForTransFormat(self, kaIdx, params, kaStepIdx, useA1Buf);
-
-        if (cachePosA1) {
-            self->ctx.a1Ping_.EnQue(useA1Buf);
-        } else {
-            self->ctx.a1Pong_.EnQue(useA1Buf);
-        }
-    }
-}
-
 } // namespace ConvolutionBackpropFunc
 
 #endif
