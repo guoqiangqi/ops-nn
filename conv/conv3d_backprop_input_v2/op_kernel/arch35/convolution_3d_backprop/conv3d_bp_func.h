@@ -540,7 +540,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
     CrossCoreWaitTail<Intf>(self);
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool kSCoutFullLoad>
 static __aicore__ inline void NoNeedComputeHandle(Intf *self)
 {
     if (!hasBias) {
@@ -551,7 +551,7 @@ static __aicore__ inline void NoNeedComputeHandle(Intf *self)
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    ComputeStart<Intf, kSCoutFullLoad>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     //有bias场景 加bias再退出
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
@@ -564,7 +564,7 @@ template <class Intf, bool hasBias, bool kSCoutFullLoad>
 static __aicore__ inline void Compute(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
-        NoNeedComputeHandle<Intf, hasBias>(self);
+        NoNeedComputeHandle<Intf, hasBias, kSCoutFullLoad>(self);
         return;
     }
 
@@ -1020,7 +1020,7 @@ template <class Intf, bool sync, bool hasBias, bool kSCoutFullLoad>
 struct Iterate {
     // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline bool call(Intf *self)
+    static __aicore__ inline bool call(Intf *self, bool enPartialSum)
     {
         /*
         |   <---------singleShapeM------->        |

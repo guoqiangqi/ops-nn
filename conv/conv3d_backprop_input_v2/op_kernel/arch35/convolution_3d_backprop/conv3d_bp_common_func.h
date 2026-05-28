@@ -173,7 +173,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx
         self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
     }
 
-    LoadToB2<Intf>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
+    LoadToB2<Intf, kSCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
 
     if ((l0bKIdx == curStepKb - 1) && (!self->ctx.isB1FullLoadFlag_ ||
         (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
@@ -199,7 +199,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf *self, uint32_t l0bKIdx
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        LoadToB2<Intf>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
+        LoadToB2<Intf, false>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
     }
 
     if ((l0bKIdx == curStepKb - 1) && (!self->ctx.isB1FullLoadFlag_ ||
@@ -270,7 +270,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             }
         }
 
-        ComputeL0B<Intf, hasBias>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        ComputeL0B<Intf, hasBias, kSCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);

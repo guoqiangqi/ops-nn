@@ -172,33 +172,6 @@ public:
         }
     }
 
-    template <bool sync = true, bool hasBias = true, bool kSCoutFullLoad = false>
-    __aicore__ inline bool Iterate(bool enPartialSum = false)
-    {
-        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
-            return Local::call(this, enPartialSum);
-        }
-    }
-
-    template <bool sync = true, bool hasBias = true, bool kSCoutFullLoad = true>
-    __aicore__ inline bool Iterate(bool enPartialSum = false)
-    {
-        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
-            return Local::call(this, enPartialSum);
-        }
-    }
-
-    template <bool sync = true, bool hasBias = false, bool kSCoutFullLoad = true>
-    __aicore__ inline bool Iterate(bool enPartialSum = false)
-    {
-        using Local = typename Ext::template Iterate<sync, hasBias, kSCoutFullLoad>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
-            return Local::call(this, enPartialSum);
-        }
-    }
-
     template <bool sync = true>
     __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool fullLoadBiasFlag_=false, bool freeBiasFlag_=false)
     {
