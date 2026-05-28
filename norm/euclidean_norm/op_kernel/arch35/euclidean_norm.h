@@ -14,7 +14,7 @@
  *
  * 数学：y = sqrt( sum( x^2 ) along axes )
  *
- * 几何骨架：reduce-normal-pattern-design.md normal 模板。
+ * 几何骨架：normal 模板。
  *   - aSplit / rSplit 可向外 climb（tiling 阶段算好），UB 内可含多根 A/R 轴
  *   - CopyIn 用 DataCopyPad + LoopMode（loop1/loop2）覆盖最内 4 根 UB 轴；
  *     超过 4 根时外层 host for 拆掉余下的
@@ -64,7 +64,7 @@ public:
     static constexpr bool kIsB16    = (sizeof(D_T) == 2);    // fp16 / bf16
     static constexpr bool kNeedCast = !kIsFp32;
 
-    // CastTrait：X → fp32（扩位，硬件不读 sat / round，按 Cast_regbase_detail §3.3 推荐模板用 UNKNOWN + CAST_NONE）
+    // CastTrait：X → fp32（扩位，硬件不读 sat / round，按 Cast_regbase_detail 推荐模板用 UNKNOWN + CAST_NONE）
     static constexpr AscendC::Reg::CastTrait kCastTraitToFp32{
         AscendC::Reg::RegLayout::ZERO,
         AscendC::Reg::SatMode::UNKNOWN,
@@ -120,7 +120,7 @@ private:
     int64_t axisStride_[EUCLIDEAN_NORM_MAX_AXIS_NUM] = {0};
     int32_t aSplit_          = 0;
     int32_t rSplit_          = 0;
-    // 多核（fused aLoop，§6）
+    // 多核（fused aLoop）
     int64_t aLoopCntTotal_    = 0;
     int64_t aSplitChunkCnt_   = 0;
     int64_t aBigCoreLoopCnt_  = 0;
@@ -307,7 +307,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Process: fused aLoop 多核解码（§6.3）+ aLoopIdx unravel（§6.4）
+// Process: fused aLoop 多核解码 + aLoopIdx unravel
 //
 // blockIdx → [aLoopStart, aLoopEnd)：
 //   前 aBigCoreCnt 个核处理 aBigCoreLoopCnt 个 aLoop；
@@ -327,7 +327,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) return;
 
-    // ─── §6.3 blockIdx → [aLoopStart, aLoopEnd) ───
+    // ─── blockIdx → [aLoopStart, aLoopEnd) ───
     int64_t aLoopStart;
     int64_t aLoopEnd;
     if (blockIdx < static_cast<int64_t>(aBigCoreCnt_)) {
@@ -344,7 +344,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
     const int64_t aSplitOutStr   = outStride_[aSplit_];
 
     for (int64_t aLoopIdx = aLoopStart; aLoopIdx < aLoopEnd; ++aLoopIdx) {
-        // ─── §6.4 unravel aLoopIdx → (aIdx[outer A], aSplitChunkIdx) ───
+        // ─── unravel aLoopIdx → (aIdx[outer A], aSplitChunkIdx) ───
         int64_t rem            = aLoopIdx;
         const int64_t aSplitChunkIdx = rem % aSplitChunkCnt_;
         rem /= aSplitChunkCnt_;
@@ -676,7 +676,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::CastSquareVf(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// §11.4 ClearChunkExtensionVf：rSplit 方向 [rLen, rUbFactor) 段填 0.0f
+// ClearChunkExtensionVf：rSplit 方向 [rLen, rUbFactor) 段填 0.0f
 //   tail R / tail A 都需要；rLen < rUbFactor 时才生效。
 //
 // 几何分两种：
@@ -705,7 +705,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
         //   → square(0) = 0 = sum.identity → DataCopyPad 写入的 padValue 经 CastSquare 后已等价 identity
         //   → 只需清 CeilAlign(rLen×innerRPA, bsElem_fp32) 之后的 tail（dstStride 跳过的未初始化段）
         //   head 区段 [rLen×innerRPA, CeilAlign(...)) 由 DataCopyPad isPad=true 兜底
-        //   起点天然 32B 对齐，全程 StoreAlign（详见 [[reduce-normal-pattern-design]] §11.4.3.A）
+        //   起点天然 32B 对齐，全程 StoreAlign
         const uint32_t aBundleEntries  = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
         const uint32_t innerRPA        = static_cast<uint32_t>(innerRProdAlign_);
         const uint32_t rLenInner       = static_cast<uint32_t>(rLen) * innerRPA;

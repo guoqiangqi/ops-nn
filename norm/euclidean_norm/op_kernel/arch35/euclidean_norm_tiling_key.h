@@ -12,11 +12,11 @@
  * \file euclidean_norm_tiling_key.h
  * \brief EuclideanNorm TilingKey 模板参数声明
  *
- * 按 reduce-normal-pattern-design.md §三：两个 bool —— isEmptyTensor / isTailR。
+ * 两个 bool —— isEmptyTensor / isTailR。
  *   isEmptyTensor == 0 → 走 normal 模板：
  *     isTailR == 1 → 偶数轴 pattern（AR / ARAR / ARARAR / ARARARAR），UB 内是 AR（尾 R）
  *     isTailR == 0 → 奇数轴 pattern（ARA / ARARA / ARARARA / ARARARARA），UB 内是 RA（尾 A）
- *   isEmptyTensor == 1 → 走空 tensor 模板（§十二）：EMPTY_A / EMPTY_R 共用，靠 usedCoreNum
+ *   isEmptyTensor == 1 → 走空 tensor 模板：EMPTY_A / EMPTY_R 共用，靠 usedCoreNum
  *     在 kernel 内区分；isTailR 固定 0、kernel 不读。
  *
  * dtype 走 DTYPE_X 编译期实例化（fp16 / bf16 / fp32 / int32 共 4 份），
