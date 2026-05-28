@@ -8,5 +8,4 @@
     --install-path=<path>           Upgrade specific ops_nn dir path
     --install-for-all               Install for all user
     --quiet                         Quiet install mode, skip human-computer interactions
-  --check                           Check dependencies specified in version.info
-    --install-path=<path>           Specify the CANN installation path to check dependencies against
+  --check                           Check build dependencies specified in version.info

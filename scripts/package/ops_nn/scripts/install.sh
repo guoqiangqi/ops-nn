@@ -787,6 +787,11 @@ main() {
 
   check_opts
 
+  if [ "${IS_CHECK}" = "y" ]; then
+    IS_INPUT_PATH=n
+    IN_INSTALL_PATH=""
+  fi
+
   init_env
 
   if [ "${IS_CHECK}" = "y" ]; then
