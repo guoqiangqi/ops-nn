@@ -181,7 +181,7 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
 
     OP_CHECK_IF(attrs.strd == 0 || attrs.strh == 0 || attrs.strw == 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "stride_d, stride_h and stride_w",
-          (std::to_string(attrs.strd) + " , " + std::to_string(attrs.strh) + " and " + std::to_string(attrs.strw)).c_str(), 
+          (std::to_string(attrs.strd) + ", " + std::to_string(attrs.strh) + " and " + std::to_string(attrs.strw)).c_str(), 
           "The value of stride_d, stride_h and stride_w cannot be 0"), 
         return false);
 

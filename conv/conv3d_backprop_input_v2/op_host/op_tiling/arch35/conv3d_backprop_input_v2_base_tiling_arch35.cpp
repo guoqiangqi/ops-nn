@@ -338,17 +338,14 @@ bool Conv3DBackpropInputV2TilingArch35::CheckDtypeFormatAttrs(
 
     OP_TILING_CHECK(
         (hif8flag || fp8e4m3flag) && isFormatNotDn,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the current output_backprop_dtype is [%s], filter_dtype is [%s], y_dtype is [%s], "
-            "and format only supports NCDHW, but actually get out_backprop_format is [%s], filter_format is [%s], "
-            "y_format is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(out_backprop_desc->GetDataType()).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filter_desc->GetDataType()).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(y_desc->GetDataType()).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.yFormat).c_str()),
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName_, "out_backprop, filter and y", 
+            (ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat) + ", " + 
+             ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat) + " and " +
+             ge::TypeUtils::FormatToSerialString(runInfo_.yFormat)).c_str(),
+            ("The formats of out_backprop, filter and y must be NCDHW, when the current output_backprop_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(out_backprop_desc->GetDataType()) + ", filter_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(filter_desc->GetDataType()) + ", y_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(y_desc->GetDataType())).c_str()),
         return false);
 
     return true;

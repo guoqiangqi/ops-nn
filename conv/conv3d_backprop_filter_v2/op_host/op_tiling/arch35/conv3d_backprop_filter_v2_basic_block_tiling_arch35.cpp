@@ -1109,7 +1109,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
                    (format_.fmapFormat == ge::FORMAT_NDHWC && format_.dedyFormat == ge::FORMAT_NDHWC);
     OP_CHECK_IF(isHiF8Flag_ && deterNotSupportFormat_, 
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName_, "fmap, dedy and filter", 
-            (ge::TypeUtils::FormatToSerialString(format_.fmapFormat) + " , " + 
+            (ge::TypeUtils::FormatToSerialString(format_.fmapFormat) + ", " + 
              ge::TypeUtils::FormatToSerialString(format_.dedyFormat) + " and " +
              ge::TypeUtils::FormatToSerialString(format_.filterFormat)).c_str(),
             "The formats of fmap, dedy and filter must be NCDHW, when datatype is HiF8"),
