@@ -455,7 +455,7 @@ __aicore__ inline void LoadToB1(Intf *self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT>(self, kIdx, curDkIdx);
+            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }
 }
