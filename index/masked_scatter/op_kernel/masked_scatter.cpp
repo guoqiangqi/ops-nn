@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "masked_scatter.h"
+#include "arch35/masked_scatter.h"
 #include "masked_scatter_exceed.h"
 
 template <uint32_t updatesMode>

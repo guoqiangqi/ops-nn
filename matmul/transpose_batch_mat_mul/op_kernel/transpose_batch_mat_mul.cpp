@@ -14,7 +14,7 @@
  */
 #include "transpose_batch_mat_mul.h"
 #include "pp_matmul_ein_sum_kernel.h"
-#include "transpose_batch_mat_mul_tiling_key.h"
+#include "arch35/transpose_batch_mat_mul_tiling_key.h"
 using namespace TransposeBatchMatmulSpace;
 
 using namespace AscendC;

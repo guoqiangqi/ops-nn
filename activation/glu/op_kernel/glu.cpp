@@ -13,9 +13,9 @@
  * \brief
  */
 
-#include "glu_big_shape.h"
-#include "glu_single_shape.h"
-#include "glu_small_shape.h"
+#include "arch35/glu_big_shape.h"
+#include "arch35/glu_single_shape.h"
+#include "arch35/glu_small_shape.h"
 
 using namespace Glu;
 extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

@@ -57,8 +57,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_sigmoid_grad_v2");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
     }
 };

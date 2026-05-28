@@ -13,8 +13,8 @@
  * \brief
  */
 
-#include "swi_glu_quant.h"
-#include "swi_glu_quant_static.h"
+#include "arch35/swi_glu_quant.h"
+#include "arch35/swi_glu_quant_static.h"
 using namespace AscendC;
 using namespace SwiGluQuantOpt;
 

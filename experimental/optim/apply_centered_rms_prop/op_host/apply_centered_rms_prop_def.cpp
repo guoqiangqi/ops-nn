@@ -130,8 +130,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_centered_rms_prop");
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
