@@ -844,7 +844,7 @@ bool ConvolutionBackwardChecker::CheckParamsDim() {
   uint64_t paramsDim = inputDim - 2; // 参数维度应该等于输入tensor维度-2
   auto validDim = [inputDim, paramsDim](bool condition, const char* paramName) -> bool {
     OP_CHECK(condition,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, std::to_string(paramName) + ", input",
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, paramName + ", input",
               (std::to_string(paramsDim) + "," + std::to_string(inputDim)).c_str(),
               "the shape dim of " + paramName + "must be "+ std::to_string(paramsDim) 
               + ". when the input dim of input is" + std::to_string(inputDim)
