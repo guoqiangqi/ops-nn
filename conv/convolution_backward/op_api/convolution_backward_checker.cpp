@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "convolution_backward_checker.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 using namespace op;
 using namespace l0op;
@@ -66,7 +67,7 @@ bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
             return false);
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
-          std::to_string(inputDim).c_str(), "3, 4, 5"
+          std::to_string(inputDim).c_str(), "3 or 4 or 5"
         );
         return false;
     }
@@ -100,9 +101,12 @@ bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &
   int64_t dimInput = inputShape.GetDim(dimIdx) + (*params.padding)[dimOrder] * 2 - filterDimDilation; // 2 : pad two dim
   bool dimInputExpect = dimInput >= 0;
   OP_CHECK(dimInputExpect,
-      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input,padding",
-      (std::to_string(inputShape.GetDim(dimIdx)) + "," + std::to_string((*params.padding)[dimOrder])).c_str(),
-      "(in_dim + pad_dim * 2) should - ((weight_shape - 1) * dilation + 1) should be greater than or equal to 0"
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
+      FormatString("%d,%d", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
+      FormatString("(in_dim + pad_dim * 2) should be greater than or equal to "
+        "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
+        inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], weightShape[dimIdx], (*params.dilation)[dimOrder]
+      )
       ),
       return false);
   return true;

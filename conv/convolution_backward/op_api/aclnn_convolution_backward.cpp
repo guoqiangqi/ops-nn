@@ -55,6 +55,7 @@ extern "C" {
 #endif
 
 static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackward";
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
 constexpr int64_t DILATION_45 = 45;
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
   DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
@@ -542,16 +543,13 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecut
     params.padding = ViewPad4dAs6d(params.padding, 0, executor);
   }
   OP_CHECK(params.stride != nullptr, 
-      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride",
-              std::to_string(params.stride->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute stride preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.padding != nullptr, 
-      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding",
-              std::to_string(params.padding->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute padding preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.dilation != nullptr, 
-      OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation",
-              std::to_string(params.dilation->Size()).c_str(), std::to_string(CONV2D_ATTR_DIM).c_str()),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute dilation preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
@@ -740,8 +738,8 @@ static aclIntArray *View1dAs2d(const aclIntArray *intArray, int64_t expendValue,
   int64_t data[newDimSize];
   uint64_t arraySize = intArray->Size();
   OP_CHECK(arraySize == 1,
-           OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
-                   std::to_string(arraySize).c_str(), "1"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+           std::to_string(arraySize).c_str(), "1"),
            return nullptr);
 
   data[0] = expendValue;
@@ -1088,8 +1086,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
                                     outputTensor.gradBias->GetDataType()) != REDUCESUM_SUPPORTED_DTYPES.end();
         OP_CHECK(biasSupport,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-              "gradBias", 
-              std::to_string(outputTensor.gradBias->GetDataType()).c_str(),
+              "gradBias", std::to_string(outputTensor.gradBias->GetDataType()).c_str(),
               "When outputMask[2] = True, the gradBias dataType must be [DT_FLOAT16, DT_FLOAT, DT_BF16]"),
             return ACLNN_ERR_INNER_NULLPTR);
     }
@@ -1331,8 +1328,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase(curArch)),
-           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
-           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "NpuArch 3510, No kernel for Conv2DBackwardFiler"),
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuarch",
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "the value of npuarch must not be 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -1485,8 +1482,9 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase()),
-          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
-           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "NpuArch 3510, No kernel for Conv2DBackwardFiler"),
+          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuarch",
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), 
+           "the value of npuarch must not be 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -2917,7 +2915,7 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   OP_CHECK(curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch),
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
-           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "not implemented for npuArch"),
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "the value of npuarch must not be 2201 or 3510"),
            return ACLNN_ERR_PARAM_INVALID);
   auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -3039,7 +3037,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
   } else {
     OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", 
-            std::to_string(inputDim).c_str(), "3, 4, 5");
+            std::to_string(inputDim).c_str(), "3 or 4 or 5");
     return ACLNN_ERR_PARAM_INVALID;
   }
   auto ret = OutputViewProcess(resultTensor, outputTensor, params.outputMask, executor);
@@ -3118,7 +3116,7 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     }
   } else {
-    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", 
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACL, "input", 
             std::to_string(inputDim).c_str(), "3");
     return ACLNN_ERR_INNER_NULLPTR;
   }
