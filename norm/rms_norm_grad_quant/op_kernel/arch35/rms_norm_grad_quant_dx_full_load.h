@@ -94,6 +94,12 @@ public:
         int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
         int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
         int64_t calcRowNumRemain = calcRowNum;
+        PRINTF("[DEBUG] usedCoreNum_=%u, rows_=%ld, cols_=%ld, colsAlignBlock_=%ld, colsAlign2VL_=%ld, "
+               "colsAlignHiFP8_=%ld, blockFactor_=%ld, ubFactor_=%ld, ubFactorN_=%ld, ubFactorD_=%ld, "
+               "avgFactor1_=%f, blockTail=%ld, calcRowNum=%ld, calcRowNumRemain=%ld\n",
+               usedCoreNum_, rows_, cols_, colsAlignBlock_, colsAlign2VL_,
+               colsAlignHiFP8_, blockFactor_, ubFactor_, ubFactorN_, ubFactorD_,
+               avgFactor1_, blockTail, calcRowNum, calcRowNumRemain);
         for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx += ubFactorN_) {
             int64_t calcRowNumSub = Min(ubFactorN_, calcRowNumRemain);
             SubProcess(rowIdx, calcRowNumSub);
