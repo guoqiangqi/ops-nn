@@ -39,6 +39,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "runtime/context.h"
+#include "log/log.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -98,6 +99,9 @@ const int64_t INDEX_ONE = 1;
 const int64_t INDEX_TWO = 2;
 const int64_t INDEX_THREE = 3;
 static size_t DIM_FOUR = 4;
+static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackward";
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
+
 static std::map<ge::Format, std::string> g_formatToStrTab = {
     {ge::FORMAT_NCHW, "NCHW"},
     {ge::FORMAT_NHWC, "NHWC"},
