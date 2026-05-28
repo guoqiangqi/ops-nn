@@ -21,16 +21,16 @@
 #include <numeric>
 #include <unistd.h>
 
-#include "gtest/gtest.h"
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
+#include "../../../op_kernel/arch35/adaptive_avg_pool2d_grad.cpp"
 #include "data_utils.h"
+#endif
+#include "gtest/gtest.h"
 #include "../../../op_kernel/arch35/adaptive_avg_pool2d_grad_struct.h"
 
 using namespace std;
 using namespace AdaptiveAvgPool2dGradOp;
-
-extern "C" __global__ __aicore__ void adaptive_avg_pool2d_grad(
-    GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, GM_ADDR tiling);
 
 inline int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -43,7 +43,7 @@ protected:
     static void TearDownTestCase() { cout << "AdaptiveAvgPool2dGradKernelTest TearDown\n"; }
 };
 
-template <typename T>
+template <typename T, uint64_t TEMPLATE_MODE>
 void ExcuteTestCase(
     const std::vector<int64_t>& inputShape, const std::vector<int64_t>& outputShape, const std::string& inputType,
     const std::string& caseName, uint64_t tilingKey, size_t tilingDataSize, uint32_t blockDim)
@@ -82,7 +82,9 @@ void ExcuteTestCase(
     ReadFile(path + "tiling.bin", tilingSize, tiling, tilingSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(adaptive_avg_pool2d_grad, blockDim, inputGrad, outputGrad, workspace, tiling);
+    auto func = static_cast<void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR)>(
+        adaptive_avg_pool2d_grad<TEMPLATE_MODE, TPL_INT64, 0>);
+    ICPU_RUN_KF(func, blockDim, inputGrad, outputGrad, workspace, tiling);
 
     WriteFile(path + "cce_cpu_x_grad.bin", outputGrad, outputByteSize);
     cmd = "cmp " + path + "cce_cpu_x_grad.bin " + path + "x_grad_golden.bin";
@@ -96,40 +98,40 @@ void ExcuteTestCase(
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_single_core_0)
 {
-    ExcuteTestCase<float>(
+    ExcuteTestCase<float, TPL_BIG_KERNEL>(
         {1, 8, 4, 4}, {1, 8, 8, 8}, "float32", "test_big_fp32_single_core_0", 0,
         sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 1);
 }
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp16_single_core_10)
 {
-    ExcuteTestCase<half>(
+    ExcuteTestCase<half, TPL_BIG_KERNEL>(
         {1, 8, 4, 4}, {1, 8, 8, 8}, "float16", "test_big_fp16_single_core_10", 10,
         sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 1);
 }
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_multi_core_20)
 {
-    ExcuteTestCase<float>(
+    ExcuteTestCase<float, TPL_BIG_KERNEL>(
         {1, 8, 4, 4}, {1, 8, 12, 12}, "float32", "test_big_fp32_multi_core_20", 20,
         sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 4);
 }
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_large_nc_30)
 {
-    ExcuteTestCase<float>(
+    ExcuteTestCase<float, TPL_BIG_KERNEL>(
         {1, 256, 2, 2}, {1, 256, 4, 4}, "float32", "test_big_fp32_large_nc_30", 30,
         sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 4);
 }
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp32_100)
 {
-    ExcuteTestCase<float>(
+    ExcuteTestCase<float, TPL_SIMT_KERNEL>(
         {2, 4, 4, 4}, {2, 4, 8, 8}, "float32", "test_simt_fp32_100", 100, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
 }
 
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp16_110)
 {
-    ExcuteTestCase<half>(
+    ExcuteTestCase<half, TPL_SIMT_KERNEL>(
         {1, 8, 3, 3}, {1, 8, 6, 6}, "float16", "test_simt_fp16_110", 110, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
 }
