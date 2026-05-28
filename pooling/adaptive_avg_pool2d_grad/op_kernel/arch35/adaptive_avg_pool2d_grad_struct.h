@@ -91,6 +91,9 @@ struct AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35 {
     int64_t highAxisOuter = 0;
 
     int64_t hOutputInner = 0;
+    int64_t hOutputTail = 0;
+    int64_t hOutputOuter = 0;
+    int64_t wOutputInner = 0;
     int64_t wOutputTail = 0;
     int64_t wOutputOuter = 0;
 

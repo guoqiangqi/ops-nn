@@ -284,11 +284,11 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Transpose
         transDataParams.srcRepStride = TRANS_ADDR_LEN;
 
         for (int32_t i = 0; i < static_cast<int32_t>(TRANS_ADDR_LEN); i++) {
-            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
+            srcList[i] = reinterpret_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
         }
         for (int32_t i = 0; i < static_cast<int32_t>(TRANS_LEN_B32); i++) {
-            dstList[i * 2] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
-            dstList[i * 2 + 1] = static_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
+            dstList[i * 2] = reinterpret_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
+            dstList[i * 2 + 1] = reinterpret_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
         }
 
         if (transDataParams.repeatTimes == 1) {
@@ -304,12 +304,13 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Transpose
 
         for (int32_t rowLoopIdx = 0; rowLoopIdx < static_cast<int32_t>(rowNum / TRANS_ADDR_LEN); rowLoopIdx++) {
             for (int32_t i = 0; i < static_cast<int32_t>(TRANS_ADDR_LEN); i++) {
-                srcList[i] = static_cast<uint64_t>(src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
+                srcList[i] =
+                    reinterpret_cast<uint64_t>(src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
             }
             for (int32_t i = 0; i < static_cast<int32_t>(TRANS_LEN_B32); i++) {
-                dstList[i * 2] = static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-                dstList[i * 2 + 1] =
-                    static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
+                dstList[i * 2] = reinterpret_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
+                dstList[i * 2 + 1] = reinterpret_cast<uint64_t>(
+                    dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
             }
             TransDataTo5HD<I>(dstList, srcList, transDataParams);
         }
