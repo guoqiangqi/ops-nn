@@ -22,10 +22,8 @@ namespace MaxPool3DWithArgmaxV2GatherNameSpace {
 using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 2;
-constexpr int64_t HELPER_BUFFER_SIZE = 1024;
-constexpr int64_t THREE_DIM = 3;
+constexpr int64_t HELP_BUFFER = 1024;
 constexpr int64_t RATIO = 2;
-constexpr uint16_t B32 = 4;
 static constexpr AscendC::MicroAPI::CastTrait castTrait = {
     MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
@@ -80,9 +78,11 @@ private:
 
     __aicore__ inline void ComputeV2Parts(uint16_t* v2Part, uint16_t totalElem);
     __aicore__ inline void SingleRowGather(
-        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+        __local_mem__ UB_INDEXT* helpAddr);
     __aicore__ inline void MultiRowGather(
-        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+        __local_mem__ UB_INDEXT* helpAddr);
     __aicore__ inline void MultiDepGather(
         __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void MultiNcGather(
@@ -95,6 +95,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> maxValueQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> argmaxQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
+    TBuf<QuePosition::VECCALC> helpBuf_;
 
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> yGm_;
@@ -160,6 +161,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     }
     pipe_.InitBuffer(maxValueQue_, BUFFER_NUM, tilingData_.maxValueBufferSize);
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
+    pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
     return;
 }
 
@@ -189,7 +191,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     highAxisActual_ =
         highAxisIndex_ == (tilingData_.highAxisOuter - 1) ? tilingData_.highAxisTail : tilingData_.highAxisInner;
 
-    int64_t base_mod_dhw = baseBlockIdx - d_h_w_outer * (baseBlockIdx / d_h_w_outer);
+    int64_t base_mod_dhw = baseBlockIdx - d_h_w_outer * highAxisIndex_;
     dAxisIndex_ = base_mod_dhw / h_w_outer;
     dOutputReal_ = dAxisIndex_ == (tilingData_.dOutputOuter - 1) ? tilingData_.dOutputTail : tilingData_.dOutputInner;
 
@@ -263,6 +265,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     int64_t xGmOffset = highInputOffset_ + dInputOffset_ + hInputOffset_ + wInputOffset_;
 
     LoopModeParams loopModeParamsT1;
+    // 打印一下loop2Size
     if constexpr (IS_PAD == 1) {
         int64_t wInputActualAlignedNoPad =
             CeilDivision(wInputActualNoPad_, blockSize_ / sizeof(T1)) * (blockSize_ / sizeof(T1));
@@ -434,10 +437,13 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
+    LocalTensor<UB_INDEXT> helpTensor = helpBuf_.Get<UB_INDEXT>();
+    __local_mem__ UB_INDEXT* helpAddr = (__local_mem__ UB_INDEXT*)helpTensor.GetPhyAddr();
+
     if (wOutputReal_ * RATIO > vlT1_) {
-        SingleRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        SingleRowGather(computeAddr, maxValueAddr, argmaxAddr, helpAddr);
     } else if (hOutputReal_ * wOutputReal_ * RATIO > vlT1_) {
-        MultiRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        MultiRowGather(computeAddr, maxValueAddr, argmaxAddr, helpAddr);
     } else if (dOutputReal_ * hOutputReal_ * wOutputReal_ * RATIO > vlT1_) {
         MultiDepGather(computeAddr, maxValueAddr, argmaxAddr);
     } else {
@@ -817,7 +823,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::SingleRowGather(
-    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ UB_INDEXT* helpAddr)
 {
     // 000018 这个需要看下tiling侧加个条件不，simt可以过
     // 000072 需要测试（MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);用helpbuffer试下）
@@ -858,6 +865,15 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t hDilation = tilingData_.hDilation;
     uint32_t wDilation = tilingData_.wDilation;
 
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<UB_INDEXT> indexReg;
+        MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
+        AscendC::MicroAPI::DataCopy(helpAddr, indexReg, preg);
+    }
+
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         UB_INDEXT ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
         UB_INDEXT ncOutOffset = nc * dOutputActual * hOutputActual * wOutputActual;
@@ -872,9 +888,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 {
                     MicroAPI::RegTensor<UB_INDEXT> indexReg;
                     MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-                    MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
-                    MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
-                    MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
+                    AscendC::MicroAPI::DataCopy(indexReg, helpAddr);
+                    // MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
+                    // MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
+                    // MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
 
                     for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
                         UB_INDEXT wOffset = ncInputOffset + dInputBase + hInputBase + wLoop * repeatsElem * wStride;
@@ -962,6 +979,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             MicroAPI::RegTensor<UB_INDEXT> indexReg;
             MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
             __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+            // 用helpbuffer
             CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
                 UB_INDEXT wOffset =
@@ -990,7 +1008,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiRowGather(
-    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ UB_INDEXT* helpAddr)
 {
     // 000006 000065
     uint16_t dKernel = tilingData_.dKernel;
@@ -1031,26 +1050,37 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint16_t dDilation = tilingData_.dDilation;
     uint16_t hDilation = tilingData_.hDilation;
     uint16_t wDilation = tilingData_.wDilation;
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<UB_INDEXT> indexReg;
+        CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::DataCopy(helpAddr, indexReg, preg);
+    }
+
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         UB_INDEXT ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
         UB_INDEXT ncOutBase = nc * dOutputActual * hOutputActual * wOutputActual;
         for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dOutputActual); dLoop++) {
             UB_INDEXT dInputBase = dLoop * dStride * hInputActualPad * wInputActualAlignedPad;
             UB_INDEXT dOutBase = dLoop * hOutputActual * wOutputActual;
-            __VEC_SCOPE__
+            __VEC_SCOPE__ // 删掉
             {
-                MicroAPI::RegTensor<UB_INDEXT> indexReg;
-                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+                MicroAPI::RegTensor<UB_INDEXT> indexReg; // 收到processw算
+                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg; // 用helpbuffer
                 __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase + dOutBase;
                 CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+                // AscendC::MicroAPI::DataCopy(indexReg, helpAddr); // 放到processw里面
                 for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
                     UB_INDEXT wOffset =
                         ncInputOffset + dInputBase + hLoop * hBatchCount * hStride * wInputActualAlignedPad;
                     UB_INDEXT wOutputOffset = ncOutBase + dOutBase + hLoop * hBatchCount * wOutputActual;
-                    ProcessW(
+                    // 加两个 __VEC_SCOPE__
+                    ProcessW( // 加个__VEC_SCOPE__
                         computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
                         hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
-                    ConvertBaseIndexAndWriteArgmax(
+                    ConvertBaseIndexAndWriteArgmax( // 加个__VEC_SCOPE__
                         maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
                         hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
                 }
