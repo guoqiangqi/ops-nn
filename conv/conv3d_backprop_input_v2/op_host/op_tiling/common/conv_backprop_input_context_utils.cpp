@@ -1781,16 +1781,16 @@ static bool CheckGroupsDivisibility(const char* opName, const OtherParams& other
     OP_CHECK_IF(!CheckValue(static_cast<int32_t>(otherParams.c_shape.c % static_cast<int64_t>(runInfoV2.groups)), 0), 
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "cin", std::to_string(otherParams.c_shape.c), "cin must be exactly divisible by groups"),
         return false);
-    OP_CHECK_IF(!CheckValue(static_cast<int32_t>(otherParams.a_shape.c), static_cast<int32_t>(otherParams.b_shape.c * static_cast<int64_t>(runInfoV2.groups))), 
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "cout", std::to_string(otherParams.a_shape.c), "c dim of fmap must be equal with filter c multiplied groups"),
+    OP_CHECK_IF(!CheckValue(static_cast<int32_t>(otherParams.c_shape.c), static_cast<int32_t>(otherParams.b_shape.c * static_cast<int64_t>(runInfoV2.groups))), 
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "cout", std::to_string(otherParams.c_shape.c), "c dim of fmap must be equal with filter c multiplied groups"),
         return false);
     return true;
 }
 
 static bool CheckBatchConsistency(const char* opName, const OtherParams& otherParams)
 {
-    OP_CHECK_IF(!CheckValue(static_cast<int32_t>(otherParams.a_shape.batch), static_cast<int32_t>(otherParams.c_shape.batch)), 
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "a_shape.batch", std::to_string(otherParams.a_shape.batch), FormatString("a_shape.batch must be equal to c_shape.batch[%d]", otherParams.c_shape.batch).c_str()),
+    OP_CHECK_IF(!CheckValue(otherParams.a_shape.c, otherParams.b_shape.batch), 
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "a_shape.c", std::to_string(otherParams.a_shape.c), FormatString("a_shape.c must be equal to b_shape.batch[%d]", otherParams.b_shape.batch).c_str()),
         return false);
     OP_CHECK_IF(!CheckValue(otherParams.a_shape.batch, otherParams.c_shape.batch), 
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "a_shape.batch", std::to_string(otherParams.a_shape.batch), FormatString("a_shape.batch must be equal to c_shape.batch[%d]", otherParams.c_shape.batch).c_str()),
