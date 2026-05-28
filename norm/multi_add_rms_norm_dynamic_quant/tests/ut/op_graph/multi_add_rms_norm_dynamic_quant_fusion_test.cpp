@@ -116,11 +116,12 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     // Build pattern: 2 Add -> AddRmsNorm -> 2 DynamicQuant(with smooth)
     auto add1 = es::Add(x1_0, x1_1);
     auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto [y, x_out, rstd1] = es::AddRmsNorm(add2, x2, gamma);
     auto [y1, scale1] = es::DynamicQuant(y, smooth1);
     auto [y2, scale2] = es::DynamicQuant(y, smooth2);
 
-    std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, y, scale1, scale2});
+    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, y, scale1, scale2};
+    std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
     ops::MultiAddRmsNormDynamicQuantFusionPass pass;
@@ -155,12 +156,13 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     // Build pattern: 2 Add -> AddRmsNorm -> Reshape -> 2 DynamicQuant
     auto add1 = es::Add(x1_0, x1_1);
     auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto [y, x_out, rstd2] = es::AddRmsNorm(add2, x2, gamma);
     auto smooth_reshaped = BuildReshapeNode(graph_builder, y, BuildConstNode(graph_builder));
     auto [y1, scale1] = es::DynamicQuant(y, smooth_reshaped);
     auto [y2, scale2] = es::DynamicQuant(y, smooth_reshaped);
 
-    std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, smooth_reshaped, scale1, scale2});
+    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, smooth_reshaped, scale1, scale2};
+    std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
     ops::MultiAddRmsNormDynamicQuantFusionPass pass;
@@ -194,10 +196,11 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     // Build pattern: 2 Add -> AddRmsNorm -> 1 DynamicQuant(with smooth)
     auto add1 = es::Add(x1_0, x1_1);
     auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
+    auto [y, x_out, rstd3] = es::AddRmsNorm(add2, x2, gamma);
     auto [y1, scale1] = es::DynamicQuant(y, smooth);
 
-    std::shared_ptr<Graph> graph = graph_builder.Build({y1, x_out, y, scale1});
+    std::vector<es::EsTensorHolder> outputs = {y1, x_out, y, scale1};
+    std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
     ops::MultiAddRmsNormDynamicQuantFusionPass pass;

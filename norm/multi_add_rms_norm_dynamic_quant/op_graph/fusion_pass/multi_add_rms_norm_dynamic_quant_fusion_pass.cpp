@@ -177,7 +177,7 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
         x1 = es::Add(x1_add3, x1_4);
     }
 
-    auto [x, y] = es::AddRmsNorm(x1, x2, gamma);
+    auto [x, y, rstd] = es::AddRmsNorm(x1, x2, gamma);
 
     auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, y, BuildConstNode(graph_bdr)) : y;
 
@@ -185,11 +185,13 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
 
     if (p_num_smooth == 2) {
         auto [y2, scale2] = es::DynamicQuant(y_reshape, smooth2);
-        auto graph = graph_bdr.BuildAndReset({y1, y2, x, y, scale1, scale2});
+        std::vector<es::EsTensorHolder> outputs = {y1, y2, x, y, scale1, scale2};
+        auto graph = graph_bdr.BuildAndReset(outputs);
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern_graphs.emplace_back(std::move(pattern));
     } else {
-        auto graph = graph_bdr.BuildAndReset({y1, x, y, scale1});
+        std::vector<es::EsTensorHolder> outputs = {y1, x, y, scale1};
+        auto graph = graph_bdr.BuildAndReset(outputs);
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern_graphs.emplace_back(std::move(pattern));
     }
@@ -230,7 +232,7 @@ static std::tuple<int64_t, int64_t, bool> GetMatchedNodes(
     return std::make_tuple(p_add_num, p_smooth_num, has_reshape);
 }
 
-static bool IsMaxAdd(const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num)
+static bool IsMaxAdd(const std::vector<NodeIo>& input_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxAdd for specify subgraph.");
     std::vector<NodeIo> local_matched_adds;
@@ -285,7 +287,7 @@ static bool IsMaxSubGraph(
     std::tie(patern_add_num, patern_smooth_num, has_reshape) =
         GetMatchedNodes(input_nodes, matched_adds, matched_addrns);
 
-    if (!IsMaxAdd(input_nodes, patern_add_num)) {
+    if (!IsMaxAdd(input_nodes)) {
         OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxAdd failed.");
         return false;
     }
@@ -300,7 +302,7 @@ static bool IsMaxSubGraph(
 
 static GNode BuildFusedNode(
     es::EsGraphBuilder& replace_bdr, std::vector<es::EsTensorHolder>& inputs,
-    int64_t add_num, int64_t smooth_num)
+    int64_t add_num)
 {
     auto graph = replace_bdr.GetCGraphBuilder()->GetGraph();
 
@@ -456,7 +458,7 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::Replacement(const std::uni
         inputs.push_back(replace_bdr.CreateInput(idx++)); // smooth_scale2
     }
 
-    GNode fused_node = BuildFusedNode(replace_bdr, inputs, this->add_num_, this->smooth_num_);
+    GNode fused_node = BuildFusedNode(replace_bdr, inputs, this->add_num_);
     UniqueGraphPtr replace_graph = BuildReplaceGraph(
         replace_bdr, fused_node, this->smooth_num_, this->has_reshape_);
 

@@ -116,6 +116,23 @@ static es::EsTensorHolder BuildUnsqueezeNode(es::EsGraphBuilder& builder, const 
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
+static es::EsTensorHolder BuildBitcastNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x, DataType dt)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Bitcast")
+        .Name("Bitcast")
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"type", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+             es::CreateFrom(static_cast<int64_t>(dt))}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
 static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr>& pattern_graphs)
 {
     auto graph_builder = es::EsGraphBuilder("patternForDynamicQuantUpdateScatterV2");
@@ -131,11 +148,11 @@ static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr
 
     auto [y, scale, offset] = es::DynamicQuantV2(x);
     y = BuildReshapeNode(graph_builder, y, Const0);
-    y = es::Bitcast(y, DT_INT32);
+    y = BuildBitcastNode(graph_builder, y, DT_INT32);
     y = BuildReshapeNode(graph_builder, y, Const1);
     y = es::Scatter(In0, indices, y, "update");
     y = BuildReshapeNode(graph_builder, y, Const2);
-    y = es::Bitcast(y, DT_INT4);
+    y = BuildBitcastNode(graph_builder, y, DT_INT4);
     y = BuildReshapeNode(graph_builder, y, Const3); // var
 
     scale = es::Scatter(In1, indices, scale, "update");
@@ -145,7 +162,8 @@ static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr
     offset = es::Scatter(In2, indices, offset, "update");
     offset = BuildUnsqueezeNode(graph_builder, offset); // var_offset
 
-    auto graph = graph_builder.BuildAndReset({y, scale, offset});
+    std::vector<es::EsTensorHolder> pattern_outputs = {y, scale, offset};
+    auto graph = graph_builder.BuildAndReset(pattern_outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern_graphs.emplace_back(std::move(pattern));
 }
