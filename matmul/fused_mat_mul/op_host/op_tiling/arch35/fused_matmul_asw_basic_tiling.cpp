@@ -205,8 +205,14 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        if (isGeluOp && IsSmallNShape(args_)) {
-            AdjustSmallNTiling();
+        if (isGeluOp) {
+            if (IsSmallNShape(args_)) {
+                // 对GeluOpType，M大N小时，增大baseM以缓解搬运bound
+                AdjustSmallNTiling();
+            }
+            // gelu 暂时只支持Basic模板
+            fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+            l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
         }
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
@@ -230,15 +236,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-            .GetTilingKey();
-    }
-    if (opType == "gelu_erf" || opType == "gelu_tanh") {
-        // gelu 操作当前仅支持BASIC模板
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetModel(MatMulV3Model::BASIC)
-            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
@@ -267,7 +264,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling
         return ge::GRAPH_FAILED;
     }
     ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
-    // Small-N GELU writes MMAD results to GM first because the aligned UB tile can exceed epilogue capacity.
+    // M大N小时，使用workspaceGM做中转消除Padding数据，以缓解Gelu的计算Bound
     tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_) ? 1U : 0U;
     tiling.tilingData = tilingDataPtr;
     tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);

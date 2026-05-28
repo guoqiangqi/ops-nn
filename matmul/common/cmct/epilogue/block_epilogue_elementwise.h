@@ -85,7 +85,7 @@ public:
     __aicore__ inline AscendC::LocalTensor<DataTypeOut> DoFusionAndCast(
         int64_t stageOffset, int64_t offset, int64_t blockShapeM, int64_t blockShapeN, int64_t N, int64_t stageSize)
     {
-        // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_
+        // Do fusionOp{add, mul, gelu} in ub:  (cLocal_[stageOffset], x3 or None) -> cLocal_
         fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
         AscendC::LocalTensor<DataTypeOut> outputLocal =
             cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
