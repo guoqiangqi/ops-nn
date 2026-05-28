@@ -224,17 +224,17 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckGroupValidInPertileMode() const
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeM", std::to_string(inputParams_.groupSizeM).c_str(), "must be 1 in G-B quantification"),
+            inputParams_.opName, "groupSizeM", std::to_string(inputParams_.groupSizeM).c_str(), "When the quant mode is G-B, the value of groupSizeM must be 1."),
         return false);
     OP_TILING_CHECK(
         inputParams_.groupSizeK != PER_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(), "must be 128 in G-B quantification"),
+            inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(), "When the quant mode is G-B, the value of groupSizeK must be 128."),
         return false);
     OP_TILING_CHECK(
         inputParams_.groupSizeN != PER_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "groupSizeN", std::to_string(inputParams_.groupSizeN).c_str(), "must be 128 in G-B quantification"),
+            inputParams_.opName, "groupSizeN", std::to_string(inputParams_.groupSizeN).c_str(), "When the quant mode is G-B, the value of groupSizeN must be 128."),
         return false);
     return true;
 }
@@ -252,7 +252,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckShapeValidInPertileMode(const gert
              static_cast<uint64_t>(scaleShape.GetDim(x2ShapeLen - 1))),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "scale, x2", "scaleShape[-1], scaleShape[-2]",
-            "must equal ceildiv(x2Shape, 128) in G-B quantification"),
+            "When the quant mode is G-B, the shape of scale must be equal to ceilDiv(x2Shape, 128)."),
         return false);
     int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
     int64_t x1KIndex = inputParams_.transA ? (x1ShapeLen - 2) : (x1ShapeLen - 1);
@@ -264,13 +264,13 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckShapeValidInPertileMode(const gert
         (ops::CeilDiv(x1M, inputParams_.groupSizeM) != scaleX1M),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "x1, pertokenScale", "m dim mismatch",
-            "x1 m dim / groupSizeM must equal pertokenScale m dim"),
+            "When the quant mode is G-B, the m dim of pertokenScale must be equal to CeilDiv(x1M, groupSizeM)."),
         return false);
     OP_TILING_CHECK(
         (ops::CeilDiv(x1K, inputParams_.groupSizeK) != scaleX1K),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "x1, pertokenScale", "k dim mismatch",
-            "x1 k dim / groupSizeK must equal pertokenScale k dim"),
+            "When the quant mode is G-B, the k dim of pertokenScale must be equal to CeilDiv(x1K, groupSizeK)."),
         return false);
     return true;
 }
@@ -281,13 +281,13 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckDimValidInPertileMode(size_t x1Sha
     OP_TILING_CHECK(
         scaleShapeLen != x2ShapeLen,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams_.opName, "x2, scale", "dimension count mismatch", "x2 and scale dims must be equal"),
+            inputParams_.opName, "x2, scale", "dimension count mismatch", "The shape dims of x2 and scale must be equal."),
         return false);
     OP_TILING_CHECK(
         pertokenShapeLen != x1ShapeLen,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "x1, pertokenScale", "dimension count mismatch",
-            "x1 and pertokenScale dims must be equal"),
+            "The shape dims of x1 and pertokenScale must be equal."),
         return false);
     return true;
 }
@@ -304,7 +304,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckBatchValidInPertileMode(const gert
                 scaleShape.GetDim(i) != x2Shape.GetDim(i),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     inputParams_.opName, "x2, scale", "batch dim mismatch",
-                    "batch dims must be equal in G-B quantification"),
+                    "When the quant mode is G-B, the batch dims of x2 and scale must be equal."),
                 return false);
         }
     }
@@ -314,7 +314,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckBatchValidInPertileMode(const gert
                 pertoken.GetDim(i) != x1Shape.GetDim(i),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     inputParams_.opName, "x1, pertokenScale", "batch dim mismatch",
-                    "batch dims must be equal in G-B quantification"),
+                    "When the quant mode is G-B, the batch dims of x1 and pertokenScale must be equal."),
                 return false);
         }
     }

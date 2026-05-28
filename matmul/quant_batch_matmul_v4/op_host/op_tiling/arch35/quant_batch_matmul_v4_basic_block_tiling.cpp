@@ -169,18 +169,18 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateInputParam() const
 {
     OP_TILING_CHECK(
         basicBlockParam_.mSize <= 0 || basicBlockParam_.nSize <= 0 || basicBlockParam_.kSize <= 0,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "mSize, nSize, kSize", "shape values", "all must be > 0"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "mSize, nSize, kSize", "shape values", "The values of mSize, nSize, kSize must be > 0."),
         return false);
 
     OP_TILING_CHECK(
         aDtypeBits_ <= 0 || bDtypeBits_ <= 0 || (hasBias_ && biasDtypeBits_ <= 0),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            opName_, "aDtype/bDtype/biasDtype", "dtypeBits", "dtype bits must be > 0"),
+            opName_, "aDtype/bDtype/biasDtype", "dtypeBits", "The dtype bits of aDtype, bDtype, biasDtype must be > 0."),
         return false);
 
     OP_TILING_CHECK(
         basicBlockParam_.groupSize < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", std::to_string(basicBlockParam_.groupSize).c_str(), "must be >= 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groupSize", std::to_string(basicBlockParam_.groupSize).c_str(), "The value of groupSize must be >= 0."),
         return false);
 
     return true;

@@ -66,7 +66,7 @@ bool AdaptiveSlidingWindowTilingV4::CheckShape(const std::vector<gert::Shape *> 
         OP_TILING_CHECK(
             x2TableShapeLen != 2,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                inputParams_.opName, "x2Table", std::to_string(x2TableShapeLen).c_str(), "must be 2 dimensions"),
+                inputParams_.opName, "x2Table", std::to_string(x2TableShapeLen).c_str(), "The shape dim of x2Table must be 2D."),
             return false);
         // the x2Table is transposed
         inputParams_.x2TableNSize =
@@ -158,11 +158,11 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     auto x2ShapeLen = x2Shape.GetDimNum();
     OP_TILING_CHECK(
         x1ShapeLen != 2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", std::to_string(x1ShapeLen).c_str(), "must be 2 dimensions"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1", std::to_string(x1ShapeLen).c_str(), "The shape dim of x1 must be 2D."),
         return false);
     OP_TILING_CHECK(
         x2ShapeLen != 2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", std::to_string(x2ShapeLen).c_str(), "must be 2 dimensions"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2", std::to_string(x2ShapeLen).c_str(), "The shape dim of x2 must be 2D."),
         return false);
 
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
@@ -193,7 +193,7 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     OP_TILING_CHECK(
         !CheckOutputShapeAvailable(),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            inputParams_.opName, "y", "output shape product", "must be <= INT64_MAX"),
+            inputParams_.opName, "y", "output shape product", "The shape size of y must be <= INT64_MAX."),
         return false);
 
     auto isPerTensorStr = inputParams_.isPerTensor ? "true" : "false";
