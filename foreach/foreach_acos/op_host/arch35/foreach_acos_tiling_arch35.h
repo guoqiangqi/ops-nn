@@ -22,7 +22,7 @@
 #include <cstdint>
 #include "platform/platform_info.h"
 
-constexpr int32_t MAX_TENSOR_NUM_FOREACH_ACOS = 128;
+constexpr int32_t MAX_TENSOR_NUM_FOREACH_ACOS = 256;
 
 struct ForeachAcosTilingData {
     int32_t needCoreNum;

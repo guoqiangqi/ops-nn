@@ -18,7 +18,7 @@
 #ifndef OPS_NN_FOREACH_ERFC_TILING_DATA_H_
 #define OPS_NN_FOREACH_ERFC_TILING_DATA_H_
 
-constexpr int32_t MAX_TENSOR_NUM_FOREACH_ERFC = 128;
+constexpr int32_t MAX_TENSOR_NUM_FOREACH_ERFC = 256;
 
 class ForeachErfcTilingData {
 public:

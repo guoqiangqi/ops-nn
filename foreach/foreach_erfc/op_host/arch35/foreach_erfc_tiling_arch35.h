@@ -20,7 +20,7 @@
 
 #include "platform/platform_info.h"
 
-constexpr int32_t MAX_TENSOR_NUM_FOREACH_ERFC = 128;
+constexpr int32_t MAX_TENSOR_NUM_FOREACH_ERFC = 256;
 
 struct ForeachErfcTilingData {
     int32_t needCoreNum;
