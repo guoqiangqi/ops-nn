@@ -148,7 +148,7 @@ static inline bool OpCheckWrongDimension(int64_t interfaceType, const std::map<i
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", inputName.c_str(),
             FormatString("%zuD", tensor->GetViewShape().GetDimNum()).c_str(),
-            FormatString("the shape dim of %s must be %zu", inputName.c_str(), expectedDimNum).c_str());
+            FormatString("the shape dim of %s must be %zuD", inputName.c_str(), expectedDimNum).c_str());
         return false;
     }
     return true;
@@ -304,7 +304,8 @@ template <typename T>
 static inline bool IsAligned(T num, T factor)
 {
     if (factor == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The divisor cannot be zero.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "factor",
+            std::to_string(factor).c_str(), "the divisor can not be zero");
         return false;
     }
     return num % factor == 0 && num > 0;
@@ -360,7 +361,8 @@ bool QuantMatmulChecker::IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) c
 
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors_);
     if (bias != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias is currently not supported.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME, "not null",
+            "when the quant mode is A4W4 pergroup non-symmetric, bias must be null");
         return false;
     }
 
@@ -402,7 +404,10 @@ bool QuantMatmulChecker::CheckEmptyTensor() const
 {
     // scale, out和可选参数已在CheckShape函数校验，无需再次校验空tensor场景。
     if (x1_->IsEmpty() || x2_->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AclnnQuantMatmul do not support empty tensor currently.");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
+            FormatString("%s, %s", x1_->IsEmpty() ? "empty" : "not empty",
+                x2_->IsEmpty() ? "empty" : "not empty").c_str(),
+            "x1 and x2 can not be empty");
         return false;
     }
     return true;
@@ -435,9 +440,10 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     int64_t aligneValue = transposeX2_ ? nz_k0_value_trans : NZ_K0_VALUE_INT8_INT4;
     int64_t alignedX1K = ((x1KDim_ + aligneValue - 1) / aligneValue) * aligneValue;
     if (alignedX1K != x2K1Dim * aligneValue) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "AlignedK1 should match with k1 times aligneValue. AlignedX1K: %ld, k1 times aligneValue: %ld.",
-                alignedX1K, x2K1Dim * aligneValue);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            "alignedX1K, x2K1Dim * alignedValue",
+            FormatString("%ld, %ld", alignedX1K, x2K1Dim * aligneValue).c_str(),
+            "when the format of x2 is FRACTAL_NZ, alignedX1K must be equal to x2K1Dim multiplied by alignedValue");
         return false;
     }
     return true;
@@ -451,20 +457,16 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
     auto x2InnerAxis = x2_->GetViewShape().GetDim(x2DimNum - 1);
     if (x1InnerAxis % MICRO_SCALING_ALIGN_NUM != 0 || x2InnerAxis % MICRO_SCALING_ALIGN_NUM != 0) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the inner axis must be even. However, x1 and x2 have "
-            "inner axes of %ld and %ld now.",
-            x1InnerAxis, x2InnerAxis);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            "x1 inner axis, x2 inner axis", FormatString("%ld, %ld", x1InnerAxis, x2InnerAxis).c_str(),
+            "when the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the inner axes of x1 and x2 must be even");
         return false;
     }
     // fp4 k轴大于2校验
     if (x1KDim_ <= 2 || x2KDim_ <= 2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 must both be greater "
-            "than 2. However, they are % ld and % ld.",
-            x1KDim_, x2KDim_);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1 K, x2 K",
+            FormatString("%ld, %ld", x1KDim_, x2KDim_).c_str(),
+            "when the quant mode is mx and x1 and x2 are FLOAT4_E2M1, the K dimension of x1 and x2 must be greater than 2");
         return false;
     }
     return true;
@@ -476,34 +478,36 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
     if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_ ||
         x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the m-dimension of x1 and %s must be the same, actual m of x1 is %ld, m of \
-x1Scale is %ld, the n-dimension of x2 and %s must be the same, actual n of x2 is %ld, n of x2Scale is %ld.",
-                GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex),
-                GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1 M, %s M, x2 N, %s N", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
+            FormatString("%ld, %ld, %ld, %ld", x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex), x2NDim_,
+                x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex)).c_str(),
+            FormatString("when the quant mode is mx, the M dimension of x1 and %s must be equal, and the N dimension "
+                "of x2 and %s must be equal", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
     auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
     auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
     if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex) ||
         CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the k-dimension of x1 and %s must satisfy ceil(k_x1, 64) = k_x1Scale, and \
-the k-dimension of x2 and %s must satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
-actual k_x2 is %ld, k_x2Scale is %ld.",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
-                x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex),
-                x2KDim_, x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex));
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1 K, %s K, x2 K, %s K", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
+            FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex), x2KDim_,
+                x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)).c_str(),
+            FormatString("when the quant mode is mx, the K dimension of %s must be equal to the K dimension of x1 "
+                "ceildivided by 64, and the K dimension of %s must be equal to the K dimension of x2 ceildivided by 64",
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
     if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
         x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When the quant mode is mx, the last dimension of %s and %s must be 2, \
-actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
-                GetX1ScaleName().c_str(), x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
-                GetX2ScaleName().c_str(), x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("%s last dimension, %s last dimension", GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str(),
+            FormatString("%ld, %ld", x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
+                x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1)).c_str(),
+            FormatString("when the quant mode is mx, the last dimension of %s and %s must be 2",
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
     if (IsFp4Input(x1_, x2_)) {
@@ -687,28 +691,32 @@ bool QuantMatmulChecker::CheckDimValuePerblock() const
     auto x2ScaleDimNum = x2Scale_->GetViewShape().GetDimNum();
     uint64_t groupSizeM = std::max((static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE, 1UL);
     if (x1ScaleDimNum != x1DimNum || x2ScaleDimNum != x2DimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The dimension of %s should be same as the dimension of x1, the dimension of %s should be same as the \
-dimension of x2. Actual dimensions of x1 and x2 are (%zu, %zu), dimensions of %s and %s are (%zu, %zu).",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x1DimNum, x2DimNum, GetX1ScaleName().c_str(),
-                GetX2ScaleName().c_str(), x1ScaleDimNum, x2ScaleDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1, %s, x2, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
+            FormatString("%zuD, %zuD, %zuD, %zuD", x1DimNum, x1ScaleDimNum, x2DimNum, x2ScaleDimNum).c_str(),
+            FormatString("when the quant mode is G-B or B-B, the shape dim of %s must be the same as x1, and the "
+                "shape dim of %s must be the same as x2", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
     for (int64_t index = x1DimNum - BATCH_TAILENDER_DIM; index >= 0; --index) {
         if (x1Scale_->GetViewShape().GetDim(index) != x1_->GetViewShape().GetDim(index)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Batch value of %s should be same as batch value of x1, actual batch of x1 and %s is (%ld, %ld).",
-                    GetX1ScaleName().c_str(), GetX1ScaleName().c_str(), x1_->GetViewShape().GetDim(index),
-                    x1Scale_->GetViewShape().GetDim(index));
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                FormatString("x1 batch dimension, %s batch dimension", GetX1ScaleName().c_str()).c_str(),
+                FormatString("%ld, %ld", x1_->GetViewShape().GetDim(index), x1Scale_->GetViewShape().GetDim(index))
+                    .c_str(),
+                FormatString("when the quant mode is G-B or B-B, the batch dimensions of %s must be equal to x1",
+                    GetX1ScaleName().c_str()).c_str());
             return false;
         }
     }
     for (int64_t index = x2DimNum - BATCH_TAILENDER_DIM; index >= 0; --index) {
         if (x2Scale_->GetViewShape().GetDim(index) != x2_->GetViewShape().GetDim(index)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Batch value of %s should be same as batch value of x2, actual batch of x2 and %s is (%ld, %ld).",
-                    GetX2ScaleName().c_str(), GetX2ScaleName().c_str(), x2_->GetViewShape().GetDim(index),
-                    x2Scale_->GetViewShape().GetDim(index));
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                FormatString("x2 batch dimension, %s batch dimension", GetX2ScaleName().c_str()).c_str(),
+                FormatString("%ld, %ld", x2_->GetViewShape().GetDim(index), x2Scale_->GetViewShape().GetDim(index))
+                    .c_str(),
+                FormatString("when the quant mode is G-B or B-B, the batch dimensions of %s must be equal to x2",
+                    GetX2ScaleName().c_str()).c_str());
             return false;
         }
     }
@@ -720,29 +728,28 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
     auto x1ScaleDim0Size = x1Scale_->GetViewShape().GetDim(0);
     if (x1MDim_ == 1) {
         if (x1ScaleDim0Size != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "When %s, %s both have only one dimension, the shape of %s should be (1) or (m), m represents the \
-size of m dimension of x1, which is 1. Actual shape of %s: (%ld).",
-                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str(),
-                    GetX1ScaleName().c_str(), x1ScaleDim0Size);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                GetX1ScaleName().c_str(), std::to_string(x1ScaleDim0Size).c_str(),
+                FormatString("when %s and %s are 1D and the M dimension of x1 is 1, the shape of %s must be [1]",
+                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
             return false;
         }
     } else {
         if (x1ScaleDim0Size == 1 && !IsInt8Input(x1_, x2_)) { // double scale
             if (x2Scale_->GetViewShape().GetDim(0) != 1 && x2Scale_->GetViewShape().GetDim(0) != x2NDim_) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "When the shape of %s is (1), %s should also be (1) or (n), where n is the size of x2's n \
-dimension, but actual shape is (%ld).",
-                        GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2Scale_->GetViewShape().GetDim(0));
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                    GetX2ScaleName().c_str(), std::to_string(x2Scale_->GetViewShape().GetDim(0)).c_str(),
+                    FormatString("when the shape of %s is [1], the shape of %s must be [1] or [%ld]",
+                        GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_).c_str());
                 return false;
             }
         } else {
             if (x1ScaleDim0Size!= x1MDim_) { // pertoken
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "When %s, %s both have only one dimension, the shape of %s should be (m), m represents \
-the size of m dimension of x1, which is %ld. Actual shape of %s: (%ld).",
-                        GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str(), x1MDim_,
-                        GetX1ScaleName().c_str(), x1ScaleDim0Size);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                    GetX1ScaleName().c_str(), std::to_string(x1ScaleDim0Size).c_str(),
+                    FormatString("when %s and %s are 1D, the shape of %s must be [%ld]",
+                        GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str(), x1MDim_)
+                        .c_str());
                 return false;
             }
         }
@@ -764,8 +771,9 @@ bool QuantMatmulChecker::CheckDimValue() const
         }
     }
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && (x2KDim_ == 1 || x2NDim_ == 1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
-                "It is not supported to convert x2 to private format(FRACTAL_NZ) when the last two dimensions of x2 have 1");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2 K, x2 N",
+            FormatString("%ld, %ld", x2KDim_, x2NDim_).c_str(),
+            "when the format of x2 is FRACTAL_NZ, the last two dimensions of x2 can not be 1");
         return false;
     }
 
@@ -785,11 +793,10 @@ bool QuantMatmulChecker::CheckDimValue() const
         if (!isA4W4PergroupNonSymmetric) {
             CHECK_RET(OpCheckWrongDimension(interfaceType_, X2OFFSET_NAME, x2Offset_, 1UL), false);
             if (x2Offset_->GetViewShape().GetDim(0) != x2NDim_ && x2Offset_->GetViewShape().GetDim(0) != 1) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "The size of %s's 1st dimension should equal to the size x2's n dimension %ld or 1, \
-    but actual is %ld.",
-                    GetX2OffsetName().c_str(), x2NDim_, x2Offset_->GetViewShape().GetDim(0));
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                    GetX2OffsetName().c_str(), std::to_string(x2Offset_->GetViewShape().GetDim(0)).c_str(),
+                    FormatString("the first dimension of %s must be %ld or 1", GetX2OffsetName().c_str(), x2NDim_)
+                        .c_str());
                 return false;
             }
         }
@@ -810,9 +817,9 @@ int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) 
         auto longDimVal = longShapeTensor->GetViewShape().GetDim(i);
         auto shortDimVal = i < vaildOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - vaildOffset);
         if (shortDimVal > 1 && longDimVal > 1 && shortDimVal != longDimVal) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Current short dim value %ld and long dim value %ld are not supported for broadcasting.",
-                    shortDimVal, longDimVal);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                "short batch dimension, long batch dimension", FormatString("%ld, %ld", shortDimVal, longDimVal).c_str(),
+                "the batch dimensions of x1 and x2 must be broadcastable");
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimVal, longDimVal));
@@ -827,16 +834,17 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     auto biasDimNum = bias_->GetViewShape().GetDimNum();
     // 3 is bias with batch dim-num
     if (biasDimNum != 3 && biasDimNum != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor bias's dimension should equal 3 or 1, but it is %zu.", biasDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME,
+            FormatString("%zuD", biasDimNum).c_str(), "the shape dim of bias must be 1D or 3D");
         return false;
     }
     auto biasFirstDim = bias_->GetViewShape().GetDim(0);
     if (biasDimNum == 1) {
         OP_CHECK(
             biasFirstDim == x2NDim_,
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The size of bias's 1st dimension should be equal to the size of x2's n dimension %ld, but it is %ld.",
-                x2NDim_, biasFirstDim),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME,
+                std::to_string(biasFirstDim).c_str(),
+                FormatString("the shape of bias must be [%ld]", x2NDim_).c_str()),
             return false);
         return true;
     }
@@ -845,32 +853,29 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     auto biasThirdDim = bias_->GetViewShape().GetDim(2);
     // output batch need to be only 1 dim when bias dim is 3
     if (batchRecord.size() != 1) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When bias's dimension is 3, inferred out batch dimension should be 1, but inferred out batch dimension is %zu.",
-            batchRecord.size());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            "inferred out batch dimension", std::to_string(batchRecord.size()).c_str(),
+            "when the shape dim of bias is 3D, the inferred out batch dimension must be 1");
         return false;
     }
     OP_CHECK(
         biasSecondDim == 1,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The size of bias's 2nd dimension should be equal to 1, but it is %ld.",
-            biasSecondDim),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias second dimension",
+            std::to_string(biasSecondDim).c_str(), "when the shape dim of bias is 3D, the second dimension of bias must be 1"),
         return false);
     OP_CHECK(
         biasThirdDim == x2NDim_,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "The size of bias's last dimension should be equal to the size of x2's n dimension %ld, but actually is %ld.",
-            x2NDim_, biasThirdDim),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias last dimension",
+            std::to_string(biasThirdDim).c_str(),
+            FormatString("when the shape dim of bias is 3D, the last dimension of bias must be %ld", x2NDim_).c_str()),
         return false);
     OP_CHECK(
         biasFirstDim == inferedOutbatchValue,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "The size of bias's 1st dimension should be equal to the size of out batch dimension, but it is %ld and "
-            "infered out batch dimension's size is %ld.",
-            biasFirstDim, inferedOutbatchValue),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            "bias first dimension, inferred out batch dimension",
+            FormatString("%ld, %ld", biasFirstDim, inferedOutbatchValue).c_str(),
+            "when the shape dim of bias is 3D, the first dimension of bias must be equal to the inferred out batch "
+            "dimension"),
         return false);
     return true;
 }
@@ -887,27 +892,26 @@ bool QuantMatmulChecker::CheckOutShape(bool twoDimMatmulCaseFlag, const std::vec
         outMDim = out_->GetViewShape().GetDim(0);
     }
     if (inferedOutDimNum != outDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Infered output dimension should be equal to actual out dimension. Infered: %zu, actual: %zu.",
-                inferedOutDimNum, outDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            GetInputName(OUT_NAME, interfaceType_).c_str(), FormatString("%zuD", outDimNum).c_str(),
+            FormatString("the shape dim of out must be %zuD", inferedOutDimNum).c_str());
         return false;
     }
     OP_CHECK(outMDim == x1MDim_,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Out's 1st dimension size should be equal to x1's m dimension size, \
-but out 1st dimension size is %ld, the size of x1's m dimension is %ld.",
-                     outMDim, x1MDim_), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "out M, x1 M",
+                 FormatString("%ld, %ld", outMDim, x1MDim_).c_str(),
+                 "the M dimension of out must be equal to the M dimension of x1"), return false);
     OP_CHECK(outNDim == x2NDim_,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Out 2nd dimension should be equal to x2 n dimension, but out 2nd dimension size  is %ld, \
-the size of x2's n dimension is %ld.",
-                     outNDim, x2NDim_), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "out N, x2 N",
+                 FormatString("%ld, %ld", outNDim, x2NDim_).c_str(),
+                 "the N dimension of out must be equal to the N dimension of x2"), return false);
     for (size_t i = 0; i < outDimNum - PENULTIMATE_DIM; i++) {
         OP_CHECK(out_->GetViewShape().GetDim(i) == batchRecord[i],
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "Output dimension should be equal to inferred output dimension. Output dimension is %ld, \
-infered output dimension is %ld, shape index is %zu.",
-                         out_->GetViewShape().GetDim(i), batchRecord[i], i),
+                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                     FormatString("out batch dimension %zu, inferred output batch dimension %zu", i, i).c_str(),
+                     FormatString("%ld, %ld", out_->GetViewShape().GetDim(i), batchRecord[i]).c_str(),
+                     FormatString("the batch dimension %zu of out must be equal to the inferred output batch dimension",
+                         i).c_str()),
                  return false);
     }
     return true;
@@ -918,39 +922,39 @@ bool QuantMatmulChecker::CheckShapeInt4() const
     if (!IsAligned<int64_t>(x1KDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim_).c_str(),
-            "in a4w4 scenario, the k dimension of x1 must be a positive even number");
+            "when the quant mode is A4W4, the K dimension of x1 must be positive and even");
         return false;
     }
     if (transposeX2_ && !IsAligned<int64_t>(x2KDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2KDim_).c_str(),
-            "when transposeX2 is true in a4w4 scenario, the k dimension of x2 must be a positive even number");
+            "when the quant mode is A4W4 and transposeX2 is true, the K dimension of x2 must be positive and even");
         return false;
     }
     if (!transposeX2_ && !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim_).c_str(),
-            "when transposeX2 is false in a4w4 scenario, the n dimension of x2 must be a positive even number");
+            "when the quant mode is A4W4 and transposeX2 is false, the N dimension of x2 must be positive and even");
         return false;
     }
     if (transposeX1_) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1", transposeX1_ ? "true" : "false",
-            "in a4w4 scenario, transposeX1 must be false");
+            "when the quant mode is A4W4, transposeX1 must be false");
         return false;
     }
     if (x2_->GetViewShape().GetDimNum() != X2_FIXED_DIM_NUM_A4W4) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2",
             FormatString("%zuD", x2_->GetViewShape().GetDimNum()).c_str(),
-            "in a4w4 scenario, the shape dim of x2 must be 2");
+            "when the quant mode is A4W4, the shape dim of x2 must be 2D");
         return false;
     }
     if (bias_ != nullptr && bias_->GetViewShape().GetDimNum() != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
             FormatString("%zuD", bias_->GetViewShape().GetDimNum()).c_str(),
-            "in a4w4 scenario, the shape dim of bias must be 1");
+            "when the quant mode is A4W4, the shape dim of bias must be 1D");
         return false;
     }
     return true;
@@ -962,7 +966,7 @@ bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleD
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
             FormatString("%zuD", x1ScaleDim).c_str(),
-            FormatString("when the quant mode is mx, the shape dim of %s must be %zu",
+            FormatString("when the quant mode is mx, the shape dim of %s must be %zuD",
                 GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
         return false;
     }
@@ -970,7 +974,7 @@ bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleD
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
             FormatString("%zuD", x2ScaleDim).c_str(),
-            FormatString("when the quant mode is mx, the shape dim of %s must be %zu",
+            FormatString("when the quant mode is mx, the shape dim of %s must be %zuD",
                 GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
         return false;
     }
@@ -987,7 +991,7 @@ bool QuantMatmulChecker::CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2Sc
             FormatString("%zuD, %zuD", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
             FormatString(
                 "when the quant mode is G-B or B-B, the shape dim of %s must be the same "
-                "as the shape dim of x1; otherwise, the shape dim of %s must be 1",
+                "as the shape dim of x1; otherwise, the shape dim of %s must be 1D",
                 GetX1ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
         return false;
     }
@@ -998,7 +1002,7 @@ bool QuantMatmulChecker::CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2Sc
             FormatString("%zuD, %zuD", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
             FormatString(
                 "when the quant mode is G-B or B-B, the shape dim of %s must be the same "
-                "as the shape dim of x2; otherwise, the shape dim of %s must be 1",
+                "as the shape dim of x2; otherwise, the shape dim of %s must be 1D",
                 GetX2ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1043,7 +1047,7 @@ bool QuantMatmulChecker::CheckGroupSize() const
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize_, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
-            "when the quant mode is not G-B, B-B, or mx, groupSize must be 0 and Torch API "
+            "when the quant mode is other than G-B, B-B, or mx, groupSize must be 0 and Torch API "
             "group_sizes must be [0, 0, 0] or None");
         return false;
     }
@@ -1062,9 +1066,9 @@ bool QuantMatmulChecker::CheckShape() const
         return false;
     }
     OP_CHECK(x1KDim_ == x2KDim_,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input the size of x1's k dimension and size of x2's k dimension \
-should be same, but x1's is %ld, x2's is %ld.",
-                     x1KDim_, x2KDim_), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1 K, x2 K",
+                 FormatString("%ld, %ld", x1KDim_, x2KDim_).c_str(),
+                 "the K dimension of x1 and x2 must be equal"), return false);
 
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
         CHECK_RET(CheckShapeForWeightNz(), false);
@@ -1091,18 +1095,18 @@ bool QuantMatmulChecker::CheckFormatInt4() const
     if (x1_->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", op::ToString(x1_->GetStorageFormat()).GetString(),
-            "in a4w4 scenario, the format of x1 must be ND");
+            "when the quant mode is A4W4, the format of x1 must be ND");
         return false;
     }
     if (isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
-            "in a4w4 weightNz scenario, the format of x2 must be FRACTAL_NZ");
+            "when the quant mode is A4W4 and weight_nz_flag is true, the format of x2 must be FRACTAL_NZ");
         return false;
     } else if (!isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
-            "in a4w4 scenario, the format of x2 must be ND");
+            "when the quant mode is A4W4, the format of x2 must be ND");
         return false;
     }
     return true;
@@ -1296,8 +1300,8 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
             x1Scale_->GetDataType() != op::DataType::DT_FLOAT && x2Scale_->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("input %s is not supported when x1, x2 are INT8 and %s, %s are FLOAT",
-                    GetX2OffsetName().c_str(), GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                FormatString("when x1 and x2 are INT8 and the dtypes of %s and %s are outside FLOAT, %s must be null",
+                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str()).c_str());
             return false;
         }
     }
@@ -1311,13 +1315,13 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
-            "in a4w4 scenario, the dtypes of x1 and x2 must be INT4");
+            "when the quant mode is A4W4, the dtypes of x1 and x2 must be INT4");
         return false;
     }
     if (x2Scale_->GetDataType() != op::DataType::DT_UINT64 && x2Scale_->GetDataType() != op::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            FormatString("in a4w4 scenario without %s, the dtype of %s must be UINT64 or INT64",
+            FormatString("when the quant mode is A4W4 and %s is null, the dtype of %s must be UINT64 or INT64",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1325,7 +1329,7 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(BIAS_NAME, interfaceType_).c_str(),
             op::ToString(bias_->GetDataType()).GetString(),
-            FormatString("in a4w4 scenario without %s, the dtype of bias must be INT32",
+            FormatString("when the quant mode is A4W4 and %s is null, the dtype of bias must be INT32",
                 GetX1ScaleName().c_str()).c_str());
         return false;
     }
@@ -1333,7 +1337,7 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
             op::ToString(out_->GetDataType()).GetString(),
-            "in a4w4 scenario, the dtype of out must be FLOAT16 or BFLOAT16");
+            "when the quant mode is A4W4, the dtype of out must be FLOAT16 or BFLOAT16");
         return false;
     }
     return true;
@@ -1363,7 +1367,14 @@ aclnnStatus QuantMatmulChecker::CheckDtypeOnlyL0c2out() const
     } else if (x1_->GetDataType() == op::DataType::DT_INT8 || (isA4W4_ && x1Scale_ != nullptr)) { // pertoken
         CHECK_RET(CheckOnlyL0c2outPertoken(), ACLNN_ERR_PARAM_INVALID);
     } else {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unexpected quant mode.");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+            FormatString("x1, x2, %s, %s, out", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
+            FormatString("%s, %s, %s, %s, %s", op::ToString(x1_->GetDataType()).GetString(),
+                op::ToString(x2_->GetDataType()).GetString(),
+                x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
+                x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString(),
+                op::ToString(outType_).GetString()).c_str(),
+            "the quant mode determined by x1, x2, x1Scale, x2Scale and out must be supported");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -1403,7 +1414,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel4Int8Input() con
         if (outType_ != op::DataType::DT_INT8) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("when x1, x2 are INT8 and out is not INT8, %s must be null",
+                FormatString("when x1 and x2 are INT8 and the dtype of out is outside INT8, %s must be null",
                     GetX2OffsetName().c_str()).c_str());
             return false;
         }
@@ -1434,7 +1445,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel() const
         if (x2Offset_ != nullptr) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-                FormatString("%s is not supported when x1 and x2 are FLOAT8/HIFLOAT8",
+                FormatString("when x1 and x2 are FLOAT8 or HIFLOAT8, %s must be null",
                     GetX2OffsetName().c_str()).c_str());
             return false;
         }
@@ -1448,7 +1459,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", RemoveDtInDtype(op::ToString(x1_->GetDataType()).GetString()).c_str(),
                 RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str()).c_str(),
-            FormatString("when %s does not exist, the dtypes of x1 and x2 must be the same and must be in "
+            FormatString("when %s is null, the dtypes of x1 and x2 must be the same and must be in "
                 "[INT8, FLOAT8, HIFLOAT8]", GetX1ScaleName().c_str()).c_str());
         return false;
     }
@@ -1499,8 +1510,8 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertoken() const
     if (x2Offset_ != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-            FormatString("input %s is not supported when x1, x2 are INT8 with %s",
-                GetX2OffsetName().c_str(), GetX1ScaleName().c_str()).c_str());
+            FormatString("when x1 and x2 are INT8 with %s, %s must be null",
+                GetX1ScaleName().c_str(), GetX2OffsetName().c_str()).c_str());
         return false;
     }
 
@@ -1539,7 +1550,7 @@ bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1, transposeX2",
             FormatString("%s, %s", transposeX1_ ? "true" : "false", transposeX2_ ? "true" : "false").c_str(),
-            "in a4w4 scenario, transposeX1 must be false and transposeX2 must be true");
+            "when the quant mode is A4W4, transposeX1 must be false and transposeX2 must be true");
         return false;
     }
     return true;
@@ -1552,14 +1563,19 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, OUT_NAME, out_, FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST), false);
     if (IsPerblock(x1_, x2_, x1Scale_, x2Scale_)) {
         if (bias_ != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input bias is unsupported in perblock scenario.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                GetInputName(BIAS_NAME, interfaceType_).c_str(), "not null",
+                "when the quant mode is G-B or B-B, bias must be null");
             return false;
         }
     }
     if (bias_ != nullptr) {
         if (x1Scale_->GetViewShape().GetDim(0) == 1L && x1MDim_ != 1L &&
             x2Scale_->GetViewShape().GetDim(0) == x2NDim_ && x2NDim_ != 1L) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input bias is unsupported.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
+                GetInputName(BIAS_NAME, interfaceType_).c_str(), "not null",
+                FormatString("when the shape of %s is [1] and the shape of %s is [%ld], bias must be null",
+                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_).c_str());
             return false;
         } else {
             CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_FLOAT), false);
@@ -1568,8 +1584,8 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
     if (x2Offset_ != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2OffsetName().c_str(), "not null",
-            FormatString("input %s is not supported when x1, x2 are FLOAT8/HIFLOAT8 and %s, %s are FLOAT",
-                GetX2OffsetName().c_str(), GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+            FormatString("when x1 and x2 are FLOAT8 or HIFLOAT8 and %s and %s are FLOAT, %s must be null",
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str()).c_str());
         return false;
     }
     return true;
@@ -1621,7 +1637,7 @@ bool QuantMatmulChecker::CheckOnlyL0c2ubPertoken() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
             RemoveDtInDtype(op::ToString(outType_).GetString()).c_str(),
-            "when pertokenScaleOptional is not null, the dtype of out must be FLOAT16");
+            "when pertokenScaleOptional exists, the dtype of out must be FLOAT16");
         return false;
     }
     return true;
@@ -1631,9 +1647,11 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
 {
     // 5 represents the aclnnQuantMatmulV5 interface
     if (!IsIntInput(x1_, x2_) && interfaceType_ != 5) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Interface aclnnQuantMatmulV3/V4 only support int8/int4/int32 input, \
-but got %s and %s.",
-                op::ToString(x1_->GetDataType()).GetString(), op::ToString(x2_->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
+            FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
+                op::ToString(x2_->GetDataType()).GetString()).c_str(),
+            "when the interface is aclnnQuantMatmulV3 or aclnnQuantMatmulV4, the dtypes of x1 and x2 must be "
+            "INT8, INT4 or INT32");
         return ACLNN_ERR_PARAM_INVALID;
     }
     switch (npuArch_) {
