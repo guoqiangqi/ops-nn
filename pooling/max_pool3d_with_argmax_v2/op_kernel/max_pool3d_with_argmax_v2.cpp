@@ -19,6 +19,7 @@
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
 #include "./arch35/max_pool3d_with_argmax_v2_simt.h"
+#include "./arch35/max_pool3d_with_argmax_v2_nc_transpose.h"
 #define SIMT_NCDHW_TILING_KEY_INT32 600001
 #define SIMT_NDHWC_TILING_KEY_INT32 600002
 #define SIMT_NCDHW_TILING_KEY_INT64 600011
@@ -26,6 +27,8 @@
 #define BIG_KERNEL_FORMAT_NCHW 611110
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
+#define NC_TRANSPOSE_NO_PAD_KEY 500001
+#define NC_TRANSPOSE_PAD_KEY 500002
 #else
 #include "max_pool3d_with_argmax_v2_nosplit.h"
 #include "max_pool3d_with_argmax_v2_splitd.h"
@@ -123,6 +126,22 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;
         MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, NDHWC, true> op(tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(NC_TRANSPOSE_NO_PAD_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* __restrict tilingData = &tilingDataIn;
+        using namespace MaxPool3DWithArgmaxV2NcTransposeNameSpace;
+        MaxPool3DWithArgmaxV2NcTransposeKernel<DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE> op(pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(NC_TRANSPOSE_PAD_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* __restrict tilingData = &tilingDataIn;
+        using namespace MaxPool3DWithArgmaxV2NcTransposeNameSpace;
+        MaxPool3DWithArgmaxV2NcTransposeKernel<DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE> op(pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
     }
