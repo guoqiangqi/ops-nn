@@ -647,7 +647,7 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup() {
     OP_CHECK(groupCheck, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
               FormatString("inputShape[%ld], weight[%ld]", inputChannelIdx, weightCinIdx),
               FormatString("%ld,%ld", inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx)),
-              FormatString("the shape dim of inputShape[%ld] must equal to (the shape dim of weight[%ld] * groups).",
+              FormatString("the shape dim of inputShape[%ld] must equal to (the shape dim of weight[%ld] times the value of groups).",
               inputChannelIdx, weightCinIdx)), return false);
 
     if (inputShape.GetDim(inputChannelIdx) == params_.groups && (!Ops::NN::AclnnUtil::IsRegbase())){
@@ -656,14 +656,16 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup() {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
         FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
         FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
-        FormatString("the shape dim of gradOutShape[1] must be greater than or equal to the value of groups,"
-        "when the shape dim of inputShape[1] == the value of groups", inputChannelIdx, inputChannelIdx),
+        FormatString("the shape dim of gradOutShape[%ld] must be greater than or equal to the value of groups,"
+        "when the shape dim of inputShape[%ld] == the value of groups", inputChannelIdx, inputChannelIdx),
         ),return false);
 
       OP_CHECK(gradOutShape.GetDim(inputChannelIdx) % params_.groups == 0,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutShape[1], inputShape[1]",
-        (std::to_string(gradOutShape.GetDim(inputChannelIdx)) + "," + std::to_string(inputShape.GetDim(inputChannelIdx))).c_str(),
-        "the shape dim of gradOutShape[1] must be divisible by the value of groups, when the shape dim of inputShape[1] == the value of groups"
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
+        FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
+        FormatString("the shape dim of gradOutShape[%ld] must be divisible by the value of groups,"
+        "when the shape dim of inputShape[%ld] equals to the value of groups", inputChannelIdx, inputChannelIdx)
         ),return false);
     }
 
@@ -712,12 +714,11 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus() {
                             (expectValue.woExpect == gradOutputWVal);
           }
           
-          std::string reason = "shape of gradOutput should equal to [" + std::to_string(gradOutShape.GetDim(0)) + "," + std::to_string(gradOutputCout)
-                                +  "," + std::to_string(expectValue.doExpect) + "," + std::to_string(expectValue.hoExpect) + ","
-                                +  std::to_string(expectValue.woExpect) + "]";
           OP_CHECK(expectCheck, 
-              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(), 
-              reason.c_str()),
+              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+              FormatString("shape of gradOutput should equal to [%ld, %ld,%ld,%ld,%ld]",
+              gradOutShape.GetDim(0), gradOutputCout, expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect
+              )),
               return false);
     }
     return true;
@@ -831,10 +832,9 @@ bool ConvolutionBackwardChecker::CheckParamsDim() {
   auto validDim = [inputDim, paramsDim](bool condition, const char* paramName) -> bool {
     std::string paramNameStr = paramName;
     OP_CHECK(condition,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, paramNameStr + ", input",
-              (std::to_string(paramsDim) + "," + std::to_string(inputDim)).c_str(),
-              "the shape dim of " + paramNameStr + "must be "+ std::to_string(paramsDim) 
-              + ". when the input dim of input is" + std::to_string(inputDim)
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("%s,input", paramNameStr),
+              FormatString("%ld, %ld", paramsDim, inputDim), FormatString("the shape dim of %s must be %ld,"
+              ". when the input dim of input is %ld", paramNameStr, paramsDim, inputDim),
               ),
         return false);
     return true;
@@ -857,9 +857,9 @@ bool ConvolutionBackwardChecker::CheckParamsGroup() {
   auto weightCin = weightShape.GetDim(1);
   int64_t weightCout = weightShape.GetDim(0);
   OP_CHECK((params_.groups != 0 && weightCout % params_.groups == 0),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups, weightShape.GetDim(0)", 
-             (std::to_string(params_.groups) + "," + std::to_string(weightCout)).c_str(), 
-             "weightShape.GetDim(0) should be divisible by groups"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "weight[0]", 
+            FormatString("%ld", weightCout),
+             "the dim of weight[0] should be divisible by groups when the value of groups is not 0"),
         return false);
 
   if (params_.transposed && gradOutShape[0] == 0) {
@@ -869,10 +869,9 @@ bool ConvolutionBackwardChecker::CheckParamsGroup() {
   if (inputChannel != 0 || weightCin != 0) {
     bool channelCheck = (weightCin == 0 || inputChannel % weightCin != 0 || inputChannel / weightCin != params_.groups);
     OP_CHECK(!channelCheck,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape.GetDim(1), weightShape.GetDim(1)", 
-             (std::to_string(inputChannel) + "," + std::to_string(weightCin)).c_str(), 
-             "inputShape.GetDim(1) / weightShape.GetDim(1) should be groups"),
-
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input[1], weight[1]", 
+             FormatString("%ld, %ld", inputChannel, weightCin),
+             "the dim of input[1] must equals to (the dim of weight[1] times the value of groups)"),
         return false);
   }
 
@@ -889,9 +888,11 @@ bool ConvolutionBackwardChecker::CheckShape() {
     int64_t filterDimDilation = (weightShape[i] - 1) * (*params_.dilation)[index] + 1;
     int64_t dimInput = inputShape.GetDim(i) + (*params_.padding)[index] * 2 - filterDimDilation; // 2: pad two dim
     OP_CHECK(dimInput >= 0,
-      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input",
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("input[%ld]",i),
               (std::to_string(inputShape.GetDim(i))).c_str(),
-              "At dimension " + std::to_string(i) + ", (in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1)"
+              FormatString("(in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1) when at dimension %ld,"
+              "current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, dilation=%ld"
+              ,i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index]),
       ),
       return false);
   }

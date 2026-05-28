@@ -277,8 +277,8 @@ bool DeformableConv2dBackwardChecker::CheckShape()
 aclnnStatus DeformableConv2dBackwardChecker::CheckParams()
 {   
     OP_CHECK(npuArch_ == NpuArch::DAV_3510,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "npuArch",
-                    std::to_string(static_cast<uint32_t>(npuArch_)).c_str(), "npuArch should be 3510"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "npuarch",
+                    std::to_string(static_cast<uint32_t>(npuArch_)).c_str(), "npuarch must not be 3510"),
             return false);
 
     CHECK_COND(CheckNotNull(), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
