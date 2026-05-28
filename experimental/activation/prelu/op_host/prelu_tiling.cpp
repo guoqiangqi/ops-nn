@@ -23,113 +23,27 @@
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
-const uint32_t BLOCK_SIZE = 32;
-const uint32_t BUFFER_NUM = 2;
-const uint32_t WS_SYS_SIZE = 0;
-const uint64_t UB_RESERVED_SIZE = 1024;
+constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr uint32_t BLOCK_SIZE = 32U;
+constexpr uint32_t CORE_ALIGN_SIZE = 512U;
+constexpr int64_t MAX_AIV_CORE_NUM = 40;
+constexpr uint64_t MIN_PARALLEL_TILE_NUM = 2U;
+constexpr uint64_t UB_RESERVED_SIZE = 1024U;
+constexpr uint64_t SMALL_L_WEIGHT_REUSE_MAX_INNER_SIZE = 16U;
+constexpr uint64_t SPLIT_C_WEIGHT_REUSE_MAX_INNER_SIZE = 64U;
+constexpr uint64_t LARGE_C_WEIGHT_REUSE_MIN_CHANNEL_SIZE = 32U;
+constexpr uint64_t MIN_SPLIT_C_WEIGHT_REUSE_CORE_NUM = 10U;
 
-struct PreluCompileInfo {};
-
-// 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    // 获取ubsize coreNum
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    coreNum = std::min(coreNum, MAX_AIV_CORE_NUM);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus GetWeightBroadcastInfo(
-    gert::TilingContext* context, const gert::Shape& inputShapeX, int64_t& weightSize, int64_t& channelSize,
-    int64_t& innerSize)
-{
-    auto inputWeight = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputWeight);
-    auto inputShapeWeight = inputWeight->GetStorageShape();
-
-    OP_CHECK_IF(
-        inputShapeWeight.GetDimNum() != 1,
-        OP_LOGE(context, "Prelu: weight must be 1D tensor, got dim num %zu", inputShapeWeight.GetDimNum()),
-        return ge::GRAPH_FAILED);
-
-    weightSize = inputShapeWeight.GetDim(0);
-    OP_CHECK_IF(
-        weightSize <= 0, OP_LOGE(context, "Prelu: weight size must be positive, got %ld", weightSize),
-        return ge::GRAPH_FAILED);
-
-    size_t xDimNum = inputShapeX.GetDimNum();
-    OP_CHECK_IF(
-        xDimNum <= 1, OP_LOGE(context, "Prelu: input x dim num must be greater than 1, got %zu", xDimNum),
-        return ge::GRAPH_FAILED);
-
-    channelSize = inputShapeX.GetDim(1);
-    OP_CHECK_IF(
-        channelSize <= 0, OP_LOGE(context, "Prelu: channel size must be positive, got %ld", channelSize),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        weightSize != 1 && weightSize != channelSize,
-        OP_LOGE(
-            context, "Prelu: weight size must be 1 or match channel size, weight size=%ld, channel size=%ld",
-            weightSize, channelSize),
-        return ge::GRAPH_FAILED);
-
-    innerSize = 1;
-    for (size_t i = 2; i < xDimNum; ++i) {
-        innerSize *= inputShapeX.GetDim(i);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-// 获取属性，shape信息
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
-{
-    // 获取输入shape信息
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = inputX->GetStorageShape();
-
-    auto outZ = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outZ);
-    auto outShapeZ = outZ->GetStorageShape();
-
-    // shape校验
-    bool shapeMatch = true;
-    // 校验维度数一致
-    if (inputShapeX.GetDimNum() != outShapeZ.GetDimNum()) {
-        shapeMatch = false;
-    } else {
-        // 校验每个维度的大小一致
-        size_t dimNum = inputShapeX.GetDimNum();
-        for (size_t i = 0; i < dimNum; i++) {
-            if (inputShapeX.GetDim(i) != outShapeZ.GetDim(i)) {
-                shapeMatch = false;
-                break;
-            }
-        }
-    }
-    // 形状不匹配则报错
-    OP_CHECK_IF(
-        !shapeMatch,
-        OP_LOGE(
-            context, "Prelu: inputx,outputz shape not match! dim num: x=%zu,  z=%zu", inputShapeX.GetDimNum(),
-            outShapeZ.GetDimNum()),
-        return ge::GRAPH_FAILED);
-
-    totalIdx = inputX->GetOriginShape().GetShapeSize();
-    // dtype校验
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    dataType = inputDesc->GetDataType();
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,152 +56,447 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GetShapeAndDtypeInfo(
+    gert::TilingContext* context, int64_t& totalNum, int64_t& weightSize, int64_t& weightMode,
+    int64_t& channelSize, int64_t& innerSize, int64_t& rowNum, ge::DataType& dataType, uint32_t& typeLength)
+{
+    auto inputX = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto inputWeight = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputWeight);
+    auto outputY = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
+
+    auto xShape = inputX->GetStorageShape();
+    auto wShape = inputWeight->GetStorageShape();
+    auto yShape = outputY->GetStorageShape();
+    OP_CHECK_IF(
+        xShape.GetDimNum() != yShape.GetDimNum(), OP_LOGE(context, "Prelu: x/y rank mismatch"),
+        return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
+        OP_CHECK_IF(
+            xShape.GetDim(i) != yShape.GetDim(i), OP_LOGE(context, "Prelu: x/y shape mismatch"),
+            return ge::GRAPH_FAILED);
+    }
+
+    auto xDesc = context->GetInputDesc(0);
+    auto weightDesc = context->GetInputDesc(1);
+    auto yDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+
+    dataType = xDesc->GetDataType();
+    OP_CHECK_IF(
+        dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16,
+        OP_LOGE(context, "Prelu: unsupported dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        weightDesc->GetDataType() != dataType || yDesc->GetDataType() != dataType,
+        OP_LOGE(context, "Prelu: x, weight and y must have the same dtype"), return ge::GRAPH_FAILED);
+
+    ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "Prelu: dtype length is 0"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        wShape.GetDimNum() != 1,
+        OP_LOGE(context, "Prelu: weight must be 1-D, got dim num %zu", wShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    weightSize = wShape.GetDim(0);
+    OP_CHECK_IF(weightSize <= 0, OP_LOGE(context, "Prelu: weight size must be positive"), return ge::GRAPH_FAILED);
+
+    weightMode = 0;
+    channelSize = 1;
+    innerSize = 1;
+    rowNum = 0;
+    if (weightSize != 1) {
+        OP_CHECK_IF(
+            xShape.GetDimNum() < 2,
+            OP_LOGE(context, "Prelu: channel weight requires x rank >= 2"),
+            return ge::GRAPH_FAILED);
+        int64_t batchSize = xShape.GetDim(0);
+        OP_CHECK_IF(
+            batchSize <= 0,
+            OP_LOGE(context, "Prelu: N must be positive, got %ld", batchSize),
+            return ge::GRAPH_FAILED);
+        channelSize = xShape.GetDim(1);
+        OP_CHECK_IF(
+            channelSize <= 0,
+            OP_LOGE(context, "Prelu: channel size must be positive, got %ld", channelSize),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            weightSize != channelSize,
+            OP_LOGE(context, "Prelu: weight size must be 1 or match channel size, weight size=%ld, channel size=%ld",
+                    weightSize, channelSize),
+            return ge::GRAPH_FAILED);
+
+        innerSize = 1;
+        for (size_t i = 2; i < xShape.GetDimNum(); ++i) {
+            int64_t dimValue = xShape.GetDim(i);
+            OP_CHECK_IF(
+                dimValue <= 0,
+                OP_LOGE(context, "Prelu: x dim %zu must be positive, got %ld", i, dimValue),
+                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                innerSize > std::numeric_limits<int64_t>::max() / dimValue,
+                OP_LOGE(context, "Prelu: L exceeds int64 range"),
+                return ge::GRAPH_FAILED);
+            innerSize *= dimValue;
+        }
+        OP_CHECK_IF(
+            static_cast<uint64_t>(batchSize) >
+                static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / static_cast<uint64_t>(channelSize),
+            OP_LOGE(context, "Prelu: rowNum exceeds int64 range"),
+            return ge::GRAPH_FAILED);
+        rowNum = batchSize * channelSize;
+        weightMode = 1;
+    }
+
+    totalNum = inputX->GetOriginShape().GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
+
+static uint64_t GetBufferBytesPerElement(ge::DataType dataType)
+{
+    if (dataType == ge::DT_FLOAT) {
+        return 24U;
+    }
+    if (dataType == ge::DT_FLOAT16) {
+        return 12U;
+    }
+    return 20U;
+}
+
+static uint64_t GetNcWeightReuseBufferBytesPerElement(ge::DataType dataType)
+{
+    if (dataType == ge::DT_FLOAT) {
+        return 28U;
+    }
+    if (dataType == ge::DT_FLOAT16) {
+        return 14U;
+    }
+    return 24U;
+}
+
+static uint64_t GetNcWeightCacheBytesPerElement(ge::DataType dataType, uint32_t typeLength)
+{
+    uint64_t bytes = typeLength;
+    if (dataType == ge::DT_BF16) {
+        bytes += sizeof(float);
+    }
+    return bytes;
+}
+
 static uint64_t CeilDiv(uint64_t value, uint64_t factor)
 {
-    return (value + factor - 1) / factor;
+    return (value + factor - 1U) / factor;
 }
 
-static uint64_t GetBufferBytesPerElement(ge::DataType dataType, bool isVectorPath, uint64_t inputBytes)
+static uint64_t AlignUp(uint64_t value, uint64_t align)
 {
-    if (isVectorPath) {
-        if (dataType == ge::DT_BF16) {
-            return BUFFER_NUM * inputBytes + BUFFER_NUM * inputBytes + BUFFER_NUM * inputBytes + 6U * sizeof(float);
-        }
-        return (BUFFER_NUM + BUFFER_NUM + BUFFER_NUM + 3U) * inputBytes;
-    }
-
-    if (dataType == ge::DT_BF16) {
-        return BUFFER_NUM * inputBytes + BUFFER_NUM * inputBytes + 4U * sizeof(float);
-    }
-    return (BUFFER_NUM + BUFFER_NUM + 2U) * inputBytes;
+    return CeilDiv(value, align) * align;
 }
 
-static uint32_t CalcTileDataNum(uint64_t ubSize, uint64_t bytesPerElement, uint64_t inputBytes)
+static ge::graphStatus CalcTiling(
+    gert::TilingContext* context, uint64_t ubSize, int64_t coreNum, int64_t totalNum, ge::DataType dataType,
+    uint32_t typeLength, int64_t weightMode, int64_t channelSize, int64_t innerSize, int64_t rowNum,
+    PreluTilingData* tiling, uint32_t& usedCoreNum, bool& useSplitLParallel, bool& useNcWeightReuse,
+    bool& useNcSplitCWeightReuse)
 {
+    useSplitLParallel = false;
+    useNcWeightReuse = false;
+    useNcSplitCWeightReuse = false;
+    uint64_t bufferBytesPerElement = GetBufferBytesPerElement(dataType);
     uint64_t usableUbSize = (ubSize > UB_RESERVED_SIZE) ? (ubSize - UB_RESERVED_SIZE) : ubSize;
-    uint64_t blockElementNum = BLOCK_SIZE / inputBytes;
-    uint64_t maxTileDataNum = usableUbSize / bytesPerElement;
-    if (maxTileDataNum < blockElementNum) {
-        return static_cast<uint32_t>(blockElementNum);
-    }
-
-    uint64_t alignedTileDataNum = (maxTileDataNum / blockElementNum) * blockElementNum;
-    return static_cast<uint32_t>(alignedTileDataNum);
-}
-
-static void SplitCoreAndTile(
-    int64_t totalIdx, int64_t coreNum, uint64_t inputBytes, uint32_t tileDataNum, PreluTilingData* tiling,
-    uint32_t& finalCoreNum)
-{
-    uint64_t blockElementNum = BLOCK_SIZE / inputBytes;
-    uint64_t totalBytes = static_cast<uint64_t>(totalIdx) * inputBytes;
-    uint64_t totalBlockNum = CeilDiv(totalBytes, BLOCK_SIZE);
-    uint64_t usedCoreNum = static_cast<uint64_t>(coreNum);
-    if (usedCoreNum > totalBlockNum) {
-        usedCoreNum = totalBlockNum;
-    }
-    if (usedCoreNum == 0) {
-        usedCoreNum = 1;
-    }
-
-    uint64_t smallCoreBlockNum = totalBlockNum / usedCoreNum;
-    uint64_t tailBlockNum = totalBlockNum % usedCoreNum;
-    uint64_t bigCoreBlockNum = smallCoreBlockNum + ((tailBlockNum > 0) ? 1U : 0U);
-    uint64_t smallCoreDataNum = smallCoreBlockNum * blockElementNum;
-    uint64_t bigCoreDataNum = bigCoreBlockNum * blockElementNum;
-
-    uint64_t finalSmallTileNum = (smallCoreDataNum == 0) ? 0 : CeilDiv(smallCoreDataNum, tileDataNum);
-    uint64_t finalBigTileNum = (bigCoreDataNum == 0) ? 0 : CeilDiv(bigCoreDataNum, tileDataNum);
-    uint64_t smallTailDataNum =
-        (finalSmallTileNum == 0) ? 0 : (smallCoreDataNum - (finalSmallTileNum - 1U) * tileDataNum);
-    uint64_t bigTailDataNum = (finalBigTileNum == 0) ? 0 : (bigCoreDataNum - (finalBigTileNum - 1U) * tileDataNum);
-
-    tiling->smallCoreDataNum = static_cast<int64_t>(smallCoreDataNum);
-    tiling->bigCoreDataNum = static_cast<int64_t>(bigCoreDataNum);
-    tiling->tileDataNum = static_cast<int64_t>(tileDataNum);
-    tiling->smallTailDataNum = static_cast<int64_t>(smallTailDataNum);
-    tiling->bigTailDataNum = static_cast<int64_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<int64_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<int64_t>(finalBigTileNum);
-    tiling->tailBlockNum = static_cast<int64_t>(tailBlockNum);
-    tiling->totalNum = totalIdx;
-    finalCoreNum = static_cast<uint32_t>(usedCoreNum);
-}
-
-// tiling 分发入口
-static ge::graphStatus PreluTilingFunc(gert::TilingContext* context)
-{
-    // 1. platform
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
+    uint64_t blockElementNum = BLOCK_SIZE / typeLength;
+    uint64_t maxTileElements = usableUbSize / bufferBytesPerElement;
     OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        maxTileElements < blockElementNum, OP_LOGE(context, "Prelu: UB is too small for one aligned tile"),
         return ge::GRAPH_FAILED);
 
-    // 2. shapes & dtype
-    int64_t totalIdx = 0;
-    ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    uint64_t ubFactor = (maxTileElements / blockElementNum) * blockElementNum;
 
-    // 3. workspace
+    tiling->totalLength = totalNum;
+    tiling->tileLength = static_cast<int64_t>(ubFactor);
+    tiling->channelSize = channelSize;
+    tiling->innerSize = innerSize;
+    tiling->innerSizeAligned = innerSize;
+    tiling->baseRows = 0;
+    tiling->extraRows = 0;
+    tiling->tilesPerRow = 0;
+    tiling->baseTasks = 0;
+    tiling->extraTasks = 0;
+
+    uint64_t coreLimit = static_cast<uint64_t>(coreNum);
+    if (weightMode == 0) {
+        uint64_t coreAlignElementNum = CORE_ALIGN_SIZE / typeLength;
+        uint64_t totalCoreElements = CeilDiv(static_cast<uint64_t>(totalNum), coreLimit);
+        uint64_t blockFactor = (CeilDiv(totalCoreElements, coreAlignElementNum)) * coreAlignElementNum;
+        if (blockFactor == 0) {
+            blockFactor = coreAlignElementNum;
+        }
+        uint64_t finalCoreNum = static_cast<uint64_t>(totalNum) == 0 ? 1U : CeilDiv(static_cast<uint64_t>(totalNum), blockFactor);
+        finalCoreNum = std::min(coreLimit, finalCoreNum);
+
+        uint64_t tailLength = 0;
+        uint64_t formerNum = 0;
+        if (totalNum > 0) {
+            formerNum = finalCoreNum > 0 ? finalCoreNum - 1U : 0U;
+            tailLength = static_cast<uint64_t>(totalNum) - formerNum * blockFactor;
+        }
+
+        tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+        tiling->formerNum = static_cast<int64_t>(formerNum);
+        tiling->formerLength = static_cast<int64_t>(blockFactor);
+        tiling->tailLength = static_cast<int64_t>(tailLength);
+        usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_CHECK_IF(innerSize <= 0, OP_LOGE(context, "Prelu: L must be positive"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        static_cast<uint64_t>(innerSize) > std::numeric_limits<uint64_t>::max() - blockElementNum + 1U,
+        OP_LOGE(context, "Prelu: L is too large to align"),
+        return ge::GRAPH_FAILED);
+    uint64_t innerSizeAligned = CeilDiv(static_cast<uint64_t>(innerSize), blockElementNum) * blockElementNum;
+    OP_CHECK_IF(
+        innerSizeAligned > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+        OP_LOGE(context, "Prelu: aligned L exceeds int64 range"),
+        return ge::GRAPH_FAILED);
+    uint64_t rowNumU64 = static_cast<uint64_t>(rowNum);
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailLength = 0;
+    tiling->innerSizeAligned = static_cast<int64_t>(innerSizeAligned);
+
+    uint64_t batchSize = rowNumU64 / static_cast<uint64_t>(channelSize);
+    bool preferWeightReuseByRow =
+        innerSize == 1 ||
+        (static_cast<uint64_t>(innerSize) <= SPLIT_C_WEIGHT_REUSE_MAX_INNER_SIZE &&
+         static_cast<uint64_t>(channelSize) >= LARGE_C_WEIGHT_REUSE_MIN_CHANNEL_SIZE);
+    if (preferWeightReuseByRow && channelSize > 1 && batchSize > 0) {
+        OP_CHECK_IF(
+            static_cast<uint64_t>(channelSize) >
+                std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(innerSize),
+            OP_LOGE(context, "Prelu: C*L exceeds uint64 range"),
+            return ge::GRAPH_FAILED);
+        uint64_t rowElements = static_cast<uint64_t>(channelSize) * static_cast<uint64_t>(innerSize);
+        uint64_t alignedRowElements = AlignUp(rowElements, blockElementNum);
+        uint64_t alignedChannelSize = AlignUp(static_cast<uint64_t>(channelSize), blockElementNum);
+        uint64_t weightCacheBytesPerElement = GetNcWeightCacheBytesPerElement(dataType, typeLength);
+        bool weightCacheSizeValid = alignedChannelSize <=
+            std::numeric_limits<uint64_t>::max() / weightCacheBytesPerElement;
+        uint64_t weightCacheBytes = weightCacheSizeValid ? alignedChannelSize * weightCacheBytesPerElement : 0U;
+        if (weightCacheSizeValid && weightCacheBytes < usableUbSize) {
+            uint64_t ncMaxTileElements =
+                ((usableUbSize - weightCacheBytes) / GetNcWeightReuseBufferBytesPerElement(dataType) /
+                 alignedRowElements) *
+                alignedRowElements;
+            if (ncMaxTileElements >= alignedRowElements) {
+                uint64_t finalCoreNum = std::min(coreLimit, batchSize);
+                tiling->tileLength = static_cast<int64_t>(ncMaxTileElements);
+                tiling->innerSizeAligned = static_cast<int64_t>(alignedRowElements);
+                tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+                tiling->baseRows = static_cast<int64_t>(batchSize / finalCoreNum);
+                tiling->extraRows = static_cast<int64_t>(batchSize % finalCoreNum);
+                usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+                useNcWeightReuse = true;
+                return ge::GRAPH_SUCCESS;
+            }
+        }
+
+        if (innerSize == 1) {
+            uint64_t splitCBytesPerElement =
+                weightCacheBytesPerElement + GetNcWeightReuseBufferBytesPerElement(dataType);
+            uint64_t maxSplitCElements = usableUbSize / splitCBytesPerElement;
+            uint64_t splitCTileLength = (maxSplitCElements / blockElementNum) * blockElementNum;
+            if (splitCTileLength >= blockElementNum) {
+                uint64_t cTileNum = CeilDiv(static_cast<uint64_t>(channelSize), splitCTileLength);
+                OP_CHECK_IF(
+                    cTileNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                    OP_LOGE(context, "Prelu: split-C tile count exceeds int64 range"),
+                    return ge::GRAPH_FAILED);
+                OP_CHECK_IF(
+                    batchSize > std::numeric_limits<uint64_t>::max() / cTileNum,
+                    OP_LOGE(context, "Prelu: split-C total task count exceeds uint64 range"),
+                    return ge::GRAPH_FAILED);
+                uint64_t totalTaskNum = batchSize * cTileNum;
+                OP_CHECK_IF(
+                    totalTaskNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                    OP_LOGE(context, "Prelu: split-C total task count exceeds int64 range"),
+                    return ge::GRAPH_FAILED);
+                uint64_t finalCoreNum = std::min(coreLimit, totalTaskNum);
+                tiling->tileLength = static_cast<int64_t>(splitCTileLength);
+                tiling->innerSizeAligned = static_cast<int64_t>(splitCTileLength);
+                tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+                tiling->tilesPerRow = static_cast<int64_t>(cTileNum);
+                tiling->baseTasks = static_cast<int64_t>(totalTaskNum / finalCoreNum);
+                tiling->extraTasks = static_cast<int64_t>(totalTaskNum % finalCoreNum);
+                usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+                useNcSplitCWeightReuse = true;
+                return ge::GRAPH_SUCCESS;
+            }
+        } else {
+            uint64_t splitCBytesPerChannel =
+                weightCacheBytesPerElement +
+                GetNcWeightReuseBufferBytesPerElement(dataType) * static_cast<uint64_t>(innerSize);
+            uint64_t maxSplitCChannels = usableUbSize / splitCBytesPerChannel;
+            uint64_t splitCTileChannels = (maxSplitCChannels / blockElementNum) * blockElementNum;
+            if (splitCTileChannels >= blockElementNum) {
+                uint64_t alignedSplitCElements =
+                    AlignUp(splitCTileChannels * static_cast<uint64_t>(innerSize), blockElementNum);
+                uint64_t cTileNum = CeilDiv(static_cast<uint64_t>(channelSize), splitCTileChannels);
+                OP_CHECK_IF(
+                    cTileNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                    OP_LOGE(context, "Prelu: small-L split-C tile count exceeds int64 range"),
+                    return ge::GRAPH_FAILED);
+                OP_CHECK_IF(
+                    batchSize > std::numeric_limits<uint64_t>::max() / cTileNum,
+                    OP_LOGE(context, "Prelu: small-L split-C total task count exceeds uint64 range"),
+                    return ge::GRAPH_FAILED);
+                uint64_t totalTaskNum = batchSize * cTileNum;
+                OP_CHECK_IF(
+                    totalTaskNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                    OP_LOGE(context, "Prelu: small-L split-C total task count exceeds int64 range"),
+                    return ge::GRAPH_FAILED);
+                uint64_t finalCoreNum = std::min(coreLimit, totalTaskNum);
+                if (finalCoreNum >= std::min(coreLimit, MIN_SPLIT_C_WEIGHT_REUSE_CORE_NUM)) {
+                    tiling->tileLength = static_cast<int64_t>(splitCTileChannels);
+                    tiling->innerSizeAligned = static_cast<int64_t>(alignedSplitCElements);
+                    tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+                    tiling->tilesPerRow = static_cast<int64_t>(cTileNum);
+                    tiling->baseTasks = static_cast<int64_t>(totalTaskNum / finalCoreNum);
+                    tiling->extraTasks = static_cast<int64_t>(totalTaskNum % finalCoreNum);
+                    usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+                    useNcSplitCWeightReuse = true;
+                    return ge::GRAPH_SUCCESS;
+                }
+            }
+        }
+    }
+
+    uint64_t minParallelTileLength = CORE_ALIGN_SIZE / typeLength;
+    uint64_t minParallelL = minParallelTileLength * MIN_PARALLEL_TILE_NUM;
+    if (rowNumU64 * 2U <= coreLimit && static_cast<uint64_t>(innerSize) >= minParallelL) {
+        uint64_t targetTilesPerRow = CeilDiv(coreLimit, rowNumU64);
+        uint64_t parallelTileLength =
+            AlignUp(CeilDiv(static_cast<uint64_t>(innerSize), targetTilesPerRow), minParallelTileLength);
+        parallelTileLength = std::max(parallelTileLength, minParallelTileLength);
+        parallelTileLength = std::min(parallelTileLength, ubFactor);
+
+        uint64_t tilesPerRow = CeilDiv(static_cast<uint64_t>(innerSize), parallelTileLength);
+        OP_CHECK_IF(
+            tilesPerRow > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+            OP_LOGE(context, "Prelu: tilesPerRow exceeds int64 range"),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            rowNumU64 > std::numeric_limits<uint64_t>::max() / tilesPerRow,
+            OP_LOGE(context, "Prelu: totalTaskNum exceeds uint64 range"),
+            return ge::GRAPH_FAILED);
+        uint64_t totalTaskNum = rowNumU64 * tilesPerRow;
+        OP_CHECK_IF(
+            totalTaskNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+            OP_LOGE(context, "Prelu: totalTaskNum exceeds int64 range"),
+            return ge::GRAPH_FAILED);
+
+        uint64_t finalCoreNum = std::min(coreLimit, totalTaskNum);
+        uint64_t minBenefitCoreNum = std::min(coreLimit, rowNumU64 * 2U);
+        if (finalCoreNum >= minBenefitCoreNum) {
+            tiling->tileLength = static_cast<int64_t>(parallelTileLength);
+            tiling->tilesPerRow = static_cast<int64_t>(tilesPerRow);
+            tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+            tiling->baseTasks = static_cast<int64_t>(totalTaskNum / finalCoreNum);
+            tiling->extraTasks = static_cast<int64_t>(totalTaskNum % finalCoreNum);
+            usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+            useSplitLParallel = true;
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+
+    uint64_t finalCoreNum = rowNumU64 == 0 ? 1U : std::min(coreLimit, rowNumU64);
+    if (innerSizeAligned > ubFactor) {
+        uint64_t tilesPerRow = CeilDiv(static_cast<uint64_t>(innerSize), ubFactor);
+        OP_CHECK_IF(
+            tilesPerRow > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+            OP_LOGE(context, "Prelu: tilesPerRow exceeds int64 range"),
+            return ge::GRAPH_FAILED);
+        tiling->tilesPerRow = static_cast<int64_t>(tilesPerRow);
+    }
+    tiling->usedCoreNum = static_cast<int64_t>(finalCoreNum);
+    tiling->baseRows = static_cast<int64_t>(rowNumU64 / finalCoreNum);
+    tiling->extraRows = static_cast<int64_t>(rowNumU64 % finalCoreNum);
+    usedCoreNum = static_cast<uint32_t>(finalCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus PreluTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    int64_t totalNum = 0;
+    int64_t weightSize = 1;
+    int64_t weightMode = 0;
+    int64_t channelSize = 1;
+    int64_t innerSize = 1;
+    int64_t rowNum = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
+    uint32_t typeLength = 0;
+    OP_CHECK_IF(
+        GetShapeAndDtypeInfo(context, totalNum, weightSize, weightMode, channelSize, innerSize, rowNum, dataType, typeLength) !=
+            ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAndDtypeInfo error"),
         return ge::GRAPH_FAILED);
 
     PreluTilingData* tiling = context->GetTilingData<PreluTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+
+    uint32_t usedCoreNum = 1;
+    bool useSplitLParallel = false;
+    bool useNcWeightReuse = false;
+    bool useNcSplitCWeightReuse = false;
     OP_CHECK_IF(
-        memset_s(tiling, sizeof(PreluTilingData), 0, sizeof(PreluTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+        CalcTiling(context, ubSize, coreNum, totalNum, dataType, typeLength, weightMode, channelSize, innerSize,
+            rowNum, tiling, usedCoreNum, useSplitLParallel, useNcWeightReuse, useNcSplitCWeightReuse) !=
+            ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CalcTiling error"),
+        return ge::GRAPH_FAILED);
 
-    // Get shape info for weight broadcasting
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = inputX->GetStorageShape();
+    context->SetBlockDim(usedCoreNum);
 
-    int64_t weightSize = 0;
-    int64_t channelSize = 0;
-    int64_t innerSize = 1;
-    OP_CHECK_IF(
-        GetWeightBroadcastInfo(context, inputShapeX, weightSize, channelSize, innerSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWeightBroadcastInfo error"), return ge::GRAPH_FAILED);
-    tiling->weightSize = weightSize;
-    tiling->channelSize = channelSize;
-    tiling->innerSize = innerSize;
-
-    if (weightSize == 1) {
-        context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1));
-    } else {
-        context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
+    uint64_t tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_SCALAR_MODE);
+    if (weightMode == 1) {
+        if (useNcWeightReuse) {
+            tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_CHANNEL_NC_WEIGHT_REUSE_MODE);
+        } else if (useNcSplitCWeightReuse) {
+            tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_CHANNEL_NC_SPLIT_C_WEIGHT_REUSE_MODE);
+        } else if (useSplitLParallel) {
+            tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_CHANNEL_SPLIT_L_PARALLEL_MODE);
+        } else if (tiling->innerSizeAligned <= tiling->tileLength) {
+            tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_CHANNEL_FULL_L_MODE);
+        } else {
+            tilingKey = GET_TPL_TILING_KEY(PRELU_TPL_CHANNEL_SPLIT_L_MODE);
+        }
     }
-
-    // --- safer numeric types ---
-    uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
-    if (typeLength == 0) {
-        OP_LOGE(context, "typeLength is 0");
-        return ge::GRAPH_FAILED;
-    }
-    uint64_t inputBytes = static_cast<uint64_t>(typeLength);
-
-    bool isVectorPath = (weightSize != 1);
-    uint64_t bytesPerElement = GetBufferBytesPerElement(dataType, isVectorPath, inputBytes);
-    uint32_t tileDataNum = CalcTileDataNum(ubSize, bytesPerElement, inputBytes);
-    uint32_t finalCoreNum = 1;
-    SplitCoreAndTile(totalIdx, coreNum, inputBytes, tileDataNum, tiling, finalCoreNum);
-
-    context->SetBlockDim(finalCoreNum);
+    context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取属性，shape信息
 static ge::graphStatus TilingParseForPrelu([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-// tiling注册入口.
+struct PreluCompileInfo {};
+
 IMPL_OP_OPTILING(Prelu).Tiling(PreluTilingFunc).TilingParse<PreluCompileInfo>(TilingParseForPrelu);
+
 } // namespace optiling

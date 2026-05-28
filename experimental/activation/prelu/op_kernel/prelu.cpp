@@ -1,45 +1,40 @@
-/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
 /*!
  * \file prelu.cpp
- * \brief
+ * \brief Prelu 算子 kernel 入口
  */
 
 #include "prelu.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void prelu(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void prelu(GM_ADDR x, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(PreluTilingData);
     GET_TILING_DATA_WITH_STRUCT(PreluTilingData, tilingData, tiling);
-    // bfloat16 uses float32 intermediate computation.
-    if constexpr (std::is_same_v<DTYPE_X, bfloat16_t>) {
-        if constexpr (schMode == 1) {
-            NsPrelu::PreluScalarFp16<DTYPE_X> op;
-            op.Init(x, y, z, &tilingData);
-            op.Process();
-        } else {
-            NsPrelu::PreluFp16<DTYPE_X> op;
-            op.Init(x, y, z, &tilingData);
-            op.Process();
-        }
+
+    AscendC::TPipe pipe;
+#ifdef DTYPE_X
+    NsPrelu::Prelu<DTYPE_X> op;
+#else
+    using KernelDtype = float;
+    NsPrelu::Prelu<KernelDtype> op;
+#endif
+    if constexpr (schMode == PRELU_TPL_CHANNEL_FULL_L_MODE) {
+        op.InitChannel(x, weight, y, &tilingData, &pipe);
+        op.ProcessChannelFullL();
+    } else if constexpr (schMode == PRELU_TPL_CHANNEL_NC_WEIGHT_REUSE_MODE) {
+        op.InitChannelNcWeightReuse(x, weight, y, &tilingData, &pipe);
+        op.ProcessChannelNcWeightReuse();
+    } else if constexpr (schMode == PRELU_TPL_CHANNEL_NC_SPLIT_C_WEIGHT_REUSE_MODE) {
+        op.InitChannelNcSplitCWeightReuse(x, weight, y, &tilingData, &pipe);
+        op.ProcessChannelNcSplitCWeightReuse();
+    } else if constexpr (schMode == PRELU_TPL_CHANNEL_SPLIT_L_MODE) {
+        op.InitChannel(x, weight, y, &tilingData, &pipe);
+        op.ProcessChannelSplitL();
+    } else if constexpr (schMode == PRELU_TPL_CHANNEL_SPLIT_L_PARALLEL_MODE) {
+        op.InitChannelSplitLParallel(x, weight, y, &tilingData, &pipe);
+        op.ProcessChannelSplitLParallel();
     } else {
-        if constexpr (schMode == 1) {
-            NsPrelu::PreluScalar<DTYPE_X> op;
-            op.Init(x, y, z, &tilingData);
-            op.Process();
-        } else {
-            NsPrelu::Prelu<DTYPE_X> op;
-            op.Init(x, y, z, &tilingData);
-            op.Process();
-        }
+        op.InitScalar(x, weight, y, &tilingData, &pipe);
+        op.ProcessScalar();
     }
 }

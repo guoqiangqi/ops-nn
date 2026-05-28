@@ -1,16 +1,6 @@
-/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
 /*!
  * \file prelu_tiling_key.h
- * \brief prelu tiling key declare
+ * \brief Tiling 模板参数定义
  */
 
 #ifndef __PRELU_TILING_KEY_H__
@@ -18,18 +8,24 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-/* Mode场景定义 */
-#define ELEMENTWISE_TPL_SCH_MODE_0 0
-#define ELEMENTWISE_TPL_SCH_MODE_1 1
-/* 继续定义其他Mode场景... */
+#define PRELU_TPL_SCALAR_MODE 0
+#define PRELU_TPL_CHANNEL_FULL_L_MODE 1
+#define PRELU_TPL_CHANNEL_SPLIT_L_MODE 2
+#define PRELU_TPL_CHANNEL_SPLIT_L_PARALLEL_MODE 3
+#define PRELU_TPL_CHANNEL_NC_WEIGHT_REUSE_MODE 4
+#define PRELU_TPL_CHANNEL_NC_SPLIT_C_WEIGHT_REUSE_MODE 5
 
-/* 模板参数 */
 ASCENDC_TPL_ARGS_DECL(
     Prelu,
-    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1));
+    ASCENDC_TPL_UINT_DECL(schMode, 3, ASCENDC_TPL_UI_LIST,
+        PRELU_TPL_SCALAR_MODE, PRELU_TPL_CHANNEL_FULL_L_MODE, PRELU_TPL_CHANNEL_SPLIT_L_MODE,
+        PRELU_TPL_CHANNEL_SPLIT_L_PARALLEL_MODE, PRELU_TPL_CHANNEL_NC_WEIGHT_REUSE_MODE,
+        PRELU_TPL_CHANNEL_NC_SPLIT_C_WEIGHT_REUSE_MODE));
 
-/* 模板参数组合 */
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
-    ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1)));
+    ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+        PRELU_TPL_SCALAR_MODE, PRELU_TPL_CHANNEL_FULL_L_MODE, PRELU_TPL_CHANNEL_SPLIT_L_MODE,
+        PRELU_TPL_CHANNEL_SPLIT_L_PARALLEL_MODE, PRELU_TPL_CHANNEL_NC_WEIGHT_REUSE_MODE,
+        PRELU_TPL_CHANNEL_NC_SPLIT_C_WEIGHT_REUSE_MODE)));
 
 #endif
