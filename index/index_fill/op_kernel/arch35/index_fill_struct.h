@@ -78,7 +78,7 @@ public:
     int64_t tailBlockSize;         // 表示尾块中有多少个元素
     int64_t loopsPerFrontCore;     // 前frontCoreNum个核的单核循环次数
     int64_t loopsPerTailCore;      // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
-    int64_t simtComputeMode;       // 枚举值,0:表示根据p*indicesNum*q进行simt遍历 1:表示根据p*n*q进行simt遍历
+    int64_t simtComputeMode;       // 枚举值,0:表示根据p*n*q进行simt遍历 1:表示根据p*indicesNum*q进行simt遍历
 
 public:
     std::string ToString() const {
