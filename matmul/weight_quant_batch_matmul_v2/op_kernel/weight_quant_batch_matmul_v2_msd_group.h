@@ -1191,9 +1191,9 @@ __aicore__ inline void WeightQuantBatchMatMulV2MsdGroupKernel<
                 }
                 nd2nzParams.dstNzC0Stride = CeilDiv(nd2nzParams.nValue, static_cast<uint16_t>(BLOCK_CUBE)) * BLOCK_CUBE;
                 if (IsSameType<wType, int4b_t>::value) {
-                    DataCopy(bL1Tensor, wGlobal_[(kOffset * tiling_->nSize + nBaseOffset) >> 1], nd2nzParams);
+                    DataCopy(bL1Tensor, wGlobal_[(static_cast<uint64_t>(kOffset) * tiling_->nSize + nBaseOffset) >> 1], nd2nzParams);
                 } else {
-                    DataCopy(bL1Tensor, wGlobal_[kOffset * tiling_->nSize + nBaseOffset], nd2nzParams);
+                    DataCopy(bL1Tensor, wGlobal_[static_cast<uint64_t>(kOffset) * tiling_->nSize + nBaseOffset], nd2nzParams);
                 }
             } else {
                 CopyInBL1Nz(bL1Tensor, kOffset, nBaseOffset, tiling_->groupSize, singleCoreRealN);
