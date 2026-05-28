@@ -28,6 +28,9 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
     for (auto i : shape) {
+        if (i != 0 && shapeSize > INT64_MAX / i) {
+            return -1;
+        }
         shapeSize *= i;
     }
     return shapeSize;

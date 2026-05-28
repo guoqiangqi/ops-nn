@@ -274,3 +274,24 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1)
         false, "rint", 36, 1,
         ge::GRAPH_SUCCESS);
 }
+
+TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_no_group_index_batch)
+{
+    ge::DataType xDtype = ge::DT_BF16;
+    ge::DataType yGradDtype = ge::DT_BF16;
+    ge::DataType y1Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale1Dtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType y2Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{2, 128, 2048}, {2, 128, 2048}};
+    gert::StorageShape yGradShape = {{2, 128, 1024}, {2, 128, 1024}};
+    gert::StorageShape y1Shape = {{2, 128, 2048}, {2, 128, 2048}};
+    gert::StorageShape mxScale1Shape = {{2, 128, 32, 2}, {2, 128, 32, 2}};
+    gert::StorageShape y2Shape = {{2, 128, 2048}, {2, 128, 2048}};
+    gert::StorageShape mxScale2Shape = {{2, 2, 2048, 2}, {2, 2, 2048, 2}};
+    ExecuteTestCase(
+        xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
+        xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
+        true, "rint", 36, 1,
+        ge::GRAPH_SUCCESS);
+}

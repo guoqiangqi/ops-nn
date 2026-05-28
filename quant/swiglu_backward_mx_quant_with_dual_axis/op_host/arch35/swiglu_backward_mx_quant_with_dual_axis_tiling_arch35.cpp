@@ -42,7 +42,7 @@ constexpr int64_t INDEX_OUTPUT_MX_SCALE2 = 3;
 
 // Numeric constants
 constexpr int64_t DIGIT_TWO = 2;
-constexpr int64_t DIGIT_HTREE = 3;
+constexpr int64_t DIGIT_THREE = 3;
 constexpr int64_t DB = 2; // 开db
 constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_256 = 256;
@@ -513,8 +513,9 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     int64_t gradXUb = gradXTileSize * tilingParams_.dtypeSize; // grad_x [64, 256] compute buffer
     int64_t y1Ub = gradXTileSize * DB; // x_grad1 [64, 256] FP8 output, DB=2
     int64_t y2Ub = y1Ub;
-    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB; // axis=-1 scale, 64 rows * 32B align * DB
-    int64_t scale2Ub = gradXTileSize / BLOCK_SIZE * DIGIT_TWO * DB; // axis=-2 scale, 256 cols interleaved * DB
+    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB * DIGIT_TWO; // axis=-1 scale A+B queues, DB=2
+    int64_t scale2Ub = (tilingParams_.blockW * DIGIT_TWO) *
+        ((tilingParams_.splitBlockH / SPLIT_BLOCK_H) * DIGIT_TWO) * DB; // axis=-2 scale, DB=2
     int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE; // tmp 1/scale1
     int64_t tmpScale2Ub = gradXTileSize / BLOCK_SIZE * DIGIT_TWO * tilingParams_.dtypeSize; // tmp 1/scale2
     int64_t allNeedUb = xUb + yGradUb + gradXUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
