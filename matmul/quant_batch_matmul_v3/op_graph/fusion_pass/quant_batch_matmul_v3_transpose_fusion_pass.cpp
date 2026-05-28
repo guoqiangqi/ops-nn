@@ -18,6 +18,7 @@
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -485,7 +486,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return FAILED;
     }
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90100000)
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
     // if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
     //         limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
     //     OP_LOGW(PASS_NAME, "Failed to report fusion result.");
