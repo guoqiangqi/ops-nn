@@ -9,6 +9,7 @@
  */
 #include "deformable_conv2d_backward_checker.h"
 #include "convolution_backward_checker.h"
+#include "log/log.h"
 
 namespace Ops {
 namespace NN {

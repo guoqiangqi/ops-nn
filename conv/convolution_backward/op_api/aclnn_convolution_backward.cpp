@@ -44,6 +44,7 @@
 #include "acl/acl_rt.h"
 #include "deformable_conv2d_backward_checker.h"
 #include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
+#include "log/log.h"
 
 using namespace op;
 using namespace l0op;

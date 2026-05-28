@@ -9,6 +9,7 @@
  */
 
 #include "convtbc_backward_checker.h"
+#include "log/log.h"
 
 using namespace op;
 

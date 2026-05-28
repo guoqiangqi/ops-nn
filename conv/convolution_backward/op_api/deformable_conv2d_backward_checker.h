@@ -29,7 +29,6 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "runtime/context.h"
-#include "log/log.h"
 
 namespace Ops {
 namespace NN {
