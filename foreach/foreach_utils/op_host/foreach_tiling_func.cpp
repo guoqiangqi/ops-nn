@@ -40,16 +40,6 @@ static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachAcosTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ACOS_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachAddListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -174,15 +164,6 @@ static ge::graphStatus Tiling4ForeachDivScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachErfcTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ERFC_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachLerpListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -196,8 +177,6 @@ static ge::graphStatus Tiling4ForeachLerpScalarTiling(gert::TilingContext* conte
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
-
-
 
 static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* context)
 {
@@ -244,8 +223,6 @@ static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* c
     }
     return tilingObject.RunBigScalarKernelTiling();
 }
-
-
 
 static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
 {
@@ -358,10 +335,6 @@ IMPL_OP_OPTILING(ForeachCopy)
     .Tiling(Tiling4ForeachCopyTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachAcos)
-    .Tiling(Tiling4ForeachAcosTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachAddList)
     .Tiling(Tiling4ForeachAddListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
@@ -426,10 +399,6 @@ IMPL_OP_OPTILING(ForeachDivScalar)
 
 IMPL_OP_OPTILING(ForeachDivScalarList)
     .Tiling(Tiling4ForeachDivScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachErfc)
-    .Tiling(Tiling4ForeachErfcTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachLerpList)
