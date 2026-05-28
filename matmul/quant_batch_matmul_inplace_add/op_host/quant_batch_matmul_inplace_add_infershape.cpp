@@ -76,7 +76,11 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(
+<<<<<<< HEAD
         opName, "x1_shape: %s", "x2_shape: %s",
+=======
+        context->GetNodeName(), "x1_shape: %s, x2_shape: %s",
+>>>>>>> ce7833d89 (修改review意见)
         Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
 
     auto yShape = context->GetInputShape(YREF_INDEX);

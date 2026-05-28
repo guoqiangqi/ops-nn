@@ -460,7 +460,7 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "In mx quantification and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 should both be greater "
-            "than 2. However, they are % ld and % ld.",
+            "than 2. However, they are %ld and %ld.",
             x1KDim_, x2KDim_);
         return false;
     }
