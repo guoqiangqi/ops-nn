@@ -16,6 +16,7 @@
  */
 
 #include <algorithm>
+#include "util/math_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
@@ -105,7 +106,7 @@ static ge::graphStatus ForeachErfcTilingFunc(gert::TilingContext* context)
     int64_t maxNeededCoreNum = (totalElements + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS;
     int64_t needCoreNum = std::min(coreNum, maxNeededCoreNum);
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
-    int64_t perCoreElements = (totalElements + needCoreNum - 1) / needCoreNum;
+    int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, needCoreNum);
 
     tilingData->needCoreNum = static_cast<int32_t>(needCoreNum);
     tilingData->tensorCount = static_cast<int32_t>(tensorNum);

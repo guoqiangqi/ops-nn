@@ -16,6 +16,7 @@
  */
 
 #include <vector>
+#include "util/math_util.h"
 #include <algorithm>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -137,7 +138,7 @@ static ge::graphStatus ForeachCopyTilingFunc(gert::TilingContext* context)
     int64_t perCoreElements = std::max(SINGLE_CORE_MIN_ELEMENTS,
         (totalElements + coreNum - 1) / coreNum);
     perCoreElements = ((perCoreElements + ALIGN_SIZE - 1) / ALIGN_SIZE) * ALIGN_SIZE;
-    int64_t needCoreNum = (totalElements + perCoreElements - 1) / perCoreElements;
+    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
 
     tilingData->needCoreNum = static_cast<int32_t>(needCoreNum);
