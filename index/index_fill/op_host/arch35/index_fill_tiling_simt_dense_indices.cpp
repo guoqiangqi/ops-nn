@@ -168,7 +168,6 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
 {
-    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetTilingKey enter 01");
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;

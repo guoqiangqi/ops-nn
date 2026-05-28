@@ -103,6 +103,7 @@ __aicore__ inline void ZeroMemory(GlobalTensor<int8_t>& tensor, uint64_t length)
 template <typename INDEX_TYPE>
 __aicore__ inline INDEX_TYPE GetFrontSentinelValue(INDEX_TYPE first)
 {
+    // 获取前向区域的哨兵值: 只要哨兵值与首元素值不同，则是合适的哨兵值
     INDEX_TYPE minValue = INDEX_TYPE_MIN<INDEX_TYPE>;
     return (minValue == first) ? static_cast<INDEX_TYPE>(minValue - 1) : minValue;
 }
@@ -110,6 +111,7 @@ __aicore__ inline INDEX_TYPE GetFrontSentinelValue(INDEX_TYPE first)
 template <typename INDEX_TYPE>
 __aicore__ inline INDEX_TYPE GetTailSentinelValue(INDEX_TYPE last)
 {
+    // 获取后向区域的哨兵值: 只要哨兵值与尾元素不同，则是合适的哨兵值
     INDEX_TYPE maxValue = INDEX_TYPE_MAX<INDEX_TYPE>;
     return (maxValue == last) ? static_cast<INDEX_TYPE>(maxValue + 1) : maxValue;
 }
