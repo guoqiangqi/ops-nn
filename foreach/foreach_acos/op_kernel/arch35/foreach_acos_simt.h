@@ -22,6 +22,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
@@ -118,15 +119,15 @@ inline void ForeachAcosSimtKernel(
 
     // Per-core continuous allocation (MDE Section 2.1, 6.1):
     // flatIdx = coreIdx * perCoreElements + threadIdx + k * THREAD_NUM
-    int32_t coreIdx = static_cast<int32_t>(AscendC::Simt::GetBlockIdx());
+    int32_t coreIdx = static_cast<int32_t>(blockIdx.x);
     int64_t coreStart = static_cast<int64_t>(coreIdx) * perCoreElements;
     int64_t coreEnd = (coreStart + perCoreElements > totalElements)
                           ? totalElements
                           : (coreStart + perCoreElements);
 
-    for (int64_t flatIdx = coreStart + static_cast<int64_t>(AscendC::Simt::GetThreadIdx());
+    for (int64_t flatIdx = coreStart + static_cast<int64_t>(threadIdx.x);
          flatIdx < coreEnd;
-         flatIdx += static_cast<int64_t>(AscendC::Simt::GetThreadNum()))
+         flatIdx += static_cast<int64_t>(blockDim.x))
     {
         // Step 1: flat index → tensor index + local offset via binary search (MDE Section 5.4)
         int32_t tensorIdx = PrefixSumUpperBound(prefixSums, tensorNum, flatIdx);
@@ -166,8 +167,8 @@ __aicore__ inline void Process(GM_ADDR workspace, GM_ADDR tiling, GM_ADDR inputL
     }
 
     // 3. Launch SIMT kernel (MDE Section 5.2)
-    AscendC::Simt::VF_CALL<ForeachAcosSimtKernel<T>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
+    asc_vf_call<ForeachAcosSimtKernel<T>>(
+        dim3(THREAD_NUM),
         needCoreNum, tensorNum, totalElements, perCoreElements,
         prefixSums, inputList, outputList);
 }
