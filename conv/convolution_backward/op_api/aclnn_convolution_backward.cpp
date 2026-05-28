@@ -45,6 +45,7 @@
 #include "deformable_conv2d_backward_checker.h"
 #include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 using namespace op;
 using namespace l0op;
