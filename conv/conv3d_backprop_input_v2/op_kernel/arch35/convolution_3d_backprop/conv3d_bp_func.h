@@ -703,6 +703,40 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
 }
 
 template <class Intf>
+static __aicore__ inline void InitFirstIterState(Intf* self)
+{
+    auto& ctx = self->ctx;
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        ctx.groupIterIdx_ = 0;
+    }
+    ctx.needComputeFlag_ = true;
+    ctx.curMIdx_ = 0;
+    ctx.curNIdx_ = 0;
+    ctx.curDinIdx_ = ctx.curDinStartIdx_;
+    ctx.curDkIdx_ = 0;
+    ctx.curHoIdx_ = ctx.curHoStartIdx_;
+    ctx.isFirstIter_ = false;
+    ctx.isLoadA1_ = true;
+    ctx.isFreeA1_ = false;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        ctx.rearrangeHIndex_ = 0;
+        ctx.rearrangeWIndex_ = 0;
+        ctx.splitHIndex_ = ctx.splitHStartIndex_;
+        ctx.splitWIndex_ = ctx.splitWStartIndex_;
+        if (ctx.tiling_->dk > 1) {
+            ctx.isLoadB1_ = true;
+            ctx.isFreeB1_ = false;
+        }
+    } else {
+        if (!ctx.isB1FullLoadFlag_ || ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag || !ctx.enableFullLoad_ ||
+            ctx.tiling_->group != 1) {
+            ctx.isLoadB1_ = true;
+            ctx.isFreeB1_ = false;
+        }
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void UpdateSplitKTail(Intf* self, uint32_t kIdx)
 {
     if (kIdx + self->ctx.kSegment_ < self->ctx.tiling_->coutG) {
