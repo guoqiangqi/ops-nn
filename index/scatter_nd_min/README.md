@@ -81,3 +81,8 @@
   - indices至少是2维，其最后1维的大小不能超过varRef的维度大小。
   - 假设indices最后1维的大小是a，则updates的shape等于indices除最后1维外的shape加上varRef除前a维外的shape。举例：varRef的shape是(4, 5, 6)，indices的shape是(3, 2)，则updates的shape必须是(3, 6)。
 
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式 | [test_geir_scatter_nd_min](examples/test_geir_scatter_nd_min.cpp) | 通过 GE IR 构图方式调用 ScatterNdMin 算子。 |
