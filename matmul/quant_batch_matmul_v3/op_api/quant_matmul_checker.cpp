@@ -361,7 +361,7 @@ bool QuantMatmulChecker::IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) c
 
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors_);
     if (bias != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME, "not null",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias", "not null",
             "when the quant mode is A4W4 pergroup non-symmetric, bias must be null");
         return false;
     }
@@ -834,7 +834,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     auto biasDimNum = bias_->GetViewShape().GetDimNum();
     // 3 is bias with batch dim-num
     if (biasDimNum != 3 && biasDimNum != 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
             FormatString("%zuD", biasDimNum).c_str(), "the shape dim of bias must be 1D or 3D");
         return false;
     }
@@ -842,7 +842,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     if (biasDimNum == 1) {
         OP_CHECK(
             biasFirstDim == x2NDim_,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", BIAS_NAME,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
                 std::to_string(biasFirstDim).c_str(),
                 FormatString("the shape of bias must be [%ld]", x2NDim_).c_str()),
             return false);
