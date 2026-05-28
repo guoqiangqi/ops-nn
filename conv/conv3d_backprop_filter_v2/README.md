@@ -33,6 +33,8 @@
 | dilations | 可选属性 | <ul><li>一个包含5个整数的元组/列表，表示输入各维度的膨胀（空洞）因子。</li><li>轴顺序与特征图格式一致。</li><li>默认值为 [1,1,1,1,1]。</li></ul> | -  | -  |
 | groups | 可选属性  |  <ul><li>整数，有效范围是[1,65535]，默认值为1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>目前要求$c_{in}$与$c_{out}$均能被'groups'整除。</li><li>当'groups'不为1时，不支持HIFLOAT8。</li></ul>  | INT | - |
 | data_format | 可选属性 | <ul><li>字符串，取值必须为["NDHWC","NCDHW"]之一，默认"NDHWC"。各字母含义：batch(N)、depth(D)、height(H)、width(W)、channels(C)。</li><li>用于指定'x'与'out_backprop'的数据排布格式。</li></ul> | STRING | - |
+| enable_hf32 | 可选属性 | <ul><li>可选的 bool 参数。用于启用 hf32 计算。</li><li>如果为 true，启用 hf32 计算，否则禁用 hf32 计算。默认值为 false。</li></ul> | BOOL | - |
+| output_padding | 可选属性 | <ul><li>一个包含5个整数的元组或列表，指定输出形状末尾额外增加的尺寸。</li><li>默认值为 [0, 0, 0, 0, 0]。</li></ul> | - | - |
 | y | 输出 | <ul><li>相当于公式中的$\frac{\partial L}{\partial w_{c_{out}, c_{in}, r, p, q}}$。</li><li>其形状由'filter_size'给出。</li></ul>  |  FLOAT32  | NCDHW、NDHWC、DHWCN |
 
 ## 约束说明
