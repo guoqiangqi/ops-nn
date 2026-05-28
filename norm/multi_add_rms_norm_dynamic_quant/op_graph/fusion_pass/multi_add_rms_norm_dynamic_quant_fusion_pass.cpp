@@ -110,12 +110,41 @@ static Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<Subgra
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
 
+static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Const")
+        .Name("Const")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+static es::EsTensorHolder BuildReshapeNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Reshape")
+        .Name("Reshape")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
 static void MakePatternForMultiAddRmsNormDynamicQuant(
     std::vector<PatternUniqPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
 {
-    auto graph_bdr = es::EsGraphBuilder(
-        "patternForMulti%dAddRmsNorm%dDynamicQuant%sReshape", p_num_add_nodes, p_num_smooth,
-        p_has_reshape ? "Has" : "No");
+    std::string pattern_name = "pattern" + std::to_string(p_num_add_nodes) + "Add" +
+        std::to_string(p_num_smooth) + "DQ" + (p_has_reshape ? "Reshape" : "");
+    auto graph_bdr = es::EsGraphBuilder(pattern_name.c_str());
     auto dummy_bdr = es::EsGraphBuilder("dummy");
 
     auto x1_0 = graph_bdr.CreateInput(0);
@@ -150,7 +179,7 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
 
     auto [x, y] = es::AddRmsNorm(x1, x2, gamma);
 
-    auto y_reshape = p_has_reshape ? es::Reshape(y, es::Const(graph_bdr)) : y;
+    auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, y, BuildConstNode(graph_bdr)) : y;
 
     auto [y1, scale1] = p_num_smooth == 0 ? es::DynamicQuant(y_reshape) : es::DynamicQuant(y_reshape, smooth1);
 
@@ -166,13 +195,14 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
     }
 }
 
-static std::tuple<int64_t, int64_t> GetMatchedNodes(
-    const std::vector<NodeIo>& input_nodes, std::vector<NodeIo>& matched_adds, std::vector<NodeIo>& matched_addrns,
-    std::vector<NodeIo>& matched_reshapes)
+static std::tuple<int64_t, int64_t, bool> GetMatchedNodes(
+    const std::vector<NodeIo>& input_nodes, std::vector<NodeIo>& matched_adds,
+    std::vector<NodeIo>& matched_addrns)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "GetMatchedNodes for specify subgraph.");
     int64_t p_add_num = 0;
     int64_t p_smooth_num = 0;
+    bool has_reshape = false;
     for (const auto& input_node : input_nodes) {
         AscendString node_type;
         input_node.node.GetType(node_type);
@@ -187,16 +217,17 @@ static std::tuple<int64_t, int64_t> GetMatchedNodes(
         }
         if (node_type == "DynamicQuant") {
             p_smooth_num++;
-            // find preceding node
             auto prev_node = input_node.node.GetInDataNodesAndPortIndexs(0);
-            AscendString prev_node_name;
-            prev_node.first->GetType(prev_node_name);
-            if (prev_node_name == "Reshape") {
-                matched_reshapes.emplace_back(prev_node);
+            if (prev_node.first != nullptr) {
+                AscendString prev_node_name;
+                prev_node.first->GetType(prev_node_name);
+                if (prev_node_name == "Reshape") {
+                    has_reshape = true;
+                }
             }
         }
     }
-    return std::make_tuple(p_add_num, p_smooth_num);
+    return std::make_tuple(p_add_num, p_smooth_num, has_reshape);
 }
 
 static bool IsMaxAdd(const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num)
@@ -249,10 +280,10 @@ static bool IsMaxSubGraph(
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSubGraph for specify subgraph.");
     std::vector<NodeIo> matched_adds;
     std::vector<NodeIo> matched_addrns;
-    std::vector<NodeIo> matched_reshapes;
 
-    std::tie(patern_add_num, patern_smooth_num) =
-        GetMatchedNodes(input_nodes, matched_adds, matched_addrns, matched_reshapes);
+    bool has_reshape = false;
+    std::tie(patern_add_num, patern_smooth_num, has_reshape) =
+        GetMatchedNodes(input_nodes, matched_adds, matched_addrns);
 
     if (!IsMaxAdd(input_nodes, patern_add_num)) {
         OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxAdd failed.");
@@ -263,7 +294,7 @@ static bool IsMaxSubGraph(
         return false;
     }
 
-    out_has_reshape = matched_reshapes.size() > 0;
+    out_has_reshape = has_reshape;
     return true;
 }
 
@@ -274,7 +305,7 @@ static GNode BuildFusedNode(
     auto graph = replace_bdr.GetCGraphBuilder()->GetGraph();
 
     // Build IrDefInputs dynamically: x1[0..add_num] + x2 + gamma + smooth_scale1? + smooth_scale2?
-    std::vector<std::tuple<std::string, int, std::string>> ir_inputs;
+    std::vector<es::CompliantNodeBuilder::IrInputDef> ir_inputs;
     for (int64_t i = 0; i <= add_num; i++) {
         ir_inputs.push_back({"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""});
     }
@@ -321,18 +352,18 @@ static UniqueGraphPtr BuildReplaceGraph(
 
     std::vector<es::EsTensorHolder> outputs;
     if (has_reshape) {
-        auto const_y = es::Const(replace_bdr);
-        auto const_norm = es::Const(replace_bdr);
-        auto const_scale = es::Const(replace_bdr);
-        outputs.emplace_back(es::Reshape(get_output(OUTPUT_IDX_Y1), const_y));
+        auto const_y = BuildConstNode(replace_bdr);
+        auto const_norm = BuildConstNode(replace_bdr);
+        auto const_scale = BuildConstNode(replace_bdr);
+        outputs.emplace_back(BuildReshapeNode(replace_bdr, get_output(OUTPUT_IDX_Y1), const_y));
         if (smooth_num == 2) {
-            outputs.emplace_back(es::Reshape(get_output(OUTPUT_IDX_Y2), const_y));
+            outputs.emplace_back(BuildReshapeNode(replace_bdr, get_output(OUTPUT_IDX_Y2), const_y));
         }
         outputs.emplace_back(get_output(OUTPUT_IDX_X));
-        outputs.emplace_back(es::Reshape(get_output(OUTPUT_IDX_Y), const_norm));
-        outputs.emplace_back(es::Reshape(get_output(OUTPUT_IDX_SCALE1), const_scale));
+        outputs.emplace_back(BuildReshapeNode(replace_bdr, get_output(OUTPUT_IDX_Y), const_norm));
+        outputs.emplace_back(BuildReshapeNode(replace_bdr, get_output(OUTPUT_IDX_SCALE1), const_scale));
         if (smooth_num == 2) {
-            outputs.emplace_back(es::Reshape(get_output(OUTPUT_IDX_SCALE2), const_scale));
+            outputs.emplace_back(BuildReshapeNode(replace_bdr, get_output(OUTPUT_IDX_SCALE2), const_scale));
         }
     } else {
         outputs.emplace_back(get_output(OUTPUT_IDX_Y1));

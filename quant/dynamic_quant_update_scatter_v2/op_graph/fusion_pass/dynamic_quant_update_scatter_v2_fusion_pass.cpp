@@ -39,6 +39,7 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
+#include "compliant_node_builder.h"
 
 using namespace ge;
 using namespace fe;
@@ -60,6 +61,61 @@ static const std::string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
 
+static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Const")
+        .Name("Const")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+static es::EsTensorHolder BuildReshapeNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Reshape")
+        .Name("Reshape")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+static es::EsTensorHolder BuildNegNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Neg")
+        .Name("Neg")
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+static es::EsTensorHolder BuildUnsqueezeNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Unsqueeze")
+        .Name("Unsqueeze")
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
 static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr>& pattern_graphs)
 {
     auto graph_builder = es::EsGraphBuilder("patternForDynamicQuantUpdateScatterV2");
@@ -68,26 +124,26 @@ static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr
     auto In0 = graph_builder.CreateInput(2);
     auto In1 = graph_builder.CreateInput(3);
     auto In2 = graph_builder.CreateInput(4);
-    auto Const0 = es::Const(graph_builder);
-    auto Const1 = es::Const(graph_builder);
-    auto Const2 = es::Const(graph_builder);
-    auto Const3 = es::Const(graph_builder);
+    auto Const0 = BuildConstNode(graph_builder);
+    auto Const1 = BuildConstNode(graph_builder);
+    auto Const2 = BuildConstNode(graph_builder);
+    auto Const3 = BuildConstNode(graph_builder);
 
     auto [y, scale, offset] = es::DynamicQuantV2(x);
-    y = es::Reshape(y, Const0);
+    y = BuildReshapeNode(graph_builder, y, Const0);
     y = es::Bitcast(y, DT_INT32);
-    y = es::Reshape(y, Const1);
+    y = BuildReshapeNode(graph_builder, y, Const1);
     y = es::Scatter(In0, indices, y, "update");
-    y = es::Reshape(y, Const2);
+    y = BuildReshapeNode(graph_builder, y, Const2);
     y = es::Bitcast(y, DT_INT4);
-    y = es::Reshape(y, Const3); // var
+    y = BuildReshapeNode(graph_builder, y, Const3); // var
 
     scale = es::Scatter(In1, indices, scale, "update");
-    scale = es::Unsqueeze(scale); // var_scale
+    scale = BuildUnsqueezeNode(graph_builder, scale); // var_scale
 
-    offset = es::Neg(offset);
+    offset = BuildNegNode(graph_builder, offset);
     offset = es::Scatter(In2, indices, offset, "update");
-    offset = es::Unsqueeze(offset); // var_offset
+    offset = BuildUnsqueezeNode(graph_builder, offset); // var_offset
 
     auto graph = graph_builder.BuildAndReset({y, scale, offset});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));

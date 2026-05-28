@@ -14,10 +14,40 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "platform_info_stub.h"
+#include "compliant_node_builder.h"
 
 using namespace ge;
 using namespace fe;
 using namespace fusion;
+
+static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Const")
+        .Name("Const")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+static es::EsTensorHolder BuildReshapeNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Reshape")
+        .Name("Reshape")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
 
 class multi_add_rms_norm_dynamic_quant_fusion_test : public testing::Test {
 protected:
@@ -126,7 +156,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     auto add1 = es::Add(x1_0, x1_1);
     auto add2 = es::Add(add1, x1_2);
     auto [y, x_out] = es::AddRmsNorm(add2, x2, gamma);
-    auto smooth_reshaped = es::Reshape(y, es::Const(graph_builder));
+    auto smooth_reshaped = BuildReshapeNode(graph_builder, y, BuildConstNode(graph_builder));
     auto [y1, scale1] = es::DynamicQuant(y, smooth_reshaped);
     auto [y2, scale2] = es::DynamicQuant(y, smooth_reshaped);
 
