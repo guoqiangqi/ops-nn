@@ -34,7 +34,7 @@ $$
 
 | 调用方式      | 样例代码                                                | 说明                         |
 | --------- | --------------------------------------------------- | -------------------------- |
-| aclnn接口调用 | [test_aclnn_elu.cpp](./examples/test_aclnn_elu.cpp) | 通过自动生成的aclnn接口调用EluGrad算子。 |
+| aclnn接口调用 | [test_aclnn_elu.cpp](./examples/test_aclnn_elu.cpp) | 通过自动生成的aclnn接口调用Elu算子。 |
 
 ## 约束说明
 
