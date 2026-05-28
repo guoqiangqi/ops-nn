@@ -3116,7 +3116,7 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     }
   } else {
-    OP_LOGE_FOR_INVALID_SHAPEDIM(ACL, "input", 
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "input", 
             std::to_string(inputDim).c_str(), "3");
     return ACLNN_ERR_INNER_NULLPTR;
   }
