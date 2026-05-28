@@ -15,7 +15,7 @@
  * \brief kernel entry for foreach_minimum_scalar_list
  */
 
-#include "arch35/foreach_minimum_scalar_list_simt.h"
+#include "foreach_minimum_scalar_list_simt.h"
 
 enum class ForeachMinimumScalarListTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,

@@ -13,7 +13,7 @@
  * \brief kernel entry for foreach_cosh
  */
 
-#include "arch35/foreach_cosh_simt.h"
+#include "foreach_cosh_simt.h"
 
 enum class ForeachCoshTilingKey : uint32_t {
     TILING_KEY_FLOAT = 0,
