@@ -544,13 +544,8 @@ public:
 
             float reduceScale = float(1.0) / static_cast<float>(COLS_);
             if (COLS_TAIL_ != COLS_PER_LOOP_) {
-                __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
-                __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
-                __local_mem__ float* tmpMeanAddr = (__local_mem__ float*)tmpMeanLocal[0].GetPhyAddr();
-                __local_mem__ float* tmpVarAddr = (__local_mem__ float*)tmpVarLocal.GetPhyAddr();
-                __local_mem__ float* binaryAddAddr = (__local_mem__ float*)binaryAddLocal.GetPhyAddr();
-                AddLayerNorm::VFWelfordParallelFinalizeNonAlign(
-                    meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, binaryAddAddr, COLS_PER_LOOP_, BINARY_ADD_NUM_,
+                VFWelfordParallelFinalizeNonAlign(
+                    meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, binaryAddLocal, COLS_PER_LOOP_, BINARY_ADD_NUM_,
                     BINARY_ADD_K_, BINARY_ADD_LAST_NUM_, 0, COLS_TAIL_, reduceScale, count - 1, EPS_);
             } else {
                 float scale = float(1.0) / static_cast<float>(COLS_PER_LOOP_);

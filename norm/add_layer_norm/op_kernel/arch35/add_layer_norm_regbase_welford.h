@@ -508,12 +508,12 @@ public:
             // copy out mean
             meanQueue_.EnQue(meanLocal);
             meanLocal = meanQueue_.template DeQue<float>();
-            CopyFloatToGm(meanGm_, meanLocal, meanOffset, 1);
+            CopyLocalToGm(meanGm_, meanLocal, meanOffset, 1);
 
             // copy out rstd
             rstdQueue_.EnQue(rstdLocal);
             rstdLocal = rstdQueue_.template DeQue<float>();
-            CopyFloatToGm(rstdGm_, rstdLocal, meanOffset, 1);
+            CopyLocalToGm(rstdGm_, rstdLocal, meanOffset, 1);
 
             // calc y with VF
             inputOffsetTemp = inputOffset;

@@ -560,7 +560,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Prologue(
     inQueueParam.EnQue(mean_);
     mean_ = inQueueParam.template DeQue<float>();
 
-    rstd_ = this->inQueueParam.template AllocTensor<float>();
+    rstd_ = inQueueParam.template AllocTensor<float>();
     CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
     inQueueParam.EnQue(rstd_);
     rstd_ = inQueueParam.template DeQue<float>();

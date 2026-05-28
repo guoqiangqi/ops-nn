@@ -343,13 +343,8 @@ public:
 
             float reduceScale = float(1.0) / static_cast<float>(cols_);
             if (colsTail_ != colsPerLoop_) {
-                __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
-                __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
-                __local_mem__ float* tmpMeanAddr = (__local_mem__ float*)tmpMeanLocal[0].GetPhyAddr();
-                __local_mem__ float* tmpVarAddr = (__local_mem__ float*)tmpVarLocal.GetPhyAddr();
-                __local_mem__ float* binaryAddAddr = (__local_mem__ float*)binaryAddLocal.GetPhyAddr();
-                AddLayerNorm::VFWelfordParallelFinalizeNonAlign(
-                    meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, binaryAddAddr, colsPerLoop_, binaryAddNum_,
+                VFWelfordParallelFinalizeNonAlign(
+                    meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, binaryAddLocal, colsPerLoop_, binaryAddNum_,
                     binaryAddK_, binaryAddLastNum_, 0, colsTail_, reduceScale, count - 1, eps_);
             } else {
                 float scale = float(1.0) / static_cast<float>(colsPerLoop_);

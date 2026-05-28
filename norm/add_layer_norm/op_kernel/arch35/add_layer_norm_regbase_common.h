@@ -63,12 +63,13 @@ __aicore__ inline uint32_t BLOCK_ALIGN(uint32_t x, uint32_t blockSize)
     return (blockSize > 0) ? (x + blockSize - 1) / blockSize * blockSize : 0;
 }
 
-__aicore__ inline void CopyFloatToGm(
-    GlobalTensor<float>& dstGm, LocalTensor<float> srcLocal, int64_t offset, int32_t rowsCount)
+template <typename T>
+__aicore__ inline void CopyLocalToGm(
+    GlobalTensor<T>& dstGm, LocalTensor<T> srcLocal, int64_t offset, int32_t rowsCount)
 {
     DataCopyExtParams dataCopyParams;
     dataCopyParams.blockCount = 1;
-    dataCopyParams.blockLen = rowsCount * sizeof(float);
+    dataCopyParams.blockLen = rowsCount * sizeof(T);
     dataCopyParams.srcStride = 0;
     dataCopyParams.dstStride = 0;
 

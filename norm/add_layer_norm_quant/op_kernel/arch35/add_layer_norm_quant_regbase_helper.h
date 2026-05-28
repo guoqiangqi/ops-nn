@@ -546,6 +546,22 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(
         x1Addr, x2Addr, biasAddr, xOutAddr, tmpMeanAddr, tmpVarAddr, calLen, loopCount, scale);
 }
 
+__aicore__ inline void VFWelfordParallelFinalizeNonAlign(
+    LocalTensor<float>& meanLocal, LocalTensor<float>& rstdLocal, LocalTensor<float>& tmpMeanLocal,
+    LocalTensor<float>& tmpVarLocal, LocalTensor<float>& dichotomyAddLocal, uint32_t reduceCount,
+    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
+    uint32_t tailSize, float reduceScale, float cnt, float eps)
+{
+    __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
+    __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
+    __local_mem__ float* tmpMeanAddr = (__local_mem__ float*)tmpMeanLocal[0].GetPhyAddr();
+    __local_mem__ float* tmpVarAddr = (__local_mem__ float*)tmpVarLocal.GetPhyAddr();
+    __local_mem__ float* dichotomyAddAddr = (__local_mem__ float*)dichotomyAddLocal.GetPhyAddr();
+    AddLayerNorm::VFWelfordParallelFinalizeNonAlign(
+        meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, dichotomyAddAddr, reduceCount, dichotomyAddPower, dichotomyAddK,
+        dichotomyAddLastNum, offset, tailSize, reduceScale, cnt, eps);
+}
+
 /*
   Welford Finalize对齐场景计算公式如下:
   finalize_mean = sum_fun(mean) / parallel_N
