@@ -65,14 +65,38 @@ inline static bool CheckNotNull(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* out, const aclTensor* x1Scale, const aclTensor* x2Scale,
     const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
 {
-    OP_CHECK_NULL(x1, return false);
-    OP_CHECK_NULL(x2, return false);
-    OP_CHECK_NULL(x1Scale, return false);
-    OP_CHECK_NULL(x2Scale, return false);
-    OP_CHECK_NULL(permX1, return false);
-    OP_CHECK_NULL(permX2, return false);
-    OP_CHECK_NULL(permY, return false);
-    OP_CHECK_NULL(out, return false);
+    OP_CHECK(x1 != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x1", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "x1", "null").c_str()),
+        return false);
+    OP_CHECK(x2 != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x2", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "x2", "null").c_str()),
+        return false);
+    OP_CHECK(x1Scale != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x1Scale", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "x1Scale", "null").c_str()),
+        return false);
+    OP_CHECK(x2Scale != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x2Scale", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "x2Scale", "null").c_str()),
+        return false);
+    OP_CHECK(permX1 != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "permX1", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "permX1", "null").c_str()),
+        return false);
+    OP_CHECK(permX2 != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "permX2", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "permX2", "null").c_str()),
+        return false);
+    OP_CHECK(permY != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "permY", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "permY", "null").c_str()),
+        return false);
+    OP_CHECK(out != nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "out", "nullptr",
+            Ops::NN::FormatString("The value of %s cannot be %s", "out", "null").c_str()),
+        return false);
     return true;
 }
 
@@ -307,9 +331,10 @@ static bool CheckShapeValid(
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
     if ((x1Shape.GetDimNum() != EXPECTED_DIM) || (x2Shape.GetDimNum() != EXPECTED_DIM)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
-            op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            OP_NAME, "x1, x2",
+            Ops::NN::FormatString("%zu, %zu", x1Shape.GetDimNum(), x2Shape.GetDimNum()).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %zu", "x1, x2", EXPECTED_DIM).c_str());
         return false;
     }
     int64_t x1KDim = x1->GetViewShape().GetDim((*permX1)[2]);
@@ -349,13 +374,19 @@ static bool CheckShapeValid(
 static inline bool CheckWeightNz(const aclTensor* x2, bool isMxFp)
 {
     if (!isMxFp) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            OP_NAME, "x2", "FRACTAL_NZ",
+            Ops::NN::FormatString("In %s case, the format of %s cannot be %s",
+                                  "non-mxfp8 mode", "x2", "FRACTAL_NZ").c_str());
         return false;
     }
     auto storageShapeDim = x2->GetStorageShape().GetDimNum();
     OP_CHECK(
         storageShapeDim == EXPECTED_NZ_DIM,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support x2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            OP_NAME, "x2", Ops::NN::FormatString("%zu", storageShapeDim).c_str(),
+            Ops::NN::FormatString("The storage shape dim of %s must be %d", "x2",
+                                  static_cast<int>(EXPECTED_NZ_DIM)).c_str()),
         return false);
     return true;
 }
@@ -415,13 +446,23 @@ inline static aclnnStatus CheckParams(
     // 不支持x1Format、 outFormat为NZ
     if (ge::GetPrimaryFormat(x1->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
         ge::GetPrimaryFormat(out->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of x1 or out can not be FORMAT_FRACTAL_NZ.");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            OP_NAME, "x1, out",
+            Ops::NN::FormatString(
+                "%s, %s",
+                ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(x1->GetStorageFormat())).c_str(),
+                ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(out->GetStorageFormat())).c_str())
+                .c_str(),
+            Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out", "FRACTAL_NZ").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // MxFp8场景groupSize判断
     CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
     if (batch_split_factor != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Batch_split_factor should be 1 currently: [%d].", batch_split_factor);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            OP_NAME, "batchSplitFactor",
+            Ops::NN::FormatString("%d", batch_split_factor).c_str(),
+            Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -556,19 +597,26 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
 
     // x2 format must be NZ
     if (ge::GetPrimaryFormat(x2->GetStorageFormat()) != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Format of x2 must be FRACTAL_NZ, actual is %s.",
-            op::ToString(x2->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            OP_NAME, "x2",
+            op::ToString(x2->GetStorageFormat()).GetString(),
+            Ops::NN::FormatString("The format of %s must be %s", "x2", "FRACTAL_NZ").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support empty tensor!");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            OP_NAME, "x1, x2",
+            Ops::NN::FormatString("%s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                                  op::ToString(x2->GetViewShape()).GetString()).c_str(),
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2", "empty").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 当前暂不支持bias
     if (bias != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            OP_NAME, "bias", "not nullptr",
+            Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 构建matmul计算图

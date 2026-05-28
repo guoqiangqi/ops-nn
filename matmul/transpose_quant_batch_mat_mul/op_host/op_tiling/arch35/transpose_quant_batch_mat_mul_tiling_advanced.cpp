@@ -50,14 +50,20 @@ static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Ar
 static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, MatMulV3Args& args, bool isMxFp)
 {
     if (!isMxFp) {
-        OP_LOGE(args.opName, "NZ format of x2 only supports mxfp8 mode (x1_scale/x2_scale is e8m0).");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            args.opName, "x2", "FRACTAL_NZ",
+            Ops::NN::FormatString("In %s case, the format of %s cannot be %s",
+                                  "non-mxfp8 mode", "x2", "FRACTAL_NZ").c_str());
         return ge::GRAPH_FAILED;
     }
     auto bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
     size_t bDims = bShape.GetDimNum();
     OP_TILING_CHECK(
         bDims == EXPECTED_NZ_DIM,
-        CUBE_INNER_ERR_REPORT(args.opName, "Only support x2 storageShapeDim is 5, which are [%zu].", bDims),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            args.opName, "x2", Ops::NN::FormatString("%zu", bDims).c_str(),
+            Ops::NN::FormatString("The storage shape dim of %s must be %d", "x2",
+                                  static_cast<int>(EXPECTED_NZ_DIM)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -80,9 +86,13 @@ static inline ge::graphStatus IsValidGroupSize(const int64_t groupSize, bool isM
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     if (isMxFp && !((groupSizeM == 0 || groupSizeM == 1) && (groupSizeN == 0 || groupSizeN == 1) &&
                     groupSizeK == SUPPORTED_GROUP_SIZE)) {
-        OP_LOGE(
-            args.opName, "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.",
-            groupSizeM, groupSizeN);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            args.opName, "groupSizeM, groupSizeN, groupSizeK",
+            Ops::NN::FormatString("%lu, %lu, %lu", groupSizeM, groupSizeN, groupSizeK).c_str(),
+            Ops::NN::FormatString(
+                "The values of %s must be %s, and the value of %s must be %d",
+                "groupSizeM and groupSizeN", "0 or 1", "groupSizeK", static_cast<int>(SUPPORTED_GROUP_SIZE))
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -240,11 +250,20 @@ ge::graphStatus IsValidFormat(const gert::TilingContext& context, const MatMulV3
     bool isMxfp8 =
         IsMicroScaling(context.GetOptionalInputDesc(SCALE_X1_IDX), context.GetOptionalInputDesc(SCALE_X2_IDX));
     if (args.aFormat == ge::FORMAT_FRACTAL_NZ || args.outFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args.opName, "invalid input/output format.");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            args.opName, "x1, out",
+            Ops::NN::FormatString(
+                "%s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
+                ge::TypeUtils::FormatToSerialString(args.outFormat).c_str())
+                .c_str(),
+            Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out", "FRACTAL_NZ").c_str());
         return ge::GRAPH_FAILED;
     }
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMxfp8) {
-        OP_LOGE(args.opName, "x2 in FRACTAL_NZ only supports mxfp8 mode.");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            args.opName, "x2", "FRACTAL_NZ",
+            Ops::NN::FormatString("In %s case, the format of %s cannot be %s",
+                                  "non-mxfp8 mode", "x2", "FRACTAL_NZ").c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -397,7 +416,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     // bias
     OP_TILING_CHECK(
         (context_->GetOptionalInputShape(BIAS_IDX) != nullptr),
-        CUBE_INNER_ERR_REPORT(args_.opName, "bias is not supported"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            args_.opName, "bias", "not nullptr",
+            Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str()),
+        return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
     }
