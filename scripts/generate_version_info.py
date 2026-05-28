@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable, Iterator
 
 
-def gen_version_info_content(version: str, deps: Iterable[str]) -> Iterator[str]:
+def gen_version_info_content(version: str, deps: Iterable[str], build_deps: Iterable[str] = ()) -> Iterator[str]:
     """生成version.info文件内容。"""
     yield f'Version={version}'
     yield 'version_dir=cann'
@@ -28,6 +28,10 @@ def gen_version_info_content(version: str, deps: Iterable[str]) -> Iterator[str]
     for dep_pkg in deps_iter:
         dep_info = next(deps_iter)
         yield f'required_package_{dep_pkg}_version="{dep_info}"'
+    build_deps_iter = iter(build_deps)
+    for dep_pkg in build_deps_iter:
+        dep_info = next(build_deps_iter)
+        yield f'required_build_package_{dep_pkg}_version="{dep_info}"'
     if os.environ.get('tagInfo'):
         tag_info = os.environ.get('tagInfo')
         timestamp = '_'.join(tag_info.split('_')[-3:-1])
@@ -42,6 +46,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('version', help='Version number.')
     parser.add_argument('deps', nargs='*', help='Dependency informations.')
+    parser.add_argument('--build-deps', nargs='*', default=(), help='Build dependency informations.')
     parser.add_argument('--output', required=True, help='Output file path.')
     args = parser.parse_args()
 
@@ -51,7 +56,11 @@ def main():
         logging.error('The deps argument must contain an even number of elements!')
         return False
 
-    content = '\n'.join(gen_version_info_content(args.version, args.deps))
+    if len(args.build_deps) % 2 != 0:
+        logging.error('The build-deps argument must contain an even number of elements!')
+        return False
+
+    content = '\n'.join(gen_version_info_content(args.version, args.deps, args.build_deps))
     with open(args.output, 'w', encoding='utf-8') as file:
         file.write(content)
 

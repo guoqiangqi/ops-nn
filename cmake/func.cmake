@@ -1164,6 +1164,7 @@ function(add_version_info_targets)
   execute_process(
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_version_info.py --output ${CMAKE_BINARY_DIR}/version.info
             "${CANN_VERSION}" ${CANN_VERSION_RUN_DEPS}
+            --build-deps ${CANN_VERSION_BUILD_DEPS}
     RESULT_VARIABLE result
   )
   if(result)
