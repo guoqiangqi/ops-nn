@@ -108,6 +108,7 @@ struct MatMulV3Args {
     bool hasX3Input = false;
     bool isForceGrpAccForFp32 = false;
     MatMulV3BatchInfo *batchInfo = nullptr;
+    int64_t shiftValue = 0UL;
 };
 
 struct MatMulV3TailInfo {

@@ -341,6 +341,7 @@ protected:
     {   
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
+        tilingData.shift_value = args_.shiftValue
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
