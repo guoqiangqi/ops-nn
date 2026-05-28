@@ -30,11 +30,7 @@ public:
 protected:
     bool IsCapable() override;
 
-    ge::graphStatus DoOpTiling() override;
-
     uint64_t GetTilingKey() const override;
-
-    uint64_t GetNumBlocks() const override;
 };
 } // namespace fused_matmul
 } // namespace optiling

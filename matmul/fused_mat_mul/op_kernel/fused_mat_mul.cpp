@@ -510,13 +510,7 @@ __global__ __aicore__ void fused_mat_mul(
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
             }
         } else if constexpr (OPTYPE == F_OPTYPE_GELU_ERF || OPTYPE == F_OPTYPE_GELU_TANH) { // Gelu
-            if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
-                          L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-                TPipe pipe;
-                GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
-                // K=0时，输出置零
-                MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
-            } else if constexpr (MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+            if constexpr (MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
                           L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                 // Gelu当前仅支持BASIC模板
                 GET_TILING_DATA_WITH_STRUCT(FusedMatMulBasicTilingData, tilingData, tilingGM);
@@ -577,7 +571,9 @@ __global__ __aicore__ void fused_mat_mul(
         }
     } else { // 高阶API
         if constexpr (
-            MODEL == MAT_MUL_K_EQUAL_ZERO && (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) &&
+            MODEL == MAT_MUL_K_EQUAL_ZERO &&
+            (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_GELU_ERF ||
+             OPTYPE == F_OPTYPE_GELU_TANH) &&
             FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
             TPipe pipe;
             GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
