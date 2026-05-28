@@ -450,8 +450,8 @@ inline static aclnnStatus CheckParams(
             OP_NAME, "x1, out",
             Ops::NN::FormatString(
                 "%s, %s",
-                ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(x1->GetStorageFormat())).c_str(),
-                ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(out->GetStorageFormat())).c_str())
+                op::ToString(x1->GetStorageFormat()).GetString(),
+                op::ToString(out->GetStorageFormat()).GetString())
                 .c_str(),
             Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out", "FRACTAL_NZ").c_str());
         return ACLNN_ERR_PARAM_INVALID;
