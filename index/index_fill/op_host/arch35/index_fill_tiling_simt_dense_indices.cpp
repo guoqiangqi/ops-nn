@@ -104,6 +104,10 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     while (calcBufSize > maxUbAvailable) {
         indicesUbFactor = indicesUbFactor - 1024;
+        if (indicesUbFactor <= 0) {
+            indicesUbFactor = INDICES_UB_FACTOR_MIN_THRESHOLD;
+            break;
+        }
         calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     }
 
