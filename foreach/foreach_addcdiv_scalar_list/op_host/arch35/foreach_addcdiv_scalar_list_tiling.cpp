@@ -67,9 +67,7 @@ static ge::graphStatus GetPlatformInfoFallback(
             return ge::GRAPH_SUCCESS;
         }
     }
-    coreNum = 24;
-    ubSize = 1024 * 1024;
-    return ge::GRAPH_SUCCESS;
+    return ge::GRAPH_FAILED;
 }
 
 static ge::graphStatus ForeachAddcdivScalarListTilingFunc(gert::TilingContext* context)
