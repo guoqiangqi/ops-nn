@@ -40,6 +40,7 @@ constexpr int64_t BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t DIGIT_ZERO = 0;
 constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
+constexpr int64_t DIGIT_THREE = 3;
 constexpr int64_t DIGIT_THOUSAND = 1000;
 constexpr int64_t DIGIT_HUNDRED = 100;
 constexpr int64_t DIGIT_TEN = 10;
@@ -53,7 +54,7 @@ constexpr int64_t EXIST_NODE_NUM = 3;
 constexpr int64_t AXIS_NUM_AFTER_MERGE = 3;
 constexpr int64_t NEW_SHAPE_INDEX_TWO = 2;
 constexpr int64_t WORKSPACE_SIZE = 0;
-const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 const std::set<int64_t> DST_SUPPORT_DTYPE_SET = {34, 35, 36};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> OUTPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
@@ -231,7 +232,7 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(
         INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-        OP_LOGE(context, "Input x dtype only support float16 and bfloat16 currently, please check."),
+        OP_LOGE(context, "Input x dtype only support float16, bfloat16 and float32 currently, please check."),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
@@ -314,8 +315,17 @@ inline static void CalcTilingKey(
 {
     // 千分位表示 RoundMode
     int64_t thousandDigit = tilingParam.roundMode;
-    // 百位数为1、2，分别表示输入类型是float16、bfloat16;
-    int64_t hundredDigit = inputType == DT_FLOAT16 ? 1 : DIGIT_TWO;
+    // 百位数为1、2、3，分别表示输入类型是float16、bfloat16、float32;
+    int64_t hundredDigit;
+    if (inputType == DT_FLOAT16) {
+        hundredDigit = 1;
+    } else if (inputType == ge::DT_BF16) {
+        hundredDigit = DIGIT_TWO;
+    } else if (inputType == ge::DT_FLOAT) {
+        hundredDigit = DIGIT_THREE;
+    } else {
+        hundredDigit = 1;
+    }
     // 十位数为0、1、2、3，分别表示输出类型是float8_e5m2、float8_e4m3fn、hifloat8
     // 前面已做过Dtype校验
     int64_t tenDigit = 0;
@@ -350,16 +360,23 @@ static void CalcAxisSize(DynamicBlockQuantTilingParam& tilingParam, const gert::
     tilingParam.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.blockSizeCol);
 }
 
-inline static int64_t CalcPerBlockUbSize(DynamicBlockQuantTilingParam& tilingParam)
+inline static int64_t CalcPerBlockUbSize(DynamicBlockQuantTilingParam& tilingParam, ge::DataType inputType)
 {
     // 每个block需要的临时ub大小
     int64_t perBlockTmpUbSize = 0;
 
     // 每个block需要的ub大小
     int64_t perBlockUbSize = 0;
+
+    // 根据输入类型计算字节数
+    int64_t inputBytes = BYTES_OF_INPUT_TYPE;
+    if (inputType == ge::DT_FLOAT) {
+        inputBytes = BYTES_OF_FLOAT_TYPE;
+    }
+
     // input and output size
     perBlockTmpUbSize +=
-        tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE);
+        tilingParam.blockSizeRow * tilingParam.blockSizeCol * (inputBytes + BYTES_OF_OUTPUT_TYPE);
     // scale size
     perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE;
 
@@ -491,7 +508,7 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicBlock
     tilingParam.colTailCoreNum = tilingParam.colTileNum - tilingParam.colNormalCoreNum;
 
     // 每个block需要的ub大小
-    int64_t perBlockUbSize = CalcPerBlockUbSize(tilingParam);
+    int64_t perBlockUbSize = CalcPerBlockUbSize(tilingParam, inDtype);
     perBlockUbSize = perBlockUbSize != 0 ? perBlockUbSize : 1;
 
     // 计算ub可以放下的block块数量
