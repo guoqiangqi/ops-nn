@@ -39,6 +39,9 @@
 #include "common/utils/ut_op_util.h"
 #include "graph/utils/attr_utils.h"
 #include "register/graph_optimizer/fusion_common/fusion_statistic_recorder.h"
+#include "es_nn_ops.h"
+#include "es_math_ops.h"
+#include "dynamic_quant_update_scatter_v2_fusion_pass.h"
 
 using namespace ge;
 using namespace op;
