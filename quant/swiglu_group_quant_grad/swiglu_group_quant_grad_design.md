@@ -181,23 +181,94 @@ $$
 | gradWeightQueue | VECOUT | tileTokens × 1 × sizeof(float) | gradWeight 输出（可选） |
 | groupQueue | VECIN | numGroups × sizeof(int64) 对齐 32B | groupIndex（可选） |
 | tmpBuf | VECCALC | tileTokens × tileH × sizeof(float) | 中间计算临时空间 |
+| maskX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | x0 clamp掩码（可选，hasClamp时） |
+| maskX1LeftBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1左边界clamp掩码（可选，hasClamp时） |
+| maskX1RightBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1右边界clamp掩码（可选，hasClamp时） |
+| maskX1Buf | VECCALC | tileTokens × tileH × sizeof(float) | x1最终clamp掩码（可选，hasClamp时） |
 
-**UB 空间总量估算**:
+**UB 空间总量估算**（考虑Double Buffer）:
+
+**Double Buffer队列（实际占用 × BUFFER_NUM=2）**:
+- gradYQueue: `2 × tileTokens × tileH × sizeof(float)`
+- xQueue: `2 × tileTokens × 2 × tileH × sizeof(float) = 4 × tileTokens × tileH × sizeof(float)`
+- topkWeightQueue（可选）: `2 × tileTokens × sizeof(float)`
+- yOriginQueue（可选）: `2 × tileTokens × tileH × sizeof(float)`
+
+**单Buffer队列**:
+- VECCALC buffer (x0Buf, x1Buf, sigmoidX0Buf, siluX0Buf, siluGradX0Buf, gradY0Buf, tmpBuf): `7 × tileTokens × tileH × sizeof(float)`
+- VECOUT buffer (gradX0Queue, gradX1Queue): `2 × tileTokens × tileH × sizeof(float)`
+- gradWeightQueue（可选）: `1 × tileTokens × sizeof(float)`
+
+- **基础模式**（无clamp、无topkWeight）:
 
 $$
-\text{UB\_total} \approx 10 \times tileTokens \times tileH \times sizeof(float) + tileTokens \times 2 \times tileH \times sizeof(float) + \text{overhead}
+\text{UB\_total} = (2 + 4 + 7 + 2) \times tileTokens \times tileH \times sizeof(float) = 15 \times tileTokens \times tileH \times sizeof(float)
+$$
+
+- **有clamp模式**（额外4个mask buffer）:
+
+$$
+\text{UB\_total\_clamp} = 19 \times tileTokens \times tileH \times sizeof(float)
+$$
+
+- **有topkWeight模式**（额外3个buffer，其中yOriginQueue和topkWeightQueue启用DB）:
+
+$$
+\text{UB\_total\_topk} = 15 + 2 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
 $$
 
 简化为：
 
 $$
-\text{UB\_total} \approx 12 \times tileTokens \times tileH \times sizeof(float)
+\text{UB\_total\_topk} = 17 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
+$$
+
+- **完整模式**（clamp + topkWeight）:
+
+$$
+\text{UB\_total\_full} = 19 + 2 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
+$$
+
+简化为：
+
+$$
+\text{UB\_total\_full} = 21 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
 $$
 
 **说明**:
 - 当 H 较小（≤ 2048）时，tileH = H，UB 空间与 H 直接相关
 - 当 H 较大（> 2048）时，tileH < H，需要核内循环处理多个 H-tile
 - 所有 buffer 大小使用 tileH 而非 H，确保 UB 空间可控
+
+**最大 H 值估算**（假设 A5 UB 可用空间 ≈ 230KB，tileTokens = 1）:
+
+设 UB_available = 230KB = 230 × 1024 bytes ≈ 235520 bytes
+
+- **基础模式**:
+  
+  tileH ≤ UB_available / (15 × 4) = 235520 / 60 ≈ **3925**
+
+- **有clamp模式**:
+  
+  tileH ≤ UB_available / (19 × 4) = 235520 / 76 ≈ **3099**
+
+- **有topkWeight模式**:
+  
+  tileH ≤ (UB_available - 3 × 4) / (17 × 4) = (235520 - 12) / 68 ≈ **3463**
+
+- **完整模式（clamp + topkWeight）**:
+  
+  tileH ≤ (UB_available - 3 × 4) / (21 × 4) = (235520 - 12) / 84 ≈ **2806**
+
+**结论**:
+- 基础模式最大 H ≈ 3925，超过此值需 H 维度切分
+- clamp 模式最大 H ≈ 3099
+- topkWeight 模式最大 H ≈ 3463
+- 完整模式最大 H ≈ 2806，最严格场景
+
+**实际tileH切分阈值**:
+- 为保守起见，建议设置 tileH_max = 2048（对齐8元素）
+- 当 H > 2048 时自动启用 H 维度切分
 
 ### 3.2 搬运与计算流程
 

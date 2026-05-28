@@ -33,7 +33,11 @@ constexpr uint32_t ALIGN_EIGHT = 8;
 constexpr uint32_t ZERO = 0;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t TWO = 2;
-constexpr uint32_t UB_PER_TOKEN_FACTOR = 12;
+
+constexpr uint32_t UB_BASE_FACTOR = 15;
+constexpr uint32_t UB_CLAMP_EXTRA_FACTOR = 4;
+constexpr uint32_t UB_TOPK_EXTRA_FACTOR = 2;
+constexpr uint32_t UB_TOPK_EXTRA_TOKENS = 3;
 
 constexpr uint32_t MAX_H = 4096;
 constexpr uint32_t MIN_H = 512;
@@ -348,8 +352,23 @@ inline void CalculateTilingParams(const gert::TilingContext *context,
     uint32_t dimH = tilingData.get_dimH();
     uint32_t truncValue = tilingData.get_truncValue();
     
+    uint32_t hasClamp = (compileInfo.clampValue != 0.0f) ? 1 : 0;
+    uint32_t hasTopkWeight = compileInfo.hasTopkWeight;
+    
+    uint32_t ubFactor = UB_BASE_FACTOR;
+    if (hasClamp) {
+        ubFactor += UB_CLAMP_EXTRA_FACTOR;
+    }
+    if (hasTopkWeight) {
+        ubFactor += UB_TOPK_EXTRA_FACTOR;
+    }
+    
     uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE;
-    uint32_t ubPerTokenFullH = UB_PER_TOKEN_FACTOR * dimH * sizeof(float);
+    uint32_t ubPerTokenFullH = ubFactor * dimH * sizeof(float);
+    
+    if (hasTopkWeight) {
+        ubPerTokenFullH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
+    }
     
     uint32_t needSplitH = (ubPerTokenFullH > ubAvailable) ? 1 : 0;
     tilingData.set_needSplitH(needSplitH);
@@ -361,7 +380,11 @@ inline void CalculateTilingParams(const gert::TilingContext *context,
         tileTokens = ubAvailable / ubPerTokenFullH;
         tileTokens = std::max(tileTokens, ONE);
     } else {
-        tileH = ubAvailable / (UB_PER_TOKEN_FACTOR * sizeof(float));
+        uint32_t ubPerTokenMinH = ubFactor * sizeof(float);
+        if (hasTopkWeight) {
+            ubPerTokenMinH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
+        }
+        tileH = ubAvailable / ubPerTokenMinH;
         tileH = AlignDown(tileH, ALIGN_EIGHT);
         tileH = std::max(tileH, ALIGN_EIGHT);
         tileTokens = ONE;

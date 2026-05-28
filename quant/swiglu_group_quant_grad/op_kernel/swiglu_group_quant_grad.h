@@ -62,8 +62,8 @@ private:
     
     TQue<QuePosition::VECIN, BUFFER_NUM> gradYQueue;
     TQue<QuePosition::VECIN, BUFFER_NUM> xQueue;
-    TQue<QuePosition::VECIN, 1> topkWeightQueue;
-    TQue<QuePosition::VECIN, 1> yOriginQueue;
+    TQue<QuePosition::VECIN, BUFFER_NUM> topkWeightQueue;
+    TQue<QuePosition::VECIN, BUFFER_NUM> yOriginQueue;
     TQue<QuePosition::VECOUT, 1> gradX0Queue;
     TQue<QuePosition::VECOUT, 1> gradX1Queue;
     TQue<QuePosition::VECOUT, 1> gradWeightQueue;
@@ -94,10 +94,12 @@ private:
     uint32_t totalTokens = 0;
     uint32_t dimH = 0;
     uint32_t dim2H = 0;
+    uint32_t groupNum = 0;
     uint32_t truncValue = 0;
     uint32_t tileTokens = 0;
     uint32_t tileH = 0;
     uint32_t numHTiles = 0;
+    uint32_t usedCoreNum = 0;
     uint32_t tokensPerCore = 0;
     uint32_t tokenStart = 0;
     uint32_t hasTopkWeight = 0;
@@ -137,10 +139,12 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ParseTilingData(GM_ADDR tiling)
     totalTokens = tilingData.totalTokens;
     dimH = tilingData.dimH;
     dim2H = tilingData.dim2H;
+    groupNum = tilingData.groupNum;
     truncValue = tilingData.truncValue;
     tileTokens = tilingData.tileTokens;
     tileH = tilingData.tileH;
     numHTiles = tilingData.numHTiles;
+    usedCoreNum = tilingData.usedCoreNum;
     tokensPerCore = tilingData.tokensPerCore;
     hasTopkWeight = tilingData.hasTopkWeight;
     hasYOrigin = tilingData.hasYOrigin;
@@ -169,8 +173,8 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::InitBuffer()
     pipe.InitBuffer(tmpBuf, tileDataSize);
     
     if (hasTopkWeight) {
-        pipe.InitBuffer(topkWeightQueue, 1, tileTokens * sizeof(float));
-        pipe.InitBuffer(yOriginQueue, 1, tileDataSize);
+        pipe.InitBuffer(topkWeightQueue, BUFFER_NUM, tileTokens * sizeof(float));
+        pipe.InitBuffer(yOriginQueue, BUFFER_NUM, tileDataSize);
         pipe.InitBuffer(gradWeightQueue, 1, tileTokens * sizeof(float));
     }
     
@@ -208,7 +212,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Init(GM_ADDR gradY, GM_ADDR x, G
     }
     
     if (hasGroupIndex) {
-        groupIndexGm.SetGlobalBuffer((__gm__ int64_t *)groupIndex, totalTokens);
+        groupIndexGm.SetGlobalBuffer((__gm__ int64_t *)groupIndex, groupNum);
     }
     
     InitBuffer();
@@ -353,12 +357,11 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyOutGradX(uint32_t tokenIdx, 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
 {
-    uint32_t maxUsedCoreNum = CeilDiv(truncValue, tokensPerCore);
-    if (blockIdx >= maxUsedCoreNum) {
+    if (blockIdx >= usedCoreNum) {
         return;
     }
     
-    uint32_t tokenEnd = AlignDown(tokenStart + tokensPerCore, truncValue);
+    uint32_t tokenEnd = tokenStart + tokensPerCore;
     if (tokenEnd > truncValue) {
         tokenEnd = truncValue;
     }
