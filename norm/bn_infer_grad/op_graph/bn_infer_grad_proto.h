@@ -49,13 +49,13 @@ namespace ge {
 * @par Third-party framework compatibility
 * @li Compatible with the TensorFlow operator BNInferGrad (custom).
 */
-REG_OP(BNInferGrad)
+REG_OP(BnInferGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .INPUT(batch_variance, TensorType({DT_FLOAT}))
     .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(epsilon, Float, 0.0001)
-    .OP_END_FACTORY_REG(BNInferGrad)
+    .OP_END_FACTORY_REG(BnInferGrad)
 } // namespace ge
 
 #endif // OPS_BN_INFER_GRAD_PROTO_H_

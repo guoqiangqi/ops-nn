@@ -89,3 +89,10 @@ $$
 - scale与batch_variance的dtype须为fp32。
 - 当format为NC1HWC0时，scale与batch_variance的shape需调整为(1, C1, 1, 1, C0)。
 - format_mode必须与grads实际数据排布保持一致，否则通道维度计算错位。
+
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式  | [test_geir_bn_infer_grad.cpp](examples/test_geir_bn_infer_grad.cpp) | 通过图模式方式调用BnInferGrad算子。 |
+
