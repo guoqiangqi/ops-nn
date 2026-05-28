@@ -59,6 +59,13 @@ static constexpr int64_t kNPreParallel  = 0;             // 无并行槽
 static constexpr int64_t kNOut          = 1;             // y 单输出
 static constexpr int64_t kTmpBufCopies  = 2;             // 主+尾共 2 份 fp32
 
+// 空 tensor 分类（reduce-normal-pattern-design.md §12.1）；优先级 EMPTY_A > EMPTY_R > NORMAL
+enum class EuclideanNormEmptyKind {
+    NORMAL = 0,
+    EMPTY_A,    // ∃ A 轴 axisShape==0 → output 空 tensor、kernel 零操作
+    EMPTY_R,    // ∃ R 轴 axisShape==0 且 ∀ A 轴 axisShape>0 → 每 entry = sqrt(0) = 0
+};
+
 // 内部工作上下文：把 tiling 过程中演化的字段统一聚合，
 // 避免函数签名传 20 个参数。
 struct EuclideanNormCtx {
@@ -73,6 +80,10 @@ struct EuclideanNormCtx {
     int64_t dtypeSize   = 0;                          // sizeof(D_T)
     std::vector<int64_t> xShape;                      // x 各维 size
     std::vector<int64_t> reduceAxes;                  // 归一化、排序、去重后的 reduce 轴下标集合
+
+    // 空 tensor 分类（§十二）
+    EuclideanNormEmptyKind emptyKind = EuclideanNormEmptyKind::NORMAL;
+    int64_t aTotalEmpty = 0;                          // EMPTY_R 下 ∏(非 reduce 轴 size)；空集时 = 1
 
     // pattern 描述（合轴 / 去 1 / 补 ARA 后）
     std::vector<int64_t> axisShape;
@@ -146,8 +157,9 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, EuclideanN
     ctx.xShape.assign(rank, 0);
     for (size_t i = 0; i < rank; ++i) {
         ctx.xShape[i] = xS.GetDim(i);
-        OP_CHECK_IF(ctx.xShape[i] <= 0,
-                    OP_LOGE(context, "x dim[%zu]=%ld is non-positive (dynamic shape not allowed at tiling)",
+        // 允许 == 0（空 tensor 走 §十二 模板）；负数仍非法（dynamic shape 已在更外层处理）
+        OP_CHECK_IF(ctx.xShape[i] < 0,
+                    OP_LOGE(context, "x dim[%zu]=%ld is negative (dynamic shape not allowed at tiling)",
                             i, ctx.xShape[i]),
                     return ge::GRAPH_FAILED);
     }
@@ -291,10 +303,44 @@ static void PadAraIfPureA(EuclideanNormCtx& ctx)
     }
 }
 
-// 4 步执行 + axisNum / isTailR 校验
+// ─────────────────────────────────────────────────────────────────────────────
+// 3.0 空 tensor 分类（§12.1）——在 4 步预处理之前做：
+//   ∃ A 轴 axisShape==0 → EMPTY_A
+//   ∃ R 轴 axisShape==0 且 ∀ A 轴 axisShape>0 → EMPTY_R（aTotal = ∏ A axisShape；空 A 集合 → 1）
+//   其它 → NORMAL
+//
+// 触发后由 ComputeEmpty*Tiling 单独填 tilingdata，跳过 §3.1–§九 整套 normal 路径。
+// ─────────────────────────────────────────────────────────────────────────────
+static void ClassifyEmptyTensor(EuclideanNormCtx& ctx)
+{
+    bool hasZeroA = false;
+    bool hasZeroR = false;
+    int64_t aTotal = 1;
+    for (size_t i = 0; i < ctx.xShape.size(); ++i) {
+        const bool isR = ctx.isReduceAxis[i];
+        const int64_t sz = ctx.xShape[i];
+        if (!isR) {
+            if (sz == 0) { hasZeroA = true; }
+            else         { aTotal *= sz; }
+        } else {
+            if (sz == 0) { hasZeroR = true; }
+        }
+    }
+    if (hasZeroA) {
+        ctx.emptyKind   = EuclideanNormEmptyKind::EMPTY_A;
+        ctx.aTotalEmpty = 0;                         // EMPTY_A 不用 aTotal，但保持字段一致
+    } else if (hasZeroR) {
+        ctx.emptyKind   = EuclideanNormEmptyKind::EMPTY_R;
+        ctx.aTotalEmpty = aTotal;                    // 全 A 轴乘积（无 A 轴时 = 1）
+    } else {
+        ctx.emptyKind   = EuclideanNormEmptyKind::NORMAL;
+        ctx.aTotalEmpty = 0;
+    }
+}
+
+// 4 步执行 + axisNum / isTailR 校验（BuildInitialAxisList 已在主入口的空 tensor 判定前完成）
 static ge::graphStatus PreprocessPattern(gert::TilingContext* context, EuclideanNormCtx& ctx)
 {
-    BuildInitialAxisList(ctx);
     DropSizeOneAxes(ctx);
     FuseAxis(ctx);
     PadLeadingOneA(ctx);
@@ -708,6 +754,100 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 11) 空 tensor 模板 tiling 计算（§12.2 / §12.3）
+//
+// EMPTY_A：output 是空 tensor，usedCoreNum=0、kernel 早退；TilingData 其余字段填 0、不读。
+// EMPTY_R：每 output entry = sqrt(0) = 0；按 §12.3.3 算 aUbFactor + 多核切分，
+//          §12.3.4 把 aTotal 放进 axisShape[0]，N_tmp=0（本算子退化为直接写 D_T outBuf）。
+// ─────────────────────────────────────────────────────────────────────────────
+static void ComputeEmptyRTiling(EuclideanNormCtx& ctx)
+{
+    // §12.3.2 E: max_ub_factor —— 仅 N_out=1 路 D_T，64KB 单 buf 封顶
+    constexpr int64_t kMaxSingleUbBytes  = 64 * 1024;
+    const int64_t maxUbFactor = kMaxSingleUbBytes / ctx.dtypeSize;
+    // 也受总 UB 约束（empty 模板 ubAvailable=ubSize；按 N_out × sizeof(D_T) 拆 chunk；
+    // 通常 ubSize > 64KB 时 maxUbFactor 由 64KB 主导）
+    const int64_t ubNatural = ctx.ubSize / ctx.dtypeSize;
+    const int64_t maxUbFactorClamped = std::min(maxUbFactor, ubNatural);
+
+    // §12.3.3: aUbFactor + 多核
+    constexpr int64_t kMinBytesPerCore = 4096;
+    const int64_t minAPerCore = Ops::Base::CeilDiv(kMinBytesPerCore, ctx.dtypeSize);
+    const int64_t aTotal      = ctx.aTotalEmpty;          // >= 1（§12.3.6 边界）
+
+    int64_t aUbFactor = std::max(minAPerCore, Ops::Base::CeilDiv(aTotal, ctx.coreNum));
+    aUbFactor = std::min(aUbFactor, maxUbFactorClamped);
+    aUbFactor = std::min(aUbFactor, aTotal);
+    aUbFactor = std::max<int64_t>(aUbFactor, 1);
+
+    const int64_t aLoopCntTotal = Ops::Base::CeilDiv(aTotal, aUbFactor);
+    const int64_t aSmallCoreLoopCnt = aLoopCntTotal / ctx.coreNum;                       // floor
+    const int32_t aBigCoreCnt = static_cast<int32_t>(aLoopCntTotal % ctx.coreNum);
+    const int64_t aBigCoreLoopCnt = aSmallCoreLoopCnt + (aBigCoreCnt > 0 ? 1 : 0);
+    const int32_t usedCoreNum = (aSmallCoreLoopCnt > 0)
+                                    ? static_cast<int32_t>(ctx.coreNum)
+                                    : std::max(aBigCoreCnt, 1);
+
+    ctx.aUbFactor         = aUbFactor;
+    ctx.aLoopCntTotal     = aLoopCntTotal;
+    ctx.aSplitChunkCnt    = aLoopCntTotal;                // empty 无 outer A，二者相等（§12.3.4）
+    ctx.aSmallCoreLoopCnt = aSmallCoreLoopCnt;
+    ctx.aBigCoreLoopCnt   = aBigCoreLoopCnt;
+    ctx.aBigCoreCnt       = aBigCoreCnt;
+    ctx.usedCoreNum       = usedCoreNum;
+
+    // postReduceUbSize：CeilAlign(aUbFactor × sizeof(D_T), blockSize)；kernel TBuf 预算
+    int64_t outRaw = aUbFactor * ctx.dtypeSize;
+    outRaw = std::max(outRaw, kNOut * ctx.blockSize);
+    ctx.postReduceUbSize = Ops::Base::CeilAlign(outRaw, ctx.blockSize);
+    // EMPTY_R 不申请 preInBuf / tmpBuf / cacheBuf
+    ctx.preReduceUbSize  = 0;
+    ctx.tmpBufUbSize     = 0;
+}
+
+// 填 EMPTY_A / EMPTY_R 的 TilingData（§12.2 / §12.3.4 字段映射）
+// EMPTY_A：usedCoreNum=0；其余字段全 0
+// EMPTY_R：复用 normal struct，按 §12.3.4 重映射；axisShape[0] = aTotal、其余 axisShape[1..8] = 0
+static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const EuclideanNormCtx& ctx)
+{
+    EuclideanNormTilingData* td = context->GetTilingData<EuclideanNormTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+    OP_CHECK_IF(memset_s(td, sizeof(EuclideanNormTilingData), 0, sizeof(EuclideanNormTilingData)) != EOK,
+                OP_LOGE(context, "memset tilingdata error"),
+                return ge::GRAPH_FAILED);
+
+    if (ctx.emptyKind == EuclideanNormEmptyKind::EMPTY_A) {
+        // usedCoreNum=0 → kernel 全核早退；其余字段 0，kernel 不读
+        OP_LOGI(context, "EuclideanNorm EMPTY_A: dtype=%d usedCoreNum=0 (kernel early-exit)",
+                static_cast<int>(ctx.xDtype));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // EMPTY_R 字段映射
+    td->axisShape[0]      = ctx.aTotalEmpty;             // aTotal 走 axisShape[0]
+    td->usedCoreNum       = ctx.usedCoreNum;
+    td->aLoopCntTotal     = ctx.aLoopCntTotal;
+    td->aSplitChunkCnt    = ctx.aSplitChunkCnt;
+    td->aBigCoreLoopCnt   = ctx.aBigCoreLoopCnt;
+    td->aSmallCoreLoopCnt = ctx.aSmallCoreLoopCnt;
+    td->aBigCoreCnt       = ctx.aBigCoreCnt;
+    td->aUbFactor         = ctx.aUbFactor;
+    td->postReduceUbSize  = ctx.postReduceUbSize;
+    // 其余字段（axisNum / axisShape[1..8] / axisStride / aSplit / rSplit / aUbFactorAlign /
+    //   rUbFactor / rUbFactorAlign / innerAProd* / innerRProd* / rLoopCntTotal /
+    //   preReduceUbSize / tmpBufUbSize / cacheBufUbSize）保持 0、kernel 不读
+
+    OP_LOGI(context,
+            "EuclideanNorm EMPTY_R: dtype=%d aTotal=%ld aUbFactor=%ld usedCoreNum=%d | "
+            "bigCore=%ld*%d smallCore=%ld*%d | postRed=%ld",
+            static_cast<int>(ctx.xDtype), ctx.aTotalEmpty, td->aUbFactor, td->usedCoreNum,
+            td->aBigCoreLoopCnt, td->aBigCoreCnt,
+            td->aSmallCoreLoopCnt, td->usedCoreNum - td->aBigCoreCnt,
+            td->postReduceUbSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Tiling 主入口
 // ─────────────────────────────────────────────────────────────────────────────
 static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
@@ -718,6 +858,37 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetPlatformInfo(context, ctx)   != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetShapeAndDtype(context, ctx)  != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(ParseAxesTensor(context, ctx)   != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    // 空 tensor 分类必须在 §1.1 四步预处理之前判定（§十二 触发条件）
+    BuildInitialAxisList(ctx);
+    ClassifyEmptyTensor(ctx);
+
+    if (ctx.emptyKind != EuclideanNormEmptyKind::NORMAL) {
+        // 空 tensor 路径：跳过 normal pattern 预处理 / 双切分 / 多核 fuse 等整套流程
+        if (ctx.emptyKind == EuclideanNormEmptyKind::EMPTY_R) {
+            ComputeEmptyRTiling(ctx);
+        } else {
+            // EMPTY_A：所有字段保持默认（usedCoreNum=0），kernel 全核早退
+            ctx.usedCoreNum = 0;
+        }
+        OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+        // tilingkey：isEmptyTensor=1, isTailR=0（kernel 不读）
+        const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U),
+                                                     static_cast<uint64_t>(0U));
+        context->SetTilingKey(tilingKey);
+        // SetBlockDim：框架要求 >= 1，EMPTY_A usedCoreNum=0 时强设 1
+        const uint32_t blockDim = static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1));
+        context->SetBlockDim(blockDim);
+
+        size_t* ws = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+        ws[0] = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // NORMAL 路径（与改动前一致；只是 BuildInitialAxisList 已在上面调过，
+    //   PreprocessPattern 不再重复 BuildInitialAxisList，因此把其原首行去掉前 inline 一遍）
     OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     ComputeAUbFactor(ctx);
@@ -730,8 +901,9 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    // tilingkey：只 1 个 bool isTailR
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
+    // tilingkey：isEmptyTensor=0, isTailR ∈ {0,1}
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),
+                                                 static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(ctx.usedCoreNum));
 

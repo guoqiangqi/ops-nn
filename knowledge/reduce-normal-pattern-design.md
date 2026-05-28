@@ -52,6 +52,13 @@ framework 默认假设 host 端只读输入张量的 shape / dtype；要让 fram
 
 ### 1.1 输入 pattern 规则
 
+> **前置：空 tensor 短路（§十二）**。在下面的四步合轴之前，先扫一遍 axisShape：
+> - 任一 A 轴 size == 0 → 走 EMPTY_A 分支（output 是空 tensor），不进入合轴四步
+> - 任一 R 轴 size == 0 且所有 A 轴 size > 0 → 走 EMPTY_R 分支（output = `Reducer::identity` + 可选 post_op / post_elewise），不进入合轴四步
+> - 否则（所有 axisShape ≥ 1）→ 进入下面的合轴四步
+>
+> 这样下面四步合轴的"axisShape ≥ 1"前提天然成立。空 tensor 模板的 tilingkey / tilingdata / kernel 细节详见 §十二。
+
 **axes 归一化**：`axes=[]` 视为 **full reduce**，等价于 `axes=[0..rank-1]`——所有轴都标记为 R 轴。对标 TF / PyTorch；与 NumPy `axis=()` 的 identity 语义不同。预处理先做此替换，再走下面四步。
 
 按顺序执行四步：
@@ -113,20 +120,21 @@ framework 默认假设 host 端只读输入张量的 shape / dtype；要让 fram
 | `combine(a, b)` | TmpT × TmpT → TmpT | 必须结合律 + 交换律 |
 | `pad_value` | InputT 标量 | DataCopyPad 行尾 padding 填充值（= identity 在 InputT 下的表示） |
 | `post_op(acc)` | TmpT → OutT (可选) | reduce 完成后逐 A entry 后处理（如 mean 的 ÷R_total） |
+| `empty_r_output_value` | OutT 标量（按目标 buf dtype 取对应位模式）| **EMPTY_R 模板 reduce 输出的固化值（§十二）**，多数 reducer = identity；**mean 例外 = NaN**（空 R 时 reduce 元素数=0，`mean = 0/0 = NaN`，与 numpy 一致；固化为常量省一步 post_op 乘法）。目标 buf 由 has_post_elewise 决定：有 post-elewise 时写 fp32 tmpBuf（取 fp32 NaN / fp32 0 等），无 post-elewise 时直接写 D_T outBuf（取 D_T NaN / D_T 0 等）。|
 | `needs_bisection` | bool 编译期常量 | 控制 cacheBuf 的用法：**true 做缓存树**（Phase A/B 二分累加，cacheCount 层）；**false 做临时缓存**（单一线性累加器，仅前 `aTotal` lane 实际使用） |
 | `is_fast_path` | bool 编译期常量 | 算子级分类：`pre_elewise(pad_value)` 在 fp32 视图下是否等于 `identity`。**true → Fast**，DataCopyPad 写出的行 pad 区经 pre_elewise 后等价 identity，不需要 `ClearInnerBurstTailPadVf`；**false → Generic**，必须显式清。详见 §11.0.2 / §11.3 |
 
 **已验证 reducer 一览**：
 
-| reducer | identity | combine | pad_value | post_op | needs_bisection | 备注 |
-|---|---|---|---|---|---|---|
-| sum  | 0 | + | 0 | — | **true**  | fp 灾难性抵消（int 走同架构） |
-| mean | 0 | + | 0 | `× invRTotal` | **true**  | 同 sum；invRTotal 走 TilingData |
-| max  | dtype::lowest()  | max  | dtype::lowest()  | — | false | bf16/fp16 的 `−inf` 需 bit 模式直构 |
-| min  | dtype::highest() | min  | dtype::highest() | — | false | 同上 |
-| prod | 1 | × | 1 | — | false | fp ULP 漂移有界 Nε，naive 可接受 |
-| any  | false | OR  | 0 | — | false | bool = uint8，BS_INPUT=32 |
-| all  | true  | AND | 1 | — | false | 同上 |
+| reducer | identity | combine | pad_value | post_op | empty_r_output_value | needs_bisection | 备注 |
+|---|---|---|---|---|---|---|---|
+| sum  | 0 | + | 0 | — | 0 | **true**  | fp 灾难性抵消（int 走同架构） |
+| mean | 0 | + | 0 | `× invRTotal` | **NaN** | **true**  | 同 sum；invRTotal 走 TilingData；空 R 直接 Duplicate NaN |
+| max  | dtype::lowest()  | max  | dtype::lowest()  | — | dtype::lowest() | false | bf16/fp16 的 `−inf` 需 bit 模式直构 |
+| min  | dtype::highest() | min  | dtype::highest() | — | dtype::highest() | false | 同上 |
+| prod | 1 | × | 1 | — | 1 | false | fp ULP 漂移有界 Nε，naive 可接受 |
+| any  | false | OR  | 0 | — | false | false | bool = uint8，BS_INPUT=32 |
+| all  | true  | AND | 1 | — | true | false | 同上 |
 
 > **needs_bisection 规则**：算子在开发时一次性指定 needs_bisection，**该算子所有 dtype 共用同一路径**（例如 sum 算子 fp32 / fp16 / int32 都设置needs_bisection=true；prod 算子 fp32 / int32 都设置needs_bisection=false）, 不做 per-dtype 分叉。
 
@@ -189,26 +197,38 @@ UB 内最后一根轴的类型 = pattern 最后一根轴的类型（因为尾轴
 ```cpp
 ASCENDC_TPL_ARGS_DECL(
     ReduceNormalGeneric,
+    // 是否走空 tensor 模板（A 有 0 或 R 有 0，详见 §十二）；为 1 时 isTailR 不读
+    ASCENDC_TPL_BOOL_DECL(isEmptyTensor, 0, 1),
     // 尾轴是否 R 轴。1 → UB 内是 AR (尾 R)；0 → UB 内是 RA (尾 A)
     ASCENDC_TPL_BOOL_DECL(isTailR, 0, 1),
 );
 
 ASCENDC_TPL_SEL(
+    // normal 模板：两种 tail 类型
     ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 0),
         ASCENDC_TPL_BOOL_SEL(isTailR, 0, 1),
+    ),
+    // 空 tensor 模板：isTailR 固定 0（kernel 不读）
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 1),
+        ASCENDC_TPL_BOOL_SEL(isTailR, 0),
     ),
 );
 ```
 
-只有 **1 个 bool**。
+共 **2 个 bool**，TPL_SEL 拆两组（normal 2 个组合 + empty 1 个组合 = 3 个 tilingkey）。
 
-- `isTailR == 1` → 偶数轴 pattern（AR / ARAR / ARARAR / ARARARAR）
-- `isTailR == 0` → 奇数轴 pattern（ARA / ARARA / ARARARA / ARARARARA）
+- `isEmptyTensor == 0` → 走 normal 模板（§五 ~ §11.5）
+  - `isTailR == 1` → 偶数轴 pattern（AR / ARAR / ARARAR / ARARARAR）
+  - `isTailR == 0` → 奇数轴 pattern（ARA / ARARA / ARARARA / ARARARARA）
+- `isEmptyTensor == 1` → 走空 tensor 模板（§十二）
+  - EMPTY_A / EMPTY_R 共用同一份 tilingkey 与 kernel `.h`，靠 `usedCoreNum` 在 kernel 内区分
 
 Kernel 入口：
 
 ```cpp
-template <bool isTailR>
+template <bool isEmptyTensor, bool isTailR>
 __global__ __aicore__ void reduce_normal_generic(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 ```
@@ -280,6 +300,20 @@ struct ReduceNormalGenericTilingData {
 - `cacheBufUbSize` 固定 16KB；其余 UB 字段由 [[reduce-ub-partition-rules]] 推出。
 - Reducer 可能要求扩展若干 TilingData 字段（如 mean 的 `float invRTotal` = 1/R_total，host 端预算好以避免 kernel 除法），由具体算子的 reducer policy 类决定；不影响通用 layout。
 - **所有 reduce 算子共享同一份 TilingData layout**：`cacheBufUbSize = 16 × 1024` 在两路（needs_bisection=true / false）算子上都保留，差异只在 kernel 内 cacheBuf 的用法（缓存树 vs 临时累加器）。
+- **空 tensor 模板复用同一份 layout**（详见 §十二）：host 端填以下字段，其余字段填 0、kernel 不读。
+
+  | 字段 | EMPTY 下语义 |
+  |---|---|
+  | `usedCoreNum` | EMPTY_A: `0`；EMPTY_R: §12.3.3 算出 |
+  | `axisShape[0]` | aTotal（合所有 A 轴）|
+  | `aUbFactor` | §12.3.3 算出的实际单 chunk 大小 |
+  | `aLoopCntTotal` | 总 chunk 数 = `CeilDiv(aTotal, aUbFactor)`（视 outerAProd=1、故 = aSplitChunkCnt，与 §6.1 公式同型；host 端调度信息，**kernel 不直接读**，已体现在 aBigCoreCnt / aBigCoreLoopCnt / aSmallCoreLoopCnt）|
+  | `aSplitChunkCnt` | 同 `aLoopCntTotal`（kernel 不读）|
+  | `aBigCoreCnt / aBigCoreLoopCnt / aSmallCoreLoopCnt` | §12.3.3 算出 |
+  | `postReduceUbSize` | postIn / outBuf 单路字节数 |
+  | `tmpBufUbSize` | fp32 单路字节数（N_tmp > 0 时）|
+
+  字段类型与 normal 一致（不另开 struct）；kernel 通过 `aBigCoreCnt / aBigCoreLoopCnt / aSmallCoreLoopCnt / aUbFactor / aTotal` 直接算 aStart/aEnd（参 §12.3.5）。
 
 ---
 
@@ -322,7 +356,8 @@ cacheBufUbSize  = 16 × 1024                          // 固定，不分 needs_b
 
 ```
 cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize
-其中 cacheCount = log₂(rLoopCntTotal) + 1
+其中 cacheCount = log₂(bisectionPos) + 1 = ⌊log₂(rLoopCntTotal)⌋ + 1
+     bisectionPos = FindNearestPower2(rLoopCntTotal)
 ```
 
 > ⚠ 与 [[reduce-ub-partition-rules]] §3.4 单 A 轴形式的差别：normal 模板下 A_bundle 含多根 A 轴，缓存树每层存的是 reduce 之后的 A_bundle 全部元素（`aUbFactorAlign × innerAProdAlign` 个 fp32），公式必须乘 `innerAProdAlign`。极小尾 A（如 fp16 + LastA=3）下两者差异显著。
@@ -774,7 +809,7 @@ MTE / DataCopyPad 读写 GM 时**不要求 block 对齐**，GM 上可以按 1Byt
 
 ### 6.7 与 cache tree 的关系
 
-每个 aLoopIdx 对应一棵独立 cache tree——外层 A 不同 idx 之间，cache tree 必须重新初始化（needs_bisection=true 时 `ClearCacheTree`，false 时 `InitCacheBufFlat`）。"一个 aLoopIdx 一棵树"是自然结构，§5.4 cacheBuf 预算 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float)` 公式中不出现外层 A 因子。
+每个 aLoopIdx 对应一棵独立 cache tree——外层 A 不同 idx 之间，cache tree 必须重新初始化（needs_bisection=true 时 `ClearCacheTree`，false 时 `InitCacheBufFlat`）。"一个 aLoopIdx 一棵树"是自然结构，§5.0.2 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize` 公式中不出现外层 A 因子。
 
 ---
 
@@ -784,7 +819,7 @@ MTE / DataCopyPad 读写 GM 时**不要求 block 对齐**，GM 上可以按 1Byt
 
 嵌套结构两层：**aLoop（fused A 多核切分）→ 外层 R 扁平为 `rIdx`（含 rSplit chunk，见 §7.2）→ UB 内 CopyIn/Compute/Reduce**。A/R 不交错嵌套，保 cache tree 不变量；GM offset 由 `axisStride × idx` 累加得出，与 loop 顺序无关。
 
-每个 aLoopIdx 编码一组 `(外层 A 多维 idx, aSplit chunk idx)`，多核按 §6.2 大小核均衡分到 `[aLoopStart, aLoopEnd)`。Unravel 一次拿到所有外层 A 轴的当前 idx 与 aSplit chunk idx。
+每个 aLoopIdx 编码一组 `(外层 A 多维 idx, aSplit chunk idx)`，多核按 §6.2 算大小核字段、§6.3 把当前核映射到 `[aLoopStart, aLoopEnd)`。Unravel 一次拿到所有外层 A 轴的当前 idx 与 aSplit chunk idx。
 
 外层 loop 涵盖的轴：
 
@@ -1309,7 +1344,14 @@ GenericReduceTiling(context):
     GetPlatformInfo()                         // coreNum, ubSize, blockSize, cacheLineSize
     GetShapeAttrsInfo()                       // 原始 shape, dtype；axes=[] 在此归一化为 axes=[0..rank-1]（§1.1 axes 归一化）
 
-    // ─── pattern 预处理（§1.1，四步顺序不可换）───
+    // ─── ★ 空 tensor 短路（§1.1 前置 / §十二，必须在合轴四步之前）───
+    if (∃ A 轴 axisShape == 0):
+        return FillEmptyATilingData();        // usedCoreNum=0, SetBlockDim(1), tilingkey isEmptyTensor=1
+    if (∃ R 轴 axisShape == 0):               // 此时所有 A 轴必 > 0
+        return ComputeEmptyRTiling();         // §12.3 切分；SetBlockDim(usedCoreNum), tilingkey isEmptyTensor=1
+
+    // ─── 以下为 NORMAL 模板（isEmptyTensor=0）───
+    // pattern 预处理（§1.1，四步顺序不可换）
     DropSizeOneAxes();                        // 去 1：所有 size==1 的 A/R 整根删除；
                                               //   若 ∏shape==1 会清空，保留 1 根 A=1 占位
                                               //   （§1.1 步骤 1 非空保留不变量）
@@ -1348,7 +1390,7 @@ GenericReduceTiling(context):
 
     // 5) 填 tilingdata、tilingkey、blockDim、workspace=0
     FillTilingData();                  // 填充tilingdata，并使用 OP_LOGI 打印tilingdata
-    SetTilingKey({isTailR});           // 唯一一个 bool
+    SetTilingKey({isEmptyTensor=0, isTailR});  // normal 路径：isEmptyTensor=0；空 tensor 路径上面已 return
     SetBlockDim(usedCoreNum);
     SetWorkspaceSize(0);               // normal 模板 workspace = 0
 ```
@@ -1429,8 +1471,8 @@ ComputeR
 关键点：
 - **2 份 tmpBuf 物理 buffer**：slot 0 / slot 1，分别承载 Phase A 主块、尾块；Phase B 只用 slot 0
 - **partial chunk 处理走 §11.4.2 limited merge**：main 永远 full 顶住 extension，merge 上界 = `rLen_tail × innerRProdAlign`；**不预先填 0**，UB 上的 extension 段物理存在但既不读也不清
-- **Generic + 单 R 轴**：Phase A tail 的非 identity pad 被 limited merge 跳过（merge 上界卡在 valid 数据末位之前）；Phase B 永远 full → **整路不调 ClearInnerBurstTailPadVf**
-- **Generic + 多 R 轴**：每个 chunk Reduce 前调一次 ClearInnerBurstTailPadVf 清 LastR 行 pad，validR = axisShape[LastR] 是常量（详见 §11.3）
+- **Generic + `rSplit == LastR`**（含单 R 轴 pattern，以及多 R 轴 climb 未外移的情形）：Phase A tail 的非 identity pad 被 limited merge 跳过（merge 上界卡在 valid 数据末位之前）；Phase B 永远 full → **整路不调 ClearInnerBurstTailPadVf**
+- **Generic + `rSplit < LastR`**（多 R 轴 climb 已外移）：每个 chunk Reduce 前调一次 ClearInnerBurstTailPadVf 清 LastR 行 pad，validR = axisShape[LastR] 是常量（详见 §11.3）
 
 **B) `needs_bisection == false`**（max / min / prod / any / all）—— Phase A/B 消失，**cacheBuf 仍 16 KB**（与 true 路径同 UB 分配），但**用作临时累加器**：仅前 `aTotal` lane 实际使用，剩余 lane 闲置。
 
@@ -1446,7 +1488,7 @@ ComputeR
   │    CopyIn(rIdx=i) → Process → tmpBuf[slot=0]（per-iter UB layout，无 extension 段）
   │    (Generic only) ClearInnerBurstTailPadVf(validR = (rSplit==LastR ? rLen : axisShape[LastR]))  // §11.3
   │    Reduce<Reducer>(tmpBuf[0], srcShape={..., paddedSize × innerRProdAlign}) → tmpBuf[1] 前 aTotal lane
-  │    CacheBufFlatCombine(cacheBuf, tmpBuf[1], aTotal)         // §11.4.2.3 Load + combine + Store
+  │    CacheBufFlatCombine(cacheBuf, tmpBuf[1], aTotal)         // §11.4.3.1 Load + combine + Store
   │
   └─ Reducer::post_op + PostElewise + CopyOut
        Reducer::post_op(cacheBuf[0..aTotal))   // 当前 false 路径 reducer 均无 post_op
@@ -1459,7 +1501,7 @@ ComputeR
 - **partial chunk 处理走 §11.4.3 shrunk paddedSize**：per-iter `paddedSize` 按真实 `rLen` 算，**UB 上不分配 extension 段、不预先填 0**
 - **tmpBuf 仍 2 份**：slot 1 是 Reduce dst（每次循环被 Reduce 覆写），cacheBuf 跨循环持久
 - **DoCaching / GetCacheID / FindNearestPower2 / cacheLevelStride 全部消失**（这些是缓存树寻址，false 路径不用）
-- **Generic**：每个 chunk Reduce 前调 ClearInnerBurstTailPadVf 清行 pad（§11.3）；单 R 轴下 `validR = rLen`，多 R 轴下 `validR = axisShape[LastR]`；Fast 算子任何情况都不调
+- **Generic**：每个 chunk Reduce 前调 ClearInnerBurstTailPadVf 清行 pad（§11.3）；`rSplit == LastR` 下 `validR = rLen`（partial chunk 才有 chunk 末尾 pad，full chunk 退化为 no-op），`rSplit < LastR` 下 `validR = axisShape[LastR]`；Fast 算子任何情况都不调
 
 #### 11.0.4 partial chunk 处理总览
 
@@ -1490,7 +1532,7 @@ R 方向（rSplit + LastR）的填 0 是硬性要求，因为 reduce 沿 R 走�
 
 | 阶段 | 机制 | 起作用的原因 |
 |------|------|-------------|
-| Phase A `MergeTmpBuf` **（仅 needs_bisection=true 路径）** | 主-尾必同 aLen | aLoopIdx 是外层 loop，主块与尾块在同一个 aLoopIdx 里被 ProcessOneRChunk 处理（aLen 由 aSplitChunkIdx 决定，同 aLoopIdx 必同 aLen），rIdx 不同但 aLen 必然相同。**A 方向主-尾在 UB 里的形状天然一致**，merge 没有错位风险。needs_bisection=false 路径无主-尾配对，此机制 vacuous |
+| Phase A `MergeTmpBufLimited` **（仅 needs_bisection=true 路径）** | 主-尾必同 aLen | aLoopIdx 是外层 loop，主块与尾块在同一个 aLoopIdx 里被 ProcessOneRChunk 处理（aLen 由 aSplitChunkIdx 决定，同 aLoopIdx 必同 aLen），rIdx 不同但 aLen 必然相同。**A 方向主-尾在 UB 里的形状天然一致**，merge 没有错位风险。needs_bisection=false 路径无主-尾配对，此机制 vacuous |
 | `Reduce` | 沿 R 维度合并，A 各位置独立 | `Pattern::Reduce::RA` / `AR` 把 R 维度合掉、保留 A 维度。每个 A entry 各自独立做 reduce，garbage A entry 的输出只影响它自己那一行，不串到 valid A entry |
 | `CopyOut` | 按 actual `aUbFactor × innerAProd` 取行 | 输出 GM 上的 A 维度只有 actual 大小，没有 padding 位置。CopyOut 按真实 A 大小逐行搬出，padding/partial garbage 的输出位置不会被读取，自然丢弃 |
 
@@ -1507,10 +1549,12 @@ R 方向（rSplit + LastR）的填 0 是硬性要求，因为 reduce 沿 R 走�
 ```cpp
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "<op>.h"             // normal 模板 kernel 类（原有）
+#include "<op>_empty.h"       // 空 tensor 模板 kernel 类（新增，详见 §十二）
 
 using namespace AscendC;
 
-template <bool isTailR>
+template <bool isEmptyTensor, bool isTailR>
 __global__ __aicore__ void reduce_normal_generic(
     GM_ADDR input0, GM_ADDR input1, /* ... 算子原型中的所有输入 ... */
     GM_ADDR output0, GM_ADDR output1, /* ... 算子原型中的所有输出 ... */,
@@ -1521,16 +1565,23 @@ __global__ __aicore__ void reduce_normal_generic(
     REGISTER_TILING_DEFAULT(ReduceNormalGenericTilingData);
     GET_TILING_DATA_WITH_STRUCT(ReduceNormalGenericTilingData, tilingData, tiling);
 
-    // 2) dtype 走 DTYPE_X 编译期实例化（不进 tilingkey）
-    ReduceNormalGeneric<DTYPE_INPUT0, isTailR> op;
-    op.Init(input0, input1, /* ... */, output0, output1, /* ... */, &tilingData);
-    op.Process();
+    // 2) dtype 走 DTYPE_X 编译期实例化（不进 tilingkey）；isEmptyTensor 编译期分发
+    if constexpr (isEmptyTensor) {
+        ReduceNormalGenericEmpty<DTYPE_INPUT0> op;          // empty 模板：不带 isTailR
+        op.Init(input0, input1, /* ... */, output0, output1, /* ... */, &tilingData);
+        op.Process();
+    } else {
+        ReduceNormalGeneric<DTYPE_INPUT0, isTailR> op;
+        op.Init(input0, input1, /* ... */, output0, output1, /* ... */, &tilingData);
+        op.Process();
+    }
 }
 ```
 
 **约定**：
 
-- **模板参数**：与 §三 的 tilingkey 保持一致——只一个 `bool isTailR`。dtype 走 `DTYPE_X` 编译期实例化（X 是算子原型里第一个输入的名字，框架自动按 fp16/bf16/fp32 各生成一份实例）。
+- **模板参数**：与 §三 的 tilingkey 保持一致——两个 bool（`isEmptyTensor`、`isTailR`）。dtype 走 `DTYPE_X` 编译期实例化（X 是算子原型里第一个输入的名字，框架自动按 fp16/bf16/fp32 各生成一份实例）。
+- **normal vs empty 物理分文件**：normal kernel 类在 `<op>.h`，空 tensor kernel 类在 `<op>_empty.h`（详见 §十二）；入口文件同时 include 两者、按 `isEmptyTensor` 模板参数 `if constexpr` 分发。empty kernel 类**不带 `isTailR` 模板参数**（TilingKey 已固定 isTailR=0、空模板与 tail 类型无关）。
 - **Reducer 不是模板参数**：每个算子的 reducer（sum / max / min / ...）在该算子 kernel 文件里**直接写死**，不通过 template 参数传递（见 §1.3 关于 Reducer 作为文档占位符的说明）。reduce_max 算子整份 kernel 都是 max-specific；不存在跨算子共享的 `template <typename Reducer, ...>` 基类。
 - **入参顺序**：算子原型中输入顺序 + 输出顺序 + **固定末尾两参 `workspace` + `tiling`**。framework 约定的两个尾部参数不能省。
 - **`REGISTER_TILING_DEFAULT` + `GET_TILING_DATA_WITH_STRUCT`**：固定两行，让 kernel 拿到从 GM 反序列化的 tiling struct 指针。
@@ -1540,7 +1591,10 @@ __global__ __aicore__ void reduce_normal_generic(
 例子（SyncBatchNormGatherStatsWithCounts，6 输入 2 输出 2 attr）：
 
 ```cpp
-template <bool isTailR>
+#include "sync_batch_norm_gather_stats_with_counts.h"
+#include "sync_batch_norm_gather_stats_with_counts_empty.h"
+
+template <bool isEmptyTensor, bool isTailR>
 __global__ __aicore__ void sync_batch_norm_gather_stats_with_counts(
     GM_ADDR mean_all, GM_ADDR invert_std_all, GM_ADDR count_all, GM_ADDR mean_broadcast,
     GM_ADDR count_sum, GM_ADDR running_var,
@@ -1550,21 +1604,29 @@ __global__ __aicore__ void sync_batch_norm_gather_stats_with_counts(
     REGISTER_TILING_DEFAULT(SyncBatchNormGatherStatsWithCountsTilingData);
     GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsWithCountsTilingData, tilingData, tiling);
 
-    SyncBatchNormGatherStatsWithCounts<DTYPE_MEAN_ALL, isTailR> op;
-    op.Init(mean_all, invert_std_all, count_all, mean_broadcast,
-            count_sum, running_var,
-            invert_std, running_var_update, &tilingData);
-    op.Process();
+    if constexpr (isEmptyTensor) {
+        SyncBatchNormGatherStatsWithCountsEmpty<DTYPE_MEAN_ALL> op;
+        op.Init(mean_all, invert_std_all, count_all, mean_broadcast,
+                count_sum, running_var,
+                invert_std, running_var_update, &tilingData);
+        op.Process();
+    } else {
+        SyncBatchNormGatherStatsWithCounts<DTYPE_MEAN_ALL, isTailR> op;
+        op.Init(mean_all, invert_std_all, count_all, mean_broadcast,
+                count_sum, running_var,
+                invert_std, running_var_update, &tilingData);
+        op.Process();
+    }
 }
 ```
 
-`DTYPE_MEAN_ALL` 由框架根据 `Input("mean_all").DataType(...)` 自动生成，三种 dtype 各编译一份。最终 binary 数 = 3 (dtype) × 2 (isTailR) = **6 份**。
+`DTYPE_MEAN_ALL` 由框架根据 `Input("mean_all").DataType(...)` 自动生成，三种 dtype 各编译一份。最终 binary 数 = 3 (dtype) × (2 normal isTailR + 1 empty) = **9 份**（normal 6 + empty 3）。
 
 ---
 
 ### 11.2 主骨架伪码
 
-主骨架按 `Reducer::needs_bisection` 编译期分两路。**两路共享 aLoop 调度**（§6.3 大小核分核 + §6.4 unravel），差异在内层 R loop。
+主骨架按 `Reducer::needs_bisection` 编译期分两路。**两路共享 aLoop 调度**（§6.2 大小核字段 + §6.3 blockIdx → [aLoopStart, aLoopEnd) + §6.4 unravel），差异在内层 R loop。
 
 > **重要提示**（见 §1.3）：下述伪码中的 `Reducer::xxx` 是**文档占位符**，类名 `OperatorKernel` 也是占位名。具体算子（reduce_max / reduce_sum / ...）实现时：
 > - 类名换成算子自己的名字（如 `ReduceMaxKernel`、`SyncBatchNormGatherStatsWithCounts`）
@@ -1653,14 +1715,15 @@ class OperatorKernel {     // ← 占位名，每算子换成自己的类名
                 for (int64_t i = 0; i < rLoopCntTotal; ++i) {
                     int64_t rLen = RLenOfChunk(i);
                     // shrunk paddedSize：partial chunk 按 chunk 真实大小走，无 extension 几何
-                    //   单 R（rSplit==LastR）：CeilAlign 到 BS_INPUT 边界（DataCopyPad pad 要求）
-                    //   多 R（rSplit<LastR）：rSplit 是 chunk 计数轴，直接 rLen
+                    //   rSplit == LastR：rSplit 是 burst-tail 轴，chunk 真实大小需 CeilAlign 到 BS_INPUT 边界（DataCopyPad pad 要求）
+                    //   rSplit <  LastR：rSplit 是 chunk 计数轴（外层），直接 rLen
                     int64_t paddedSize = (isTailR && rSplit == LastR)
                                        ? CeilAlign(rLen, BS_INPUT)
                                        : rLen;
                     ProcessOneRChunk(idx, i, /*slot=*/0, paddedSize);
                     if constexpr (isTailR && /* Generic op */ !Reducer::is_fast_path) {
-                        // 多 R Generic：清 LastR row pad；单 R Generic + partial：清 chunk 尾段 pad
+                        // rSplit <  LastR (Generic)：每 chunk 清 LastR row pad；
+                        // rSplit == LastR (Generic + partial)：清 chunk 尾段 pad
                         int64_t validR = (rSplit == LastR) ? rLen : axisShape[LastR];
                         ClearInnerBurstTailPadVf<Reducer>(validR);
                     }
@@ -1684,7 +1747,7 @@ class OperatorKernel {     // ← 占位名，每算子换成自己的类名
 > - **为什么必须落 UB**：regbase `RegTensor` 一出 `__VEC_SCOPE__` 就没了，跨循环累加器必须存 UB；cacheBuf 这块本来就分配的 16 KB 正好担任此角色，无需新申请 buffer。
 > - 文档里 `cacheBuf[0..aTotal)` 记号表示 "cacheBuf 这块 buffer 的前 `aTotal` 个 fp32 lane"，是 false 路径累加器的所在。
 
-> **cache tree 单元不变量**：cache tree 单元 = `aUbFactorAlign × innerAProdAlign` 个 fp32，配合 §5.4 预算 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize`。**每个 aLoopIdx 对应一棵独立 cache tree**（外层 A 不同 idx 间 cache tree 重新初始化），cache tree 单元天然不包含跨 aLoopIdx 数据，§5.4 预算公式不出现外层 A 因子。`needs_bisection == false` 时 cacheBuf 仅做单层临时累加器，同样按 aLoopIdx 重置。
+> **cache tree 单元不变量**：cache tree 单元 = `aUbFactorAlign × innerAProdAlign` 个 fp32，配合 §5.0.2 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize`。**每个 aLoopIdx 对应一棵独立 cache tree**（外层 A 不同 idx 间 cache tree 重新初始化），cache tree 单元天然不包含跨 aLoopIdx 数据，§5.0.2 硬约束公式不出现外层 A 因子。`needs_bisection == false` 时 cacheBuf 仅做单层临时累加器，同样按 aLoopIdx 重置。
 
 `ReduceOnTmpBuf0<isTailR>()`（每算子里实现）按 `if constexpr` 在编译期派发 Pattern；reduce 算子本身由算子作者直接写死。**伪码示意**：
 
@@ -1712,10 +1775,10 @@ __aicore__ inline void ReduceMaxOnTmpBuf0(...) {
 
 `srcShape` 是 `uint32_t[2] = {外层维, 内层维}`，对应 UB 物理布局：
 
-- **tail R** (UB = `[A_bundle, R_bundle]`)：`srcShape = {aUbFactorAlign × innerAProdAlign, rUbFactor × innerRProdAlign}`，Pattern = `AR`（reduce 内层 R）
-- **tail A** (UB = `[R_bundle, A_bundle]`)：`srcShape = {rUbFactor × innerRProdAlign, aUbFactorAlign × innerAProdAlign}`，Pattern = `RA`（reduce 外层 R）
+- **tail R** (UB = `[A_bundle, R_bundle]`)：`srcShape = {aUbFactorAlign × innerAProdAlign, rUbFactorAlign × innerRProdAlign}`，Pattern = `AR`（reduce 内层 R）
+- **tail A** (UB = `[R_bundle, A_bundle]`)：`srcShape = {rUbFactorAlign × innerRProdAlign, aUbFactorAlign × innerAProdAlign}`，Pattern = `RA`（reduce 外层 R）
 
-最内层 `srcShape[1]` 必须按 padded 算（含 LastR 或 LastA 的 CeilAlign 因子），不能按 actual——这是 `srcInnerPad=true` 的几何前提。
+最内层 `srcShape[1]` 必须按 padded 算（含 LastR 或 LastA 的 CeilAlign 因子），不能按 actual——这是 `srcInnerPad=true` 的几何前提。tail-R 下 `rSplit == LastR` + 非对齐 axisShape 时 `rUbFactorAlign > rUbFactor`；tail-A 下 `rUbFactorAlign == rUbFactor`，两路统一用 `rUbFactorAlign` 表达。
 
 ### 11.3 Generic 算子的内 burst-tail 行 pad 清零（`ClearInnerBurstTailPadVf`）
 
@@ -1726,9 +1789,9 @@ __aicore__ inline void ReduceMaxOnTmpBuf0(...) {
 | path | R 几何 | 是否需要本 VF |
 |---|---|---|
 | **Fast**（`pre_elewise(pad_value) == identity`，如 sum / sum+square / sum+abs / max[fp]）| 任意 | ❌ DataCopyPad isPad 写入 pad_value 经 pre_elewise 后已等价 identity，行 pad 区天然无害 |
-| **Generic** + 多 R 轴（`rSplit < LastR`）| 任意 chunk | ✅ 每条 valid R 行的 LastR 行尾 `[R_inner, R_inner_align)` 经 pre_elewise 后非 identity，必须清 |
-| **Generic** + 单 R 轴 + bisection=true | 任意 chunk | ❌ Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过不读；Phase B 永远 full |
-| **Generic** + 单 R 轴 + bisection=false | partial chunk only | ✅ shrunk paddedSize 后 chunk 末尾 `[rLen, CeilAlign(rLen, BS_INPUT))` 是非 identity pad，需清 |
+| **Generic** + `rSplit < LastR`（多 R 轴 climb 已外移）| 任意 chunk | ✅ 每条 valid R 行的 LastR 行尾 `[R_inner, R_inner_align)` 经 pre_elewise 后非 identity，必须清 |
+| **Generic** + `rSplit == LastR` + bisection=true | 任意 chunk | ❌ Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过不读；Phase B 永远 full |
+| **Generic** + `rSplit == LastR` + bisection=false | partial chunk only | ✅ shrunk paddedSize 后 chunk 末尾 `[rLen, CeilAlign(rLen, BS_INPUT))` 是非 identity pad，需清 |
 
 tail-A 任何 path 都不需要——burst 尾轴是 A，"行内 pad" 这个概念在 R 方向不存在；LastA 方向的 pad lane 由 CopyOut blockLen 丢弃、不入 Reduce 结果。
 
@@ -1742,16 +1805,16 @@ DataCopyPad isPad 写入 `pad_value` 时，行内 `[R_inner, R_inner_align)` 段
 
 #### 11.3.2 清零位置与行数
 
-**关键尺寸定义**（贯穿 §11、§9、§12）：
+**关键尺寸定义**（贯穿 §11、§9、§13）：
 
 | 符号 | 含义 | 取值 |
 |------|------|------|
-| `R_inner` | **当前 chunk 在内 burst-tail 方向**的有效列数（pre-padding） | 多 R 轴（`rSplit < LastR`）：`axisShape[LastR]`（每条 LastR 行）<br>单 R 轴（`rSplit == LastR`）+ bisection=false partial chunk：`rLen`（chunk 真实长度） |
+| `R_inner` | **当前 chunk 在内 burst-tail 方向**的有效列数（pre-padding） | `rSplit < LastR`：`axisShape[LastR]`（每条 LastR 行；含单/多 R 但 climb 已外移）<br>`rSplit == LastR` + bisection=false partial chunk：`rLen`（chunk 真实长度；含单 R 与多 R climb 未外移）|
 | `R_inner_align` | UB 上每行的实际占用（post-padding，fp32 元素数）| `CeilAlign(R_inner, blockSize / sizeof(D_T))` |
 
-> ⚠ 单 R 轴 + bisection=false 下 `R_inner = rLen` per-iter 可能不同：last chunk 是 partial 时残量；其他 chunk full（此时 `R_inner == rUbFactor`，按 §11.4.3 shrunk paddedSize 会 CeilAlign 到 BS_INPUT 边界，full chunk 的 paddedSize == rUbFactor 本就 BS_INPUT 对齐 → 行 pad 为空 → ClearInnerBurstTailPadVf 退化为 no-op，由 wrapper 在调用前用 `if (R_inner < R_inner_align)` 跳过）。
+> ⚠ `rSplit == LastR` + bisection=false 下 `R_inner = rLen` per-iter 可能不同：last chunk 是 partial 时残量；其他 chunk full（此时 `R_inner == rUbFactor`，按 §11.4.3 shrunk paddedSize 会 CeilAlign 到 BS_INPUT 边界，full chunk 的 paddedSize == rUbFactor 本就 BS_INPUT 对齐 → 行 pad 为空 → ClearInnerBurstTailPadVf 退化为 no-op，由 wrapper 在调用前用 `if (R_inner < R_inner_align)` 跳过）。
 >
-> ⚠ 多 R 轴下 `R_inner = axisShape[LastR]` 与 chunk 无关，所有 chunk（含 full / partial）行 pad 形态一致，每次 Reduce 前都需要清。
+> ⚠ `rSplit < LastR` 下 `R_inner = axisShape[LastR]` 与 chunk 无关，所有 chunk（含 full / partial）行 pad 形态一致，每次 Reduce 前都需要清。
 
 清零操作发生在 **tmpBuf（fp32）** 上，但 padding 数量由**原始输入类型 InputT** 决定——CopyIn 时 DataCopyPad 按 InputT 的 block size 对每行做尾部对齐；cast b16→fp32 **元素数守恒**，所以 fp32 视图下行内有效元素数与 padding 元素数都不变，但跨 block 的分布要按 **TmpT=fp32 的 block size (BS=8)** 重新算。
 
@@ -1767,9 +1830,9 @@ DataCopyPad isPad 写入 `pad_value` 时，行内 `[R_inner, R_inner_align)` 段
 
   | 路径 | `rowCnt` 公式 |
   |------|--------------|
-  | 多 R 轴 + bisection=true（任意 chunk）| `aUbFactorAlign × innerAProdAlign × rUbFactor × (innerRProdAlign / R_inner_align)` |
-  | 多 R 轴 + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign × rLen × (innerRProdAlign / R_inner_align)` |
-  | 单 R 轴 + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign`（每个 A entry 一行，shrunk chunk 内只一段 pad）|
+  | `rSplit < LastR` + bisection=true（任意 chunk）| `aUbFactorAlign × innerAProdAlign × rUbFactor × (innerRProdAlign / R_inner_align)` |
+  | `rSplit < LastR` + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign × rLen × (innerRProdAlign / R_inner_align)` |
+  | `rSplit == LastR` + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign`（每个 A entry 一行，shrunk chunk 内只一段 pad）|
 
   公式说明：tail-R 下 A 不补，`innerAProd == innerAProdAlign`；R 端的 `innerRProdAlign / R_inner_align` 让 LastR 的 CeilAlign 因子抵消，剩下"非最内 R 轴"乘积，等于 UB 内 LastR 行总数 = burst 行数。
 
@@ -1847,14 +1910,14 @@ __aicore__ inline void ClearInnerBurstTailPadVf(__ubuf__ TmpT* base,
 
 仅 **Generic 算子 + tail-R** 场景调用，按 §11.3 开头表的"是否需要本 VF"列决定具体调用点：
 
-- **多 R 轴**（任意 path 已通过 fast/generic 决策过滤）：每个 chunk 的 Reduce 之前调一次（bisection=true 主骨架在 Phase A `MergeTmpBufLimited` 之后 + Phase B `ProcessOneRChunk` 之后；bisection=false 在 `ProcessOneRChunk` 之后），`validR = axisShape[LastR]`
-- **单 R 轴 + bisection=false partial chunk**：`ProcessOneRChunk` 之后，`validR = rLen`（当前 chunk 真实长度）
+- **`rSplit < LastR`**（多 R 轴 climb 已外移；任意 path 已通过 fast/generic 决策过滤）：每个 chunk 的 Reduce 之前调一次（bisection=true 主骨架在 Phase A `MergeTmpBufLimited` 之后 + Phase B `ProcessOneRChunk` 之后；bisection=false 在 `ProcessOneRChunk` 之后），`validR = axisShape[LastR]`
+- **`rSplit == LastR` + bisection=false partial chunk**：`ProcessOneRChunk` 之后，`validR = rLen`（当前 chunk 真实长度）
 
-bisection=true 单 R 轴 Generic 不需要调用：Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过（merge 上界 `rLen_tail × innerRProdAlign` 已经卡在 valid 数据末位之前）；Phase B 永远 full。Fast 算子任何情形不需要本 VF。
+`rSplit == LastR` + bisection=true Generic 不需要调用：Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过（merge 上界 `rLen_tail × innerRProdAlign` 已经卡在 valid 数据末位之前）；Phase B 永远 full。Fast 算子任何情形不需要本 VF。
 
 > 不要在 CopyIn 阶段清零（即便 DataCopyPad 支持 `paddingValue=identity`）——pre-elewise 会破坏 identity；只有 Reduce 之前清零才是真有效。
 
-> 多 R 轴下 `validR = axisShape[LastR]` 与 chunk 无关，是常量。bisection=true Phase A 中 main / tail 任何 chunk 主体大小不同也不影响（行 pad 概念只看 LastR 行尾、不看 rSplit chunk）。
+> `rSplit < LastR` 下 `validR = axisShape[LastR]` 与 chunk 无关，是常量。bisection=true Phase A 中 main / tail 任何 chunk 主体大小不同也不影响（行 pad 概念只看 LastR 行尾、不看 rSplit chunk）。
 
 #### 11.3.5 算子作者查表：本算子走 Fast 还是 Generic
 
@@ -1865,7 +1928,7 @@ bisection=true 单 R 轴 Generic 不需要调用：Phase A main 永远 full（�
 | sum（纯加） | 0 | 0 | 等于 0（sum.identity） | Fast | 否 |
 | sum + square（EuclideanNorm） | 0 | square(0) = 0 | 等于 0 | Fast | 否 |
 | sum + abs（L1Norm） | 0 | abs(0) = 0 | 等于 0 | Fast | 否 |
-| sum + log | 0 | log(0) = −inf | 不等于 0 | Generic | 是（多 R 轴 / 单 R 轴 + bisection=false partial chunk） |
+| sum + log | 0 | log(0) = −inf | 不等于 0 | Generic | 是（`rSplit < LastR` / `rSplit == LastR` + bisection=false partial chunk） |
 | sum + exp | 0 | exp(0) = 1 | 不等于 0 | Generic | 是（同上） |
 | max（InputT 可表 −inf，如 fp16 / bf16 / fp32） | −inf | −inf | 等于 max.identity | Fast | 否 |
 | max（InputT 无法表 identity，如 int8） | InputT 可表的极小值（非 −inf） | 同左 | 不等于 max.identity | Generic | 是 |
@@ -1916,7 +1979,7 @@ lane 0 .. rLen_tail × innerRProdAlign − 1   →  combine(main, tail)  ← 实
 lane rLen_tail × innerRProdAlign .. 末尾    →  main 不动             ← main full chunk 顶住
 ```
 
-Reduce 沿 R 全段读 slot 0 `[0, rUbFactor × innerRProdAlign)`：
+Reduce 沿 R 全段读 slot 0 `[0, rUbFactorAlign × innerRProdAlign)`（按 padded 行宽；valid 列只到 `rUbFactor × innerRProdAlign`，更外侧的 `[rUbFactor, rUbFactorAlign)` 是 burst-tail 行 pad）：
 
 ```
 result[k] = Σ_{r=0..rLen_tail−1}        combine(main[r,k], tail[r,k])
@@ -1930,10 +1993,10 @@ result[k] = Σ_{r=0..rLen_tail−1}        combine(main[r,k], tail[r,k])
 - **tail-R**：rSplit chunk extension 分散在每个 A entry 内 → 2D 循环
   - 外层 `for a_idx in [0, aBundle)`（aBundle = `aUbFactorAlign × innerAProdAlign`）
   - 内层 `for r_idx in [0, rLen_tail × innerRProdAlign)` 步长 VL
-  - 寻址 `base + a_idx × rBundle_padded + r_idx`，其中 `rBundle_padded = rUbFactor × innerRProdAlign`
+  - 寻址 `base + a_idx × rBundle_padded + r_idx`，其中 `rBundle_padded = rUbFactorAlign × innerRProdAlign`（UB 行步距，含 burst-tail pad；与下方 `MergeTmpBufLimitedTailR` 伪码入参一致）
   - VF 内 2 层 `uint16_t` 循环 + Reg API，满足 [[ascendc-regbase-vf-programming]] ≤ 4 层约束
 
-伪码骨架（tail-R）：
+##### 11.4.2.1 tail-R 伪码骨架
 
 ```cpp
 template <typename T = float>
@@ -1968,7 +2031,7 @@ __aicore__ inline void MergeTmpBufLimitedTailR(
 }
 ```
 
-伪码骨架（tail-A）：
+##### 11.4.2.2 tail-A 伪码骨架
 
 ```cpp
 template <typename T = float>
@@ -1999,43 +2062,6 @@ __aicore__ inline void MergeTmpBufLimitedTailA(
 ```
 
 两份 VF 选哪份在算子落地时按 `if constexpr (isTailR)` 编译期决定：tail-R 调用 `MergeTmpBufLimitedTailR`、tail-A 调用 `MergeTmpBufLimitedTailA`。VF 入参的几何参数（aBundle / rBundlePadded / cellElems / rLimitLanes）在 VF 外算好，VF 内零 `if/else`。
-
-##### 11.4.2.3 辅助 VF：CacheBufFlatCombine（bisection=false 专用）
-
-bisection=false 路径 §11.0.3 主流程里"`cacheBuf[0..aTotal) = Reducer::combine(Load(cacheBuf), Load(tmpBuf[1]))`"那一步的 VF 实现。跨 R 循环持久累加器（cacheBuf）与每轮 Reduce 输出（tmpBuf[1]）逐 lane 合并：
-
-```cpp
-template <typename T = float>
-__aicore__ inline void CacheBufFlatCombine(
-    __ubuf__ T* cacheBuf,     // 跨循环持久累加器
-    __ubuf__ T* src,          // tmpBuf[1] 前 aTotal lane
-    uint32_t aTotal)          // aUbFactorAlign × innerAProdAlign
-{
-    constexpr uint32_t VL = 64;
-    uint32_t rep    = (aTotal + VL - 1) / VL;
-    uint16_t repU16 = static_cast<uint16_t>(rep);
-
-    __VEC_SCOPE__ {
-        AscendC::Reg::RegTensor<T> cReg, sReg;
-        AscendC::Reg::MaskReg mask;
-        uint32_t remaining = aTotal;
-        for (uint16_t i = 0; i < repU16; ++i) {
-            int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(VL);
-            mask = AscendC::Reg::UpdateMask<T>(remaining);
-            AscendC::Reg::LoadAlign(cReg, cacheBuf + off);
-            AscendC::Reg::LoadAlign(sReg, src + off);
-            AscendC::Reg::Add(cReg, cReg, sReg, mask);     // 占位：Reducer::combine（max→Max, prod→Mul, ...）
-            AscendC::Reg::StoreAlign(cacheBuf + off, cReg, mask);
-        }
-    }
-}
-```
-
-要点：
-- `aTotal = aUbFactorAlign × innerAProdAlign`（fp32 lane 数），单层 cacheBuf 内容
-- 一进一出 `__VEC_SCOPE__`：Load(cacheBuf) → combine → Store(cacheBuf) 同段地址
-- 与 `MergeTmpBufLimitedTailA` 结构完全对称（1D 循环 + VL 余数 mask）；区别在 src/dst 是 cacheBuf 而非 tmpBuf[0]
-- bisection=true 路径不调（用缓存树寻址 + DoCaching，§7.3）
 
 #### 11.4.3 needs_bisection=false 的 shrunk paddedSize
 
@@ -2106,6 +2132,43 @@ __aicore__ inline void ProcessOneRChunk(
 | `srcShape[ inner ]` | `paddedSize × innerRProdAlign` | `rUbFactorAlign × innerRProdAlign` |
 
 bisection=true 路径调用 `ProcessOneRChunk(..., paddedSize=rUbFactor)`（main 与 tail 都是 rUbFactor），上表退化为旧固定版；bisection=false 路径每 iter 传当前 `paddedSize_rSplit`，差异在以上 3 行落地。
+
+##### 11.4.3.1 辅助 VF：CacheBufFlatCombine
+
+bisection=false 路径 §11.0.3 主流程里"`cacheBuf[0..aTotal) = Reducer::combine(Load(cacheBuf), Load(tmpBuf[1]))`"那一步的 VF 实现。跨 R 循环持久累加器（cacheBuf）与每轮 Reduce 输出（tmpBuf[1]）逐 lane 合并：
+
+```cpp
+template <typename T = float>
+__aicore__ inline void CacheBufFlatCombine(
+    __ubuf__ T* cacheBuf,     // 跨循环持久累加器
+    __ubuf__ T* src,          // tmpBuf[1] 前 aTotal lane
+    uint32_t aTotal)          // aUbFactorAlign × innerAProdAlign
+{
+    constexpr uint32_t VL = 64;
+    uint32_t rep    = (aTotal + VL - 1) / VL;
+    uint16_t repU16 = static_cast<uint16_t>(rep);
+
+    __VEC_SCOPE__ {
+        AscendC::Reg::RegTensor<T> cReg, sReg;
+        AscendC::Reg::MaskReg mask;
+        uint32_t remaining = aTotal;
+        for (uint16_t i = 0; i < repU16; ++i) {
+            int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(VL);
+            mask = AscendC::Reg::UpdateMask<T>(remaining);
+            AscendC::Reg::LoadAlign(cReg, cacheBuf + off);
+            AscendC::Reg::LoadAlign(sReg, src + off);
+            AscendC::Reg::Add(cReg, cReg, sReg, mask);     // 占位：Reducer::combine（max→Max, prod→Mul, ...）
+            AscendC::Reg::StoreAlign(cacheBuf + off, cReg, mask);
+        }
+    }
+}
+```
+
+要点：
+- `aTotal = aUbFactorAlign × innerAProdAlign`（fp32 lane 数），单层 cacheBuf 内容
+- 一进一出 `__VEC_SCOPE__`：Load(cacheBuf) → combine → Store(cacheBuf) 同段地址
+- 与 `MergeTmpBufLimitedTailA`（§11.4.2.2）结构完全对称（1D 循环 + VL 余数 mask）；区别在 src/dst 是 cacheBuf 而非 tmpBuf[0]
+- bisection=true 路径不调（用缓存树寻址 + DoCaching，§7.3）
 
 #### 11.4.4 两条优化策略的不对偶性
 
@@ -2260,7 +2323,7 @@ lane   0          43                                  56
        └──────────┴───────────────────────────────────┘
 ```
 
-> ⚠ 关键：main 槽自始至终无 pad 区、无 stale 区（main full chunk 不变量，§11.4.1）；tail 槽的非 identity 内容被 limited merge 上界 `rLen_tail × innerRProdAlign` 卡在外侧。slot 0 经 merge 后整段无非 identity lane，**Generic + 单 R 轴 + bisection=true 整路不需要 ClearInnerBurstTailPadVf**（与 §11.3 开头表一致）。
+> ⚠ 关键：main 槽自始至终无 pad 区、无 stale 区（main full chunk 不变量，§11.4.1）；tail 槽的非 identity 内容被 limited merge 上界 `rLen_tail × innerRProdAlign` 卡在外侧。slot 0 经 merge 后整段无非 identity lane，**Generic + `rSplit == LastR` + bisection=true 整路不需要 ClearInnerBurstTailPadVf**（与 §11.3 开头表一致；本场景是 single-R pattern，rSplit 必为 LastR）。
 
 Reduce `srcShape = {aBundle, 56}` 沿 R 求和 → tmpBuf[1] 正确。
 
@@ -2624,12 +2687,339 @@ pad   lane k ∈ [2, 8)：   Σ_r exp(0) = rLen × 1     ← 停在 pad lane
 ---
 
 
-## 十二、边界与约束
+## 十二、空 tensor 模板
+
+输入 axisShape 中含 0 时走本模板。与 normal 模板（§五 ~ §11.5）通过 tilingkey `isEmptyTensor` 区分；同 tilingkey 下覆盖 EMPTY_A（A 有 0）与 EMPTY_R（R 有 0、A 全非 0）两个子模板，共用一份 `<op>_empty.h`，靠 `usedCoreNum` 在 kernel 内区分。
+
+### 12.1 触发条件与分发
+
+判定在 §1.1 合轴四步**之前**做（参 §1.1 前置说明、§10.2 Tiling 骨架顶部短路）：
+
+| 输入几何 | 模板 | `isEmptyTensor` | `usedCoreNum` | output |
+|---|---|---|---|---|
+| ∃ A 轴 axisShape == 0 | EMPTY_A | 1 | **0** | 空 tensor（含 0 维）|
+| ∃ R 轴 axisShape == 0 且 ∀ A 轴 axisShape > 0 | EMPTY_R | 1 | §12.3.2 切分算出的核数 | 非空，每 entry = `Reducer::identity` + 可选 post_op / post_elewise |
+| 否则（所有 axisShape ≥ 1）| NORMAL | 0 | §6.2 | 见 normal 模板 |
+
+优先级：**EMPTY_A > EMPTY_R**（A=0 时 output 必空，无论 R 是否 0）。
+
+### 12.2 EMPTY_A 子模板
+
+**几何**：output shape 含 0 维 → output 是空 tensor（0 元素）→ kernel 无任何输出要写。
+
+**TilingData**：
+- `usedCoreNum = 0`（kernel 早退用）
+- 其余字段填 0、kernel 不读
+
+**SetBlockDim**：**1**（框架要求 ≥ 1，不可设 0）；workspace = 0。
+
+**Kernel**：进入即 `if (blockIdx >= usedCoreNum_) return;` 命中、零计算、零 IO（详见 §12.3.5 共用骨架，EMPTY_A 在 `usedCoreNum=0` 时退化为只跑早退）。
+
+### 12.3 EMPTY_R 子模板
+
+#### 12.3.1 算法语义
+
+R 轴有 0 → reduce 沿空集合 → 每个 output entry 取 `Reducer::empty_r_output_value`（多数 reducer = `identity`，**mean 例外 = NaN**）：
+
+| reducer | `empty_r_output_value` | 与 `identity` 关系 |
+|---|---|---|
+| sum | 0 | = identity |
+| mean | **NaN**（与 numpy 一致：0/0=NaN）| ≠ identity（identity=0；NaN 是 post_op `× invRTotal(=1/0)` 的最终结果，empty 模板下直接固化为 NaN）|
+| prod | 1 | = identity |
+| max | dtype::lowest() ≈ −inf | = identity |
+| min | dtype::highest() ≈ +inf | = identity |
+| any | false（bool=uint8）| = identity |
+| all | true | = identity |
+
+> Kernel 实现简化：**EMPTY_R 模板直接 `Duplicate(empty_r_output_value)` 写 outBuf、跳过 post_op**（参 §12.3.5）。比 "Duplicate(identity) → × invRTotal" 少一步乘法，且 mean 不再依赖 IEEE 754 `0 × inf = NaN` 这条间接路径。
+
+若算子带 postReduceInput，输出 = `post_elewise(empty_r_output_value, postReduceInput, ...)`，退化为纯 elewise。
+
+#### 12.3.2 UB 分配
+
+**A. 必备 / 可选 / 不分配 buffer**
+
+| buffer | 分配条件 | dtype | 存活路数 | 备注 |
+|---|---|---|---|---|
+| `preInBuf` / `cacheBuf` | **不分配** | — | — | empty 不读 preReduceInput、无跨循环累加器；不调 `ReduceXxx` |
+| `postInBuf` | 算子有 postReduceInput 时分配 | `D_T` | `N_post_alive` | 装 raw postIn |
+| `outBuf` | 必备 | `D_T` | `N_out` | 装最终输出 |
+| `tmpBuf` | 算子有 post-elewise 时**必须分配 ≥ 1 路** | `float` | `N_tmp` | reduce 输出（Duplicate `empty_r_output_value`）固定占 1 路；其余路按依赖图分析；语义对应 normal §九 的 tmpBuf[1] fp32 lane |
+
+**B. tmpBuf 路数分析**（类比 §5.0.5，但起点不同）
+
+> **与 §5.0.5 的关键差异（依赖图起点不同）**：
+> - §5.0.5 分析的是 **reduce 前 elewise**（preIn elewise → reduce 的输入），起点 = `preReduceInput`，依赖树画到 reduce 的输入为止
+> - §12.3.2 B 分析的是 **reduce 后 elewise**（reduce 输出 → post-elewise → outBuf），起点 = `Reducer::empty_r_output_value`（EMPTY_R 下 reduce 输出固化为这个值），依赖图从这个固化值往后画到 outBuf
+>
+> 两者的方法论（标存活时间 / 不冲突可复用槽 / 反推路数）一致，但 §12.3.2 B 关心的是 reduce **下游** 的 fp32 中间 buf，§5.0.5 关心的是 reduce **上游** 的 D_T preIn 槽复用。
+
+post-elewise 链路下，tmpBuf 至少包含一路 **reduce 输出节点**——Duplicate `Reducer::empty_r_output_value` 写入此 fp32 tmpBuf，作为 post-elewise 的输入（normal 模板里 post-elewise 读的是 reduce 后的 tmpBuf[1] fp32 lane，empty 模板下这路 tmpBuf 取代之）。其余 tmpBuf 路数由依赖图分析得出。
+
+依赖图节点（情形：有 post-elewise）：
+
+1. **Reduce 输出节点**（必备）：Duplicate `empty_r_output_value` 写入 fp32 tmpBuf；被 post-elewise 读为 "reduce 结果"
+2. **postIn → fp32 cast 节点**（仅当 cast 跨 VF 落 UB 时新增）：cast 完全融 VF（reg-level）不算节点、不占 tmpBuf
+3. **fp32 elewise 中间节点**（跨 VF 持久的 fp32 中间值）
+
+按节点存活时间分槽位 → 得到 `N_tmp ≥ 1`。
+
+**cast 的两种情形**（决定是否新增节点 2/3）：
+
+| 情形 | 描述 | 节点 2/3 是否占 tmpBuf |
+|---|---|---|
+| **(1) cast 完全融 VF** | post-elewise 单 VF 内 `Load(postIn) → reg Cast → reg 计算 → reg Cast → Store(outBuf)`，所有 fp32 中间值只在 reg 内 | 不占（仅 reduce 输出 1 路）|
+| **(2) cast 落 UB** | postIn 在 UB 上 cast 到 fp32 暂存（跨 VF 复用、或 reg 不够需要 Store / Load）| 按存活分析新增若干路 |
+
+**无 post-elewise 算子**（纯 sum/mean/max/min/prod/any/all 不带 postReduceInput）：直接 Duplicate `empty_r_output_value`（D_T 域）→ outBuf，**N_tmp = 0**（参 §12.3.5 主循环 `else` 分支）。
+
+> 与 §5.0.5 关键差异：normal 模板下 tmpBuf 固定 2 份（ReduceXxx src/dst），cacheBuf 固定 16KB；empty 模板下 cacheBuf 不分配，tmpBuf 路数由依赖图给出（最小 1 路，对应 reduce 输出）。
+
+**C. 推导实例（SyncBatchNorm 在 EMPTY_R 下，输入 fp16；主例选 cast 完全融 VF 情形）**
+
+post-elewise 压成单个 VF 内 reg-level 处理：所有 fp16 → fp32 cast / fp32 计算 / fp32 → fp16 cast 都在 reg 内完成，中间 fp32 值不落 UB。tmpBuf 仅 reduce 输出占 1 路。
+
+```text
+# 节点 1：reduce 输出（Duplicate empty_r_output_value 写 fp32 tmpBuf）
+reduced_value (fp32) = Duplicate(empty_r_output_value)        ← tmpBuf 路 1（必备，post-elewise 的输入之一）
+
+# postIn（CopyIn 后在 D_T 域）
+count_sum   (fp16)   = postIn[1]                              ← postInBuf 路 1
+running_var (fp16)   = postIn[2]                              ← postInBuf 路 2
+
+# 单 VF 内完成所有 cast / 计算 / cast，reg-level：
+#   Load(reduced_value, count_sum, running_var) → 内部 fp32 计算 → Store(outBuf)
+# fp32 中间值（count_sum_f32 / running_var_f32 / var_term / invert_std_f32 / running_var_update_f32）
+# 都在 reg 内流转、不落 UB
+invert_std         (fp16) = PostElewiseSingleVf(reduced_value, count_sum, ...)     ← outBuf 路 1
+running_var_update (fp16) = PostElewiseSingleVf(reduced_value, running_var, ...)   ← outBuf 路 2
+```
+
+- `N_post_alive = 2`（count_sum + running_var）
+- `N_out = 2`（invert_std + running_var_update）
+- `N_tmp = 1`（仅 reduce 输出占 1 路；cast / fp32 中间值都在 reg 内）
+
+> **变体（实现选 cast 落 UB）**：若 post-elewise 实现为多个 VF（如先 Cast postIn 到 fp32 暂存、再分步 elewise、最后 Cast 回 fp16），`count_sum_f32 / running_var_f32` 等需要跨 VF 复用、要落 UB。此时 `N_tmp = 3`（reduce 输出 1 路 + count_sum_f32 + running_var_f32），其余 fp32 中间值就地复用上述槽。算子作者按性能 / UB 占用权衡选 (1) 或 (2)；本节后续公式以主例 N_tmp=1 为准，变体下把 N_tmp 改成对应值即可。
+
+**D. 按存活节点反解单 chunk a 元素数**（按字节累加，不按路数平分；先不带 64KB 上限）
+
+每个 buf 装 `per_chunk_elems` 元素，但 dtype 不同 → 字节数不同。UB 总量约束按字节算：
+
+```text
+bytes_per_chunk_unit = N_post_alive × sizeof(D_T)
+                     + N_out        × sizeof(D_T)
+                     + N_tmp        × sizeof(float)        // fp32 tmpBuf；无 post-elewise 时 N_tmp = 0
+
+ubAvailable             = ubSize                            // empty 模板不扣 cacheBuf
+per_chunk_elems_natural = ubAvailable / bytes_per_chunk_unit
+```
+
+> 注：fp16 算子下 fp32 tmpBuf 字节数是 D_T buf 的 2 倍；这条决定了 `bytes_per_chunk_unit` 不能用 "路数 × 单一 dtype" 简化。
+>
+> **退化情形**：
+> - 无 post-elewise 算子（纯 sum/max/min/prod/...）：`N_tmp = 0`，且**通常** `has_post_reduce_input = false` → `N_post_alive = 0`；公式退化为 `bytes_per_chunk_unit = N_out × sizeof(D_T)`
+> - 有 post-elewise 但无 postReduceInput（少见）：`N_tmp ≥ 1`，`N_post_alive = 0`；公式退化为 `bytes_per_chunk_unit = N_out × sizeof(D_T) + N_tmp × sizeof(float)`
+> - 三类路数（N_post_alive / N_out / N_tmp）各自独立按算子决定，**任意一类可为 0**，公式直接代入即可
+
+**E. 单 buf 64KB 封顶 → `max_ub_factor`**（工程约束）
+
+单 buf 字节数 ≤ 64KB 等价于 `per_chunk_elems ≤ 64KB / 该 buf 的 dtype size`。取所有 buf 中**最严**的（dtype 字节数最大的那种 buf）：
+
+```text
+MAX_SINGLE_UB_BYTES     = 64 * 1024
+max_buf_dtype_size      = (N_tmp > 0) ? max(sizeof(D_T), sizeof(float))
+                                      : sizeof(D_T)        // 无 fp32 tmpBuf 时只看 D_T
+per_chunk_elems_by_64KB = MAX_SINGLE_UB_BYTES / max_buf_dtype_size
+
+max_ub_factor = min(per_chunk_elems_natural, per_chunk_elems_by_64KB)
+```
+
+> `max_ub_factor` 仅是**上限**（由 UB 总量 / 存活路数 / 64KB / 最大 dtype 共同决定，**不依赖 aTotal / coreNum**）。**实际单 chunk 大小 `aUbFactor`** 由 §12.3.3 综合 "4KB 下界 / 优先多核 / 上限 max_ub_factor / aTotal 兜底" 算出，可能远小于 max_ub_factor。
+
+#### 12.3.3 多核切分 + UB切分
+
+§12.3.2 给出单 chunk 大小**上限** `max_ub_factor`；本节综合 "4KB 下界 / 优先多核 / 上限 / aTotal 兜底" 四个约束，决定**实际单 chunk 大小** `aUbFactor` 与 多核分核结果。
+
+```text
+// Step 1: 合所有 A 轴
+aTotal = ∏(所有 A 轴 axisShape)                                   // > 0（EMPTY_R 触发前提）
+
+// Step 2: 实际单 chunk 大小 aUbFactor
+//   四条约束（与下面代码逐行对应）:
+//     a) 4KB 下界     → 单 chunk ≥ min_a_per_core（避免过细切分调度开销超过计算）
+//     b) 优先多核     → 单 chunk ≥ CeilDiv(aTotal, coreNum)（让 coreNum 核均匀分）
+//     c) UB 上限       → 单 chunk ≤ max_ub_factor（来自 §12.3.2 E）
+//     d) aTotal 兜底  → 单 chunk ≤ aTotal（aTotal 极小时一次搞定）
+//   注：a) 与 b) 取较大值合并；c) d) 串行用 min 套住
+MIN_BYTES_PER_CORE = 4096
+min_a_per_core     = CeilDiv(MIN_BYTES_PER_CORE, sizeof(D_T))    // fp32→1024, fp16→2048, bool→4096
+
+aUbFactor_natural  = max(min_a_per_core, CeilDiv(aTotal, coreNum))   // a) max b)：取较大者满足两个下界
+aUbFactor          = min(aUbFactor_natural, max_ub_factor)            // c) UB 上限封顶
+aUbFactor          = min(aUbFactor, aTotal)                           // d) aTotal 兜底（aTotal 极小时）
+
+// Step 3: 总 chunk 数 = aLoopCntTotal（即每核 1 个 chunk 时的总 loop 数）
+aLoopCntTotal = CeilDiv(aTotal, aUbFactor)
+
+// Step 4: 大小核均衡（§6.2 同型，按 chunk 数分核）
+aSmallCoreLoopCnt = aLoopCntTotal / coreNum                       // floor
+aBigCoreCnt       = aLoopCntTotal % coreNum
+aBigCoreLoopCnt   = aSmallCoreLoopCnt + (aBigCoreCnt > 0 ? 1 : 0)
+usedCoreNum       = (aSmallCoreLoopCnt > 0) ? coreNum : aBigCoreCnt
+aSplitChunkCnt    = aLoopCntTotal                                 // empty 无 outer A，aSplitChunkCnt = aLoopCntTotal
+```
+
+**典型场景校验**（fp32, coreNum=56, max_ub_factor=16384, min_a_per_core=1024）：
+
+| aTotal | Step 2 推导 | aUbFactor | aLoopCntTotal | usedCoreNum | 备注 |
+|---|---|---|---|---|---|
+| 100 | max(1024, 2)=1024 → min(., 16384)=1024 → min(., 100)=**100** | 100 | 1 | 1 | aTotal 兜底，1 核搞定 |
+| 5000 | max(1024, 90)=1024 → min(., 16384)=1024 → min(., 5000)=**1024** | 1024 | 5 | 5 | 4KB 下界生效 |
+| 100000 | max(1024, 1786)=1786 → min(., 16384)=1786 → min(., 100000)=**1786** | 1786 | 57 | 56 | 优先多核均衡 |
+| 2000000 | max(1024, 35715)=35715 → min(., 16384)=**16384** | 16384 | 123 | 56 | max_ub_factor 封顶，每核 2~3 chunk |
+
+> 4KB 下界、64KB 上限都**按 D_T 换算成元素数**（min_a_per_core / max_ub_factor），dtype 不同时切分粒度自动随之缩放。
+
+#### 12.3.4 TilingData 字段映射（复用 normal struct）
+
+| 字段 | EMPTY_R 取值 |
+|---|---|
+| `usedCoreNum` | §12.3.3 Step 4 |
+| `aLoopCntTotal` | **`CeilDiv(aTotal, aUbFactor)`**（总 chunk 数；empty 视 outerAProd=1，与 normal §6.1 `outerAProd × aSplitChunkCnt` 同型；host 端填、**kernel 不直接读**，已体现在 aBigCoreCnt/aBigCoreLoopCnt/aSmallCoreLoopCnt）|
+| `aSplitChunkCnt` | 同 `aLoopCntTotal`（empty 无 outer A，aSplitChunkCnt = aLoopCntTotal；host 端填、kernel 不读）|
+| `aBigCoreCnt / aBigCoreLoopCnt / aSmallCoreLoopCnt` | §12.3.3 Step 4 |
+| `aUbFactor` | §12.3.3 Step 2 实际值（≤ `max_ub_factor`）|
+| `axisShape[0]` | **`aTotal`**（kernel 需要用它算最后一 chunk 的 partial 长度；其余 axisShape[1..8] = 0）|
+| `postReduceUbSize` | `CeilAlign(aUbFactor × sizeof(D_T), blockSize)`（postIn + outBuf 单路字节数）|
+| `tmpBufUbSize` | `(N_tmp > 0) ? CeilAlign(aUbFactor × sizeof(float), blockSize) : 0`（fp32 单路字节数，kernel 端按 N_tmp 申请对应数量 TBuf）|
+| 其余 (`axisNum / axisShape[1..8] / axisStride / aSplit / rSplit / aUbFactorAlign / rUbFactor / rUbFactorAlign / innerAProd* / innerRProd* / rLoopCntTotal / preReduceUbSize / cacheBufUbSize`) | 0（kernel 不读）|
+
+> kernel 端读字段沿用 normal 模板的名字（`aUbFactor` / `aLoopCntTotal` / `axisShape[0]` 等），语义按本表理解；**不需要新增 tilingdata struct**。`aTotal` 放在 `axisShape[0]` 而不另开字段，与 normal 模板下 axisShape 是"轴 size"的语义自然兼容（empty 视为合 A 后的单 A 轴）。
+
+#### 12.3.5 Kernel 骨架（独立 `_empty.h` 文件）
+
+文件组织：
+```
+op_kernel/arch35/
+├── <op>.h            ← normal 模板 kernel 类
+└── <op>_empty.h      ← 空 tensor 模板 kernel 类（本节）
+```
+
+EMPTY_A + EMPTY_R **共用同一份 `<op>_empty.h`**，靠 `usedCoreNum` 区分：`usedCoreNum=0` 直接早退、`usedCoreNum>0` 走 EMPTY_R 主循环。
+
+> **下面伪码用到的算子级编译期常量**（每个算子 kernel 类内自定义，由算子作者按业务实现填）：
+> - `has_post_reduce_input` (bool)：算子原型是否含 postReduceInput（== `N_post_alive > 0`）；决定是否 CopyIn postIn
+> - `has_post_elewise` (bool)：算子是否在 reduce 后做 elewise 计算（== 有 post-elewise 链路）；决定 Duplicate 写 fp32 tmpBuf 还是 D_T outBuf
+>
+> 两者与 `Reducer::empty_r_output_value` / `Reducer::needs_bisection` 同性质——都是算子级 `if constexpr` 常量，编译期分发死代码消除。
+
+```cpp
+// <op>_empty.h（伪码骨架；OperatorKernelEmpty 为占位名）
+template <typename DType>
+class OperatorKernelEmpty {     // ← 注意：不带 isTailR 模板参数
+public:
+    void Init(/* 算子原型所有输入/输出 */, const TilingData* td);
+
+    void Process() {
+        int64_t blockIdx = GetBlockIdx();
+        if (blockIdx >= usedCoreNum_) return;        // ★ EMPTY_A: usedCoreNum=0 → 所有核早退
+
+        // 下面仅 EMPTY_R（usedCoreNum > 0）会执行
+
+        // blockIdx → [aStart, aEnd)（§6.3 同型 kernel 端映射，按 a 元素数 = chunk 数 × aUbFactor 切）
+        int64_t aStart, aEnd;
+        if (blockIdx < aBigCoreCnt_) {
+            aStart = blockIdx * aBigCoreLoopCnt_ * aUbFactor_;
+            aEnd   = aStart + aBigCoreLoopCnt_ * aUbFactor_;
+        } else {
+            aStart = aBigCoreCnt_ * aBigCoreLoopCnt_ * aUbFactor_
+                   + (blockIdx - aBigCoreCnt_) * aSmallCoreLoopCnt_ * aUbFactor_;
+            aEnd   = aStart + aSmallCoreLoopCnt_ * aUbFactor_;
+        }
+        aEnd = min(aEnd, aTotal_);                   // 防越界
+
+        for (int64_t aOff = aStart; aOff < aEnd; aOff += aUbFactor_) {
+            int64_t aLen = min(aUbFactor_, aEnd - aOff);
+
+            if constexpr (has_post_elewise) {
+                // 有 post-elewise：Duplicate empty_r_output_value 写 fp32 tmpBuf（reduce 输出语义，对应 normal tmpBuf[1]）
+                DuplicateEmptyROutputVf<Reducer, /*dtype=*/float>(tmpBuf_reduce_output, aLen);
+
+                if constexpr (has_post_reduce_input) {
+                    CopyIn_post(aOff, aLen);
+                }
+
+                // post-elewise 读 tmpBuf_reduce_output（reduce 输出）+ postInBuf → 写 outBuf
+                //   主例（cast 完全融 VF, N_tmp=1）：单 VF 内 reg-level cast，仅读 tmpBuf_reduce_output
+                //   变体（cast 落 UB, N_tmp≥1+）：多 VF 复用 fp32 中间 tmpBuf 路（按 §12.3.2 C 变体）
+                PostElewise(outBuf, tmpBuf_reduce_output, postInBuf, /* extra tmpBuf if any */, aLen);
+            } else {
+                // 无 post-elewise：直接 Duplicate empty_r_output_value（D_T 域）→ outBuf
+                //   sum/prod/max/min/any/all → identity；mean → NaN
+                DuplicateEmptyROutputVf<Reducer, /*dtype=*/D_T>(outBuf, aLen);
+            }
+            CopyOut(aOff, outBuf, aLen);             // GM 上 A 轴 dense
+        }
+    }
+
+private:
+    // tilingdata 字段（按 §12.3.4 映射读；kernel 主循环用以下字段算 aStart/aEnd 与 chunk 步进，
+    // 不直接读 aLoopCntTotal——它已经体现在 aBigCoreCnt / aBigCoreLoopCnt / aSmallCoreLoopCnt 里）
+    int32_t usedCoreNum_;       // = tilingData.usedCoreNum        ← 与 §四 TilingData int32_t 对齐
+    int64_t aTotal_;            // = tilingData.axisShape[0]       ← aTotal 走 axisShape[0]
+    int64_t aUbFactor_;         // = tilingData.aUbFactor          ← §12.3.3 Step 2 实际值
+    int32_t aBigCoreCnt_;       // = tilingData.aBigCoreCnt        ← 大核个数（int32_t，与 §四 对齐）
+    int64_t aBigCoreLoopCnt_;   // = tilingData.aBigCoreLoopCnt    ← 每大核 chunk 数
+    int64_t aSmallCoreLoopCnt_; // = tilingData.aSmallCoreLoopCnt  ← 每小核 chunk 数
+    // ... TQue 声明：postInBuf（仅 has_post_reduce_input 时声明 N_post_alive 路 D_T）
+    //              outBuf（必备 N_out 路 D_T）
+    //              tmpBuf（仅 has_post_elewise 时声明 N_tmp 路 fp32，含 reduce 输出固定 1 路）
+};
+```
+
+要点：
+- **不申请 `preInBuf / cacheBuf`**（empty 模板不读 preReduceInput、无跨循环累加器）
+- **不调用 `AscendC::ReduceXxx`**：reduce 输出由 `DuplicateEmptyROutputVf` 写 `Reducer::empty_r_output_value`（多数 reducer = identity；mean = NaN）
+- **Duplicate 目标 buf 由 `has_post_elewise` 决定**（`if constexpr` 分发，参主循环）：
+  - 有 post-elewise → Duplicate 写 **fp32 tmpBuf**（reduce 输出语义，对应 normal §九 tmpBuf[1]）；post-elewise 读此 tmpBuf 作为输入；最后 cast 到 outBuf（由 post-elewise VF 内部完成）
+  - 无 post-elewise → Duplicate 直接写 **D_T outBuf**，`N_tmp = 0`
+- **fp32 tmpBuf 路数 `N_tmp` 由依赖图决定**（§12.3.2 B）：
+  - 有 post-elewise 时 N_tmp ≥ 1（reduce 输出固定 1 路）
+  - cast 完全融 VF（主例）→ N_tmp = 1
+  - cast 落 UB（变体）→ N_tmp ≥ 1（依赖图分析新增 fp32 中间路）
+- **跳过 `post_op`**：`empty_r_output_value` 已是 post_op 的最终结果（参 §1.3 表），kernel 不走 post_op 链路，省一步乘法
+- **`if constexpr` 分发** `has_post_reduce_input / has_post_elewise`：纯 sum/max/min/prod 等无 postIn 无 post-elewise 算子直接走 Duplicate + CopyOut，无 CopyIn、无 tmpBuf 分配
+
+#### 12.3.6 边界
+
+- `aTotal == 0` 不会走到 EMPTY_R（A 全非 0 时 aTotal ≥ 1，因 ∏≥1；A 有 0 时已被 EMPTY_A 抢走）
+- `usedCoreNum == 1`：单核独自处理整段，aBigCoreCnt = aBigCoreLoopCnt 退化
+- mean 算子 NaN 输出与 numpy 一致；如果业务要求拒绝空 R，host 端在 §10.2 顶部判定时返回 FAIL 而非进 EMPTY_R
+
+### 12.4 与 normal 模板的复用关系
+
+| 共用 | 物理分离 |
+|---|---|
+| TilingKey 两 bool（§三）| **Kernel 类 / `.h` 文件**：`<op>.h`（normal）vs `<op>_empty.h`（empty）|
+| TilingData struct layout（§四 / §12.3.4 重映射）| Kernel 类的模板参数（empty 不带 `isTailR`）|
+| 入口 `__global__` 函数（一个入口、`if constexpr` 分发）| UB TQue 声明（empty 只声明 `postInBuf + outBuf`，不声明 preIn/tmpBuf/cacheBuf）|
+| §6.2 大小核字段公式 + §6.3 blockIdx → [aStart, aEnd)（按 a 元素数切的简化版）| §11.2 主骨架 vs §12.3.5 简化骨架 |
+
+### 12.5 binary 实例数
+
+| | empty=0 (normal) | empty=1 (empty) | 总计 |
+|---|---|---|---|
+| 单 dtype | 2 (isTailR ∈ {0,1}) | 1 | 3 |
+| 3 dtype | 6 | 3 | **9 份**（比纯 normal 多 3 份）|
+
+---
+
+## 十三、边界与约束
 
 | 项 | 约束 |
 |----|------|
 | `axisNum` | 2 ≤ N ≤ 9 |
-| `aLoopCntTotal` | = ∏(outer A 整根) × aSplitChunkCnt = ∏(outer A) × CeilDiv(axisShape[aSplit], aUbFactor)；多核按 §6.2 大小核均衡分核 |
+| `aLoopCntTotal` | = ∏(outer A 整根) × aSplitChunkCnt = ∏(outer A) × CeilDiv(axisShape[aSplit], aUbFactor)；多核分核：§6.2 字段公式 + §6.3 kernel 端映射 |
 | `aSplitAxisIdx` / `rSplitAxisIdx` | 必须分别是 A / R 轴 |
 | `ReduceXxx` src/dst | **不支持地址重叠**（AscendC API 通用约束，sum/max/min/prod/any/all 同族）；`outBuf` 与 `tmpBuf` 必须分配在 UB 不同段，详见 §九 |
 | 每层 cacheBuf 占用 | **（仅 needs_bisection=true）** `aUbFactorAlign × innerAProdAlign × sizeof(float)` ≤ `cacheBufUbSize / cacheCount`（见 [[reduce-ub-partition-rules]] §3.4） |
@@ -2637,12 +3027,13 @@ pad   lane k ∈ [2, 8)：   Σ_r exp(0) = rLen × 1     ← 停在 pad lane
 | 极小尾 A（axisShape × sizeof(D_T) < blockSize） | `aUbFactor` = axisShape（有效数），`aUbFactorAlign` 仍为一个 block；DataCopyPad blockLen 按真实字节算，UB 行 padding 自动 |
 | tail R padding 清 identity | 每次 Reduce 之前，tmpBuf 在最内 R 方向 `[R_inner, R_inner_align)` 必须填 `Reducer::identity`（pre-elewise 会破坏 CopyIn 时的 identity）。tail A 不需要。两条 needs_bisection 路径都需要。详见 §11.3 |
 | partial chunk 处理 | `rLen < rUbFactor` 时按 needs_bisection 路径走两套方案：bisection=true 用 limited merge（§11.4.2，main full 顶住 extension）；bisection=false 用 shrunk paddedSize（§11.4.3，per-iter UB layout）。两路都不需要显式清 extension 段。详见 §11.4 |
-| `ClearInnerBurstTailPadVf` 调用条件 | **Generic + tail-R** 才调（Fast 不调，tail-A 任意 path 不调）：多 R 轴每 chunk Reduce 前调一次，validR = `axisShape[LastR]`；单 R 轴仅 bisection=false partial chunk 调，validR = `rLen`。详见 §11.3.4 决策表 |
+| `ClearInnerBurstTailPadVf` 调用条件 | **Generic + tail-R** 才调（Fast 不调，tail-A 任意 path 不调）：`rSplit < LastR` 每 chunk Reduce 前调一次，validR = `axisShape[LastR]`；`rSplit == LastR` 仅 bisection=false partial chunk 调，validR = `rLen`。详见 §11.3.4 决策表 |
 | A 方向 garbage 不需要清零 | aSplit partial 尾段 / aUbFactorAlign padding / innerAProdAlign padding 三处 A garbage 由 (a) 主-尾必同 aLen（仅 needs_bisection=true）、(b) Reduce 沿 R 走 A 独立、(c) CopyOut 按 actual 取 三条机制联合隔离，**不需要主动清零**。详见 §11.0 "A 方向 garbage 隔离机制"，sim 主动注入验证见 verify_a_isolation.py |
 | 输入 dtype | fp16 / bf16 / fp32 |
 | 输出 shape | 所有 A 轴顺序拼接，连续 |
 | workspace | 0（normal 模板核间无依赖） |
 | 退化情况 | 输入完全退化（∏shape == 1）时，§1.1 去 1 清空后保留占位 `A=1`，再触发"补 ARA 增广"前置 `[A=1, R=1]`，pattern 固定为 3 轴 ARA `[A=1, R=1, A=1]`，仍走本流程 |
+| 空 tensor 行为 | A 轴 ∃ 0 → EMPTY_A（output 空 tensor、kernel 零操作、`usedCoreNum=0`、`SetBlockDim(1)`）；R 轴 ∃ 0 且 A 全非 0 → EMPTY_R（每 entry = `Reducer::identity`，可选 post_op / post_elewise）。两子模板共用 `isEmptyTensor=1` tilingkey 与同一份 `<op>_empty.h`，靠 `usedCoreNum` 区分；判定在 §1.1 合轴四步之前做。详见 §十二 |
 | Reducer 接口 | 必须提供 `identity` / `combine` / `pad_value` / `needs_bisection` / `is_fast_path`；`combine` 满足结合律 + 交换律；`post_op` 可选。详见 §1.3 |
 | Reducer 与几何 | 几何骨架（去 1 / 合轴 / 双切分 / ARA 增广 / pad 清零）reducer-agnostic；仅清零值、merge op、ReduceXxx API 派发三处随 reducer 变化 |
 | `needs_bisection` | true: sum / mean；false: max / min / prod / any / all。**算子级常量，与 dtype 无关**。控制 cacheBuf 的用法（缓存树 vs 临时累加器）与 Phase A/B 是否启用；UB 分配在两路完全一致（cacheBuf 都是 16 KB） |
@@ -2652,7 +3043,7 @@ pad   lane k ∈ [2, 8)：   Σ_r exp(0) = rLen × 1     ← 停在 pad lane
 
 ---
 
-## 十三、与其他知识的关联
+## 十四、与其他知识的关联
 
 - UB 五分类、DB 决策、cacheBuf 硬约束：见 [[reduce-ub-partition-rules]]
 - 二分累加调度、缓存树、`FindNearestPower2 / GetCacheID`：见 [[reduce-bisection-algorithm]]（**仅 needs_bisection=true 算子相关**）
