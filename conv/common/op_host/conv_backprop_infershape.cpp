@@ -98,7 +98,8 @@ namespace Conv {
         }
 
         const auto runtime_attrs = context->GetAttrs();
-        OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
+        OP_CHECK_IF(
+            runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"), return ge::GRAPH_FAILED);
         const auto from_depthwise = runtime_attrs->GetBool(6); // from_depthwise attr idx: 6
         if (from_depthwise == nullptr || !*from_depthwise) {
             return ge::GRAPH_SUCCESS;
