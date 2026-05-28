@@ -15,6 +15,7 @@
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_LOAD_A1_H
 #define CONV3D_BP_FILTER_SUB_FUNC_LOAD_A1_H
+#include "conv_bp_filter_sub_func_load_common.h"
 
 namespace ConvolutionBackpropFunc {
 
@@ -329,8 +330,7 @@ static __aicore__ inline void LoadToA1ForTransFormat(
                          self->ctx.tiling_->cout;
             }
             uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr + offset;
-            if constexpr (
-                IsSameType<typename Intf::SrcT, float>::value) {
+            if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
                 if (likely(!self->ctx.isSplitWo_)) {
                     // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
                     Dn2NzParams dn2NzParams;

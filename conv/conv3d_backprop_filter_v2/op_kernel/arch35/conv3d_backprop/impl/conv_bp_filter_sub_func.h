@@ -17,19 +17,13 @@
 #define CONV3D_BP_FILTER_SUB_FUNC_H
 #include "conv_bp_filter_sub_func_load_gm_to_l1.h"
 #include "conv_bp_filter_sub_func_load_l1_to_l0.h"
+#include "conv_bp_sub_func_deterministic_common.h"
 #include "conv_bp_filter_sub_func_store_l0c.h"
 #include "conv_bp_filter_sub_func_store_l0c_dispatch.h"
-#include "conv_bp_sub_func_deterministic_common.h"
 
 namespace ConvolutionBackpropFunc {
-constexpr int32_t MAX_BLOCK_COUNT = 4095;
-constexpr int32_t MIN_BLOCK_COUNT = 1;
-constexpr int32_t MAX_BLOCK_LEN = 65535;
-constexpr int32_t MAX_16BITS_STRIDE = 65535;
 constexpr uint8_t FLAG_FIXP_ID = 5;
 constexpr uint8_t FLAG_MTE3_ID = 6;
-constexpr uint8_t FLAG_ID_MAX = 16;
-constexpr FixpipeConfig CFG_NZ_UB = {CO2Layout::NZ, true};
 
 template <class Intf>
 static __aicore__ inline void InitLoadToA2Params(Intf* self)

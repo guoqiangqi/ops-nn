@@ -17,6 +17,7 @@
 #define CONV3D_BP_FILTER_SUB_FUNC_STORE_L0C_H
 
 namespace ConvolutionBackpropFunc {
+constexpr FixpipeConfig CFG_NZ_UB = {CO2Layout::NZ, true};
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2GmDkhkwkEqOne(

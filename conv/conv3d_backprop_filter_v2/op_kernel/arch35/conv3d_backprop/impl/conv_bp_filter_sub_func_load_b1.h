@@ -15,6 +15,7 @@
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_LOAD_B1_H
 #define CONV3D_BP_FILTER_SUB_FUNC_LOAD_B1_H
+#include "conv_bp_filter_sub_func_load_common.h"
 
 namespace ConvolutionBackpropFunc {
 
