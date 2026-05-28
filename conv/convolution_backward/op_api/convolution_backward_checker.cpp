@@ -531,7 +531,7 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
              OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
               ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
-              FormatString("%d,%d", params_.gradOutput->Size(), inputTensor_.weight->Size()),
+              FormatString("%d,%d", inputTensor_.gradOutput->Size(), inputTensor_.weight->Size()),
               "[gradOutput,weight] do not support empty tensors"),
              return false);
     if (outputTensor_.gradInput != nullptr) {
