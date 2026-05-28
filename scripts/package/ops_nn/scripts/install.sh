@@ -91,7 +91,6 @@ DOCKER_ROOT=""
 CONFLICT_CMD_NUMS=0
 IN_FEATURE="All"
 
-
 # log functions
 # start info before shell executing
 startlog() {
@@ -661,7 +660,6 @@ check_dependencies() {
   local version_info_file="$1"
   local failed=0
 
-
   logandprint "[INFO]: Start checking dependencies from ${version_info_file}"
 
   if [ ! -f "${version_info_file}" ]; then
@@ -677,7 +675,6 @@ check_dependencies() {
     return 0
   fi
 
-
   while IFS= read -r line; do
     local component=$(echo "${line}" | sed -n 's/^required_\(build_\)\{0,1\}package_\(.*\)_version=.*/\2/p')
     local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
@@ -685,7 +682,6 @@ check_dependencies() {
     if [ -z "${component}" ] || [ -z "${req_version}" ]; then
       continue
     fi
-
 
     local ascend_home="${ASCEND_HOME_PATH:-${TARGET_VERSION_DIR}}"
     local info_file="${ascend_home}/share/info/${component}/version.info"
@@ -697,7 +693,6 @@ check_dependencies() {
 
     local actual_version=$(grep "^Version=" "${info_file}" | cut -d= -f2-)
 
-
     if [ -z "${actual_version}" ]; then
       logandprint "[ERROR]: Failed to get version of ${component} from ${info_file}"
       failed=1
@@ -707,10 +702,8 @@ check_dependencies() {
     local op=$(echo "${req_version}" | sed 's/[0-9].*//')
     local ver=$(echo "${req_version}" | sed 's/^[^0-9]*//')
 
-
     if [ "${op}" = ">=" ]; then
       local first=$(printf '%s\n%s\n' "${actual_version}" "${ver}" | sort -V | head -n 1)
-
 
       if [ "$first" = "${ver}" ]; then
         logandprint "[INFO]: ${component} version ${actual_version} satisfies requirement ${req_version}"
@@ -722,7 +715,6 @@ check_dependencies() {
       logandprint "[WARNING]: Unsupported version operator '${op}' for ${component}, skipping"
     fi
   done <<< "${dep_lines}"
-
 
   if [ "${failed}" -eq 0 ]; then
     logandprint "[INFO]: All dependency checks passed."
