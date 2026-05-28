@@ -846,7 +846,7 @@ bool ConvolutionBackwardChecker::CheckParamsDim() {
     OP_CHECK(condition,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, std::to_string(paramName) + ", input",
               (std::to_string(paramsDim) + "," + std::to_string(inputDim)).c_str(),
-              "the shape dim of " + std::to_string(paramName) + "must be "+ std::to_string(paramsDim) 
+              "the shape dim of " + paramName + "must be "+ std::to_string(paramsDim) 
               + ". when the input dim of input is" + std::to_string(inputDim)
               ),
         return false);
