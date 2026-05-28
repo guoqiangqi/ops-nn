@@ -243,6 +243,20 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
         }
     }
 }
+
+bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                      const MatMulV3RunInfo& runInfo)
+{
+    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t al1Size = mAlignedValue * kAlignedValue * args.aDtypeSize;
+    uint64_t bl1Size = nAlignedValue * kAlignedValue * args.bDtypeSize;
+    uint64_t biasSize = args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0;
+    // 全载数据不超过3/4 L1 Buffer
+    return al1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL ||
+        bl1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL;
+}
 }  // namespace
 
 namespace optiling {
@@ -285,20 +299,6 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
     return (
         context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE && selfDimNum == NUM_THREE &&
         mat2DimNum == NUM_TWO);
-}
-
-bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                      const MatMulV3RunInfo& runInfo)
-{
-    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
-    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t al1Size = mAlignedValue * kAlignedValue * args.aDtypeSize;
-    uint64_t bl1Size = nAlignedValue * kAlignedValue * args.bDtypeSize;
-    uint64_t biasSize = args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0;
-    // 全载数据不超过3/4 L1 Buffer
-    return al1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL ||
-        bl1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL;
 }
 
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
