@@ -146,7 +146,7 @@ TEST_F(dynamic_quant_update_scatter_v2_test, dynamic_quant_update_scatter_v2_fus
     std::shared_ptr<Graph> graph = graph_builder.Build({reshape3, unsqueeze0, unsqueeze1});
     CustomPassContext pass_context;
 
-    DynamicQuantUpdateScatterV2FusionPass pass;
+    ops::DynamicQuantUpdateScatterV2FusionPass pass;
     Status status = pass.Run(graph, pass_context);
     EXPECT_EQ(status, SUCCESS);
 

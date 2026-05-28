@@ -41,21 +41,22 @@
 #include "ge/ge_utils.h"
 #include "common/inc/error_util.h"
 #include "build/generated_ops/es_all_ops.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 using namespace fe;
 using namespace fusion;
 
-namespace {
+namespace ops {
 
-const std::string FUSED_OP_TYPE = "MultiAddRmsNormDynamicQuant";
-const std::string SOC_ASCEND910B = "Ascend910b";
-const std::string SOC_ASCEND910_93 = "Ascend910_93";
+static const std::string FUSED_OP_TYPE = "MultiAddRmsNormDynamicQuant";
+static const std::string SOC_ASCEND910B = "Ascend910b";
+static const std::string SOC_ASCEND910_93 = "Ascend910_93";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
-const std::string PASS_NAME = "MultiAddRmsNormDynamicQuantFusionPass";
+static const std::string PASS_NAME = "MultiAddRmsNormDynamicQuantFusionPass";
 
-bool IsTargetPlatform()
+static bool IsTargetPlatform()
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check platform information");
     PlatformInfo platform_info;
@@ -74,7 +75,7 @@ bool IsTargetPlatform()
     return true;
 }
 
-bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
+static bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
 {
     AscendString node_type;
     for (const auto& input_node : input_nodes) {
@@ -87,7 +88,7 @@ bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
     return true;
 }
 
-Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
@@ -100,10 +101,8 @@ Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<SubgraphInput
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
 
-} // namespace
-
-void MultiAddRmsNormDynamicQuantFusionPass::MakePatternForMultiAddRmsNormDynamicQuant(
-    std::vector<UniqueGraphPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
+static void MakePatternForMultiAddRmsNormDynamicQuant(
+    std::vector<PatternUniqPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
 {
     auto graph_bdr = es::EsGraphBuilder(
         "patternForMulti%dAddRmsNorm%dDynamicQuant%sReshape", p_num_add_nodes, p_num_smooth,
@@ -148,39 +147,17 @@ void MultiAddRmsNormDynamicQuantFusionPass::MakePatternForMultiAddRmsNormDynamic
 
     if (p_num_smooth == 2) {
         auto [y2, scale2] = es::DynamicQuant(y_reshape, smooth2);
-        auto graph = graph_bdr.Build({y1, y2, x, y, scale1, scale2});
-        pattern_graphs.emplace_back(std::move(graph));
+        auto graph = graph_bdr.BuildAndReset({y1, y2, x, y, scale1, scale2});
+        auto pattern = std::make_unique<Pattern>(std::move(*graph));
+        pattern_graphs.emplace_back(std::move(pattern));
     } else {
-        auto graph = graph_bdr.Build({y1, x, y, scale1});
-        pattern_graphs.emplace_back(std::move(graph));
+        auto graph = graph_bdr.BuildAndReset({y1, x, y, scale1});
+        auto pattern = std::make_unique<Pattern>(std::move(*graph));
+        pattern_graphs.emplace_back(std::move(pattern));
     }
 }
 
-bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSubGraph(
-    const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num, int64_t& patern_smooth_num)
-{
-    OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSubGraph for specify subgraph.");
-    std::vector<NodeIo> matched_adds;
-    std::vector<NodeIo> matched_addrns;
-    std::vector<NodeIo> matched_reshapes;
-
-    std::tie(patern_add_num, patern_smooth_num) =
-        GetMatchedNodes(input_nodes, matched_adds, matched_addrns, matched_reshapes);
-
-    if (this->add_num > patern_add_num || !IsMaxAdd(input_nodes, patern_add_num)) {
-        OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxAdd failed.");
-        return false;
-    }
-    if (this->smooth_num > patern_smooth_num || !IsMaxSmooth(input_nodes, patern_smooth_num)) {
-        OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxSmooth failed.");
-        return false;
-    }
-
-    this->has_reshape = matched_reshapes.size() > 0;
-    return true;
-}
-
-std::tuple<int64_t, int64_t> MultiAddRmsNormDynamicQuantFusionPass::GetMatchedNodes(
+static std::tuple<int64_t, int64_t> GetMatchedNodes(
     const std::vector<NodeIo>& input_nodes, std::vector<NodeIo>& matched_adds, std::vector<NodeIo>& matched_addrns,
     std::vector<NodeIo>& matched_reshapes)
 {
@@ -213,8 +190,7 @@ std::tuple<int64_t, int64_t> MultiAddRmsNormDynamicQuantFusionPass::GetMatchedNo
     return std::make_tuple(p_add_num, p_smooth_num);
 }
 
-bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxAdd(
-    const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num)
+static bool IsMaxAdd(const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxAdd for specify subgraph.");
     std::vector<NodeIo> local_matched_adds;
@@ -236,8 +212,7 @@ bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxAdd(
     return true;
 }
 
-bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSmooth(
-    const std::vector<NodeIo>& input_nodes, int64_t& patern_smooth_num)
+static bool IsMaxSmooth(const std::vector<NodeIo>& input_nodes, int64_t& patern_smooth_num)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSmooth for specify subgraph.");
     int64_t smooth_cnt = 0;
@@ -259,64 +234,91 @@ bool MultiAddRmsNormDynamicQuantFusionPass::IsMaxSmooth(
     return true;
 }
 
-void MultiAddRmsNormDynamicQuantFusionPass::MakeFusedOutput(
-    es::EsGraphBuilder& replace_bdr, es::EsGraphBuilder& dummy_bdr, es::MultiAddRmsNormDynamicQuantOutput& marndq_out)
+static bool IsMaxSubGraph(
+    const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num, int64_t& patern_smooth_num, bool& out_has_reshape)
+{
+    OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSubGraph for specify subgraph.");
+    std::vector<NodeIo> matched_adds;
+    std::vector<NodeIo> matched_addrns;
+    std::vector<NodeIo> matched_reshapes;
+
+    std::tie(patern_add_num, patern_smooth_num) =
+        GetMatchedNodes(input_nodes, matched_adds, matched_addrns, matched_reshapes);
+
+    if (!IsMaxAdd(input_nodes, patern_add_num)) {
+        OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxAdd failed.");
+        return false;
+    }
+    if (!IsMaxSmooth(input_nodes, patern_smooth_num)) {
+        OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxSmooth failed.");
+        return false;
+    }
+
+    out_has_reshape = matched_reshapes.size() > 0;
+    return true;
+}
+
+static void MakeFusedOutput(
+    es::EsGraphBuilder& replace_bdr, es::EsGraphBuilder& dummy_bdr,
+    es::MultiAddRmsNormDynamicQuantOutput& marndq_out,
+    int64_t add_num, int64_t smooth_num)
 {
     auto r_x1_0 = replace_bdr.CreateInput(0);
-    auto r_x1_1 = this->add_num > 0 ? replace_bdr.CreateInput(1) : dummy_bdr.CreateInput(0);
-    auto r_x1_2 = this->add_num > 1 ? replace_bdr.CreateInput(2) : dummy_bdr.CreateInput(1);
-    auto r_x1_3 = this->add_num > 2 ? replace_bdr.CreateInput(3) : dummy_bdr.CreateInput(2);
-    auto r_x1_4 = this->add_num > 3 ? replace_bdr.CreateInput(4) : dummy_bdr.CreateInput(3);
-    auto r_x2 = replace_bdr.CreateInput(1 + this->add_num);
-    auto r_gamma = replace_bdr.CreateInput(2 + this->add_num);
-    auto r_s1 = this->smooth_num > 0 ? replace_bdr.CreateInput(3 + this->add_num) : dummy_bdr.CreateInput(4);
-    auto r_s2 = this->smooth_num > 1 ? replace_bdr.CreateInput(4 + this->add_num) : dummy_bdr.CreateInput(5);
+    auto r_x1_1 = add_num > 0 ? replace_bdr.CreateInput(1) : dummy_bdr.CreateInput(0);
+    auto r_x1_2 = add_num > 1 ? replace_bdr.CreateInput(2) : dummy_bdr.CreateInput(1);
+    auto r_x1_3 = add_num > 2 ? replace_bdr.CreateInput(3) : dummy_bdr.CreateInput(2);
+    auto r_x1_4 = add_num > 3 ? replace_bdr.CreateInput(4) : dummy_bdr.CreateInput(3);
+    auto r_x2 = replace_bdr.CreateInput(1 + add_num);
+    auto r_gamma = replace_bdr.CreateInput(2 + add_num);
+    auto r_s1 = smooth_num > 0 ? replace_bdr.CreateInput(3 + add_num) : dummy_bdr.CreateInput(4);
+    auto r_s2 = smooth_num > 1 ? replace_bdr.CreateInput(4 + add_num) : dummy_bdr.CreateInput(5);
 
-    if (this->smooth_num == 0) {
-        if (this->add_num == 0) {
+    if (smooth_num == 0) {
+        if (add_num == 0) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x2, r_gamma);
-        } else if (this->add_num == 1) {
+        } else if (add_num == 1) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x2, r_gamma);
-        } else if (this->add_num == 2) {
+        } else if (add_num == 2) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x2, r_gamma);
-        } else if (this->add_num == 3) {
+        } else if (add_num == 3) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x2, r_gamma);
-        } else { // this case: this->add_num = 4
+        } else {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x1_4, r_x2, r_gamma);
         }
-    } else if (this->smooth_num == 1) {
-        if (this->add_num == 0) {
+    } else if (smooth_num == 1) {
+        if (add_num == 0) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x2, r_gamma, r_s1);
-        } else if (this->add_num == 1) {
+        } else if (add_num == 1) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x2, r_gamma, r_s1);
-        } else if (this->add_num == 2) {
+        } else if (add_num == 2) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x2, r_gamma, r_s1);
-        } else if (this->add_num == 3) {
+        } else if (add_num == 3) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x2, r_gamma, r_s1);
-        } else { // this case: this->add_num = 4
+        } else {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x1_4, r_x2, r_gamma, r_s1);
         }
-    } else { // this case: smooth_num = 2
-        if (this->add_num == 0) {
+    } else {
+        if (add_num == 0) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x2, r_gamma, r_s1, r_s2);
-        } else if (this->add_num == 1) {
+        } else if (add_num == 1) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x2, r_gamma, r_s1, r_s2);
-        } else if (this->add_num == 2) {
+        } else if (add_num == 2) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x2, r_gamma, r_s1, r_s2);
-        } else if (this->add_num == 3) {
+        } else if (add_num == 3) {
             marndq_out = es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x2, r_gamma, r_s1, r_s2);
-        } else { // this case: this->add_num = 4
+        } else {
             marndq_out =
                 es::MultiAddRmsNormDynamicQuant(r_x1_0, r_x1_1, r_x1_2, r_x1_3, r_x1_4, r_x2, r_gamma, r_s1, r_s2);
         }
     }
 }
 
-UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::BuildGraphFromOutputs(
-    es::EsGraphBuilder& replace_bdr, es::MultiAddRmsNormDynamicQuantOutput& marndq_out)
+static UniqueGraphPtr BuildGraphFromOutputs(
+    es::EsGraphBuilder& replace_bdr, es::MultiAddRmsNormDynamicQuantOutput& marndq_out,
+    int64_t smooth_num, bool has_reshape)
 {
     std::vector<es::EsTensorHolder> replace_outputs;
-    if (this->has_reshape) {
+    if (has_reshape) {
         auto const0 = es::Const(replace_bdr);
         auto const1 = es::Const(replace_bdr);
         auto const2 = es::Const(replace_bdr);
@@ -334,23 +336,23 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::BuildGraphFromOutputs(
         replace_outputs.emplace_back(marndq_out.scale1);
         replace_outputs.emplace_back(marndq_out.scale2);
     }
-    if (this->smooth_num != 2) {
+    if (smooth_num != 2) {
         // 单 DQ 模式不构图 y2、scale2，先删后面的索引再删前面的
         replace_outputs.erase(replace_outputs.begin() + 5); // scale2
         replace_outputs.erase(replace_outputs.begin() + 1); // y2
     }
 
-    UniqueGraphPtr replace_graph = replace_bdr.Build(replace_outputs);
+    UniqueGraphPtr replace_graph = replace_bdr.BuildAndReset(replace_outputs);
     return std::move(replace_graph);
 }
 
-std::vector<UniqueGraphPtr> MultiAddRmsNormDynamicQuantFusionPass::PatternGraphs()
+std::vector<PatternUniqPtr> MultiAddRmsNormDynamicQuantFusionPass::Patterns()
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Define pattern for MultiAddRmsNormDynamicQuantFusionPass");
-    std::vector<UniqueGraphPtr> pattern_graphs;
+    std::vector<PatternUniqPtr> pattern_graphs;
 
-    for (int64_t p_num_smooth = this->MAX_SMOOTH_NUM; p_num_smooth >= 0; p_num_smooth--) {
-        for (int64_t p_num_add_nodes = this->MAX_ADD_NUM; p_num_add_nodes >= 0; p_num_add_nodes--) {
+    for (int64_t p_num_smooth = MAX_SMOOTH_NUM; p_num_smooth >= 0; p_num_smooth--) {
+        for (int64_t p_num_add_nodes = MAX_ADD_NUM; p_num_add_nodes >= 0; p_num_add_nodes--) {
             MakePatternForMultiAddRmsNormDynamicQuant(pattern_graphs, p_num_add_nodes, p_num_smooth, true);
             MakePatternForMultiAddRmsNormDynamicQuant(pattern_graphs, p_num_add_nodes, p_num_smooth, false);
         }
@@ -385,13 +387,15 @@ bool MultiAddRmsNormDynamicQuantFusionPass::MeetRequirements(const std::unique_p
     // check if num of Add nodes properly matched
     int64_t patern_add_num = 0;
     int64_t patern_smooth_num = 0;
-    if (!IsMaxSubGraph(input_nodes, patern_add_num, patern_smooth_num)) {
+    bool out_has_reshape = false;
+    if (!IsMaxSubGraph(input_nodes, patern_add_num, patern_smooth_num, out_has_reshape)) {
         OPS_LOG_I(PASS_NAME.c_str(), "Check IsMaxSubGraph Fail");
         return false;
     }
 
-    this->add_num = patern_add_num;
-    this->smooth_num = patern_smooth_num;
+    this->add_num_ = patern_add_num;
+    this->smooth_num_ = patern_smooth_num;
+    this->has_reshape_ = out_has_reshape;
     return true;
 }
 
@@ -405,9 +409,9 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::Replacement(const std::uni
 
     es::MultiAddRmsNormDynamicQuantOutput marndq_out;
 
-    MakeFusedOutput(replace_bdr, dummy_bdr, marndq_out);
+    MakeFusedOutput(replace_bdr, dummy_bdr, marndq_out, this->add_num_, this->smooth_num_);
 
-    UniqueGraphPtr replace_graph = BuildGraphFromOutputs(replace_bdr, marndq_out);
+    UniqueGraphPtr replace_graph = BuildGraphFromOutputs(replace_bdr, marndq_out, this->smooth_num_, this->has_reshape_);
 
     OP_LOGW_IF(
         InferShape(replace_graph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(), "Infershape for replacement failed.");
@@ -415,3 +419,5 @@ UniqueGraphPtr MultiAddRmsNormDynamicQuantFusionPass::Replacement(const std::uni
 }
 
 REG_FUSION_PASS(MultiAddRmsNormDynamicQuantFusionPass).Stage(CustomPassStage::kAfterInferShape);
+
+} // namespace ops

@@ -17,39 +17,25 @@
 #define OPS_BUILT_IN_FUSION_PASS_GRAPH_FUSION_AI_CORE_MULTI_ADD_RMS_NORM_DYNAMIC_QUANT_FUSION_PASS_H_
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "platform/platform_info.h"
 
-class MultiAddRmsNormDynamicQuantFusionPass : public fe::PatternFusionPass {
+namespace ops {
+using namespace ge;
+using namespace fusion;
+
+class __attribute__((visibility("default"))) MultiAddRmsNormDynamicQuantFusionPass : public PatternFusionPass {
 protected:
-    std::vector<std::unique_ptr<ge::Graph>> PatternGraphs() override;
-    bool MeetRequirements(const std::unique_ptr<fusion::MatchResult>& match_result) override;
-    std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<fusion::MatchResult>& match_result) override;
+    std::vector<PatternUniqPtr> Patterns() override;
+    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
+    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 
-    // make pattern graphs
-    void MakePatternForMultiAddRmsNormDynamicQuant(
-        std::vector<UniqueGraphPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape);
-    // check requirements
-    bool IsMaxSubGraph(
-        const std::vector<fusion::NodeIo>& input_nodes, int64_t& patern_add_num, int64_t& patern_smooth_num);
-    std::tuple<int64_t, int64_t> GetMatchedNodes(
-        const std::vector<fusion::NodeIo>& input_nodes, std::vector<fusion::NodeIo>& matched_adds,
-        std::vector<fusion::NodeIo>& matched_addrns, std::vector<fusion::NodeIo>& matched_reshapes);
-    bool IsMaxAdd(const std::vector<fusion::NodeIo>& input_nodes, int64_t& patern_add_num);
-    bool IsMaxSmooth(const std::vector<fusion::NodeIo>& input_nodes, int64_t& patern_smooth_num);
-    // make replacement
-    void MakeFusedOutput(
-        es::EsGraphBuilder& replace_bdr, es::EsGraphBuilder& dummy_bdr,
-        es::MultiAddRmsNormDynamicQuantOutput& marndq_out);
-    UniqueGraphPtr BuildGraphFromOutputs(
-        es::EsGraphBuilder& replace_bdr, es::MultiAddRmsNormDynamicQuantOutput& marndq_out);
-
-    const std::string FUSED_OP_TYPE = "MultiAddRmsNormDynamicQuant";
-    const std::string FUSED_RESHAPE_OP_TYPE = "Reshape";
-    const int64_t MAX_ADD_NUM = 4;
-    const int64_t MAX_SMOOTH_NUM = 2;
-    int64_t add_num = 0;
-    int64_t smooth_num = 0;
-    bool has_reshape = false;
+private:
+    static constexpr int64_t MAX_ADD_NUM = 4;
+    static constexpr int64_t MAX_SMOOTH_NUM = 2;
+    int64_t add_num_ = 0;
+    int64_t smooth_num_ = 0;
+    bool has_reshape_ = false;
 };
+
+} // namespace ops
 
 #endif // OPS_BUILT_IN_FUSION_PASS_GRAPH_FUSION_AI_CORE_MULTI_ADD_RMS_NORM_DYNAMIC_QUANT_FUSION_PASS_H_

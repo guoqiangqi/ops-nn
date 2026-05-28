@@ -36,12 +36,14 @@
 
 #include "ge/ge_utils.h"
 #include "common/inc/error_util.h"
-#include "es_nn_ops.h"
-#include "es_math_ops.h"
+#include "build/generated_ops/es_all_ops.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 using namespace fe;
 using namespace fusion;
+
+namespace ops {
 
 static constexpr uint32_t IDX_0 = 0;
 static constexpr uint32_t IDX_1 = 1;
@@ -52,14 +54,12 @@ static constexpr uint32_t IDX_5 = 5;
 static constexpr uint32_t IDX_8 = 8;
 static constexpr int64_t FULL_LOAD_H_SIZE = 14960;
 
-namespace {
-        
-const string FUSED_OP_TYPE = "DynamicQuantUpdateScatterV2";
+static const std::string FUSED_OP_TYPE = "DynamicQuantUpdateScatterV2";
+static const std::string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
-const string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
 
-void MakePatternForDynamicQuantUpdateScatterV2(std::vector<UniqueGraphPtr>& pattern_graphs)
+static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr>& pattern_graphs)
 {
     auto graph_builder = es::EsGraphBuilder("patternForDynamicQuantUpdateScatterV2");
     auto x = graph_builder.CreateInput(0);
@@ -88,12 +88,12 @@ void MakePatternForDynamicQuantUpdateScatterV2(std::vector<UniqueGraphPtr>& patt
     offset = es::Scatter(In2, indices, offset, "update");
     offset = es::Unsqueeze(offset); // var_offset
 
-    auto graph = graph_builder.Build({y, scale, offset});
-
-    pattern_graphs.emplace_back(std::move(graph));
+    auto graph = graph_builder.BuildAndReset({y, scale, offset});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern_graphs.emplace_back(std::move(pattern));
 }
 
-bool IsAllInputDtypeRight(const std::vector<DataType>& input_dtypes)
+static bool IsAllInputDtypeRight(const std::vector<DataType>& input_dtypes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check all input dtype");
     DataType x_dtype = input_dtypes[0];
@@ -114,7 +114,7 @@ bool IsAllInputDtypeRight(const std::vector<DataType>& input_dtypes)
     return true;
 }
 
-bool IsAllOutputDtypeRight(const std::vector<DataType>& output_dtypes)
+static bool IsAllOutputDtypeRight(const std::vector<DataType>& output_dtypes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check all output dtype");
     DataType quant_out_dtype = output_dtypes[0];
@@ -126,7 +126,7 @@ bool IsAllOutputDtypeRight(const std::vector<DataType>& output_dtypes)
     return true;
 }
 
-bool IsTargetPlatform()
+static bool IsTargetPlatform()
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check platform information");
     PlatformInfo platform_info;
@@ -144,7 +144,7 @@ bool IsTargetPlatform()
     return true;
 }
 
-bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
+static bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check if all node not null.");
 
@@ -158,7 +158,7 @@ bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
     return true;
 }
 
-bool IsAllInputShapeRight(std::vector<Shape>& input_shapes)
+static bool IsAllInputShapeRight(std::vector<Shape>& input_shapes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check all input shape.");
     Shape x_shape = input_shapes[0];
@@ -169,16 +169,16 @@ bool IsAllInputShapeRight(std::vector<Shape>& input_shapes)
 
     OP_LOGE_IF(x_shape.GetDims().size() != IDX_3, false, PASS_NAME.c_str(), "x shape is not right.");
     OP_LOGE_IF(
-        ((x_shape.GetDims().at(IDX_2) % IDX_8) != 0) || (x_shape.GetDims().at(IDX_2) > FULL_LOAD_H_SIZE), 
+        ((x_shape.GetDims().at(IDX_2) % IDX_8) != 0) || (x_shape.GetDims().at(IDX_2) > FULL_LOAD_H_SIZE),
         false, PASS_NAME.c_str(), "h size is not right.");
     OP_LOGE_IF(input0_shape.GetDims().size() != IDX_4, false, PASS_NAME.c_str(), "var shape is not right.");
     OP_LOGE_IF(
-        (input0_shape.GetDims().at(IDX_2) != IDX_1) || ((input0_shape.GetDims().at(IDX_3) * IDX_8) != x_shape.GetDims().at(IDX_2)), 
+        (input0_shape.GetDims().at(IDX_2) != IDX_1) || ((input0_shape.GetDims().at(IDX_3) * IDX_8) != x_shape.GetDims().at(IDX_2)),
         false, PASS_NAME.c_str(), "var size is not right.");
     return true;
 }
 
-Status InferShape(UniqueGraphPtr& replaceGraph, const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShape(UniqueGraphPtr& replaceGraph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
@@ -191,7 +191,7 @@ Status InferShape(UniqueGraphPtr& replaceGraph, const std::vector<SubgraphInput>
     return GeUtils::InferShape(*replaceGraph, input_shapes);
 }
 
-void GetInputShapeAndDtype(
+static void GetInputShapeAndDtype(
     std::vector<Shape>& input_shapes, std::vector<DataType>& input_dtypes, const std::vector<NodeIo>& input_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin get input_shape and input_dtype.");
@@ -230,7 +230,7 @@ void GetInputShapeAndDtype(
     }
 }
 
-void GetOutputDtype(
+static void GetOutputDtype(
     std::vector<DataType>& output_dtypes, const std::vector<NodeIo>& input_nodes, const std::vector<NodeIo>& output_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin get output_dtype.");
@@ -262,12 +262,10 @@ void GetOutputDtype(
     }
 }
 
-} // namespace
-
-std::vector<UniqueGraphPtr> DynamicQuantUpdateScatterV2FusionPass::PatternGraphs()
+std::vector<PatternUniqPtr> DynamicQuantUpdateScatterV2FusionPass::Patterns()
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Define pattern for DynamicQuantUpdateScatterV2Pass");
-    std::vector<UniqueGraphPtr> pattern_graphs;
+    std::vector<PatternUniqPtr> pattern_graphs;
 
     MakePatternForDynamicQuantUpdateScatterV2(pattern_graphs);
 
@@ -353,10 +351,13 @@ UniqueGraphPtr DynamicQuantUpdateScatterV2FusionPass::Replacement(const std::uni
     replace_outputs.emplace_back(dynamic_quant_update_scatter_v2.ref_var_scale);
     replace_outputs.emplace_back(dynamic_quant_update_scatter_v2.ref_var_offset);
 
-    UniqueGraphPtr replaceGraph = replace_graph_builder.Build(replace_outputs);
+    UniqueGraphPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
 
     OP_LOGW_IF(
         InferShape(replaceGraph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(), "Infershape for replacement failed.");
     return std::move(replaceGraph);
 }
+
 REG_FUSION_PASS(DynamicQuantUpdateScatterV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
+
+} // namespace ops

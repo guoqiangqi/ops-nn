@@ -16,15 +16,18 @@
 #define OPS_BUILT_IN_FUSION_PASS_GRAPH_DYNAMIC_QUANT_SCATTER_V2_H
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "platform/platform_info.h"
 
-class DynamicQuantUpdateScatterV2FusionPass : public fe::PatternFusionPass {
+namespace ops {
+using namespace ge;
+using namespace fusion;
+
+class __attribute__((visibility("default"))) DynamicQuantUpdateScatterV2FusionPass : public PatternFusionPass {
 protected:
-    std::vector<std::unique_ptr<ge::Graph>> PatternGraphs() override;
-
-    bool MeetRequirements(const std::unique_ptr<fusion::MatchResult>& match_result) override;
-
-    std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<fusion::MatchResult>& match_result) override;
+    std::vector<PatternUniqPtr> Patterns() override;
+    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
+    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 };
+
+} // namespace ops
 
 #endif // OPS_BUILT_IN_FUSION_PASS_GRAPH_DYNAMIC_QUANT_SCATTER_V2_H

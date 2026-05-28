@@ -92,7 +92,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, y, scale1, scale2});
     CustomPassContext pass_context;
 
-    MultiAddRmsNormDynamicQuantFusionPass pass;
+    ops::MultiAddRmsNormDynamicQuantFusionPass pass;
     Status status = pass.Run(graph, pass_context);
     ClearPlatform();
     EXPECT_EQ(status, SUCCESS);
@@ -132,7 +132,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     std::shared_ptr<Graph> graph = graph_builder.Build({y1, y2, x_out, smooth_reshaped, scale1, scale2});
     CustomPassContext pass_context;
 
-    MultiAddRmsNormDynamicQuantFusionPass pass;
+    ops::MultiAddRmsNormDynamicQuantFusionPass pass;
     Status status = pass.Run(graph, pass_context);
     ClearPlatform();
     EXPECT_EQ(status, SUCCESS);
@@ -169,7 +169,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     std::shared_ptr<Graph> graph = graph_builder.Build({y1, x_out, y, scale1});
     CustomPassContext pass_context;
 
-    MultiAddRmsNormDynamicQuantFusionPass pass;
+    ops::MultiAddRmsNormDynamicQuantFusionPass pass;
     Status status = pass.Run(graph, pass_context);
     ClearPlatform();
     EXPECT_EQ(status, SUCCESS);
