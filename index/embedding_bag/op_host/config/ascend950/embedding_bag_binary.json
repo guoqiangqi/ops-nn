@@ -1,5 +1,6 @@
 {
     "op_type": "EmbeddingBag",
+    "optional_input_mode": "gen_placeholder",
     "op_list": [
       {
           "bin_filename": "EmbeddingBag_bf16_case1",
