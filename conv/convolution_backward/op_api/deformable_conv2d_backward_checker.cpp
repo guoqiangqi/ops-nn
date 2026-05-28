@@ -28,7 +28,7 @@ static size_t PADDING_ARRAY_DIM_SIZE = 4;
 static size_t DILATION_ARRAY_DIM_SIZE = 4;
 static size_t DIM_FOUR = 4;
 static size_t DIM_ONE = 1;
-static constexpr const char* ACLNN_DEFORMABLE_NAME = "aclnnDeformableConv2dBackward";
+static constexpr const char* ACLNN_DEFORMABLE_NAME = "aclnnDeformableConv2dBackwardGetWorkspaceSize";
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                                         op::DataType::DT_BF16};
