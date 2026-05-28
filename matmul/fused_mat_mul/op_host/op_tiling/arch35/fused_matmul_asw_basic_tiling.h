@@ -32,7 +32,12 @@ protected:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     bool CheckBatch() const;
+
+private:
+    void AdjustSmallNTiling();
+    void UpdateSmallNTailInfo(uint64_t tailCnt);
+    void UpdateAswDepth();
+    void UpdateBFullLoadDepth();
 };
 } // namespace fused_matmul
 } // namespace optiling
-
