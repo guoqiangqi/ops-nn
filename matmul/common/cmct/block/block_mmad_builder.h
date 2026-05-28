@@ -157,16 +157,11 @@ public:
     // params
     using Params = Arguments;
 
-    __aicore__ inline BlockMmadBuilder()
-    {}
+    __aicore__ inline BlockMmadBuilder() {}
 
-    __aicore__ inline ~BlockMmadBuilder()
-    {}
+    __aicore__ inline ~BlockMmadBuilder() {}
 
-    __host_aicore__ static size_t GetWorkspaceSize()
-    {
-        return 0;
-    }
+    __host_aicore__ static size_t GetWorkspaceSize() { return 0; }
 
     __host_aicore__ static Status CanImplement(Arguments const& args)
     {

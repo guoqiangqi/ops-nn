@@ -32,8 +32,7 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(
     aclOpExecutor* executor)
 {
     L0_DFX(
-        RotateQuantAICore, x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut,
-        scaleOut);
+        RotateQuantAICore, x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut, scaleOut);
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
         RotateQuant, OP_INPUT(x, rotation, alpha), OP_OUTPUT(yOut, scaleOut),
         OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));

@@ -149,7 +149,7 @@ aclnnStatus aclnnRotateQuant(
         <td>scaleAlg(int64_t)</td>
         <td>输入</td>
         <td>表示scale的计算算法</td>
-        <td>默认值为0，支持取值0、1、2。在mxfp4场景中只支持0和2。</td>
+        <td>默认值为0，支持取值0、1、2。在MXFP4场景中只支持0和2。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -159,7 +159,7 @@ aclnnStatus aclnnRotateQuant(
         <td>dstTypeMax(double)</td>
         <td>输入</td>
         <td>表示量化目标类型的最大值</td>
-        <td>在MX场景（mxfp4/float8_xx）中：当scaleAlg=0时，dstTypeMax必须为0.0（表示Amax为量化结果数据类型的最大值）；当scaleAlg=2时，dstTypeMax必须在[6.0, 12.0]范围内（表示Amax为传入值）。在INT场景中不校验此参数。</td>
+        <td>在MX场景（MXFP4/float8_xx）中：当scaleAlg=0时，dstTypeMax必须为0.0（表示Amax为量化结果数据类型的最大值）；当scaleAlg=2时，dstTypeMax必须在[6.0, 12.0]范围内（表示Amax为传入值）。在INT场景中不校验此参数。</td>
         <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
@@ -424,7 +424,7 @@ aclnnStatus aclnnRotateQuant(
   - alpha为可选输入，shape为(1,)，数据类型为BFLOAT16，取值范围[0.0, 1.0]。如果alpha为空或值为0.0，不做clamp处理。
   - axis目前只支持-1。
   - roundMode支持"rint"、"round"、"floor"，默认值为"rint"。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
-  - scaleAlg支持取值0、1、2，在mxfp4场景中只支持0和2，默认值为0。
+  - scaleAlg支持取值0、1、2，在MXFP4场景中只支持0和2，默认值为0。
   - dstTypeMax：在MX场景中，当scaleAlg=0时dstTypeMax必须为0.0；当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内。
   - trans目前只支持false。
 
