@@ -303,10 +303,6 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
         "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, lastDim must be divisible by 4"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(lastDim % SPLIT_BLOCK_H != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-        "input x's last dim (2N) must be a multiple of 64"),
-        return ge::GRAPH_FAILED);
 
     // Compute batch = product of all dimensions except last two
     int64_t batch = 1;
