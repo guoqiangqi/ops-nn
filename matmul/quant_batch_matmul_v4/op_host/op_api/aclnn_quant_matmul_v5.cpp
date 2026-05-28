@@ -182,7 +182,8 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     if (!transposeX2 && !isA8W4INT && !isX2Nz) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "transposeX2", "false", "A8W4 fp8/4 ND only supports transposeX2=true");
+            kOpName, "transposeX2", "false",
+            "When the quant mode is A8W4 fp8/4 ND, the value of transposeX2 must be true");
         return false;
     }
     auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -191,12 +192,14 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
         if (x1Scale == nullptr && transposeX2) {
             // A8W4 mode
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "transposeX2", "true", "A8W4 NZ T-CG only supports transposeX2=false");
+                kOpName, "transposeX2", "true",
+                "When the quant mode is A8W4 NZ T-CG, the value of transposeX2 can not be true");
             return false;
         } else if (IsMicroScaling(x1Scale, x2Scale) && !transposeX2) {
             // MxA8W4 mode
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "transposeX2", "false", "A8W4 NZ mx only supports transposeX2=true");
+                kOpName, "transposeX2", "false",
+                "When the quant mode is A8W4 NZ mx, the value of transposeX2 must be true");
             return false;
         }
     }
@@ -210,7 +213,8 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
         uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
         if (groupSizeK != SUPPORTED_GROUP_SIZE) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "groupSizeK", std::to_string(groupSizeK).c_str(), "A8W4 fp8/4 only supports groupSizeK=32");
+                kOpName, "groupSizeK", std::to_string(groupSizeK).c_str(),
+                "When the quant mode is A8W4 fp8/4, the value of groupSizeK must be 32");
             return false;
         }
     }
@@ -235,22 +239,22 @@ static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &qua
     // 不支持参数
     if (!isA8W4 && yScale != nullptr && !yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "yScale", "not empty/null", "yScale should be empty tensor or nullptr");
+            kOpName, "yScale", "not empty/null", "The value of yScale must be empty tensor or nullptr");
         return false;
     }
     if (x1Offset != nullptr && !x1Offset->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "x1Offset", "not empty/null", "x1Offset should be empty tensor or nullptr");
+            kOpName, "x1Offset", "not empty/null", "The value of x1Offset must be empty tensor or nullptr");
         return false;
     }
     if (isA8W4 && x2Offset != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "x2Offset", "not empty/null", "x2Offset should be empty tensor or nullptr");
+            kOpName, "x2Offset", "not empty/null", "The value of x2Offset must be empty tensor or nullptr");
         return false;
     }
     if (yOffset != nullptr && !yOffset->IsEmpty() && !isA8W4Int(x1, x2)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "yOffset", "not empty/null", "yOffset should be empty tensor or nullptr");
+            kOpName, "yOffset", "not empty/null", "The value of yOffset must be empty tensor or nullptr");
         return false;
     }
     return true;
@@ -267,31 +271,31 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     size_t x2DimNum = x2->GetStorageShape().GetDimNum();
     if (x2DimNum < x2MinDimNum || x2DimNum > x2MaxDimNum) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                kOpName, "x2", std::to_string(x2DimNum).c_str(), "dimension should be in valid range");
+                kOpName, "x2", std::to_string(x2DimNum).c_str(), "The shape dim of x2 must be in the valid range");
         return false;
     }
     if (x1->GetViewShape().GetDimNum() < static_cast<size_t>(MIN_DIM_NUM_ND)) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(
             kOpName, "x1", std::to_string(x1->GetViewShape().GetDimNum()).c_str(),
-            std::to_string(MIN_DIM_NUM_ND).c_str());
+            "2D");
         return false;
     }
     if (out->GetViewShape().GetDimNum() < static_cast<size_t>(MIN_DIM_NUM_ND)) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(
             kOpName, "out", std::to_string(out->GetViewShape().GetDimNum()).c_str(),
-            std::to_string(MIN_DIM_NUM_ND).c_str());
+            "2D");
         return false;
     }
     if (x1->GetViewShape().GetDimNum() > static_cast<size_t>(MAX_DIM_NUM_ND)) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             kOpName, "x1", std::to_string(x1->GetViewShape().GetDimNum()).c_str(),
-            "cannot be larger than 6, the max dimensions");
+            "The shape dim of x1 can not be larger than 6D");
         return false;
     }
     if (out->GetViewShape().GetDimNum() > static_cast<size_t>(MAX_DIM_NUM_ND)) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             kOpName, "out", std::to_string(out->GetViewShape().GetDimNum()).c_str(),
-            "cannot be larger than 6, the max dimensions");
+            "The shape dim of out can not be larger than 6D");
         return false;
     }
     if (x1Scale != nullptr && op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 &&
@@ -327,13 +331,15 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
-                ("In A8W4 [fp8/4] mode, dimension should be " + std::to_string(expectDimNum)).c_str());
+                ("When the quant mode is A8W4, the shape dim of x1Scale must be " + std::to_string(expectDimNum) + "D")
+                    .c_str());
             return false;
         }
         if (x2Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
-                ("In A8W4 [fp8/4] mode, dimension should be " + std::to_string(expectDimNum)).c_str());
+                ("When the quant mode is A8W4, the shape dim of x2Scale must be " + std::to_string(expectDimNum) + "D")
+                    .c_str());
             return false;
         }
     }
@@ -421,7 +427,7 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
         if (bias != nullptr || yScale == nullptr) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "bias, yScale", "non-null bias or null yScale",
-                "in A8W4 mode, bias must be null and yScale can not be null");
+                "When the quant mode is A8W4, the value of bias must be null and the value of yScale can not be null");
             return false;
         }
         if (!CheckType(x2Scale->GetDataType(), Y_SUPPORT_LIST)) {
@@ -450,12 +456,13 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
             if (bias->GetDataType() != out->GetDataType()) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                     kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
-                    "must be consistent with output dtype in MxA8W4 mode");
+                    "When the quant mode is MxA8W4, the dtype of bias must be consistent with the dtype of out");
                 return false;
             }
         }
         if (yScale != nullptr) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "not null", "in MxA8W4 mode, yScale must be null");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "not null",
+                                                  "When the quant mode is MxA8W4, the value of yScale must be null");
             return false;
         }
     } else {
@@ -567,9 +574,9 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
             x1Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 kOpName, "x1Scale", op::ToString(x1Scale->GetViewShape()).GetString(),
-                ("must be [" + std::to_string(x1MDim) + ", " +
+                ("When the quant mode is MxA8W4, the shape of x1Scale must be " + std::to_string(x1MDim) + ", " +
                  std::to_string(CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE))) + ", " +
-                 std::to_string(MX_SCALE_LAST_DIM_SIZE) + "] for MxA8W4").c_str());
+                 std::to_string(MX_SCALE_LAST_DIM_SIZE)).c_str());
             return false;
         }
     }
@@ -671,7 +678,8 @@ static inline bool CheckKDimAndBasicShape(
         }
     } else {    // A8W4FLOAT DAV3510
         if (x1KDim <= 0) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(), "k-dim must be >= 1");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(),
+                                                  "The value of k must be >= 1");
             return false;
         }
     }
@@ -692,8 +700,8 @@ static inline bool CheckKDimAndBasicShape(
         }
     } else if (isA8W4TCG || isA8W4Mx) {
         if (x1KDim % SUPPORTED_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_A8W4_K_ALIGN_NUM) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "k", std::to_string(x1KDim).c_str(), "k dim must be aligned to and greater than 32");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(x1KDim).c_str(),
+                                                  "The value of k must be aligned to 32 and greater than 32");
             return false;
         }
     } else {
@@ -717,7 +725,8 @@ static inline bool CheckX1X2Shape(
     if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "n", std::to_string(x2NDim).c_str(), "A8W4 NZ n dim must be aligned to 8");
+                kOpName, "n", std::to_string(x2NDim).c_str(),
+                "When the quant mode is A8W4 NZ, the value of n must be aligned to 8");
             return false;
         }
     }
@@ -956,8 +965,8 @@ static inline bool A8W4InferGroupSize(int64_t& groupSize) {
     if (!validGroupSize(groupSizeM, groupSizeN)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             kOpName, "groupSizeM, groupSizeN",
-            ("groupSizeM=" + std::to_string(groupSizeM) + ", groupSizeN=" + std::to_string(groupSizeN)).c_str(),
-            "valid values must be 0 or 1");
+            (std::to_string(groupSizeM) + ", " + std::to_string(groupSizeN)).c_str(),
+            "The values of groupSizeM and groupSizeN must be 0 or 1");
         return false;
     }
 

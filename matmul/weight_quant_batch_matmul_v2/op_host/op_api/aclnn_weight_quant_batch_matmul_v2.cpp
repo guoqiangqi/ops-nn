@@ -345,13 +345,13 @@ static bool CheckMicroScalingCondition(
             antiquantGroupSize == ANTIQUANT_GROUP_SIZE_MIN_VALUE,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
-                "only support groupSize 32 on fp4 micro-scaling condition"),
+                "When the quant mode is fp4 micro-scaling, the value of antiquantGroupSize must be 32"),
             return false);
         OP_CHECK(
             antiquantOffsetOptional == nullptr,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "antiquantOffsetOptional", "not null",
-                "antiquantOffset is not supported on fp4 micro-scaling condition"),
+                "When the quant mode is fp4 micro-scaling, the value of antiquantOffsetOptional must be null"),
             return false);
     }
 
@@ -504,8 +504,8 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
             (kX > M_K_N_MAX_VALUE || nWeight > M_K_N_MAX_VALUE)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 kOpName, "k, n",
-                ("k=" + std::to_string(kX) + ", n=" + std::to_string(nWeight)).c_str(),
-                "k/n should not be larger than max value");
+                (std::to_string(kX) + ", " + std::to_string(nWeight)).c_str(),
+                "The values of k and n can not be larger than the max value");
             return false;
         }
     }
@@ -528,7 +528,7 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
             weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && transposeWeight) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "weight", "FORMAT_FRACTAL_NZ with transposeWeight",
-                "DAV3510 does not support w4 tranB when weight's format is FRACTAL_NZ");
+                "When the format of weight is FRACTAL_NZ, the value of transposeWeight can not be true on DAV3510");
             return false;
         }
     }
@@ -699,17 +699,17 @@ static bool CheckValForWeightInt8Nz(
 
     // per-group场景
     if (antiquantGroupSize > 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
-            "for int8 FRACTAL_NZ, only support per-channel mode, antiquantGroupSize should be 0");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
+                                              "When the dtype of weight is INT8 and the format of weight is "
+                                              "FRACTAL_NZ, the value of antiquantGroupSize must be 0");
         return false;
     }
 
     // per-tensor场景
     if (antiquantScale->GetViewShape().GetShapeSize() == 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "antiquantScale", "per-tensor",
-            "for int8 FRACTAL_NZ, antiquant mode should not be per-tensor");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantScale", "per-tensor",
+                                              "When the dtype of weight is INT8 and the format of weight is "
+                                              "FRACTAL_NZ, the value of antiquantScale can not be per-tensor");
         return false;
     }
 
@@ -717,7 +717,8 @@ static bool CheckValForWeightInt8Nz(
     if (IsTransposeLastTwoDims(x)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             kOpName, "x", "transposed",
-            "for int8 FRACTAL_NZ per-channel, x should not be transposed");
+            "When the dtype of weight is INT8, the format of weight is FRACTAL_NZ, and the quant mode is per-channel, "
+            "the value of x can not be transposed");
         return false;
     }
 
@@ -761,7 +762,7 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(
     if ((quantScaleOptional != nullptr) || (quantOffsetOptional != nullptr)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             kOpName, "weight, y", "int4 FRACTAL_NZ, int8",
-            "when weight is int4 FRACTAL_NZ, y dtype should not be int8");
+            "When the dtype of weight is INT4 and the format of weight is FRACTAL_NZ, the dtype of y can not be INT8");
         return false;
     }
 
@@ -771,7 +772,7 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(
           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && transposeWeight),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             kOpName, "transposeWeight", "true",
-            "only transposeWeight=false is supported on fp4 micro-scaling condition"),
+            "When the quant mode is fp4 micro-scaling, the value of transposeWeight must be false"),
         return false);
 
     return true;
@@ -862,7 +863,7 @@ static bool CheckAntiquantForFixpipe(const aclTensor* antiquantScale, const aclT
         if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 kOpName, "antiquantOffsetOptional", "DT_INT32",
-                "only DT_FLOAT16 and DT_BF16 are supported");
+                "The dtype of antiquantOffsetOptional must be FLOAT16 or BF16");
             return false;
         }
 
@@ -950,7 +951,7 @@ static bool CheckBiasWithXBf16(const aclTensor* weight, const aclTensor* biasOpt
             if (biasOptional->GetDataType() != DataType::DT_BF16) {
                 OP_LOGE_FOR_INVALID_DTYPE(
                     kOpName, "biasOptional", op::ToString(biasOptional->GetDataType()).GetString(),
-                    "DT_BF16");
+                    "BF16");
                 return false;
             }
         } else if (
@@ -958,14 +959,14 @@ static bool CheckBiasWithXBf16(const aclTensor* weight, const aclTensor* biasOpt
             if (biasOptional->GetDataType() != DataType::DT_FLOAT) {
                 OP_LOGE_FOR_INVALID_DTYPE(
                     kOpName, "biasOptional", op::ToString(biasOptional->GetDataType()).GetString(),
-                    "DT_FLOAT");
+                    "FLOAT");
                 return false;
             }
         } else {
             if (biasOptional->GetDataType() != DataType::DT_BF16 && biasOptional->GetDataType() != DataType::DT_FLOAT) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                     kOpName, "biasOptional", op::ToString(biasOptional->GetDataType()).GetString(),
-                    "must be DT_FLOAT or DT_BF16");
+                    "The dtype of biasOptional must be FLOAT or BF16");
                 return false;
             }
         }
@@ -1048,7 +1049,7 @@ static bool CheckDtypeValid(
             weight->GetDataType() != DataType::DT_INT8) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 kOpName, "weight", op::ToString(weight->GetDataType()).GetString(),
-                "when format is FRACTAL_NZ, only DT_INT4, DT_FLOAT4_E2M1, DT_INT8 are supported");
+                "When the format of weight is FRACTAL_NZ, the dtype of weight must be INT4, FLOAT4_E2M1, or INT8");
             return false;
         }
     }
@@ -1168,7 +1169,7 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
                     (!transposeWeight && IsContiguous(antiquantScale)),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     kOpName, "antiquantScale", "not consistent with weight",
-                    "antiquantScale must be consistent with weight (contiguous or transposed)"),
+                    "The value of antiquantScale must be consistent with weight (contiguous or transposed)"),
                 return ACLNN_ERR_PARAM_INVALID);
         }
 
@@ -1181,7 +1182,7 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
                     (!transposeWeight && IsContiguous(antiquantOffsetOptional)),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     kOpName, "antiquantOffsetOptional", "not consistent with weight",
-                    "antiquantOffsetOptional must be consistent with weight (contiguous or transposed)"),
+                    "The value of antiquantOffsetOptional must be consistent with weight (contiguous or transposed)"),
                 return ACLNN_ERR_PARAM_INVALID);
         }
     } else {
@@ -1235,9 +1236,9 @@ static aclnnStatus ContiguousCheck(
         CHECK_RET(antiQuantRes == ACLNN_SUCCESS, antiQuantRes);
     }
 
-    OP_CHECK(
-        IsContiguous(y), OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "y", "not contiguous", "y must be contiguous"),
-        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(IsContiguous(y),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "y", "not contiguous", "The value of y must be contiguous"),
+             return ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -1435,7 +1436,7 @@ static bool SetShapeStrideForNZ(const aclTensor* weight, aclTensor* weightTemp, 
         OP_CHECK(
             strideSize >= DIM_RANGE_WITHOUT_BATCH.front() && strideSize <= DIM_RANGE_WITHOUT_BATCH.back(),
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                kOpName, "weight", std::to_string(strideSize).c_str(), "stride dim must be 2"),
+                kOpName, "weight", std::to_string(strideSize).c_str(), "The shape dim of weight must be 2D"),
             return false);
         // 当transposeWeight=false时，viewStride的倒数第二维要放大8倍， 即(n/8，1) -> (n, 1)
         newStrides[strideSize - SECOND_LAST_DIM] *= INT4_NUMS_IN_INT32;
@@ -1507,7 +1508,7 @@ static aclnnStatus PackedWeightPreProcess(
         OP_CHECK(
             strideSize >= DIM_RANGE_WITHOUT_BATCH.front() && strideSize <= DIM_RANGE_WITHOUT_BATCH.back(),
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                kOpName, "weight", std::to_string(strideSize).c_str(), "stride dim must be 2"),
+                kOpName, "weight", std::to_string(strideSize).c_str(), "The shape dim of weight must be 2D"),
             return ACLNN_ERR_PARAM_INVALID);
         // 当transposeWeight=true时，strides的最后一维要放大8倍， 即(1, k/8) -> (1, k)
         newStrides[strideSize - 1] *= INT4_NUMS_IN_INT32;
@@ -1593,11 +1594,11 @@ aclnnStatus CheckContiguous(
     bool& transposeX, bool& transposeWeight, aclOpExecutor* executor)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        OP_CHECK(
-            !transposeX && IsContiguous(x),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "x", "transposed or not contiguous", "DAV_3510 does not support x transpose and only supports contiguous x"),
-            return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(!transposeX && IsContiguous(x),
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     kOpName, "x", "transposed or not contiguous",
+                     "On DAV3510, the value of x can not be transposed and the value of x must be contiguous"),
+                 return ACLNN_ERR_PARAM_INVALID);
     }
     CHECK_RET(TensorContiguousProcess(x, transposeX, executor), ACLNN_ERR_INNER_NULLPTR);
 
