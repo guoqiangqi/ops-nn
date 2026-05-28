@@ -67,7 +67,8 @@ TEST_F(ForeachAddcdivScalarListTiling, foreach_addcdiv_scalar_list_float32)
     uint64_t expectTilingKey = 1;  // FP32 = TILING_KEY_FLOAT32 = 1
     // tensorNum=1, needCoreNum=2 → combined int64 = 8589934593
     // perTensorElementNum[0]=2048, rest=0
-    string expectTilingData = "8589934593 2048 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "8589934593 2048 ";
+    for (int i = 1; i < 256; i++) expectTilingData += "0 ";
     std::vector<size_t> expectWorkspaces = {0};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
@@ -100,8 +101,9 @@ TEST_F(ForeachAddcdivScalarListTiling, foreach_addcdiv_scalar_list_float16)
     uint64_t expectTilingKey = 0;  // FP16 = TILING_KEY_FLOAT16 = 0
     // tensorNum=1, needCoreNum=2 → combined int64 = 1 + 2*4294967296 = 8589934593
     // perTensorElementNum[0]=2048, rest=0
-    string expectTilingData = "8589934593 2048 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "8589934593 2048 ";
     std::vector<size_t> expectWorkspaces = {0};
+    for (int i = 1; i < 256; i++) expectTilingData += "0 ";
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
 
@@ -133,7 +135,8 @@ TEST_F(ForeachAddcdivScalarListTiling, foreach_addcdiv_scalar_list_bfloat16)
     uint64_t expectTilingKey = 2;  // BF16 = TILING_KEY_BFLOAT16 = 2
     // tensorNum=1, needCoreNum=2 → combined int64 = 8589934593
     // perTensorElementNum[0]=2048, rest=0
-    string expectTilingData = "8589934593 2048 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "8589934593 2048 ";
+    for (int i = 1; i < 256; i++) expectTilingData += "0 ";
     std::vector<size_t> expectWorkspaces = {0};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
