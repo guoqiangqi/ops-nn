@@ -96,14 +96,7 @@ static ge::graphStatus Tiling4ForeachAddcdivScalarTiling(gert::TilingContext* co
     return tilingObject.RunBigScalarKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachAddcdivScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
+/* migrated to foreach_addcdiv_scalar_list/op_host/arch22/foreach_addcdiv_scalar_list_tiling_arch22.cpp */
 
 static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* context)
 {
@@ -168,6 +161,7 @@ static ge::graphStatus Tiling4ForeachCoshTiling(gert::TilingContext* context)
 }
 */
 
+/* migrated to arch22/foreach_div_list_tiling_arch22.cpp
 static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -176,6 +170,7 @@ static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
     }
     return tilingObject.RunBigKernelTiling();
 }
+*/
 
 static ge::graphStatus Tiling4ForeachDivScalarTiling(gert::TilingContext* context)
 {
@@ -502,9 +497,7 @@ IMPL_OP_OPTILING(ForeachAddcdivScalar)
     .Tiling(Tiling4ForeachAddcdivScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
 
-IMPL_OP_OPTILING(ForeachAddcdivScalarList)
-    .Tiling(Tiling4ForeachAddcdivScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+/* IMPL_OP_OPTILING(ForeachAddcdivScalarList) migrated to foreach_addcdiv_scalar_list/op_host/arch22/foreach_addcdiv_scalar_list_tiling_arch22.cpp */
 
 IMPL_OP_OPTILING(ForeachAddcmulList)
     .Tiling(Tiling4ForeachAddcmulListTiling)
@@ -538,9 +531,11 @@ IMPL_OP_OPTILING(ForeachCosh)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 */
 
+/* migrated to arch22/foreach_div_list_tiling_arch22.cpp
 IMPL_OP_OPTILING(ForeachDivList)
     .Tiling(Tiling4ForeachDivListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+*/
 
 IMPL_OP_OPTILING(ForeachDivScalar)
     .Tiling(Tiling4ForeachDivScalarTiling)
