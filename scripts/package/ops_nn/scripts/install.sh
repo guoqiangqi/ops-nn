@@ -713,7 +713,8 @@ check_dependencies() {
     debug_log "Checking component=${component}, req_version=${req_version}"
     # DEBUG_END
 
-    local info_file="${TARGET_SHARED_INFO_DIR}/${component}/version.info"
+    local ascend_home="${ASCEND_HOME_PATH:-${TARGET_VERSION_DIR}}"
+    local info_file="${ascend_home}/share/info/${component}/version.info"
     if [ ! -f "${info_file}" ]; then
       logandprint "[ERROR]: ${component} version.info not found at ${info_file}"
       failed=1
@@ -723,7 +724,7 @@ check_dependencies() {
     local actual_version=$(grep "^Version=" "${info_file}" | cut -d= -f2-)
 
     # DEBUG_START: remove before merge
-    debug_log "Component ${component} actual_version=${actual_version}, info_file=${info_file}"
+    debug_log "Component ${component} actual_version=${actual_version}, info_file=${info_file}, ASCEND_HOME_PATH=${ASCEND_HOME_PATH}"
     # DEBUG_END
 
     if [ -z "${actual_version}" ]; then
