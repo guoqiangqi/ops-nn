@@ -2,8 +2,9 @@
 #include <vector>
 #include <random>
 #include <algorithm>
+#include <string>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_modulate_grad.h"
+#include "aclnnop/aclnn_modulate_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -168,7 +169,7 @@ int main(){
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
 
     ret = aclnnModulateBackwardGetWorkspaceSize(grad_output, input, scale, shift,
                                                 grad_input, grad_scale, grad_shift,
