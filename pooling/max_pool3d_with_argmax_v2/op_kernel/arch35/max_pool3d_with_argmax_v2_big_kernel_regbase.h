@@ -560,8 +560,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
             int64_t dTail = curkD - (dLoops - 1) * dFactor;
             for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
                 int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
-                inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-                kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                inputOffset = curInOffset + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
+                kernelOffset = curOriginIndex_ + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
                 CopyInCube(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
                 ComputeSingleBlock<true, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
             }

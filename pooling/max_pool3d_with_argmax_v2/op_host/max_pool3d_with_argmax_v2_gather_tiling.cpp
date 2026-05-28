@@ -322,13 +322,13 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
         return false;
     }
 
-    // // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
-    // // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
-    // if ((inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) ||
-    //     (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) ||
-    //     (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM])) {
-    //     return false;
-    // }
+    // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
+    // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
+    if ((inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) ||
+        (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) ||
+        (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM])) {
+        return false;
+    }
 
     InitializationVars();
 
