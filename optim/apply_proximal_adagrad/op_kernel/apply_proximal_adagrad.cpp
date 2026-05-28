@@ -15,7 +15,7 @@
  */
 
 /*!
- * \file apply_proximal_adagrad_apt.cpp
+ * \file apply_proximal_adagrad.cpp
  * \brief ApplyProximalAdagrad kernel entry (arch35 / Ascend950).
  *
  * Signature follows registry-invoke convention:
@@ -36,17 +36,41 @@
 
 #include "./arch35/apply_proximal_adagrad.h"
 
+#ifdef __CCE_KT_TEST__
+// CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
+// `DTYPE_VAR` 注入（见 tests/ut/op_kernel/CMakeLists.txt 的 `AddOpTestCase`）。
+// HAS_L1 固化为 true，使 UT 走通用分支；PAD_TAIL 固化为 false，因 UT 用例
+// 选用 32B 对齐的元素数。
+//
+// 算子对外只暴露 1 个输出 var_out, accum 通过 input ref 原地更新, 因此
+// kernel 入口签名为 (var, accum, lr, l1, l2, grad, var_out, workspace, tiling),
+// 内部把 accum 形参既当作输入又当作 accumOut 转给 Init。
+extern "C" __global__ __aicore__ void apply_proximal_adagrad(
+    GM_ADDR var, GM_ADDR accum,
+    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
+    GM_ADDR grad,
+    GM_ADDR var_out,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(ApplyProximalAdagradTilingData, tilingData, tiling);
+    NsApplyProximalAdagrad::ApplyProximalAdagrad<DTYPE_VAR, false, true> op;
+    op.Init(var, accum, lr, l1, l2, grad, var_out, accum, &tilingData);
+    op.Process();
+}
+#else
 template <typename D_T_VAR, uint32_t PAD_TAIL, uint32_t HAS_L1>
 __global__ __aicore__ void apply_proximal_adagrad(
     GM_ADDR var, GM_ADDR accum,
     GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
     GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR accum_out,
+    GM_ADDR var_out,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyProximalAdagradTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyProximalAdagradTilingData, tilingData, tiling);
     NsApplyProximalAdagrad::ApplyProximalAdagrad<D_T_VAR, (PAD_TAIL != 0U), (HAS_L1 != 0U)> op;
-    op.Init(var, accum, lr, l1, l2, grad, var_out, accum_out, &tilingData);
+    // accum 既作为输入也作为 inplace 写回端口, 转给 Init 的 accumOut 形参。
+    op.Init(var, accum, lr, l1, l2, grad, var_out, accum, &tilingData);
     op.Process();
 }
+#endif
