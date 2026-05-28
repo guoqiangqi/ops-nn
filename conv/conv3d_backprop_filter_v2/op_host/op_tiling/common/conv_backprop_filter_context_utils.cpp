@@ -155,15 +155,6 @@ static bool ValidateDilationsBasicInfo(const char* op_name, const gert::RuntimeA
     return true;
 }
 
-static bool CheckDilationsNC(const char* op_name, const std::vector<int64_t>& normalized_dilations)
-{
-    OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, 
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", 
-            std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1"),
-        return false);
-    return true;
-}
-
 static bool CheckDilationsRange(const char* op_name, const std::vector<int64_t>& normalized_dilations, int32_t dilation_limit)
 {
     OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
@@ -213,9 +204,11 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     OP_CHECK_IF(!GetNCDHWShape(dilations_data, normalized_dilations.data(), input_format),
         OP_LOGW(op_name, "GetNCDHWShape failed."), return false);
 
-    if (!CheckDilationsNC(op_name, normalized_dilations)) {
-        return false;
-    }
+    OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, 
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", 
+            std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1"),
+        return false);
+    return true;
 
     int32_t dilation_limit = IsArchAfter35(context) ? SHAPE_UPPER : DILATION_UPPER;
     if (!CheckDilationsRange(op_name, normalized_dilations, dilation_limit)) {
@@ -276,36 +269,6 @@ static bool ValidateGroupsValue(const char* op_name, int32_t groups, int32_t act
     return true;
 }
 
-static bool CalculateMagFactor(const char* op_name, int32_t groups, Conv3dBpFilterV2RunInfo& runInfoV2)
-{
-    int32_t mag_factor = 1;
-    if (groups == 1) {
-        runInfoV2.real_g = 1;
-    } else {
-        int64_t mag_factor0 = MathUtil::Lcm(runInfoV2.ci / groups, runInfoV2.k0) / (runInfoV2.ci / groups);
-        int64_t mag_factor1 = MathUtil::Lcm(runInfoV2.co / groups, BLOCK_CUBE) / (runInfoV2.co / groups);
-        mag_factor = std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
-        if (mag_factor <= 0) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "mag_factor", std::to_string(mag_factor), "The value of mag_factor must be greater than 0");
-            return false;
-        }
-        runInfoV2.real_g = (groups + mag_factor - 1) / mag_factor;
-    }
-    runInfoV2.mag_factor = mag_factor;
-    return true;
-}
-
-static void SetCin1Cout1G(Conv3dBpFilterV2RunInfo& runInfoV2, int32_t groups, int32_t mag_factor)
-{
-    if (runInfoV2.a_dtype == ge::DT_FLOAT) {
-        runInfoV2.cin1_g = Ops::Base::CeilDiv(mag_factor * runInfoV2.ci / groups, static_cast<int32_t>(runInfoV2.k0));
-        runInfoV2.cout1_g = Ops::Base::CeilAlign(mag_factor * runInfoV2.co / groups, static_cast<int32_t>(BLOCK_CUBE)) / runInfoV2.k0;
-    } else {
-        runInfoV2.cin1_g = (mag_factor * runInfoV2.ci / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
-        runInfoV2.cout1_g = (mag_factor * runInfoV2.co / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
-    }
-}
-
 bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2, int32_t filter_shape_c)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -324,10 +287,26 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
 
     OP_CHECK_IF(IsArchAfter35(context), OP_LOGD(op_name, "DAV_3510 does not need to calculate factor in utils."), return true);
 
-    if (!CalculateMagFactor(op_name, groups, runInfoV2)) {
-        return false;
+    // groups attrs
+    int32_t mag_factor = 1;
+    if (groups == 1) {
+        runInfoV2.real_g = 1;
+    } else {
+        int64_t mag_factor0 = MathUtil::Lcm(runInfoV2.ci / groups, runInfoV2.k0) / (runInfoV2.ci / groups);
+        int64_t mag_factor1 = MathUtil::Lcm(runInfoV2.co / groups, BLOCK_CUBE) / (runInfoV2.co / groups);
+        mag_factor = std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
+        OP_CHECK_IF(mag_factor <= 0, OP_LOGE(op_name, "mag_factor [%d] should be greater than 0.", mag_factor), return false);
+        runInfoV2.real_g = (groups + mag_factor - 1) / mag_factor;
     }
-    SetCin1Cout1G(runInfoV2, groups, runInfoV2.mag_factor);
+    runInfoV2.mag_factor = mag_factor;
+
+    if (runInfoV2.a_dtype == ge::DT_FLOAT) {
+        runInfoV2.cin1_g = Ops::Base::CeilDiv(mag_factor * runInfoV2.ci / groups, static_cast<int32_t>(runInfoV2.k0));
+        runInfoV2.cout1_g = Ops::Base::CeilAlign(mag_factor * runInfoV2.co / groups, static_cast<int32_t>(BLOCK_CUBE)) / runInfoV2.k0;
+    } else {
+        runInfoV2.cin1_g = (mag_factor * runInfoV2.ci / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
+        runInfoV2.cout1_g = (mag_factor * runInfoV2.co / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
+    }
     return true;
 }
 
@@ -442,18 +421,6 @@ static bool CheckGradOutputShapeRange(const char* op_name, const std::vector<int
     return true;
 }
 
-static bool SetGradOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* gradOutputDesc, Conv3dBpFilterV2RunInfo& runInfoV2)
-{
-    runInfoV2.b_dtype = gradOutputDesc->GetDataType();
-    int32_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
-    if (b_dtype_bytes == -1) {
-        CUBE_INNER_ERR_REPORT(op_name, "failed to get filter_shape dtype size");
-        return false;
-    }
-    runInfoV2.b_dtype_bytes = b_dtype_bytes;
-    return true;
-}
-
 bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -478,27 +445,23 @@ bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunIn
     runInfoV2.ho = normalized_dedy_shape[NCDHW_H_INDEX];
     runInfoV2.wo = normalized_dedy_shape[NCDHW_W_INDEX];
 
-    return SetGradOutputDtypeBytes(op_name, gradOutputDesc, runInfoV2);
+    runInfoV2.b_dtype = gradOutputDesc->GetDataType();
+    int32_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
+    OP_CHECK_IF(b_dtype_bytes == -1, OP_LOGE(op_name, "filter_shape dtype size is invalid"), return false);
+    runInfoV2.b_dtype_bytes = b_dtype_bytes;
+    return true;
 }
 
 static bool ValidateOutputDescBasic(const char* op_name, const gert::TilingContext* context,
     const gert::CompileTimeTensorDesc*& outputDesc, const gert::StorageShape*& outputShape, ge::Format& output_format)
 {
     outputDesc = context->GetOutputDesc(OUTPUT_DESC);
-    if (outputDesc == nullptr) {
-        CUBE_INNER_ERR_REPORT(op_name, "failed to get output desc.");
-        return false;
-    }
+    OP_CHECK_IF(outputDesc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get output desc."), return false);
     output_format = outputDesc->GetOriginFormat();
     outputShape = context->GetOutputShape(OUTPUT_DESC);
-    if (outputShape == nullptr) {
-        CUBE_INNER_ERR_REPORT(op_name, "failed to get output shape.");
-        return false;
-    }
-    if (CONV_BACKPROP_SHAPE_DIM != outputShape->GetOriginShape().GetDimNum()) {
-        CUBE_INNER_ERR_REPORT(op_name, "output origin shape dims is invalid.");
-        return false;
-    }
+    OP_CHECK_IF(outputShape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get output shape."), return false);
+    OP_CHECK_IF(CONV_BACKPROP_SHAPE_DIM != outputShape->GetOriginShape().GetDimNum(), 
+        CUBE_INNER_ERR_REPORT(op_name, "output origin shape dims is invalid."), return false)
     return true;
 }
 
@@ -532,18 +495,6 @@ static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>&
     return true;
 }
 
-static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* outputDesc, Conv3dBpFilterV2RunInfo& runInfoV2)
-{
-    runInfoV2.c_dtype = outputDesc->GetDataType();
-    int32_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
-    if (c_dtype_bytes == -1) {
-        CUBE_INNER_ERR_REPORT(op_name, "failed to get output_shape dtype size");
-        return false;
-    }
-    runInfoV2.c_dtype_bytes = c_dtype_bytes;
-    return true;
-}
-
 bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -571,9 +522,10 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
     runInfoV2.kh = normalized_output_shape[NCDHW_H_INDEX];
     runInfoV2.kw = normalized_output_shape[NCDHW_W_INDEX];
 
-    if (!SetOutputDtypeBytes(op_name, outputDesc, runInfoV2)) {
-        return false;
-    }
+    runInfoV2.c_dtype = outputDesc->GetDataType();
+    int32_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
+    OP_CHECK_IF(c_dtype_bytes == -1, CUBE_INNER_ERR_REPORT(op_name, "failed to get output_shape dtype size"), return false);
+    runInfoV2.c_dtype_bytes = c_dtype_bytes;
 
     return SetGroupsAttrs(context, runInfoV2, filter_shape_ci);
 }
@@ -626,27 +578,6 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     return true;
 }
 
-static bool ValidatePadsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, const gert::ContinuousVector*& pads)
-{
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
-    pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
-    OP_CHECK_IF(pads == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail."), return false);
-    OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM, 
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()), std::to_string(CONV_BACKPROP_PADS_DIM)), return false);
-    return true;
-}
-
-static void SetPadsData(Conv3dBpFilterV2RunInfo& runInfoV2, const int64_t* pads_data)
-{
-    size_t pad_idx = 0;
-    runInfoV2.pad_f = pads_data[pad_idx++];
-    runInfoV2.pad_b = pads_data[pad_idx++];
-    runInfoV2.pad_u = pads_data[pad_idx++];
-    runInfoV2.pad_d = pads_data[pad_idx++];
-    runInfoV2.pad_l = pads_data[pad_idx++];
-    runInfoV2.pad_r = pads_data[pad_idx++];
-}
-
 static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER), 
@@ -667,18 +598,27 @@ static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& r
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    // set strides
     OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set strides attrs."), return false);
+    // set dilation
     OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set dilation attrs."), return false);
-
-    const gert::ContinuousVector* pads = nullptr;
-    if (!ValidatePadsAttr(op_name, context->GetAttrs(), pads)) {
-        return false;
-    }
-
-    const int64_t *pads_data = static_cast<const int64_t *>(pads->GetData());
-    SetPadsData(runInfoV2, pads_data);
-
+    // set pads
     const auto attrs = context->GetAttrs();
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+
+    const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
+    OP_CHECK_IF(pads == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail."), return false);
+    OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM, 
+        OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()), std::to_string(CONV_BACKPROP_PADS_DIM)), return false);
+    const int64_t *pads_data = static_cast<const int64_t *>(pads->GetData());
+    size_t pad_idx = 0;
+    runInfoV2.pad_f = pads_data[pad_idx++];
+    runInfoV2.pad_b = pads_data[pad_idx++];
+    runInfoV2.pad_u = pads_data[pad_idx++];
+    runInfoV2.pad_d = pads_data[pad_idx++];
+    runInfoV2.pad_l = pads_data[pad_idx++];
+    runInfoV2.pad_r = pads_data[pad_idx++];
+    
     if (attrs->GetAttrNum() <= PADDING_INDEX) {
         OP_LOGD(op_name, "no padding attr, skip calc and check");
         return true;
@@ -694,8 +634,11 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         return false;
     }
 
-    if (std::max({runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d, runInfoV2.pad_l, runInfoV2.pad_r}) > 0) {
-        OP_LOGD(op_name, "gradient calculation in padding regions is shape-dependent."
+    if (std::max({runInfoV2.pad_f, runInfoV2.pad_b,
+         runInfoV2.pad_u, runInfoV2.pad_d,
+         runInfoV2.pad_l, runInfoV2.pad_r}) > 0) {
+        OP_LOGD(op_name,
+            "gradient calculation in padding regions is shape-dependent."
             "certain kernel optimizations may skip computation and explicitly force these gradients to 0");
     }
     return CheckGradOutputShape(context, runInfoV2);

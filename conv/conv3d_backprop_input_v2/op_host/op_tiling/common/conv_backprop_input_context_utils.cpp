@@ -1639,10 +1639,9 @@ bool CheckShapeValidWithLog(const gert::TilingContext *context, const OtherParam
     kGroupUpTmp = kGroupUp;
     kFilterDimHWUpTmp = kDimUp;
   }
-  if (!CheckRange(runInfoV2.groups, kDimLow, kGroupUpTmp)) {
-      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(runInfoV2.groups), FormatString("the value of groups must be in range [%d, %d]", kDimLow, kGroupUpTmp).c_str());
-      return false;
-  }
+  OP_CHECK_IF(!CheckRange(runInfoV2.groups, kDimLow, kGroupUpTmp),
+      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(runInfoV2.groups), FormatString("the value of groups must be in range [%d, %d]", kDimLow, kGroupUpTmp).c_str()),
+      return false);
   if (!CheckFilterShapeHW(op_name, otherParams, kFilterDimHWUpTmp)) {
       return false;
   }
@@ -1663,26 +1662,6 @@ static inline string IntToBinary(uint64_t &n) {
     n /= 2UL;
   } while (n != 0UL);
   return ans;
-}
-
-static void CalculateAlignAndSize(const OtherParams& otherParams, const Conv3dBpInputV2RunInfo& runInfoV2,
-    int64_t& dedy_c_align, int64_t& dedx_c_align, int64_t& filter_c_align, int64_t& filter_n_align,
-    int64_t& dedy_size, int64_t& dedx_size, int64_t& filter_size)
-{
-    dedy_c_align = Ops::Base::CeilAlign(otherParams.a_shape.c, otherParams.a_shape.c0);
-    dedx_c_align = Ops::Base::CeilAlign(otherParams.c_shape.c, otherParams.c_shape.c0);
-    filter_c_align = Ops::Base::CeilAlign(otherParams.b_shape.c, static_cast<int64_t>(otherParams.filter_ci0));
-    filter_n_align = Ops::Base::CeilAlign(otherParams.b_shape.batch, static_cast<int64_t>(otherParams.filter_co0));
-    dedy_size = otherParams.a_shape.batch * dedy_c_align * otherParams.a_shape.d * otherParams.a_shape.w * otherParams.a_shape.h * runInfoV2.a_dtype_bytes;
-    dedx_size = otherParams.a_shape.batch * dedx_c_align * otherParams.c_shape.d * otherParams.c_shape.w * otherParams.c_shape.h * runInfoV2.c_dtype_bytes;
-    filter_size = filter_n_align * filter_c_align * otherParams.filter_d_dilation * otherParams.b_shape.w * otherParams.b_shape.h * runInfoV2.b_dtype_bytes;
-}
-
-static void SetFmapPaddingParams(OtherParams& otherParams, const Conv3dBpInputV2RunInfo& runInfoV2)
-{
-    otherParams.fmap_d_padding = otherParams.c_shape.d + runInfoV2.pad_h + runInfoV2.pad_t;
-    otherParams.fmap_h_padding = otherParams.c_shape.h + runInfoV2.pad_u + runInfoV2.pad_d;
-    otherParams.fmap_w_padding = otherParams.c_shape.w + runInfoV2.pad_l + runInfoV2.pad_r;
 }
 
 static bool CheckGroupsAndFilterRange(const char* opName, const Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams, int32_t kFilterDimHWUpTmp)
@@ -1870,39 +1849,53 @@ static bool CheckBackpropPadRange(const char* opName, const OtherParams& otherPa
 }
 
 bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, OtherParams& otherParams) {
-    int64_t dedy_c_align, dedx_c_align, filter_c_align, filter_n_align;
-    int64_t dedy_size, dedx_size, filter_size;
-    CalculateAlignAndSize(otherParams, runInfoV2, dedy_c_align, dedx_c_align, filter_c_align, filter_n_align, dedy_size, dedx_size, filter_size);
-    SetFmapPaddingParams(otherParams, runInfoV2);
+  int64_t dedy_c_align = Ops::Base::CeilAlign(otherParams.a_shape.c, otherParams.a_shape.c0);
+  int64_t dedx_c_align = Ops::Base::CeilAlign(otherParams.c_shape.c, otherParams.c_shape.c0);
+  int64_t filter_c_align = Ops::Base::CeilAlign(otherParams.b_shape.c, static_cast<int64_t>(otherParams.filter_ci0));
+  int64_t filter_n_align = Ops::Base::CeilAlign(otherParams.b_shape.batch, static_cast<int64_t>(otherParams.filter_co0));
 
-    if (!CheckParamsWithLog(runInfoV2, context, otherParams) || !CheckShapeValidWithLog(context, otherParams, runInfoV2)) {
-        return false;
-    }
+  int64_t dedy_size = otherParams.a_shape.batch * dedy_c_align * otherParams.a_shape.d *
+                      otherParams.a_shape.w * otherParams.a_shape.h *
+                      runInfoV2.a_dtype_bytes;
+  int64_t dedx_size = otherParams.a_shape.batch * dedx_c_align * otherParams.c_shape.d *
+                      otherParams.c_shape.w * otherParams.c_shape.h *
+                      runInfoV2.c_dtype_bytes;
+  int64_t filter_size = filter_n_align * filter_c_align * otherParams.filter_d_dilation *
+                        otherParams.b_shape.w * otherParams.b_shape.h *
+                        runInfoV2.b_dtype_bytes;
+  otherParams.fmap_d_padding =
+      otherParams.c_shape.d + runInfoV2.pad_h + runInfoV2.pad_t;
+  otherParams.fmap_h_padding =
+      otherParams.c_shape.h + runInfoV2.pad_u + runInfoV2.pad_d;
+  otherParams.fmap_w_padding =
+      otherParams.c_shape.w + runInfoV2.pad_l + runInfoV2.pad_r;
 
-    int32_t kFilterDimHWUpTmp = kFilterDimHWUp;
-    int32_t kPadUpTmp = kPadUp;
-    int32_t kDilationUpTmp = kDilationUp;
-    if (IsArchAfter35(context)) {
-        kFilterDimHWUpTmp = kDimUp;
-        kPadUpTmp = kDimUp;
-        kDilationUpTmp = kDimUp;
-    }
+  if (!CheckParamsWithLog(runInfoV2, context, otherParams) || !CheckShapeValidWithLog(context, otherParams, runInfoV2)) {
+    return false;
+  }
 
-    const char* opName = context->GetNodeName();
-    if (!CheckGroupsAndFilterRange(opName, runInfoV2, otherParams, kFilterDimHWUpTmp)) { return false; }
-    if (!CheckAShapeRangeInParams(opName, otherParams)) { return false; }
-    if (!CheckCShapeRangeInParams(opName, otherParams)) { return false; }
-    if (!CheckDilationsRangeInParams(opName, runInfoV2, kDilationUpTmp)) { return false; }
-    if (!CheckStridesExpandRange(opName, otherParams, runInfoV2)) { return false; }
-    if (!CheckGroupsDivisibility(opName, otherParams, runInfoV2)) { return false; }
-    if (!CheckBatchConsistency(opName, otherParams)) { return false; }
-    if (!CheckFilterDilationVsPadding(opName, otherParams)) { return false; }
-    if (!CheckOutputShapeMatch(opName, otherParams, runInfoV2)) { return false; }
-    if (!CheckAlignAndSizeLimits(opName, dedy_c_align, dedx_c_align, filter_c_align, filter_n_align, dedy_size, dedx_size, filter_size)) { return false; }
-    OP_CHECK_IF(!CheckL1SizeLimit(runInfoV2, context, otherParams), OP_LOGW("this case may exceed size"), return false);
-    if (!CheckBackpropPadRange(opName, otherParams, kPadUpTmp)) { return false; }
-
-    return true;
+  int32_t kFilterDimHWUpTmp = kFilterDimHWUp;
+  int32_t kPadUpTmp = kPadUp;
+  int32_t kDilationUpTmp = kDilationUp;
+  if (IsArchAfter35(context)) {
+    kFilterDimHWUpTmp = kDimUp;
+    kPadUpTmp = kDimUp;
+    kDilationUpTmp = kDimUp;
+  }
+  const char* opName = context->GetNodeName();
+  if (!CheckGroupsAndFilterRange(opName, runInfoV2, otherParams, kFilterDimHWUpTmp)) { return false; }
+  if (!CheckAShapeRangeInParams(opName, otherParams)) { return false; }
+  if (!CheckCShapeRangeInParams(opName, otherParams)) { return false; }
+  if (!CheckDilationsRangeInParams(opName, runInfoV2, kDilationUpTmp)) { return false; }
+  if (!CheckStridesExpandRange(opName, otherParams, runInfoV2)) { return false; }
+  if (!CheckGroupsDivisibility(opName, otherParams, runInfoV2)) { return false; }
+  if (!CheckBatchConsistency(opName, otherParams)) { return false; }
+  if (!CheckFilterDilationVsPadding(opName, otherParams)) { return false; }
+  if (!CheckOutputShapeMatch(opName, otherParams, runInfoV2)) { return false; }
+  if (!CheckAlignAndSizeLimits(opName, dedy_c_align, dedx_c_align, filter_c_align, filter_n_align, dedy_size, dedx_size, filter_size)) { return false; }
+  OP_CHECK_IF(!CheckL1SizeLimit(runInfoV2, context, otherParams), OP_LOGW("this case may exceed size"), return false);
+  if (!CheckBackpropPadRange(opName, otherParams, kPadUpTmp)) { return false; }
+  return true;
 }
 
 bool CheckAttrs(const gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherParams& otherParams) {
