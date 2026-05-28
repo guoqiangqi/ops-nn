@@ -65,6 +65,32 @@ void TestThnnFusedLstmCellKernel(
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
+    T one = 1.0;
+    for (size_t idx = 0; idx < inithBits; idx += sizeof(T)) {
+        std::memcpy(hy + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < inithBits; idx += sizeof(T)) {
+        std::memcpy(cx + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < inithBits; idx += sizeof(T)) {
+        std::memcpy(cy + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < gatesBits; idx += sizeof(T)) {
+        std::memcpy(storage + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < gatesBits; idx += sizeof(T)) {
+        std::memcpy(inputGates + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < gatesBits; idx += sizeof(T)) {
+        std::memcpy(hiddenGates + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < bBits; idx += sizeof(T)) {
+        std::memcpy(inputBias + idx, &one, sizeof(T));
+    }
+    for (size_t idx = 0; idx < bBits; idx += sizeof(T)) {
+        std::memcpy(hiddenBias + idx, &one, sizeof(T));
+    }
+
     ThnnFusedLstmCellTilingDataTest* tilingDatafromBin = reinterpret_cast<ThnnFusedLstmCellTilingDataTest*>(tiling);
 
     tilingDatafromBin->ubSize = 196352;
