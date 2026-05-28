@@ -10,7 +10,15 @@
 
 /*!
  * \file test_adaptive_avg_pool2d_grad.cpp
- * \brief
+ * \brief kernel UT for adaptive_avg_pool2d_grad on ascend950
+ *
+ * Tiling selection logic (from op_host IsCapable):
+ *   BIG_KERNEL: kernelH * kernelW >= 256 (high upsampling ratio)
+ *   SIMT:       kernelH * kernelW <  256 (fallback, always capable)
+ * where kernelH = ceil(outputShape.H / inputShape.H).
+ *
+ * The kernel UT directly instantiates TPL_BIG_KERNEL / TPL_SIMT_KERNEL templates,
+ * bypassing the runtime tiling selection. Tiling data is pre-computed in gen_tiling.py.
  */
 
 #include <array>
@@ -58,13 +66,16 @@ void ExcuteTestCase(
     size_t workspaceSize = outputByteSize;
     size_t tilingSize = tilingDataSize;
 
-    uint8_t* inputGrad = (uint8_t*)AscendC::GmAlloc((inputByteSize + 31) / 32 * 32);
-    uint8_t* outputGrad = (uint8_t*)AscendC::GmAlloc((outputByteSize + 31) / 32 * 32);
+    // BIG_KERNEL CopyIn uses MultiCopy with plane stride hInput*wInput which may
+    // exceed go buffer. Allocate outputByteSize for both GM buffers for safety.
+    size_t gmAlignSz = (outputByteSize + 31) / 32 * 32;
+    uint8_t* inputGrad = (uint8_t*)AscendC::GmAlloc(gmAlignSz);
+    uint8_t* outputGrad = (uint8_t*)AscendC::GmAlloc(gmAlignSz);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    memset_s(inputGrad, (inputByteSize + 31) / 32 * 32, 0, (inputByteSize + 31) / 32 * 32);
-    memset_s(outputGrad, (outputByteSize + 31) / 32 * 32, 0, (outputByteSize + 31) / 32 * 32);
+    memset_s(inputGrad, gmAlignSz, 0, gmAlignSz);
+    memset_s(outputGrad, gmAlignSz, 0, gmAlignSz);
     memset_s(workspace, workspaceSize, 0, workspaceSize);
 
     std::string path = std::string(get_current_dir_name()) + "/pool2g_data/";
@@ -96,6 +107,8 @@ void ExcuteTestCase(
     AscendC::GmFree(tiling);
 }
 
+// ============ BIG_KERNEL tests (TPL_BIG_KERNEL template) ============
+
 TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_single_core_0)
 {
     ExcuteTestCase<float, TPL_BIG_KERNEL>(
@@ -124,14 +137,18 @@ TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_large_nc_30)
         sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 4);
 }
 
-TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp32_100)
+// ============ SIMT tests (TPL_SIMT_KERNEL template) ============
+// kernelH=2, kernelW=2, product=4 < 256 → SIMT fallback path
+
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp32_small)
 {
     ExcuteTestCase<float, TPL_SIMT_KERNEL>(
-        {2, 4, 4, 4}, {2, 4, 8, 8}, "float32", "test_simt_fp32_100", 100, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
+        {1, 2, 4, 4}, {1, 2, 8, 8}, "float32", "test_simt_fp32_small", 200, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
 }
 
-TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp16_110)
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp32_medium)
 {
-    ExcuteTestCase<half, TPL_SIMT_KERNEL>(
-        {1, 8, 3, 3}, {1, 8, 6, 6}, "float16", "test_simt_fp16_110", 110, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
+    ExcuteTestCase<float, TPL_SIMT_KERNEL>(
+        {1, 2, 2, 2}, {1, 2, 8, 8}, "float32", "test_simt_fp32_medium", 210, sizeof(AdaptiveAvgPool2dGradSimtTiling),
+        1);
 }

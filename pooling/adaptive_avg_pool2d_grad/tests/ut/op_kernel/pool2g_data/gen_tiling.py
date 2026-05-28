@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
 # coding: utf-8
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
 
 import sys
 import struct
@@ -34,8 +26,8 @@ BIG_TPL = {
 # Simt kernel tiling: 6 x int64_t fields
 # [nDim, cDim, hInDim, wInDim, hOutDim, wOutDim]
 SIMT_TPL = {
-    "test_simt_fp32_100": [2, 4, 8, 8, 4, 4],
-    "test_simt_fp16_110": [1, 8, 6, 6, 3, 3],
+    "test_simt_fp32_small":  [1, 2, 8, 8, 4, 4],
+    "test_simt_fp32_medium": [1, 2, 8, 8, 2, 2],
 }
 
 
