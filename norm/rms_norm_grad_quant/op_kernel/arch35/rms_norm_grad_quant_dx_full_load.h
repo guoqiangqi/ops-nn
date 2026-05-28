@@ -94,12 +94,6 @@ public:
         int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
         int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
         int64_t calcRowNumRemain = calcRowNum;
-        PRINTF("[DEBUG] usedCoreNum_=%u, rows_=%ld, cols_=%ld, colsAlignBlock_=%ld, colsAlign2VL_=%ld, "
-               "colsAlignHiFP8_=%ld, blockFactor_=%ld, ubFactor_=%ld, ubFactorN_=%ld, ubFactorD_=%ld, "
-               "avgFactor1_=%f, blockTail=%ld, calcRowNum=%ld, calcRowNumRemain=%ld\n",
-               usedCoreNum_, rows_, cols_, colsAlignBlock_, colsAlign2VL_,
-               colsAlignHiFP8_, blockFactor_, ubFactor_, ubFactorN_, ubFactorD_,
-               avgFactor1_, blockTail, calcRowNum, calcRowNumRemain);
         for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx += ubFactorN_) {
             int64_t calcRowNumSub = Min(ubFactorN_, calcRowNumRemain);
             SubProcess(rowIdx, calcRowNumSub);
@@ -130,7 +124,7 @@ public:
 
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
         uint16_t loopRow = calcRowNumSub;
-
+        AscendC::PipeBarrier<PIPE_ALL>();
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
@@ -156,6 +150,7 @@ public:
                 }
             }
         }
+        AscendC::PipeBarrier<PIPE_ALL>();
 
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
         LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
@@ -232,6 +227,7 @@ public:
                 }
             }
         }
+        AscendC::PipeBarrier<PIPE_ALL>();
         inQueueDy_.FreeTensor(dyLocal);
         inQueueX_.FreeTensor(xLocal);
         inQueueRstd_.FreeTensor(rstdLocal);
