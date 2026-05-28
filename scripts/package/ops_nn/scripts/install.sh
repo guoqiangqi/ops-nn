@@ -668,7 +668,7 @@ check_dependencies() {
   fi
 
   local dep_lines
-  dep_lines=$(grep -E "^(required_package_|required_build_package_)" "${version_info_file}")
+  dep_lines=$(grep "^required_package_" "${version_info_file}")
 
   if [ -z "${dep_lines}" ]; then
     logandprint "[INFO]: All dependency checks passed."
@@ -676,7 +676,7 @@ check_dependencies() {
   fi
 
   while IFS= read -r line; do
-    local component=$(echo "${line}" | sed -n 's/^required_\(build_\)\{0,1\}package_\(.*\)_version=.*/\2/p')
+    local component=$(echo "${line}" | sed -n 's/^required_package_\(.*\)_version=.*/\1/p')
     local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
 
     if [ -z "${component}" ] || [ -z "${req_version}" ]; then
