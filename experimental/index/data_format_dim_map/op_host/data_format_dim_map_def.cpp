@@ -41,8 +41,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "data_format_dim_map");
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

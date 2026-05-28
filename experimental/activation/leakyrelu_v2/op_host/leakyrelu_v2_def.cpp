@@ -50,8 +50,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "leakyrelu_v2");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

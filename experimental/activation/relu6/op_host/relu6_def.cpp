@@ -49,8 +49,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu6");     // 指定 Kernel 入口文件名
+            .PrecisionReduceFlag(true);  // 指定 Kernel 入口文件名
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

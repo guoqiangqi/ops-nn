@@ -13,14 +13,14 @@
  * \brief
  */
 
-#include "group_norm_swish_hw1_b16.h"
-#include "group_norm_swish_hw1_b32.h"
-#include "group_norm_swish_small_b16.h"
-#include "group_norm_swish_small_b32.h"
-#include "group_norm_swish_norm_b16.h"
-#include "group_norm_swish_norm_b32.h"
-#include "group_norm_swish_large_b16.h"
-#include "group_norm_swish_large_b32.h"
+#include "arch35/group_norm_swish_hw1_b16.h"
+#include "arch35/group_norm_swish_hw1_b32.h"
+#include "arch35/group_norm_swish_small_b16.h"
+#include "arch35/group_norm_swish_small_b32.h"
+#include "arch35/group_norm_swish_norm_b16.h"
+#include "arch35/group_norm_swish_norm_b32.h"
+#include "arch35/group_norm_swish_large_b16.h"
+#include "arch35/group_norm_swish_large_b32.h"
 
 using namespace GroupNormSwish;
 
