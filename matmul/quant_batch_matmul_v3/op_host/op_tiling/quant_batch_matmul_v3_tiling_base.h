@@ -129,6 +129,8 @@ enum class BasicQuantMode : uint32_t {
     PERGROUP_MODE = 0x1U << 5,
 };
 
+void ResetQuantBatchMatmulV3InputParams();
+
 class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
@@ -188,6 +190,7 @@ protected:
         uint64_t x2StorageLastFourthDim) const;
     void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
     virtual bool SetPlatformInfoForTiling();
+    virtual const char *GetDefaultOpName() const;
 
     template<typename T>
     inline bool CheckNumberIsValid(const T &num, const std::string &opName, const std::string &description) const {

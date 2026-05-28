@@ -18,8 +18,8 @@
 #include <util/math_util.h>
 #include <unordered_set>
 #include "error_util.h"
-#include "conv/common/op_host/op_tiling/math_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 
 namespace Ops {
 namespace NN {
@@ -494,7 +494,6 @@ static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBp
     OP_LOGE(context, "output_padding_w value[%d] should smaller than dilation_w[%d] or stride_w[%d]",
             otherParams.output_padding.output_padding_w, runInfoV2.dilation_w, runInfoV2.stride_w),
     return false);
-
   return true;
 }
 
@@ -568,7 +567,18 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
   return true;
 }
 
-static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter_input_index, size_t out_backprop_input_index) {
+static std::string FormatSetToString(const std::unordered_set<ge::Format> &format_set) {
+  std::string result;
+  for (const auto &fmt : format_set) {
+    if (!result.empty()) {
+      result += "/";
+    }
+    result += ge::TypeUtils::FormatToSerialString(fmt);
+  }
+  return result;
+}
+
+static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter_input_index, size_t out_backprop_input_index, optiling::OpTypeV2 op_type) {
   // 获取输入输出的描述信息
   const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_index);
   const auto filter_desc = context->GetInputDesc(filter_input_index);
@@ -579,24 +589,41 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
   auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
   const auto op_name = context->GetNodeName();
 
-  const std::unordered_set<ge::Format> valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
+  std::unordered_set<ge::Format> valid_out_bp_format;
+  if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    valid_out_bp_format = {ge::FORMAT_NCDHW};
+  } else {
+    valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
+  }
+
   std::unordered_set<ge::Format> valid_filter_format;
   if (IsSocVersionFuse(context)) {
-      valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN, ge::FORMAT_FRACTAL_Z};
+    valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
+  } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    valid_filter_format = {ge::FORMAT_NCDHW};
   } else {
-      valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
+    valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
   }
-  const std::unordered_set<ge::Format> valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
+
+  std::unordered_set<ge::Format> valid_y_format;
+  if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    valid_y_format = {ge::FORMAT_NCDHW};
+  } else {
+    valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
+  }
+
   bool invalid_tag = valid_out_bp_format.count(out_backprop_format) == 0 || valid_filter_format.count(filter_format) == 0 ||
                      valid_y_format.count(y_format) == 0;
-  if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-    OP_CHECK_IF(invalid_tag,
-                OP_LOGE(op_name, "out_backprop format[%s] and y format[%s] should be NCDHW/NDHWC, filter format[%s] should be NCDHW/NDHWC/DHWCN.",
-                        ge::TypeUtils::FormatToSerialString(out_backprop_format).c_str(),
-                        ge::TypeUtils::FormatToSerialString(y_format).c_str(),
-                        ge::TypeUtils::FormatToSerialString(filter_format).c_str()),
-                return false);
+  if (invalid_tag) {
+      OP_LOGE(op_name, "out_backprop format[%s] and y format[%s] should be [%s], filter format[%s] should be [%s].",
+              ge::TypeUtils::FormatToSerialString(out_backprop_format).c_str(),
+              ge::TypeUtils::FormatToSerialString(y_format).c_str(),
+              FormatSetToString(valid_out_bp_format).c_str(),
+              ge::TypeUtils::FormatToSerialString(filter_format).c_str(),
+              FormatSetToString(valid_filter_format).c_str());
+    return false;
   }
+
   return true;
 }
 
@@ -762,7 +789,7 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
                 OP_LOGE(op_name, "filter origin format[%s] should be NDHWC/NCDHW/DHWCN.",
                         ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str()),
                 return false);
-    OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index),
+    OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
                 OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
   } else {
     OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW && filter_ori_format != ge::FORMAT_DHWCN,
@@ -1068,7 +1095,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
         otherParams.multiple_extend * otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
     otherParams.co1g = Ops::Base::CeilDiv(
         otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups,
-        otherParams.c_shape.c0);
+        otherParams.b_shape.c0);
 
     size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
     size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
@@ -1089,7 +1116,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
       otherParams.multiple_extend = 1;
       runInfoV2.real_g = runInfoV2.groups;
       otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
-      otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.c_shape.c0);
+      otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
     }
   }
 
@@ -1221,13 +1248,17 @@ bool CheckPadParamsWithLog(const Conv3dBpInputV2RunInfo &runInfoV2, const gert::
   return true;
 }
 
-bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, OtherParams& otherParams) {
+bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, 
+                        OtherParams& otherParams) {
   const auto op_name = context->GetNodeName();
   int32_t kStrideHWUpTmp = kDimUp;
   int32_t kStrideDUpTmp = kDimUp;
   int32_t kDilationUpTmp = kDilationUp;
-  if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+  if (IsArchAfter35(context)) {
     kDilationUpTmp = kDimUp;
+  }
+  if (IsSocVersionFuse(context)) {
+    kStrideHWUpTmp = kStrideHWUp;
   }
   OP_CHECK_IF(!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
               OP_LOGE(op_name, "dilation_h value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
@@ -1644,7 +1675,7 @@ bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context
   int32_t kFilterDimHWUpTmp = kFilterDimHWUp;
   int32_t kPadUpTmp = kPadUp;
   int32_t kDilationUpTmp = kDilationUp;
-  if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+  if (IsArchAfter35(context)) {
     kFilterDimHWUpTmp = kDimUp;
     kPadUpTmp = kDimUp;
     kDilationUpTmp = kDimUp;
@@ -1905,6 +1936,40 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
     return true;
 }
 
+static bool CheckBiasParams(gert::TilingContext *context, const OtherParams& otherParams,
+                            optiling::OpTypeV2 opType) {
+    if (!IsArchAfter35(context)) {
+        return true;
+    }
+
+    auto biasShape = context->GetOptionalInputShape(BAIS_INDEX);
+    if (biasShape == nullptr || biasShape->GetStorageShape().GetShapeSize() == 0) {
+        return true;
+    }
+
+    const auto op_name = context->GetNodeName();
+    auto biasDesc = context->GetOptionalInputDesc(BAIS_INDEX);
+    OP_CHECK_IF(biasDesc == nullptr,
+                OP_LOGE(op_name, "failed to get bias tensor desc from context"), return false);
+
+    const auto& storageShape = biasShape->GetStorageShape();
+    OP_CHECK_IF(storageShape.GetDimNum() != 1,
+                OP_LOGE(op_name, "bias dim num[%zu] is invalid, should be 1D tensor",
+                        storageShape.GetDimNum()), return false);
+
+    int64_t biasCin = storageShape.GetDim(0);
+    OP_CHECK_IF(biasCin != otherParams.c_shape.c,
+                OP_LOGE(op_name, "bias shape[0]=[%ld] should be equal to dedx_cin=[%d]",
+                        biasCin, otherParams.c_shape.c), return false);
+
+    ge::DataType biasDtype = biasDesc->GetDataType();
+    OP_CHECK_IF(biasDtype != ge::DT_FLOAT,
+                OP_LOGE(op_name, "bias dtype[%s] only supports FP32",
+                        ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str()), return false);
+
+    return true;
+}
+
 void SetInitOutput(Conv3dBpInputV2RunInfo &runInfoV2, const optiling::OpTypeV2 opType, const OtherParams& otherParams) {
     int32_t doModulo = (otherParams.fmap_d_padding - otherParams.filter_d_dilation) %
                         runInfoV2.stride_d;
@@ -1915,8 +1980,7 @@ void SetInitOutput(Conv3dBpInputV2RunInfo &runInfoV2, const optiling::OpTypeV2 o
         runInfoV2.stride_h > otherParams.b_shape.h ||
         ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) &&
           (otherParams.output_padding.output_padding_d > 0 ||
-           otherParams.output_padding.output_padding_h > 0 ||
-           otherParams.output_padding.output_padding_w > 0)) ||
+           otherParams.output_padding.output_padding_h > 0 )) ||
         runInfoV2.dilation_d > 1) {
         // 1 is init output with l0C, 2 is init output with l1, defualt is 0 means not init output
         runInfoV2.initOutputFlag = 1;
@@ -1955,12 +2019,14 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
             OP_LOGE(context, "failed to get impl mode"), return false);
 
     if (!CheckCalPads(context, runInfoV2, opType, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
-        !CheckAttrs(context, runInfoV2, context->GetNodeName(), otherParams) || !CheckPadRange(context, runInfoV2, context->GetNodeName())) {
+        !CheckAttrs(context, runInfoV2, context->GetNodeName(), otherParams) ||
+        !CheckPadRange(context, runInfoV2, context->GetNodeName())) {
         OP_LOGE(context, "params is invalid");
         return false;
     }
 
-    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) && !CheckTranspose(context->GetNodeName(), context)) {
+    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) 
+        && (!CheckTranspose(context->GetNodeName(), context) || !CheckBiasParams(context, otherParams, opType))) {
         OP_LOGE(context, "params is invalid");
         return false;
     }

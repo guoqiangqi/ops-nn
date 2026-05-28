@@ -140,8 +140,8 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
       <td>传入的self或outputSize或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>self的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -155,6 +155,9 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
     </tr>
     <tr>
       <td>outputSize的维度不等于2。</td>
+    </tr>
+    <tr>
+      <td>self或out的shape的除第一维度以外不大于0。</td>
     </tr>
     <tr>
       <td>self和out维度不一致。</td>
