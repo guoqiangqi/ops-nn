@@ -28,7 +28,7 @@
 #define CAST_5 5
 
 #define TPL_MODE_TEMPLATE_SIMD_SORT 2
-// #define TPL_MODE_TEMPLATE_SIMT_SORT 5
+
 #define TPL_MODE_TEMPLATE_SIMT 8
 
 namespace ScatterNdCommon {

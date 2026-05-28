@@ -23,7 +23,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "runtime_kb_api.h"
 
@@ -884,7 +884,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_BLOCK));
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
-    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
+    return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
