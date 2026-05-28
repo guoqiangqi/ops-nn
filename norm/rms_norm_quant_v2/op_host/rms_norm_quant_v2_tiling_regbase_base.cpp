@@ -55,14 +55,20 @@ inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
 ge::graphStatus RmsNormQuantV2RegbaseTilingBase::CheckDtypeVaild(
     ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName)
 {
+    std::string correctDtype;
+    bool isFirst = true;
     for (const auto& supportedDtype : supportDtypeList) {
         if (supportedDtype == srcDtype) {
             return ge::GRAPH_SUCCESS;
         }
+        if (!isFirst) {
+            correctDtype += ", ";
+        }
+        correctDtype += ToString(supportedDtype);
+        isFirst = false;
     }
-    OP_LOGE(
-        context_->GetNodeName(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.", srcName.c_str(),
-        Ops::Base::ToString(srcDtype).c_str());
+    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), srcName.c_str(),
+        ToString(srcDtype).c_str(), correctDtype.c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -150,8 +156,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
     }
     for(auto &[inputName, inputDimNum] : inputNames){
         if (inputDimNum > MAX_DIM_CNT) {
-            std::string reasonMsg = "The shape dimension of input " + inputName + 
-                " can not be greater than " + std::to_string(MAX_DIM_CNT);
+            std::string reasonMsg = "The shape dim of input " + inputName + 
+                " must be less than or equal to " + std::to_string(MAX_DIM_CNT);
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), inputName.c_str(),
                 std::to_string(inputDimNum).c_str(), reasonMsg.c_str());
             return false;
@@ -210,8 +216,11 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeValue()
     // Check scales1 should be last few dim of x or be 1
     if ( !CheckAllDimsAreOne(scales1Shape) &&!CheckShapeBC(xShape, scales1Shape, nodeName, "x", "scales1")) {
         std::string shapeMsg = ToString(scales1Shape->GetStorageShape()) + " and " + ToString(xShape->GetStorageShape());
+        std::string reasonMsg = "All axes of input scales1 must be 1, "
+            "OR the shape of scales1 must be the same as the shape consisting of the last " +
+            std::to_string(scales1Shape->GetStorageShape().GetDimNum()) +" axes of input x";
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scales1 and x", shapeMsg.c_str(),
-            "Each dim of input scales1 should be 1, OR the shape of scales1 should match the suffix of input x");
+            reasonMsg.c_str());
         return false;
     }
 
@@ -224,22 +233,30 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckShapeSame(const gert::StorageShape* s
     size_t src1DimNum = EnsureNotScalar(src1Shape->GetStorageShape()).GetDimNum();
     size_t src2DimNum = EnsureNotScalar(src2Shape->GetStorageShape()).GetDimNum();
 
-    OP_TILING_CHECK(
-        (src1DimNum != src2DimNum),
-        OP_LOGE(
-            inNodeName.c_str(), "Dim num check invalid, %s is %lu %s is %lu, not equal.", inSrc1Name.c_str(), src1DimNum,
-            inSrc2Name.c_str(), src2DimNum),
-        return false);
+    if (src1DimNum != src2DimNum) {
+        std::string paramMsg = inSrc1Name + " and " + inSrc2Name;
+        std::string dimNumMsg = std::to_string(src1DimNum) + " and " + std::to_string(src2DimNum);
+        std::string reasonMsg = "The shape dims of parameter " + inSrc1Name +
+            " and parameter " + inSrc2Name + " must be the same";
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
+            dimNumMsg.c_str(), reasonMsg.c_str());
+        return false;
+    }
     for (size_t i = 0; i < src1DimNum; i++) {
         uint64_t src1DimValue = EnsureNotScalar(src1Shape->GetStorageShape()).GetDim(i);
         uint64_t src2DimValue = EnsureNotScalar(src2Shape->GetStorageShape()).GetDim(i);
 
-        OP_TILING_CHECK(
-            (src1DimValue != src2DimValue),
-            OP_LOGE(
-                inNodeName.c_str(), "Dim value check invalid, %s[%lu] is %lu, %s[%lu] is %lu, not equal.",
-                inSrc1Name.c_str(), i, src1DimValue, inSrc2Name.c_str(), i, src2DimValue),
-            return false);
+        if (src1DimValue != src2DimValue) {
+            std::string paramMsg = inSrc1Name + " and " + inSrc2Name;
+            std::string shapeMsg = ToString(src1Shape->GetStorageShape()) + " and " +
+                ToString(src2Shape->GetStorageShape());
+            std::string reasonMsg = "The shapes of parameter " + inSrc1Name +
+            " and parameter " + inSrc2Name + " must be the same";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
+                shapeMsg.c_str(), reasonMsg.c_str());
+            return false;
+        }
+
     }
     return true;
 }
@@ -250,12 +267,15 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckShapeBC(const gert::StorageShape* src
     size_t srcBcDimNum = EnsureNotScalar(srcBcShape->GetStorageShape()).GetDimNum();
     size_t srcDimNum = EnsureNotScalar(srcShape->GetStorageShape()).GetDimNum();
     bool isBcHeader =  true;
-    OP_TILING_CHECK(
-        (srcBcDimNum < srcDimNum),
-        OP_LOGE(
-            inNodeName.c_str(), "Dim num check invalid, %s is %lu %s is %lu, not bigger.", inSrcBcName.c_str(), srcBcDimNum,
-            inSrcName.c_str(), srcDimNum),
-        return false);
+    if (srcBcDimNum < srcDimNum) {
+        std::string paramMsg = inSrcBcName + " and " + inSrcName;
+        std::string dimNumMsg = std::to_string(srcBcDimNum) + " and " + std::to_string(srcDimNum);
+        std::string reasonMsg = "The shape dim of parameter " + inSrcBcName +
+            " must be greater than or equal to that of parameter " + inSrcName;
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
+            dimNumMsg.c_str(), reasonMsg.c_str());
+        return false;
+    }
     for (size_t i = 0; i < srcDimNum; i++) {
         uint64_t srcBcDimValue;
         if (isBcHeader) {
@@ -265,12 +285,17 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckShapeBC(const gert::StorageShape* src
         }
         uint64_t srcDimValue = EnsureNotScalar(srcShape->GetStorageShape()).GetDim(i);
 
-        OP_TILING_CHECK(
-            (srcBcDimValue != srcDimValue),
-            OP_LOGE(
-                inNodeName.c_str(), "Dim value check invalid, %s[%lu] is %lu, %s[%lu] is %lu, not equal.",
-                inSrcBcName.c_str(), i, srcBcDimValue, inSrcName.c_str(), i, srcDimValue),
-            return false);
+        if (srcBcDimValue != srcDimValue) {
+            std::string paramMsg = inSrcName + " and " + inSrcBcName;
+            std::string shapeMsg = ToString(srcShape->GetStorageShape()) + " and " +
+                ToString(srcBcShape->GetStorageShape());
+            std::string reasonMsg =
+                "The shape of parameter " + inSrcName + " must be the same as the shape consisting of the last "
+                + std::to_string(srcDimNum) + " axes of parameter " + inSrcBcName;
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
+                shapeMsg.c_str(), reasonMsg.c_str());
+            return false;
+        }
     }
     return true;
 }
@@ -287,6 +312,58 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckAllDimsAreOne(const gert::StorageShap
     return true;
 }
 
+bool RmsNormQuantV2RegbaseTilingBase::CheckOutputShape()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckOutputShape.");
+    if (tilingParams.rstdFlag) {
+        const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
+        const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
+        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+        OP_CHECK_IF(rstdShape == nullptr, OP_LOGE(context_->GetNodeName(), "Output rstd shape is null."), return false);
+
+        auto xShapeVal = EnsureNotScalar(xShape->GetStorageShape());
+        auto gammaShapeVal = EnsureNotScalar(gammaShape->GetStorageShape());
+        auto rstdShapeVal = EnsureNotScalar(rstdShape->GetStorageShape());
+
+        size_t xDimNum = xShapeVal.GetDimNum();
+        size_t gammaDimNum = gammaShapeVal.GetDimNum();
+        size_t rstdDimNum = rstdShapeVal.GetDimNum();
+        if (rstdDimNum != xDimNum) {
+            std::string paramMsg = "rstd and x";
+            std::string shapeMsg = ToString(rstdShapeVal) + " and " + ToString(xShapeVal);
+            std::string reasonMsg = "The shape dims of parameter rstd and parameter x must be the same";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+            return false;
+        }
+
+        for (size_t i = 0; i < xDimNum; i++) {
+            uint64_t xDimValue = xShapeVal.GetDim(i);
+            uint64_t rstdDimValue = rstdShapeVal.GetDim(i);
+            if (i >= xDimNum - gammaDimNum) {
+                if (rstdDimValue != 1) {
+                    std::string paramMsg = "rstd";
+                    std::string shapeMsg = ToString(rstdShapeVal);
+                    std::string reasonMsg = "norm dims should be 1";
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+                    return false;
+                }
+            } else {
+                if (rstdDimValue != xDimValue) {
+                    std::string paramMsg = "rstd and x";
+                    std::string shapeMsg = ToString(rstdShapeVal) + " and " + ToString(xShapeVal);
+                    std::string reasonMsg = "batch dims should match x";
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckOutputDtype.");
@@ -295,18 +372,29 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
         ge::DataType::DT_FLOAT8_E5M2};
     auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
     auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
-    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "RmsNormQuantV2")) ||
-        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "RmsNormQuantV2")) ||
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "y1")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "y2")) ||
         (y1DataType != y2DataType)) {
         std::string dtypeMsg = ToString(y1DataType) + " and " + ToString(y2DataType);
-        std::string reasonMsg = "Each Output's dtype should be int8, fp8e4m3, fp8e5m2 or hifp8 and "
-            "the dtypes of output y1 and output y2 should be the same";
+        std::string reasonMsg = "The dtypes of output y1 and output y2 must be int8, fp8e4m3, fp8e5m2 or hifp8, "
+            "and the dtypes of output y1 and output y2 must be the same";
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(),
             "y1 and y2",
             dtypeMsg.c_str(),
             reasonMsg.c_str());
         return false;
+    }
+    if (tilingParams.rstdFlag) {
+        auto rstdDesc = context_->GetOutputDesc(RSTD_INDEX);
+        OP_CHECK_IF(rstdDesc == nullptr, OP_LOGE(context_->GetNodeName(), "Output rstd desc is null."), return false);
+        ge::DataType rstdDtype = rstdDesc->GetDataType();
+        if (rstdDtype != ge::DT_FLOAT) {
+            std::string dtypeMsg = ToString(rstdDtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "rstd", dtypeMsg.c_str(), "The dtype of output rstd must be float");
+            return false;
+        }
     }
     // if yDtype=int4 , last dim of x should be even
     if (y1DataType == ge::DataType::DT_INT4) {
@@ -316,7 +404,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
         int64_t xlastDimValue = xShape.GetDim(xDimNum - 1);
         if (xlastDimValue % 2 != 0) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xShape).c_str(),
-                "When output dtype is INT4, the last dimension of x must be even");
+                "The last axis of input x must be an even number when the dtype of output y1 is INT4");
             return false;
         }
     }
@@ -401,74 +489,87 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     if (xDtype != gammaDtype) {
         std::string dtypeMsg = ToString(xDtype) + " and " + ToString(gammaDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and gamma", dtypeMsg.c_str(),
-            "The dtypes of input x and input gamma should be the same");
+            "The dtypes of input x and input gamma must be the same");
         return false;
     }
     if ((tilingParams.hasBeta) && (xDtype != betaDtype)) {
         std::string dtypeMsg = ToString(xDtype) + " and " + ToString(betaDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and beta", dtypeMsg.c_str(),
-            "The dtypes of input x and input beta should be the same");
+            "The dtypes of input x and input beta must be the same");
         return false;
     }
     if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
         std::string dtypeMsg = ToString(scales1Dtype) + " and " + ToString(scales2Dtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "scales1 and scales2", dtypeMsg.c_str(),
-            "The dtypes of input scales1 and input scales2 should be the same");
+            "The dtypes of input scales1 and input scales2 must be the same");
         return false;
     }
     if (tilingParams.hasZeroPoints1 && tilingParams.hasZeroPoints2 && (zeroPoints1Dtype != zeroPointsDtype)) {
         std::string dtypeMsg = ToString(zeroPoints1Dtype) + " and " + ToString(zeroPoints2Dtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "zero_points1 and zero_points2", dtypeMsg.c_str(),
-            "The dtypes of input zero_points1 and input zero_points2 should be the same");
+            "The dtypes of input zero_points1 and input zero_points2 must be the same");
         return false;
     }
     //check support dtypes 
-    std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
     if(xDtype == ge::DataType::DT_FLOAT){
         if(scales1Dtype != ge::DataType::DT_FLOAT){
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1", 
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT when the dtype of input x is FLOAT, ");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 must be FLOAT when the dtype of input x is FLOAT");
             return false;
         }
         if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
+            std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+            std::string reasonMsg = "The dtype of input " + paramMsg + " must be FLOAT when the dtype of input x is FLOAT";
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                "The dtypes of input zero_points1 and zero_points2 should be FLOAT when the dtype of input x is FLOAT");
+                reasonMsg.c_str());
             return false;
         }
     }else if(xDtype == ge::DataType::DT_FLOAT16){
         if(scales1Dtype == ge::DataType::DT_FLOAT){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " must be FLOAT or INT32, "
+                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT";
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                    "The dtypes of input zero_points1 and zero_points2 should be FLOAT or INT32, "
-                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT");
+                    reasonMsg.c_str());
                 return false;
             }
         }else if(scales1Dtype == ge::DataType::DT_FLOAT16){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT16 && zeroPointsDtype != ge::DataType::DT_INT8){
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " must be FLOAT16 or INT8, "
+                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT16";
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                    "The dtypes of input zero_points1 and zero_points2 should be FLOAT16 or INT8, "
-                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT16");
+                    reasonMsg.c_str());
                 return false;
             }
         }else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or FLOAT16 when the dtype of Input x is FLOAT16");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 must be FLOAT or FLOAT16 when the dtype of input x is FLOAT16");
             return false;
         }
     }else if(xDtype == ge::DataType::DT_BF16){
         if(scales1Dtype == ge::DataType::DT_FLOAT){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.");
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " must be FLOAT or INT32, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is FLOAT";
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    reasonMsg.c_str());
                 return false;
             }
         }else if(scales1Dtype == ge::DataType::DT_BF16){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_BF16 && zeroPointsDtype != ge::DataType::DT_INT8){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is bf16, zeropoints dtype should be bf16 or int8.");
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " must be BF16 or INT8, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is BF16";
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    reasonMsg.c_str());
                 return false;
             }
         }else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or BF16 when the dtype of Input x is BF16");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 must be FLOAT or BF16 when the dtype of input x is BF16");
             return false;
         }
     }
@@ -493,10 +594,17 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     tilingParams.r = 1;
     tilingParams.q = 1;
     
+    for (size_t i = 0; i < xDimNum; i++) {
+        if (0 == xShape.GetDim(i)) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x",
+                std::to_string(xShape.GetDim(i)).c_str(),
+                "Input x does not support empty tensor");
+            return ge::GRAPH_FAILED;
+        }
+    }
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         tilingParams.a *= xShape.GetDim(i);
     }
-    if (0 == tilingParams.a) tilingParams.a=1; //x轴全为r轴，a轴为1
     for (size_t i = 0; i < gammaDimNum; i++) {
         tilingParams.r *= gammaShape.GetDim(i);
     }
@@ -504,7 +612,9 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
         tilingParams.q *= scales1Shape.GetDim(i);
     }
     if (0 == tilingParams.r) {
-        OP_LOGE(context_->GetNodeName(), "Can not div zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "gamma",
+            std::to_string(tilingParams.r).c_str(),
+            "Input gamma does not support empty tensor");
         return ge::GRAPH_FAILED;
     }
 
@@ -544,6 +654,10 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
          (static_cast<uint64_t>(tilingParams.q == 1 ? 1 : 0) << 4));
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX); // 添加类型判断
     tilingParams.divMode = (divModePtr == nullptr) ? DEFAULT_DIVMODE : *divModePtr;
+     // 读取 output_rstd 属性（V2 无此属性返回 nullptr，rstdFlag=0；V3 有此属性）
+    const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+    tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -565,10 +679,12 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(
         !CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        !CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "The output dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
         ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "The output dtype is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckOutputShape(), OP_LOGE(context_->GetNodeName(), "Set Output shape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

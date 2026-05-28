@@ -15,6 +15,8 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_BASE_BLOCK_DIM_DECISION_H
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_BASE_BLOCK_DIM_DECISION_H
 
+#include <cstdarg>
+#include "securec.h"
 #include "conv_template_utils.h"
 
 namespace optiling {
@@ -78,7 +80,7 @@ std::string IntToString(const T& intValue)
     return std::to_string(intValue);
 }
 
-constexpr size_t LIMIT_MESSAGE_SIZE = 1024U;
+constexpr size_t LIMIT_MESSAGE_SIZE = 4096U;
 #define FORMAT_STRING(fmt, ...) FormatString(fmt, ##__VA_ARGS__)
 inline std::string FormatString(const char* fmt, ...) {
     if (fmt == nullptr) {

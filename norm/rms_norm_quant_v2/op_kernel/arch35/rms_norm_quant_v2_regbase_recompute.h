@@ -16,6 +16,7 @@
 #define RMS_NORM_QUANT_V2_REBASE_REDUCE_H_
 
 #include "rms_norm_quant_v2_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace RmsNormQuantV2 {
 // T_X:          x, gamma, beta
@@ -34,7 +35,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1, GM_ADDR zeroPoints2,
-        GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, const RmsNormQuantV2RegbaseRecomputeTilingData* tilingData)
+        GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, const RmsNormQuantV2RegbaseRecomputeTilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -57,8 +58,10 @@ public:
 
         epsilon_ = tilingData->epsilon;
         avgFactor_ = tilingData->avgFactor;
+        rstdFlag_ = tilingData->rstdFlag;
 
         mCurCore_ = GetBlockIdx() == (GetBlockNum() - 1) ? mLastCore_ : mPerCore_;
+        oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         isHasScale2_ = option_mask_ & (1 << NUM_ZERO);
         isHasZeroPoint1_ = option_mask_ & (1 << NUM_ONE);
@@ -110,9 +113,16 @@ public:
         if (isHasY2_) {
             pipe_->InitBuffer(outQueueY2_, DOUBLE_BUFFER_NUM, yQueueSize);
         }
-
+        if (rstdFlag_ != 0) {
+            int64_t rstdOffset = GetBlockIdx() * mPerCore_;
+            int64_t rstdLen = mCurCore_;
+            rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + rstdOffset, rstdLen);
+            int64_t rstdAlign = Aligned(static_cast<int64_t>(baseM_ * sizeof(float)), BLOCK_SIZE);
+            pipe_->InitBuffer(outQueueRstd_, DOUBLE_BUFFER_NUM, rstdAlign);
+        } else {
+            pipe_->InitBuffer(rstdBuf_, Aligned(static_cast<int64_t>(baseM_ * sizeof(float)), BLOCK_SIZE));
+        }
         // tmp buffer allocate
-        pipe_->InitBuffer(rstdBuf_, Aligned(static_cast<int64_t>(baseM_ * sizeof(float)), BLOCK_SIZE));
         pipe_->InitBuffer(
             cacheBuf_,
             Aligned(static_cast<int64_t>((resultCacheID_ + NUM_ONE) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN, BLOCK_SIZE));
@@ -125,14 +135,24 @@ public:
         uint32_t mCnt = CeilDiv(mCurCore_, baseM_);
         for (int64_t i = 0; i < mCnt; ++i) {
             uint32_t curM = (i == mCnt - 1) ? (mCurCore_ - (mCnt - 1) * baseM_) : baseM_;
-            LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
+            LocalTensor<float> rstdLocal;
+            if (rstdFlag_ != 0) {
+                rstdLocal = outQueueRstd_.AllocTensor<float>();
+            } else {
+                rstdLocal = rstdBuf_.Get<float>();
+            }
             for (uint32_t j = 0; j < curM; ++j) {
                 // 逐行 ub间二分累加
                 int64_t xGmOffset = (i * baseM_ + j) * numN_;
                 ComputeOneLineXSquareSum(rstdLocal, xGmOffset, j);
             }
             // 计算 rstd
-            CalculateRstd(rstdLocal, rstdLocal, curM, avgFactor_, epsilon_);
+            NormCommon::ComputeRstdNewtonRaphson<true, true>(
+                rstdLocal, rstdLocal, curM, epsilon_, avgFactor_, VL_FP32);
+            if (rstdFlag_ != 0) {
+                outQueueRstd_.EnQue<float>(rstdLocal);
+                rstdLocal = outQueueRstd_.DeQue<float>();
+            }
             // 计算 Y
             DataCopyPadParams padParams{false, 0, 0, 0};
             DataCopyParams xDataCopyParams;
@@ -294,6 +314,14 @@ public:
                     inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
                 }
             }
+            // CopyOut rstd
+            if (rstdFlag_ != 0) {
+                DataCopyExtParams copyParams{
+                    static_cast<uint16_t>(1), static_cast<uint32_t>(curM * sizeof(float)), static_cast<uint32_t>(0),
+                    static_cast<uint32_t>(0), 0};
+                DataCopyPad(rstdGm_[i * baseM_], rstdLocal, copyParams);
+                outQueueRstd_.FreeTensor(rstdLocal);
+            }
         }
     }
 
@@ -436,6 +464,7 @@ public:
         LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
         LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, LocalTensor<T_X>& betaLocal, uint32_t rstdOffset, uint32_t count)
     {
+        SetOverflowMode<T_Y>(0);
         uint32_t sreg = (uint32_t)count;
         uint16_t repeatTimes = CeilDivision(count, VL_FP32);
         __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
@@ -579,6 +608,7 @@ public:
                 }
             }
         }
+        SetOverflowMode<T_Y>(oriOverflowMode_);
     }
 
 private:
@@ -694,14 +724,12 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> vMean;
-            RegTensor<float> rstdReg;
             RegTensor<float> onesReg;
+            RegTensor<float> vMean;
 
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             uint32_t sreg0 = reduceNum;
             MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, 0);
@@ -716,16 +744,15 @@ private:
         uint32_t tailLen = reduceNum - VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
             RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-            RegTensor<float> rstdReg;
+            RegTensor<float> x;
             RegTensor<float> onesReg;
+            RegTensor<float> vMean;
+            RegTensor<float> sumReg;
 
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregTail = UpdateMask<float>(tailLen);
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregFull, 0);
@@ -754,7 +781,6 @@ private:
             RegTensor<float> xFold;
             RegTensor<float> sumReg;
             RegTensor<float> vMean;
-            RegTensor<float> rstdReg;
             RegTensor<float> onesReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
@@ -809,76 +835,6 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateRstd(
-        LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal, uint32_t curRows, float avgFactor,
-        float epsilon)
-    {
-        static constexpr float POS_INF = 3.40282366920938E+38;
-        static constexpr float SCALAR1 = -0.5;
-        static constexpr float SCALAR2 = 1.5;
-        static constexpr float SCALAR3 = 0.5;
-        static constexpr float SCALAR0 = -99.99;
-
-        __local_mem__ float* rstdInUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* xReduceUb = (__local_mem__ float*)xReduceLocal.GetPhyAddr();
-        uint16_t loopRows = static_cast<uint16_t>((curRows + VL_FP32 - 1) / VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> var;
-            RegTensor<float> rstd;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> one;
-            RegTensor<float> scalar1;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregLoop;
-
-            uint32_t sreg = static_cast<uint32_t>(curRows);
-            for (uint16_t i = 0; i < loopRows; ++i) {
-                pregLoop = UpdateMask<float>(sreg);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(one, float(1.0), pregLoop);
-                Duplicate(scalar1, SCALAR3, pregLoop);
-                Duplicate(t1, SCALAR2, pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-                // rstd
-                DataCopy(var, xReduceUb + i * VL_FP32);
-                Muls(var, var, avgFactor, pregLoop);
-                Adds(var, var, epsilon, pregLoop);
-                Maxs(var, var, SCALAR0, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, SCALAR1, pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(rstdInUb + i * VL_FP32, rstd, pregLoop);
-            }
-        }
-    }
-
     __aicore__ inline void UpdateCache(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheId,
         const int64_t stride, const int64_t count)
@@ -918,12 +874,14 @@ private:
     GlobalTensor<T_SCALES> scales1Gm_, scales2Gm_;
     GlobalTensor<T_ZEROPOINTS> zeroPoints1Gm_, zeroPoints2Gm_;
     GlobalTensor<yCopyDtype> y1Gm_, y2Gm_;
+    GlobalTensor<float> rstdGm_;
 
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX_, inQueueXFold_, inQueueGamma_, inQueueBeta_;
     TQue<QuePosition::VECIN, 1> inQueueScales1_, inQueueScales2_;
     TQue<QuePosition::VECIN, 1> inQueueZeroPoints1_, inQueueZeroPoints2_;
     TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_;
+    TQue<QuePosition::VECOUT, 1> outQueueRstd_;
 
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> binaryAddBuf_; // 整块 ub 二分累加
@@ -948,6 +906,7 @@ private:
     uint32_t dst_type_;
     float epsilon_{0};
     float avgFactor_{0};
+    uint32_t rstdFlag_{0};
 
     // Cal params
     int64_t mCurCore_;
@@ -957,6 +916,7 @@ private:
     bool isHasY2_;
     bool isHasBeta_;
     bool isNeedBrc_;
+    int64_t oriOverflowMode_{0};
 };
 } // namespace RmsNormQuantV2
 #endif // RMS_NORM_QUANT_V2_REBASE_REDUCE_H_

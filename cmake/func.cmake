@@ -268,7 +268,7 @@ function(add_aicpu_cust_kernel_modules target_name)
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
               -Wl,--no-whole-archive
-              Eigen3::EigenNn
+              Eigen3::Eigen
       )
     if(NOT PREPROCESS_ONLY)
       if (NOT ${target_name} IN_LIST AICPU_CUST_OBJ_TARGETS)
@@ -303,7 +303,7 @@ function(add_aicpu_host_kernel_modules host_target_name)
       ${host_target_name}
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx14,intf_pub_cxx14>>
               $<BUILD_INTERFACE:dlog_headers>
-              Eigen3::EigenNn
+              Eigen3::Eigen
     )
     
     get_property(_host_targets GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
@@ -333,6 +333,7 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/exe_graph
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
+      ${ASCEND_DIR}/include/aclnn
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -480,11 +481,15 @@ endfunction()
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
-  set(oneValueArgs DIR DISABLE_IN_OPP)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
+  set(oneValueArgs DISABLE_IN_OPP)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-  set(SOURCE_DIR ${MODULE_DIR})
+  if(MODULE_DIR)
+    set(SOURCE_DIR ${MODULE_DIR})
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   add_opbase_modules()
 
@@ -536,7 +541,7 @@ function(add_modules_sources)
   find_value_by_key("${MODULE_COMPUTE_UNIT}" "${MODULE_TILING_DIR}" "${ASCEND_COMPUTE_UNIT}" tiling_dir)
   add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
 
-  file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu*.cpp)
+  file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
   if(AICPU_SRCS)
     add_aicpu_kernel_modules()
     target_sources(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_SRCS})
@@ -671,6 +676,11 @@ function(add_kernel_sources)
 
   if(NOT simplified_key)
     set(simplified_key "0")
+  else()
+    string(TOLOWER "${simplified_key}" simplified_key_lower)
+    if(simplified_key_lower STREQUAL "none")
+      set(simplified_key "None")
+    endif()
   endif()
 
   if(NOT impl_mode)
@@ -678,6 +688,7 @@ function(add_kernel_sources)
   endif()
 
   set(auto_sync_option "")
+  string(TOLOWER "${auto_sync}" auto_sync)
   if(auto_sync STREQUAL "false")
     set(auto_sync_option ${auto_sync})
   endif()
@@ -690,23 +701,22 @@ function(add_kernel_sources)
     set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
   endif()
 
-  set(current_kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
-  set(current_simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
-  set(current_impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
-  set(current_auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
-  set(current_option_list "${op_type} ${target_compute_units} ${unit_options}")
-
-  list(APPEND kernel_src_list ${current_kernel_src_list})
-  list(APPEND simplified_key_list ${current_simplified_key_list})
-  list(APPEND impl_mode_list ${current_impl_mode_list})
-  list(APPEND auto_sync_list ${current_auto_sync_list})
-  list(APPEND option_list ${current_option_list})
-
+  list(APPEND kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  list(APPEND simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
+  list(APPEND impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
   set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
   set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
   set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
-  set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
-  set(option_list ${option_list} CACHE INTERNAL "options")
+  
+  if(auto_sync_option STREQUAL "false")
+    list(APPEND auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
+    set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
+  endif()
+  if(unit_options)
+    list(APPEND option_list "${op_type} ${target_compute_units} ${unit_options}")
+    set(option_list ${option_list} CACHE INTERNAL "options")
+  endif()
+
 
   # 标记此算子已处理完成
   set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${ASCEND_COMPUTE_UNIT}")
@@ -798,8 +808,8 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "mc62cm12a")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "mc62cm12a")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
@@ -813,7 +823,7 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
   set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
@@ -870,7 +880,7 @@ function(protobuf_generate_external comp c_var h_var)
       COMMAND ${CMAKE_COMMAND} -E make_directory "${proto_output_path}"
       COMMAND ${CMAKE_COMMAND} -E echo "generate proto cpp_out ${comp} by ${abs_file}"
       COMMAND ${Protobuf_PROTOC_EXECUTABLE} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
-      DEPENDS ${abs_file} ascend_protobuf_build_nn json
+      DEPENDS ${abs_file} host_protoc json
       COMMENT "Running C++ protocol buffer compiler on ${file}" VERBATIM)
 
   endforeach()
@@ -904,7 +914,7 @@ function(add_onnx_plugin_modules)
       CXX_STANDARD_REQUIRED ON
       CXX_EXTENSIONS OFF
     )
-    target_include_directories(${ONNX_PLUGIN_NAME}_obj PRIVATE ${OP_PROTO_INCLUDE} ${Protobuf_INCLUDE} ${Protobuf_PATH} ${CMAKE_BINARY_DIR}/proto ${ONNX_PLUGIN_COMMON_INCLUDE} ${JSON_INCLUDE} ${ABSL_SOURCE_DIR})
+    target_include_directories(${ONNX_PLUGIN_NAME}_obj PRIVATE ${ONNX_PLUGIN_INCLUDE})
     target_compile_definitions(${ONNX_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="ONNX_PLUGIN" LOG_CPP)
 
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -924,6 +934,7 @@ function(add_onnx_plugin_modules)
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
               $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              ascend_protobuf_static
       )
   endif()
 endfunction()
@@ -1050,6 +1061,7 @@ function(init_tf_plugin_modules)
             $<BUILD_INTERFACE:dlog_headers>
             $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
             $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+            ascend_protobuf_static
   )
 endfunction()
 

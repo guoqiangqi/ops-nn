@@ -102,7 +102,7 @@ const vector<vector<int64_t>> CONV2D_TRANSPOSE_V2_WHITE_LIST =
     4, 320, 80, 80,     // input shape
     320, 320, 3, 3,     // filter shape
     4, 320, 80, 80,     // outBackprop shape
-    1, 1,               // stide
+    1, 1,               // stride
     1, 1,               // padding
     1, 1,               // dilation
     0, 0,               // output padding
@@ -117,7 +117,7 @@ const vector<vector<int64_t>> CONV3D_TRANSPOSE_V2_WHITE_LIST =
     1, 256, 62, 66, 66,    // input shape
     256, 256, 4, 4, 4,     // filter shape
     1, 256, 120, 128, 128, // outBackprop shape
-    2, 2, 2,               // stide
+    2, 2, 2,               // stride
     3, 3, 3,               // padding
     1, 1, 1,               // dilation
     0, 0, 0,               // output padding
@@ -473,17 +473,17 @@ static aclIntArray* ConstructConv2DNewStride(const aclTensor *input, const aclIn
 
 static aclIntArray* ConstructConv2DNewDilation(const aclTensor *input, const aclIntArray *dilation, aclOpExecutor *executor)
 {
-    FVector<int64_t> newDalition;
+    FVector<int64_t> newDilation;
     if (dilation->Size() < DIM_2) {
-        newDalition = {0};
-        return executor->AllocIntArray(newDalition.data(), newDalition.size());
+        newDilation = {0};
+        return executor->AllocIntArray(newDilation.data(), newDilation.size());
     }
     if (input->GetOriginalFormat() == op::Format::FORMAT_NCHW) {
-        newDalition = {1, 1, (*dilation)[0], (*dilation)[1]};
+        newDilation = {1, 1, (*dilation)[0], (*dilation)[1]};
     } else {
-        newDalition = {1, (*dilation)[0], (*dilation)[1], 1};
+        newDilation = {1, (*dilation)[0], (*dilation)[1], 1};
     }
-    return executor->AllocIntArray(newDalition.data(), conv2dDimNum);
+    return executor->AllocIntArray(newDilation.data(), conv2dDimNum);
 }
 
 static aclnnStatus Conv2dV2InferShapeAndAddLauncher(const aclTensor *input, const aclTensor *weight,
@@ -524,7 +524,7 @@ static aclnnStatus Conv2dWithFlag(const aclTensor *input, const aclTensor *weigh
     }
     auto dilation4 = ConstructConv2DNewDilation(input, dilation, executor);
     if (dilation4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new dialtion failed.");
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new dilation failed.");
         return ACLNN_ERR_INNER;
     }
     const char *empty_str = "";
@@ -632,14 +632,14 @@ static aclnnStatus Conv3dWithFlag(const aclTensor *input, const aclTensor *weigh
     aclIntArray *dilation5;
     if (input->GetOriginalFormat() == op::Format::FORMAT_NCDHW) {
         FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
-        FVector<int64_t> newDalition{1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
+        FVector<int64_t> newDilation{1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
         stride5 = executor->AllocIntArray(newStrides.data(), conv3dDimNum);
-        dilation5 = executor->AllocIntArray(newDalition.data(), conv3dDimNum);
+        dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
     } else {
         FVector<int64_t> newStrides{1, (*stride)[0], (*stride)[1], (*stride)[2], 1};
-        FVector<int64_t> newDalition{1, (*dilation)[0], (*dilation)[1], (*dilation)[2], 1};
+        FVector<int64_t> newDilation{1, (*dilation)[0], (*dilation)[1], (*dilation)[2], 1};
         stride5 = executor->AllocIntArray(newStrides.data(), conv3dDimNum);
-        dilation5 = executor->AllocIntArray(newDalition.data(), conv3dDimNum);
+        dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
     }
 
     FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1], (*padding)[2], (*padding)[2]};
@@ -699,7 +699,7 @@ static aclnnStatus ResetStorageShape(const aclTensor *input, aclTensor *&output)
 
   auto viewShape = output->GetViewShape();
   if (viewShape.GetDimNum() != conv3dDimNum) {
-    OP_LOGE(ACLNN_ERR_INNER, "L0 func get ouput view shapeDim != 5.");
+    OP_LOGE(ACLNN_ERR_INNER, "L0 func get output view shapeDim != 5.");
     return ACLNN_ERR_INNER;
   }
 
@@ -731,13 +731,13 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor *input, const aclTensor *wei
         return ACLNN_ERR_INNER;
     }
     FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
-    FVector<int64_t> newDalition{1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
+    FVector<int64_t> newDilation{1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
     stride5 = executor->AllocIntArray(newStrides.data(), conv3dDimNum);
-    dilation5 = executor->AllocIntArray(newDalition.data(), conv3dDimNum);
+    dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
 
     aclIntArray *pad6 = ConstructConv3DNewPad(padding, executor);
     if (pad6->Size() != PAD_DIM_6) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv3d newpad failed.");
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv3d new pad failed.");
         return ACLNN_ERR_INNER;
     }
 
@@ -1086,7 +1086,7 @@ static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor *input, const a
         return false;
     }
     if (cout < 1 || cout > C_TRANSPOSE_N2H_RULE_MAX || cin < 1 || cin > C_TRANSPOSE_N2H_RULE_MAX) {
-        OP_LOGD("[N2H] the valid range for Cout is [1, 128], and for Cin is [1, 128], but cout=%lld, cin=%lld.",
+        OP_LOGD("[N2H] the valid range for cout is [1, 128], and for cin is [1, 128], but cout=%lld, cin=%lld.",
                 cout, cin);
         return false;
     }
@@ -1273,10 +1273,17 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) ||
         IsConv3DTransposeUseV2(params)) {
         OP_LOGD("conv3dtranspose: useHf32 is: %d, hf32 is %ld", useHf32, hf32);
-        ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr),
+        if (IsConv3DTransposeUseV2(params)) {
+          ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, bias, nullptr),
                                           OP_OUTPUT(output), OP_ATTR(stride5, pad5, dilation5, groups,
                                           dataFormat, outputPad5, 0, useHf32, paddingP, hf32),
                                           OP_MODE(execMode));
+        } else {
+          ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr),
+                                          OP_OUTPUT(output), OP_ATTR(stride5, pad5, dilation5, groups,
+                                          dataFormat, outputPad5, 0, useHf32, paddingP, hf32),
+                                          OP_MODE(execMode));
+        }
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
                                           OP_ATTR(stride5, pad5, dilation5, groups,

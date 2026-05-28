@@ -20,8 +20,8 @@
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv/common/op_host/op_tiling/math_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_fullLoad_tiling.h"
 
 namespace Ops {
@@ -97,7 +97,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    Conv3DDXV2InnerProductTiling::InitL1Params(l1Params);
+    Conv3DDXV2InnerProductTiling::InitL1Params(l1Params, l0Params);
 
     // 设置MN和循环轴的核间切分策略
     CoreTilingParams coreParams;
