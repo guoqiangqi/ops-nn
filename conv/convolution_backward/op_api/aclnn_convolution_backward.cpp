@@ -116,7 +116,7 @@ static bool CheckDeterministic(const int64_t deterministicValue, int groups) {
     OP_CHECK(!((deterministicValue == 1) && (groups > 1)),
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups",
         (std::to_string(groups)).c_str(),
-        "the value of groups must be greater than 1 when deterministic"),
+        "the value of groups must be less than or equal to 1 when in deterministic calculations"),
         return false);
     return true;
 }
@@ -292,18 +292,18 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
 
   if (params.cubeMathType == USE_FP16) {
     OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType", 
-    std::to_string(params.cubeMathType).c_str(), "0 or 1 or 3");
+      std::to_string(params.cubeMathType).c_str(), "0 or 1 or 3");
     return false;
   }
 
   auto promoteType = CalcPromoteType(inputTensor);
   if (promoteType == DataType::DT_FLOAT16 || promoteType == DataType::DT_BF16) {
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-              "gradOutput, input, weight", 
-              (std::to_string(inputTensor.gradOutput->GetDataType()) + "," 
-               + std::to_string(inputTensor.input->GetDataType()) + ","
-               + std::to_string(inputTensor.weight->GetDataType())).c_str(),
-              "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1 is not supported,please consider to change the input dtype to fp32"
+        "gradOutput, input, weight", 
+        FormatString("[%d,%d,%d]",inputTensor.gradOutput->GetDataType(),
+        inputTensor.input->GetDataType(),inputTensor.weight->GetDataType()),
+        "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1"
+        "is not supported,please consider to change the input dtype to fp32"
     );
     return false;
   }
