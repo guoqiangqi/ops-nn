@@ -21,6 +21,7 @@
 #include <log/log.h>
 #include <graph/utils/type_utils.h>
 #include "op_host/tiling_templates_registry.h"
+#include "error_util.h"
 
 namespace Ops {
 namespace NN {
