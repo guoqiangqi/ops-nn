@@ -307,7 +307,6 @@ protected:
         bool firstloadbias = false;
         uint64_t basicIdx = blockIdx;
 
-        this->CrossCoreWaitVecTrans();
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(basicIdx);
             basicIdx += blockNum;
@@ -337,12 +336,12 @@ protected:
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            if (unlikely(this->hasBias_)) {
-                this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
-            }
-
             if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+            }
+
+            if (j == 0) {
+                this->CrossCoreWaitVecTrans();
             }
 
             if (unlikely(this->hasBias_)) {
