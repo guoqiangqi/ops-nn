@@ -91,15 +91,6 @@ DOCKER_ROOT=""
 CONFLICT_CMD_NUMS=0
 IN_FEATURE="All"
 
-# DEBUG_START: remove before merge
-DEBUG_CHECK=y
-
-debug_log() {
-  if [ "${DEBUG_CHECK}" = "y" ]; then
-    logandprint "[DEBUG]: $1"
-  fi
-}
-# DEBUG_END
 
 # log functions
 # start info before shell executing
@@ -363,9 +354,6 @@ get_opts() {
       --check)
         IS_CHECK="y"
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
-        # DEBUG_START: remove before merge
-        debug_log "Parsed --check, IS_CHECK=${IS_CHECK}, CONFLICT_CMD_NUMS=${CONFLICT_CMD_NUMS}"
-        # DEBUG_END
         shift
         ;;
       --install-path=*)
@@ -673,10 +661,6 @@ check_dependencies() {
   local version_info_file="$1"
   local failed=0
 
-  # DEBUG_START: remove before merge
-  debug_log "Enter check_dependencies, version_info_file=${version_info_file}"
-  debug_log "TARGET_SHARED_INFO_DIR=${TARGET_SHARED_INFO_DIR}"
-  # DEBUG_END
 
   logandprint "[INFO]: Start checking dependencies from ${version_info_file}"
 
@@ -689,29 +673,19 @@ check_dependencies() {
   dep_lines=$(grep -E "^(required_package_|required_build_package_)" "${version_info_file}")
 
   if [ -z "${dep_lines}" ]; then
-    debug_log "No dependency lines found"
     logandprint "[INFO]: All dependency checks passed."
     return 0
   fi
 
-  # DEBUG_START: remove before merge
-  debug_log "Found dependency lines: $(echo "${dep_lines}" | wc -l)"
-  # DEBUG_END
 
   while IFS= read -r line; do
     local component=$(echo "${line}" | sed -n 's/^required_\(build_\)\{0,1\}package_\(.*\)_version=.*/\2/p')
     local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
 
     if [ -z "${component}" ] || [ -z "${req_version}" ]; then
-      # DEBUG_START: remove before merge
-      debug_log "Skip empty component or req_version, line=${line}"
-      # DEBUG_END
       continue
     fi
 
-    # DEBUG_START: remove before merge
-    debug_log "Checking component=${component}, req_version=${req_version}"
-    # DEBUG_END
 
     local ascend_home="${ASCEND_HOME_PATH:-${TARGET_VERSION_DIR}}"
     local info_file="${ascend_home}/share/info/${component}/version.info"
@@ -723,9 +697,6 @@ check_dependencies() {
 
     local actual_version=$(grep "^Version=" "${info_file}" | cut -d= -f2-)
 
-    # DEBUG_START: remove before merge
-    debug_log "Component ${component} actual_version=${actual_version}, info_file=${info_file}, ASCEND_HOME_PATH=${ASCEND_HOME_PATH}"
-    # DEBUG_END
 
     if [ -z "${actual_version}" ]; then
       logandprint "[ERROR]: Failed to get version of ${component} from ${info_file}"
@@ -736,16 +707,10 @@ check_dependencies() {
     local op=$(echo "${req_version}" | sed 's/[0-9].*//')
     local ver=$(echo "${req_version}" | sed 's/^[^0-9]*//')
 
-    # DEBUG_START: remove before merge
-    debug_log "Component ${component} op=${op}, ver=${ver}"
-    # DEBUG_END
 
     if [ "${op}" = ">=" ]; then
       local first=$(printf '%s\n%s\n' "${actual_version}" "${ver}" | sort -V | head -n 1)
 
-      # DEBUG_START: remove before merge
-      debug_log "Component ${component} sort-V result: first=${first}, actual=${actual_version}, required=${ver}"
-      # DEBUG_END
 
       if [ "$first" = "${ver}" ]; then
         logandprint "[INFO]: ${component} version ${actual_version} satisfies requirement ${req_version}"
@@ -758,9 +723,6 @@ check_dependencies() {
     fi
   done <<< "${dep_lines}"
 
-  # DEBUG_START: remove before merge
-  debug_log "Exit check_dependencies, failed=${failed}"
-  # DEBUG_END
 
   if [ "${failed}" -eq 0 ]; then
     logandprint "[INFO]: All dependency checks passed."
@@ -788,14 +750,8 @@ main() {
   init_env
 
   if [ "${IS_CHECK}" = "y" ]; then
-    # DEBUG_START: remove before merge
-    debug_log "Enter --check branch, VERSION_INFO_FILE=${VERSION_INFO_FILE}"
-    # DEBUG_END
     check_dependencies "${VERSION_INFO_FILE}"
     local check_ret=$?
-    # DEBUG_START: remove before merge
-    debug_log "--check finished, check_ret=${check_ret}"
-    # DEBUG_END
     exitlog
     exit ${check_ret}
   fi
