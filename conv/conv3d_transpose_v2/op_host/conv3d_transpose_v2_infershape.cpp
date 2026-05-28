@@ -64,10 +64,11 @@ static bool GetConv3DXShape(
     const InferShapeContext* context, size_t x_idx, Format x_format, bool avg_pool3d, Conv3DInputShapes& shapes)
 {
     const auto x_shape = context->GetInputShape(x_idx);
-    OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
-    OP_LOGE_IF(
-        x_shape->GetDimNum() != kConv3dInputSizeLimit, false, context->GetNodeName(),
-        "The shape of x_tensor should be 5d, actual dim num: %zu", x_shape->GetDimNum());
+    OP_CHECK_IF(x_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get x shape."), return false);
+    OP_CHECK_IF(x_shape->GetDimNum() != kConv3dInputSizeLimit, 
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(x_shape->GetDimNum()).c_str(), 
+            std::to_string(kConv3dInputSizeLimit).c_str()), 
+        return false);
 
     size_t idx = 0;
     if (x_format == FORMAT_NCDHW) {
@@ -101,14 +102,15 @@ static bool GetConv3DXShape(
 static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter_idx, Conv3DInputShapes& shapes)
 {
     const auto filter_desc = context->GetInputDesc(filter_idx);
-    OP_LOGE_IF(filter_desc == nullptr, false, context->GetNodeName(), "failed to get filter tensor desc.");
+    OP_CHECK_IF(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter tensor desc."), return false);
     const auto filter_format = filter_desc->GetOriginFormat();
     const auto filter_shape = context->GetInputShape(filter_idx);
-    OP_LOGE_IF(filter_shape == nullptr, false, context->GetNodeName(), "failed to get filter shape.");
+    OP_CHECK_IF(filter_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."), return false);
     // already checked in shape range infer logic, no need to use error manager here
-    OP_LOGE_IF(
-        filter_shape->GetDimNum() != kConv3dInputSizeLimit, false, context->GetNodeName(),
-        "The shape of the filter should be 5d, actual dim num: %zu", filter_shape->GetDimNum());
+    OP_CHECK_IF(filter_shape->GetDimNum() != kConv3dInputSizeLimit, 
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "filter", std::to_string(filter_shape->GetDimNum()).c_str(), 
+            std::to_string(kConv3dInputSizeLimit).c_str()), 
+        return false);
 
     size_t idx = 0;
     if (filter_format == FORMAT_NCDHW) {
@@ -142,9 +144,9 @@ static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter
 static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Format x_format, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
+    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."), return false);
     const auto strides_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kConv3DStridesIdx);
-    OP_LOGE_IF(strides_list == nullptr, false, context->GetNodeName(), "failed to get strides attrs");
+    OP_CHECK_IF(strides_list == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get strides attrs."), return false);
     // already checked in first infer shape logic, double check just for security
     OP_LOGE_IF(strides_list->GetSize() != kConv3dInputSizeLimit, false, context->GetNodeName(), "invalid strides");
 

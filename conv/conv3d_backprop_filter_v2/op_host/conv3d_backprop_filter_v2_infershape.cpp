@@ -44,7 +44,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
     }
 
     const bool* from_depthwise = runtime_attrs->GetAttrPointer<bool>(FROM_DEPTHWISE_INDEX);
-    OP_LOGE_IF(from_depthwise == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "failed to get runtime attrs from_depthwise");
+    OP_CHECK_IF(from_depthwise == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs from_depthwise"), return ge::GRAPH_FAILED);
 
     if (!*from_depthwise) {
         return ge::GRAPH_SUCCESS;
