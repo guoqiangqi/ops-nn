@@ -37,10 +37,6 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-    auto xDtype = context->GetInputDesc(INPUT_X_INDEX)->GetDataType();
-    uint32_t tilingKey = CalculateTilingKey(xDtype);
-    tilingData.set_tilingKey(tilingKey);
-    
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
     
@@ -78,7 +74,6 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     }
     
     context->SetBlockDim(tilingData.get_usedCoreNum());
-    context->SetTilingKey(tilingData.get_tilingKey());
     
     size_t *workspaces = context->GetWorkspaceSizes(1);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

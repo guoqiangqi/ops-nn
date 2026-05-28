@@ -52,8 +52,6 @@ BEGIN_TILING_DATA_DEF(SwigluGroupQuantGradTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, tokensPerCore);
     TILING_DATA_FIELD_DEF(uint32_t, coreTokenStart);
-    
-    TILING_DATA_FIELD_DEF(uint32_t, tilingKey);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuantGrad, SwigluGroupQuantGradTilingData)

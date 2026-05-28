@@ -35,10 +35,6 @@ constexpr uint32_t ONE = 1;
 constexpr uint32_t TWO = 2;
 constexpr uint32_t UB_PER_TOKEN_FACTOR = 12;
 
-constexpr uint32_t TILING_KEY_VAL_FP16 = 100;
-constexpr uint32_t TILING_KEY_VAL_BF16 = 200;
-constexpr uint32_t TILING_KEY_VAL_FP32 = 300;
-
 constexpr uint32_t MAX_H = 4096;
 constexpr uint32_t MIN_H = 512;
 
@@ -157,27 +153,75 @@ inline ge::graphStatus CheckInputShape(const gert::TilingContext *context, Swigl
         return ge::GRAPH_FAILED;
     }
     
-    int64_t gradYDimLast = gradYShape->GetStorageShape().GetDim(gradYDimNum - 1);
-    int64_t xDimLast = xShape->GetStorageShape().GetDim(xDimNum - 1);
-    
-    if (xDimLast % TWO != 0) {
-        OP_LOGE(context->GetNodeName(), "Input x last dim must be divisible by 2.");
+    if (gradYDimNum != xDimNum) {
+        OP_LOGE(context->GetNodeName(), "grad_y and x shape dimension must be same.");
         return ge::GRAPH_FAILED;
     }
     
-    if (gradYDimLast != xDimLast / TWO) {
-        OP_LOGE(context->GetNodeName(), "Input grad_y last dim must be half of x last dim.");
-        return ge::GRAPH_FAILED;
+    for (size_t i = 0; i < xDimNum; i++) {
+        if (i < xDimNum - 1) {
+            if (gradYShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "grad_y and x shape must be same except last dim.");
+                return ge::GRAPH_FAILED;
+            }
+        } else {
+            int64_t gradYDimLast = gradYShape->GetStorageShape().GetDim(i);
+            int64_t xDimLast = xShape->GetStorageShape().GetDim(i);
+            
+            if (xDimLast % TWO != 0) {
+                OP_LOGE(context->GetNodeName(), "Input x last dim must be divisible by 2.");
+                return ge::GRAPH_FAILED;
+            }
+            
+            if (gradYDimLast != xDimLast / TWO) {
+                OP_LOGE(context->GetNodeName(), "Input grad_y last dim must be half of x last dim.");
+                return ge::GRAPH_FAILED;
+            }
+        }
     }
     
     auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
     if (topkWeightShape != nullptr) {
         compileInfo.hasTopkWeight = 1;
+        
+        size_t topkWeightDimNum = topkWeightShape->GetStorageShape().GetDimNum();
+        if (topkWeightDimNum != gradYDimNum) {
+            OP_LOGE(context->GetNodeName(), "topk_weight and grad_y shape dimension must be same.");
+            return ge::GRAPH_FAILED;
+        }
+        
+        for (size_t i = 0; i < gradYDimNum; i++) {
+            if (i < gradYDimNum - 1) {
+                if (topkWeightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
+                    OP_LOGE(context->GetNodeName(), "topk_weight and grad_y shape must be same except last dim.");
+                    return ge::GRAPH_FAILED;
+                }
+            } else {
+                int64_t topkWeightDimLast = topkWeightShape->GetStorageShape().GetDim(i);
+                if (topkWeightDimLast != ONE) {
+                    OP_LOGE(context->GetNodeName(), "topk_weight last dim must be 1.");
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
     }
     
     auto yOriginShape = context->GetOptionalInputShape(INPUT_Y_ORIGIN_INDEX);
     if (yOriginShape != nullptr) {
         compileInfo.hasYOrigin = 1;
+        
+        size_t yOriginDimNum = yOriginShape->GetStorageShape().GetDimNum();
+        if (yOriginDimNum != gradYDimNum) {
+            OP_LOGE(context->GetNodeName(), "y_origin and grad_y shape dimension must be same.");
+            return ge::GRAPH_FAILED;
+        }
+        
+        for (size_t i = 0; i < gradYDimNum; i++) {
+            if (yOriginShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "y_origin shape must be same as grad_y.");
+                return ge::GRAPH_FAILED;
+            }
+        }
     }
     
     if (compileInfo.hasTopkWeight && !compileInfo.hasYOrigin) {
@@ -188,6 +232,12 @@ inline ge::graphStatus CheckInputShape(const gert::TilingContext *context, Swigl
     auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX_INDEX);
     if (groupIndexShape != nullptr) {
         compileInfo.hasGroupIndex = 1;
+        
+        size_t groupIndexDimNum = groupIndexShape->GetStorageShape().GetDimNum();
+        if (groupIndexDimNum != ONE) {
+            OP_LOGE(context->GetNodeName(), "group_index must be 1D tensor.");
+            return ge::GRAPH_FAILED;
+        }
     }
     
     return ge::GRAPH_SUCCESS;
@@ -210,6 +260,26 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
         if (xShape->GetStorageShape().GetDim(i) != gradXShape->GetStorageShape().GetDim(i)) {
             OP_LOGE(context->GetNodeName(), "x and grad_x shape must be same.");
             return ge::GRAPH_FAILED;
+        }
+    }
+    
+    auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
+    auto gradWeightShape = context->GetOptionalOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
+    
+    if (gradWeightShape != nullptr && topkWeightShape != nullptr) {
+        size_t gradWeightDimNum = gradWeightShape->GetStorageShape().GetDimNum();
+        size_t topkWeightDimNum = topkWeightShape->GetStorageShape().GetDimNum();
+        
+        if (gradWeightDimNum != topkWeightDimNum) {
+            OP_LOGE(context->GetNodeName(), "grad_weight and topk_weight shape dimension must be same.");
+            return ge::GRAPH_FAILED;
+        }
+        
+        for (size_t i = 0; i < topkWeightDimNum; i++) {
+            if (gradWeightShape->GetStorageShape().GetDim(i) != topkWeightShape->GetStorageShape().GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "grad_weight shape must be same as topk_weight.");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
     
@@ -239,18 +309,6 @@ inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwigluGroupQu
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
-}
-
-inline uint32_t CalculateTilingKey(ge::DataType xDtype)
-{
-    uint32_t tilingKey = 0;
-    std::unordered_map<ge::DataType, uint32_t> dTypeTilingKeyMap{
-        {ge::DT_FLOAT16, TILING_KEY_VAL_FP16},
-        {ge::DT_BF16, TILING_KEY_VAL_BF16},
-        {ge::DT_FLOAT, TILING_KEY_VAL_FP32}
-    };
-    tilingKey = dTypeTilingKeyMap[xDtype];
-    return tilingKey;
 }
 
 inline uint32_t GetTotalTokens(const gert::StorageShape *shape)

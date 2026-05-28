@@ -69,12 +69,12 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
             int64_t gradYDimLast = gradYShape->GetDim(i);
             int64_t xDimLast = xShape->GetDim(i);
             
-            if (xDimLast < 0 || xDimLast % SPLIT_NUM != 0) {
+            if (xDimLast % SPLIT_NUM != 0) {
                 D_OP_LOGE("SwigluGroupQuantGrad", "Input x last dim must be divisible by 2.");
                 return GRAPH_FAILED;
             }
             
-            if (gradYDimLast != xDimLast / SPLIT_NUM && gradYDimLast != -1 && xDimLast != -1) {
+            if (gradYDimLast != xDimLast / SPLIT_NUM) {
                 D_OP_LOGE("SwigluGroupQuantGrad", "Input gradY last dim must be half of x last dim.");
                 return GRAPH_FAILED;
             }
@@ -99,7 +99,7 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
                 }
             } else {
                 int64_t topkWeightDimLast = topkWeightShape->GetDim(i);
-                if (topkWeightDimLast != 1 && topkWeightDimLast != -1) {
+                if (topkWeightDimLast != 1) {
                     D_OP_LOGE("SwigluGroupQuantGrad", "topkWeight last dim must be 1.");
                     return GRAPH_FAILED;
                 }
@@ -107,6 +107,31 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
         }
         
         *gradWeightShape = *topkWeightShape;
+    }
+    
+    auto yOriginShape = context->GetOptionalInputShape(INPUT_Y_ORIGIN);
+    if (yOriginShape != nullptr) {
+        int64_t yOriginDimNum = yOriginShape->GetDimNum();
+        if (yOriginDimNum != gradYDimNum) {
+            D_OP_LOGE("SwigluGroupQuantGrad", "yOrigin and gradY shape dimension must be same.");
+            return GRAPH_FAILED;
+        }
+        
+        for (int64_t i = 0; i < gradYDimNum; i++) {
+            if (yOriginShape->GetDim(i) != gradYShape->GetDim(i)) {
+                D_OP_LOGE("SwigluGroupQuantGrad", "yOrigin shape must be same as gradY.");
+                return GRAPH_FAILED;
+            }
+        }
+    }
+    
+    auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
+    if (groupIndexShape != nullptr) {
+        int64_t groupIndexDimNum = groupIndexShape->GetDimNum();
+        if (groupIndexDimNum != 1) {
+            D_OP_LOGE("SwigluGroupQuantGrad", "groupIndex must be 1D tensor.");
+            return GRAPH_FAILED;
+        }
     }
     
     OP_LOGD(context, "SwigluGroupQuantGrad InferShape impl end.");
