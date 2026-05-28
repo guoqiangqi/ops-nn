@@ -86,6 +86,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::BuildIndicesMask
 {
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
     ZeroMemory(maskGm_, tilingData_->n);
+    SyncAll();
 
     uint64_t n = tilingData_->n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);

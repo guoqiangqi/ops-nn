@@ -181,6 +181,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
     ZeroMemory(maskGm_, tilingData_->n);
+    SyncAll();
 
     // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
     if (blockIdx_ >= tilingData_->simdUsedCoreNum) {

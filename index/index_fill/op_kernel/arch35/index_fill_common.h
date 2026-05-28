@@ -98,8 +98,6 @@ __aicore__ inline void ZeroMemory(GlobalTensor<int8_t>& tensor, uint64_t length)
 
     subMask.SetGlobalBuffer(baseAddr + offset, len);
     AscendC::Fill(subMask, len, zero);
-
-    SyncAll();
 }
 
 template <typename INDEX_TYPE>
