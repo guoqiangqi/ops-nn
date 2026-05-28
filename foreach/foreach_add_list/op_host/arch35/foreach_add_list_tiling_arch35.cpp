@@ -18,6 +18,7 @@
 
 #include <vector>
 #include <algorithm>
+#include "util/math_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
@@ -71,14 +72,7 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context,
             return ge::GRAPH_SUCCESS;
         }
     }
-    coreNum = 24;
-    ubSize = 1024 * 1024;
-    return ge::GRAPH_SUCCESS;
-}
-
-static int64_t CeilDiv(int64_t a, int64_t b)
-{
-    return (a + b - 1) / b;
+    return ge::GRAPH_FAILED;
 }
 
 static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
@@ -136,11 +130,11 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t needCoreNum = std::min(coreNum, CeilDiv(totalElements, SINGLE_CORE_MIN_ELEMENTS));
+    int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, SINGLE_CORE_MIN_ELEMENTS));
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
 
-    int64_t perCoreElements = CeilDiv(totalElements, needCoreNum);
-    perCoreElements = CeilDiv(perCoreElements, ALIGN_SIZE) * ALIGN_SIZE;
+    int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, needCoreNum);
+    perCoreElements = Ops::Base::CeilDiv(perCoreElements, ALIGN_SIZE) * ALIGN_SIZE;
 
     int64_t globalOffset = 0;
     for (int64_t core = 0; core < needCoreNum; core++) {
