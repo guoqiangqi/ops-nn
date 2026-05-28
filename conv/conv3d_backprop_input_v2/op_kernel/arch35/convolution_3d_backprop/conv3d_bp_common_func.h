@@ -199,7 +199,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf *self, uint32_t l0bKIdx
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        LoadToB2<Intf>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
+        LoadToB2<Intf, false>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
     }
 
     if ((l0bKIdx == curStepKb - 1) && (!self->ctx.isB1FullLoadFlag_ ||
