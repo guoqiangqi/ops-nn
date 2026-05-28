@@ -50,6 +50,7 @@ const int64_t MAX_AICORE_CALC_DIM = 8;
 const int64_t CONCAT_MAX = 512; // Concat能处理的最大Tensor
 const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈值
 const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
+const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // 走先排序后取前K个值k/n的比值的阈值
 const float MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // 走先排序后取前K个值k/n的比值的阈值
 const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_NUM = 8900; // 能走到singleBlock模板的最大尾轴的值
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
@@ -426,6 +427,13 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     if ((xDataType == op::DataType::DT_BF16 || xDataType == op::DataType::DT_FLOAT16) &&
         sortDimValue > SINGLE_BLOCK_MAX_LAST_AXIS_NUM && FLOAT16_MAX_LAST_AXIS_NUM >= sortDimValue) {
         OP_LOGD("float16 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+        return true;
+    }
+
+    // 对于float32类型, 排序轴核尾轴占比超过
+    if (k < FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT && 
+        sortDimValue <= 100000 && k >= 10000) {
+        OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
         return true;
     }
 
