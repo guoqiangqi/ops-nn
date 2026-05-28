@@ -80,8 +80,8 @@ namespace Conv {
                 y_shape->SetDim(idx, tensor_data[idx]);
             }
         } else {
-            OP_LOGE_FOR_INVALID_DTYPE(op_name, const_tensor_name, 
-                ge::TypeUtils::DataTypeToAscendString(dtype).GetString(), "INT32 or INT64");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, const_tensor_name, ge::TypeUtils::DataTypeToAscendString(dtype).GetString(), 
+                ("The dtype of " + std::string(const_tensor_name) +" must be within the range {DT_INT32, DT_INT64}").c_str());
             return ge::GRAPH_FAILED;
         }
 
@@ -252,7 +252,8 @@ namespace Conv {
                 }
             }
         } else {
-            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "tensor", ge::TypeUtils::DataTypeToAscendString(dtype).GetString(), "INT32 or INT64");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "tensor", ge::TypeUtils::DataTypeToAscendString(dtype).GetString(), 
+                "The dtype of tensor must be within the range {DT_INT32, DT_INT64}");
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;

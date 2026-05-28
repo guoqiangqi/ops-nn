@@ -740,7 +740,7 @@ static bool ValidateOriginShapeDims(const gert::TilingContext *context,
   if (IsSocVersionFuse(context)) {
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D && filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_2D,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(), 
-                  "The shape dim of filter must be 5 or 4"), 
+                  "The shape dim of filter must be within the range {4, 5}"), 
                 return false);
   } else {
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
