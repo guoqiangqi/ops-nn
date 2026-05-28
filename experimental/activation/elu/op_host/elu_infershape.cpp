@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,21 +9,37 @@
  */
 
 /*!
- * \file elu_infershape.cpp
+ * \file elu_infer.cpp
  * \brief
  */
 #include "register/op_impl_registry.h"
-#include "infershape_elewise_util.h"
+#include "log/log.h"
 
-using namespace Ops::Base;
 using namespace ge;
+
 namespace ops {
 
-static ge::graphStatus InferShape4Elu(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeElu(gert::InferShapeContext* context)
 {
-    return InferShape4Elewise(context);
+    const gert::Shape* inputShape = context->GetInputShape(0);
+    if (inputShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gert::Shape* outputShape = context->GetOutputShape(0);
+    if (outputShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    *outputShape = *inputShape;
+    return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Elu).InferShape(InferShape4Elu);
+static ge::graphStatus InferDataTypeElu(gert::InferDataTypeContext *context)
+{
+    const auto inputDataType = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputDataType);
+    return ge::GRAPH_SUCCESS;
+}
 
+
+IMPL_OP_INFERSHAPE(Elu).InferShape(InferShapeElu).InferDataType(InferDataTypeElu);
 } // namespace ops

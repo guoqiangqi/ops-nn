@@ -2,113 +2,40 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+| 产品                                                   | 是否支持 |
+| ---------------------------------------------------- |:----:|
+| Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件 | √    |
 
 ## 功能说明
 
-- 接口功能: 对输入张量self中的每个元素x调用指数线性单元激活函数ELU，并将得到的结果存入输出张量out中。
+- 算子功能：对输入张量中的每个元素调用指数线性单元激活函数ELU，并将得到的结果存入输出张量中。
 - 计算公式：
 
-  $$
-  ELU(x) =
-  \begin{cases}
-  scale \ast x, \quad x > 0\\
-  \alpha \ast scale \ast (exp(x \ast inputScale)-1), \quad x \leq 0
-  \end{cases}
-  $$
+$$
+f(x) =
+\begin{cases} 
+\text{scale} \cdot x , \quad x > 0 \\ 
+\text{scale} \cdot \alpha \cdot (e^{\text{input\_scale} \cdot x} - 1) , \quad x \leq 0 
+\end{cases}
 
-- **参数说明：**
-  
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
-  <col style="width: 115px">
-  <col style="width: 220px">
-  <col style="width: 200px">
-  <col style="width: 177px">
-  <col style="width: 104px">
-  <col style="width: 238px">
-  <col style="width: 145px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-      <th>使用说明</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-      <th>维度(shape)</th>
-      <th>非连续Tensor</th>
-    </tr></thead>
-  <tbody>
-      <tr>
-      <td>self</td>
-      <td>输入</td>
-      <td>表示ELU激活函数的输入，公式中的x。</td>
-      <td>支持空Tensor。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-      <td>0-8</td>
-      <td>√</td>
-    </tr>
-      <tr>
-      <td>alpha</td>
-      <td>输入</td>
-      <td>表示ELU激活函数的激活系数，公式中的α。</td>
-      <td>数据类型需要是可转换为FLOAT的数据类型。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-     <tr>
-      <td>scale</td>
-      <td>输入</td>
-      <td>表示ELU激活函数的缩放系数，公式中的scale。</td>
-      <td>数据类型需要是可转换为FLOAT的数据类型。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-     <tr>
-      <td>inputScale</td>
-      <td>输入</td>
-      <td>表示ELU激活函数的输入的缩放系数，公式中的inputScale。</td>
-      <td>数据类型需要是可转换为FLOAT的数据类型。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>out</td>
-      <td>输出</td>
-      <td>表示ELU激活函数的输出。</td>
-      <td>shape需要与self一致。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-      <td>0-8</td>
-      <td>√</td>
-    </tr>
-  </tbody>
-  </table>  
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+$$
+
+## 参数说明
+
+| 名称          | 类别  | dtype          | format | shape | 介绍       |
+| ----------- | --- | -------------- | ------ | ----- | -------- |
+| input       | 输入  | fp16/fp32/bf16 | ND     | all   | 输入tensor |
+| alpha       | 输入  | float          | ND     | (1,)  | 属性输入     |
+| scale       | 输入  | float          | ND     | (1,)  | 属性输入     |
+| input_scale | 输入  | float          | ND     | (1,)  | 属性输入     |
+| output      | 输出  | fp16/fp32/bf16 | ND     | 同输入   | 输出tensor |
+
+## 调用说明
+
+| 调用方式      | 样例代码                                                | 说明                         |
+| --------- | --------------------------------------------------- | -------------------------- |
+| aclnn接口调用 | [test_aclnn_elu.cpp](./examples/test_aclnn_elu.cpp) | 通过自动生成的aclnn接口调用Elu算子。 |
 
 ## 约束说明
 
 无
-
-## 调用说明
-
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn 非原地 | `op_api/aclnn_elu.h`（`aclnnEluGetWorkspaceSize` / `aclnnElu`） | 与 `ops-math` 中 `aclnn_ne_tensor` 等接口拆分方式一致。 |
-| aclnn 原地 | `op_api/aclnn_inplace_elu.h`（`aclnnInplaceEluGetWorkspaceSize` / `aclnnInplaceElu`） | 头文件独立，便于与 Level0 `elu.h` 分层对照。 |

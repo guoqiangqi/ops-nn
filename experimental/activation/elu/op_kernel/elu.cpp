@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,13 +7,23 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_INC_LEVEL0_ELU_H_
-#define OP_API_INC_LEVEL0_ELU_H_
 
-#include "opdev/op_executor.h"
+/*!
+ * \file elu.cpp
+ * \brief
+ */
 
-namespace l0op {
-const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor);
+#include "elu.h"
+
+
+template <uint32_t schMode>
+__global__ __aicore__ void elu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(EluTilingData);
+    GET_TILING_DATA_WITH_STRUCT(EluTilingData, tilingData, tiling);
+
+    NsElu::Elu<DTYPE_X> op;
+    op.Init(x, y, tilingData.bigCoreDataNum, tilingData.smallCoreDataNum,
+            tilingData.tileDataNum, tilingData.bigCoreNum, tilingData.alpha, tilingData.scale, tilingData.inputScale);
+    op.Process();
 }
-
-#endif // OP_API_INC_LEVEL0_ELU_H_
