@@ -532,7 +532,7 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
              OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
               ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
               FormatString("%d,%d", params_.gradOutput->Size(), inputTensor_.weight->Size()),
-              , "[gradOutput,weight] do not support empty tensors"),
+              "[gradOutput,weight] do not support empty tensors"),
              return false);
     if (outputTensor_.gradInput != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.input, outputTensor_.gradInput, return false);
@@ -657,8 +657,8 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup() {
         FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
         FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
         FormatString("the shape dim of gradOutShape[%ld] must be greater than or equal to the value of groups,"
-        "when the shape dim of inputShape[%ld] == the value of groups", inputChannelIdx, inputChannelIdx),
-        ),return false);
+        "when the shape dim of inputShape[%ld] == the value of groups", inputChannelIdx, inputChannelIdx)),
+        return false);
 
       OP_CHECK(gradOutShape.GetDim(inputChannelIdx) % params_.groups == 0,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
@@ -834,8 +834,7 @@ bool ConvolutionBackwardChecker::CheckParamsDim() {
     OP_CHECK(condition,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("%s,input", paramNameStr),
               FormatString("%ld, %ld", paramsDim, inputDim), FormatString("the shape dim of %s must be %ld,"
-              ". when the input dim of input is %ld", paramNameStr, paramsDim, inputDim),
-              ),
+              ". when the input dim of input is %ld", paramNameStr, paramsDim, inputDim)),
         return false);
     return true;
   };
@@ -892,7 +891,7 @@ bool ConvolutionBackwardChecker::CheckShape() {
               (std::to_string(inputShape.GetDim(i))).c_str(),
               FormatString("(in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1) when at dimension %ld,"
               "current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, dilation=%ld"
-              , i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index]),
+              , i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index])
       ),
       return false);
   }
