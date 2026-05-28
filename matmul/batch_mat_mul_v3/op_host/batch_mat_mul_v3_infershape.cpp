@@ -31,5 +31,5 @@ namespace ops {
 IMPL_OP_INFERSHAPE(BatchMatMulV3)
     .InferShape(InferShapeForBatchMatMulV3)
     .InferShapeRange(InferShapeRangeForBatchMatMulV3)
-    .PrivateAttr("fixed_shift_value", (int64_t)0);
+    .PrivateAttr("fixed_shift_value");
 }
