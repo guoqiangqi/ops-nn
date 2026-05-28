@@ -29,8 +29,9 @@
  *   grad  (Tensor, fp32/fp16/bf16, ND, shape == var == accum)
  *
  * Outputs:
- *   var_out   (Tensor, same dtype as var)   -- shares storage with input var
- *   accum_out (Tensor, same dtype as accum) -- shares storage with input accum
+ *   var (Tensor, same dtype as var) -- shares storage with input var (inplace).
+ *   accum 不在输出端口暴露, 通过 input ref 原地更新, 与 CANN built-in IR
+ *   REG_OP(ApplyProximalAdagrad) (1 output) 保持兼容.
  *
  * Target: Ascend950 (arch35 / DAV_3510).
  *
@@ -85,19 +86,18 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // --- Outputs (2, inplace via shared storage at L2 layer) ----------
-        this->Output("var_out")
+        // --- Output (1, inplace via shared storage with input "var") ------
+        // 与 CANN built-in REG_OP(ApplyProximalAdagrad) 对齐: 仅暴露 1 个输出
+        // var, accum 通过 input ref 原地更新 (kernel 直接复用 GM 地址)。
+        this->Output("var")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Output("accum_out")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+
+        // --- Attributes (1) ------------------------------------------------
+        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
 
         // --- AI Core configuration ---------------------------------------
         OpAICoreConfig aiCoreConfig;
@@ -107,7 +107,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_proximal_adagrad_apt");
+            .ExtendCfgInfo("opFile.value", "apply_proximal_adagrad");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
