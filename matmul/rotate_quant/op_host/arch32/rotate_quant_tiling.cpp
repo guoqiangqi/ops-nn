@@ -21,7 +21,6 @@
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 #include "matmul/common/op_host/math_util.h"
-#include "../rotate_quant_simplifiedkey.h"
 
 using namespace optiling;
 
@@ -444,6 +443,5 @@ static ge::graphStatus TilingParseForRotateQuant(gert::TilingParseContext* conte
 
 IMPL_OP_OPTILING(RotateQuant)
     .Tiling(RotateQuantTilingFunc)
-    .TilingParse<RotateQuantCompileInfo>(TilingParseForRotateQuant)
-    .GenSimplifiedKey(GenSimplifiedKey);
+    .TilingParse<RotateQuantCompileInfo>(TilingParseForRotateQuant);
 } // namespace optiling
