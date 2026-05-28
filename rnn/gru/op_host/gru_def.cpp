@@ -39,12 +39,12 @@ namespace ops
           .Format({ge::FORMAT_ND, ge::FORMAT_ND})
           .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
       this->Input("bi")
-          .ParamType(REQUIRED)
+          .ParamType(OPTIONAL)
           .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
           .Format({ge::FORMAT_ND, ge::FORMAT_ND})
           .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
       this->Input("bh")
-          .ParamType(REQUIRED)
+          .ParamType(OPTIONAL)
           .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
           .Format({ge::FORMAT_ND, ge::FORMAT_ND})
           .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});

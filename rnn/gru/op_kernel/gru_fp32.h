@@ -232,10 +232,12 @@ private:
                                 this->tiling->inputSize * GRU_GATE_SIZE * this->tiling->hiddenSize);
         this->inputGm.weightHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wh),
                                 this->tiling->hiddenSize * GRU_GATE_SIZE * this->tiling->hiddenSize);
-        this->inputGm.biasInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bi),
+        if (this->tiling->isBias == 1) {
+            this->inputGm.biasInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bi),
                                 GRU_GATE_SIZE * this->tiling->hiddenSize);
-        this->inputGm.biasHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bh),
+            this->inputGm.biasHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bh),
                                 GRU_GATE_SIZE * this->tiling->hiddenSize);
+        }
         
         if (this->tiling->isInith == 1) {
             this->inputGm.initHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(init_h),
@@ -608,6 +610,7 @@ private:
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);   //  r = sigmoid(i_r + h_r)  Ub3
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  更新门 z
@@ -623,6 +626,7 @@ private:
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);   // z = sigmoid(i_z + h_z)  Ub4
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  new_gate
@@ -636,6 +640,7 @@ private:
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
@@ -643,6 +648,7 @@ private:
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);          //  n = tanh(i_n + r * h_n) Ub5
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  h_t
@@ -732,7 +738,11 @@ private:
         auto ubResetGate = this->ubLocal3;
 
         CopyGateFromWorkspace(ubInputR, this->outputGm.inputMMWorkspace, inputGateR, calcM, calcN, workspaceRowLen);
-        CopyBiasFromGM(ubHiddenR, this->inputGm.biasHiddenGm, biasHiddenR, calcM, calcN);
+        if (this->tiling->isBias == 1) {
+            CopyBiasFromGM(ubHiddenR, this->inputGm.biasHiddenGm, biasHiddenR, calcM, calcN);
+        } else {
+            Duplicate(ubHiddenR, 0.0f, calcSizeAlign);
+        }
         PipeBarrier<PIPE_ALL>();
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
@@ -740,6 +750,7 @@ private:
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  sigmoid(input_z + bh)
@@ -748,7 +759,11 @@ private:
         auto ubUpdateGate = this->ubLocal4;
 
         CopyGateFromWorkspace(ubInputZ, this->outputGm.inputMMWorkspace, inputGateZ, calcM, calcN, workspaceRowLen);
-        CopyBiasFromGM(ubHiddenZ, this->inputGm.biasHiddenGm, biasHiddenZ, calcM, calcN);
+        if (this->tiling->isBias == 1) {
+            CopyBiasFromGM(ubHiddenZ, this->inputGm.biasHiddenGm, biasHiddenZ, calcM, calcN);
+        } else {
+            Duplicate(ubHiddenZ, 0.0f, calcSizeAlign);
+        }
         PipeBarrier<PIPE_ALL>();
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
@@ -756,6 +771,7 @@ private:
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  tanh(input_n)
@@ -764,11 +780,16 @@ private:
         auto ubNewGate = this->ubLocal5;
 
         CopyGateFromWorkspace(ubInputN, this->outputGm.inputMMWorkspace, inputGateN, calcM, calcN, workspaceRowLen);
-        CopyBiasFromGM(ubHiddenN, this->inputGm.biasHiddenGm, biasHiddenN, calcM, calcN);
+        if (this->tiling->isBias == 1) {
+            CopyBiasFromGM(ubHiddenN, this->inputGm.biasHiddenGm, biasHiddenN, calcM, calcN);
+        } else {
+            Duplicate(ubHiddenN, 0.0f, calcSizeAlign);
+        }
         PipeBarrier<PIPE_ALL>();
 
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, baseOut,calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
         
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
@@ -777,6 +798,7 @@ private:
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, baseOut, calcM, calcN, outputRowLen);
+            PipeBarrier<PIPE_ALL>();
         }
 
         //  h_t = (1-z) * n

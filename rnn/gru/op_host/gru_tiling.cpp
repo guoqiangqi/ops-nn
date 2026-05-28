@@ -30,10 +30,14 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
     int32_t xDimNum = xShape.GetDimNum();
 
     // get bi shape
-    auto biasTensor = context->GetInputShape(3);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, biasTensor);
-    biasTensor != nullptr ? gruParams.isBias = 1 : gruParams.isBias = 0;
-    auto biasTensorShape = biasTensor->GetStorageShape();
+    auto biasTensor = context->GetOptionalInputShape(3);
+    auto biasHiddenTensor = context->GetOptionalInputShape(4);
+    gruParams.isBias =  (biasTensor != nullptr && biasHiddenTensor != nullptr) ? 1 : 0;
+
+    auto whTensor = context->GetInputShape(2);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, whTensor);
+    auto whShape = whTensor->GetStorageShape();
+    gruParams.hiddenSize = static_cast<int64_t>(whShape.GetDim(0)) / 3;
 
     // get seq_length, init_h
     auto inithShape = context->GetOptionalInputShape(6);
@@ -63,7 +67,7 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
         return ge::GRAPH_FAILED;
     }
 
-    gruParams.hiddenSize = static_cast<int64_t>(biasTensorShape.GetDim(0)) / 3;
+
     return ge::GRAPH_SUCCESS;
 }
 
