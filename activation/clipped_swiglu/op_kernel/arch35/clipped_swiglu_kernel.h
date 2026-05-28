@@ -221,8 +221,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Process()
     if constexpr(isInterleaved) {
         int64_t blockOffset = blockIdx_ * hBlockFactor_;
         for (int64_t loopIdx = 0; loopIdx < hLoopTimes_; ++loopIdx) {
-            int64_t onceNum = loopIdx == (hLoopTimes_ - 1) ? hTailNum_ : hBlockFactor_;
-            int64_t outGmOffset = blockOffset + loopIdx * hBlockFactor_;
+            int64_t onceNum = loopIdx == (hLoopTimes_ - 1) ? hTailNum_ : hUbFactor_;;
+            int64_t outGmOffset = blockOffset + loopIdx * hUbFactor_;
             int64_t inGmOffset = outGmOffset * DIM_HALVE;
             CopyIn(inGmOffset, 1, onceNum*DIM_HALVE);
             LocalTensor<T> inputUb = inQueX_.DeQue<T>();
@@ -234,7 +234,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Process()
             inQueX_.FreeTensor(inputUb);
             LocalTensor<T> outUb = outQueY_.AllocTensor<T>();
             auto outUbAddr = (__ubuf__ T *)outUb.GetPhyAddr();
-            UbDataCopy(swigluAddr, outUbAddr, alignDim1In);
+            UbDataCopy(swigluAddr, outUbAddr, onceNum);
             outQueY_.EnQue(outUb);
             CopyOut(outGmOffset, 1, onceNum);
         }

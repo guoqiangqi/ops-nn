@@ -1,0 +1,2554 @@
+{
+  "groups": [
+    {
+      "id": "interleaved_no_group",
+      "params": {
+        "dtype": [
+          "float16",
+          "float32",
+          "bfloat16"
+        ],
+        "ndim": [
+          1,
+          2,
+          3,
+          4,
+          7,
+          8
+        ],
+        "dim": [
+          -1,
+          0
+        ],
+        "alpha": [
+          "default",
+          2.0,
+          0.5
+        ],
+        "limit": [
+          "default",
+          10.0
+        ],
+        "bias": [
+          "default",
+          0.0,
+          -1.0
+        ],
+        "data_range": [
+          "(-3,3)",
+          "(-100,100)",
+          "(-4000,4000)",
+          "(-inf,inf)",
+          "(inf,inf)",
+          "(nan,nan)",
+          "(-inf,inf,nan)",
+          "(-0.01,0.01)",
+          "dtype_extreme"
+        ],
+        "x_shape": [
+          {
+            "dim": 0,
+            "dim2H": 2048,
+            "dimBatchSize": 1,
+            "dimH": 1024,
+            "label": "1D_aligned",
+            "ndim": 1,
+            "shape": [
+              2048
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 4096,
+            "dimBatchSize": 1,
+            "dimH": 2048,
+            "label": "1D_large",
+            "ndim": 1,
+            "shape": [
+              4096
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 2050,
+            "dimBatchSize": 1,
+            "dimH": 1025,
+            "label": "1D_VF_tail",
+            "ndim": 1,
+            "shape": [
+              2050
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 5760,
+            "dimBatchSize": 3200,
+            "dimH": 2880,
+            "label": "UT_shortH",
+            "ndim": 2,
+            "shape": [
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 23040,
+            "dimBatchSize": 3200,
+            "dimH": 11520,
+            "label": "UT_longH",
+            "ndim": 2,
+            "shape": [
+              3200,
+              23040
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 256,
+            "dimBatchSize": 64,
+            "dimH": 128,
+            "label": "single_core",
+            "ndim": 2,
+            "shape": [
+              64,
+              256
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 512,
+            "dimBatchSize": 128,
+            "dimH": 256,
+            "label": "multi_core_2",
+            "ndim": 2,
+            "shape": [
+              128,
+              512
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 1056,
+            "dimBatchSize": 2,
+            "dimH": 528,
+            "label": "tail_core",
+            "ndim": 2,
+            "shape": [
+              2,
+              1056
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 128,
+            "dimBatchSize": 1,
+            "dimH": 64,
+            "label": "small_batch",
+            "ndim": 2,
+            "shape": [
+              1,
+              128
+            ]
+          },
+          {
+            "dim": -2,
+            "dim2H": 18432000,
+            "dimBatchSize": 2,
+            "dimH": 9216000,
+            "label": "3D_tiling_shortH",
+            "ndim": 3,
+            "shape": [
+              2,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 5760,
+            "dimBatchSize": 2,
+            "dimH": 2880,
+            "label": "4D_dim_last",
+            "ndim": 4,
+            "shape": [
+              2,
+              1,
+              1,
+              5760
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 73728000,
+            "dimBatchSize": 2,
+            "dimH": 36864000,
+            "label": "5D_dim_first",
+            "ndim": 5,
+            "shape": [
+              2,
+              2,
+              2,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": 1,
+            "dim2H": 46386000,
+            "dimBatchSize": 4,
+            "dimH": 23193000,
+            "label": "7D_dim_mid",
+            "ndim": 7,
+            "shape": [
+              2,
+              2,
+              1,
+              1,
+              1,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 2,
+            "dimH": 1024,
+            "label": "8D_thin",
+            "ndim": 8,
+            "shape": [
+              2,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              2048
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 2048,
+            "dimBatchSize": 1,
+            "dimH": 1024,
+            "label": "2D_dim0_split",
+            "ndim": 2,
+            "shape": [
+              2048,
+              1
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 66,
+            "dimBatchSize": 100,
+            "dimH": 33,
+            "label": "VF_unaligned",
+            "ndim": 2,
+            "shape": [
+              100,
+              66
+            ]
+          }
+        ],
+        "interleaved": [
+          true
+        ],
+        "isGroup": [
+          false
+        ],
+        "group_index": [
+          "absent"
+        ]
+      }
+    },
+    {
+      "id": "interleaved_with_group",
+      "params": {
+        "dtype": [
+          "float16",
+          "float32",
+          "bfloat16"
+        ],
+        "ndim": [
+          1,
+          2,
+          3,
+          8
+        ],
+        "dim": [
+          -1,
+          0
+        ],
+        "alpha": [
+          "default",
+          0.5
+        ],
+        "limit": [
+          "default",
+          10.0
+        ],
+        "bias": [
+          "default",
+          0.0
+        ],
+        "data_range": [
+          "(-3,3)",
+          "(-100,100)",
+          "(-4000,4000)",
+          "(-inf,inf)",
+          "(inf,inf)",
+          "(nan,nan)",
+          "(-inf,inf,nan)",
+          "(-0.01,0.01)",
+          "dtype_extreme"
+        ],
+        "x_shape": [
+          {
+            "dim": -1,
+            "dim2H": 32,
+            "dimBatchSize": 2,
+            "dimH": 16,
+            "label": "small_group",
+            "ndim": 2,
+            "shape": [
+              2,
+              32
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 512,
+            "dimBatchSize": 128,
+            "dimH": 256,
+            "label": "medium_group",
+            "ndim": 2,
+            "shape": [
+              128,
+              512
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 18432000,
+            "dimBatchSize": 2,
+            "dimH": 9216000,
+            "label": "3D_group",
+            "ndim": 3,
+            "shape": [
+              2,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": 3,
+            "dim2H": 5760,
+            "dimBatchSize": 16,
+            "dimH": 2880,
+            "label": "8D_grouped",
+            "ndim": 8,
+            "shape": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              2880
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 2048,
+            "dimBatchSize": 1,
+            "dimH": 1024,
+            "label": "1D_grouped",
+            "ndim": 1,
+            "shape": [
+              2048
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 128,
+            "dimBatchSize": 64,
+            "dimH": 64,
+            "label": "group_sum_lt_dimB",
+            "ndim": 2,
+            "shape": [
+              64,
+              128
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 128,
+            "dimBatchSize": 4,
+            "dimH": 64,
+            "label": "group_sum_ge_dimB",
+            "ndim": 2,
+            "shape": [
+              4,
+              128
+            ]
+          }
+        ],
+        "groupNum": [
+          1,
+          17,
+          32,
+          192,
+          256,
+          384
+        ],
+        "interleaved": [
+          true
+        ],
+        "isGroup": [
+          true
+        ],
+        "group_index": [
+          "present"
+        ]
+      },
+      "low_configs": [
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 32,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 192,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 256,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 384,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 1024,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 2048,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g192_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h1024_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 32,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 192,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 256,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 384,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 1024,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 2048,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g256_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h1024_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 32,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 192,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 256,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 384,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 1024,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 2048,
+            "dimH": 512,
+            "label": "net_interleaved_h1024_g384_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              1024
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h1024_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 32,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 192,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 256,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 384,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 1024,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 2048,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g192_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h2048_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 32,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 192,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 256,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 384,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 1024,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 2048,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g256_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h2048_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 32,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 192,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 256,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 384,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 1024,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 2048,
+            "dimH": 1024,
+            "label": "net_interleaved_h2048_g384_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              2048
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h2048_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 32,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 192,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 256,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 384,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 1024,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 2048,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g192_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h3584_g192 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 32,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 192,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 256,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 384,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 1024,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 2048,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g256_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h3584_g256 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 32,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b32",
+            "ndim": 2,
+            "shape": [
+              32,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b32_h3584_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 192,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b192",
+            "ndim": 2,
+            "shape": [
+              192,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b192_h3584_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 256,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b256_h3584_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 384,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b384",
+            "ndim": 2,
+            "shape": [
+              384,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b384_h3584_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 1024,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b1024_h3584_g384 interleaved"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 3584,
+            "dimBatchSize": 2048,
+            "dimH": 1792,
+            "label": "net_interleaved_h3584_g384_b2048",
+            "ndim": 2,
+            "shape": [
+              2048,
+              3584
+            ]
+          },
+          "interleaved": true,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 384,
+          "_group": "interleaved_with_group",
+          "note": "network: b2048_h3584_g384 interleaved"
+        }
+      ]
+    },
+    {
+      "id": "frontback_no_group",
+      "params": {
+        "dtype": [
+          "float16",
+          "float32",
+          "bfloat16"
+        ],
+        "ndim": [
+          1,
+          2,
+          3,
+          7
+        ],
+        "dim": [
+          -1,
+          0
+        ],
+        "alpha": [
+          "default",
+          2.0
+        ],
+        "limit": [
+          "default",
+          10.0
+        ],
+        "bias": [
+          "default",
+          0.0
+        ],
+        "data_range": [
+          "(-3,3)",
+          "(-100,100)",
+          "(-4000,4000)",
+          "(-inf,inf)",
+          "(inf,inf)",
+          "(nan,nan)",
+          "(-inf,inf,nan)",
+          "(-0.01,0.01)",
+          "dtype_extreme"
+        ],
+        "x_shape": [
+          {
+            "dim": 0,
+            "dim2H": 5760,
+            "dimBatchSize": 1,
+            "dimH": 2880,
+            "label": "1D_tiling",
+            "ndim": 1,
+            "shape": [
+              5760
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 4,
+            "dimBatchSize": 4,
+            "dimH": 2,
+            "label": "infer_shape_mini",
+            "ndim": 2,
+            "shape": [
+              4,
+              4
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 256,
+            "dimBatchSize": 1,
+            "dimH": 128,
+            "label": "shortH",
+            "ndim": 2,
+            "shape": [
+              1,
+              256
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 16384,
+            "dimBatchSize": 1,
+            "dimH": 8192,
+            "label": "shortH_boundary",
+            "ndim": 2,
+            "shape": [
+              1,
+              16384
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 65536,
+            "dimBatchSize": 1,
+            "dimH": 32768,
+            "label": "longH_noshort",
+            "ndim": 2,
+            "shape": [
+              1,
+              65536
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 5760,
+            "dimBatchSize": 3200,
+            "dimH": 2880,
+            "label": "multibatch_Hsplit",
+            "ndim": 2,
+            "shape": [
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 128,
+            "dimBatchSize": 65536,
+            "dimH": 64,
+            "label": "no_Hsplit",
+            "ndim": 2,
+            "shape": [
+              65536,
+              128
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 256,
+            "dimBatchSize": 128,
+            "dimH": 128,
+            "label": "Hsplit_2core",
+            "ndim": 2,
+            "shape": [
+              128,
+              256
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 96,
+            "dimBatchSize": 3,
+            "dimH": 48,
+            "label": "tail_B_core",
+            "ndim": 2,
+            "shape": [
+              3,
+              96
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 66,
+            "dimBatchSize": 128,
+            "dimH": 33,
+            "label": "VF_unaligned_single",
+            "ndim": 2,
+            "shape": [
+              128,
+              66
+            ]
+          },
+          {
+            "dim": -2,
+            "dim2H": 18432000,
+            "dimBatchSize": 2,
+            "dimH": 9216000,
+            "label": "3D_tiling",
+            "ndim": 3,
+            "shape": [
+              2,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": 2,
+            "dim2H": 368640000,
+            "dimBatchSize": 4,
+            "dimH": 184320000,
+            "label": "7D_grouped_no_group",
+            "ndim": 7,
+            "shape": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              3200,
+              5760
+            ]
+          }
+        ],
+        "interleaved": [
+          false
+        ],
+        "isGroup": [
+          false
+        ],
+        "group_index": [
+          "absent"
+        ]
+      }
+    },
+    {
+      "id": "frontback_with_group",
+      "params": {
+        "dtype": [
+          "float16",
+          "float32",
+          "bfloat16"
+        ],
+        "ndim": [
+          2,
+          7,
+          8
+        ],
+        "dim": [
+          -1,
+          0,
+          2
+        ],
+        "alpha": [
+          "default",
+          0.5
+        ],
+        "limit": [
+          "default",
+          10.0
+        ],
+        "bias": [
+          "default",
+          0.0
+        ],
+        "data_range": [
+          "(-3,3)",
+          "(-100,100)",
+          "(-4000,4000)",
+          "(-inf,inf)",
+          "(inf,inf)",
+          "(nan,nan)",
+          "(-inf,inf,nan)",
+          "(-0.01,0.01)",
+          "dtype_extreme"
+        ],
+        "x_shape": [
+          {
+            "dim": -1,
+            "dim2H": 32,
+            "dimBatchSize": 2,
+            "dimH": 16,
+            "label": "mini_group",
+            "ndim": 2,
+            "shape": [
+              2,
+              32
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 512,
+            "dimBatchSize": 128,
+            "dimH": 256,
+            "label": "medium_group",
+            "ndim": 2,
+            "shape": [
+              128,
+              512
+            ]
+          },
+          {
+            "dim": -1,
+            "dim2H": 256,
+            "dimBatchSize": 1,
+            "dimH": 128,
+            "label": "shortH_group",
+            "ndim": 2,
+            "shape": [
+              1,
+              256
+            ]
+          },
+          {
+            "dim": 2,
+            "dim2H": 368640000,
+            "dimBatchSize": 4,
+            "dimH": 184320000,
+            "label": "7D_grouped_full",
+            "ndim": 7,
+            "shape": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              3200,
+              5760
+            ]
+          },
+          {
+            "dim": 3,
+            "dim2H": 5760,
+            "dimBatchSize": 16,
+            "dimH": 2880,
+            "label": "8D_grouped_full",
+            "ndim": 8,
+            "shape": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              2880
+            ]
+          },
+          {
+            "dim": 0,
+            "dim2H": 2048,
+            "dimBatchSize": 1,
+            "dimH": 1024,
+            "label": "dim0_split_group",
+            "ndim": 2,
+            "shape": [
+              2048,
+              1
+            ]
+          }
+        ],
+        "groupNum": [
+          1,
+          17,
+          32,
+          192,
+          256,
+          384
+        ],
+        "interleaved": [
+          false
+        ],
+        "isGroup": [
+          true
+        ],
+        "group_index": [
+          "present"
+        ]
+      },
+      "low_configs": [
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 128,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g192_b128",
+            "ndim": 2,
+            "shape": [
+              128,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b128_h1024_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 256,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g192_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b256_h1024_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 1024,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g192_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b1024_h1024_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 128,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g256_b128",
+            "ndim": 2,
+            "shape": [
+              128,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b128_h1024_g256 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 256,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g256_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b256_h1024_g256 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 1024,
+            "dimBatchSize": 1024,
+            "dimH": 512,
+            "label": "net_frontback_h1024_g256_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              1024
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b1024_h1024_g256 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 128,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g192_b128",
+            "ndim": 2,
+            "shape": [
+              128,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b128_h2048_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 256,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g192_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b256_h2048_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 1024,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g192_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 192,
+          "_group": "frontback_with_group",
+          "note": "network: b1024_h2048_g192 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 128,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g256_b128",
+            "ndim": 2,
+            "shape": [
+              128,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b128_h2048_g256 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 256,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g256_b256",
+            "ndim": 2,
+            "shape": [
+              256,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b256_h2048_g256 frontback"
+        },
+        {
+          "dtype": "bfloat16",
+          "ndim": 2,
+          "dim": -1,
+          "alpha": "default",
+          "limit": "default",
+          "bias": "default",
+          "data_range": "(-3,3)",
+          "x_shape": {
+            "dim": -1,
+            "dim2H": 2048,
+            "dimBatchSize": 1024,
+            "dimH": 1024,
+            "label": "net_frontback_h2048_g256_b1024",
+            "ndim": 2,
+            "shape": [
+              1024,
+              2048
+            ]
+          },
+          "interleaved": false,
+          "isGroup": true,
+          "group_index": "present",
+          "groupNum": 256,
+          "_group": "frontback_with_group",
+          "note": "network: b1024_h2048_g256 frontback"
+        }
+      ]
+    }
+  ]
+}

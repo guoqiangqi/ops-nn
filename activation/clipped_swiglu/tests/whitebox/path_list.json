@@ -1,0 +1,1496 @@
+{
+  "tree": "# ClippedSwiglu ascend950 Code Path Tree\n```\nTilingForClippedSwiglu()  [clipped_swiglu_tiling.cpp:299]\n├── IsRegbaseSocVersion=true  → Tiling4ClippedSwigluArch35()\n│   └── ClippedSwigluArch35Tiling::DoTiling()  [arch35:143]\n│       ├── Init()  [arch35:101]\n│       │   ├── GetTilingData != nullptr  → pass\n│       │   ├── memset_s == EOK  → pass\n│       │   └── GetPlatformInfo()  [arch35:119]\n│       │       ├── coreNumAll_ > 0  → pass\n│       │       ├── ubSize_ > 0  → pass\n│       │       └── blockSize_ > 0  → pass\n│       │\n│       ├── CheckAndGetXAndAttrs()  [arch35:174]\n│       │   ├── attrDim\n│       │   │   ├── nullptr  → cutDim_ = -1\n│       │   │   └── given    → cutDim_ = *attrDim\n│       │   ├── attrAlpha\n│       │   │   ├── nullptr  → gluAlpha_ = 1.702\n│       │   │   └── given    → gluAlpha_ = *attrAlpha\n│       │   ├── attrLimit\n│       │   │   ├── nullptr  → gluLimit_ = 7.0\n│       │   │   └── given    → gluLimit_ = *attrLimit\n│       │   │       └── gluLimit_ <= 0  → ERROR\n│       │   ├── attrBias\n│       │   │   ├── nullptr  → gluBias_ = 1.0\n│       │   │   └── given    → gluBias_ = *attrBias\n│       │   ├── attrInterleaved\n│       │   │   ├── nullptr  → isInterleaved_ = 1 (true)\n│       │   │   └── given    → isInterleaved_ = 1/0\n│       │   ├── xDims\n│       │   │   ├── <= 0  → ERROR\n│       │   │   └── > 0\n│       │   │       ├── cutDim_ < 0  → cutDim_ += xDims_\n│       │   │       ├── cutDim_ ∈ [0, xDims_-1]  → pass\n│       │   │       └── cutDim_ out of range  → ERROR\n│       │   ├── xSize <= 0  → ERROR\n│       │   ├── xDims_ == 1  → dimBatchSize_=1, dim2H_=shape[0]\n│       │   ├── xDims_ > 1  → for-loop merge dims\n│       │   ├── x[cutDim_] % 2 != 0  → ERROR\n│       │   └── xDtype\n│       │       ├── float32   → dtypeSize_ = 4\n│       │       ├── float16   → dtypeSize_ = 2\n│       │       ├── bfloat16  → dtypeSize_ = 2\n│       │       └── other     → ERROR\n│       │\n│       ├── CheckAndGetGroupIndex()  [arch35:247]\n│       │   ├── no group_index input  → isGroup_=0\n│       │   └── group_index present   → isGroup_=1, check 1D int64\n│       │\n│       ├── CheckY()  [arch35:273]\n│       │   ├── yDims == xDims_  → pass\n│       │   ├── y[cutDim] == x[cutDim]/2  → pass\n│       │   ├── yDtype == xDtype  → pass\n│       │   └── non-cut dims equal  → pass\n│       │\n│       ├── CountUbFactor()  [arch35:327]\n│       │   ├── isGroup → groupIndexBuf=BLOCK_SIZE, else 0\n│       │   ├── ubFactor = floor((ubSize-groupIndexBuf) / (7*dtypeSize) / oneBlockNum) * oneBlockNum\n│       │   ├── hUbFactor_ = ubFactor\n│       │   └── shortH: dimH < hUbFactor && !isInterleaved\n│       │       ├── true  → hUbFactor_=floor(dimH/oneBlockNum)*oneBlockNum, bUbFactor_=ubFactor/hUbFactor_\n│       │       └── false → bUbFactor_=1\n│       │\n│       ├── ComputeCoreSplit()  [arch35:356]\n│       │   ├── isInterleaved!=0 → pair-based split (P-T014a)\n│       │   └── isInterleaved==0\n│       │       ├── core>1 → B+H split (P-T014b)\n│       │       ├── core<=1 → no H split (P-T014c)\n│       │       └── isGroup==1 → realCoreNum_=coreNumAll_ (P-T014d)\n│       │\n│       ├── SetTilingKey()  [arch35:383]\n│       │   ├── isInterleaved=1, isGroup=1 → TPL_INTERLEAVED_TRUE+TPL_GROUP_INDEX (P-T015a)\n│       │   ├── isInterleaved=1, isGroup=0 → TPL_INTERLEAVED_TRUE+TPL_NO_GROUP_INDEX (P-T015b)\n│       │   ├── isInterleaved=0, isGroup=1 → TPL_INTERLEAVED_FALSE+TPL_GROUP_INDEX (P-T015c)\n│       │   └── isInterleaved=0, isGroup=0 → TPL_INTERLEAVED_FALSE+TPL_NO_GROUP_INDEX (P-T015d)\n│       │\n│       └── FillTilingData() + Dispatch\n│\n└── Kernel: ClippedSwigluKernel<T, isInterleaved, isGroup>::Process()  [kernel.h:213]\n    ├── Init()  [kernel.h:95]\n    │   ├── isGroup → init reduceSumBuf_ + groupIndexGm_ (P-K001a)\n    │   └── !isGroup → skip group buffers (P-K001b)\n    │\n    ├── ComputeTiling()  [kernel.h:155]\n    │   ├── isGroup (P-K002a)\n    │   │   ├── ReduceAllVf tail→1 (P-K003a) / no tail→0 (P-K003b)\n    │   │   ├── dimB_=min(sum, dimBatchSize) (P-K019a: sum<dimBatchSize; P-K019b: sum>=dimBatchSize)\n    │   │   └── !isGroup → dimB_=dimBatchSize (P-K002b)\n    │   ├── isInterleaved (P-K004a)\n    │   │   ├── blockIdx_==realCoreNum_-1 → tail core (P-K004b)\n    │   │   └── blockIdx_<realCoreNum_-1 → normal core (P-K004c)\n    │   └── !isInterleaved\n    │       ├── core>1 → H split (P-K005a); core<=1 → no H split (P-K005b)\n    │       ├── hBlockIdx_==hCore_-1 → tail H core (P-K006a); < → normal (P-K006b)\n    │       └── bBlockIdx_==bCore_-1 → tail B core (P-K006c); < → normal (P-K006d)\n    │\n    ├── Process()  [kernel.h:213]\n    │   ├── blockIdx_>=realCoreNum_ → early return (P-K007a)\n    │   └── blockIdx_<realCoreNum_ → execute (P-K007b)\n    │       ├── isInterleaved\n    │       │   ├── loopIdx<hLoopTimes_-1 → normal iter (P-K008a)\n    │       │   └── loopIdx==hLoopTimes_-1 → tail iter (P-K008b)\n    │       └── !isInterleaved\n    │           ├── normal B + normal H (P-K009a)\n    │           ├── tail B + tail H (P-K009b)\n    │           ├── normal B + tail H (P-K009c)\n    │           └── tail B + normal H (P-K009d)\n    │\n    ├── CopyIn()  [kernel.h:269]\n    │   ├── isInterleaved → blockCount=1, contiguous (P-K010a)\n    │   └── !isInterleaved → blockCount=count, strided 2 calls (P-K010b)\n    │\n    ├── ComputeVfSwiglu()  [kernel.h:313]\n    │   ├── Load (main)\n    │   │   ├── interleaved+fp16/bf16 → UNPACK+Cast+DeInterleave (P-K011a)\n    │   │   ├── interleaved+float → DeInterleave only (P-K011b)\n    │   │   ├── !interleaved+fp16/bf16 → UNPACK+Cast (P-K011c)\n    │   │   └── !interleaved+float → direct DataCopy (P-K011d)\n    │   ├── Output (main)\n    │   │   ├── fp16/bf16 → Cast+PACK_B32 (P-K012a)\n    │   │   └── float → direct DataCopy (P-K012b)\n    │   ├── tail>0 → tail loop (P-K013a); tail==0 → skip (P-K013b)\n    │   ├── Load (tail)\n    │   │   ├── interleaved+fp16/bf16 (P-K014a)\n    │   │   ├── interleaved+float (P-K014b)\n    │   │   ├── !interleaved+fp16/bf16 (P-K014c)\n    │   │   └── !interleaved+float (P-K014d)\n    │   └── Output (tail)\n    │       ├── fp16/bf16 → Cast+Pack (P-K015a)\n    │       └── float → direct (P-K015b)\n    │\n    ├── CopyOut()  [kernel.h:467]\n    │   ├── isInterleaved → blockCount=1 (P-K016a)\n    │   └── !isInterleaved → blockCount=count, strided (P-K016b)\n    │\n    └── UbDataCopy()  [kernel.h:294] — generic VReg loop (P-K017a)\n\nAPT Dispatch  [clipped_swiglu_apt.cpp]\n├── TPL_INTERLEAVED_TRUE+TPL_GROUP_INDEX (P-K018a)\n├── TPL_INTERLEAVED_TRUE+TPL_NO_GROUP_INDEX (P-K018b)\n├── TPL_INTERLEAVED_FALSE+TPL_GROUP_INDEX (P-K018c)\n└── TPL_INTERLEAVED_FALSE+TPL_NO_GROUP_INDEX (P-K018d)\n```",
+
+  "paths": [
+    {
+      "id": "P-T001",
+      "name": "Tiling entry: regbase → Tiling4ClippedSwigluArch35",
+      "conditions": [
+        {"var": "regbase", "op": "==", "value": true}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["TilingForClippedSwiglu", "IsRegbaseSocVersion", "Tiling4ClippedSwigluArch35"],
+      "source": "clipped_swiglu_tiling.cpp:299-306",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T002a",
+      "name": "GetPlatformInfo: coreNum>0, ubSize>0, blockSize>0 (success)",
+      "conditions": [
+        {"var": "coreNumAll_", "op": ">", "value": 0},
+        {"var": "ubSize_", "op": ">", "value": 0},
+        {"var": "blockSize_", "op": ">", "value": 0}
+      ],
+      "input_variables": [],
+      "internal_variables": ["coreNumAll_", "ubSize_", "blockSize_", "workspaceSize_"],
+      "key_instructions": ["GetPlatformInfo", "GetCoreNumAiv", "GetCoreMemSize", "GetUbBlockSize"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:119-141",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T003a",
+      "name": "CheckX: dim default (nullptr → -1)",
+      "conditions": [
+        {"var": "attrDim_ptr", "op": "==", "value": "nullptr"}
+      ],
+      "input_variables": ["dim"],
+      "internal_variables": ["cutDim_"],
+      "key_instructions": ["GetAttrPointer<int64_t>(DIM_INDEX)", "cutDim_ = -1"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:178-179",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T003b",
+      "name": "CheckX: dim provided by user",
+      "conditions": [
+        {"var": "attrDim_ptr", "op": "!=", "value": "nullptr"}
+      ],
+      "input_variables": ["dim"],
+      "internal_variables": ["cutDim_"],
+      "key_instructions": ["GetAttrPointer<int64_t>(DIM_INDEX)", "cutDim_ = *attrDim"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:179",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T004a",
+      "name": "CheckX: alpha default (nullptr → 1.702)",
+      "conditions": [
+        {"var": "attrAlpha_ptr", "op": "==", "value": "nullptr"}
+      ],
+      "input_variables": ["alpha"],
+      "internal_variables": ["gluAlpha_"],
+      "key_instructions": ["GetAttrPointer<float>(ALPHA_INDEX)", "gluAlpha_ = GLU_ALPHA_DEFAULT(1.702)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:180-181",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T004b",
+      "name": "CheckX: alpha provided by user",
+      "conditions": [
+        {"var": "attrAlpha_ptr", "op": "!=", "value": "nullptr"}
+      ],
+      "input_variables": ["alpha"],
+      "internal_variables": ["gluAlpha_"],
+      "key_instructions": ["gluAlpha_ = *attrAlpha"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:181",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T005a",
+      "name": "CheckX: limit default (nullptr → 7.0), valid",
+      "conditions": [
+        {"var": "attrLimit_ptr", "op": "==", "value": "nullptr"},
+        {"var": "gluLimit_", "op": ">", "value": 0.0}
+      ],
+      "input_variables": ["limit"],
+      "internal_variables": ["gluLimit_"],
+      "key_instructions": ["gluLimit_ = CLAMP_LIMIT_DEFAULT(7.0)", "gluLimit_ > 0 check"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:182-187",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T005b",
+      "name": "CheckX: limit provided by user, valid",
+      "conditions": [
+        {"var": "attrLimit_ptr", "op": "!=", "value": "nullptr"},
+        {"var": "gluLimit_", "op": ">", "value": 0.0}
+      ],
+      "input_variables": ["limit"],
+      "internal_variables": ["gluLimit_"],
+      "key_instructions": ["gluLimit_ = *attrLimit"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:183",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T006a",
+      "name": "CheckX: bias default (nullptr → 1.0)",
+      "conditions": [
+        {"var": "attrBias_ptr", "op": "==", "value": "nullptr"}
+      ],
+      "input_variables": ["bias"],
+      "internal_variables": ["gluBias_"],
+      "key_instructions": ["gluBias_ = GLU_BIAS_DEFAULT(1.0)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:188-189",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T006b",
+      "name": "CheckX: bias provided by user",
+      "conditions": [
+        {"var": "attrBias_ptr", "op": "!=", "value": "nullptr"}
+      ],
+      "input_variables": ["bias"],
+      "internal_variables": ["gluBias_"],
+      "key_instructions": ["gluBias_ = *attrBias"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:189",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T007a",
+      "name": "CheckX: interleaved default (nullptr → true)",
+      "conditions": [
+        {"var": "attrInterleaved_ptr", "op": "==", "value": "nullptr"}
+      ],
+      "input_variables": ["interleaved"],
+      "internal_variables": ["isInterleaved_"],
+      "key_instructions": ["interleaved = true → isInterleaved_ = 1"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:190-192",
+      "group": "interleaved_no_group",
+      "reachability": "reachable",
+      "note": "Default path leads to interleaved=true; explicit interleaved=true also hits P-T007c."
+    },
+    {
+      "id": "P-T007b",
+      "name": "CheckX: interleaved=false (user set)",
+      "conditions": [
+        {"var": "attrInterleaved_ptr", "op": "!=", "value": "nullptr"},
+        {"var": "interleaved", "op": "==", "value": false}
+      ],
+      "input_variables": ["interleaved"],
+      "internal_variables": ["isInterleaved_"],
+      "key_instructions": ["isInterleaved_ = 0"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:192",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Guards frontback groups. Tiling-level path, enables frontback_no_group and frontback_with_group."
+    },
+    {
+      "id": "P-T007c",
+      "name": "CheckX: interleaved=true (user set)",
+      "conditions": [
+        {"var": "attrInterleaved_ptr", "op": "!=", "value": "nullptr"},
+        {"var": "interleaved", "op": "==", "value": true}
+      ],
+      "input_variables": ["interleaved"],
+      "internal_variables": ["isInterleaved_"],
+      "key_instructions": ["isInterleaved_ = 1"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:192",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Guards interleaved groups. Tiling-level path, enables interleaved_no_group and interleaved_with_group."
+    },
+    {
+      "id": "P-T008a",
+      "name": "CheckX: cutDim normalization (negative → wrap)",
+      "conditions": [
+        {"var": "cutDim_", "op": "<", "value": 0}
+      ],
+      "input_variables": ["dim", "xDims_"],
+      "internal_variables": ["cutDim_"],
+      "key_instructions": ["cutDim_ = cutDim_ + xDims_"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:202-204",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T008b",
+      "name": "CheckX: cutDim already non-negative",
+      "conditions": [
+        {"var": "cutDim_", "op": ">=", "value": 0}
+      ],
+      "input_variables": ["dim"],
+      "internal_variables": ["cutDim_"],
+      "key_instructions": ["no normalization needed"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:202-204",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T009a",
+      "name": "CheckX: xDims==1 → simple 2D merge",
+      "conditions": [
+        {"var": "xDims_", "op": "==", "value": 1}
+      ],
+      "input_variables": ["ndim"],
+      "internal_variables": ["dimBatchSize_", "dim2H_"],
+      "key_instructions": ["dimBatchSize_ = 1", "dim2H_ = inputShapeX.GetDim(0)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:217-219",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T009b",
+      "name": "CheckX: xDims>1 → loop-merge dims",
+      "conditions": [
+        {"var": "xDims_", "op": ">", "value": 1}
+      ],
+      "input_variables": ["ndim", "dim", "xDims_"],
+      "internal_variables": ["dimBatchSize_", "dim2H_"],
+      "key_instructions": ["for-loop multiply dimBatchSize_", "for-loop multiply dim2H_"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:220-227",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T010a",
+      "name": "CheckX: dtype=float32 → dtypeSize_=4",
+      "conditions": [
+        {"var": "dtype", "op": "==", "value": "float32"}
+      ],
+      "input_variables": ["dtype"],
+      "internal_variables": ["dtypeSize_"],
+      "key_instructions": ["dtypeSize_ = CONST_4(4)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:241-243",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T010b",
+      "name": "CheckX: dtype=float16 → dtypeSize_=2",
+      "conditions": [
+        {"var": "dtype", "op": "==", "value": "float16"}
+      ],
+      "input_variables": ["dtype"],
+      "internal_variables": ["dtypeSize_"],
+      "key_instructions": ["dtypeSize_ = CONST_2(2) (default)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:83,241-243",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T010c",
+      "name": "CheckX: dtype=bfloat16 → dtypeSize_=2",
+      "conditions": [
+        {"var": "dtype", "op": "==", "value": "bfloat16"}
+      ],
+      "input_variables": ["dtype"],
+      "internal_variables": ["dtypeSize_"],
+      "key_instructions": ["dtypeSize_ = CONST_2(2) (default)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:83,241-243",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T011a",
+      "name": "CheckGroupIndex: no group_index input → isGroup_=0",
+      "conditions": [
+        {"var": "shapeGroupIndex", "op": "==", "value": "nullptr"}
+      ],
+      "input_variables": ["isGroup"],
+      "internal_variables": ["isGroup_", "groupNum_"],
+      "key_instructions": ["isGroup_ = 0"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:250-251",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Guards no_group branches. Tiling-level path, enables interleaved_no_group and frontback_no_group."
+    },
+    {
+      "id": "P-T011b",
+      "name": "CheckGroupIndex: group_index present → isGroup_=1",
+      "conditions": [
+        {"var": "shapeGroupIndex", "op": "!=", "value": "nullptr"},
+        {"var": "groupIndexDim", "op": "==", "value": 1},
+        {"var": "groupIndexDtype", "op": "==", "value": "int64"}
+      ],
+      "input_variables": ["isGroup", "groupNum"],
+      "internal_variables": ["isGroup_", "groupNum_"],
+      "key_instructions": ["isGroup_ = 1", "groupNum_ = shape[0]"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:253-268",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Guards with_group branches. Tiling-level path, enables interleaved_with_group and frontback_with_group."
+    },
+    {
+      "id": "P-T012a",
+      "name": "CountUbFactor: isGroup→groupIndexBuf=blockSize, !isGroup→0",
+      "conditions": [
+        {"var": "isGroup_", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["isGroup"],
+      "internal_variables": ["groupIndexBuf", "allUbNum"],
+      "key_instructions": ["groupIndexBuf = blockSize_"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:331-333",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Part of with_group paths. Reduces available UB for hUbFactor calculation."
+    },
+    {
+      "id": "P-T012b",
+      "name": "CountUbFactor: no group → zero groupIndexBuf",
+      "conditions": [
+        {"var": "isGroup_", "op": "==", "value": 0}
+      ],
+      "input_variables": ["isGroup"],
+      "internal_variables": ["groupIndexBuf", "allUbNum"],
+      "key_instructions": ["groupIndexBuf = 0"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:330-333",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Part of no_group paths. Full UB available for hUbFactor."
+    },
+    {
+      "id": "P-T013a",
+      "name": "CountUbFactor: shortH + !interleaved → multi-batch UB",
+      "conditions": [
+        {"var": "dimH", "op": "<", "ref": "hUbFactor_"},
+        {"var": "isInterleaved_", "op": "==", "value": 0}
+      ],
+      "input_variables": ["dim2H", "interleaved"],
+      "internal_variables": ["hUbFactor_", "bUbFactor_", "dimH"],
+      "key_instructions": ["hUbFactor_ = FloorDiv(dimH, oneBlockNum) * oneBlockNum", "bUbFactor_ = ubFactor / hUbFactor_"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:347-349",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Frontback-only path. Enables bUbFactor>1. Requires small dimH relative to UB capacity (e.g. dimH < ~4000 for fp16)."
+    },
+    {
+      "id": "P-T013b",
+      "name": "CountUbFactor: !shortH OR interleaved → bUbFactor_=1",
+      "conditions": [
+        {"var": "dimH >= hUbFactor_ OR isInterleaved_ == 1", "op": "any"}
+      ],
+      "input_variables": ["dim2H", "interleaved"],
+      "internal_variables": ["hUbFactor_", "bUbFactor_"],
+      "key_instructions": ["bUbFactor_ = 1"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:350-351",
+      "group": "all",
+      "reachability": "reachable",
+      "note": "Default path for most shapes. All interleaved + large frontback shapes take this."
+    },
+    {
+      "id": "P-T014a",
+      "name": "ComputeCoreSplit: interleaved → pair-based split",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["interleaved", "dimBatchSize", "dim2H"],
+      "internal_variables": ["realCoreNum_", "bCore_", "hCore_"],
+      "key_instructions": ["pairTotal = dim2H_ * dimBatchSize_ / 2", "blockFactor = ceil(pairTotal / coreNumAll_)", "realCoreNum_ = ceil(pairTotal / blockFactor)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:358-363",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T014b",
+      "name": "ComputeCoreSplit: !interleaved, core>1 → batch+H split",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "==", "value": 0},
+        {"var": "core", "op": ">", "value": 1}
+      ],
+      "input_variables": ["interleaved", "dimBatchSize", "dim2H"],
+      "internal_variables": ["bCore_", "hCore_", "realCoreNum_"],
+      "key_instructions": ["hCore_ = core", "hBlockFactor = ceil(dimH / hCore_)", "hCore_ = ceil(dimH / hBlockFactor)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:365-374",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable",
+      "note": "core = coreNumAll_ / bCore_. core > 1 is common when dimBatchSize makes bCore_ small."
+    },
+    {
+      "id": "P-T014c",
+      "name": "ComputeCoreSplit: !interleaved, core<=1 → no H split",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "==", "value": 0},
+        {"var": "core", "op": "<=", "value": 1}
+      ],
+      "input_variables": ["interleaved", "dimBatchSize"],
+      "internal_variables": ["bCore_", "hCore_", "realCoreNum_"],
+      "key_instructions": ["hCore_ = 1 (default)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:369-375",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable",
+      "note": "Occurs when bCore_ >= 64, i.e. bBlockFactor=1 and dimBatchSize >= 64*N with N>=1."
+    },
+    {
+      "id": "P-T014d",
+      "name": "ComputeCoreSplit: !interleaved + isGroup → realCoreNum_ = coreNumAll_",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "==", "value": 0},
+        {"var": "isGroup_", "op": "==", "value": 1}
+      ],
+      "input_variables": ["interleaved", "isGroup"],
+      "internal_variables": ["realCoreNum_"],
+      "key_instructions": ["realCoreNum_ = coreNumAll_"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:376-378",
+      "group": "frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T015a",
+      "name": "SetTilingKey: TPL_INTERLEAVED_TRUE + TPL_GROUP_INDEX",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "!=", "value": 0},
+        {"var": "isGroup_", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["interleaved", "isGroup"],
+      "internal_variables": ["tilingKey_"],
+      "key_instructions": ["GET_TPL_TILING_KEY(TPL_INTERLEAVED_TRUE, TPL_GROUP_INDEX)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:383-389",
+      "group": "interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T015b",
+      "name": "SetTilingKey: TPL_INTERLEAVED_TRUE + TPL_NO_GROUP_INDEX",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "!=", "value": 0},
+        {"var": "isGroup_", "op": "==", "value": 0}
+      ],
+      "input_variables": ["interleaved", "isGroup"],
+      "internal_variables": ["tilingKey_"],
+      "key_instructions": ["GET_TPL_TILING_KEY(TPL_INTERLEAVED_TRUE, TPL_NO_GROUP_INDEX)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:385-388",
+      "group": "interleaved_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T015c",
+      "name": "SetTilingKey: TPL_INTERLEAVED_FALSE + TPL_GROUP_INDEX",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "==", "value": 0},
+        {"var": "isGroup_", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["interleaved", "isGroup"],
+      "internal_variables": ["tilingKey_"],
+      "key_instructions": ["GET_TPL_TILING_KEY(TPL_INTERLEAVED_FALSE, TPL_GROUP_INDEX)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:385-388",
+      "group": "frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-T015d",
+      "name": "SetTilingKey: TPL_INTERLEAVED_FALSE + TPL_NO_GROUP_INDEX",
+      "conditions": [
+        {"var": "isInterleaved_", "op": "==", "value": 0},
+        {"var": "isGroup_", "op": "==", "value": 0}
+      ],
+      "input_variables": ["interleaved", "isGroup"],
+      "internal_variables": ["tilingKey_"],
+      "key_instructions": ["GET_TPL_TILING_KEY(TPL_INTERLEAVED_FALSE, TPL_NO_GROUP_INDEX)"],
+      "source": "clipped_swiglu_tiling_arch35.cpp:385-388",
+      "group": "frontback_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K001a",
+      "name": "Kernel Init: isGroup → init reduceSumBuf_ + groupIndexGm_",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": true}
+      ],
+      "input_variables": ["isGroup", "dim2H"],
+      "internal_variables": ["dimH_", "vfLenT_", "hUbFactor_", "bUbFactor_", "limit_", "alpha_", "bias_"],
+      "key_instructions": ["SetGlobalBuffer groupIndexGm_", "InitBuffer reduceSumBuf_ BLOCK_SIZE"],
+      "source": "clipped_swiglu_kernel.h:109-111,116-118",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K001b",
+      "name": "Kernel Init: !isGroup → skip group buffers",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": false}
+      ],
+      "input_variables": ["dim2H"],
+      "internal_variables": ["dimH_", "vfLenT_", "hUbFactor_", "bUbFactor_", "limit_", "alpha_", "bias_"],
+      "key_instructions": ["skip groupIndexGm_, reduceSumBuf_"],
+      "source": "clipped_swiglu_kernel.h:109-119",
+      "group": "interleaved_no_group, frontback_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K002a",
+      "name": "ComputeTiling: isGroup → ReduceAllVf, dimB_ = min(sum, dimBatchSize)",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": true}
+      ],
+      "input_variables": ["isGroup", "dimBatchSize", "groupNum"],
+      "internal_variables": ["dimB_", "reduceSumUb"],
+      "key_instructions": ["DataCopyPad groupUb", "ReduceAllVf", "dimB_ = min(reduceSum, dimBatchSize)"],
+      "source": "clipped_swiglu_kernel.h:158-174",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K002b",
+      "name": "ComputeTiling: !isGroup → dimB_ = dimBatchSize",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": false}
+      ],
+      "input_variables": ["dimBatchSize"],
+      "internal_variables": ["dimB_"],
+      "key_instructions": ["dimB_ = dimBatchSize"],
+      "source": "clipped_swiglu_kernel.h:175-177",
+      "group": "interleaved_no_group, frontback_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K003a",
+      "name": "ComputeTiling-ReduceAllVf: tail present → tailTimes=1",
+      "conditions": [
+        {"var": "tailNum", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["groupNum"],
+      "internal_variables": ["times", "tailNum", "tailTimes"],
+      "key_instructions": ["tailTimes = 1", "UpdateMask<int64_t>(tailNum)", "ReduceSum+Add tail"],
+      "source": "clipped_swiglu_kernel.h:126,144-149",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K003b",
+      "name": "ComputeTiling-ReduceAllVf: no tail → tailTimes=0",
+      "conditions": [
+        {"var": "tailNum", "op": "==", "value": 0}
+      ],
+      "input_variables": ["groupNum"],
+      "internal_variables": ["times", "tailNum", "tailTimes"],
+      "key_instructions": ["tailTimes = 0, skip tail loop"],
+      "source": "clipped_swiglu_kernel.h:126,144",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K004a",
+      "name": "ComputeTiling: isInterleaved → pair-based tiling",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true}
+      ],
+      "input_variables": ["dimH_", "dimB_", "realCoreNum_", "hUbFactor_"],
+      "internal_variables": ["pairTotal", "hBlockFactor_", "hPreBlockNum_", "hLoopTimes_", "hTailNum_"],
+      "key_instructions": ["pairTotal = dimH_*dimB_", "hBlockFactor_ = ceil(pairTotal/realCoreNum_)", "realCoreNum_ = ceil(pairTotal/hBlockFactor_)"],
+      "source": "clipped_swiglu_kernel.h:179-187",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K004b",
+      "name": "ComputeTiling: interleaved, tail core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "blockIdx_", "op": "==", "ref": "realCoreNum_-1"}
+      ],
+      "input_variables": ["blockIdx_", "realCoreNum_", "dimH_", "dimB_"],
+      "internal_variables": ["hPreBlockNum_", "hLoopTimes_", "hTailNum_"],
+      "key_instructions": ["hPreBlockNum_ = tailBlockNum"],
+      "source": "clipped_swiglu_kernel.h:184",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K004c",
+      "name": "ComputeTiling: interleaved, normal core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "blockIdx_", "op": "<", "ref": "realCoreNum_-1"}
+      ],
+      "input_variables": ["blockIdx_", "realCoreNum_"],
+      "internal_variables": ["hPreBlockNum_"],
+      "key_instructions": ["hPreBlockNum_ = hBlockFactor_"],
+      "source": "clipped_swiglu_kernel.h:184",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K005a",
+      "name": "ComputeTiling: !isInterleaved, core>1 → H split",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "core", "op": ">", "value": 1}
+      ],
+      "input_variables": ["dimB_", "dimH_", "realCoreNum_"],
+      "internal_variables": ["bBlockFactor_", "bCore_", "hBlockFactor_", "hCore_"],
+      "key_instructions": ["hBlockFactor_ = ceil(dimH_ / core)", "hCore_ = ceil(dimH_ / hBlockFactor_)"],
+      "source": "clipped_swiglu_kernel.h:192-195",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K005b",
+      "name": "ComputeTiling: !isInterleaved, core<=1 → no H split",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "core", "op": "<=", "value": 1}
+      ],
+      "input_variables": ["dimB_", "realCoreNum_"],
+      "internal_variables": ["bBlockFactor_", "bCore_", "hCore_"],
+      "key_instructions": ["hCore_ stays 1"],
+      "source": "clipped_swiglu_kernel.h:192-195",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K006a",
+      "name": "ComputeTiling: !interleaved, tail H core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "hBlockIdx_", "op": "==", "ref": "hCore_-1"}
+      ],
+      "input_variables": ["hBlockIdx_", "hCore_", "dimH_", "hBlockFactor_"],
+      "internal_variables": ["hPreBlockNum_", "hLoopTimes_", "hTailNum_"],
+      "key_instructions": ["hPreBlockNum_ = tailHcoreNum"],
+      "source": "clipped_swiglu_kernel.h:200-203",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K006b",
+      "name": "ComputeTiling: !interleaved, normal H core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "hBlockIdx_", "op": "<", "ref": "hCore_-1"}
+      ],
+      "input_variables": ["hBlockIdx_", "hCore_", "hBlockFactor_"],
+      "internal_variables": ["hPreBlockNum_"],
+      "key_instructions": ["hPreBlockNum_ = hBlockFactor_"],
+      "source": "clipped_swiglu_kernel.h:201",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K006c",
+      "name": "ComputeTiling: !interleaved, tail B core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bBlockIdx_", "op": "==", "ref": "bCore_-1"}
+      ],
+      "input_variables": ["bBlockIdx_", "bCore_", "dimB_", "bBlockFactor_"],
+      "internal_variables": ["bPreBlockNum_", "bLoopTimes_", "bTailNum_"],
+      "key_instructions": ["bPreBlockNum_ = tailBcoreNum"],
+      "source": "clipped_swiglu_kernel.h:205-208",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K006d",
+      "name": "ComputeTiling: !interleaved, normal B core",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bBlockIdx_", "op": "<", "ref": "bCore_-1"}
+      ],
+      "input_variables": ["bBlockIdx_", "bCore_", "bBlockFactor_"],
+      "internal_variables": ["bPreBlockNum_"],
+      "key_instructions": ["bPreBlockNum_ = bBlockFactor_"],
+      "source": "clipped_swiglu_kernel.h:206",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K007a",
+      "name": "Process: blockIdx >= realCoreNum → early return",
+      "conditions": [
+        {"var": "blockIdx_", "op": ">=", "ref": "realCoreNum_"}
+      ],
+      "input_variables": ["blockIdx_", "realCoreNum_"],
+      "internal_variables": [],
+      "key_instructions": ["if (blockIdx_ >= realCoreNum_) return"],
+      "source": "clipped_swiglu_kernel.h:216-218",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K007b",
+      "name": "Process: blockIdx < realCoreNum → execute",
+      "conditions": [
+        {"var": "blockIdx_", "op": "<", "ref": "realCoreNum_"}
+      ],
+      "input_variables": ["blockIdx_", "realCoreNum_"],
+      "internal_variables": [],
+      "key_instructions": ["enter compute path"],
+      "source": "clipped_swiglu_kernel.h:216-266",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K008a",
+      "name": "Process-interleaved: normal loop iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "loopIdx", "op": "<", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["hLoopTimes_", "hBlockFactor_"],
+      "internal_variables": ["onceNum"],
+      "key_instructions": ["onceNum = hBlockFactor_", "CopyIn", "ComputeVfSwiglu", "UbDataCopy", "CopyOut"],
+      "source": "clipped_swiglu_kernel.h:221-240",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K008b",
+      "name": "Process-interleaved: tail loop iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "loopIdx", "op": "==", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["hLoopTimes_", "hTailNum_"],
+      "internal_variables": ["onceNum"],
+      "key_instructions": ["onceNum = hTailNum_ (tail)", "CopyIn", "ComputeVfSwiglu", "UbDataCopy", "CopyOut"],
+      "source": "clipped_swiglu_kernel.h:224-240",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K009a",
+      "name": "Process-!interleaved: normal B + normal H iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bi", "op": "<", "ref": "bLoopTimes_-1"},
+        {"var": "hi", "op": "<", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["bUbFactor_", "hUbFactor_"],
+      "internal_variables": ["onceBNum", "onceHNum"],
+      "key_instructions": ["onceBNum=bUbFactor_", "onceHNum=hUbFactor_", "CopyIn(blockCount=onceBNum)"],
+      "source": "clipped_swiglu_kernel.h:244-248,250",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K009b",
+      "name": "Process-!interleaved: tail B + tail H iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bi", "op": "==", "ref": "bLoopTimes_-1"},
+        {"var": "hi", "op": "==", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["bTailNum_", "hTailNum_"],
+      "internal_variables": ["onceBNum", "onceHNum"],
+      "key_instructions": ["onceBNum=bTailNum_", "onceHNum=hTailNum_", "CopyIn(blockCount=onceBNum)"],
+      "source": "clipped_swiglu_kernel.h:245-248,250",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K009c",
+      "name": "Process-!interleaved: normal B + tail H iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bi", "op": "<", "ref": "bLoopTimes_-1"},
+        {"var": "hi", "op": "==", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["bUbFactor_", "hTailNum_"],
+      "internal_variables": ["onceBNum", "onceHNum"],
+      "key_instructions": ["onceBNum=bUbFactor_", "onceHNum=hTailNum_"],
+      "source": "clipped_swiglu_kernel.h:245-247,250",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K009d",
+      "name": "Process-!interleaved: tail B + normal H iter",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "bi", "op": "==", "ref": "bLoopTimes_-1"},
+        {"var": "hi", "op": "<", "ref": "hLoopTimes_-1"}
+      ],
+      "input_variables": ["bTailNum_", "hUbFactor_"],
+      "internal_variables": ["onceBNum", "onceHNum"],
+      "key_instructions": ["onceBNum=bTailNum_", "onceHNum=hUbFactor_"],
+      "source": "clipped_swiglu_kernel.h:245-248,250",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K010a",
+      "name": "CopyIn: isInterleaved → contiguous blockCount=1",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["copyParams.blockCount=1", "copyParams.srcStride=0", "DataCopyPad x1"],
+      "source": "clipped_swiglu_kernel.h:275-281",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K010b",
+      "name": "CopyIn: !isInterleaved → strided blockCount=count, 2 calls",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false}
+      ],
+      "input_variables": ["dimH_"],
+      "internal_variables": [],
+      "key_instructions": ["copyParams.blockCount=count", "srcStride=(dimH_*2-blockLen)*sizeof(T)", "DataCopyPad x1", "DataCopyPad x2@[+dimH_]"],
+      "source": "clipped_swiglu_kernel.h:282-289",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K011a",
+      "name": "ComputeVfSwiglu-load: interleaved + fp16/bf16 → UNPACK+Cast+DeInterleave",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["vregX1", "vregX2", "vregX1F", "vregX2F", "vregX1DeF", "vregX2DeF"],
+      "key_instructions": ["DataCopy DIST_UNPACK_B16", "Cast BF16/FP16→FP32", "DeInterleave"],
+      "source": "clipped_swiglu_kernel.h:366-378",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K011b",
+      "name": "ComputeVfSwiglu-load: interleaved + float → DeInterleave only",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["vregX1F", "vregX2F", "vregX1DeF", "vregX2DeF"],
+      "key_instructions": ["DataCopy float direct", "DeInterleave"],
+      "source": "clipped_swiglu_kernel.h:373-378",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K011c",
+      "name": "ComputeVfSwiglu-load: !interleaved + fp16/bf16 → UNPACK+Cast (no DeInterleave)",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["vregX1", "vregX2", "vregX1DeF", "vregX2DeF"],
+      "key_instructions": ["DataCopy DIST_UNPACK_B16", "Cast BF16/FP16→FP32"],
+      "source": "clipped_swiglu_kernel.h:380-386",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K011d",
+      "name": "ComputeVfSwiglu-load: !interleaved + float → direct DataCopy",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["vregX1DeF", "vregX2DeF"],
+      "key_instructions": ["DataCopy float direct, no cast needed"],
+      "source": "clipped_swiglu_kernel.h:387-391",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K012a",
+      "name": "ComputeVfSwiglu-output: fp16/bf16 → Cast+StoreDist PACK_B32",
+      "conditions": [
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["outTReg", "outFReg", "swigluUbAddr"],
+      "key_instructions": ["Cast FP32→T", "DataCopy StoreDist DIST_PACK_B32"],
+      "source": "clipped_swiglu_kernel.h:406-408",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K012b",
+      "name": "ComputeVfSwiglu-output: float → direct DataCopy",
+      "conditions": [
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "main_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": ["outFReg", "swigluUbAddr"],
+      "key_instructions": ["DataCopy float direct, no cast needed"],
+      "source": "clipped_swiglu_kernel.h:409-410",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K013a",
+      "name": "ComputeVfSwiglu: tail present → tail loop",
+      "conditions": [
+        {"var": "tail", "op": ">", "value": 0}
+      ],
+      "input_variables": [],
+      "internal_variables": ["tailTimes", "maskT", "x1UbAddrT", "x2UbAddrT", "swigluUbAddrT"],
+      "key_instructions": ["tailTimes = 1", "maskT = UpdateMask<float>(tail)", "tail compute loop"],
+      "source": "clipped_swiglu_kernel.h:337-339,413-461",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K013b",
+      "name": "ComputeVfSwiglu: no tail → skip tail loop",
+      "conditions": [
+        {"var": "tail", "op": "==", "value": 0}
+      ],
+      "input_variables": [],
+      "internal_variables": ["tailTimes"],
+      "key_instructions": ["tailTimes = 0, skip tail loop"],
+      "source": "clipped_swiglu_kernel.h:337-339",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K014a",
+      "name": "ComputeVfSwiglu-tail-load: interleaved + fp16/bf16 → UNPACK+Cast+DeInterleave",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["DataCopy DIST_UNPACK_B16 tail", "Cast + DeInterleave tail"],
+      "source": "clipped_swiglu_kernel.h:417-429",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K014b",
+      "name": "ComputeVfSwiglu-tail-load: interleaved + float → DeInterleave only",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["DataCopy float tail", "DeInterleave tail"],
+      "source": "clipped_swiglu_kernel.h:424-429",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K014c",
+      "name": "ComputeVfSwiglu-tail-load: !interleaved + fp16/bf16 → UNPACK+Cast",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["DataCopy DIST_UNPACK_B16 tail", "Cast tail"],
+      "source": "clipped_swiglu_kernel.h:431-437",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K014d",
+      "name": "ComputeVfSwiglu-tail-load: !interleaved + float → direct DataCopy",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false},
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["DataCopy float tail, no cast"],
+      "source": "clipped_swiglu_kernel.h:438-442",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K015a",
+      "name": "ComputeVfSwiglu-tail-output: fp16/bf16 → Cast+PACK_B32",
+      "conditions": [
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(half)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["Cast + DataCopy StoreDist DIST_PACK_B32 tail"],
+      "source": "clipped_swiglu_kernel.h:455-457",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K015b",
+      "name": "ComputeVfSwiglu-tail-output: float → direct DataCopy",
+      "conditions": [
+        {"var": "sizeof(T)", "op": "==", "ref": "sizeof(float)"},
+        {"var": "region", "op": "==", "value": "tail_loop"}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["DataCopy float direct tail"],
+      "source": "clipped_swiglu_kernel.h:458-460",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K016a",
+      "name": "CopyOut: isInterleaved → blockCount=1",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": true}
+      ],
+      "input_variables": [],
+      "internal_variables": [],
+      "key_instructions": ["blockCount=1", "dstStride=0"],
+      "source": "clipped_swiglu_kernel.h:474-476",
+      "group": "interleaved_no_group, interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K016b",
+      "name": "CopyOut: !isInterleaved → blockCount=count, strided",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": false}
+      ],
+      "input_variables": ["dimH_"],
+      "internal_variables": [],
+      "key_instructions": ["blockCount=count", "dstStride=(dimH_-blockLen)*sizeof(T)"],
+      "source": "clipped_swiglu_kernel.h:477-479",
+      "group": "frontback_no_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K017a",
+      "name": "UbDataCopy: generic VReg copy loop",
+      "conditions": [],
+      "input_variables": [],
+      "internal_variables": ["times", "vfLen"],
+      "key_instructions": ["times = CeilDivision(size, vfLen)", "VEC_SCOPE DataCopy in→reg→out"],
+      "source": "clipped_swiglu_kernel.h:293-310",
+      "group": "all",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K018a",
+      "name": "APT: isInterleaved=1, isGroup=1 instantiation",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": 1},
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": 1}
+      ],
+      "input_variables": ["isInterleaved", "isGroup"],
+      "internal_variables": [],
+      "key_instructions": ["ClippedSwigluKernel<DTYPE_X, true, true>"],
+      "source": "clipped_swiglu_apt.cpp:35-39",
+      "group": "interleaved_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K018b",
+      "name": "APT: isInterleaved=1, isGroup=0 instantiation",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": 1},
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": 0}
+      ],
+      "input_variables": ["isInterleaved", "isGroup"],
+      "internal_variables": [],
+      "key_instructions": ["ClippedSwigluKernel<DTYPE_X, true, false>"],
+      "source": "clipped_swiglu_apt.cpp:41-44",
+      "group": "interleaved_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K018c",
+      "name": "APT: isInterleaved=0, isGroup=1 instantiation",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": 0},
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": 1}
+      ],
+      "input_variables": ["isInterleaved", "isGroup"],
+      "internal_variables": [],
+      "key_instructions": ["ClippedSwigluKernel<DTYPE_X, false, true>"],
+      "source": "clipped_swiglu_apt.cpp:46-49",
+      "group": "frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K018d",
+      "name": "APT: isInterleaved=0, isGroup=0 instantiation",
+      "conditions": [
+        {"var": "isInterleaved", "ref": "template param", "op": "==", "value": 0},
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": 0}
+      ],
+      "input_variables": ["isInterleaved", "isGroup"],
+      "internal_variables": [],
+      "key_instructions": ["ClippedSwigluKernel<DTYPE_X, false, false>"],
+      "source": "clipped_swiglu_apt.cpp:50-54",
+      "group": "frontback_no_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K019a",
+      "name": "dimB_: ReduceAllVf sum < dimBatchSize → dimB_ = sum",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": true},
+        {"var": "reduceSum", "op": "<", "ref": "dimBatchSize"}
+      ],
+      "input_variables": ["groupNum", "dimBatchSize"],
+      "internal_variables": ["dimB_", "reduceSumUb"],
+      "key_instructions": ["dimB_ = sum"],
+      "source": "clipped_swiglu_kernel.h:174",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    },
+    {
+      "id": "P-K019b",
+      "name": "dimB_: ReduceAllVf sum >= dimBatchSize → dimB_ = dimBatchSize",
+      "conditions": [
+        {"var": "isGroup", "ref": "template param", "op": "==", "value": true},
+        {"var": "reduceSum", "op": ">=", "ref": "dimBatchSize"}
+      ],
+      "input_variables": ["groupNum", "dimBatchSize"],
+      "internal_variables": ["dimB_"],
+      "key_instructions": ["dimB_ = dimBatchSize (clamped)"],
+      "source": "clipped_swiglu_kernel.h:174",
+      "group": "interleaved_with_group, frontback_with_group",
+      "reachability": "reachable"
+    }
+  ],
+
+  "source_constraints": [
+    {
+      "id": "SC-01",
+      "source_expr": "cutDim_ = attrDim == nullptr ? -1 : *attrDim;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:179",
+      "variables": ["cutDim_", "dim"],
+      "semantics": "dim attr defaults to -1 (last dim for negative-index wrap)"
+    },
+    {
+      "id": "SC-02",
+      "source_expr": "gluLimit_ = attrLimit == nullptr ? CLAMP_LIMIT_DEFAULT : *attrLimit;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:182-183",
+      "variables": ["gluLimit_", "limit"],
+      "semantics": "limit attr defaults to 7.0; user-provided value taken otherwise"
+    },
+    {
+      "id": "SC-03",
+      "source_expr": "OP_CHECK_IF(gluLimit_ <= 0.0f, ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:185-187",
+      "variables": ["gluLimit_"],
+      "semantics": "limit must be strictly positive; tiling fails otherwise"
+    },
+    {
+      "id": "SC-04",
+      "source_expr": "gluAlpha_ = attrAlpha == nullptr ? GLU_ALPHA_DEFAULT : *attrAlpha;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:180-181",
+      "variables": ["gluAlpha_", "alpha"],
+      "semantics": "alpha attr defaults to 1.702"
+    },
+    {
+      "id": "SC-05",
+      "source_expr": "gluBias_ = attrBias == nullptr ? GLU_BIAS_DEFAULT : *attrBias;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:188-189",
+      "variables": ["gluBias_", "bias"],
+      "semantics": "bias attr defaults to 1.0"
+    },
+    {
+      "id": "SC-06",
+      "source_expr": "bool interleaved = attrInterleaved == nullptr ? true : *attrInterleaved;\nisInterleaved_ = interleaved ? 1 : 0;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:191-192",
+      "variables": ["isInterleaved_", "interleaved"],
+      "semantics": "interleaved attr is bool, defaults to true (1)"
+    },
+    {
+      "id": "SC-07",
+      "source_expr": "if (cutDim_ < 0) { cutDim_ = cutDim_ + xDims_; }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:202-204",
+      "variables": ["cutDim_", "xDims_"],
+      "semantics": "Negative dim index wraps to positive via dim+ndim"
+    },
+    {
+      "id": "SC-08",
+      "source_expr": "OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < 0), ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:206-208",
+      "variables": ["cutDim_", "xDims_"],
+      "semantics": "cutDim must be in [0, xDims_-1] after normalization"
+    },
+    {
+      "id": "SC-09",
+      "source_expr": "OP_CHECK_IF(xCutDimNum_ % 2 != 0, ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:230-233",
+      "variables": ["xCutDimNum_"],
+      "semantics": "x[cutDim_] must be divisible by 2 (pairs of a/b elements)"
+    },
+    {
+      "id": "SC-10",
+      "source_expr": "OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()), ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:237-240",
+      "variables": ["dtype", "xDtype_"],
+      "semantics": "x dtype must be one of {float32, float16, bfloat16}"
+    },
+    {
+      "id": "SC-11",
+      "source_expr": "if (xDtype_ == ge::DT_FLOAT) { dtypeSize_ = CONST_4; }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:241-243",
+      "variables": ["dtype", "dtypeSize_"],
+      "semantics": "float32→dtypeSize=4, float16/bf16→dtypeSize=2 (default)"
+    },
+    {
+      "id": "SC-12",
+      "source_expr": "if (xDims_ == 1) { dimBatchSize_ = 1; dim2H_ = inputShapeX.GetDim(0); }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:217-219",
+      "variables": ["xDims_", "dimBatchSize_", "dim2H_"],
+      "semantics": "1D input: batch=1, H=x[0]; all dimensions collapsed"
+    },
+    {
+      "id": "SC-13",
+      "source_expr": "for (int64_t i = 0; i < cutDim_; i++) { dimBatchSize_ *= inputShapeX.GetDim(i); }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:221-223",
+      "variables": ["cutDim_", "dimBatchSize_"],
+      "semantics": "Dims before cutDim merged into batch dimension"
+    },
+    {
+      "id": "SC-14",
+      "source_expr": "for (int64_t j = cutDim_; j < xDims_; j++) { dim2H_ *= inputShapeX.GetDim(j); }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:224-226",
+      "variables": ["cutDim_", "dim2H_", "xDims_"],
+      "semantics": "Dims from cutDim to end merged into H (2*H output) dimension"
+    },
+    {
+      "id": "SC-15",
+      "source_expr": "if (shapeGroupIndex == nullptr) { isGroup_ = 0; }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:250-251",
+      "variables": ["isGroup_", "isGroup"],
+      "semantics": "group_index is optional; absent→isGroup_=0"
+    },
+    {
+      "id": "SC-16",
+      "source_expr": "isGroup_ = 1; groupNum_ = inputShapeGroupIndex.GetDim(0);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:253,268",
+      "variables": ["isGroup_", "groupNum_"],
+      "semantics": "Wenn group_index present: ndim must be 1, dtype must be int64"
+    },
+    {
+      "id": "SC-17",
+      "source_expr": "OP_CHECK_IF(inputShapeY.GetDim(cutDim_) != (xCutDimNum_ / 2), ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:290-294",
+      "variables": ["xCutDimNum_", "cutDim_"],
+      "semantics": "y[cutDim_] must equal x[cutDim_]/2 (one output per element pair)"
+    },
+    {
+      "id": "SC-18",
+      "source_expr": "OP_CHECK_IF(yDtype != xDtype_, ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:298-302",
+      "variables": ["dtype"],
+      "semantics": "y dtype must match x dtype exactly"
+    },
+    {
+      "id": "SC-19",
+      "source_expr": "int64_t allUbNum = (static_cast<int64_t>(ubSize_) - groupIndexBuf);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:336",
+      "variables": ["ubSize_", "groupIndexBuf", "allUbNum"],
+      "semantics": "Available UB = total UB minus group_index buffer (if present)"
+    },
+    {
+      "id": "SC-20",
+      "source_expr": "int64_t ubFactor = allUbNum / (CONST_7 * dtypeSize_);\nubFactor = Ops::Base::FloorDiv(ubFactor, oneBlockNum) * oneBlockNum;\nhUbFactor_ = ubFactor;",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:337-339",
+      "variables": ["hUbFactor_", "ubFactor", "dtypeSize_", "allUbNum"],
+      "semantics": "hUbFactor_ = floor(allUbNum/(7*dtypeSize)/blockSize)*blockSize; 7=2xDB_buffer+1xvector"
+    },
+    {
+      "id": "SC-21",
+      "source_expr": "OP_CHECK_IF((groupUb > (ubFactor*CONST_2) || ubFactor <= 0), ..., return ge::GRAPH_FAILED);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:342-345",
+      "variables": ["groupUb", "ubFactor", "hUbFactor_"],
+      "semantics": "group_index must fit: groupUb <= 2*ubFactor, and ubFactor must be positive"
+    },
+    {
+      "id": "SC-22",
+      "source_expr": "if ((dimH < hUbFactor_) && (isInterleaved_ == 0)) {\n    hUbFactor_ = Ops::Base::FloorDiv(dimH, oneBlockNum) * oneBlockNum;\n    bUbFactor_ = ubFactor / hUbFactor_;\n} else {\n    bUbFactor_ = 1;\n}",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:347-352",
+      "variables": ["dimH", "hUbFactor_", "bUbFactor_", "isInterleaved_"],
+      "semantics": "Special path: when dimH < hUbFactor and !interleaved, shrink hUbFactor to fit H, use multi-batch bUbFactor. Otherwise bUbFactor=1 (single-batch UB)"
+    },
+    {
+      "id": "SC-23",
+      "source_expr": "if (isInterleaved_ != 0) {\n    int64_t pairTotal = dim2H_ * dimBatchSize_ / CONST_2;\n    int64_t blockFactor = (pairTotal + coreNumAll_ - 1) / coreNumAll_;\n    realCoreNum_ = (pairTotal + blockFactor - 1) / blockFactor;\n    bCore_ = realCoreNum_;\n    hCore_ = 1;\n}",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:358-363",
+      "variables": ["realCoreNum_", "pairTotal", "isInterleaved_", "dim2H_", "dimBatchSize_", "coreNumAll_"],
+      "semantics": "Interleaved: pair-based core split; no batch/H separation"
+    },
+    {
+      "id": "SC-24",
+      "source_expr": "if (isGroup_ == 1) { realCoreNum_ = coreNumAll_; }",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:376-378",
+      "variables": ["realCoreNum_", "isGroup_", "coreNumAll_"],
+      "semantics": "!interleaved + isGroup: all cores participate (dimB may be smaller due to group)"
+    },
+    {
+      "id": "SC-25",
+      "source_expr": "if constexpr(isGroup) { dimB_ = static_cast<int64_t>(reduceSumUb.GetValue(0)); dimB_ = dimB_ < dimBatchSize ? dimB_ : dimBatchSize; }",
+      "source_location": "clipped_swiglu_kernel.h:158,173-174",
+      "variables": ["dimB_", "dimBatchSize", "groupNum"],
+      "semantics": "Kernel: group sum clamped to dimBatchSize"
+    },
+    {
+      "id": "SC-26",
+      "source_expr": "if constexpr(isInterleaved) { pairTotal = dimH_ * dimB_; hBlockFactor_ = (pairTotal + realCoreNum_ - 1) / realCoreNum_; ... }",
+      "source_location": "clipped_swiglu_kernel.h:179-187",
+      "variables": ["pairTotal", "hBlockFactor_", "hLoopTimes_", "hTailNum_", "realCoreNum_"],
+      "semantics": "Kernel interleaved: per-core pair assignment with tail logic"
+    },
+    {
+      "id": "SC-27",
+      "source_expr": "int64_t tailBlockNum = pairTotal - hBlockFactor_ * (realCoreNum_ - 1);\nhPreBlockNum_ = blockIdx_ == (realCoreNum_ - 1) ? tailBlockNum : hBlockFactor_;",
+      "source_location": "clipped_swiglu_kernel.h:183-184",
+      "variables": ["tailBlockNum", "hPreBlockNum_", "blockIdx_", "realCoreNum_"],
+      "semantics": "Last core gets remaining pairs; others get hBlockFactor"
+    },
+    {
+      "id": "SC-28",
+      "source_expr": "bCore_ = (dimB_ + bBlockFactor_ - 1) / bBlockFactor_;\nint64_t core = realCoreNum_ / bCore_;\nif (core > 1) { hBlockFactor_ = (dimH_ + core - 1) / core; hCore_ = (dimH_ + hBlockFactor_ - 1) / hBlockFactor_; }",
+      "source_location": "clipped_swiglu_kernel.h:190-195",
+      "variables": ["bCore_", "hCore_", "bBlockFactor_", "hBlockFactor_", "dimH_", "dimB_"],
+      "semantics": "Kernel !interleaved: batch then H split, H split only if core>1"
+    },
+    {
+      "id": "SC-29",
+      "source_expr": "if constexpr(isInterleaved) {\n    copyParams.blockCount = 1;\n    copyParams.blockLen = blockLen * sizeof(T);\n    copyParams.srcStride = 0;\n    DataCopyPad(xDTypeUb, xGm_[gmOffset], copyParams, padParams);\n}",
+      "source_location": "clipped_swiglu_kernel.h:275-281",
+      "variables": [],
+      "semantics": "CopyIn interleaved: single contiguous block of interleaved a/b data"
+    },
+    {
+      "id": "SC-30",
+      "source_expr": "else {\n    copyParams.blockCount = count;\n    copyParams.blockLen = blockLen * sizeof(T);\n    copyParams.srcStride = (dimH_ * DIM_HALVE - blockLen) * sizeof(T);\n    DataCopyPad(xDTypeUb, xGm_[gmOffset], copyParams, padParams);\n    DataCopyPad(xDTypeUb[bUbFactor_ * hUbFactor_], xGm_[gmOffset + dimH_], copyParams, padParams);\n}",
+      "source_location": "clipped_swiglu_kernel.h:282-289",
+      "variables": ["dimH_", "bUbFactor_", "hUbFactor_"],
+      "semantics": "CopyIn !interleaved: strided blocks for front half, then same for back half (+dimH offset)"
+    },
+    {
+      "id": "SC-31",
+      "source_expr": "AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask);\nAscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);\nAscendC::MicroAPI::Exp(expReg, mulsReg, mask);\nAscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);\nAscendC::MicroAPI::Div(sigmoidReg, minsReg, addsReg, mask);",
+      "source_location": "clipped_swiglu_kernel.h:393-397",
+      "variables": ["limit_", "alpha_", "gluLimit", "gluAlpha"],
+      "semantics": "Sigmoid: σ(α·min(x1,limit)) where σ(z)=1/(1+e^{-z}) implemented as min(x1,limit)/(1+e^{-α·min(x1,limit)})"
+    },
+    {
+      "id": "SC-32",
+      "source_expr": "AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);\nAscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);\nAscendC::MicroAPI::Adds(vregX2DeF, vregX2DeF, gluBias, mask);",
+      "source_location": "clipped_swiglu_kernel.h:399-401",
+      "variables": ["limit_", "bias_"],
+      "semantics": "Gate: clamp(x2, -limit, limit) + bias"
+    },
+    {
+      "id": "SC-33",
+      "source_expr": "AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2DeF, mask);",
+      "source_location": "clipped_swiglu_kernel.h:403",
+      "variables": [],
+      "semantics": "Final: sigmoid * clamped_gate = clipped_swiglu output"
+    },
+    {
+      "id": "SC-34",
+      "source_expr": "if constexpr(sizeof(T) == sizeof(half)) {\n    AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);\n    DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swigluUbAddr, outTReg, outOffset, mask);\n} else {\n    DataCopy(swigluUbAddr, (MicroAPI::RegTensor<T> &)outFReg, outOffset, mask);\n}",
+      "source_location": "clipped_swiglu_kernel.h:406-410",
+      "variables": [],
+      "semantics": "Output: FP32→T cast for half types, direct store for float"
+    },
+    {
+      "id": "SC-35",
+      "source_expr": "uint16_t vfTidx = Ops::Base::GetVRegSize() / sizeof(int64_t);\nuint16_t times = groupIndexNum / vfTidx;\nuint32_t tailNum = groupIndexNum % vfTidx;\nuint16_t tailTimes = tailNum != 0 ? 1 : 0;",
+      "source_location": "clipped_swiglu_kernel.h:123-126",
+      "variables": ["groupNum", "groupIndexNum"],
+      "semantics": "ReduceAllVf: vectorizes group_index sum with full-vec main loop + tail handling"
+    },
+    {
+      "id": "SC-36",
+      "source_expr": "uint64_t isInterleavedKey = (isInterleaved_ != 0) ? TPL_INTERLEAVED_TRUE : TPL_INTERLEAVED_FALSE;\nuint64_t isGroupKey = (isGroup_ != 0) ? TPL_GROUP_INDEX : TPL_NO_GROUP_INDEX;\ntilingKey_ = GET_TPL_TILING_KEY(isInterleavedKey, isGroupKey);",
+      "source_location": "clipped_swiglu_tiling_arch35.cpp:385-388",
+      "variables": ["isInterleavedKey", "isGroupKey", "tilingKey_"],
+      "semantics": "Tiling key encodes {interleaved, group} to dispatch to correct kernel template instantiation"
+    }
+  ],
+
+  "completeness_checklist": {
+    "api_variants": [
+      {"name": "isInterleaved=true (interleaved data layout)", "template_param": "isInterleaved=1", "paths": "P-K004a,b,c; P-K008a,b; P-K010a; P-K011a,b; P-K014a,b; P-K016a"},
+      {"name": "isInterleaved=false (front/back data layout)", "template_param": "isInterleaved=0", "paths": "P-K005a,b; P-K006a,b,c,d; P-K009a,b,c,d; P-K010b; P-K011c,d; P-K014c,d; P-K016b"}
+    ],
+    "format_variants": [
+      {"name": "float32", "dtype": "DT_FLOAT", "paths": "P-T010a; P-K011b,d; P-K012b; P-K014b,d; P-K015b"},
+      {"name": "float16", "dtype": "DT_FLOAT16", "paths": "P-T010b; P-K011a,c; P-K012a; P-K014a,c; P-K015a"},
+      {"name": "bfloat16", "dtype": "DT_BF16", "paths": "P-T010c; P-K011a,c; P-K012a; P-K014a,c; P-K015a"}
+    ],
+    "mode_variants": [
+      {"name": "interleaved=1, isGroup=1", "tiling_key": "TPL_INTERLEAVED_TRUE + TPL_GROUP_INDEX", "paths": "P-T015a; P-K018a"},
+      {"name": "interleaved=1, isGroup=0", "tiling_key": "TPL_INTERLEAVED_TRUE + TPL_NO_GROUP_INDEX", "paths": "P-T015b; P-K018b"},
+      {"name": "interleaved=0, isGroup=1", "tiling_key": "TPL_INTERLEAVED_FALSE + TPL_GROUP_INDEX", "paths": "P-T015c; P-K018c"},
+      {"name": "interleaved=0, isGroup=0", "tiling_key": "TPL_INTERLEAVED_FALSE + TPL_NO_GROUP_INDEX", "paths": "P-T015d; P-K018d"}
+    ],
+    "quant_variants": [],
+    "optional_input_combos": [
+      {"combo": "group_index absent (isGroup=0)", "paths": "P-T011a; P-K001b; P-K002b"},
+      {"combo": "group_index present (isGroup=1)", "paths": "P-T011b; P-K001a; P-K002a; P-K003a,b; P-K019a,b"}
+    ],
+    "tiling_sub_paths": [
+      {"name": "dim default vs explicit", "paths": "P-T003a,b"},
+      {"name": "alpha default vs explicit", "paths": "P-T004a,b"},
+      {"name": "limit default vs explicit", "paths": "P-T005a,b"},
+      {"name": "bias default vs explicit", "paths": "P-T006a,b"},
+      {"name": "interleaved default vs explicit", "paths": "P-T007a,b,c"},
+      {"name": "1D vs N-D x shape merge", "paths": "P-T009a,b"},
+      {"name": "shortH !interleaved → bUbFactor>1", "paths": "P-T013a"},
+      {"name": "not shortH OR interleaved → bUbFactor=1", "paths": "P-T013b"},
+      {"name": "!interleaved H split vs no H split", "paths": "P-T014b,c"},
+      {"name": "!interleaved isGroup → all cores", "paths": "P-T014d"}
+    ],
+    "kernel_sub_paths": [
+      {"name": "tail core vs normal core (interleaved)", "paths": "P-K004b,c"},
+      {"name": "tail H core vs normal H core", "paths": "P-K006a,b"},
+      {"name": "tail B core vs normal B core", "paths": "P-K006c,d"},
+      {"name": "main loop vs tail loop dim1 elements", "paths": "P-K013a,b"},
+      {"name": "interleaved load/unpack variants", "paths": "P-K011a,b; P-K014a,b"},
+      {"name": "!interleaved load/unpack variants", "paths": "P-K011c,d; P-K014c,d"},
+      {"name": "fp16/bf16 output cast vs float direct", "paths": "P-K012a,b; P-K015a,b"},
+      {"name": "blockIdx out of range early return", "paths": "P-K007a,b"},
+      {"name": "double loop B×H tail combinations", "paths": "P-K009a,b,c,d"},
+      {"name": "ReduceAllVf tail present vs absent", "paths": "P-K003a,b"},
+      {"name": "dimB_ clamped vs unclamped", "paths": "P-K019a,b"}
+    ]
+  },
+
+  "group_summary": {
+    "interleaved_no_group": {
+      "label": "interleaved=true, isGroup=false",
+      "tiling_key": "TPL_INTERLEAVED_TRUE + TPL_NO_GROUP_INDEX",
+      "source_paths": ["P-T007a", "P-T007c", "P-T011a", "P-T015b", "P-K018b"],
+      "kernel_paths": ["P-K001b", "P-K002b", "P-K004a,b,c", "P-K008a,b", "P-K010a", "P-K011a,b", "P-K014a,b", "P-K016a"],
+      "shared_paths": ["P-K012a,b", "P-K013a,b", "P-K015a,b", "P-K017a", "P-K007a,b"],
+      "tiling_shared_paths": ["P-T001", "P-T002a", "P-T003a,b", "P-T004a,b", "P-T005a,b", "P-T006a,b", "P-T008a,b", "P-T009a,b", "P-T010a,b,c", "P-T012b", "P-T013b"]
+    },
+    "interleaved_with_group": {
+      "label": "interleaved=true, isGroup=true",
+      "tiling_key": "TPL_INTERLEAVED_TRUE + TPL_GROUP_INDEX",
+      "source_paths": ["P-T007a", "P-T007c", "P-T011b", "P-T015a", "P-K018a"],
+      "kernel_paths": ["P-K001a", "P-K002a", "P-K003a,b", "P-K004a,b,c", "P-K008a,b", "P-K010a", "P-K011a,b", "P-K014a,b", "P-K016a", "P-K019a,b"],
+      "shared_paths": ["P-K012a,b", "P-K013a,b", "P-K015a,b", "P-K017a", "P-K007a,b"],
+      "tiling_shared_paths": ["P-T001", "P-T002a", "P-T003a,b", "P-T004a,b", "P-T005a,b", "P-T006a,b", "P-T008a,b", "P-T009a,b", "P-T010a,b,c", "P-T012a", "P-T013b"]
+    },
+    "frontback_no_group": {
+      "label": "interleaved=false, isGroup=false",
+      "tiling_key": "TPL_INTERLEAVED_FALSE + TPL_NO_GROUP_INDEX",
+      "source_paths": ["P-T007b", "P-T011a", "P-T015d", "P-K018d"],
+      "kernel_paths": ["P-K001b", "P-K002b", "P-K005a,b", "P-K006a,b,c,d", "P-K009a,b,c,d", "P-K010b", "P-K011c,d", "P-K014c,d", "P-K016b"],
+      "shared_paths": ["P-K012a,b", "P-K013a,b", "P-K015a,b", "P-K017a", "P-K007a,b"],
+      "tiling_shared_paths": ["P-T001", "P-T002a", "P-T003a,b", "P-T004a,b", "P-T005a,b", "P-T006a,b", "P-T008a,b", "P-T009a,b", "P-T010a,b,c", "P-T012b", "P-T013a", "P-T013b", "P-T014b", "P-T014c"]
+    },
+    "frontback_with_group": {
+      "label": "interleaved=false, isGroup=true",
+      "tiling_key": "TPL_INTERLEAVED_FALSE + TPL_GROUP_INDEX",
+      "source_paths": ["P-T007b", "P-T011b", "P-T015c", "P-K018c"],
+      "kernel_paths": ["P-K001a", "P-K002a", "P-K003a,b", "P-K005a,b", "P-K006a,b,c,d", "P-K009a,b,c,d", "P-K010b", "P-K011c,d", "P-K014c,d", "P-K016b", "P-K019a,b"],
+      "shared_paths": ["P-K012a,b", "P-K013a,b", "P-K015a,b", "P-K017a", "P-K007a,b"],
+      "tiling_shared_paths": ["P-T001", "P-T002a", "P-T003a,b", "P-T004a,b", "P-T005a,b", "P-T006a,b", "P-T008a,b", "P-T009a,b", "P-T010a,b,c", "P-T012a", "P-T013a", "P-T013b", "P-T014b", "P-T014c", "P-T014d"]
+    }
+  },
+
+  "metadata": {
+    "platform": "ascend950 (DAV_3510)",
+    "cores": 64,
+    "ub_size": "240KB",
+    "operator": "ClippedSwiglu",
+    "tiling_source": "op_host/clipped_swiglu_tiling_arch35.cpp",
+    "kernel_source": "op_kernel/arch35/clipped_swiglu_kernel.h",
+    "tiling_key_source": "op_kernel/arch35/clipped_swiglu_tiling_key.h",
+    "tiling_data_source": "op_kernel/arch35/clipped_swiglu_tiling_data.h",
+    "apt_source": "op_kernel/clipped_swiglu_apt.cpp",
+    "total_paths": 69,
+    "total_source_constraints": 36,
+    "total_groups": 4,
+    "reachable_paths": 69,
+    "disputed_paths": 0
+  }
+}

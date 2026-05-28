@@ -1,0 +1,137 @@
+{
+  "low_configs": [
+    {
+      "note": "UT kernel test shape (shortH) from gen_data.py & gen_tiling.py. batch*seq=3200, intermediate*2=5760 (half=2880). Used in fp16/fp32/bf16 kernel tests.",
+      "params": {
+        "dtype": "float16",
+        "ndim": 2,
+        "x_shape": [3200, 5760],
+        "dim": -1,
+        "interleaved": true,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "UT kernel test shape (longH) from gen_data.py & gen_tiling.py. batch*seq=3200, intermediate*2=23040 (half=11520). Used in fp16/fp32/bf16 kernel tests.",
+      "params": {
+        "dtype": "float16",
+        "ndim": 2,
+        "x_shape": [3200, 23040],
+        "dim": -1,
+        "interleaved": true,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Example shape from examples/test_aclnn_clipped_swiglu.cpp. Trivial small shape for demo purposes.",
+      "params": {
+        "dtype": "float32",
+        "ndim": 2,
+        "x_shape": [2, 32],
+        "dim": -1,
+        "interleaved": true,
+        "has_group_index": true
+      }
+    },
+    {
+      "note": "InferShape test shape from test_clipped_swiglu_infershape.cpp. Trivial test shape.",
+      "params": {
+        "dtype": "float16",
+        "ndim": 2,
+        "x_shape": [4, 4],
+        "dim": -1,
+        "interleaved": false,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (1D) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "float16",
+        "ndim": 1,
+        "x_shape": [5760],
+        "dim": 0,
+        "interleaved": false,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (3D) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "bfloat16",
+        "ndim": 3,
+        "x_shape": [2, 3200, 5760],
+        "dim": -2,
+        "interleaved": false,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (4D) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "float16",
+        "ndim": 4,
+        "x_shape": [2, 1, 1, 5760],
+        "dim": -1,
+        "interleaved": true,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (5D) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "float32",
+        "ndim": 5,
+        "x_shape": [2, 2, 2, 3200, 5760],
+        "dim": 0,
+        "interleaved": true,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (7D) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "bfloat16",
+        "ndim": 7,
+        "x_shape": [2, 2, 1, 1, 1, 3200, 5760],
+        "dim": 1,
+        "interleaved": true,
+        "has_group_index": false
+      }
+    },
+    {
+      "note": "Tiling test shape (7D, grouped) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "float16",
+        "ndim": 7,
+        "x_shape": [2, 2, 2, 2, 2, 3200, 5760],
+        "dim": 2,
+        "interleaved": false,
+        "has_group_index": true
+      }
+    },
+    {
+      "note": "Tiling test shape (8D, grouped) from test_clipped_swiglu_tiling.cpp",
+      "params": {
+        "dtype": "float32",
+        "ndim": 8,
+        "x_shape": [2, 2, 2, 2, 1, 1, 1, 2880],
+        "dim": 3,
+        "interleaved": false,
+        "has_group_index": true
+      }
+    }
+  ],
+  "sources": [
+    "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py",
+    "activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_tiling.py",
+    "activation/clipped_swiglu/tests/ut/op_kernel/test_clipped_swiglu.cpp",
+    "activation/clipped_swiglu/tests/ut/op_host/test_clipped_swiglu_infershape.cpp",
+    "activation/clipped_swiglu/tests/ut/op_host/test_clipped_swiglu_tiling.cpp",
+    "activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp",
+    "activation/clipped_swiglu/op_host/config/ascend910b/clipped_swiglu_binary.json",
+    "activation/clipped_swiglu/op_host/config/ascend910_93/clipped_swiglu_binary.json",
+    "activation/clipped_swiglu/op_host/config/ascend950/clipped_swiglu_binary.json"
+  ],
+  "note": "No confirmed network shapes from known transformer models (LLaMA, Qwen, Phi, etc.) were found in this codebase. The shapes above are unit test / example shapes. The binary config JSON files use dynamic shapes ([-2]) and do not specify concrete network shapes. The 2D shapes [3200, 5760] and [3200, 23040] appear to be arbitrary test sizes (batch*seq=3200 with intermediate half-dimensions 2880 and 11520), not validated against known model architectures. No ST (system test) Python files exist for clipped_swiglu in this codebase."
+}

@@ -1,0 +1,41 @@
+{
+  "status": "pass",
+  "checks": [
+    {
+      "id": "constraint_compliance",
+      "status": "pass",
+      "detail": "All 212 cases satisfy SC-09 (x_shape['shape'][normalized_dim] % 2 == 0). All 53 with_group cases (30 interleaved_with_group, 23 frontback_with_group) have groupNum present. isGroup/group_index/interleaved values are consistent with _group labels. No invalid combinations found."
+    },
+    {
+      "id": "coverage_completeness",
+      "status": "pass",
+      "detail": "All 4 groups have cases (interleaved_no_group: 97, interleaved_with_group: 30, frontback_no_group: 62, frontback_with_group: 23). All pairwise coverage is 100.0% across all groups. No missing_pairs_sample reported. Single-factor coverage: all expected values covered in every group (dtype 3/3, ndim 3-6/3-6, dim 2-3/2-3, alpha 2-3/2-3, limit 2/2, bias 2-3/2-3, data_range 3-5/3-5, x_shape 6-16/6-16, groupNum 3/3 where applicable)."
+    },
+    {
+      "id": "combination_reasonableness",
+      "status": "pass",
+      "detail": "Total 212 cases is within acceptable range for medium coverage. Group distribution proportional to parameter space: interleaved_no_group (97) > frontback_no_group (62) > interleaved_with_group (30) > frontback_with_group (23). This mirrors the number of free parameters per group (11 free params vs 12 vs 9 vs 10) and x_shape variants (16 vs 12 vs 7 vs 6). No group severely over/under represented."
+    },
+    {
+      "id": "source_cross_check",
+      "status": "pass",
+      "detail": "Spot-checked 6 cases: (1) interleaved_no_group with float32+1D_aligned -> P-T014a (pair-based core split), P-T013b (bUbFactor=1), P-K004a (interleaved tiling), P-K010a (blockCount=1 CopyIn), P-K011b (float DeInterleave). (2) frontback_no_group with shortH -> P-T013a (multi-batch UB, dimH=128 < hUbFactor), P-K005a (H split, core>1), P-K009a (double BxH loop). (3) interleaved_with_group with groupNum=1 -> P-T011b (isGroup_=1), P-K001a (init group buffers), P-K002a (ReduceAllVf), P-K004a (pair-based). All cases reach their intended code paths."
+    },
+    {
+      "id": "path_input_variable_in_params",
+      "status": "pass",
+      "detail": "All key input_variables from path_list.json completeness_checklist are represented in cases: isInterleaved/interleaved, isGroup, dtype, ndim (xDims_), dim, alpha, limit, bias, groupNum (in with_group groups), x_shape (shape with dimBatchSize/dim2H embedded). Internal-only variables (blockIdx_, realCoreNum_, hUbFactor_, tailNum, etc.) correctly excluded from case parameters as they are computed by the kernel/tiling, not user inputs."
+    }
+  ],
+  "issues": [],
+  "stats": {
+    "total_cases": 212,
+    "total_params": 11,
+    "by_group": {
+      "interleaved_no_group": 97,
+      "interleaved_with_group": 30,
+      "frontback_no_group": 62,
+      "frontback_with_group": 23
+    }
+  }
+}
