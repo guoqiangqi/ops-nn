@@ -115,11 +115,18 @@ static ge::graphStatus ComputeMultiCoreSplit(gert::TilingContext* context, ge::D
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);  // 32B
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? TYPE_SIZE_FP32 : TYPE_SIZE_FP16;
     tiling->totalNum = totalIdx;
-    if (totalIdx <= 0) {
-        OP_LOGE(context, "ApplyAdamax: totalIdx must > 0, got %ld", totalIdx);
+    alignElem = ubBlockSize / typeSize;          // fp32: 8, fp16: 16
+    // 空 tensor：按 README 语义返回 SUCCESS，发布零工作量的单核 tiling
+    // kernel 端 blockLength_ = totalNum - blockFactor*blockIdx = 0，安全短路
+    if (totalIdx == 0) {
+        tiling->blockFactor = 0;
+        usedCoreNum = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (totalIdx < 0) {
+        OP_LOGE(context, "ApplyAdamax: totalIdx must >= 0, got %ld", totalIdx);
         return ge::GRAPH_FAILED;
     }
-    alignElem = ubBlockSize / typeSize;          // fp32: 8, fp16: 16
     if (totalIdx < alignElem) {
         tiling->blockFactor = totalIdx;
         usedCoreNum = 1;

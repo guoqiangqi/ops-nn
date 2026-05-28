@@ -48,7 +48,7 @@
  *   T09 ubFactor != 0 and aligned to 256
  *   T10 totalNum field correctness for >1M elements
  *   T11 0-dim scalar var (rank == 0)            -> EnsureNotScalar promotes to {1}, SUCCESS
- *   T12 Empty Tensor (totalIdx == 0)            -> ComputeMultiCoreSplit FAILED branch
+ *   T12 Empty Tensor (totalIdx == 0)            -> SUCCESS with zero-work tiling
  */
 
 #include <gtest/gtest.h>
@@ -374,14 +374,14 @@ TEST_F(TestApplyAdaMaxTiling, apply_adamax_zero_dim_scalar_var)
 }
 
 // =====================================================================
-// T12 Empty Tensor (totalIdx == 0) -> totalIdx <= 0 branch FAILED.
-// Closes L119-L120 coverage of ComputeMultiCoreSplit.
-// Note: README states empty Tensor should "return success without
-// computation", but the current tiling implementation rejects totalIdx==0.
-// This UT pins the actually implemented behavior (FAILED path).
+// T12 Empty Tensor (totalIdx == 0) -> SUCCESS with zero-work tiling.
+// Per README: empty Tensor "return success without computation".
+// blockFactor == 0 makes kernel-side blockLength_ short to 0 -> no DMA / VEC ops.
 // =====================================================================
-TEST_F(TestApplyAdaMaxTiling, apply_adamax_empty_tensor_failed)
+TEST_F(TestApplyAdaMaxTiling, apply_adamax_empty_tensor_success)
 {
     auto result = DoApplyAdaMaxValidCase({0}, ge::DT_FLOAT, /*useLocking=*/false);
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.totalNum, 0);
+    EXPECT_EQ(result.blockFactor, 0);
 }
