@@ -3,6 +3,7 @@
     "op_list": [
       {
         "bin_filename": "RotateQuant_bf16_int4",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/29/0",
         "inputs": [
           {
             "name": "x",
@@ -82,6 +83,7 @@
       },
       {
         "bin_filename": "RotateQuant_bf16_int8",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/2/0",
         "inputs": [
           {
             "name": "x",
@@ -161,6 +163,7 @@
       },
       {
         "bin_filename": "RotateQuant_fp16_int4",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/29/0",
         "inputs": [
           {
             "name": "x",
@@ -181,7 +184,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "float16",
+            "dtype": "bfloat16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -240,6 +243,7 @@
       },
       {
         "bin_filename": "RotateQuant_fp16_int8",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/2/0",
         "inputs": [
           {
             "name": "x",
@@ -260,7 +264,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "float16",
+            "dtype": "bfloat16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
