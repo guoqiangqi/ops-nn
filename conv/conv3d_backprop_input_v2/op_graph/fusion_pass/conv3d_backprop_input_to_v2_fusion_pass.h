@@ -111,8 +111,8 @@ private:
         const std::string& name, ge::Format format, ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc);
 
     bool CreateOutputWithTranspose(
-        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBpInputV2,
-        ge::GNode* conv3dBpInputV2Node, ge::es::EsTensorHolder& transOutput);
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBpInputV2, ge::GNode* conv3dBpInputV2Node,
+        ge::es::EsTensorHolder& transOutput);
 
     ge::TensorDesc srcInSizeDesc;
     ge::TensorDesc srcFltDesc;

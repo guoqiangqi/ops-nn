@@ -24,7 +24,6 @@ using namespace ge::es;
 using namespace fusion;
 using namespace Conv3DBackpropInputToV2;
 
-
 static std::vector<int64_t> CalcTransposeShape(const std::vector<int64_t>& inputShape, const std::vector<int32_t>& perm)
 {
     std::vector<int64_t> retShape;
@@ -130,7 +129,8 @@ bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
         return false;
     }
 
-    isDynamic = srcFltDesc.GetShape().GetShapeSize() == -1 || srcDedyDesc.GetShape().GetShapeSize() == -1 || srcOutDesc.GetShape().GetShapeSize() == -1;
+    isDynamic = srcFltDesc.GetShape().GetShapeSize() == -1 || srcDedyDesc.GetShape().GetShapeSize() == -1 ||
+                srcOutDesc.GetShape().GetShapeSize() == -1;
     if (isDynamic) {
         OP_LOGD(CONV3D_BACKPROP_INPUT.GetString(), "Transpose not needed: dynamic shape detected");
         return false;
@@ -185,13 +185,13 @@ bool Conv3DBackpropInputToV2FusionPass::CreateTransposeNode(
     TensorDesc inDesc;
     producer->GetOutputDesc(input.GetProducerOutIndex(), inDesc);
     auto transposeNode = CompliantNodeBuilder(graph)
-                     .OpType("Transpose")
-                     .Name(name.c_str())
-                     .IrDefInputs(
-                         {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                          {"perm", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                      .Build();
+                             .OpType("Transpose")
+                             .Name(name.c_str())
+                             .IrDefInputs(
+                                 {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"perm", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
     if (AddEdgeAndUpdatePeerDesc(*graph, *producer, 0, transposeNode, 0) != GRAPH_SUCCESS) {
         OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Add edge for transpose input failed");
         return false;
@@ -223,8 +223,9 @@ bool Conv3DBackpropInputToV2FusionPass::CreateTransposeNode(
     return true;
 }
 
-bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBpInputV2,
-    ge::GNode* conv3dBpInputV2Node, ge::es::EsTensorHolder& transOutput)
+bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
+    ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBpInputV2, ge::GNode* conv3dBpInputV2Node,
+    ge::es::EsTensorHolder& transOutput)
 {
     TensorDesc outNcdhwDesc;
     outNcdhwDesc.SetDataType(srcOutDesc.GetDataType());
@@ -235,8 +236,9 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(ge::es::EsGrap
     outNcdhwDesc.SetOriginFormat(Format::FORMAT_NCDHW);
     conv3dBpInputV2Node->UpdateOutputDesc(OUTPUT_INDEX, outNcdhwDesc);
     TensorDesc transOutDesc;
-    if (!CreateTransposeNode(builder, conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "output_transpose",
-                             srcOutDesc.GetFormat(), transOutput, transOutDesc)) {
+    if (!CreateTransposeNode(
+            builder, conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "output_transpose", srcOutDesc.GetFormat(), transOutput,
+            transOutDesc)) {
         OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Create output transpose node failed");
         return false;
     }
@@ -249,36 +251,33 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
     std::vector<int64_t> strides, pads, dilations;
     int64_t groups = 0, implMode = 0;
     std::string fmt;
-    if (!GetNodeAttrs(convBpInputNode, strides, pads, dilations, groups, fmt, implMode))
+    if (!GetNodeAttrs(convBpInputNode, strides, pads, dilations, groups, fmt, implMode)){
+        OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "GetNodeAttrs failed");
         return nullptr;
-
+    }
+        
     bool needTranspose = CheckTransposeNeeded(convBpInputNode);
 
-    // 创建输入 placeholder
     auto builder = EsGraphBuilder("replacement");
     auto [inputSize, filter, dedy] = builder.CreateInputs<3>();
     SetPlaceholderDesc(inputSize, 0, srcInSizeDesc);
     SetPlaceholderDesc(filter, 0, srcFltDesc);
     SetPlaceholderDesc(dedy, 0, srcDedyDesc);
 
-    std::string finalFmt = fmt;
+    std::string finalFmt = needTranspose ? "NCDHW":fmt;
     EsTensorHolder transFlt = filter, transDedy = dedy;
     std::vector<int64_t> transStrides = strides, transDils = dilations;
     TensorDesc transFltDesc = srcFltDesc, transDedyDesc = srcDedyDesc;
     if (needTranspose) {
-        if (!CreateTransposeNode(builder, filter, FILTER_TRANSPOSE_PERM, "filter_transpose",
-                                 Format::FORMAT_NCDHW, transFlt, transFltDesc)) {
-            OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Create filter transpose node failed");
-            return nullptr;
-        }
-        if (!CreateTransposeNode(builder, dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose",
-                                 Format::FORMAT_NCDHW, transDedy, transDedyDesc)) {
-            OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Create dedy transpose node failed");
+        if (!CreateTransposeNode(
+                builder, filter, FILTER_TRANSPOSE_PERM, "filter_transpose", Format::FORMAT_NCDHW, transFlt,transFltDesc) ||
+            !CreateTransposeNode(
+                builder, dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose", Format::FORMAT_NCDHW, transDedy, transDedyDesc)) {
+            OP_LOGE(CONV3D_BACKPROP_INPUT.GetString(), "Create  transpose node failed");
             return nullptr;
         }
         std::rotate(transStrides.begin() + 1, transStrides.begin() + 4, transStrides.end());
         std::rotate(transDils.begin() + 1, transDils.begin() + 4, transDils.end());
-        finalFmt = "NCDHW";
     }
 
     bool hf32 = srcDedyDesc.GetDataType() == DataType::DT_FLOAT && implMode == HF32_PRECISION_MODE_INT;
