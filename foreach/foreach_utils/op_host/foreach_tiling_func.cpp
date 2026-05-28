@@ -310,15 +310,6 @@ static ge::graphStatus Tiling4ForeachReciprocalTiling(gert::TilingContext* conte
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ROUND_OFF_NUM_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachSigmoidTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -351,15 +342,6 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachSubScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SUB_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachTanTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -390,27 +372,6 @@ static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* cont
 
 static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
 {
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContext* context)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
-
-    auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();
-    compileInfoPtr->aivCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfoPtr->aicCoreNum = ascendcPlatform.GetCoreNumAic();
-    compileInfoPtr->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -610,10 +571,6 @@ IMPL_OP_OPTILING(ForeachReciprocal)
     .Tiling(Tiling4ForeachReciprocalTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachRoundOffNumber)
-    .Tiling(Tiling4ForeachRoundOffNumberTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
 IMPL_OP_OPTILING(ForeachSigmoid)
     .Tiling(Tiling4ForeachSigmoidTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
@@ -628,10 +585,6 @@ IMPL_OP_OPTILING(ForeachSinh)
 
 IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSubScalarList)
-    .Tiling(Tiling4ForeachSubScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachTan)
