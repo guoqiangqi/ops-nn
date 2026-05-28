@@ -318,25 +318,6 @@ check_arch() {
 }
 
 get_opts() {
-  local _has_valid_cmd=0
-  for _arg in "$@"; do
-    case "$_arg" in
-      --full|--upgrade|--uninstall)
-        _has_valid_cmd=1
-        break
-        ;;
-      --check)
-        _has_valid_cmd=1
-        IS_CHECK="y"
-        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
-        # DEBUG_START: remove before merge
-        debug_log "Parsed --check, IS_CHECK=${IS_CHECK}, CONFLICT_CMD_NUMS=${CONFLICT_CMD_NUMS}"
-        # DEBUG_END
-        break
-        ;;
-    esac
-  done
-
   i=0
   while true
   do
@@ -352,7 +333,7 @@ get_opts() {
     shift 1
   done
 
-  if [ "$*" = "" ] && [ "$_has_valid_cmd" -eq 0 ]; then
+  if [ "$*" = "" ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
  only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
@@ -380,6 +361,11 @@ get_opts() {
         shift
         ;;
       --check)
+        IS_CHECK="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        # DEBUG_START: remove before merge
+        debug_log "Parsed --check, IS_CHECK=${IS_CHECK}, CONFLICT_CMD_NUMS=${CONFLICT_CMD_NUMS}"
+        # DEBUG_END
         shift
         ;;
       --install-path=*)
