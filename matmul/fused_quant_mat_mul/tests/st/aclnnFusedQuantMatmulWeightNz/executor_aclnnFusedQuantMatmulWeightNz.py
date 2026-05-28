@@ -168,7 +168,7 @@ class PyAclnnFusedQuantMatmul(AclnnBaseApi):
             input_args[8] = TensorPtr()
         
         input_args[9] = TensorPtr()
-        input_args[11] = ctypes.c_long(0) # groupSize
+        input_args[13] = ctypes.c_long(0) # groupSize
         
         input_args.extend(output_packages)
         return input_args, output_packages

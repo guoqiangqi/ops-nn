@@ -18,18 +18,14 @@
 #include <cstdint>
 #include <string>
 #include <tiling/platform/platform_ascendc.h>
-#include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_compile_info.h"
 
 namespace optiling {
-const std::initializer_list<NpuArch> AdvancedArch = {NpuArch::DAV_3510, NpuArch::DAV_RESV};
-
 class PlatformUtil {
-  public:
-    static void ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info);
-    static bool IsAdvancedArch(NpuArch arch);
+ public:
+  static void ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info);
 
-  private:
-    static void GetLocalMemSize(fe::PlatFormInfos &platform_info, const std::string &lable, const std::string &mem_type, uint64_t &size);
+ private:
+  static void GetLocalMemSize(fe::PlatFormInfos &platform_info, const std::string &lable, const std::string &mem_type, uint64_t &size);
 };
-} // namespace optiling
+}

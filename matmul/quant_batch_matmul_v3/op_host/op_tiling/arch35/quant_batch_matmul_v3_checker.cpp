@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_checker.cpp
+ * \file quant_batch_matmul_v3_checker.cc
  * \brief
  */
 
@@ -203,8 +203,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
         context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr) {
         OP_TILING_CHECK(!CheckScaleDtypeWithPertoken(),
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check scale dtype with pertokenScale."),
-            return false);
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check scale dtype with pertoken failed"), return false);
     } else {
         OP_TILING_CHECK(
             isFp4,
@@ -665,7 +664,7 @@ bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
 
 bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
 {
-    // Both inner axes must be even for FLOAT4 packing.
+    // mod by 2 to check if it is an even number
     OP_TILING_CHECK(dimValueOfMKN[X2_INNER_IDX] % 2 != 0 || dimValueOfMKN[X1_INNER_IDX] % 2 != 0,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "x1 inner, x2 inner",
@@ -803,11 +802,11 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
                                                const gert::StorageShape *pertokenShape) const
 {
     auto biasDimNum = biasShape.GetDimNum();
-    // Validate the [batch, 1, n] bias layout.
+    // 3 dim bias case
     if (biasDimNum == BIAS_THREE_DIM) {
-        auto biasFirstDim = static_cast<uint64_t>(biasShape.GetDim(0));
-        auto biasSecondDim = static_cast<uint64_t>(biasShape.GetDim(1));
-        auto biasThirdDim = static_cast<uint64_t>(biasShape.GetDim(2));
+        auto biasFirstDim = static_cast<uint64_t>(biasShape.GetDim(0)); // using index 0 to get bias first dim value
+        auto biasSecondDim = static_cast<uint64_t>(biasShape.GetDim(1)); // using index 1 to get bias second dim value
+        auto biasThirdDim = static_cast<uint64_t>(biasShape.GetDim(2)); // using index 2 to get bias third dim value
         OP_TILING_CHECK(biasFirstDim != inputParams_.batchC,
                         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                             inputParams_.opName, "biasFirstDim, batchC",
@@ -937,8 +936,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
         return false);
     if (pertokenShape != nullptr) {
         OP_TILING_CHECK(!PerTokenDimValueCheck(scaleShape, pertokenShape),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check perTokenScale shape."),
-                        return false);
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check perTokenShape failed"), return false);
     }
 
     if (inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4) {
@@ -963,9 +961,9 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
                                            const gert::StorageShape *pertokenShape,
                                            const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto& x1Shape = *mandatoryShape[0];
-    auto& x2Shape = *mandatoryShape[1];
-    auto& scaleShape = *mandatoryShape[2];
+    auto &x1Shape = *mandatoryShape[0]; // using index 0 to get x1Shape
+    auto &x2Shape = *mandatoryShape[1]; // using index 1 to get x2Shape
+    auto &scaleShape = *mandatoryShape[2]; // using index 2 to get scaleShape
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, offsetShape, outDimNum) ||
