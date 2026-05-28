@@ -25,24 +25,24 @@ static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESVERVED_SIZE = 2048;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t THRESHOLD= 2;
+static constexpr int64_t THRESHOLD = 2;
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
-    baseData.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE; 
-    baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
-    baseData.totalCoreNum = coreNum_; 
-    baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
+    baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+    baseData.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
+    baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE;
+    baseData.totalCoreNum = coreNum_;
+    baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
-    int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes; 
-    int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes; 
+    int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes;
+    int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
 
-    baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2); 
+    baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
 
-    baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;  
+    baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
     baseData.inputNCSize = inputData.nX * inputData.cX;
 
     baseData.isPad = 0;
@@ -72,17 +72,56 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
+    std::cout<<"==============IsCapable============"<<std::endl;
     InitializationVars();
-    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
-    {
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
-    if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        return false;
-    }
+
+    // int64_t gradDataCount = inputData.nGrad * inputData.cGrad * inputData.dGrad * inputData.hGrad * inputData.wGrad;
+    // if (gradDataCount < 2560) {
+ 	//     return false;
+ 	// }
+    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
+    //     baseData.dProBatchSize >= inputData.dGrad) {
+    //     std::cout<<"==============ProBatchSize > Grad============"<<std::endl;
+    //     return false;
+    // }
+    // if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    //     std::cout<<"==============dDilation============"<<std::endl;
+    //     return false;
+    // }
+
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+ 	if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
+        std::cout<<"==============<int64_t>============"<<std::endl;
+ 	    return false;
+ 	}
+
+    // std::cout<<"==============std::min(inputData.dStride, inputData.dX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.dStride, inputData.dX)) <<std::endl;
+
+    // std::cout<<"==============inputData.dKernel / std::min(inputData.dStride, inputData.dX)============"<<std::endl;
+    // std::cout<< (inputData.dKernel / std::min(inputData.dStride, inputData.dX)) <<std::endl;
+
+    // std::cout<<"==============std::min(inputData.hStride, inputData.hX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.hStride, inputData.hX)) <<std::endl;
+
+    // std::cout<<"==============inputData.hKernel / std::min(inputData.hStride, inputData.hX)============"<<std::endl;
+    // std::cout<< (inputData.hKernel / std::min(inputData.hStride, inputData.hX)) <<std::endl;
+
+    // std::cout<<"==============std::min(inputData.wStride, inputData.wX)============"<<std::endl;
+    // std::cout<< (std::min(inputData.wStride, inputData.wX)) <<std::endl;
+
+    // std::cout<<"==============inputData.wKernel / std::min(inputData.wStride, inputData.wX)============"<<std::endl;
+    // std::cout<< (inputData.wKernel / std::min(inputData.wStride, inputData.wX)) <<std::endl;
+
+
+ 	// if ((std::max(inputData.dKernel / std::min(inputData.dStride, inputData.dX),  static_cast<int64_t>(1)) * std::max(inputData.hKernel / std::min(inputData.hStride, inputData.hX),  static_cast<int64_t>(1)) 
+ 	//              * std::max(inputData.wKernel / std::min(inputData.wStride, inputData.wX),  static_cast<int64_t>(1))) < 1) {
+ 	//   	return false;
+ 	// }
+
     // ub is not enough
     splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
@@ -98,25 +137,27 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange, splitData.isFull);
 }
-
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
-    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData.dKernel - 1, inputData.dStride); 
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride); 
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride); 
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
+    int64_t dInputInner = std::min(
+        Ops::Base::CeilDiv(splitData.dOutputInner + inputData.dKernel - 1, inputData.dStride), inputData.dGrad);
+    int64_t hInputInner = std::min(
+        Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride), inputData.hGrad);
+    int64_t wInputInner = std::min(
+        Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride), inputData.wGrad);
+    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
-    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;   
+    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
@@ -124,12 +165,13 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsMeetTargetCoreNum() const
 {
-    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
+    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);
     int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
     int64_t tmpDOutputOuter = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputInner);
     int64_t tmpHighAxisOutputOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
 
-    return tmpDOutputOuter * tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >= baseData.coreUsedForBestPerformance;
+    return tmpDOutputOuter * tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >=
+           baseData.coreUsedForBestPerformance;
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsMeetUBSize()
@@ -174,11 +216,12 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitNC()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
 {
+    std::cout<<"==============TrySplitAlignD=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.hOutputInner = inputData.hX;
     splitData.wOutputInner = inputData.wX;
     int64_t halfInput = inputData.dX / 2;
-    splitData.dOutputInner = inputData.dStride; 
+    splitData.dOutputInner = inputData.dStride;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
         int64_t right = Ops::Base::CeilDiv(halfInput, inputData.dStride);
@@ -186,7 +229,7 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.dOutputInner = mid * inputData.dStride;
+            splitData.dOutputInner = std::min(mid * inputData.dStride, inputData.dX);
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -196,15 +239,18 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
             }
         }
 
-        splitData.dOutputInner = bestSplit * inputData.dStride; 
+        splitData.dOutputInner = std::min(bestSplit * inputData.dStride, inputData.dX);
+        std::cout<<"==============TrySplitAlignD=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignD=======false========="<<std::endl;
         return false;
     }
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
 {
+    std::cout<<"==============TrySplitAlignH=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.dOutputInner = inputData.dX;
     splitData.wOutputInner = inputData.wX;
@@ -228,15 +274,18 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
             }
         }
 
-        splitData.hOutputInner = bestSplit * inputData.hStride;
+        splitData.hOutputInner = std::min(bestSplit * inputData.hStride, inputData.hX);
+        std::cout<<"==============TrySplitAlignH=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignH=======false========="<<std::endl;
         return false;
     }
 }
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
 {
+    std::cout<<"==============TrySplitAlignW=======start========="<<std::endl;
     splitData.highAxisInner = 1;
     splitData.hOutputInner = inputData.hStride;
     splitData.dOutputInner = inputData.dStride;
@@ -259,9 +308,11 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
             }
         }
 
-        splitData.wOutputInner = bestSplit * inputData.wStride;
+        splitData.wOutputInner = std::min(bestSplit * inputData.wStride, inputData.wX);
+        std::cout<<"==============TrySplitAlignW=======true========="<<std::endl;
         return true;
     } else {
+        std::cout<<"==============TrySplitAlignW=======false========="<<std::endl;
         return false;
     }
 }
@@ -279,11 +330,12 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SplitUnalignDHW()
         splitData.dOutputInner = inputData.dX;
     }
 
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
+    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);
     splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
     splitData.dOutputOuter = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputInner);
 
-    while (splitData.hOutputInner != 1 || splitData.dOutputInner != 1 || splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+    while (splitData.hOutputInner != 1 || splitData.dOutputInner != 1 ||
+           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
             DynamicAdjustmentDWH();
         } else {
@@ -301,7 +353,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DynamicAdjustmentDWH()
         splitData.dOutputOuter++;
         splitData.dOutputInner = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputOuter);
         return;
-    } 
+    }
     if (splitData.hOutputInner != 1) {
         splitData.hOutputOuter++;
         splitData.hOutputInner = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputOuter);
@@ -313,8 +365,9 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DynamicAdjustmentDWH()
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
 {
-    splitData.isCheckRange = 0; 
+    splitData.isCheckRange = 0;
     if (TrySplitNC()) {
+        splitData.isFull = 1;
         return;
     }
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
@@ -339,9 +392,9 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
-    int64_t tempWOutputTail = inputData.wX % splitData.wOutputInner; 
-    splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail; 
+    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);
+    int64_t tempWOutputTail = inputData.wX % splitData.wOutputInner;
+    splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
 
     splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
     int64_t tempHOutputTail = inputData.hX % splitData.hOutputInner;
@@ -358,11 +411,12 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoUBTiling()
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter * splitData.dOutputOuter; 
-    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum); 
-    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum); 
+    splitData.totalBaseBlockNum =
+        splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter * splitData.dOutputOuter;
+    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
+    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum =
-        splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); 
+        splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::PrintBaseData() const
@@ -427,45 +481,45 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::PrintSplitData() const
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::SetTilingData()
 {
-    tilingData->dArgmax=inputData.dGrad;
-    tilingData->hArgmax=inputData.hGrad;
-    tilingData->wArgmax=inputData.wGrad;
-    tilingData->dOutput=inputData.dX;
-    tilingData->hOutput=inputData.hX;
-    tilingData->wOutput=inputData.wX;
-    tilingData->dKernel=inputData.dKernel;
-    tilingData->hKernel=inputData.hKernel;
-    tilingData->wKernel=inputData.wKernel;
-    tilingData->dStride=inputData.dStride;
-    tilingData->hStride=inputData.hStride;
-    tilingData->wStride=inputData.wStride;
-    tilingData->padD=inputData.dPad;
-    tilingData->padH=inputData.hPad;
-    tilingData->padW=inputData.wPad;
-    tilingData->dilationD=inputData.dDilation;
-    tilingData->dilationH=inputData.hDilation;
-    tilingData->dilationW=inputData.wDilation;
-    tilingData->highAxisInner=splitData.highAxisInner;
-    tilingData->highAxisTail=splitData.highAxisTail;
-    tilingData->highAxisOuter=splitData.highAxisOuter;
-    tilingData->dOutputInner=splitData.dOutputInner;
-    tilingData->dOutputTail=splitData.dOutputTail;
-    tilingData->dOutputOuter=splitData.dOutputOuter;
-    tilingData->hOutputInner=splitData.hOutputInner;
-    tilingData->hOutputTail=splitData.hOutputTail;
-    tilingData->hOutputOuter=splitData.hOutputOuter;
-    tilingData->wOutputInner=splitData.wOutputInner;
-    tilingData->wOutputTail=splitData.wOutputTail;
-    tilingData->wOutputOuter=splitData.wOutputOuter;
-    tilingData->normalCoreProcessNum=splitData.normalCoreProcessNum;
-    tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum;
-    tilingData->usedCoreNum=splitData.usedCoreNum;
-    tilingData->outputBufferSize=splitData.outputBufferSize;
-    tilingData->gradBufferSize=splitData.gradBufferSize;
-    tilingData->argmaxBufferSize=splitData.argmaxBufferSize;
-    tilingData->dProBatchSize=baseData.dProBatchSize;
-    tilingData->hProBatchSize=baseData.hProBatchSize;
-    tilingData->wProBatchSize=baseData.wProBatchSize;
+    tilingData->dArgmax = inputData.dGrad;
+    tilingData->hArgmax = inputData.hGrad;
+    tilingData->wArgmax = inputData.wGrad;
+    tilingData->dOutput = inputData.dX;
+    tilingData->hOutput = inputData.hX;
+    tilingData->wOutput = inputData.wX;
+    tilingData->dKernel = inputData.dKernel;
+    tilingData->hKernel = inputData.hKernel;
+    tilingData->wKernel = inputData.wKernel;
+    tilingData->dStride = inputData.dStride;
+    tilingData->hStride = inputData.hStride;
+    tilingData->wStride = inputData.wStride;
+    tilingData->padD = inputData.dPad;
+    tilingData->padH = inputData.hPad;
+    tilingData->padW = inputData.wPad;
+    tilingData->dilationD = inputData.dDilation;
+    tilingData->dilationH = inputData.hDilation;
+    tilingData->dilationW = inputData.wDilation;
+    tilingData->highAxisInner = splitData.highAxisInner;
+    tilingData->highAxisTail = splitData.highAxisTail;
+    tilingData->highAxisOuter = splitData.highAxisOuter;
+    tilingData->dOutputInner = splitData.dOutputInner;
+    tilingData->dOutputTail = splitData.dOutputTail;
+    tilingData->dOutputOuter = splitData.dOutputOuter;
+    tilingData->hOutputInner = splitData.hOutputInner;
+    tilingData->hOutputTail = splitData.hOutputTail;
+    tilingData->hOutputOuter = splitData.hOutputOuter;
+    tilingData->wOutputInner = splitData.wOutputInner;
+    tilingData->wOutputTail = splitData.wOutputTail;
+    tilingData->wOutputOuter = splitData.wOutputOuter;
+    tilingData->normalCoreProcessNum = splitData.normalCoreProcessNum;
+    tilingData->tailCoreProcessNum = splitData.tailCoreProcessNum;
+    tilingData->usedCoreNum = splitData.usedCoreNum;
+    tilingData->outputBufferSize = splitData.outputBufferSize;
+    tilingData->gradBufferSize = splitData.gradBufferSize;
+    tilingData->argmaxBufferSize = splitData.argmaxBufferSize;
+    tilingData->dProBatchSize = baseData.dProBatchSize;
+    tilingData->hProBatchSize = baseData.hProBatchSize;
+    tilingData->wProBatchSize = baseData.wProBatchSize;
 }
 
 ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
