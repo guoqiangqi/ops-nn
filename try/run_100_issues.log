@@ -1,2 +1,0 @@
-[skip 001] edge-A1-R                      shape=(1, 8) axes=(0,) dt=fp32: tiling returned None (no feasible / out of range)
-[skip 025] drop-R1-becomes-A              shape=(4, 1, 5) axes=(1,) dt=fp32: tiling returned None (no feasible / out of range)
