@@ -678,7 +678,7 @@ check_dependencies() {
   debug_log "TARGET_SHARED_INFO_DIR=${TARGET_SHARED_INFO_DIR}"
   # DEBUG_END
 
-  logandprint "[INFO]: Start checking build dependencies from ${version_info_file}"
+  logandprint "[INFO]: Start checking dependencies from ${version_info_file}"
 
   if [ ! -f "${version_info_file}" ]; then
     logandprint "[ERROR]: version.info not found at ${version_info_file}"
@@ -686,14 +686,20 @@ check_dependencies() {
   fi
 
   local dep_lines
-  dep_lines=$(grep "^required_build_package_" "${version_info_file}")
+  dep_lines=$(grep -E "^(required_package_|required_build_package_)" "${version_info_file}")
+
+  if [ -z "${dep_lines}" ]; then
+    debug_log "No dependency lines found"
+    logandprint "[INFO]: All dependency checks passed."
+    return 0
+  fi
 
   # DEBUG_START: remove before merge
   debug_log "Found dependency lines: $(echo "${dep_lines}" | wc -l)"
   # DEBUG_END
 
   while IFS= read -r line; do
-    local component=$(echo "${line}" | sed -n 's/^required_build_package_\(.*\)_version=.*/\1/p')
+    local component=$(echo "${line}" | sed -n 's/^required_\(build_\)\{0,1\}package_\(.*\)_version=.*/\2/p')
     local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
 
     if [ -z "${component}" ] || [ -z "${req_version}" ]; then
