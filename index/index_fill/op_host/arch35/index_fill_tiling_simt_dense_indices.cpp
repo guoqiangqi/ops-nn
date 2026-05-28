@@ -52,14 +52,12 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
 {
     // indicesUbFactor进一步细化设置，indicesUbFactor要尽量大，如此才能更有效的达到去重和防同地址写冲突的效果；同时，尽量多的核并行处理。
     int64_t indicesFactor = std::min(indicesUbFactor, indicesNum);
-    while (indicesFactor > INDICES_UB_FACTOR_MIN_THRESHOLD && indicesFactor > n + DUP_ELEMENTS_MIN_THRESHOLD) {
+    int64_t minThreshold = std::max(INDICES_UB_FACTOR_MIN_THRESHOLD, n + DUP_ELEMENTS_MIN_THRESHOLD);
+    if (indicesFactor > minThreshold) {
         int64_t totalBlocks = Ops::Base::CeilDiv(indicesNum, indicesFactor);
-        if (totalBlocks * TWO > coreNum_) {
-            break;
+        if (totalBlocks * TWO <= coreNum_) {
+            indicesFactor = minThreshold;
         }
-
-        // 说明每次ub处理，最少有256个重复元素.
-        indicesFactor = std::max(n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
     }
     return indicesFactor;
 }
