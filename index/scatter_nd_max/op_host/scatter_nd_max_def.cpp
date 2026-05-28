@@ -60,7 +60,6 @@ class ScatterNdMax : public OpDef {
       .PrecisionReduceFlag(true);
 
     this->AICore().AddConfig("ascend950", aicore_config);
-    this->AICore().AddConfig("mc62cm12a", aicore_config); //
   }
 };
 
