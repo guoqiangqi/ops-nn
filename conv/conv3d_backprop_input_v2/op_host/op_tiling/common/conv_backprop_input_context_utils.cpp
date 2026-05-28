@@ -494,19 +494,6 @@ static void GetNCDHWShape(const T &origin_shape, Shape &ncdhw_shape, const ge::F
 
 static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
 {
-  // mdc场景不支持outputPadding>1
-  if (IsSocVersionFuse(context)) {
-    OP_CHECK_IF
-      (otherParams.output_padding.output_padding_d != 0 ||
-       otherParams.output_padding.output_padding_h != 0 || 
-       otherParams.output_padding.output_padding_w != 0,
-      OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding_d, output_padding_h and output_padding_w", 
-        (std::to_string(otherParams.output_padding.output_padding_d) + ", " + 
-         std::to_string(otherParams.output_padding.output_padding_h) + " and " + 
-         std::to_string(otherParams.output_padding.output_padding_w)).c_str(), 
-        "The value of output_padding_d, output_padding_h and output_padding_w of C must be 0"),
-      return false);
-  }
   // outputPadding值需要小于同维度dilation或stride
   OP_CHECK_IF(
     (otherParams.output_padding.output_padding_d >= runInfoV2.stride_d && otherParams.output_padding.output_padding_d >= runInfoV2.dilation_d),
