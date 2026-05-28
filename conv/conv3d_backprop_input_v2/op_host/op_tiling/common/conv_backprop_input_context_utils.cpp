@@ -495,9 +495,12 @@ static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBp
       (otherParams.output_padding.output_padding_d != 0 ||
        otherParams.output_padding.output_padding_h != 0 || 
        otherParams.output_padding.output_padding_w != 0,
-          OP_LOGE(context, "output_padding_d [%d] output_padding_h [%d] or output_padding_w [%d] must all equal to zero",
-            otherParams.output_padding.output_padding_d, otherParams.output_padding.output_padding_h, otherParams.output_padding.output_padding_w),
-            return false);
+      OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding_d, output_padding_h and output_padding_w", 
+        (std::to_string(otherParams.output_padding.output_padding_d) + " , " + 
+         std::to_string(otherParams.output_padding.output_padding_h) + " and " + 
+         std::to_string(otherParams.output_padding.output_padding_w)).c_str(), 
+        "The value of output_padding_d, output_padding_h and output_padding_w of C must be 0"),
+      return false);
   }
   // outputPadding值需要小于同维度dilation或stride
   OP_CHECK_IF(
@@ -939,7 +942,7 @@ static bool CheckInputSizeAllZero(gert::TilingContext *context, bool &allzero) {
   size_t input_size_dim_num = static_cast<size_t>(input_size->GetOriginShape().GetShapeSize());
   OP_CHECK_IF(input_size_dim_num != K_ORI_SHAPE_DIM_3D && input_size_dim_num != K_ORI_SHAPE_DIM_2D, 
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input_size", std::to_string(input_size_dim_num).c_str(), 
-              "The shape dim of input size must be 4d or 5d"), 
+              "The shape dim of input size must be within the range {4, 5}"), 
             return false);
   auto dtype = context->GetInputDesc(INPUT_SIZE_INDEX)->GetDataType();
   if (dtype == ge::DT_INT32) {

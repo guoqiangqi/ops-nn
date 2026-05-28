@@ -428,7 +428,7 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
 
     OP_TILING_CHECK(
         (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input_size", ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str(), 
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "input_size", ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str(), 
             "The dtype of input_size must be within the range {DT_INT32, DT_INT64}"),
         return false);
     if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, flags.hif8flag, flags.fp8e4m3flag)) {
