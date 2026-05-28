@@ -120,12 +120,15 @@ inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-    auto gradWeightDesc = context->GetOptionalOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
-    if (gradWeightDesc != nullptr) {
-        auto gradWeightDtype = gradWeightDesc->GetDataType();
-        if (gradWeightDtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
-            return ge::GRAPH_FAILED;
+    size_t outputNum = context->GetOutputShapeNum();
+    if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX) {
+        auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
+        if (gradWeightDesc != nullptr) {
+            auto gradWeightDtype = gradWeightDesc->GetDataType();
+            if (gradWeightDtype != ge::DataType::DT_FLOAT) {
+                OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
     
@@ -268,9 +271,11 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
     }
     
     auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
-    auto gradWeightShape = context->GetOptionalOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
     
-    if (gradWeightShape != nullptr && topkWeightShape != nullptr) {
+    size_t outputNum = context->GetOutputShapeNum();
+    if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX && topkWeightShape != nullptr) {
+        auto gradWeightShape = context->GetOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
+        
         size_t gradWeightDimNum = gradWeightShape->GetStorageShape().GetDimNum();
         size_t topkWeightDimNum = topkWeightShape->GetStorageShape().GetDimNum();
         
@@ -334,7 +339,7 @@ inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t total
     
     uint32_t truncValue = 0;
     auto groupIndexData = groupIndexTensor->GetData<int64_t>();
-    size_t groupNum = groupIndexTensor->GetShape()->GetStorageShape().GetDim(0);
+    size_t groupNum = groupIndexTensor->GetStorageShape().GetDim(0);
     
     for (size_t i = 0; i < groupNum; i++) {
         truncValue += static_cast<uint32_t>(groupIndexData[i]);
@@ -343,12 +348,11 @@ inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t total
     return std::min(truncValue, totalTokens);
 }
 
-inline void CalculateTilingParams(const gert::TilingContext *context, 
+inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
     SwigluGroupQuantGradCompileInfo &compileInfo,
-    SwigluGroupQuantGradTilingParam &tilingParam,
+    SwigluGroupQuantGradTilingParam & /*tilingParam*/,
     SwigluGroupQuantGradTilingData &tilingData)
 {
-    uint32_t totalTokens = tilingData.get_totalTokens();
     uint32_t dimH = tilingData.get_dimH();
     uint32_t truncValue = tilingData.get_truncValue();
     

@@ -94,6 +94,6 @@ static ge::graphStatus TilingPrepare4SwigluGroupQuantGrad(gert::TilingParseConte
 
 IMPL_OP_OPTILING(SwigluGroupQuantGrad)
     .Tiling(Tiling4SwigluGroupQuantGrad)
-    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluGroupQuantGrad);
+    .TilingParse<SwigluGroupQuantGradCompileInfo>(TilingPrepare4SwigluGroupQuantGrad);
 
 } // namespace optiling
