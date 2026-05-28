@@ -83,7 +83,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             opName_, "antiQuantScaleDtype",
             ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString(),
-            "reg_base template does not support antiQuantScaleDtype is uint64"),
+            "The dtype of antiQuantScaleDtype can not be UINT64 in reg_base template"),
         return false);
     return true;
 }

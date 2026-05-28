@@ -186,7 +186,7 @@ bool WeightQuantBatchMatmulV2BasicBlockTiling::ValidateInputParam() const
             opName_, "mSize, nSize, kSize",
             (std::to_string(basicBlockParam_.mSize) + ", " + std::to_string(basicBlockParam_.nSize) + ", " +
              std::to_string(basicBlockParam_.kSize)).c_str(),
-            "shape size must be greater than 0"),
+            "The values of mSize, nSize, kSize must be greater than 0"),
         return false);
 
     OP_TILING_CHECK(
@@ -197,14 +197,14 @@ bool WeightQuantBatchMatmulV2BasicBlockTiling::ValidateInputParam() const
             opName_, "aDtypeBits, bDtypeBits, biasDtypeBits",
             (std::to_string(basicBlockParam_.aDtypeBits) + ", " + std::to_string(basicBlockParam_.bDtypeBits) + ", " +
              std::to_string(basicBlockParam_.biasDtypeBits)).c_str(),
-            "dtypeBits must be greater than 0, and biasDtypeBits must match hasBias flag"),
+            "The dtype bits of aDtypeBits, bDtypeBits, biasDtypeBits must be greater than 0, and biasDtypeBits must match the hasBias flag"),
         return false);
 
     OP_TILING_CHECK(
         basicBlockParam_.groupSize < 0 || basicBlockParam_.groupSize >= basicBlockParam_.kSize,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             opName_, "groupSize", std::to_string(basicBlockParam_.groupSize).c_str(),
-            "groupSize must be >= 0 and < kSize (actual kSize=" + std::to_string(basicBlockParam_.kSize) + ")"),
+            "The value of groupSize must be >= 0 and < kSize"),
         return false);
 
     return true;
