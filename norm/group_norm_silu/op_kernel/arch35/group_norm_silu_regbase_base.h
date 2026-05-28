@@ -35,6 +35,9 @@ static constexpr int32_t DICHOTOMY_ADD_COEFF = 2;
 static constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 static constexpr int32_t GAMMA_BETA_UB_DIM = 3;
 static constexpr int32_t NDDMA_SIZE = 32;
+static constexpr uint32_t FLOAT_CAST_CHUNK_BITS = 30;
+static constexpr uint64_t FLOAT_CAST_CHUNK_MASK = (1UL << FLOAT_CAST_CHUNK_BITS) - 1;
+static constexpr float FLOAT_CAST_CHUNK_SCALE = 1073741824.0f;
 static constexpr float SCALAR1 = -0.5;
 static constexpr float SCALAR2 = 1.5;
 static constexpr float SCALAR3 = 0.5;
@@ -94,6 +97,19 @@ __aicore__ inline uint32_t RoundDown(uint32_t x)
 {
     uint32_t elemNum = BLOCK_SIZE / sizeof(T);
     return (x / elemNum) * elemNum;
+}
+
+__aicore__ inline float CastUint64ToFloat(uint64_t value)
+{
+    float result = 0.0f;
+    float scale = 1.0f;
+    while (value > 0) {
+        uint32_t part = static_cast<uint32_t>(value & FLOAT_CAST_CHUNK_MASK);
+        result += static_cast<float>(part) * scale;
+        scale *= FLOAT_CAST_CHUNK_SCALE;
+        value >>= FLOAT_CAST_CHUNK_BITS;
+    }
+    return result;
 }
 
 template <typename T>

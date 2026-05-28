@@ -140,7 +140,7 @@ private:
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventIDVToMte2Ping);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventIDVToMte2Pong);
         ProcessGammaAndBeta(curNumPerCore);
-        float reduceScale = float(1.0) / static_cast<float>(elemNum);
+        float reduceScale = float(1.0) / CastUint64ToFloat(static_cast<uint64_t>(elemNum));
         float scale = float(1.0) / static_cast<float>(parallelN);
         VFWelfordParallelFinalize(
             meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN, dichotomyAddPower,
