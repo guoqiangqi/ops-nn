@@ -41,6 +41,8 @@ namespace {
     constexpr size_t ENABLE_HF32_INDEX = 5;
     constexpr size_t PADDING_INDEX = 6;
 
+    // output_padding is appended after runtime-added attrs (paddingString@6, useHf32@7),
+    // so proto-defined output_padding occupies index 8 in gert::RuntimeAttrs
     constexpr size_t OUTPUT_PADDING_INDEX = 8;
     constexpr size_t DEFAULT_C0 = 16;
     constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -247,6 +249,9 @@ bool SetOutputPaddingAttr(const gert::TilingContext *context, Conv3dBpFilterV2Ru
         runInfoV2.dilation_d += runInfoV2.output_padding.output_padding_d;
         runInfoV2.dilation_h += runInfoV2.output_padding.output_padding_h;
         runInfoV2.dilation_w += runInfoV2.output_padding.output_padding_w;
+        OP_CHECK_IF(runInfoV2.dilation_d > DILATION_UPPER || runInfoV2.dilation_h > DILATION_UPPER || runInfoV2.dilation_w > DILATION_UPPER,
+            OP_LOGE(op_name, "dilation + output_padding exceeds upper bound %d, dilation_d=%d, dilation_h=%d, dilation_w=%d",
+                    DILATION_UPPER, runInfoV2.dilation_d, runInfoV2.dilation_h, runInfoV2.dilation_w), return false);
         OP_LOGD(op_name, "ConvTranspose backward: added output_padding to dilation, new dilation_d=%d, dilation_h=%d, dilation_w=%d",
                 runInfoV2.dilation_d, runInfoV2.dilation_h, runInfoV2.dilation_w);
     }
@@ -575,13 +580,8 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
             "gradient calculation in padding regions is shape-dependent."
             "certain kernel optimizations may skip computation and explicitly force these gradients to 0");
     }
-    // ConvTranspose backward (output_padding != 0) 时跳过 shape 检查
-    // 因为参数映射不同，公式不适用
-    if (runInfoV2.output_padding.output_padding_d != 0 || runInfoV2.output_padding.output_padding_h != 0 ||
-        runInfoV2.output_padding.output_padding_w != 0) {
-        OP_LOGD(op_name, "ConvTranspose backward with output_padding, skip CheckGradOutputShape");
-        return true;
-    }
+    // ConvTranspose backward uses modified dilation (dilation + output_padding),
+    // CheckGradOutputShape with modified dilation can validate shape correctly
     return CheckGradOutputShape(context, runInfoV2);
 }
 }
