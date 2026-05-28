@@ -529,7 +529,7 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
              return false);
     // 检查gradOutput和weight是否为空tensor
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
-             OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
+             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
               FormatString("%d,%d", params_.gradOutput->Size(), inputTensor_.weight->Size()),
               , "[gradOutput,weight] do not support empty tensors"),
              return false);
@@ -561,17 +561,15 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     int64_t strideDim = params_.stride->Size();
     OP_CHECK(strideDim == paramsDim,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, input",
-              (std::to_string(strideDim) + "," + std::to_string(inputDim)).c_str(),
-              "the shape dim of [stride, params] must be the same. paramsDim = inputDim -2"
-              ),
+             FormatString("%ld, %ld", strideDim, inputDim),
+              "the shape dim of [stride] must be 2 less than the shape dim of input"),
              return false);
 
     int64_t dilationDim = params_.dilation->Size();
     OP_CHECK(dilationDim == paramsDim,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation, input",
-              (std::to_string(dilationDim) + "," + std::to_string(inputDim)).c_str(),
-              "the shape dim of [dilation, params] must be the same. paramsDim = inputDim -2"
-              ),
+             FormatString("%ld, %ld", dilationDim, inputDim),
+              "the shape dim of [dilation] must be 2 less the shape dim of input"),
              return false);
 
     int64_t paddingDim = params_.padding->Size();
@@ -579,32 +577,32 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     if (inputDim == CONV2DINPUTDIM) {
         // padding类支持4维输入
         OP_CHECK(paddingDim == paramsDim || paddingDim == CONV2DINPUTDIM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation, input",
-                  (std::to_string(strideDim) + "," + std::to_string(inputDim)).c_str(),
-                   "the shape dim of [dilation] must be 4 or 2. When the input dimension is 4"
-                  ),
+                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding, input",
+                 FormatString("%ld,%ld", paddingDim, inputDim),
+                 FormatString("the shape dim of [dilation] must be %ld or %ld, when dim of input is %ld",
+                 paramsDim, CONV2DINPUTDIM, inputDim)),
                  return false);
 
         OP_CHECK(outputPaddingDim == paramsDim || outputPaddingDim == CONV2DINPUTDIM,
                  OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding, input",
-                  (std::to_string(outputPaddingDim) + "," + std::to_string(inputDim)).c_str(),
-                   "the shape dim of [outputPadding] must be 4 or 2. When the input dimension is 4"
-                  ),
+                  FormatString("%ld,%ld", outputPaddingDim, inputDim),
+                  FormatString("the shape dim of [outputPadding] must be %ld or %ld, when dim of input is %ld",
+                  paramsDim, CONV2DINPUTDIM, inputDim)),
                  return false);
     } else {
         OP_CHECK(
             paddingDim == paramsDim,
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding, input",
-                  (std::to_string(paddingDim) + "," + std::to_string(inputDim)).c_str(),
-                   "the shape dim of [padding, params] must be the same. paramsDim = inputDim -2."
-                  ),
+                  FormatString("%ld,%ld", paddingDim, inputDim),
+                  FormatString("the shape dim of [paddingDim] must be %ld, when dim of input is %ld",
+                  paramsDim, inputDim)),
             return false);
 
         OP_CHECK(outputPaddingDim == paramsDim,
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding, input",
-                  (std::to_string(outputPaddingDim) + "," + std::to_string(inputDim)).c_str(),
-                   "the shape dim of [outputPadding, params] must be the same. paramsDim = inputDim -2."
-            ),
+                  FormatString("%ld,%ld", outputPadding, inputDim),
+                  FormatString("the shape dim of [outputPadding] must be %ld, when dim of input is %ld",
+                  paramsDim, inputDim)),
             return false);
     }
 
