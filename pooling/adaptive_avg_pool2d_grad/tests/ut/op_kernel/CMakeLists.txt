@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(adaptive_avg_pool2d_grad "ascend950pr_9599" "-DDTYPE_INPUT_GRAD=float")
+    AddOpTestCase(adaptive_avg_pool2d_grad "ascend950pr_9599" "-DDTYPE_X=float")
 endif()

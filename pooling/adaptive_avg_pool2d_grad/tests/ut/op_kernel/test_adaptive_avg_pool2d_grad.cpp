@@ -1,11 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  */
 
 #include <array>
@@ -13,283 +8,118 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <numeric>
+#include <unistd.h>
 
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-
-#include "adaptive_avg_pool2d_grad_tiling_def.h"
+#include "../../../op_kernel/arch35/adaptive_avg_pool2d_grad_struct.h"
 
 using namespace std;
+using namespace AdaptiveAvgPool2dGradOp;
 
-extern "C" void adaptive_avg_pool2d_grad(GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void adaptive_avg_pool2d_grad(
+    GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, GM_ADDR tiling);
 
-struct AdaptiveAvgPool2dGradBigKernelTestParam {
-    string case_name;
-
-    int64_t N;
-    int64_t C;
-    int64_t hIn;
-    int64_t wIn;
-    int64_t hOut;
-    int64_t wOut;
-
-    size_t dataTypeSize;
-
-    uint32_t tilingKey;
-    AdaptiveAvgPool2dGradBigKernelTiling tiling;
-};
-
-class AdaptiveAvgPool2dGradBigKernelTest : public testing::TestWithParam<AdaptiveAvgPool2dGradBigKernelTestParam> {
-protected:
-    static void SetUpTestCase() { std::cout << "AdaptiveAvgPool2dGradBigKernelTest SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "AdaptiveAvgPool2dGradBigKernelTest TearDown" << std::endl; }
-};
-
-TEST_P(AdaptiveAvgPool2dGradBigKernelTest, test_big_kernel)
+inline int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
-    AdaptiveAvgPool2dGradBigKernelTestParam param = GetParam();
+    return accumulate(shape.begin(), shape.end(), 1LL, multiplies<int64_t>());
+}
 
-    int64_t NC = param.N * param.C;
-    int64_t inputGradShapeSize = NC * param.hOut * param.wOut;
-    int64_t outputGradShapeSize = NC * param.hIn * param.wIn;
+class AdaptiveAvgPool2dGradKernelTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { cout << "AdaptiveAvgPool2dGradKernelTest SetUp\n"; }
+    static void TearDownTestCase() { cout << "AdaptiveAvgPool2dGradKernelTest TearDown\n"; }
+};
 
-    int64_t inputGradByteSize = inputGradShapeSize * param.dataTypeSize;
-    int64_t outputGradByteSize = outputGradShapeSize * param.dataTypeSize;
-    int64_t workspaceSize = outputGradShapeSize * 4;
-    int64_t tilingSize = sizeof(AdaptiveAvgPool2dGradBigKernelTiling);
+template <typename T>
+void ExcuteTestCase(
+    const std::vector<int64_t>& inputShape, const std::vector<int64_t>& outputShape, const std::string& inputType,
+    const std::string& caseName, uint64_t tilingKey, size_t tilingDataSize, uint32_t blockDim)
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    uint8_t* inputGrad = (uint8_t*)AscendC::GmAlloc(inputGradByteSize);
-    uint8_t* outputGrad = (uint8_t*)AscendC::GmAlloc(outputGradByteSize);
+    uint32_t elemSize = (inputType == "float32" ? 4 : 2);
+    int64_t inputGradShapeSize = GetShapeSize(inputShape);
+    int64_t outputGradShapeSize = GetShapeSize(outputShape);
+    size_t inputByteSize = inputGradShapeSize * elemSize;
+    size_t outputByteSize = outputGradShapeSize * elemSize;
+    size_t workspaceSize = outputByteSize;
+    size_t tilingSize = tilingDataSize;
+
+    uint8_t* inputGrad = (uint8_t*)AscendC::GmAlloc((inputByteSize + 31) / 32 * 32);
+    uint8_t* outputGrad = (uint8_t*)AscendC::GmAlloc((outputByteSize + 31) / 32 * 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    AdaptiveAvgPool2dGradBigKernelTiling* tilingData =
-        reinterpret_cast<AdaptiveAvgPool2dGradBigKernelTiling*>(tiling);
-    *tilingData = param.tiling;
+    memset_s(inputGrad, (inputByteSize + 31) / 32 * 32, 0, (inputByteSize + 31) / 32 * 32);
+    memset_s(outputGrad, (outputByteSize + 31) / 32 * 32, 0, (outputByteSize + 31) / 32 * 32);
+    memset_s(workspace, workspaceSize, 0, workspaceSize);
 
-    uint32_t blockDim = tilingData->usedCoreNum;
-    ICPU_SET_TILING_KEY(param.tilingKey);
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    std::string path = std::string(get_current_dir_name()) + "/pool2g_data/";
+    system(("rm -rf " + path + "*.bin").c_str());
+
+    system("cp -r ../../../../pooling/adaptive_avg_pool2d_grad/tests/ut/op_kernel/pool2g_data ./");
+    system("chmod -R 755 ./pool2g_data/");
+
+    std::string cmd = "cd ./pool2g_data/ && python3 gen_data.py " + caseName + " " + inputType;
+    system(cmd.c_str());
+    cmd = "cd ./pool2g_data/ && python3 gen_tiling.py " + caseName;
+    system(cmd.c_str());
+
+    ReadFile(path + "input_grad.bin", inputByteSize, inputGrad, inputByteSize);
+    ReadFile(path + "tiling.bin", tilingSize, tiling, tilingSize);
+
+    ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(adaptive_avg_pool2d_grad, blockDim, inputGrad, outputGrad, workspace, tiling);
 
-    AscendC::GmFree((void*)inputGrad);
-    AscendC::GmFree((void*)outputGrad);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    WriteFile(path + "cce_cpu_x_grad.bin", outputGrad, outputByteSize);
+    cmd = "cmp " + path + "cce_cpu_x_grad.bin " + path + "x_grad_golden.bin";
+    (void)system(cmd.c_str());
+
+    AscendC::GmFree(inputGrad);
+    AscendC::GmFree(outputGrad);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
 }
 
-static AdaptiveAvgPool2dGradBigKernelTestParam bigKernelCases[] = {
-    {
-        "big_kernel_float32_single_core",
-        1,
-        8,
-        8,
-        8,
-        4,
-        4,
-        sizeof(float),
-        0,
-        {
-            8,
-            8,
-            4,
-            4,
-            8,
-            8,
-            1,
-            4,
-            4,
-            1,
-            4,
-            4,
-            1,
-            1,
-            1,
-            1,
-            1024,
-            2048,
-        },
-    },
-    {
-        "big_kernel_float16_single_core",
-        1,
-        8,
-        8,
-        8,
-        4,
-        4,
-        sizeof(half),
-        10,
-        {
-            8,
-            8,
-            4,
-            4,
-            8,
-            8,
-            1,
-            4,
-            4,
-            1,
-            4,
-            4,
-            1,
-            1,
-            1,
-            1,
-            1024,
-            1024,
-        },
-    },
-    {
-        "big_kernel_float32_multi_core",
-        1,
-        8,
-        12,
-        12,
-        4,
-        4,
-        sizeof(float),
-        20,
-        {
-            12,
-            12,
-            4,
-            4,
-            8,
-            8,
-            1,
-            2,
-            2,
-            2,
-            2,
-            2,
-            2,
-            1,
-            1,
-            4,
-            512,
-            288,
-        },
-    },
-};
-
-INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool2dGrad, AdaptiveAvgPool2dGradBigKernelTest, testing::ValuesIn(bigKernelCases));
-
-struct AdaptiveAvgPool2dGradSimtTestParam {
-    string case_name;
-
-    int64_t N;
-    int64_t C;
-    int64_t hIn;
-    int64_t wIn;
-    int64_t hOut;
-    int64_t wOut;
-
-    size_t dataTypeSize;
-
-    uint32_t tilingKey;
-    AdaptiveAvgPool2dGradSimtTiling tiling;
-};
-
-class AdaptiveAvgPool2dGradSimtTest : public testing::TestWithParam<AdaptiveAvgPool2dGradSimtTestParam> {
-protected:
-    static void SetUpTestCase() { std::cout << "AdaptiveAvgPool2dGradSimtTest SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "AdaptiveAvgPool2dGradSimtTest TearDown" << std::endl; }
-};
-
-TEST_P(AdaptiveAvgPool2dGradSimtTest, test_simt)
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_single_core_0)
 {
-    AdaptiveAvgPool2dGradSimtTestParam param = GetParam();
-
-    int64_t NC = param.N * param.C;
-    int64_t inputGradShapeSize = NC * param.hOut * param.wOut;
-    int64_t outputGradShapeSize = NC * param.hIn * param.wIn;
-
-    int64_t inputGradByteSize = inputGradShapeSize * param.dataTypeSize;
-    int64_t outputGradByteSize = outputGradShapeSize * param.dataTypeSize;
-    int64_t workspaceSize = outputGradShapeSize * 4;
-    int64_t tilingSize = sizeof(AdaptiveAvgPool2dGradSimtTiling);
-
-    uint8_t* inputGrad = (uint8_t*)AscendC::GmAlloc(inputGradByteSize);
-    uint8_t* outputGrad = (uint8_t*)AscendC::GmAlloc(outputGradByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-
-    AdaptiveAvgPool2dGradSimtTiling* tilingData = reinterpret_cast<AdaptiveAvgPool2dGradSimtTiling*>(tiling);
-    *tilingData = param.tiling;
-
-    ICPU_SET_TILING_KEY(param.tilingKey);
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_avg_pool2d_grad, 1, inputGrad, outputGrad, workspace, tiling);
-
-    AscendC::GmFree((void*)inputGrad);
-    AscendC::GmFree((void*)outputGrad);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    ExcuteTestCase<float>(
+        {1, 8, 4, 4}, {1, 8, 8, 8}, "float32", "test_big_fp32_single_core_0", 0,
+        sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 1);
 }
 
-static AdaptiveAvgPool2dGradSimtTestParam simtCases[] = {
-    {
-        "simt_float32_small",
-        1,
-        2,
-        4,
-        4,
-        2,
-        2,
-        sizeof(float),
-        30,
-        {
-            1,
-            2,
-            4,
-            4,
-            2,
-            2,
-        },
-    },
-    {
-        "simt_float16_medium",
-        1,
-        8,
-        8,
-        8,
-        4,
-        4,
-        sizeof(half),
-        40,
-        {
-            1,
-            8,
-            8,
-            8,
-            4,
-            4,
-        },
-    },
-    {
-        "simt_float32_large",
-        2,
-        16,
-        16,
-        16,
-        4,
-        4,
-        sizeof(float),
-        50,
-        {
-            2,
-            16,
-            16,
-            16,
-            4,
-            4,
-        },
-    },
-};
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp16_single_core_10)
+{
+    ExcuteTestCase<half>(
+        {1, 8, 4, 4}, {1, 8, 8, 8}, "float16", "test_big_fp16_single_core_10", 10,
+        sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 1);
+}
 
-INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool2dGrad, AdaptiveAvgPool2dGradSimtTest, testing::ValuesIn(simtCases));
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_multi_core_20)
+{
+    ExcuteTestCase<float>(
+        {1, 8, 4, 4}, {1, 8, 12, 12}, "float32", "test_big_fp32_multi_core_20", 20,
+        sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 4);
+}
+
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_big_fp32_large_nc_30)
+{
+    ExcuteTestCase<float>(
+        {1, 256, 2, 2}, {1, 256, 4, 4}, "float32", "test_big_fp32_large_nc_30", 30,
+        sizeof(AdaptiveAvgPool2dGradBigKernelTiling), 4);
+}
+
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp32_100)
+{
+    ExcuteTestCase<float>(
+        {2, 4, 4, 4}, {2, 4, 8, 8}, "float32", "test_simt_fp32_100", 100, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
+}
+
+TEST_F(AdaptiveAvgPool2dGradKernelTest, test_simt_fp16_110)
+{
+    ExcuteTestCase<half>(
+        {1, 8, 3, 3}, {1, 8, 6, 6}, "float16", "test_simt_fp16_110", 110, sizeof(AdaptiveAvgPool2dGradSimtTiling), 1);
+}
