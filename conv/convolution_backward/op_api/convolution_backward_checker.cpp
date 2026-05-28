@@ -529,7 +529,8 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
              return false);
     // 检查gradOutput和weight是否为空tensor
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
-             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
+             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+              ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
               FormatString("%d,%d", params_.gradOutput->Size(), inputTensor_.weight->Size()),
               , "[gradOutput,weight] do not support empty tensors"),
              return false);
@@ -600,7 +601,7 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
 
         OP_CHECK(outputPaddingDim == paramsDim,
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding, input",
-                  FormatString("%ld,%ld", outputPadding, inputDim),
+                  FormatString("%ld,%ld", outputPaddingDim, inputDim),
                   FormatString("the shape dim of [outputPadding] must be %ld, when dim of input is %ld",
                   paramsDim, inputDim)),
             return false);
@@ -628,8 +629,9 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup() {
       GetChannleIndex(weightShape, weightFormat, weightCinIdx);
     }
     OP_CHECK(gradOutShape.GetDim(gradOutputChannelIdx) == weightShape.GetDim(weightCoutIdx), // 0: NCHW, the order of N(out_channel)
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutShape[1], weight[0]",
-              (std::to_string(gradOutShape.GetDim(gradOutputChannelIdx)) + "," + std::to_string(weightShape.GetDim(weightCoutIdx))).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+              FormatString("gradOutShape[%ld], weight[%ld]", gradOutputChannelIdx, weightCoutIdx),
+              FormatString("%ld, %ld", gradOutShape.GetDim(gradOutputChannelIdx), weightShape.GetDim(weightCoutIdx)),
               "the shape dim of [gradOutShape[1], weight[0]] must be the same."), return false);
 
     bool channelCheck = weightShape.GetDim(weightCinIdx) == 0 ||
