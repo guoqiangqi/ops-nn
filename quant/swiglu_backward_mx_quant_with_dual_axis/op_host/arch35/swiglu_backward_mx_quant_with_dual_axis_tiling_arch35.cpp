@@ -375,10 +375,6 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckGroupIndexShape()
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
-        // The original numGroups remains 1 since there's no actual group_index input
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
 {
