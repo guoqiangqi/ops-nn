@@ -10,7 +10,8 @@
 
 #include "gtest/gtest.h"
 #include "multi_add_rms_norm_dynamic_quant_fusion_pass.h"
-#include "build/generated_ops/es_all_ops.h"
+#include "es_nn_ops.h"
+#include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "platform_info_stub.h"
 
