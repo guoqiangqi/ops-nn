@@ -349,6 +349,7 @@ public:
                 }
             }
         }
+        AscendC::PipeBarrier<PIPE_ALL>();
         uint32_t srcShape[2] = {uint32_t(rows), uint32_t(colsAlign2VL_)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstLocal, srcLocal, srcShape, false);
     }
