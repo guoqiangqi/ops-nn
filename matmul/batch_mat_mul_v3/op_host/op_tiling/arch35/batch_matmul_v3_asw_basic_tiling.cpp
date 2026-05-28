@@ -83,7 +83,35 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
         IsTransposeNonContiguous(1)) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
+    // 确认是否切换tensor api
+    CheckTensorApiSupport();
     return ge::GRAPH_SUCCESS;
+}
+
+void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
+{
+    auto selfShape = context_->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
+    size_t selfDimNum = selfShape.GetDimNum();
+    size_t mat2DimNum = mat2Shape.GetDimNum();
+    // Slice非连续校验，根据storageshape 1d和左矩阵3d 右矩阵维度2d判断
+    bool isSlice =
+        context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == 3) && mat2DimNum == 2;
+
+    // FP32切K判断
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    uint64_t fp32SplitKThreshold =
+        args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
+    bool isSplitK = false;
+    // 连续且非全载场景才支持切K
+    if (!isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
+        isSplitK = true;
+    }
+    // 非切K且连续场景下才允许切换tensor api实现
+    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL_BASIC : MatMulV3ApiLevel::BASIC_LEVEL;
 }
 
 bool BatchMatMulV3AswBasicTiling::IsTransposeNonContiguous(uint64_t idx) const
@@ -130,7 +158,7 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .GetTilingKey();
 }
 
