@@ -100,17 +100,13 @@ static float HalfBitsToFloat(uint16_t halfBits)
         floatBits = (sign << 31) | ((exponent + 112) << 23) | (mantissa << 13);
     }
 
-    float result = 0.0f;
-    memcpy(&result, &floatBits, sizeof(float));
-    return result;
+    return *reinterpret_cast<float*>(&floatBits);
 }
 
 static float Bfloat16BitsToFloat(uint16_t bf16Bits)
 {
     uint32_t floatBits = static_cast<uint32_t>(bf16Bits) << 16;
-    float result = 0.0f;
-    memcpy(&result, &floatBits, sizeof(float));
-    return result;
+    return *reinterpret_cast<float*>(&floatBits);
 }
 
 static float ReadScalarValue(gert::TilingContext* context)
