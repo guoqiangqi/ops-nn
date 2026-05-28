@@ -17,6 +17,7 @@ using namespace Ops::NN;
 #ifdef __cplusplus
 extern "C" {
 #endif
+
 // 工具方法----------------------------------------------------------------------------------------------------------
 bool CheckDtypeValid(const aclTensor *inputTensor, bool transposed) {
   // 检查输入aclTensor的数据类型是否在ConvolutionBackward支持列表内
