@@ -10,82 +10,104 @@
 
 /*!
  * \file swiglu_group_quant_grad.h
- * \brief SwiGLU Group Dynamic Quant Backward kernel header
+ * \brief SwiGLU Group Dynamic Quant Backward kernel for Ascend 950 (A5)
  */
 
 #ifndef SWIGLU_GROUP_QUANT_GRAD_H
 #define SWIGLU_GROUP_QUANT_GRAD_H
 
-#include "swiglu_group_quant_grad_base.h"
+#include "kernel_operator.h"
 
-namespace SwigluGroupQuantGradOpt {
+namespace SwigluGroupQuantGrad {
 using namespace AscendC;
 
-template <typename inType>
-class SwigluGroupQuantGrad : public SwigluGroupQuantGradBase {
+constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t SPLIT_NUM = 2;
+constexpr uint32_t BLOCK_SIZE = 32;
+constexpr uint32_t ALIGN_NUM = 8;
+
+template <typename T>
+class SwigluGroupQuantGrad {
 public:
-    __aicore__ inline SwigluGroupQuantGrad(TPipe *pipe)
-    {
-        pPipe = pipe;
-    }
-
-    __aicore__ inline void Init(GM_ADDR gradYGm, GM_ADDR xGm, GM_ADDR topkWeightGm, GM_ADDR yOriginGm,
-        GM_ADDR groupIndexGm, GM_ADDR gradXGm, GM_ADDR gradWeightGm, GM_ADDR workspace,
-        const SwigluGroupQuantGradTilingData *__restrict tilingData);
-
+    __aicore__ inline SwigluGroupQuantGrad() {}
+    
+    __aicore__ inline void Init(GM_ADDR gradY, GM_ADDR x, GM_ADDR topkWeight, GM_ADDR yOrigin,
+                                GM_ADDR groupIndex, GM_ADDR gradX, GM_ADDR gradWeight,
+                                GM_ADDR workspace, const SwigluGroupQuantGradTilingData *tiling);
+    
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline void ParseTilingData(const SwigluGroupQuantGradTilingData *tiling);
+    
     __aicore__ inline void InitBuffer();
     
-    __aicore__ inline void InitParams();
+    __aicore__ inline void CopyInGradY(uint32_t tokenIdx, uint32_t hTileIdx);
     
-    __aicore__ inline void CopyInGradY(uint32_t tokenOffset, uint32_t hOffset, uint32_t tileTokensLocal, uint32_t tileHLocal);
+    __aicore__ inline void CopyInX(uint32_t tokenIdx, uint32_t hTileIdx);
     
-    __aicore__ inline void CopyInX(uint32_t tokenOffset, uint32_t hOffset, uint32_t tileTokensLocal, uint32_t tileHLocal);
+    __aicore__ inline void CopyInTopkWeight(uint32_t tokenIdx);
     
-    __aicore__ inline void ComputeSiLUGrad(LocalTensor<float> &x0Local, LocalTensor<float> &sigmoidX0Local,
-        LocalTensor<float> &siluGradX0Local, uint32_t computeSize);
+    __aicore__ inline void CopyInYOrigin(uint32_t tokenIdx, uint32_t hTileIdx);
     
-    __aicore__ inline void ComputeGradX(LocalTensor<float> &gradY0Local, LocalTensor<float> &x1Local,
-        LocalTensor<float> &siluGradX0Local, LocalTensor<float> &gradX0Local,
-        LocalTensor<float> &siluX0Local, LocalTensor<float> &gradX1Local, uint32_t computeSize);
+    __aicore__ inline void ComputeSiLUGrad(uint32_t computeSize);
     
-    __aicore__ inline void ApplyClampMask(LocalTensor<float> &x0TruncatedLocal, LocalTensor<float> &x1TruncatedLocal,
-        LocalTensor<float> &gradX0Local, LocalTensor<float> &gradX1Local, uint32_t computeSize);
+    __aicore__ inline void ComputeGradX(uint32_t computeSize);
     
-    __aicore__ inline void ComputeGradWeight(LocalTensor<float> &gradYLocal, LocalTensor<float> &yOriginLocal,
-        LocalTensor<float> &gradWeightLocal, uint32_t computeSize);
+    __aicore__ inline void ApplyClampMask(uint32_t computeSize);
     
-    __aicore__ inline void CopyOutGradX(uint32_t tokenOffset, uint32_t hOffset, uint32_t tileTokensLocal, uint32_t tileHLocal);
+    __aicore__ inline void ComputeGradWeight(uint32_t tokenIdx);
     
-    __aicore__ inline void CopyOutGradWeight(uint32_t tokenOffset, uint32_t tileTokensLocal);
+    __aicore__ inline void CopyOutGradX(uint32_t tokenIdx, uint32_t hTileIdx);
+    
+    __aicore__ inline void CopyOutGradWeight(uint32_t tokenIdx);
 
-    GlobalTensor<inType> gradYGm_;
-    GlobalTensor<inType> xGm_;
-    GlobalTensor<float> topkWeightGm_;
-    GlobalTensor<inType> yOriginGm_;
-    GlobalTensor<int64_t> groupIndexGm_;
-    GlobalTensor<inType> gradXGm_;
-    GlobalTensor<float> gradWeightGm_;
+    TPipe pipe;
     
-    TQue<QuePosition::VECIN, DB_BUFFER_NUM> gradYQueue_;
-    TQue<QuePosition::VECIN, DB_BUFFER_NUM> xQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> topkQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> yOriginQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> gradX0Queue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> gradX1Queue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> gradWeightQueue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> gradYQueue;
+    TQue<QuePosition::VECIN, BUFFER_NUM> xQueue;
+    TQue<QuePosition::VECIN, 1> topkWeightQueue;
+    TQue<QuePosition::VECIN, 1> yOriginQueue;
+    TQue<QuePosition::VECOUT, 1> gradX0Queue;
+    TQue<QuePosition::VECOUT, 1> gradX1Queue;
+    TQue<QuePosition::VECOUT, 1> gradWeightQueue;
     
-    TBuf<QuePosition::VECCALC> x0Buf_;
-    TBuf<QuePosition::VECCALC> x1Buf_;
-    TBuf<QuePosition::VECCALC> x0TruncatedBuf_;
-    TBuf<QuePosition::VECCALC> x1TruncatedBuf_;
-    TBuf<QuePosition::VECCALC> sigmoidX0Buf_;
-    TBuf<QuePosition::VECCALC> siluX0Buf_;
-    TBuf<QuePosition::VECCALC> siluGradX0Buf_;
-    TBuf<QuePosition::VECCALC> gradY0Buf_;
-    TBuf<QuePosition::VECCALC> tmpBuf_;
+    TBuf<QuePosition::VECCALC> x0Buf;
+    TBuf<QuePosition::VECCALC> x1Buf;
+    TBuf<QuePosition::VECCALC> x0TruncatedBuf;
+    TBuf<QuePosition::VECCALC> x1TruncatedBuf;
+    TBuf<QuePosition::VECCALC> sigmoidX0Buf;
+    TBuf<QuePosition::VECCALC> siluX0Buf;
+    TBuf<QuePosition::VECCALC> siluGradX0Buf;
+    TBuf<QuePosition::VECCALC> gradY0Buf;
+    TBuf<QuePosition::VECCALC> tmpBuf;
+    
+    GlobalTensor<T> gradYGm;
+    GlobalTensor<T> xGm;
+    GlobalTensor<float> topkWeightGm;
+    GlobalTensor<T> yOriginGm;
+    GlobalTensor<int64_t> groupIndexGm;
+    GlobalTensor<T> gradXGm;
+    GlobalTensor<float> gradWeightGm;
+    
+    uint32_t blockIdx = 0;
+    uint32_t totalTokens = 0;
+    uint32_t dimH = 0;
+    uint32_t dim2H = 0;
+    uint32_t truncValue = 0;
+    uint32_t tileTokens = 0;
+    uint32_t tileH = 0;
+    uint32_t numHTiles = 0;
+    uint32_t tokensPerCore = 0;
+    uint32_t tokenStart = 0;
+    uint32_t hasTopkWeight = 0;
+    uint32_t hasYOrigin = 0;
+    uint32_t hasGroupIndex = 0;
+    uint32_t hasClamp = 0;
+    float clampValue = 0.0f;
+    
+    uint32_t tileLength = 0;
+    uint32_t tileDataSize = 0;
 };
 
 }

@@ -593,11 +593,31 @@ $$
 ### 5.4 硬件限制
 
 - **仅支持昇腾 950 (A5 架构)**:
-  - A5 支持 `Mins`、`Maxs` 等标量向量指令
-  - A5 支持 `Compare` 等比较指令用于生成掩码
-  - A5 支持高效的 UB 空间管理和 Double Buffer
-- **不支持的操作**:
-  - 不支持跨核通信（反向算子各核独立，无需同步）
+  - **AIV (AI Vector Core) 特性**:
+    - 使用 VEC 指令进行向量计算（Adds, Muls, Mul, Div, Exp, Cast等）
+    - Double Buffer 支持：BUFFER_NUM=2，实现流水线优化
+    - PipeBarrier 同步机制：`pipe.InitBuffer`, `pipe.Barrier`
+    - TQue/TBuf 内存管理：VECCALC用于中间计算，VECIN/VECOUT用于输入输出
+  - **支持的指令**:
+    - `Mins`、`Maxs`: 标量向量操作，用于clamp处理
+    - `Compare`: 比较指令，用于生成布尔掩码（CMPMODE::LT/GT/EQ）
+    - `And`: 逻辑运算，用于组合掩码
+    - `Cast`: 类型转换（fp16/bf16 ↔ float32）
+    - `DataCopy`: 数据搬运（GM ↔ UB）
+    - `Adds`, `Muls`, `Mul`, `Div`: 基本向量运算
+    - `Exp`: 指数运算，用于sigmoid计算
+    - `Subs`: 标量减法
+    - `Copy`: UB内部数据复制
+  - **不支持的操作**:
+    - 不支持跨核通信（反向算子各核独立，无需同步）
+    - 不支持动态 UB 分配（需在 Tiling 阶段静态分配）
+    - 不支持Cube单元（纯VEC计算）
+  - **UB 空间限制**:
+    - A5 UB 容量约 256KB - 10%预留 ≈ 230KB可用
+    - 需精算buffer大小：`tileTokens × tileH × sizeof(float) × buffer数量`
+  - **核数限制**:
+    - A5 最大核数：取决于具体芯片配置
+    - 实际使用核数由Tiling计算：`usedCoreNum = min(truncValue, coreNumAll)`
   - 不支持动态 UB 分配（需在 Tiling 阶段静态分配）
 - **核数限制**: 最大可用核数受平台限制，实际使用核数由 Tiling 计算
 
@@ -689,33 +709,53 @@ $$
 
 ## 7. 实现参考
 
-### 7.1 关键 Ascend C API 映射
+### 7.1 关键 Ascend C API 映射（A5 架构）
 
-| 计算步骤 | Ascend C API | 说明 |
-| --- | --- | --- |
-| 输入 Cast | `Cast(dst, src, RoundMode::CAST_NONE, count)` | fp16/bf16 → float32 |
-| Clamp x0 上界 | `Mins(dst, src, clampValue, count)` | x0 = min(x0, clampValue) |
-| Clamp x1 上界 | `Mins(dst, src, clampValue, count)` | x1 = min(x1, clampValue) |
-| Clamp x1 下界 | `Maxs(dst, src, -clampValue, count)` | x1 = max(x1, -clampValue) |
-| SiLU: 取负 | `Muls(dst, src, -1.0, count)` | tmp = -x0 |
-| SiLU: Exp | `Exp(dst, src, count)` | tmp = exp(-x0) |
-| SiLU: Add | `Adds(dst, src, 1.0, count)` | tmp = 1 + exp(-x0) |
-| SiLU: Div | `Div(dst, 1.0, tmp, count)` | sigmoid(x0) = 1 / tmp |
-| SiLU: Mul | `Mul(dst, x0, sigmoidX0, count)` | silu(x0) = x0 * sigmoid(x0) |
-| SiLU 梯度: Subs | `Subs(tmp, 1.0, sigmoidX0, count)` | tmp = 1 - sigmoid(x0) |
-| SiLU 梯度: Muls | `Muls(tmp, tmp, x0, count)` | tmp = x0 * (1 - sigmoid(x0)) |
-| SiLU 梯度: Adds | `Adds(tmp, tmp, 1.0, count)` | tmp = 1 + x0 * (1 - sigmoid(x0)) |
-| SiLU 梯度: Mul | `Mul(dst, sigmoidX0, tmp, count)` | siluGrad(x0) |
-| 梯度计算: Mul1 | `Mul(gradX0, gradY0, x1, count)` | gradX0 = gradY0 * x1 |
-| 梯度计算: Mul2 | `Mul(gradX0, gradX0, siluGradX0, count)` | gradX0 *= siluGradX0 |
-| 梯度计算: Mul3 | `Mul(gradX1, gradY0, siluX0, count)` | gradX1 = gradY0 * silu(x0) |
-| gradWeight 计算 | `Mul(tmp, gradY, yOrigin, count)` | tmp = gradY * yOrigin |
-| gradWeight Reduce | `ReduceSum(dst, src, count, axis)` | 沿 H 维度求和 |
-| Clamp 掩码: Compare | `Compare(mask, src, value, CMP_LT)` | mask = (x0Truncated < clampValue) |
-| Clamp 掩码: And | `And(dst, mask1, mask2, count)` | 组合两个掩码 |
-| Clamp 掩码: Mul | `Mul(dst, src, mask, count)` | 应用掩码到梯度 |
-| 输出 Cast | `Cast(dst, src, RoundMode::CAST_NONE, count)` | float32 → fp16/bf16 |
-| 数据搬运 | `DataCopyPad(dst, src, params, padParams)` | GM ↔ UB，处理非对齐 |
+#### A5 VEC 指令集使用说明
+
+| 计算步骤 | Ascend C API | 说明 | A5 特性 |
+| --- | --- | --- | --- |
+| Pipe 初始化 | `pipe.InitBuffer(queue, BUFFER_NUM, size)` | 初始化队列和buffer | Double Buffer流水线 |
+| Pipe 同步 | `pipe.Barrier()` | 流水线同步点 | 必须在CopyOut前调用 |
+| 输入 Cast | `Cast(dst, src, RoundMode::CAST_NONE, count)` | fp16/bf16 → float32 | VEC向量指令 |
+| Clamp x0 上界 | `Mins(dst, src, clampValue, count)` | x0 = min(x0, clampValue) | 标量向量操作 |
+| Clamp x1 上界 | `Mins(dst, src, clampValue, count)` | x1 = min(x1, clampValue) | 标量向量操作 |
+| Clamp x1 下界 | `Maxs(dst, src, -clampValue, count)` | x1 = max(x1, -clampValue) | 标量向量操作 |
+| SiLU: Exp | `Exp(dst, src, count)` | tmp = exp(-x0) | VEC向量指令 |
+| SiLU: Adds | `Adds(dst, src, 1.0, count)` | tmp = 1 + exp(-x0) | 标量向量操作 |
+| SiLU: Div | `Div(dst, (float)1.0, tmp, count)` | sigmoid(x0) = 1 / tmp | 标量除法 |
+| SiLU: Mul | `Mul(dst, x0, sigmoidX0, count)` | silu(x0) = x0 * sigmoid(x0) | VEC向量乘法 |
+| SiLU 梯度: Subs | `Subs(tmp, (float)1.0, sigmoidX0, count)` | tmp = 1 - sigmoid(x0) | 标量减法 |
+| SiLU 梯度: Mul | `Mul(tmp, tmp, x0, count)` | tmp = x0 * (1 - sigmoid(x0)) | VEC向量乘法 |
+| SiLU 梯度: Adds | `Adds(tmp, tmp, 1.0, count)` | tmp = 1 + x0 * (1 - sigmoid(x0)) | 标量向量操作 |
+| SiLU 梯度: Mul | `Mul(dst, sigmoidX0, tmp, count)` | siluGrad(x0) | VEC向量乘法 |
+| 梯度计算: Mul | `Mul(dst, src1, src2, count)` | 梯度乘法 | VEC向量乘法 |
+| Clamp 掩码: Compare | `Compare(mask, src, value, CMPMODE::LT/GT, count)` | 生成布尔掩码 | VEC比较指令 |
+| Clamp 掩码: And | `And(dst, mask1, mask2, count)` | 组合两个掩码 | VEC逻辑指令 |
+| Clamp 掩码: Cast | `Cast(mask, mask, RoundMode::CAST_NONE, count)` | uint8 → float掩码 | 类型转换用于乘法 |
+| 数据搬运 | `DataCopy(dst, srcGm[offset], count)` | GM → UB | A5高效搬运 |
+| 输出 Cast | `Cast(dst, src, RoundMode::CAST_RINT, count)` | float32 → fp16/bf16 | 舍入模式转换 |
+| UB 内复制 | `Copy(dst, src, count)` | UB内部数据复制 | 高效内存操作 |
+
+#### A5 特殊注意事项
+
+- **Double Buffer 使用**:
+  - INPUT队列：BUFFER_NUM=2
+  - OUTPUT队列：BUFFER_NUM=1（依赖计算结果）
+  - 必须在CopyOut后调用`FreeTensor`释放buffer
+  
+- **PipeBarrier 位置**:
+  - 在Compute完成后、CopyOut之前
+  - 确保VEC计算完成后再搬运数据
+  
+- **Tiling参数获取**:
+  - 使用`GET_TILING_DATA_WITH_STRUCT`宏
+  - TilingData结构体必须与Host端一致
+  
+- **核间负载均衡**:
+  - 每核处理`tokensPerCore`个token
+  - 无需跨核同步（element-wise计算）
+  - 核数由Tiling计算决定
 
 ### 7.2 参考算子实现
 
@@ -787,7 +827,177 @@ ops-nn_7841/quant/swiglu_group_quant_grad/
 
 ---
 
-## 9. Kernel 实现概要
+## 9. Kernel 实现概要（A5 架构）
+
+### 9.1 Kernel 类设计
+
+**SwigluGroupQuantGrad 类结构**:
+
+```cpp
+template <typename T>
+class SwigluGroupQuantGrad {
+    // Pipeline管理
+    TPipe pipe;
+    
+    // Double Buffer队列（VECIN/VECOUT）
+    TQue<QuePosition::VECIN, 2> gradYQueue;  // gradY输入
+    TQue<QuePosition::VECIN, 2> xQueue;      // x输入（包含x0和x1）
+    TQue<QuePosition::VECOUT, 1> gradX0Queue; // gradX0输出
+    TQue<QuePosition::VECOUT, 1> gradX1Queue; // gradX1输出
+    
+    // VECCALC Buffer（中间计算）
+    TBuf<QuePosition::VECCALC> x0Buf;           // x拆分后的x0
+    TBuf<QuePosition::VECCALC> x1Buf;           // x拆分后的x1
+    TBuf<QuePosition::VECCALC> sigmoidX0Buf;    // sigmoid(x0)
+    TBuf<QuePosition::VECCALC> siluX0Buf;       // silu(x0)
+    TBuf<QuePosition::VEPosition::VECCALC> siluGradX0Buf; // silu梯度
+    TBuf<QuePosition::VECCALC> gradY0Buf;       // gradY0（加权后）
+    TBuf<QuePosition::VECCALC> tmpBuf;          // 临时计算buffer
+    
+    // 可选队列（topkWeight存在时）
+    TQue<QuePosition::VECIN, 1> topkWeightQueue;
+    TQue<QuePosition::VECIN, 1> yOriginQueue;
+    TQue<QuePosition::VECOUT, 1> gradWeightQueue;
+    
+    // Clamp专用buffer（hasClamp时）
+    TBuf<QuePosition::VECCALC> x0TruncatedBuf;
+    TBuf<QuePosition::VECCALC> x1TruncatedBuf;
+};
+```
+
+### 9.2 Kernel 计算流程（A5 VEC流水线）
+
+**主流程 Process()**:
+
+```cpp
+__aicore__ inline void Process() {
+    // 1. 核间负载均衡检查
+    if (blockIdx >= maxUsedCoreNum) return;
+    
+    // 2. Token循环处理
+    for (tokenIdx = tokenStart; tokenIdx < tokenEnd; tokenIdx += tileTokens) {
+        for (hTileIdx = 0; hTileIdx < numHTiles; hTileIdx++) {
+            // 2.1 CopyIn阶段（Double Buffer）
+            CopyInGradY(tokenIdx, hTileIdx);  // gradYQueue.EnQue
+            CopyInX(tokenIdx, hTileIdx);      // xQueue.EnQue
+            
+            // 2.2 Compute阶段（VEC流水线）
+            LocalTensor<float> gradYLocal = gradYQueue.DeQue();
+            LocalTensor<float> xLocal = xQueue.DeQue();
+            
+            // 拆分x为x0和x1
+            Copy(x0Buf.Get(), xLocal, computeSize);
+            Copy(x1Buf.Get(), xLocal[computeSize], computeSize);
+            
+            // Clamp处理（若hasClamp）
+            if (hasClamp) {
+                Copy(x0TruncatedBuf.Get(), x0Buf.Get(), computeSize);
+                Mins(x0Buf.Get(), x0Buf.Get(), clampValue, computeSize);
+                Maxs(x1Buf.Get(), x1Buf.Get(), -clampValue, computeSize);
+                Mins(x1Buf.Get(), x1Buf.Get(), clampValue, computeSize);
+            }
+            
+            // SiLU梯度计算
+            ComputeSiLUGrad(computeSize);
+            
+            // gradY0计算（加权）
+            Copy(gradY0Buf.Get(), gradYLocal, computeSize);
+            if (hasTopkWeight) {
+                Mul(gradY0Buf.Get(), gradY0Buf.Get(), 
+                    topkWeightQueue.DeQue(), computeSize);
+            }
+            
+            // 梯度计算
+            ComputeGradX(computeSize);
+            
+            // Clamp掩码（若hasClamp）
+            if (hasClamp) {
+                ApplyClampMask(computeSize);
+            }
+            
+            // 2.3 CopyOut阶段
+            CopyOutGradX(tokenIdx, hTileIdx);
+            
+            // 释放buffer
+            gradYQueue.FreeTensor(gradYLocal);
+            xQueue.FreeTensor(xLocal);
+        }
+    }
+}
+```
+
+### 9.3 Kernel 入口函数（A5）
+
+```cpp
+extern "C" __global__ __aicore__ void swiglu_group_quant_grad(
+    GM_ADDR gradY, GM_ADDR x, GM_ADDR topkWeight,
+    GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
+    GM_ADDR gradWeight, GM_ADDR workspace, GM_ADDR tiling)
+{
+    // A5 Tiling数据获取
+    GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantGradTilingData, tilingData, tiling);
+    
+    // 根据tilingKey选择数据类型模板
+    if (tilingData.tilingKey == 100) {
+        SwigluGroupQuantGrad<half> op;
+        op.Init(...);
+        op.Process();
+    } else if (tilingData.tilingKey == 200) {
+        SwigluGroupQuantGrad<bfloat16_t> op;
+        op.Init(...);
+        op.Process();
+    } else if (tilingData.tilingKey == 300) {
+        SwigluGroupQuantGrad<float> op;
+        op.Init(...);
+        op.Process();
+    }
+}
+```
+
+### 9.4 关键实现细节
+
+**SiLU 梯度计算（避免数值溢出）**:
+
+```cpp
+__aicore__ inline void ComputeSiLUGrad(uint32_t computeSize) {
+    // sigmoid(x0) = 1 / (1 + exp(x0))，避免exp(-x0)溢出
+    Exp(tmpBuf.Get(), x0Buf.Get(), computeSize);
+    Adds(tmpBuf.Get(), tmpBuf.Get(), 1.0f, computeSize);
+    Div(sigmoidX0Buf.Get(), (float)1.0, tmpBuf.Get(), computeSize);
+    
+    // silu(x0) = x0 * sigmoid(x0)
+    Mul(siluX0Buf.Get(), x0Buf.Get(), sigmoidX0Buf.Get(), computeSize);
+    
+    // siluGrad(x0) = sigmoid(x0) * (1 + x0 * (1 - sigmoid(x0)))
+    Subs(tmpBuf.Get(), (float)1.0, sigmoidX0Buf.Get(), computeSize);
+    Mul(tmpBuf.Get(), tmpBuf.Get(), x0Buf.Get(), computeSize);
+    Adds(tmpBuf.Get(), tmpBuf.Get(), 1.0f, computeSize);
+    Mul(siluGradX0Buf.Get(), sigmoidX0Buf.Get(), tmpBuf.Get(), computeSize);
+}
+```
+
+**Clamp 掩码生成与应用**:
+
+```cpp
+__aicore__ inline void ApplyClampMask(uint32_t computeSize) {
+    // 生成掩码
+    Compare(maskX0Buf.Get(), x0TruncatedBuf.Get(), clampValue, 
+            CMPMODE::LT, computeSize);
+    Compare(maskX1LeftBuf.Get(), x1TruncatedBuf.Get(), -clampValue,
+            CMPMODE::GT, computeSize);
+    Compare(maskX1RightBuf.Get(), x1TruncatedBuf.Get(), clampValue,
+            CMPMODE::LT, computeSize);
+    And(maskX1Buf.Get(), maskX1LeftBuf.Get(), maskX1RightBuf.Get(), computeSize);
+    
+    // uint8掩码转float用于乘法
+    Cast(maskX0Buf.Get(), maskX0Buf.Get(), RoundMode::CAST_NONE, computeSize);
+    Cast(maskX1Buf.Get(), maskX1Buf.Get(), RoundMode::CAST_NONE, computeSize);
+    
+    // 应用掩码
+    Mul(gradX0Local, gradX0Local, maskX0Buf.Get(), computeSize);
+    Mul(gradX1Local, gradX1Local, maskX1Buf.Get(), computeSize);
+}
+```
 
 ---
 
