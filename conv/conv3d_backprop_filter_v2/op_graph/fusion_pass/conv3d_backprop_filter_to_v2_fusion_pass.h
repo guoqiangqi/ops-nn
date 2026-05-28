@@ -86,7 +86,8 @@ inline std::string DtypeToShortString(DataType dtype)
 
 class __attribute__((visibility("default"))) Conv3DBackpropFilterToV2FusionPass : public ge::fusion::DecomposePass {
 public:
-    explicit Conv3DBackpropFilterToV2FusionPass(const std::vector<ge::AscendString>& opTypes) : DecomposePass(opTypes) {}
+    explicit Conv3DBackpropFilterToV2FusionPass(const std::vector<ge::AscendString>& opTypes) : DecomposePass(opTypes)
+    {}
 
 protected:
     bool MeetRequirements(const ge::GNode& convBpFilterNode) override;
@@ -102,18 +103,22 @@ private:
         const ge::GNode& node, std::vector<int64_t>& strides, std::vector<int64_t>& pads,
         std::vector<int64_t>& dilations, int64_t& groups, std::string& dataFormat, int64_t& opImplModeEnum);
 
-    ge::es::EsTensorHolder CreateTransposeNode(
+    bool CreateTransposeNode(
         ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& input, const std::vector<int32_t>& perm,
-        const std::string& nodeName);
+        const std::string& name, ge::Format format, ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc);
 
-    ge::TensorDesc xDescD;
-    ge::TensorDesc filterSizeDescD;
-    ge::TensorDesc outBackpropDescD;
-    ge::TensorDesc outputDescD;
+    bool CreateOutputWithTranspose(
+        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBackpropFilterV2Tensor,
+        ge::GNode* conv3dBackpropFilterV2Node, ge::es::EsTensorHolder& transposedOutputTensor);
+
+    ge::TensorDesc srcInputDesc;
+    ge::TensorDesc srcFilterSizeDesc;
+    ge::TensorDesc srcGradInputDesc;
+    ge::TensorDesc srcGradFilterDesc;
 
     bool isDynamic = false;
     NpuArch npuArch = NpuArch::DAV_RESV;
-    ge::Format originFormat = ge::Format::FORMAT_NCDHW;
+    ge::Format outputOriginFormat = ge::Format::FORMAT_NCDHW;
 };
 
 } // namespace ops
