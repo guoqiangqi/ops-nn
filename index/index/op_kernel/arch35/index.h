@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
@@ -172,6 +173,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
 #pragma unroll
         for (uint16_t j = 0; j < Dim; ++j) {
             int64_t curIdx = localIndexList[j][secondLoopIdx];
+            assert(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -233,6 +235,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
 #pragma unroll
         for (uint16_t j = 0; j < IndexedDim; ++j) {
             int64_t curIdx = localIndexList[j][outLoopIdx];
+            assert(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
