@@ -126,7 +126,7 @@ static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter
         shapes.kn = filter_shape->GetDim(idx++);
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "input filter", 
-            ge::TypeUtils::FormatToAscendString(filter_format).GetString().c_str(), "NCDHW or NDHWC or DHWCN");
+            ge::TypeUtils::FormatToAscendString(filter_format).GetString(), "NCDHW or NDHWC or DHWCN");
         return false;
     }
 
