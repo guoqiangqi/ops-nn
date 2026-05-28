@@ -68,7 +68,7 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16Odd = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-__aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
 {
     if (y > 0) {
         return (x + y - 1) / y;
@@ -77,9 +77,9 @@ __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
 }
 
 template <typename T>
-__aicore__ inline uint32_t RoundUp(uint32_t x)
+__aicore__ inline uint64_t RoundUp(uint64_t x)
 {
-    uint32_t elemNum = BLOCK_SIZE / sizeof(T);
+    uint64_t elemNum = BLOCK_SIZE / sizeof(T);
     return (x + elemNum - 1) / elemNum * elemNum;
 }
 
@@ -90,9 +90,9 @@ __aicore__ inline uint16_t GetVLSize()
 }
 
 template <typename T>
-__aicore__ inline uint32_t RoundDown(uint32_t x)
+__aicore__ inline uint64_t RoundDown(uint64_t x)
 {
-    uint32_t elemNum = BLOCK_SIZE / sizeof(T);
+    uint64_t elemNum = BLOCK_SIZE / sizeof(T);
     return (x / elemNum) * elemNum;
 }
 

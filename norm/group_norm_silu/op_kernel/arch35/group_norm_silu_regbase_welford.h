@@ -231,7 +231,7 @@ private:
             if (i < loopNum - BUFFER_NUM) {
                 SetFlag<HardEvent::V_MTE2>(isPing ? eventIDVToMte2Ping : eventIDVToMte2Pong);
             }
-            int32_t outputGmOffset =
+            int64_t outputGmOffset =
                 outputBaseOffset + hwNum * (processSize / hwNumAlign) * i + elemNum * curNumPerCore;
             CopySilu2Gm<T1>(siluGm[outputGmOffset], yTensor[inputUbOffset], rowsCount, hwNum);
             if (i < loopNum - BUFFER_NUM) {

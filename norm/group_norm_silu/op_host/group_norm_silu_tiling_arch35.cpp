@@ -230,7 +230,9 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
 
 static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
 {
-    auto xShape = context->GetInputShape(INPUT_IDX_X)->GetStorageShape();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto xShape = inputX->GetStorageShape();
     uint64_t channel = xShape.GetDim(DIM_1);
     // check num_groups
     auto attrs = context->GetAttrs();
@@ -383,7 +385,8 @@ static void SetTilingKey4Regbase(
         otherUbSize = otherUbSize + meanUbExtraSize + rstdUbExtraSize;
     }
     bool mixType = isMixType(context);
-    uint64_t xShapeSize = context->GetInputShape(INPUT_IDX_X)->GetStorageShape().GetShapeSize();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    uint64_t xShapeSize = inputX->GetStorageShape().GetShapeSize();
     if (xShapeSize == EMPTY_SHAPE_SIZE) {
         int64_t tilingKey = mixType ? static_cast<int64_t>(GroupNormSiluTilingKey::TILINGKEY_EMPTY_TENSOR_MIX_TYPE) :
                                       static_cast<int64_t>(GroupNormSiluTilingKey::TILINGKEY_EMPTY_TENSOR);
@@ -682,7 +685,8 @@ static void SetUbTiling4Regbase(
     uint64_t xDtypeSize = ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType());
     tilingData.set_ubSize(ubSize);
 
-    uint64_t xShapeSize = context->GetInputShape(INPUT_IDX_X)->GetStorageShape().GetShapeSize();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    uint64_t xShapeSize = inputX->GetStorageShape().GetShapeSize();
     if (xShapeSize == EMPTY_SHAPE_SIZE) {
         return;
     }
@@ -718,7 +722,8 @@ static void SetAttrParams(const gert::TilingContext* context, GroupNormSiluRegba
 
 static void SetTilingParams(const gert::TilingContext* context, GroupNormSiluRegbaseTilingData& tilingData)
 {
-    auto xShape = context->GetInputShape(INPUT_IDX_X)->GetStorageShape();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    auto xShape = inputX->GetStorageShape();
     uint64_t hwNum = 1;
     uint64_t xDims = xShape.GetDimNum();
     for (uint64_t i = 2; i < xDims; i++) {
@@ -733,7 +738,8 @@ static void SetTilingParams(const gert::TilingContext* context, GroupNormSiluReg
 static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluRegbaseTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
-    auto xShape = context->GetInputShape(INPUT_IDX_X)->GetStorageShape();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    auto xShape = inputX->GetStorageShape();
     uint64_t shapeN = xShape.GetDim(DIM_0);
     tilingData.set_numPerCore(CeilDiv(shapeN * tilingData.get_numGroups(), compileInfo->totalCoreNum));
     tilingData.set_realCoreNum(CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore()));
@@ -778,9 +784,9 @@ ge::graphStatus Tiling4GroupNormSiluRegBase(gert::TilingContext* context)
     OP_CHECK_IF(
         (CheckAttrParams(context) != ge::GRAPH_SUCCESS),
         OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
-    auto xInputShape = context->GetInputShape(INPUT_IDX_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xInputShape);
-    uint64_t xShapeSize = xInputShape->GetStorageShape().GetShapeSize();
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    uint64_t xShapeSize = inputX->GetStorageShape().GetShapeSize();
     if (xShapeSize == 0 && CheckEmptyTensorParams(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
