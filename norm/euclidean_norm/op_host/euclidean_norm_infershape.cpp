@@ -12,170 +12,157 @@
  * \file euclidean_norm_infershape.cpp
  * \brief EuclideanNorm 算子的 output shape / dtype 推理。
  *
- * 输出 shape 由 `axes` (const tensor) 与 `keep_dims` 属性共同决定：
- *   - keep_dims=true ：将每个 reduce 轴的 dim 替换为 1
- *   - keep_dims=false：从输出 shape 中删除每个 reduce 轴
- * 当 axes 为运行时未知值（非 const）时，按 unknown rank 处理。
- *
- * 输出 dtype 与输入 x 一致。
+ * 与 host tiling（reduce-normal-pattern-design.md §1.1 / §十二、euclidean_norm_tiling_arch35.cpp
+ *   的 ParseAxesTensor）保持完全一致的语义：
+ *   - axes 是 const tensor（IndexNumberType：int32 / int64）；运行时未知 → 输出标 unknown rank
+ *   - axes==[]（empty）→ 视为 full reduce，等价 axes=[0..rank-1]（对标 TF / PyTorch；与 NumPy axis=() identity 不同）
+ *   - 越界 / 重复 axes → GRAPH_FAILED（与 tiling 端 ParseAxesTensor 同步报错；
+ *     重复 axes 在 keep_dims=true 下会让 shape 幂等地正确，但 tiling 仍会拒绝，
+ *     infershape 端早拒绝免得后端做无用功）
+ *   - keep_dims 是 OPTIONAL attr，默认 false（与 op_def `Attr("keep_dims").AttrType(OPTIONAL).Bool(false)` 对齐）；
+ *     GetAttrPointer 返回 nullptr 时按默认值兜底
+ *   - 输出 shape 通过 Ops::Base::ReduceDimsWith{Keep,Without}KeepDims helper 推导
+ *   - 输入是 unknown rank → 输出标 unknown rank（不再继续推导）
  */
 
 #include <set>
 #include <vector>
+
+#include "op_host/infershape_reduce_util.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 #include "log/log.h"
 
 using namespace ge;
 
 namespace ops {
 
-static constexpr size_t kInputXIdx     = 0;
-static constexpr size_t kInputAxesIdx  = 1;
-static constexpr size_t kOutputYIdx    = 0;
-static constexpr size_t kAttrKeepDimsIdx = 0;
+namespace {
+constexpr size_t kInputXIdx       = 0;
+constexpr size_t kInputAxesIdx    = 1;
+constexpr size_t kOutputYIdx      = 0;
+constexpr size_t kAttrKeepDimsIdx = 0;
+constexpr bool   kKeepDimsDefault = false;     // op_def: Attr("keep_dims").AttrType(OPTIONAL).Bool(false)
+}  // namespace
 
-/*!
- * \brief 把 axes tensor 内容解析成归一化（[0, rank)）后的轴集合。
- *
- * 支持 int32 / int64 两种 dtype。归一化：负数 + rank → 非负。
- * 错误情况：超界（< -rank 或 ≥ rank）/ 重复 → 返回 false 表明非法。
- */
-static bool ParseAxes(const gert::Tensor* axesTensor, int64_t xRank,
-                      std::vector<int64_t>& reduceAxesOut)
+// 解析 axes tensor 内容到 int64 数组：
+//   axesNum == 0 时按 "all reduce" 展开 axes = [0..xRank-1]（与 tiling::ParseAxesTensor 一致）；
+//   否则按 int32 / int64 dtype 读，归一化负数到 [0, xRank)，重复/越界报错（GRAPH_FAILED）。
+static bool LoadAxesFromTensor(const gert::Tensor* axesTensor, int64_t xRank,
+                                std::vector<int64_t>& axesOut, std::string& errMsg)
 {
-    if (axesTensor == nullptr) {
-        return false;
-    }
     const int64_t axesNum = axesTensor->GetShapeSize();
-    reduceAxesOut.clear();
     if (axesNum == 0) {
-        return true; // 空 axes 合法（kernel 走 PadAraIfPureA 退化）
+        axesOut.resize(static_cast<size_t>(xRank));
+        for (int64_t i = 0; i < xRank; ++i) {
+            axesOut[static_cast<size_t>(i)] = i;
+        }
+        return true;
     }
 
-    // op_def 中 axes 支持 DT_INT32 / DT_INT64（IndexNumberType），两条解析分支必须并存。
     std::set<int64_t> seen;
-    auto pushOne = [&](int64_t v) -> bool {
+    auto pushOne = [&](int64_t v, int64_t idx) -> bool {
         if (v < -xRank || v >= xRank) {
+            errMsg = "axes[" + std::to_string(idx) + "]=" + std::to_string(v) +
+                     " out of range [-" + std::to_string(xRank) + ", " + std::to_string(xRank) + ")";
             return false;
         }
         const int64_t norm = (v < 0) ? (v + xRank) : v;
         if (!seen.insert(norm).second) {
-            return false; // 重复
+            errMsg = "duplicate axis " + std::to_string(norm) + " in axes (input idx=" + std::to_string(idx) + ")";
+            return false;
         }
-        reduceAxesOut.push_back(norm);
+        axesOut.push_back(norm);
         return true;
     };
 
     const ge::DataType dt = axesTensor->GetDataType();
     if (dt == ge::DT_INT32) {
         const int32_t* data = axesTensor->GetData<int32_t>();
-        if (data == nullptr) return false;
+        if (data == nullptr) { errMsg = "axes data ptr is null (int32)"; return false; }
+        axesOut.reserve(static_cast<size_t>(axesNum));
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (!pushOne(static_cast<int64_t>(data[i]))) return false;
+            if (!pushOne(static_cast<int64_t>(data[i]), i)) return false;
         }
     } else if (dt == ge::DT_INT64) {
         const int64_t* data = axesTensor->GetData<int64_t>();
-        if (data == nullptr) return false;
+        if (data == nullptr) { errMsg = "axes data ptr is null (int64)"; return false; }
+        axesOut.reserve(static_cast<size_t>(axesNum));
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (!pushOne(data[i])) return false;
+            if (!pushOne(data[i], i)) return false;
         }
     } else {
+        errMsg = "axes dtype " + std::to_string(static_cast<int>(dt)) + " is not int32/int64";
         return false;
     }
     return true;
 }
 
-/*!
- * \brief 按 axes / keep_dims 推 output shape。
- *
- * keep_dims=true ：output[i] = (i ∈ reduceAxes) ? 1 : x[i]，rank 不变
- * keep_dims=false：output 由所有 i ∉ reduceAxes 的 x[i] 顺序拼接，rank = xRank − |reduceAxes|
- * 全 reduce 且 keep_dims=false 时输出为 0 维标量（rank=0）。
- */
-static void BuildOutputShape(const gert::Shape& xShape,
-                              const std::vector<int64_t>& reduceAxes,
-                              bool keepDims,
-                              gert::Shape* yShape)
+static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context)
 {
-    const int64_t xRank = static_cast<int64_t>(xShape.GetDimNum());
-    std::vector<bool> isReduce(static_cast<size_t>(xRank), false);
-    for (int64_t a : reduceAxes) {
-        isReduce[static_cast<size_t>(a)] = true;
-    }
-
-    if (keepDims) {
-        yShape->SetDimNum(static_cast<size_t>(xRank));
-        for (int64_t i = 0; i < xRank; ++i) {
-            yShape->SetDim(static_cast<size_t>(i),
-                           isReduce[static_cast<size_t>(i)] ? 1 : xShape.GetDim(static_cast<size_t>(i)));
-        }
-    } else {
-        size_t outIdx = 0;
-        yShape->SetDimNum(0);
-        for (int64_t i = 0; i < xRank; ++i) {
-            if (!isReduce[static_cast<size_t>(i)]) {
-                yShape->SetDimNum(outIdx + 1);
-                yShape->SetDim(outIdx, xShape.GetDim(static_cast<size_t>(i)));
-                ++outIdx;
-            }
-        }
-    }
-}
-
-static ge::graphStatus InferShapeEuclideanNorm(gert::InferShapeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeEuclideanNorm");
+    OP_LOGD(context->GetNodeName(), "Begin InferShape4EuclideanNorm");
 
     const gert::Shape* xShape = context->GetInputShape(kInputXIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape* yShape = context->GetOutputShape(kOutputYIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    const int64_t xRank = static_cast<int64_t>(xShape->GetDimNum());
-
-    // 读 keep_dims attr
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const bool* keepDimsPtr = attrs->GetAttrPointer<bool>(kAttrKeepDimsIdx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, keepDimsPtr);
-    const bool keepDims = *keepDimsPtr;
-
-    // 读 axes tensor（const-tensor at compile time）
-    const gert::Tensor* axesTensor = context->GetInputTensor(kInputAxesIdx);
-    std::vector<int64_t> reduceAxes;
-    if (axesTensor == nullptr) {
-        // 运行时未知 → 按 unknown rank 兜底（这里给保守的 -1 dims）
-        yShape->SetDimNum(1);
-        yShape->SetDim(0, -2); // -2 表示 unknown rank
-        OP_LOGW(context->GetNodeName(), "axes tensor is unknown at infer time; set output as unknown rank");
+    // 1) unknown rank 透传：输入未知 → 输出标未知（reduce_var_infershape 同型）
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGD(context->GetNodeName(), "x is unknown rank; set y as unknown rank");
         return GRAPH_SUCCESS;
     }
-    if (!ParseAxes(axesTensor, xRank, reduceAxes)) {
-        OP_LOGE(context->GetNodeName(),
-                "axes tensor is invalid (out of range or duplicated); xRank=%ld, axes size=%ld",
-                xRank, axesTensor->GetShapeSize());
+    const int64_t xRank = static_cast<int64_t>(xShape->GetDimNum());
+
+    // 2) keep_dims 是 OPTIONAL attr：GetAttrPointer 可能返回 nullptr，按 op_def 默认值 false 兜底
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* attrKeepDims = attrs->GetAttrPointer<bool>(kAttrKeepDimsIdx);
+    const bool keepDims = (attrKeepDims == nullptr) ? kKeepDimsDefault : (*attrKeepDims);
+
+    // 3) axes 是 const tensor at compile time：运行时未知 → 输出标 unknown rank
+    const gert::Tensor* axesTensor = context->GetInputTensor(kInputAxesIdx);
+    if (axesTensor == nullptr) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGW(context->GetNodeName(),
+                "axes tensor not const at infer time; set output as unknown rank");
+        return GRAPH_SUCCESS;
+    }
+
+    // 4) axes 解析：empty → all reduce (axes=[0..xRank-1])；否则按 int32/int64 读 + 越界/重复检查
+    std::vector<int64_t> axes;
+    std::string errMsg;
+    if (!LoadAxesFromTensor(axesTensor, xRank, axes, errMsg)) {
+        OP_LOGE(context->GetNodeName(), "%s; xRank=%ld, axes size=%ld",
+                errMsg.c_str(), xRank, axesTensor->GetShapeSize());
         return GRAPH_FAILED;
     }
 
-    BuildOutputShape(*xShape, reduceAxes, keepDims, yShape);
+    // 5) 调 opbase helper 计算输出 shape（已归一化、无重复，CheckAxisBounds 通过）
+    const int32_t axesSize = static_cast<int32_t>(axes.size());
+    ge::graphStatus stat = keepDims
+        ? Ops::Base::ReduceDimsWithKeepDims<int64_t>(xShape, axes.data(), axesSize, yShape)
+        : Ops::Base::ReduceDimsWithoutKeepDims<int64_t>(xShape, axes.data(), axesSize, yShape);
 
     OP_LOGD(context->GetNodeName(),
-            "End InferShape: keepDims=%d, xRank=%ld, reduceAxes.size=%zu, outDim=%zu",
-            static_cast<int>(keepDims), xRank, reduceAxes.size(), yShape->GetDimNum());
-    return GRAPH_SUCCESS;
+            "End InferShape: keepDims=%d, xRank=%ld, axes.size=%zu, outDim=%zu, status=%d",
+            static_cast<int>(keepDims), xRank, axes.size(),
+            yShape->GetDimNum(), static_cast<int>(stat));
+    return stat;
 }
 
-static ge::graphStatus InferDataTypeEuclideanNorm(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4EuclideanNorm(gert::InferDataTypeContext* context)
 {
-    // 输出 dtype 与输入 x 相同
-    ge::DataType xDt = context->GetInputDataType(kInputXIdx);
+    // 输出 dtype 与输入 x 相同（fp16 / bf16 / fp32 / int32 直通）
+    const ge::DataType xDt = context->GetInputDataType(kInputXIdx);
     context->SetOutputDataType(kOutputYIdx, xDt);
     return GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(EuclideanNorm)
-    .InferShape(InferShapeEuclideanNorm)
-    .InferDataType(InferDataTypeEuclideanNorm)
+    .InferShape(InferShape4EuclideanNorm)
+    .InferDataType(InferDataType4EuclideanNorm)
     .InputsDataDependency({1});   // axes（索引 1）值依赖：infershape 阶段需读取张量内容
 
 } // namespace ops
