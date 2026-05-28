@@ -81,16 +81,17 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             opName_, "antiQuantScaleDtype",
             ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString(),
-            "DAV3510 does not support antiQuantScaleDtype is uint64"),
+            "The dtype of antiQuantScaleDtype can not be UINT64 on DAV3510"),
         return false);
     OP_TILING_CHECK(
         (matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
             (matmulInfoPtr_->transA || matmulInfoPtr_->transB),
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            opName_, "transA, transB, bFormat",
-            (std::string("transA=") + (matmulInfoPtr_->transA ? "true" : "false") + ", transB=" +
-             (matmulInfoPtr_->transB ? "true" : "false") + ", bFormat=FORMAT_FRACTAL_NZ").c_str(),
-            "DAV3510 does not support A16W4 transA or transB when weight layout is FRACTAL_NZ"),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName_, "transA, transB",
+                                               (std::string(matmulInfoPtr_->transA ? "true" : "false") + ", " +
+                                                std::string(matmulInfoPtr_->transB ? "true" : "false"))
+                                                   .c_str(),
+                                               "When the format of x2 is FRACTAL_NZ and the dtype of x2 is INT4, the "
+                                               "values of transA and transB can not be true on DAV3510"),
         return false);
 
     OP_TILING_CHECK(

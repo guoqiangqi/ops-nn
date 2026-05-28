@@ -136,9 +136,9 @@ uint64_t WeightQuantBatchMatmulV2TilingASW::GetSizeWithDataType(uint64_t shapeSi
         // 2: 判断是否是偶数
         OP_TILING_CHECK(
             shapeSize % 2 != 0,
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                opName_, "elements", std::to_string(shapeSize).c_str(),
-                "number of elements must be even when dtype is FLOAT4/INT4"),
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "elements", std::to_string(shapeSize).c_str(),
+                                                      "When the dtype of the input is FLOAT4 or INT4, the shape size "
+                                                      "of the input must be a positive even number"),
             return 0);
         // 1/2: 这几种数据类型的dsize=1/2
         return shapeSize / 2;
