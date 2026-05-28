@@ -18,3 +18,7 @@ foreach(SUB_DIR ${CURRENT_DIRS})
         add_subdirectory(${SUB_DIR})
     endif()
 endforeach()
+add_kernel_sources(
+    COMPUTE_UNITS ascend950
+    SIMPLIFIED_KEY 2
+)
