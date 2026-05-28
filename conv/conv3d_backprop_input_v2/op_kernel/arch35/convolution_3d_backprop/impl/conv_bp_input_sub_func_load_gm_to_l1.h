@@ -329,7 +329,7 @@ __aicore__ inline void LoadGmDataToB1ForNd2Nz(Intf *self, uint32_t curCinSize, u
             LoadToB1TransposeForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                if (ksCoutFullLoad) { // B1若未全载，则在loadB1时完成子kernel重排
+                if (!ksCoutFullLoad) { // B1若未全载，则在loadB1时完成子kernel重排
                     LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
                 } else {
                     LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
@@ -455,7 +455,7 @@ __aicore__ inline void LoadToB1(Intf *self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT>(self, kIdx, curDkIdx);
+            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }
 }

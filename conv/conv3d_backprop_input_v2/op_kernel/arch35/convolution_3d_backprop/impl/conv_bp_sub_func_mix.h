@@ -255,9 +255,6 @@ static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBl
         self->ctx.headWi_ = curWiPos;
     }
     int32_t leftBaseUseM = doubleBaseUseM - self->ctx.headWi_;
-    if (leftBaseUseM < 0) {
-        leftBaseUseM = 0;
-    }
     self->ctx.midHi_ = static_cast<uint32_t>(leftBaseUseM) / wiUsed;
     self->ctx.tailWi_ = static_cast<uint32_t>(leftBaseUseM) - self->ctx.midHi_ * wiUsed;
 }
