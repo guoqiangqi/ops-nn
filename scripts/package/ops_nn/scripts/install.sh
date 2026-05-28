@@ -308,6 +308,22 @@ check_arch() {
 }
 
 get_opts() {
+  local _has_valid_cmd=0
+  for _arg in "$@"; do
+    case "$_arg" in
+      --full|--upgrade|--uninstall)
+        _has_valid_cmd=1
+        break
+        ;;
+      --check)
+        _has_valid_cmd=1
+        IS_CHECK="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        break
+        ;;
+    esac
+  done
+
   i=0
   while true
   do
@@ -323,9 +339,9 @@ get_opts() {
     shift 1
   done
 
-  if [ "$*" = "" ]; then
+  if [ "$*" = "" ] && [ "$_has_valid_cmd" -eq 0 ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -348,6 +364,9 @@ get_opts() {
       --uninstall)
         IS_UNINSTALL="y"
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        shift
+        ;;
+      --check)
         shift
         ;;
       --install-path=*)
@@ -389,7 +408,7 @@ check_opts() {
 
   if [ "${CONFLICT_CMD_NUMS}" != 1 ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -651,6 +670,66 @@ pre_check_only() {
   fi
 }
 
+check_dependencies() {
+  local version_info_file="$1"
+  local failed=0
+
+  logandprint "[INFO]: Start checking dependencies from ${version_info_file}"
+
+  if [ ! -f "${version_info_file}" ]; then
+    logandprint "[ERROR]: version.info not found at ${version_info_file}"
+    return 1
+  fi
+
+  local dep_lines
+  dep_lines=$(grep "^required_package_" "${version_info_file}")
+
+  while IFS= read -r line; do
+    local component=$(echo "${line}" | sed -n 's/^required_package_\(.*\)_version=.*/\1/p')
+    local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
+
+    if [ -z "${component}" ] || [ -z "${req_version}" ]; then
+      continue
+    fi
+
+    local info_file="${TARGET_SHARED_INFO_DIR}/${component}/version.info"
+    if [ ! -f "${info_file}" ]; then
+      logandprint "[ERROR]: ${component} version.info not found at ${info_file}"
+      failed=1
+      continue
+    fi
+
+    local actual_version=$(grep "^Version=" "${info_file}" | cut -d= -f2-)
+    if [ -z "${actual_version}" ]; then
+      logandprint "[ERROR]: Failed to get version of ${component} from ${info_file}"
+      failed=1
+      continue
+    fi
+
+    local op=$(echo "${req_version}" | sed 's/[0-9].*//')
+    local ver=$(echo "${req_version}" | sed 's/^[^0-9]*//')
+
+    if [ "${op}" = ">=" ]; then
+      local first=$(printf '%s\n%s\n' "${actual_version}" "${ver}" | sort -V | head -n 1)
+      if [ "$first" = "${ver}" ]; then
+        logandprint "[INFO]: ${component} version ${actual_version} satisfies requirement ${req_version}"
+      else
+        logandprint "[ERROR]: ${component} version ${actual_version} does not satisfy requirement ${req_version}"
+        failed=1
+      fi
+    else
+      logandprint "[WARNING]: Unsupported version operator '${op}' for ${component}, skipping"
+    fi
+  done <<< "${dep_lines}"
+
+  if [ "${failed}" -eq 0 ]; then
+    logandprint "[INFO]: All dependency checks passed."
+  else
+    logandprint "[ERROR]: Some dependency checks failed."
+  fi
+  return ${failed}
+}
+
 main() {
 
   get_run_path "$@"
@@ -662,6 +741,13 @@ main() {
   check_opts
 
   init_env
+
+  if [ "${IS_CHECK}" = "y" ]; then
+    check_dependencies "${VERSION_INFO_FILE}"
+    local check_ret=$?
+    exitlog
+    exit ${check_ret}
+  fi
 
   check_pre_install
 
