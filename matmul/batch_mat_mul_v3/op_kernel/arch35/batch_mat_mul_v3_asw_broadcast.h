@@ -57,7 +57,7 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
 
     // 定义Kernel类型
     using MatmulKernel =
-        Blaze::Gemm::Kernel::KernelBatchMatmulBroadCast<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
