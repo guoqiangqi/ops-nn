@@ -830,6 +830,16 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
   aclIntArray *stride5 = adptParams.adaptStride;
   aclIntArray *dilation5 = adptParams.adaptDilation;
   aclIntArray *pad6 = adptParams.adaptPad;
+  if (outputPadding != nullptr && outputPadding->Size() == DIM_3) {
+    FVector<int64_t> newOutputPad(5, 0);
+    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || (!Ops::NN::AclnnUtil::IsRegbase())) {
+      newOutputPad = {0, 0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2]};
+    } else {
+      newOutputPad = {0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2], 0};
+    }
+    outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
+    OP_CHECK(outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+  }
   const char *dataFormat = "NCDHW";
   const char *paddingString = "";
 
