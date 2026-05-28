@@ -892,7 +892,7 @@ bool ConvolutionBackwardChecker::CheckShape() {
               (std::to_string(inputShape.GetDim(i))).c_str(),
               FormatString("(in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1) when at dimension %ld,"
               "current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, dilation=%ld"
-              ,i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index]),
+              , i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index]),
       ),
       return false);
   }

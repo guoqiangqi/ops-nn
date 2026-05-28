@@ -913,7 +913,7 @@ const aclTensor *Conv3DBackpropFilterFp162Fp32(const aclTensor *input, const acl
   OP_CHECK(
     Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding,
                                  dilation, groups, useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterFp162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterFp162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
     return nullptr
   );
   return output;
@@ -930,7 +930,7 @@ const aclTensor *Conv3DBackpropFilterFp322Fp32(const aclTensor *input, const acl
   OP_CHECK(
     Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding,
                                  dilation, groups, useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterWithFlag failed."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterWithFlag failed."),
     return nullptr
   );
   return output;
@@ -947,7 +947,7 @@ const aclTensor *Conv3DBackpropFilterHf32(const aclTensor *input, const aclTenso
   OP_CHECK(
     Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding,
                                  dilation, groups, useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterHf32 fail due to Conv3DBackpropFilterWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterHf32 fail due to Conv3DBackpropFilterWithFlag error."),
     return nullptr
   );
   return output;
@@ -964,7 +964,7 @@ const aclTensor *Conv3DBackpropFilterBf162Fp32(const aclTensor *input, const acl
   OP_CHECK(
     Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding,
                                  dilation, groups, useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
     return nullptr
   );
   return output;
@@ -984,7 +984,7 @@ const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTenso
     Conv3DBackpropFilterWithFlag(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                                params.stride, params.padding, params.dilation, params.groups,
                                useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
     return nullptr
   );
   return output;
@@ -1211,7 +1211,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(weight, output, stride5, dilation5, pad6, groups)) {
       ret = N2HOptimize(weight, outBackprop, output, stride5, executor);
       if (ret != ACLNN_SUCCESS) {
-          OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInput N2HOptimize failed.");
+          OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput N2HOptimize failed.");
           output = nullptr;
           return ACLNN_ERR_INNER_NULLPTR;
       }
@@ -1261,7 +1261,7 @@ const aclTensor *Conv3DBackpropInputFp162Fp16(const aclTensor *input, const aclT
   OP_CHECK(
     Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                 useHf32Flag, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInputFp162Fp16 fail due to Conv3DBackpropInputWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputFp162Fp16 fail due to Conv3DBackpropInputWithFlag error."),
     return nullptr
   );
   return output;
@@ -1278,7 +1278,7 @@ const aclTensor *Conv3DBackpropInputFp322Fp32(const aclTensor *input, const aclT
   OP_CHECK(
     Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                 useHf32Flag, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInputFp322Fp32 due to Conv3DBackpropInputWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputFp322Fp32 due to Conv3DBackpropInputWithFlag error."),
     return nullptr
   );
   return output;
@@ -1294,7 +1294,7 @@ const aclTensor *Conv3DBackpropInputHf32(const aclTensor *input, const aclTensor
   OP_CHECK(
     Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                 useHf32Flag, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInputHf32 fail due to Conv3DBackpropInputWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputHf32 fail due to Conv3DBackpropInputWithFlag error."),
     return nullptr
   );
   return output;
@@ -1311,7 +1311,7 @@ const aclTensor *Conv3DBackpropInputBf162Bf16(const aclTensor *input, const aclT
   OP_CHECK(
     Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                 useHf32Flag, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInputBf162Bf16 fail due to Conv3DBackpropInputWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputBf162Bf16 fail due to Conv3DBackpropInputWithFlag error."),
     return nullptr
   );
   return output;
@@ -1330,7 +1330,7 @@ const aclTensor *Conv3DBackpropInput(ConvolutionBackwardInputTensor &inputTensor
     Conv3DBackpropInputWithFlag(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                               params.stride, params.padding, params.dilation, params.groups,
                               useHf32, output, executor) == ACLNN_SUCCESS,
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
+    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
     return nullptr
   );
   return output;

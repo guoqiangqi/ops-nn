@@ -543,13 +543,13 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecut
     params.padding = ViewPad4dAs6d(params.padding, 0, executor);
   }
   OP_CHECK(params.stride != nullptr, 
-      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute stride preprocess failed, get nullptr."),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.padding != nullptr, 
-      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute padding preprocess failed, get nullptr."),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.dilation != nullptr, 
-      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "execute dilation preprocess failed, get nullptr."),
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
