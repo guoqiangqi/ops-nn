@@ -13,7 +13,7 @@
  * \brief
  */
 #include "kernel_operator.h"
-#include "batch_norm_v3_welford.h"
+#include "arch35/batch_norm_v3_welford.h"
 #include "batch_norm_v3_full_reduce.h"
 using namespace AscendC;
 using namespace BatchNormV3Ops;

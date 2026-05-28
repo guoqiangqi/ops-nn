@@ -16,12 +16,12 @@
 #include "ge_glu_grad_v2_fp16_310p.h"
 #include "ge_glu_grad_v2_fp32_310p.h"
 #else
-#include "ge_glu_grad_v2_tanh_bfp16.h"
-#include "ge_glu_grad_v2_tanh_fp16.h"
-#include "ge_glu_grad_v2_tanh_fp32.h"
-#include "ge_glu_grad_v2_erf_bfp16.h"
-#include "ge_glu_grad_v2_erf_fp16.h"
-#include "ge_glu_grad_v2_erf_fp32.h"
+#include "arch35/ge_glu_grad_v2_tanh_bfp16.h"
+#include "arch35/ge_glu_grad_v2_tanh_fp16.h"
+#include "arch35/ge_glu_grad_v2_tanh_fp32.h"
+#include "arch35/ge_glu_grad_v2_erf_bfp16.h"
+#include "arch35/ge_glu_grad_v2_erf_fp16.h"
+#include "arch35/ge_glu_grad_v2_erf_fp32.h"
 #endif
 
 using namespace AscendC;

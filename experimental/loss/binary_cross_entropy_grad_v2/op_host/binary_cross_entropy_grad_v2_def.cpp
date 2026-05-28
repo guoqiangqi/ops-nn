@@ -67,8 +67,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "binary_cross_entropy_grad_v2");    
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

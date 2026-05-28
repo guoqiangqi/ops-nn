@@ -15,7 +15,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #if (ORIG_DTYPE_X == DT_INT32) || (ORIG_DTYPE_X == DT_BF16)
-  #include "dequant_swiglu_quant.h"
+  #include "arch35/dequant_swiglu_quant.h"
   #include "dequant_swiglu_quant_cut_group.h"
 #endif
 
