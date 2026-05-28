@@ -22,15 +22,6 @@
 
 namespace optiling {
 
-static ge::graphStatus Tiling4ForeachAddListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ADD_LIST_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachAddScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -50,15 +41,6 @@ static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* cont
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachAddcdivScalarTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -71,15 +53,6 @@ static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* cont
 static ge::graphStatus Tiling4ForeachAddcmulScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachAsinTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ASIN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachDivScalarTiling(gert::TilingContext* context)
@@ -227,11 +200,6 @@ static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContex
     return ge::GRAPH_SUCCESS;
 }
 
-
-IMPL_OP_OPTILING(ForeachAddList)
-    .Tiling(Tiling4ForeachAddListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
 IMPL_OP_OPTILING(ForeachAddScalar)
     .Tiling(Tiling4ForeachAddScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
@@ -243,10 +211,6 @@ IMPL_OP_OPTILING(ForeachAddScalarList)
 IMPL_OP_OPTILING(ForeachAddcdivList)
     .Tiling(Tiling4ForeachAddcdivListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachAddcdivScalar)
-    .Tiling(Tiling4ForeachAddcdivScalarTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
 
 IMPL_OP_OPTILING(ForeachAddcmulList)
     .Tiling(Tiling4ForeachAddcmulListTiling)
