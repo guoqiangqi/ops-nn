@@ -1,0 +1,370 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file swiglu_group_quant_grad_tiling_utils.h
+ * \brief SwiGLU Group Dynamic Quant Backward tiling utility functions
+ */
+
+#ifndef SWIGLU_GROUP_QUANT_GRAD_TILING_UTILS_H
+#define SWIGLU_GROUP_QUANT_GRAD_TILING_UTILS_H
+
+#include "swiglu_group_quant_grad_tiling.h"
+
+namespace optiling {
+
+constexpr uint32_t INPUT_GRAD_Y_INDEX = 0;
+constexpr uint32_t INPUT_X_INDEX = 1;
+constexpr uint32_t INPUT_TOPK_WEIGHT_INDEX = 2;
+constexpr uint32_t INPUT_Y_ORIGIN_INDEX = 3;
+constexpr uint32_t INPUT_GROUP_INDEX_INDEX = 4;
+constexpr uint32_t OUTPUT_GRAD_X_INDEX = 0;
+constexpr uint32_t OUTPUT_GRAD_WEIGHT_INDEX = 1;
+
+constexpr uint32_t BLOCK_SIZE = 32;
+constexpr uint32_t ALIGN_EIGHT = 8;
+constexpr uint32_t ZERO = 0;
+constexpr uint32_t ONE = 1;
+constexpr uint32_t TWO = 2;
+constexpr uint32_t UB_PER_TOKEN_FACTOR = 12;
+
+constexpr uint32_t TILING_KEY_VAL_FP16 = 100;
+constexpr uint32_t TILING_KEY_VAL_BF16 = 200;
+constexpr uint32_t TILING_KEY_VAL_FP32 = 300;
+
+constexpr uint32_t MAX_H = 4096;
+constexpr uint32_t MIN_H = 512;
+
+template <typename T>
+inline auto AlignUp(T num, T div) -> decltype(num)
+{
+    return (div == 0) ? 0 : (num + div - 1) / div * div;
+}
+
+template <typename T>
+inline auto AlignDown(T num, T div) -> decltype(num)
+{
+    return (div == 0) ? 0 : num / div * div;
+}
+
+template <typename T>
+inline auto CeilDiv(T num, T div) -> decltype(num)
+{
+    return div == 0 ? 0 : (num + div - 1) / div;
+}
+
+inline ge::graphStatus CheckInputDtype(const gert::TilingContext *context)
+{
+    auto gradYDtype = context->GetInputDesc(INPUT_GRAD_Y_INDEX)->GetDataType();
+    auto xDtype = context->GetInputDesc(INPUT_X_INDEX)->GetDataType();
+    
+    if (gradYDtype != ge::DT_FLOAT16 && gradYDtype != ge::DT_BF16 && gradYDtype != ge::DT_FLOAT) {
+        OP_LOGE(context->GetNodeName(), "input grad_y dtype is only support fp16/bf16/fp32.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT) {
+        OP_LOGE(context->GetNodeName(), "input x dtype is only support fp16/bf16/fp32.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    if (gradYDtype != xDtype) {
+        OP_LOGE(context->GetNodeName(), "input grad_y and x dtype must be same.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    auto topkWeightDesc = context->GetOptionalInputDesc(INPUT_TOPK_WEIGHT_INDEX);
+    if (topkWeightDesc != nullptr) {
+        auto topkWeightDtype = topkWeightDesc->GetDataType();
+        if (topkWeightDtype != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "input topk_weight dtype is only support fp32.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    
+    auto yOriginDesc = context->GetOptionalInputDesc(INPUT_Y_ORIGIN_INDEX);
+    if (yOriginDesc != nullptr) {
+        auto yOriginDtype = yOriginDesc->GetDataType();
+        if (yOriginDtype != ge::DT_FLOAT16 && yOriginDtype != ge::DT_BF16 && yOriginDtype != ge::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "input y_origin dtype is only support fp16/bf16/fp32.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    
+    auto groupIndexDesc = context->GetOptionalInputDesc(INPUT_GROUP_INDEX_INDEX);
+    if (groupIndexDesc != nullptr) {
+        auto groupIndexDtype = groupIndexDesc->GetDataType();
+        if (groupIndexDtype != ge::DataType::DT_INT64) {
+            OP_LOGE(context->GetNodeName(), "input group_index dtype is only support int64.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
+{
+    auto gradXDtype = context->GetOutputDesc(OUTPUT_GRAD_X_INDEX)->GetDataType();
+    auto xDtype = context->GetInputDesc(INPUT_X_INDEX)->GetDataType();
+    
+    if (gradXDtype != xDtype) {
+        OP_LOGE(context->GetNodeName(), "output grad_x dtype must be same as input x.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    auto gradWeightDesc = context->GetOptionalOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
+    if (gradWeightDesc != nullptr) {
+        auto gradWeightDtype = gradWeightDesc->GetDataType();
+        if (gradWeightDtype != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
+{
+    const gert::RuntimeAttrs *attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        auto clampValuePtr = attrs->GetFloat(0);
+        if (clampValuePtr != nullptr) {
+            compileInfo.clampValue = *clampValuePtr;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckInputShape(const gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
+{
+    auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
+    auto xShape = context->GetInputShape(INPUT_X_INDEX);
+    
+    size_t gradYDimNum = gradYShape->GetStorageShape().GetDimNum();
+    size_t xDimNum = xShape->GetStorageShape().GetDimNum();
+    
+    if (gradYDimNum < ONE || xDimNum < ONE) {
+        OP_LOGE(context->GetNodeName(), "Input shape dimension must >= 1.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    int64_t gradYDimLast = gradYShape->GetStorageShape().GetDim(gradYDimNum - 1);
+    int64_t xDimLast = xShape->GetStorageShape().GetDim(xDimNum - 1);
+    
+    if (xDimLast % TWO != 0) {
+        OP_LOGE(context->GetNodeName(), "Input x last dim must be divisible by 2.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    if (gradYDimLast != xDimLast / TWO) {
+        OP_LOGE(context->GetNodeName(), "Input grad_y last dim must be half of x last dim.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
+    if (topkWeightShape != nullptr) {
+        compileInfo.hasTopkWeight = 1;
+    }
+    
+    auto yOriginShape = context->GetOptionalInputShape(INPUT_Y_ORIGIN_INDEX);
+    if (yOriginShape != nullptr) {
+        compileInfo.hasYOrigin = 1;
+    }
+    
+    if (compileInfo.hasTopkWeight && !compileInfo.hasYOrigin) {
+        OP_LOGE(context->GetNodeName(), "When topk_weight exists, y_origin must also exist.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX_INDEX);
+    if (groupIndexShape != nullptr) {
+        compileInfo.hasGroupIndex = 1;
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
+{
+    auto xShape = context->GetInputShape(INPUT_X_INDEX);
+    auto gradXShape = context->GetOutputShape(OUTPUT_GRAD_X_INDEX);
+    
+    size_t xDimNum = xShape->GetStorageShape().GetDimNum();
+    size_t gradXDimNum = gradXShape->GetStorageShape().GetDimNum();
+    
+    if (xDimNum != gradXDimNum) {
+        OP_LOGE(context->GetNodeName(), "x and grad_x shape dimension must be same.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    for (size_t i = 0; i < xDimNum; i++) {
+        if (xShape->GetStorageShape().GetDim(i) != gradXShape->GetStorageShape().GetDim(i)) {
+            OP_LOGE(context->GetNodeName(), "x and grad_x shape must be same.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
+{
+    if (CheckInputDtype(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Check input dtype failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputDtype(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Check output dtype failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAttrs(context, compileInfo) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Check attrs failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckInputShape(context, compileInfo) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Check input shape failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputShape(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Check output shape failed.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+inline uint32_t CalculateTilingKey(ge::DataType xDtype)
+{
+    uint32_t tilingKey = 0;
+    std::unordered_map<ge::DataType, uint32_t> dTypeTilingKeyMap{
+        {ge::DT_FLOAT16, TILING_KEY_VAL_FP16},
+        {ge::DT_BF16, TILING_KEY_VAL_BF16},
+        {ge::DT_FLOAT, TILING_KEY_VAL_FP32}
+    };
+    tilingKey = dTypeTilingKeyMap[xDtype];
+    return tilingKey;
+}
+
+inline uint32_t GetTotalTokens(const gert::StorageShape *shape)
+{
+    uint32_t totalTokens = 1;
+    size_t dimNum = shape->GetStorageShape().GetDimNum();
+    for (size_t i = 0; i < dimNum - 1; i++) {
+        totalTokens *= static_cast<uint32_t>(shape->GetStorageShape().GetDim(i));
+    }
+    return totalTokens;
+}
+
+inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t totalTokens)
+{
+    auto groupIndexTensor = context->GetOptionalInputTensor(INPUT_GROUP_INDEX_INDEX);
+    if (groupIndexTensor == nullptr) {
+        return totalTokens;
+    }
+    
+    uint32_t truncValue = 0;
+    auto groupIndexData = groupIndexTensor->GetData<int64_t>();
+    size_t groupNum = groupIndexTensor->GetShape()->GetStorageShape().GetDim(0);
+    
+    for (size_t i = 0; i < groupNum; i++) {
+        truncValue += static_cast<uint32_t>(groupIndexData[i]);
+    }
+    
+    return std::min(truncValue, totalTokens);
+}
+
+inline void CalculateTilingParams(const gert::TilingContext *context, 
+    SwigluGroupQuantGradCompileInfo &compileInfo,
+    SwigluGroupQuantGradTilingParam &tilingParam,
+    SwigluGroupQuantGradTilingData &tilingData)
+{
+    uint32_t totalTokens = tilingData.get_totalTokens();
+    uint32_t dimH = tilingData.get_dimH();
+    uint32_t truncValue = tilingData.get_truncValue();
+    
+    uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE;
+    uint32_t ubPerTokenFullH = UB_PER_TOKEN_FACTOR * dimH * sizeof(float);
+    
+    uint32_t needSplitH = (ubPerTokenFullH > ubAvailable) ? 1 : 0;
+    tilingData.set_needSplitH(needSplitH);
+    
+    uint32_t tileH = dimH;
+    uint32_t tileTokens = 0;
+    
+    if (needSplitH == 0) {
+        tileTokens = ubAvailable / ubPerTokenFullH;
+        tileTokens = std::max(tileTokens, ONE);
+    } else {
+        tileH = ubAvailable / (UB_PER_TOKEN_FACTOR * sizeof(float));
+        tileH = AlignDown(tileH, ALIGN_EIGHT);
+        tileH = std::max(tileH, ALIGN_EIGHT);
+        tileTokens = ONE;
+    }
+    
+    uint32_t numHTiles = CeilDiv(dimH, tileH);
+    
+    uint32_t usedCoreNum = std::min(truncValue, compileInfo.totalCore);
+    usedCoreNum = std::max(usedCoreNum, ONE);
+    
+    uint32_t tokensPerCore = CeilDiv(truncValue, usedCoreNum);
+    
+    uint32_t totalTiles = truncValue * numHTiles;
+    
+    tilingParam.tileTokens = tileTokens;
+    tilingParam.tileH = tileH;
+    tilingParam.numHTiles = numHTiles;
+    tilingParam.totalTiles = totalTiles;
+    tilingParam.usedCoreNum = usedCoreNum;
+    tilingParam.tokensPerCore = tokensPerCore;
+}
+
+inline void SetTilingData(SwigluGroupQuantGradTilingParam &tilingParam, SwigluGroupQuantGradTilingData &tilingData)
+{
+    tilingData.set_tileTokens(tilingParam.tileTokens);
+    tilingData.set_tileH(tilingParam.tileH);
+    tilingData.set_numHTiles(tilingParam.numHTiles);
+    tilingData.set_totalTiles(tilingParam.totalTiles);
+    tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
+    tilingData.set_tokensPerCore(tilingParam.tokensPerCore);
+    tilingData.set_coreTokenStart(tilingParam.coreTokenStart);
+}
+
+inline ge::graphStatus SetTilingDataToContext(gert::TilingContext *context, SwigluGroupQuantGradTilingData &tilingData)
+{
+    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus GetCompileInfo(gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint32_t totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    uint64_t ubSizePlatform;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+    uint32_t ubSize = static_cast<uint32_t>(ubSizePlatform);
+    
+    if (totalCoreNum == 0 || ubSize <= 0) {
+        OP_LOGE(context->GetNodeName(), "GetCompileInfo failed, coreNum:%u, ubSize:%u.", totalCoreNum, ubSize);
+        return ge::GRAPH_FAILED;
+    }
+    
+    compileInfo.totalCore = totalCoreNum;
+    compileInfo.ubSize = ubSize;
+    compileInfo.blockNum = BLOCK_SIZE / sizeof(float);
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+}
+
+#endif // SWIGLU_GROUP_QUANT_GRAD_TILING_UTILS_H
