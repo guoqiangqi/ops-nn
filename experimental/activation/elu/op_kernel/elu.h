@@ -124,7 +124,6 @@ namespace NsElu
         AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         AscendC::LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         AscendC::LocalTensor<uint8_t> selMask = selMaskBuf.Get<uint8_t>();
-        // AscendC::printf("[kernel/elu.h/Compute]\n");
         if constexpr (std::is_same_v<T, float>)
         {
             AscendC::CompareScalar(selMask, xLocal, 0.0f, AscendC::CMPMODE::GE, processDataNum);
@@ -132,7 +131,7 @@ namespace NsElu
             AscendC::Exp(yLocal, yLocal, processDataNum);
             AscendC::Adds(yLocal, yLocal, -1.0f, processDataNum);
             AscendC::Muls(yLocal, yLocal, scale_alpha, processDataNum); // yLocal: resNeg
-            AscendC::Muls(xLocal, xLocal, scale, processDataNum);           // xLocal: resPos
+            AscendC::Muls(xLocal, xLocal, scale, processDataNum);// xLocal: resPos
             AscendC::Select(yLocal, selMask, xLocal, yLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, processDataNum);
         }
         else
@@ -147,7 +146,7 @@ namespace NsElu
             AscendC::Exp(yCast, yCast, processDataNum);
             AscendC::Adds(yCast, yCast, -1.0f, processDataNum);
             AscendC::Muls(yCast, yCast, scale_alpha, processDataNum); // yCast: resNeg
-            AscendC::Muls(xCast, xCast, scale, processDataNum);           // xCast: resPos
+            AscendC::Muls(xCast, xCast, scale, processDataNum);// xCast: resPos
             AscendC::Select(yCast, selMask, xCast, yCast, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, processDataNum);
             AscendC::Cast(yLocal, yCast, AscendC::RoundMode::CAST_RINT, processDataNum);
         }

@@ -23,7 +23,6 @@
 namespace optiling {
 
 const uint32_t BLOCK_SIZE = 256;
-// const uint32_t BUFFER_NUM = 2;
 static const gert::Shape g_vec_1_shape = {1};
 
 struct EluCompileInfo {};
@@ -158,9 +157,6 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
     // 输入元素数量对应的block数量
     int64_t inputBlockNum = (inputDataNum + blockElemNum - 1) / blockElemNum;//向上取整
     
-    // int64_t kTileBlockNum = tileBlockNum*0.5;
-    // int64_t maxCoreNum = (inputBlockNum + kTileBlockNum - 1) / kTileBlockNum;//向上取整
-
     int64_t maxCoreNum = (inputBlockNum + tileBlockNum - 1) / tileBlockNum;//向上取整
 
     int64_t usedCoreNum = (coreNum < maxCoreNum) ? coreNum : maxCoreNum;
@@ -181,8 +177,6 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
     tiling->alpha = alpha;
     tiling->scale = scale;
     tiling->inputScale = inputScale;
-
-    // printf("\n [host/elu.tiling]\n");
 
     return ge::GRAPH_SUCCESS;
 }
