@@ -97,9 +97,10 @@ bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &
   int64_t dimInput = inputShape.GetDim(dimIdx) + (*params.padding)[dimOrder] * 2 - filterDimDilation; // 2 : pad two dim
   bool dimInputExpect = dimInput >= 0;
   OP_CHECK(dimInputExpect,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-      "(in_dim(%ld) + pad_dim(%ld) * 2) should >= ((weight_shape(%ld) - 1) * dilation(%ld) + 1)",
-      inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], weightShape[dimIdx], (*params.dilation)[dimOrder]),
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input,padding",
+      (std::to_string(inputShape.GetDim(dimIdx)) + "," + std::to_string((*params.padding)[dimOrder])).c_str(),
+      "(in_dim + pad_dim * 2) should - ((weight_shape - 1) * dilation + 1) should be greater than or equal to 0"
+      ),
       return false);
   return true;
 }
@@ -151,9 +152,10 @@ bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_
   int64_t dimInput = inputVal + (*params.padding)[dimOrder] * 2 - filterDimDilation; // 2 : pad two dim
   bool dimInputExpect = dimInput >= 0;
   OP_CHECK(dimInputExpect,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-      "(in_dim(%ld) + pad_dim(%ld) * 2) should >= ((weight_shape(%ld) - 1) * dilation(%ld) + 1)",
-      inputVal, (*params.padding)[dimOrder], weightVal, (*params.dilation)[dimOrder]),
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input,padding",
+      (std::to_string(inputShape.GetDim(dimIdx)) + "," + std::to_string((*params.padding)[dimOrder])).c_str(),
+      "(in_dim + pad_dim * 2) should - ((weight_shape - 1) * dilation + 1) should be greater than or equal to 0"
+      ),
       return false);
   return true;
 }
@@ -452,7 +454,7 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim) {
     OP_CHECK(CheckParamsValue(params_.padding, true),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding",
           AclarrayToString(params_.padding).c_str(),
-          "the value of padding must be greater than or equal to 1"
+          "the value of padding must be greater than or equal to 0"
           ),
     return false);
 
@@ -524,9 +526,17 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     auto weightDim = inputTensor_.weight->GetViewShape().GetDimNum();
 
     OP_CHECK(gradOutputDim == inputDim,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of gradOutput and input should be equal."), return false);
+              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input",
+              (std::to_string(gradOutputDim) + "," + std::to_string(inputDim)).c_str(),
+              "the shape dim of [gradOutput, input] must be the same"
+              ),             
+             return false);
 
-    OP_CHECK(inputDim == weightDim, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of input and weight should be equal."),
+    OP_CHECK(inputDim == weightDim, 
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input, weight",
+              (std::to_string(inputDim) + "," + std::to_string(weightDim)).c_str(),
+              "the shape dim of [input, weight] must be the same"
+              ),
              return false);
     // 检查gradOutput和weight是否为空tensor
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
@@ -560,14 +570,18 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     int64_t paramsDim = inputDim - 2;  // 参数维度应该等于输入tensor维度-2
     int64_t strideDim = params_.stride->Size();
     OP_CHECK(strideDim == paramsDim,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the input dimension is %ld, the dimension of stride should be %ld.",
-                     inputDim, paramsDim),
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, input",
+              (std::to_string(strideDim) + "," + std::to_string(inputDim)).c_str(),
+              "the shape dim of [stride, params] must be the same. paramsDim = inputDim -2"
+              ),
              return false);
 
     int64_t dilationDim = params_.dilation->Size();
     OP_CHECK(dilationDim == paramsDim,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "When the input dimension is %ld, the dimension of dilation should be %ld.", inputDim, paramsDim),
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation, input",
+              (std::to_string(dilationDim) + "," + std::to_string(inputDim)).c_str(),
+              "the shape dim of [dilation, params] must be the same. paramsDim = inputDim -2"
+              ),
              return false);
 
     int64_t paddingDim = params_.padding->Size();
@@ -575,28 +589,33 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     if (inputDim == CONV2DINPUTDIM) {
         // padding类支持4维输入
         OP_CHECK(paddingDim == paramsDim || paddingDim == CONV2DINPUTDIM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "When the input dimension is %ld, the dimension of padding should be %ld or %d.", inputDim,
-                         paramsDim, CONV2DINPUTDIM),
+                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation, input",
+                  (std::to_string(strideDim) + "," + std::to_string(inputDim)).c_str(),
+                   "the shape dim of [dilation] must be 4 or 2. When the input dimension is 4"
+                  ),
                  return false);
 
         OP_CHECK(outputPaddingDim == paramsDim || outputPaddingDim == CONV2DINPUTDIM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "When the input dimension is %ld, the dimension of outputPadding should be %ld or %d.",
-                         inputDim, paramsDim, CONV2DINPUTDIM),
+                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding, input",
+                  (std::to_string(outputPaddingDim) + "," + std::to_string(inputDim)).c_str(),
+                   "the shape dim of [outputPadding] must be 4 or 2. When the input dimension is 4"
+                  ),
                  return false);
     } else {
         OP_CHECK(
             paddingDim == paramsDim,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the input dimension is %ld, the dimension of padding should be %ld.",
-                    inputDim, paramsDim),
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "padding, input",
+                  (std::to_string(paddingDim) + "," + std::to_string(inputDim)).c_str(),
+                   "the shape dim of [padding, params] must be the same. paramsDim = inputDim -2."
+                  ),
             return false);
 
         OP_CHECK(outputPaddingDim == paramsDim,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "When the input dimension is %ld, the dimension of outputPadding should be %ld.", inputDim,
-                         paramsDim),
-                 return false);
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding, input",
+                  (std::to_string(outputPaddingDim) + "," + std::to_string(inputDim)).c_str(),
+                   "the shape dim of [outputPadding, params] must be the same. paramsDim = inputDim -2."
+            ),
+            return false);
     }
 
     return true;
@@ -621,34 +640,44 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup() {
       GetChannleIndex(weightShape, weightFormat, weightCinIdx);
     }
     OP_CHECK(gradOutShape.GetDim(gradOutputChannelIdx) == weightShape.GetDim(weightCoutIdx), // 0: NCHW, the order of N(out_channel)
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput_channel(%ld) != weight_N_dim(%ld)",
-        gradOutShape.GetDim(gradOutputChannelIdx), weightShape.GetDim(weightCoutIdx)),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutShape[1], weight[0]",
+              (std::to_string(gradOutShape.GetDim(gradOutputChannelIdx)) + "," + std::to_string(weightShape.GetDim(weightCoutIdx))).c_str(),
+              "the shape dim of [gradOutShape[1], weight[0]] must be the same."
+        ),
         return false);
 
     bool channelCheck = weightShape.GetDim(weightCinIdx) == 0 ||
         inputShape.GetDim(inputChannelIdx) % weightShape.GetDim(weightCinIdx) != 0;
     OP_CHECK(!channelCheck,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input_channel(%ld) %% weight_channel(%ld) != 0",
-        inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx)),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape[1], weight[1]",
+              (std::to_string(inputShape.GetDim(inputChannelIdx)) + "," + std::to_string(weightShape.GetDim(weightCinIdx))).c_str(),
+              "the shape dim of inputShape[1] must be divisable by the shape dim of weight[1]."
+        ),
         return false);
 
     int32_t groups = inputShape.GetDim(inputChannelIdx) / weightShape.GetDim(weightCinIdx);
     bool groupCheck = groups == params_.groups;
     OP_CHECK(groupCheck,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input_channel(%ld) / weight_channel(%ld) != groups(%ld)",
-        inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx), params_.groups),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape[1], weight[1]",
+              (std::to_string(inputShape.GetDim(inputChannelIdx)) + "," + std::to_string(weightShape.GetDim(weightCinIdx))).c_str(),
+              "the shape dim of inputShape[1] must be == (the shape dim of weight[1]) * groups."
+        ),
         return false);
 
     if (inputShape.GetDim(inputChannelIdx) == params_.groups && (!Ops::NN::AclnnUtil::IsRegbase())){
       auto outChannel = gradOutShape.GetDim(inputChannelIdx);
       OP_CHECK(outChannel >= params_.groups,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when input_channel(%ld) == groups(%ld), output_channel(%ld) need bigger groups",
-        inputShape.GetDim(inputChannelIdx),  params_.groups, outChannel),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutShape[1], inputShape[1]",
+              (std::to_string(outChannel) + "," + std::to_string(inputShape.GetDim(inputChannelIdx))).c_str(),
+              "the shape dim of gradOutShape[1] must be greater than or equal to the value of groups, when the shape dim of inputShape[1] == the value of groups"
+        ),
         return false);
 
       OP_CHECK(gradOutShape.GetDim(inputChannelIdx) % params_.groups == 0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when input_channel(%ld) == groups(%ld), output_channel(%ld) need k times input_channel",
-        inputShape.GetDim(inputChannelIdx),  params_.groups, outChannel),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutShape[1], inputShape[1]",
+              (std::to_string(gradOutShape.GetDim(inputChannelIdx)) + "," + std::to_string(inputShape.GetDim(inputChannelIdx))).c_str(),
+              "the shape dim of gradOutShape[1] must be divisible by the value of groups, when the shape dim of inputShape[1] == the value of groups"
+        ),
         return false);
     }
 
@@ -815,8 +844,11 @@ bool ConvolutionBackwardChecker::CheckParamsDim() {
   uint64_t paramsDim = inputDim - 2; // 参数维度应该等于输入tensor维度-2
   auto validDim = [inputDim, paramsDim](bool condition, const char* paramName) -> bool {
     OP_CHECK(condition,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the input dimension is %ld, the dimension of %s should be %ld.",
-                inputDim,  paramName, paramsDim),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, std::to_string(paramName) + ", input",
+              (std::to_string(paramsDim) + "," + std::to_string(inputDim)).c_str(),
+              "the shape dim of " + std::to_string(paramName) + "must be "+ std::to_string(paramsDim) 
+              + ". when the input dim of input is" + std::to_string(inputDim)
+              ),
         return false);
     return true;
   };
@@ -870,9 +902,10 @@ bool ConvolutionBackwardChecker::CheckShape() {
     int64_t filterDimDilation = (weightShape[i] - 1) * (*params_.dilation)[index] + 1;
     int64_t dimInput = inputShape.GetDim(i) + (*params_.padding)[index] * 2 - filterDimDilation; // 2: pad two dim
     OP_CHECK(dimInput >= 0,
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-      "At dimension %ld, (in_dim(%ld) + pad_dim(%ld) * 2) should >= ((weight_shape(%ld) - 1) * dilation(%ld) + 1)",
-      i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index]),
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input",
+              (std::to_string(inputShape.GetDim(i))).c_str(),
+              "At dimension " + std::to_string(i) + ", (in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1)"
+      ),
       return false);
   }
   return true;
