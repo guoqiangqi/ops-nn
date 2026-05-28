@@ -1,5 +1,6 @@
 {
     "op_type": "RotateQuant",
+    "optional_input_mode": "gen_placeholder",
     "op_list": [
       {
         "bin_filename": "RotateQuant_bf16_mxfp4",
