@@ -82,7 +82,7 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 
     OP_CHECK(inputTensor_.input->GetStorageFormat() == Format::FORMAT_NCHW,
             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "input",
-                std::to_string(inputTensor_.gradOutput->GetStorageFormat()).c_str(),"NCHW"), return false);
+                std::to_string(inputTensor_.input->GetStorageFormat()).c_str(),"NCHW"), return false);
 
     OP_CHECK(inputTensor_.weight->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "weight, input",
@@ -92,32 +92,32 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 
     OP_CHECK(inputTensor_.offsetOut->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offsetOut, input",
-                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                (std::to_string(inputTensor_.offsetOut->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
                     "The formats of offsetOut and input must be the same"), return false);
     
     OP_CHECK(inputTensor_.offset->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "offset, input",
-                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                (std::to_string(inputTensor_.offset->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
                     "The formats of offset and input must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradInput->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradInput, input",
-                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
+                (std::to_string(outputTensor_.gradInput->GetStorageFormat()) + "," 
                     + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
                     "The formats of gradInput and input must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradWeight->GetStorageFormat() == inputTensor_.weight->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradWeight, weight",
-                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
-                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                (std::to_string(outputTensor_.gradWeight->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.weight->GetStorageFormat())).c_str(),
                     "The formats of gradWeight and weight must be the same"), return false);
     
     OP_CHECK(outputTensor_.gradOffset->GetStorageFormat() == inputTensor_.offsetOut->GetStorageFormat(),
              OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "gradOffset, offsetOut",
-                (std::to_string(inputTensor_.weight->GetStorageFormat()) + "," 
-                    + std::to_string(inputTensor_.input->GetStorageFormat())).c_str(),
+                (std::to_string(outputTensor_.gradOffset->GetStorageFormat()) + "," 
+                    + std::to_string(inputTensor_.offsetOut->GetStorageFormat())).c_str(),
                     "The formats of gradOffset and offsetOut must be the same"), return false);
     
     if (outputTensor_.gradBias != nullptr) {
@@ -132,7 +132,7 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 bool DeformableConv2dBackwardChecker::CheckAttrs()
 {
     OP_CHECK(params_.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,             
-             OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_DEFORMABLE_NAME, "kernelSize", std::to_string(STRIDE_ARRAY_DIM_SIZE).c_str()
+             OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_DEFORMABLE_NAME, "kernelSize", std::to_string(params_.kernelSize->Size()).c_str()
              , std::to_string(KERNEL_ARRAY_DIM_SIZE).c_str()), return false);
     OP_CHECK(params_.stride->Size() == STRIDE_ARRAY_DIM_SIZE,
              OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "stride", std::to_string(params_.stride->Size()).c_str(), 
@@ -148,25 +148,25 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
     OP_CHECK(kH > 0 && kW > 0,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
-        (std::to_string(kH) + "," + std::to_string(kW)).c_str(), "all axis of [kH, kW] should be greater than 0"), return false);
+        (std::to_string(kH) + "," + std::to_string(kW)).c_str(), "all axis of [kH, kW] must be greater than 0"), return false);
     OP_CHECK(kH * kW <= MAX_KERNEL_SIZE,
       OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "kH,kW", 
-      (std::to_string(kH) + "," + std::to_string(kW)).c_str(), "all axis of [kH, kW] should be less than 2048"), return false);
+      (std::to_string(kH) + "," + std::to_string(kW)).c_str(), "all axis of [kH, kW] must be less than 2048"), return false);
     // stride >= 1
     OP_CHECK((*params_.stride)[INDEX_ZERO] == 1 && (*params_.stride)[INDEX_ONE] == 1 && CheckParamsValue(params_.stride, false),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(ACLNN_DEFORMABLE_NAME,
         "stride[0],stride[1],stride[2],stride[3]", AclarrayToString(params_.stride).c_str(),
-        "stride[0]、stride[1] should be 1, stride[2]、stride[3] should be greater than or equal to 1"
+        "stride[0]、stride[1] must be 1, stride[2]、stride[3] must be greater than or equal to 1"
         ), return false);
     // padding >= 0
     OP_CHECK(CheckParamsValue(params_.padding, true),
-       OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "padding", 
-       AclarrayToString(params_.padding).c_str(), "padding should be greater than or equal to 0"), return false);
+       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "padding", 
+       AclarrayToString(params_.padding).c_str(), "the value of padding must be greater than or equal to 0"), return false);
     // dilation >= 1
     OP_CHECK((*params_.dilation)[INDEX_ZERO] == 1 && (*params_.dilation)[INDEX_ONE] == 1 && CheckParamsValue(params_.dilation, false),
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(ACLNN_DEFORMABLE_NAME,
                 "dilation", AclarrayToString(params_.dilation).c_str(),
-                "dilation[0]、dilation[1] should be 1, dilation[2]、dilation[3] should be greater than or equal to 1"
+                "dilation[0]、dilation[1] must be 1, dilation[2]、dilation[3] must be greater than or equal to 1"
             ), return false);
     OP_CHECK(params_.groups > 0,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "groups", 
@@ -215,10 +215,10 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC,outC", 
              (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
-             "all axis of [inC, outC] should be divisible by groups"), return false);
+             "all axis of [inC, outC] must be divisible by groups"), return false);
     OP_CHECK(inSize <= INT_MAX_VALUE, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
              (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
-             "inH * inW should not greater than 2147483647"), return false);
+             "inH * inW must be not greater than 2147483647"), return false);
 
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
