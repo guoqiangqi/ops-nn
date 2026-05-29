@@ -64,9 +64,7 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     this->tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
 
     this->biasDtype_ = this->tilingData_->params.biasDtype;
-    this->isBiasEpilogue_ =
-        IsSameType<aType, int8_t>::value &&
-        (this->biasDtype_ == DT_BF16 || this->biasDtype_ == DT_FLOAT16 || this->biasDtype_ == DT_FLOAT);
+    this->InitBiasEpilogueMode();
     this->UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
 }
 
@@ -198,6 +196,9 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     if (static_cast<bool>(this->tilingData_->matmulTiling.isBias) && !this->isBiasEpilogue_) {
         mm.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);
     }
+    if (this->isFixpipeDequantEpilogue_) {
+        mm.SetQuantScalar(this->fixpipeScaleScalar_);
+    }
 
     if (isMMultiCore_) {
         // MDL模板，L1输入场景默认al1M=M，分核全载需要通过设置SetOrgShape指定al1M=singleCoreM
@@ -209,4 +210,3 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
 }
 
 }  // namespace QuantBatchMatmulV3
-
