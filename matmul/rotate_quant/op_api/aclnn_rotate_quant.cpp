@@ -218,19 +218,24 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* rotation, const acl
     return true;
 }
 
-static bool CheckAlphaDtype(const aclTensor* alpha)
+static bool CheckAlphaDtype(const aclTensor* alpha, const aclTensor* scaleOut)
 {
-    if (alpha == nullptr) {
+    if (scaleOut->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
+        OP_CHECK(
+            alpha == nullptr,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be nullptr."), return false);
         return true;
     }
-    OP_CHECK(
-        alpha->GetDataType() == op::DataType::DT_BF16,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be bf16 type."), return false);
-    auto alphaShape = alpha->GetViewShape();
-    OP_CHECK(alphaShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be 1D."), return false);
-    OP_CHECK(
-        alphaShape.GetDim(0) == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor shape should be (1,)."),
-        return false);
+    if (alpha != nullptr) {
+        OP_CHECK(
+            alpha->GetDataType() == op::DataType::DT_BF16,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be bf16 type."), return false);
+        auto alphaShape = alpha->GetViewShape();
+        OP_CHECK(alphaShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be 1D."), return false);
+        OP_CHECK(
+            alphaShape.GetDim(0) == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor shape should be (1,)."),
+            return false);
+    }
     return true;
 }
 
@@ -318,7 +323,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckDtypeValid(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckAlphaDtype(alpha), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckAlphaDtype(alpha, scaleOut), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
