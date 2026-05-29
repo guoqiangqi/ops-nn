@@ -438,7 +438,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
       OP_CHECK_IF(offsetX == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get offsetX attrs"), return false);
       if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
-        OP_CHECK_IF(*offsetX != 0, OP_LOGE_WITH_INVALID_ATTR(context->GetNodeName(), "offsetX", std::to_string(*offsetX).c_str(), "0"), return false);
+        OP_CHECK_IF(*offsetX != 0, OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "offsetX", std::to_string(*offsetX).c_str(), "0"), return false);
       }
     }
     if (IsSocVersionFuse(context)) {
