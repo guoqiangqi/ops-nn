@@ -371,12 +371,22 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
             Ops::NN::FormatString("The values of %s cannot be %s", "permX1, permX2, permY", "null").c_str());
         return ge::GRAPH_FAILED;
     }
-    if (aPermList->GetSize() != ALLOW_DIM || bPermList->GetSize() != ALLOW_DIM || yPermList->GetSize() != ALLOW_DIM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            args_.opName, "permX1, permX2, permY",
-            Ops::NN::FormatString("%zu, %zu, %zu", aPermList->GetSize(), bPermList->GetSize(), yPermList->GetSize()).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "permX1, permX2, permY", static_cast<int>(ALLOW_DIM))
-                .c_str());
+    if (aPermList->GetSize() != ALLOW_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            args_.opName, "permX1",
+            std::to_string(aPermList->GetSize()).c_str(), std::to_string(ALLOW_DIM).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (bPermList->GetSize() != ALLOW_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            args_.opName, "permX2",
+            std::to_string(bPermList->GetSize()).c_str(), std::to_string(ALLOW_DIM).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (yPermList->GetSize() != ALLOW_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            args_.opName, "permY",
+            std::to_string(yPermList->GetSize()).c_str(), std::to_string(ALLOW_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     const gert::Shape& aShape = context_->GetInputShape(X1_IDX)->GetOriginShape();

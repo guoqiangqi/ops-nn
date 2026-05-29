@@ -286,11 +286,22 @@ inline static bool CheckScaleValid(
 
 static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, bool isMxFp)
 {
-    if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            OP_NAME, "permX1, permX2, permY",
-            Ops::NN::FormatString("%zu, %zu, %zu", permX1->Size(), permX2->Size(), permY->Size()).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %zu", "permX1, permX2, permY", EXPECTED_DIM).c_str());
+    if (permX1->Size() != EXPECTED_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            OP_NAME, "permX1",
+            std::to_string(permX1->Size()).c_str(), std::to_string(EXPECTED_DIM).c_str());
+        return false;
+    }
+    if (permX2->Size() != EXPECTED_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            OP_NAME, "permX2",
+            std::to_string(permX2->Size()).c_str(), std::to_string(EXPECTED_DIM).c_str());
+        return false;
+    }
+    if (permY->Size() != EXPECTED_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            OP_NAME, "permY",
+            std::to_string(permY->Size()).c_str(), std::to_string(EXPECTED_DIM).c_str());
         return false;
     }
     // 当前支持转置场景
