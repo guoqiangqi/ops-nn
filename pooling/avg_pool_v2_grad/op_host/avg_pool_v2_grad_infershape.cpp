@@ -48,6 +48,7 @@ static constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
 
 inline bool IsConstTensor(const gert::Tensor* inputTensor) {
+
   if (inputTensor != nullptr) {
     if (inputTensor->GetAddr() == nullptr) {
       return inputTensor->GetShapeSize() == 0;
@@ -60,6 +61,7 @@ inline bool IsConstTensor(const gert::Tensor* inputTensor) {
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
     OP_CHECK_IF(
+
         output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
         return ge::GRAPH_FAILED);
     output_shape->SetDimNum(rank);
@@ -73,6 +75,7 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
 ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
+
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "runtime2.0 AvgPoolV2Grad infershape running");
@@ -107,6 +110,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
     if (dataFormatStr == "NCHW") {
+
         OP_CHECK_IF(ksize_data[IDX_ZERO] != ONE,
                 OP_LOGE(context->GetNodeName(), "Pooling ksize[0] %ld must be 1.", ksize_data[IDX_ZERO]),
                 return GRAPH_FAILED);
@@ -171,6 +175,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
     OutShape->SetDimNum(inputDimNum);
 
     for (size_t idx = 0; idx < inputDimNum; ++idx) {
+        
         OutShape->SetDim(idx, shapeValue[idx]);
     }
 
