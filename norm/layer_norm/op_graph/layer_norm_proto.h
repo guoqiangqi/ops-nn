@@ -39,7 +39,7 @@ namespace ge {
 * Indicates the index of the R1 axis in the shape of x.
 * @li begin_params_axis: An optional attribute, the dtype is int32. Defaults to 0.
 * In Ascend 950 AI Processor, begin_params_axis and begin_norm_axis refer to the same axis in the shape of x.
-* @li epsilon: An optional attribute, the dtype is float32. Defaults to 1e-7 . \n
+* @li epsilon: An optional attribute, the dtype is float32. Defaults to 1e-5 . \n
 
 *@par Outputs
 *Three outputs, including:
@@ -59,7 +59,7 @@ REG_OP(LayerNorm)
     .OUTPUT(variance, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(begin_norm_axis, Int, 0)
     .ATTR(begin_params_axis, Int, 0)
-    .ATTR(epsilon, Float, 0.0000001f)
+    .ATTR(epsilon, Float, 0.00001f)
     .OP_END_FACTORY_REG(LayerNorm)
 } // namespace ge
 #endif // OPS_NORM_LAYER_NORM_OP_GRAPH_LAYER_NORM_PROTO_H_
