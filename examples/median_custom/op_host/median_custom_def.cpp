@@ -12,6 +12,7 @@
  * \file median_custom_def.cpp
  * \brief MedianCustom 算子定义：输入 input + 属性 dim/keepdim → 输出 values(同 dtype)/indices(int32)
  *        支持 dtype: FLOAT16 / FLOAT / INT32 / BF16 / INT64
+ *        适配硬件: Atlas A2 训练系列产品 (ascend910b) / Atlas A3 系列产品 (ascend910_93)
  */
 #include "register/op_def_registry.h"
 
@@ -51,6 +52,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "median_custom");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 
