@@ -134,9 +134,9 @@ public:
     }
 
 protected:
-    uint32_t headNum, calcLength, loopNum, remainNum, circleNum, tileNum, totalLengthAligned, tileLength, blockLength,
-        offset, scaleOffset, lastTileLength, lastActulTileLength;
-    int32_t quantMin, quantMax;
+    uint64_t loopNum, headNum, calcLength, totalLengthAligned, circleNum, blockLength, offset, scaleOffset;
+    uint32_t remainNum, tileNum, tileLength, lastTileLength, lastActulTileLength;
+    int64_t quantMin, quantMax;
     uint64_t mask;
 };
 } // namespace FakeQuantAffineCachemaskN
