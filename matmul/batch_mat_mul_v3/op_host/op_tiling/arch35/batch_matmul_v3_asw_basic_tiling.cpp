@@ -83,7 +83,6 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
         IsTransposeNonContiguous(1)) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
-    
     return ge::GRAPH_SUCCESS;
 }
 
