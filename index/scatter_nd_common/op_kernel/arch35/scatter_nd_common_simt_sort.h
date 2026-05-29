@@ -82,7 +82,7 @@ class ScatterNdCommonSimtSort : public ScatterNdCommonBase<PARAMS_T, INDICES_T, 
 {
 public:
     __aicore__ inline ScatterNdCommonSimtSort(const ScatterNdCommonSimtSortTilingData& tilingData, TPipe& pipe)
-        : tilingData_(tilingData), pipe_(pipe){};
+        : tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void ProcessSplitIndices();
     __aicore__ inline void Process();
