@@ -165,6 +165,7 @@ private:
     static constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
     static constexpr uint32_t FP8_E4M3_MAX = 0x3b124925; // 1/448的float32表示 448是E4M3所能表示的最大值
 
+    static constexpr uint32_t vfLen8 = GetVecLen() / sizeof(uint8_t);
     static constexpr uint32_t vfLen16 = GetVecLen() / sizeof(uint16_t);
     static constexpr uint32_t vfLen32 = GetVecLen() / sizeof(uint32_t);
 
@@ -822,33 +823,32 @@ private:
         __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint32_t nkIdx, uint32_t nKRatio, uint16_t firstNum,
         uint16_t lastNum, uint16_t rowLoopNum)
     {
-        uint32_t eleNum = firstNum;
-        MaskReg maskScaleN = UpdateMask<int8_t>(eleNum);
-        RegTensor<int8_t> vReg0;
-        UnalignReg u0;
-        DataCopyUnAlignPre(u0, scaleAddr);
-        DataCopyUnAlign(vReg0, u0, scaleAddr);
-        DataCopy<int8_t, StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
+        DataCopyByCount(scaleBlkAddr, scaleAddr, firstNum);
         scaleAddr += firstNum;
         scaleBlkAddr += (firstNum + SCALE_STORE_STRIDE) / SCALE_STORE_STRIDE * SCALE_STORE_STRIDE;
 
         for (uint16_t mIdx = 0; mIdx < rowLoopNum; ++mIdx) {
-            eleNum = nKRatio;
-            maskScaleN = UpdateMask<int8_t>(eleNum);
-            auto srcUb = scaleAddr + mIdx * nKRatio;
-            DataCopyUnAlignPre(u0, srcUb);
-            DataCopyUnAlign(vReg0, u0, srcUb);
-            DataCopy<int8_t, StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
+            DataCopyByCount(scaleBlkAddr, scaleAddr, nKRatio);
+            scaleAddr += nKRatio;
             scaleBlkAddr += (nKRatio + SCALE_STORE_STRIDE) / SCALE_STORE_STRIDE * SCALE_STORE_STRIDE;
         }
 
         if (lastNum > 0) {
-            eleNum = lastNum;
-            maskScaleN = UpdateMask<int8_t>(eleNum);
-            auto srcUb = scaleAddr + rowLoopNum * nKRatio;
-            DataCopyUnAlignPre(u0, srcUb);
-            DataCopyUnAlign(vReg0, u0, srcUb);
-            DataCopy<int8_t, StoreDist::DIST_NORM_B8>(scaleBlkAddr, vReg0, maskScaleN);
+            DataCopyByCount(scaleBlkAddr, scaleAddr, lastNum);
+        }
+    }
+
+    static __simd_callee__ inline void DataCopyByCount(__ubuf__ int8_t* dstAddr, __ubuf__ int8_t* srcAddr, uint32_t count) 
+    {
+        uint16_t loopNum = (count + vfLen8 - 1) / vfLen8;
+        RegTensor<int8_t> vReg0;
+        MaskReg maskReg;
+        UnalignReg u0;
+        for (uint16_t i = 0; i < loopNum; ++i) {
+            maskReg = UpdateMask<int8_t>(count);
+            DataCopyUnAlignPre(u0, srcAddr + i * vfLen8);
+            DataCopyUnAlign(vReg0, u0, srcAddr + i * vfLen8);
+            DataCopy<int8_t, StoreDist::DIST_NORM_B8>(dstAddr + i * vfLen8, vReg0, maskReg);
         }
     }
 };
