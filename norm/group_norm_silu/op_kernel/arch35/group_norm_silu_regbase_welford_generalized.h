@@ -140,7 +140,6 @@ private:
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventIDVToMte2Ping);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventIDVToMte2Pong);
 
-        float reduceScale = float(1.0) / CastElemNumToFloat(elemNum);
         float scale = float(1.0) / static_cast<float>(parallelN);
         VFWelfordParallelFinalize(
             meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN, dichotomyAddPower,
@@ -336,6 +335,7 @@ private:
         ubSize = tiling->ubSize;
         ubElemNum = ubSize / sizeof(T1);
         elemNum = tiling->elemNum;
+        reduceScale = float(1.0) / CastElemNumToFloat(elemNum);
         parallelN = tiling->parallelN;
         parallelNAlign = RoundUp<T1>(parallelN);
         shapeC = tiling->shapeC;
@@ -460,6 +460,7 @@ private:
     int64_t dichotomyAddK;
     int64_t dichotomyAddLastNum;
     float eps;
+    float reduceScale;
     bool activateSilu{true};
 
     // welford parameter
