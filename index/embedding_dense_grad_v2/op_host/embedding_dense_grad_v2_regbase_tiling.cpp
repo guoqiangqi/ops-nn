@@ -292,6 +292,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoOpTiling()
 
     // 仅在scatter轴分核
     int64_t normalBlockLoopNum = Ops::Base::CeilDiv(scatterDimLoopNum, totalCoreNum_);
+    
     blockDim_ = Ops::Base::CeilDiv(scatterDimLoopNum, normalBlockLoopNum);
     int64_t tailBlockLoopNum = scatterDimLoopNum - (blockDim_ - 1) * normalBlockLoopNum;
 
@@ -305,6 +306,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoOpTiling()
 ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
+
 }
 
 // 5、计算TilingKey
@@ -332,6 +334,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetWorkspaceSize()
 ge::graphStatus EmbeddingDenseGradV2ForRegBase::PostTiling()
 {
     OP_LOGD(opName_, "EmbeddingDenseGradV2ForRegBase PostTiling.");
+
 
     // 设置workspace大小
     auto workspaces = context_->GetWorkspaceSizes(1);
