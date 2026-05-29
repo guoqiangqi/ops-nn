@@ -217,6 +217,10 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
     if (dtypeSize != 0) {
         maxCount_ = maxCount_ / dtypeSize;
     }
+    if (dtype == ge::DataType::DT_FLOAT16) {
+        maxCount_ = std::min(maxCount_, MAX_INT16);
+    }
+
     if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 && maxCount_ > MIN_COUNT &&
         inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.kernelSize[W_DIM] * dtypeSize >= KW_THRESHOLD) {
         return true;
@@ -325,6 +329,6 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DumpTilingInfo()
     OP_LOGI(context_, "%s", str.c_str());
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2BigKernelRegbaseTiling, 1);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2BigKernelRegbaseTiling, 2);
 
 }
