@@ -150,7 +150,7 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                             // nan mask
     MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);                                        // not nan mask
     MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                                   // nan index
-    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                             // max nan index wsunmoon
+    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                             // max nan index
     MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                                                 // max value
     MicroAPI::Duplicate(vd2, vd1, maskAll);                                                       // max value
     MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                          // nan mask, all max value index
@@ -209,7 +209,6 @@ private:
                                      int64_t curkW, int64_t curkH, int64_t curkHW, int64_t inputH, int64_t inputW, int64_t offset);
     __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
-    __aicore__ inline void CopyInTestCube(int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor);
     __aicore__ inline void CopyOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
@@ -254,8 +253,8 @@ private:
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
-    inDHW_ = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
     inHW_ = tilingData_->hInDim * tilingData_->wInDim;
+    inDHW_ = tilingData_->dInDim * inHW_;
     if (GetBlockIdx() < tilingData_->blockTail) {
         beginIdx_ = GetBlockIdx() * (tilingData_->blockFactor + 1);
         endIdx_ = beginIdx_ + tilingData_->blockFactor + 1;
@@ -490,7 +489,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     extParams.dstStride = 0;
     for (int64_t d = 0; d < dFactor; d++){
         int64_t xLocalOffset = d * curkHWAlign;
-        DataCopyPad<T1, PaddingMode::Compact>(xLocal[xLocalOffset], xGm_[offset + + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
+        DataCopyPad<T1, PaddingMode::Compact>(
+            xLocal[xLocalOffset], 
+            xGm_[offset + d * inHW_], 
+            extParams, padExtParams);
     }
     inputQue_.EnQue(xLocal);
 }
@@ -560,15 +562,15 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
             int64_t dTail = curkD - (dLoops - 1) * dFactor;
             for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
                 int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
-                inputOffset = curInOffset + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
-                kernelOffset = curOriginIndex_ + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
+                inputOffset = curInOffset + dLoop * dFactor * inHW_;
+                kernelOffset = curOriginIndex_ + dLoop * dFactor * inHW_;
                 CopyInCube(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
                 ComputeSingleBlock<true, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
             }
         } else {
             for (int64_t dLoop = 0; dLoop < curkD; dLoop++) {
-                inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-                kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                inputOffset = curInOffset + dLoop * inHW_;
+                kernelOffset = curOriginIndex_ + dLoop * inHW_;
                 CopyInPlane(inputOffset, curkW, curkH);
                 ComputeSingleBlock<true, false, true, false>(localCurIdx, curkHW, kernelOffset, curkW, curkH, curkHW);
             }
@@ -579,8 +581,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
         int64_t hLoops = (curkH + hFactor - 1) / hFactor;
         int64_t hTail = curkH  - (hLoops - 1) * hFactor;
         for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
-            inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-            kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+            inputOffset = curInOffset + dLoop * inHW_;
+            kernelOffset = curOriginIndex_ + dLoop * inHW_;
             for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
                 int32_t curhFactor = hLoop == hLoops - 1 ? hTail : hFactor;
                 CopyInPlane(inputOffset, curkW, curhFactor);
@@ -597,8 +599,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
         int64_t wTail = curkW - (wLoops - 1) * wFactor;
         for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
             for(int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
-                inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim + hLoop * tilingData_->wInDim;
-                kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim + hLoop * tilingData_->wInDim;
+                inputOffset = curInOffset + dLoop * inHW_ + hLoop * tilingData_->wInDim;
+                kernelOffset = curOriginIndex_ + dLoop * inHW_ + hLoop * tilingData_->wInDim;
                 for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
                     int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
                     CopyInLine(inputOffset, curFactor);
