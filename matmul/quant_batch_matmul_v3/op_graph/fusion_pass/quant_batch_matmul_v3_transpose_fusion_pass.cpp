@@ -324,7 +324,7 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
         if (platformSupport.supportL12btBf16) {
             return true;
         }
-        // limit融合pass处理inner超过65535且outer合法的场景，通过删除transpose交换两维。
+        // limit融合pass处理inner超过65535且outer小于65535的场景，通过删除transpose交换两维。
         isDelTransx1 = x1Outer > 0 && x1Outer <= INNER_SHAPE_LIMIT && x1Inner > INNER_SHAPE_LIMIT;
         isDelTransx2 = x2Outer > 0 && x2Outer <= INNER_SHAPE_LIMIT && x2Inner > INNER_SHAPE_LIMIT;
         return true;
@@ -512,7 +512,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
             nodeTransX2Scale)) {
         return FAILED;
     }
-
+    //记录融合前的结点，以及要被删除的结点，后续会通过比较确认融合情况。
     std::vector<GNode> nodesBeforeFuse = {nodeQuantBmmv3};
     std::vector<GNodePtr> nodesToRemove;
     auto addNodeToRemove = [&nodesBeforeFuse, &nodesToRemove](const GNodePtr& node) {
@@ -539,6 +539,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return FAILED;
     }
+//记录融合结果，新接口，为保证兼容性添加编译宏。
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
     // if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
     //         limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
