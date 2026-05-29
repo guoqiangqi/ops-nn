@@ -104,6 +104,10 @@ static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter
     const auto filter_shape = context->GetInputShape(filter_idx);
     OP_CHECK_IF(filter_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."), return false);
     // already checked in shape range infer logic, no need to use error manager here
+    OP_CHECK_IF(filter_shape->GetDimNum() != kConv3dInputSizeLimit, 
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "filter", std::to_string(filter_shape->GetDimNum()).c_str(), 
+            std::to_string(kConv3dInputSizeLimit).c_str()), 
+        return false);
 
     size_t idx = 0;
     if (filter_format == FORMAT_NCDHW) {

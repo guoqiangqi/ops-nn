@@ -420,7 +420,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NCDHW] != 0 || outputPaddingData[K_C_DIM_NCDHW] != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
           (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NCDHW])).c_str(), 
-          "The value of output_padding N and C must be zero"), 
+          "The value of output_padding N and C must be 0"), 
         return false);
       otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NCDHW];
       otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NCDHW];
@@ -1341,7 +1341,7 @@ bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *
               return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.stride_d, kDimLow, kStrideDUpTmp),
               OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "stride_d", std::to_string(runInfoV2.stride_d).c_str(),
-                FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
+                FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kStrideDUpTmp).c_str()),
               return false);
   OP_CHECK_IF(!CheckPadParamsWithLog(runInfoV2, context),
               OP_LOGE(op_name, "check pad params failed"),
