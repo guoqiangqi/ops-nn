@@ -3931,21 +3931,23 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1)
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1_b0_lower_bound)
 {
     BatchNormV3InferTilingDataForTest tilingData{};
+    constexpr int64_t coreNum = 64;
+    constexpr int64_t minSmallAB1B0Len = coreNum * 2;
 
-    gert::StorageShape b0BelowShape = {{7, 3, 1, 1, 2}, {7, 3, 1, 1, 2}};
+    gert::StorageShape b0BelowShape = {{minSmallAB1B0Len - 1, 3, 1, 1, 2}, {minSmallAB1B0Len - 1, 3, 1, 1, 2}};
     RunBatchNormV3InferTilingForTest(b0BelowShape, ge::FORMAT_NCDHW, 3, 910000, &tilingData);
-    EXPECT_EQ(tilingData.totalB0Len, 7);
+    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len - 1);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
     EXPECT_EQ(tilingData.smallAB1Mode, 0);
 
-    gert::StorageShape b0BoundaryShape = {{8, 3, 1, 1, 2}, {8, 3, 1, 1, 2}};
+    gert::StorageShape b0BoundaryShape = {{minSmallAB1B0Len, 3, 1, 1, 2}, {minSmallAB1B0Len, 3, 1, 1, 2}};
     RunBatchNormV3InferTilingForTest(b0BoundaryShape, ge::FORMAT_NCDHW, 3, 940000, &tilingData);
-    EXPECT_EQ(tilingData.totalB0Len, 8);
+    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
     EXPECT_EQ(tilingData.b0Outer, 1);
-    EXPECT_EQ(tilingData.tileBlockB0Len, 8);
+    EXPECT_EQ(tilingData.tileBlockB0Len, minSmallAB1B0Len);
     EXPECT_EQ(tilingData.smallAB1Mode, 1);
 }
 
@@ -4181,8 +4183,8 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nhwc_continuous_a)
     RunBatchNormV3InferTilingForTest(targetShape, ge::FORMAT_NHWC, 168, 930000);
 
     BatchNormV3InferLastChannelTilingDataForTest tilingData{};
-    gert::StorageShape unalignedAShape = {{8192, 1, 8, 9}, {8192, 1, 8, 9}};
-    RunBatchNormV3InferTilingForTest(unalignedAShape, ge::FORMAT_NHWC, 9, 930000, nullptr, &tilingData);
+    gert::StorageShape unalignedAShape = {{8192, 1, 8, 65}, {8192, 1, 8, 65}};
+    RunBatchNormV3InferTilingForTest(unalignedAShape, ge::FORMAT_NHWC, 65, 930000, nullptr, &tilingData);
     constexpr int64_t ubSize = 245760;
     constexpr int64_t vlFp32 = 64;
     constexpr int64_t inputOutputNum = 2;
