@@ -23,6 +23,7 @@ using namespace matmul;
 using namespace std;
 #endif
 
+
 template <class T>
 class KernelND2NZBMM {
    public:
