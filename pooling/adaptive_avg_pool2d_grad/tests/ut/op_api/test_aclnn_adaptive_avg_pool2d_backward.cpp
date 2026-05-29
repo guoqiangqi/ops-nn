@@ -90,3 +90,33 @@ TEST_F(l2_adaptive_avg_pool2d_backward_test, adaptive_avg_pool2d_backward_output
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_adaptive_avg_pool2d_backward_test, adaptive_avg_pool2d_backward_small_kernel_nchw_fp32)
+{
+    aclDataType dtype = ACL_FLOAT;
+    auto grad_output_tensor_desc = TensorDesc({1, 128, 8, 8}, dtype, ACL_FORMAT_NCHW).ValueRange(-10, 10);
+    auto input_tensor_desc = TensorDesc({1, 128, 16, 16}, dtype, ACL_FORMAT_NCHW).ValueRange(-1, 1);
+    auto output_tensor = TensorDesc({1, 128, 16, 16}, dtype, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(
+        aclnnAdaptiveAvgPool2dBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc),
+        OUTPUT(output_tensor));
+
+    ut.TestPrecision();
+}
+
+TEST_F(l2_adaptive_avg_pool2d_backward_test, adaptive_avg_pool2d_backward_small_kernel_nchw_fp16)
+{
+    aclDataType dtype = ACL_FLOAT16;
+    auto grad_output_tensor_desc = TensorDesc({1, 128, 16, 16}, dtype, ACL_FORMAT_NCHW).ValueRange(-10, 10);
+    auto input_tensor_desc = TensorDesc({1, 128, 32, 32}, dtype, ACL_FORMAT_NCHW).ValueRange(-1, 1);
+    auto output_tensor = TensorDesc({1, 128, 32, 32}, dtype, ACL_FORMAT_NCHW).Precision(0.03, 0.03);
+
+    auto ut = OP_API_UT(
+        aclnnAdaptiveAvgPool2dBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc),
+        OUTPUT(output_tensor));
+
+    ut.TestPrecision();
+}
