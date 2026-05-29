@@ -91,7 +91,6 @@ void GetAttrs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext*
 
     matmulInfo.transA = transposeX != nullptr && *transposeX;
     matmulInfo.transB = transposeWeight != nullptr && *transposeWeight;
-
 }
 
 uint64_t GetBatchSize(const gert::Shape& shape)

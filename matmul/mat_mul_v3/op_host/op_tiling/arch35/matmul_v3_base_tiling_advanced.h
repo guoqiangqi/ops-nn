@@ -347,7 +347,7 @@ protected:
         if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
             auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
             fixedShiftValue = shiftValuePtr ? *shiftValuePtr : -1;
-            tilingData.shift_value = args_.shiftValue
+            tilingData.shiftValue = args_.shiftValue
         }
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
