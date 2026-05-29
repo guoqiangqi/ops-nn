@@ -8,6 +8,35 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file quant_batch_matmul_v3_transpose_fusion_pass.cpp
+ * \brief 删除QuantBatchMatmulV3前的类transpose节点，并设置transpose_x1/transpose_x2属性。
+ *
+ * 融合规则：
+ *
+ * 直接输入场景：
+ *
+ *      x1或x2             x1_scale或x2_scale               x1或x2          x1_scale或x2_scale
+ *          |                       |                           |                    |
+ *      Transpose             Transpose/Reshape                 |                    |
+ *          |                       |                           |                    |
+ *          +---------- QuantBatchMatmulV3  -------->           +---- QuantBatchMatmulV3
+ *                             |                                                   |
+ *                            out                                                 out
+ *
+ * Bitcast输入场景：
+ *
+ *      x1或x2             x1_scale或x2_scale               x1或x2          x1_scale或x2_scale
+ *          |                       |                           |                    |
+ *      Transpose             Transpose/Reshape                 |                    |
+ *          |                       |                           |                    |
+ *       Bitcast                 Bitcast                     Bitcast              Bitcast
+ *          |                       |                           |                    |
+ *          +---------- QuantBatchMatmulV3  -------->           +---- QuantBatchMatmulV3
+ *                             |                                                   |
+ *                            out                                                 out
+ */
+
 #include "quant_batch_matmul_v3_transpose_fusion_pass.h"
 
 #include <algorithm>
@@ -16,6 +45,7 @@
 
 // #include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
@@ -66,13 +96,15 @@ bool IsTransposeType(const GNodePtr& node)
     return IsType(node, OP_TYPE_TRANSPOSE) || IsType(node, OP_TYPE_TRANSPOSED);
 }
 
-GNodePtr GetInputNode(const GNode& node, int64_t inputIndex, int64_t* outputIndex = nullptr)
+// 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
+// 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
+GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
-    auto [nodeInput, inputPort] = node.GetInDataNodesAndPortIndexs(inputIndex);
-    if (outputIndex != nullptr) {
-        *outputIndex = inputPort;
+    auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(dstInputPort);
+    if (srcOutputPort != nullptr) {
+        *srcOutputPort = resolvedSrcOutputPort;
     }
-    return nodeInput;
+    return srcNode;
 }
 
 bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
@@ -130,15 +162,18 @@ bool CheckNodeDtype(const GNode& nodeQuantBmmv3)
         return false;
     }
     if (!IsLegalDataType(x1Desc.GetDataType(), legalInputDtypes)) {
-        OP_LOGW(PASS_NAME, "X1 dtype does not support QuantBatchMatmulV3 transpose fusion.");
+        OP_LOGW(PASS_NAME, "X1 dtype is %s, which must be INT8/INT4/FLOAT8_E4M3/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1.",
+            ge::TypeUtils::DataTypeToSerialString(x1Desc.GetDataType()).c_str());
         return false;
     }
     if (!IsLegalDataType(x2Desc.GetDataType(), legalInputDtypes)) {
-        OP_LOGW(PASS_NAME, "X2 dtype does not support QuantBatchMatmulV3 transpose fusion.");
+        OP_LOGW(PASS_NAME, "X2 dtype is %s, which must be INT8/INT4/FLOAT8_E4M3/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1.",
+            ge::TypeUtils::DataTypeToSerialString(x2Desc.GetDataType()).c_str());
         return false;
     }
     if (!IsLegalDataType(outputDesc.GetDataType(), legalOutDtypes)) {
-        OP_LOGW(PASS_NAME, "Output dtype does not support QuantBatchMatmulV3 transpose fusion.");
+        OP_LOGW(PASS_NAME, "Out dtype is %s, which must be INT8/FLOAT16/BFLOAT16/INT32/FLOAT.",
+            ge::TypeUtils::DataTypeToSerialString(outputDesc.GetDataType()).c_str());
         return false;
     }
     return true;
@@ -192,6 +227,8 @@ bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
     }
     auto shapeInput = reshapeInputDesc.GetShape();
     auto shapeOut = reshapeOutputDesc.GetShape();
+    // mx量化场景中，FLOAT8_E8M0 scale使用(m, ceil(k / 64), 2)或(ceil(k / 64), n, 2)等3维shape。
+    // 当前两维任意一维为1时，交换这两维可以用Reshape表示。
     if (inputDesc.GetDataType() == DT_FLOAT8_E8M0 && shapeInput.GetDimNum() == MX_SCALE_LEN &&
         shapeOut.GetDimNum() == MX_SCALE_LEN && shapeInput.GetDim(0) == shapeOut.GetDim(1) &&
         shapeInput.GetDim(1) == shapeOut.GetDim(0) &&
@@ -199,43 +236,48 @@ bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
         return true;
     }
 
+    // 普通tensor只有在最后两维存在1时，最后两维transpose才可以等价为Reshape。
     return shape.GetDim(shape.GetDimNum() - LAST_FIRST_DIM_INDEX) == 1 ||
            shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
 }
 
-bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
+bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode)
 {
-    if (IsTransposeType(nodePerInput)) {
+    if (IsTransposeType(inputNode)) {
         return true;
     }
-    return enableReshapeEqualTrans && IsReshapeTrans(inputDesc, nodePerInput);
+    return enableReshapeEqualTrans && IsReshapeTrans(inputDesc, inputNode);
 }
 
-GNodePtr GetInputBeforeBitcast(const GNode& node, int64_t inputIndex, bool isBitcastPattern)
+GNodePtr GetTransposeCandidateNode(const GNode& dstNode, int64_t dstInputPort, bool isBitcastPattern)
 {
-    auto nodeBeforeInput = GetInputNode(node, inputIndex);
-    if (isBitcastPattern && IsType(nodeBeforeInput, OP_TYPE_BITCAST)) {
-        return GetInputNode(*nodeBeforeInput, 0);
+    auto srcNode = GetInputNode(dstNode, dstInputPort);
+    if (isBitcastPattern && IsType(srcNode, OP_TYPE_BITCAST)) {
+        return GetInputNode(*srcNode, 0);
     }
-    return nodeBeforeInput;
+    return srcNode;
 }
 
 bool IsBitcastPattern(const GNode& nodeQuantBmmv3)
 {
-    static const std::array<int64_t, 4> indicesToCheck = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
-    for (auto index : indicesToCheck) {
-        auto nodeBeforeInput = GetInputNode(nodeQuantBmmv3, index);
-        if (!IsType(nodeBeforeInput, OP_TYPE_BITCAST)) {
+    static const std::array<int64_t, 4> quantDstInputPorts = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
+    for (auto quantDstInputPort : quantDstInputPorts) {
+        auto srcNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort);
+        if (!IsType(srcNode, OP_TYPE_BITCAST)) {
             continue;
         }
-        auto nodeBefore = GetInputNode(*nodeBeforeInput, 0);
-        if (index == X1_SCALE_INDEX || index == X2_SCALE_INDEX) {
+        // 低比特量化图中Bitcast可能插在Transpose/Reshape之后。
+        // 这里检查Bitcast之前的节点，判断该输入是否为transpose模式。
+        auto srcNodeBeforeBitcast = GetInputNode(*srcNode, 0);
+        if (quantDstInputPort == X1_SCALE_INDEX || quantDstInputPort == X2_SCALE_INDEX) {
+            // scale张量在特定shape场景下可能使用等价于Transpose的Reshape。
             TensorDesc inputDesc;
-            if (nodeQuantBmmv3.GetInputDesc(index, inputDesc) == GRAPH_SUCCESS &&
-                IsNodeEqualTrans(inputDesc, nodeBefore)) {
+            if (nodeQuantBmmv3.GetInputDesc(quantDstInputPort, inputDesc) == GRAPH_SUCCESS &&
+                IsNodeEqualTrans(inputDesc, srcNodeBeforeBitcast)) {
                 return true;
             }
-        } else if (IsTransposeType(nodeBefore)) {
+        } else if (IsTransposeType(srcNodeBeforeBitcast)) {
+            // Bitcast模式下，x1/x2数据输入只需要识别真实Transpose节点。
             return true;
         }
     }
@@ -250,8 +292,8 @@ bool CheckQuantBatchMatmulV3(const GNode& nodeQuantBmmv3)
 
 bool CheckTranspose(const GNode& nodeQuantBmmv3, bool isBitcastPattern)
 {
-    auto nodeX1 = GetInputBeforeBitcast(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
-    auto nodeX2 = GetInputBeforeBitcast(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
+    auto nodeX1 = GetTransposeCandidateNode(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
+    auto nodeX2 = GetTransposeCandidateNode(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
     if (nodeX1 == nullptr || nodeX2 == nullptr) {
         return false;
     }
@@ -273,6 +315,7 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
         return false;
     }
 
+    // inner表示最后一维，outer表示倒数第二维。
     const auto x1Inner = x1Shape.GetDim(x1Shape.GetDimNum() - LAST_FIRST_DIM_INDEX);
     const auto x1Outer = x1Shape.GetDim(x1Shape.GetDimNum() - LAST_SECOND_DIM_INDEX);
     const auto x2Inner = x2Shape.GetDim(x2Shape.GetDimNum() - LAST_FIRST_DIM_INDEX);
@@ -281,12 +324,15 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
         if (platformSupport.supportL12btBf16) {
             return true;
         }
+        // limit融合pass处理inner超过65535且outer合法的场景，通过删除transpose交换两维。
         isDelTransx1 = x1Outer > 0 && x1Outer <= INNER_SHAPE_LIMIT && x1Inner > INNER_SHAPE_LIMIT;
         isDelTransx2 = x2Outer > 0 && x2Outer <= INNER_SHAPE_LIMIT && x2Inner > INNER_SHAPE_LIMIT;
         return true;
     }
 
+    // 普通融合pass在outer不超过65535或平台支持l12bt bf16时允许删除transpose。
     isDelTransx1 = x1Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16;
+    // x2为FRACTAL_NZ格式时也允许删除transpose。
     isDelTransx2 = x2Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16 ||
                    x2Desc.GetFormat() == FORMAT_FRACTAL_NZ;
     return true;
@@ -295,8 +341,8 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
 void GetTransposeNode(const GNode& nodeQuantBmmv3, bool isBitcastPattern, bool isDelTransx1, bool isDelTransx2,
     GNodePtr& nodeTransX1, GNodePtr& nodeTransX2)
 {
-    auto nodeX1 = GetInputBeforeBitcast(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
-    auto nodeX2 = GetInputBeforeBitcast(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
+    auto nodeX1 = GetTransposeCandidateNode(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
+    auto nodeX2 = GetTransposeCandidateNode(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
     if (isDelTransx1 && IsTransposeType(nodeX1)) {
         nodeTransX1 = nodeX1;
     }
@@ -312,8 +358,8 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
         return true;
     }
 
-    auto nodeX1Scale = GetInputBeforeBitcast(nodeQuantBmmv3, X1_SCALE_INDEX, isBitcastPattern);
-    auto nodeX2Scale = GetInputBeforeBitcast(nodeQuantBmmv3, X2_SCALE_INDEX, isBitcastPattern);
+    auto nodeX1Scale = GetTransposeCandidateNode(nodeQuantBmmv3, X1_SCALE_INDEX, isBitcastPattern);
+    auto nodeX2Scale = GetTransposeCandidateNode(nodeQuantBmmv3, X2_SCALE_INDEX, isBitcastPattern);
 
     TensorDesc x1ScaleDesc;
     if (nodeTransX1 != nullptr && nodeX1Scale != nullptr &&
@@ -331,79 +377,86 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
     return true;
 }
 
-bool RemoveNode(const GraphPtr& graph, const GNodePtr& node)
+// 删除节点及其输入边，调用前要求该节点已经没有输出边。
+bool RemoveNode(const GraphPtr& graph, const GNodePtr& dstNode)
 {
-    if (node == nullptr || !node->GetOutDataNodesAndPortIndexs(0).empty()) {
+    if (dstNode == nullptr || !dstNode->GetOutDataNodesAndPortIndexs(0).empty()) {
         return true;
     }
 
-    const auto inputSize = node->GetInputsSize();
-    for (size_t i = 0; i < inputSize; ++i) {
-        int64_t inputPort = 0;
-        auto nodeInput = GetInputNode(*node, static_cast<int64_t>(i), &inputPort);
-        if (nodeInput == nullptr) {
+    const auto inputSize = dstNode->GetInputsSize();
+    for (size_t dstInputPort = 0; dstInputPort < inputSize; ++dstInputPort) {
+        int64_t srcOutputPort = 0;
+        auto srcNode = GetInputNode(*dstNode, static_cast<int64_t>(dstInputPort), &srcOutputPort);
+        if (srcNode == nullptr) {
             continue;
         }
-        if (graph->RemoveEdge(*nodeInput, inputPort, *node, i) != GRAPH_SUCCESS) {
+        // 删除源节点到当前待删除节点的输入边。
+        if (graph->RemoveEdge(*srcNode, srcOutputPort, *dstNode, dstInputPort) != GRAPH_SUCCESS) {
             OP_LOGW(PASS_NAME, "Failed to remove input edge before removing transpose-like node.");
             return false;
         }
     }
-    if (graph->RemoveNode(*node) != GRAPH_SUCCESS) {
+    // 输入边清理完成后，删除当前无输出使用的节点。
+    if (graph->RemoveNode(*dstNode) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to remove unused transpose-like node.");
         return false;
     }
     return true;
 }
 
-bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& nodeTrans, int64_t inputIndex,
+// 绕过类transpose节点：普通场景重连到QuantBatchMatmulV3，bitcast场景重连到Bitcast。
+bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& nodeTrans, int64_t quantDstInputPort,
     bool isBitcastPattern)
 {
     if (nodeTrans == nullptr) {
         return true;
     }
 
-    int64_t dataOutputIndex = 0;
-    auto nodeBeforeInput = GetInputNode(*nodeTrans, 0, &dataOutputIndex);
-    if (nodeBeforeInput == nullptr) {
+    int64_t srcOutputPort = 0;
+    auto srcNode = GetInputNode(*nodeTrans, 0, &srcOutputPort);
+    if (srcNode == nullptr) {
         OP_LOGW(PASS_NAME, "Failed to get input node of transpose-like node.");
         return false;
     }
 
     TensorDesc inputDesc;
-    if (nodeBeforeInput->GetOutputDesc(dataOutputIndex, inputDesc) != GRAPH_SUCCESS) {
+    if (srcNode->GetOutputDesc(srcOutputPort, inputDesc) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to get source output desc.");
         return false;
     }
 
-    auto nodeBeforeQuant = GetInputNode(nodeQuantBmmv3, inputIndex);
-    const bool relinkToBitcast = isBitcastPattern && IsType(nodeBeforeQuant, OP_TYPE_BITCAST);
-    auto& nodeAfterRelink = relinkToBitcast ? *nodeBeforeQuant : nodeQuantBmmv3;
-    const int64_t inputIndexAfterRelink = relinkToBitcast ? 0 : inputIndex;
+    auto candidateDstNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort);
+    const bool relinkToBitcast = isBitcastPattern && IsType(candidateDstNode, OP_TYPE_BITCAST);
+    auto& dstNode = relinkToBitcast ? *candidateDstNode : nodeQuantBmmv3;
+    const int64_t dstInputPort = relinkToBitcast ? 0 : quantDstInputPort;
 
-    if (graph->RemoveEdge(*nodeTrans, 0, nodeAfterRelink, inputIndexAfterRelink) != GRAPH_SUCCESS) {
+    // 先删除类transpose节点到后继节点的输出边。
+    if (graph->RemoveEdge(*nodeTrans, 0, dstNode, dstInputPort) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to remove edge from transpose-like node.");
         return false;
     }
-    if (graph->AddDataEdge(*nodeBeforeInput, dataOutputIndex, nodeAfterRelink, inputIndexAfterRelink) !=
-        GRAPH_SUCCESS) {
+    // 再把类transpose节点的源节点直接接到后继节点。
+    if (graph->AddDataEdge(*srcNode, srcOutputPort, dstNode, dstInputPort) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to add edge from source node.");
         return false;
     }
 
     if (relinkToBitcast) {
         TensorDesc quantInputDesc;
-        if (nodeQuantBmmv3.GetInputDesc(inputIndex, quantInputDesc) != GRAPH_SUCCESS) {
+        if (nodeQuantBmmv3.GetInputDesc(quantDstInputPort, quantInputDesc) != GRAPH_SUCCESS) {
             OP_LOGW(PASS_NAME, "Failed to get QuantBatchMatmulV3 input desc.");
             return false;
         }
-        if (nodeAfterRelink.UpdateInputDesc(inputIndexAfterRelink, inputDesc) != GRAPH_SUCCESS) {
+        // Bitcast场景下先更新Bitcast输入desc，使其匹配类transpose节点的输入。
+        if (dstNode.UpdateInputDesc(dstInputPort, inputDesc) != GRAPH_SUCCESS) {
             OP_LOGW(PASS_NAME, "Failed to update Bitcast input desc.");
             return false;
         }
+        // 后续还会更新QuantBatchMatmulV3输入desc，这里保留Bitcast输出侧dtype。
         inputDesc.SetDataType(quantInputDesc.GetDataType());
     }
-    if (nodeQuantBmmv3.UpdateInputDesc(inputIndex, inputDesc) != GRAPH_SUCCESS) {
+    if (nodeQuantBmmv3.UpdateInputDesc(quantDstInputPort, inputDesc) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to update QuantBatchMatmulV3 input desc.");
         return false;
     }
@@ -505,17 +558,28 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
 Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass)
 {
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
-    Graph originGraph = *graph;
+    // 先备份原图，后续任意节点融合失败时回滚，避免图处于部分修改状态。
+    Graph originGraph;
+    if (originGraph.CopyFrom(*graph) != GRAPH_SUCCESS) {
+        OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Failed to copy origin graph.");
+        return FAILED;
+    }
+    // 每次pass运行前重置全局状态，随后根据平台和当前节点shape更新。
     enableReshapeEqualTrans = true;
     isDynamic = false;
     auto platformSupport = GetPlatformSupport();
 
     bool changed = false;
+    // 取当前图中的直接节点逐个尝试融合，非QuantBatchMatmulV3节点会在Fusion中直接跳过。
     std::vector<GNode> nodes = graph->GetDirectNode();
     for (auto& nodeQuantBmmv3 : nodes) {
         auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass, changed);
         if (status != SUCCESS) {
-            *graph = originGraph;
+            // 融合失败时恢复到pass运行前的图，并将错误状态返回给框架。
+            if (graph->CopyFrom(originGraph) != GRAPH_SUCCESS) {
+                OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Failed to recover origin graph.");
+                return FAILED;
+            }
             return status;
         }
     }
