@@ -18,11 +18,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool3d_with_argmax_v2.h"
-=======
-#include "../../common/op_api/max_pool3d_with_argmax_v2.h"
->>>>>>> 9f426301f... import update
 
 using namespace op;
 

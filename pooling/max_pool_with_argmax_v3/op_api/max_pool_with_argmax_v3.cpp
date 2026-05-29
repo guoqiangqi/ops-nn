@@ -8,11 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool_with_argmax_v3.h"
-=======
-#include "../../common/op_api/max_pool_with_argmax_v3.h"
->>>>>>> 9f426301f... import update
 #include "opdev/data_type_utils.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/format_utils.h"

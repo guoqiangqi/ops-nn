@@ -9,15 +9,9 @@
 */
 
 #include "aclnn_max_pool2d_with_indices_backward.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool_grad_with_argmax_v1.h"
 #include "pooling/common/op_api/max_pool_grad_with_argmax_v3.h"
 #include "pooling/common/op_api/max_pool3d_grad_with_argmax.h"
-=======
-#include "../../common/op_api/max_pool_grad_with_argmax_v1.h"
-#include "../../common/op_api/max_pool_grad_with_argmax_v3.h"
-#include "../../common/op_api/max_pool3d_grad_with_argmax.h"
->>>>>>> 9f426301f... import update
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
