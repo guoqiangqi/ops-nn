@@ -215,7 +215,6 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
         OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c", 
             std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " + std::to_string(normalized_dilations[NCDHW_C_INDEX]), "1"),
         return false);
-    return true;
 
     int32_t dilation_limit = IsArchAfter35(context) ? SHAPE_UPPER : DILATION_UPPER;
     if (!CheckDilationsRange(op_name, normalized_dilations, dilation_limit)) {
