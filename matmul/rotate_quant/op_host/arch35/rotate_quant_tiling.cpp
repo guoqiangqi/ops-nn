@@ -212,7 +212,9 @@ ge::graphStatus RotateQuantAptTiling::ParseAttrValues()
         inputParams_.scaleAlg = static_cast<int32_t>(*scaleAlgPtr);
         OP_TILING_CHECK(
             inputParams_.scaleAlg < MIN_SCALE_ALG || inputParams_.scaleAlg > MAX_SCALE_ALG,
-            OP_LOGE(inputParams_.opName, "The scaleAlg[%d] should be in [%d, %d].", inputParams_.scaleAlg, MIN_SCALE_ALG, MAX_SCALE_ALG),
+            OP_LOGE(
+                inputParams_.opName, "The scaleAlg[%d] should be in [%d, %d].", inputParams_.scaleAlg, MIN_SCALE_ALG,
+                MAX_SCALE_ALG),
             return ge::GRAPH_FAILED);
     }
 
@@ -238,8 +240,9 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_TILING_CHECK(ParseAttrValues() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Failed to parse attrs."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ParseAttrValues() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Failed to parse attrs."),
+        return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         inputParams_.trans == true, OP_LOGE(inputParams_.opName, "The trans only support false."),
@@ -264,7 +267,7 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
                 return ge::GRAPH_FAILED);
             auto alphaShape = context_->GetInputShape(ALPHA_INDEX)->GetStorageShape();
             OP_TILING_CHECK(
-        alphaShape.GetDimNum() != ALPHA_DIM_NUM || alphaShape.GetDim(0) != ALPHA_DIM_SIZE,
+                alphaShape.GetDimNum() != ALPHA_DIM_NUM || alphaShape.GetDim(0) != ALPHA_DIM_SIZE,
                 OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
             inputParams_.hasAlpha = true;
             OP_LOGD(inputParams_.opName, "hasAlpha detected");
@@ -295,7 +298,9 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
     if (yDtype == ge::DT_FLOAT4_E2M1) {
         OP_TILING_CHECK(
             inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != SCALE_ALG_MX,
-            OP_LOGE(inputParams_.opName, "When y's data type is FLOAT4_E2M1, scaleAlg must be %d or %d.", MIN_SCALE_ALG, SCALE_ALG_MX),
+            OP_LOGE(
+                inputParams_.opName, "When y's data type is FLOAT4_E2M1, scaleAlg must be %d or %d.", MIN_SCALE_ALG,
+                SCALE_ALG_MX),
             return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(
@@ -306,18 +311,26 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
 
         OP_TILING_CHECK(
             inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != SCALE_ALG_PER_CHANNEL,
-            OP_LOGE(inputParams_.opName, "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be %d or %d.", MIN_SCALE_ALG, SCALE_ALG_PER_CHANNEL),
+            OP_LOGE(
+                inputParams_.opName, "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be %d or %d.",
+                MIN_SCALE_ALG, SCALE_ALG_PER_CHANNEL),
             return ge::GRAPH_FAILED);
     }
 
     OP_TILING_CHECK(
-        inputParams_.dstTypeMax != DST_TYPE_MAX_DEFAULT && (inputParams_.dstTypeMax < DST_TYPE_MAX_LOWER || inputParams_.dstTypeMax > DST_TYPE_MAX_UPPER),
-        OP_LOGE(inputParams_.opName, "dstTypeMax must be in [%f, %f] or equal %f.", DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER, DST_TYPE_MAX_DEFAULT), return ge::GRAPH_FAILED);
+        inputParams_.dstTypeMax != DST_TYPE_MAX_DEFAULT &&
+            (inputParams_.dstTypeMax < DST_TYPE_MAX_LOWER || inputParams_.dstTypeMax > DST_TYPE_MAX_UPPER),
+        OP_LOGE(
+            inputParams_.opName, "dstTypeMax must be in [%f, %f] or equal %f.", DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER,
+            DST_TYPE_MAX_DEFAULT),
+        return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        yDtype == ge::DT_FLOAT4_E2M1 && inputParams_.scaleAlg == MAX_SCALE_ALG && (inputParams_.dstTypeMax < DST_TYPE_MAX_LOWER || inputParams_.dstTypeMax > DST_TYPE_MAX_UPPER),
+        yDtype == ge::DT_FLOAT4_E2M1 && inputParams_.scaleAlg == MAX_SCALE_ALG &&
+            (inputParams_.dstTypeMax < DST_TYPE_MAX_LOWER || inputParams_.dstTypeMax > DST_TYPE_MAX_UPPER),
         OP_LOGE(
             inputParams_.opName,
-            "When y's data type is FLOAT4_E2M1 and scaleAlg is %d, dstTypeMax must be in [%f, %f].", MAX_SCALE_ALG, DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER),
+            "When y's data type is FLOAT4_E2M1 and scaleAlg is %d, dstTypeMax must be in [%f, %f].", MAX_SCALE_ALG,
+            DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
@@ -341,7 +354,10 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
     OP_TILING_CHECK(
         inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128,
-        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in [%ld, %ld, %ld].", ROT_K_SIZE_32, ROT_K_SIZE_64, ROT_K_SIZE_128), return ge::GRAPH_FAILED);
+        OP_LOGE(
+            inputParams_.opName, "Input rot last dim size must be in [%ld, %ld, %ld].", ROT_K_SIZE_32, ROT_K_SIZE_64,
+            ROT_K_SIZE_128),
+        return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         inputParams_.N % inputParams_.K != 0,
@@ -375,8 +391,9 @@ ge::graphStatus RotateQuantAptTiling::ValidateScaleShape(const gert::Shape& mxsc
 {
     OP_CHECK_IF(
         mxscaleShape != scaleShape,
-        OP_LOGE(inputParams_.opName, "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
-                Shape2String(scaleShape).c_str(), Shape2String(mxscaleShape).c_str()),
+        OP_LOGE(
+            inputParams_.opName, "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
+            Shape2String(scaleShape).c_str(), Shape2String(mxscaleShape).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -385,17 +402,19 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
 {
     const auto& xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
     const auto& rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
-    const auto& yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
-    const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
 
     OP_TILING_CHECK(
         xShape.GetDimNum() < MIN_X_DIM_NUM || xShape.GetDimNum() > MAX_X_DIM_NUM,
-        OP_LOGE(inputParams_.opName, "Input x rank[%zu] should be in [%d, %d].", MIN_X_DIM_NUM, MAX_X_DIM_NUM, xShape.GetDimNum()),
+        OP_LOGE(
+            inputParams_.opName, "Input x rank[%zu] should be in [%d, %d].", MIN_X_DIM_NUM, MAX_X_DIM_NUM,
+            xShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         inputParams_.axis != DEFAULT_AXIS && inputParams_.axis != static_cast<int32_t>(xShape.GetDimNum() - 1),
-        OP_LOGE(inputParams_.opName, "axis should be %d or %d.", DEFAULT_AXIS, static_cast<int32_t>(xShape.GetDimNum() - 1)),
+        OP_LOGE(
+            inputParams_.opName, "axis should be %d or %d.", DEFAULT_AXIS,
+            static_cast<int32_t>(xShape.GetDimNum() - 1)),
         return ge::GRAPH_FAILED);
 
     inputParams_.M = INIT_ACCUMULATE_VALUE;
@@ -407,19 +426,6 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     OP_TILING_CHECK(
         ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
         return ge::GRAPH_FAILED);
-
-    OP_TILING_CHECK(
-        xShape != yShape,
-        OP_LOGE(inputParams_.opName, "The shape of output y must be same with shape of input x, please check."),
-        return ge::GRAPH_FAILED);
-
-    auto mxscaleShape = xShape;
-    mxscaleShape.SetDim(xShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
-    mxscaleShape.AppendDim(MX_SCALE_LAST_SIZE);
-    OP_TILING_CHECK(
-        ValidateScaleShape(mxscaleShape, scaleShape) != ge::GRAPH_SUCCESS,
-        OP_LOGE(inputParams_.opName, "Invalid scale shape."), return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -454,7 +460,8 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     tilingData_.M = static_cast<uint32_t>(inputParams_.M);
     tilingData_.N = static_cast<uint32_t>(inputParams_.N);
     tilingData_.K = static_cast<uint32_t>(inputParams_.K);
-    tilingData_.B = (inputParams_.rotType == ROT_TYPE_MULTI) ? static_cast<uint32_t>(inputParams_.nKRatio) : SINGLE_ROTATION_B_SIZE;
+    tilingData_.B =
+        (inputParams_.rotType == ROT_TYPE_MULTI) ? static_cast<uint32_t>(inputParams_.nKRatio) : SINGLE_ROTATION_B_SIZE;
     tilingData_.nKRatio = static_cast<uint32_t>(inputParams_.nKRatio);
 
     tilingData_.kL1 = tilingData_.K;
@@ -467,7 +474,9 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
     if (tilingData_.B == SINGLE_ROTATION_B_SIZE) {
-        uint32_t mL1Max = static_cast<uint32_t>((compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) / (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
+        uint32_t mL1Max = static_cast<uint32_t>(
+            (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
+            (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
         uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, totalCoreNum);
         mL1PerCore = Ops::Base::CeilAlign(mL1PerCore, MIN_M); // 16对齐
         tilingData_.mL1 = std::min({mL1Max, mL1PerCore, tilingData_.baseM});
@@ -527,8 +536,8 @@ uint64_t RotateQuantAptTiling::GetTilingKey() const { return DEFAULT_TILING_KEY;
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
-    workspaceSize_ =
-        SYS_WORKSPACE_SIZE + static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE +
+                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -550,7 +559,8 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
 }
 
 // 注册tiling类（使用arch特定的注册宏）
-REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, static_cast<int32_t>(NpuArch::DAV_3510), TEMPLATE_PRIORITY);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(
+    RotateQuant, RotateQuantAptTiling, static_cast<int32_t>(NpuArch::DAV_3510), TEMPLATE_PRIORITY);
 
 static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
 {
