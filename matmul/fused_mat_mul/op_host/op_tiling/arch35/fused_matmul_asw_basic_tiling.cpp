@@ -30,19 +30,27 @@ constexpr uint64_t SMALL_N_BASE_M_SMALL_K_MIN = 2048UL;
 constexpr uint64_t SMALL_N_BASE_M_LARGE = 1024UL;
 constexpr uint64_t SMALL_N_BASE_M_MEDIUM = 512UL;
 constexpr uint64_t SMALL_N_BASE_M_SMALL = 256UL;
+constexpr uint64_t ADD_MUL_SMALL_N_LIMIT = 32UL;
+constexpr uint64_t ADD_MUL_BASE_M = 1024UL;
 
-inline bool IsSmallNShape(const MatMulV3Args& args)
+inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
+    if(opType == "add" || opType == "mul"){
+        return args.mValue >= SMALL_N_MIN_M && args.nValue <= ADD_MUL_SMALL_N_LIMIT;
+    }
     return args.mValue >= SMALL_N_MIN_M && args.nValue < SMALL_N_LIMIT;
 }
 
-inline bool NeedWorkspaceForSmallN(const MatMulV3Args& args)
+inline bool NeedWorkspaceForSmallN(const MatMulV3Args& args, const string& opType)
 {
-    return IsSmallNShape(args) && args.kValue < SMALL_N_WORKSPACE_K_LIMIT;
+    return IsSmallNShape(args, opType) && args.kValue < SMALL_N_WORKSPACE_K_LIMIT;
 }
 
-inline uint64_t GetSmallNBaseM(const MatMulV3Args& args)
+inline uint64_t GetSmallNBaseM(const MatMulV3Args& args, string opType)
 {
+    if(opType == "add" || opType == "mul"){
+        return ADD_MUL_BASE_M;
+    }
     if (args.kValue >= SMALL_N_BASE_M_SMALL_K_MIN) {
         return SMALL_N_BASE_M_SMALL;
     }
@@ -158,9 +166,9 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
     }
 }
 
-void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling()
+void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
 {
-    const uint64_t targetBaseM = GetSmallNBaseM(args_);
+    const uint64_t targetBaseM = GetSmallNBaseM(args_, opType);
     const uint64_t baseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
     const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(baseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
     if (maxBaseM < targetBaseM) {
@@ -242,8 +250,8 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        if (isGeluOp && IsSmallNShape(args_)) {
-            AdjustSmallNTiling();
+        if (isGeluOp && IsSmallNShape(args_, opType)) {
+            AdjustSmallNTiling(opType);
         }
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
@@ -253,13 +261,12 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
     }
-    if ((opType == "add" || opType == "mul") && IsSmallNShape(args_) && fullLoad_ == MatMulV3FullLoad::B_FULL_LOAD) {
-        AdjustSmallNTiling();
+    if ((opType == "add" || opType == "mul") && IsSmallNShape(args_, opType) && fullLoad_ == MatMulV3FullLoad::B_FULL_LOAD) {
+        AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
     return status;
 }
-
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();

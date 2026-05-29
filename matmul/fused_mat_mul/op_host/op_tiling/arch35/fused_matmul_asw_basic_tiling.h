@@ -34,7 +34,7 @@ protected:
     bool CheckBatch() const;
 
 private:
-    void AdjustSmallNTiling();
+    void AdjustSmallNTiling(std::string opType);
     void UpdateSmallNTailInfo(uint64_t tailCnt);
     void UpdateAswDepth();
     void UpdateBFullLoadDepth();
