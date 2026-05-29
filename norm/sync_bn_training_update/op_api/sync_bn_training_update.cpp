@@ -12,7 +12,11 @@
  * \file sync_bn_training_update.cpp
  * \brief
  */
+<<<<<<< HEAD
 #include "norm/common/op_api/sync_bn_training_update.h"
+=======
+#include "op_api/sync_bn_training_update.h"
+>>>>>>> b8aa70bd0... header file move
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"

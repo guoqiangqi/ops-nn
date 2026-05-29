@@ -12,7 +12,11 @@
  * \file lp_norm_update_v2.cpp
  * \brief
  */
+<<<<<<< HEAD
 #include "norm/common/op_api/lp_norm_update_v2.h"
+=======
+#include "op_api/lp_norm_update_v2.h"
+>>>>>>> b8aa70bd0... header file move
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"

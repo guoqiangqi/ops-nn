@@ -9,7 +9,11 @@
  */
 
 #include "aclnn_max_pool3d_with_argmax.h"
+<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool3d_with_argmax_v2.h"
+=======
+#include "op_api/max_pool3d_with_argmax_v2.h"
+>>>>>>> b8aa70bd0... header file move
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
 #include "op_api/aclnn_util.h"

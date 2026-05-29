@@ -8,7 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+<<<<<<< HEAD
 #include "pooling/common/op_api/shape_op.h"
+=======
+#include "op_api/shape_op.h"
+>>>>>>> b8aa70bd0... header file move
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
