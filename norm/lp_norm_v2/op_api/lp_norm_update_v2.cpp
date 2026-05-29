@@ -12,7 +12,11 @@
  * \file lp_norm_update_v2.cpp
  * \brief
  */
+<<<<<<< HEAD
 #include "norm/common/op_api/lp_norm_update_v2.h"
+=======
+#include "../../common/op_api/lp_norm_update_v2.h"
+>>>>>>> 9f426301f... import update
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"

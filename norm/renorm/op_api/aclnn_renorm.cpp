@@ -22,7 +22,11 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/mul.h"
+<<<<<<< HEAD
 #include "norm/common/op_api/renorm.h"
+=======
+#include "../../common/op_api/renorm.h"
+>>>>>>> 9f426301f... import update
 #include "aclnn_renorm.h"
 
 using namespace op;

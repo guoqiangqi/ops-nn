@@ -15,6 +15,7 @@
 #include "adaptive_avg_pool3d_backward.h"
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 #include "pooling/common/op_api/adaptive_avg_pool2d_assist_matrix.h"
 =======
 #include "../common/adaptive_avg_pool2d_assist_matrix.h"
@@ -22,6 +23,9 @@
 =======
 #include "../common/op_api/adaptive_avg_pool2d_assist_matrix.h"
 >>>>>>> 4b160ed9b... re-construct the path
+=======
+#include "../../common/op_api/adaptive_avg_pool2d_assist_matrix.h"
+>>>>>>> 9f426301f... import update
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
@@ -42,10 +46,14 @@
 #include "opdev/fast_vector.h"
 #include "aclnn_kernels/common/op_error_check.h"
 <<<<<<< HEAD
+<<<<<<< HEAD
 #include "pooling/common/op_api/shape_op.h"
 =======
 #include "../common/op_api/shape_op.h"
 >>>>>>> 4b160ed9b... re-construct the path
+=======
+#include "../../common/op_api/shape_op.h"
+>>>>>>> 9f426301f... import update
 
 using namespace op;
 #ifdef __cplusplus

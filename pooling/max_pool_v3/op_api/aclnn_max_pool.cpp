@@ -10,7 +10,11 @@
 
 #include "aclnn_max_pool.h"
 #include "max_pool_v3.h"
+<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool3d_with_argmax_v2.h"
+=======
+#include "../../common/op_api/max_pool3d_with_argmax_v2.h"
+>>>>>>> 9f426301f... import update
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
