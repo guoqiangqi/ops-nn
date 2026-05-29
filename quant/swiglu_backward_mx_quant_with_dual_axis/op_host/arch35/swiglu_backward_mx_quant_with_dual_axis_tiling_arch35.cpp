@@ -16,6 +16,7 @@
 #include "swiglu_backward_mx_quant_with_dual_axis_tiling_arch35.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
+#include "log/log.h"
 #include "util/math_util.h"
 #include "quant/swiglu_backward_mx_quant_with_dual_axis/op_kernel/arch35/swiglu_backward_mx_quant_with_dual_axis_tiling_key.h"
 
@@ -165,7 +166,8 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckDtype()
         "y1_out dtype must be FLOAT8_E4M3FN, and y2_out dtype must be same as y1_out dtype"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckOutputScaleDtype() != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckOutputScaleDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "CheckOutputScaleDtype failed"), return ge::GRAPH_FAILED);
     tilingParams_.yDtype = y1Dtype;
     return ge::GRAPH_SUCCESS;
 }
@@ -209,9 +211,9 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
     int64_t dimGradX = tilingParams_.dimN * DIGIT_TWO;
     int64_t batchDimCount = xDimNum - 2;
     OP_CHECK_IF(CheckMxScale1Shape(mxScale1Shape, xShape, dimGradX, batchDimCount) != ge::GRAPH_SUCCESS,
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "CheckMxScale1Shape failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckMxScale2Shape(mxScale2Shape, xShape, dimGradX, batchDimCount, expectScaleDimNum) != ge::GRAPH_SUCCESS,
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "CheckMxScale2Shape failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -353,7 +355,8 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         "y1_out shape must be same as y2_out shape"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckGroupIndexShape() != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckGroupIndexShape() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "CheckGroupIndexShape failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -425,10 +428,11 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
         "x shape and y1_out shape must be identical."),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckYGradShape(xShape, xDimNum) != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-
     OP_CHECK_IF(CheckYShape(xShape, y1Shape, y2Shape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckYShape failed"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckYGradShape(xShape, xDimNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "CheckYGradShape failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckScaleShape(mxScale1Shape, mxScale2Shape, xShape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckScaleShape failed"), return ge::GRAPH_FAILED);
