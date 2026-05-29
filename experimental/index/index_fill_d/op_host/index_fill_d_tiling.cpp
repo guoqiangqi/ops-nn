@@ -137,6 +137,7 @@ namespace optiling {
     }
 
     static ge::graphStatus CalculateCoreBlockNums(
+        gert::TilingContext* context, 
         uint64_t inputLengthAlgin,
         int64_t coreNum,
         uint64_t tileBlockNum,
@@ -204,7 +205,7 @@ namespace optiling {
         
         // 计算每个core处理的数据块数
         uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum;
-        ret = CalculateCoreBlockNums(inputLengthAlgin, coreNum, tileBlockNum, inputBytes,
+        ret = CalculateCoreBlockNums(context, inputLengthAlgin, coreNum, tileBlockNum, inputBytes,
                                     tileDataNum, smallCoreDataNum, bigCoreDataNum,
                                     smallTailDataNum, bigTailDataNum, finalSmallTileNum,
                                     finalBigTileNum, tailBlockNum);
