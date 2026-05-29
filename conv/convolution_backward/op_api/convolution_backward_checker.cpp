@@ -19,7 +19,7 @@ using namespace Ops::NN;
 extern "C" {
 #endif
 
-static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackward";
+static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
 // 工具方法----------------------------------------------------------------------------------------------------------
 bool CheckDtypeValid(const aclTensor *inputTensor, bool transposed) {
   // 检查输入aclTensor的数据类型是否在ConvolutionBackward支持列表内

@@ -10,13 +10,14 @@
 
 #include "convtbc_backward_checker.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 using namespace op;
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackwardGetWorkspaceSize";
 
 inline bool ConvTbcBackwardChecker::CheckTbcNotNull() {
     OP_CHECK_NULL(inputTensor_.self, return false);
