@@ -339,7 +339,11 @@ __aicore__ inline void InitParams(Intf *self)
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
 #endif
-    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    if (unlikely(self->ctx.tiling_->ho == 1)) {
+        self->ctx.hoExpand_ = self->ctx.tiling_->strideH;
+    } else {
+        self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    }
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
