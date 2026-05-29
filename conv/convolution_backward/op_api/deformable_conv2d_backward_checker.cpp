@@ -79,11 +79,11 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
 {
     OP_CHECK(inputTensor_.gradOutput->GetStorageFormat() == Format::FORMAT_NCHW,
              OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "gradOutput",
-                op::ToString(inputTensor_.gradOutput->GetStorageFormat()).GetString()).c_str(),"NCHW"), return false);
+                op::ToString(inputTensor_.gradOutput->GetStorageFormat()).GetString(),"NCHW"), return false);
 
     OP_CHECK(inputTensor_.input->GetStorageFormat() == Format::FORMAT_NCHW,
             OP_LOGE_FOR_INVALID_FORMAT(ACLNN_DEFORMABLE_NAME, "input",
-                op::ToString(inputTensor_.input->GetStorageFormat()).GetString()).c_str(),"NCHW"), return false);
+                op::ToString(inputTensor_.input->GetStorageFormat()).GetString(),"NCHW"), return false);
 
     OP_CHECK(inputTensor_.weight->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ACLNN_DEFORMABLE_NAME, "weight, input",
