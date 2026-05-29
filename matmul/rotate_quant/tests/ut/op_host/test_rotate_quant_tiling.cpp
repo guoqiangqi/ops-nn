@@ -81,7 +81,7 @@ TEST_P(TilingRotateQuant, rotate_quant_tiling)
     platform_info.Init();
 
     // compile info
-    optiling::RotateQuantCompileInfo compile_info;
+    Ops::NN::RotateQuant::RotateQuantCompileInfo compile_info;
 
     string op_type("RotateQuant");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
