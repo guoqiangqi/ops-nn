@@ -242,9 +242,6 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     int64_t b0Outer = 1;
     int64_t aOuter = 1;
     isSmallAB1Mode_ = false;
-    int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
-                            (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
-                           bytesPerElement_ / INPUT_OUTPUT_NUM;
 
     if (fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT && fusedB0Len_ >= MIN_SMALL_AB1_B0_LEN) {
         smallAB1Mode = 1;
@@ -269,6 +266,10 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     } else {
         // 先按照B切分，再切A
         // UB可载入最大tile块数
+        int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
+                                (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner *
+                                    aTileBase_) /
+                               bytesPerElement_ / INPUT_OUTPUT_NUM;
         int64_t factorMax = ubBufferSize / aTileBase_;
 
         // 默认策略: 先按照B0, B1把UB切满

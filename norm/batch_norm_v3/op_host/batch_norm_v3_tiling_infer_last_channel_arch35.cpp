@@ -99,6 +99,8 @@ protected:
     void Reset();
 
 private:
+    ge::graphStatus FillLastChannelTilingForBSplit(int64_t paramBytes, int64_t cacheBytes);
+
     const char* opName = "BatchNormV3InferLastChannel";
 
     int64_t usedCoreNums;
@@ -244,90 +246,64 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus BatchNormV3InferLastChannelTiling::FillLastChannelTilingForBSplit(
+    int64_t paramBytes, int64_t cacheBytes)
+{
+    int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement;
+    int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes - cacheBytes) / perElemBytes;
+    int64_t bInner = elemFactorMax / fusedALen;
+    bInner = bInner <= 0 ? 1 : bInner;
+    bInner = fusedBLen <= bInner ? fusedBLen : bInner;
+    while ((paramBytes + cacheBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
+               static_cast<int64_t>(aicoreParams_.ubSize)) &&
+           bInner > 1) {
+        bInner--;
+    }
+    int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
+    int64_t bTail = fusedBLen % bInner;
+    int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
+    int64_t totalTiles = bOuter;
+    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
+    usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+    tilingData.set_totalTiles(totalTiles);
+    tilingData.set_tilesPerCore(tilesPerCore);
+    tilingData.set_usedCoreNums(usedCoreNums);
+    tilingData.set_totalALen(fusedALen);
+    tilingData.set_aOuter(1);
+    tilingData.set_bOuter(bOuter);
+    tilingData.set_tileBlockALen(fusedALen);
+    tilingData.set_tileBlockATail(fusedALen);
+    tilingData.set_tileBlockAPaddingNum(0);
+    tilingData.set_tileBlockBLen(bInner);
+    tilingData.set_tileBlockBTail(tileBlockBTail);
+    tilingData.set_epsilon(epsilon);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 {
+    auto alignUp = [](int64_t value, int64_t base) {
+        return (value + base - 1) / base * base;
+    };
+
     if (isSmallLastChannel) {
         int64_t paramBytes =
             DOUBLE_BUFFER * (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * fusedALen;
-        auto alignUp = [](int64_t value, int64_t base) {
-            return (value + base - 1) / base * base;
-        };
         int64_t paramCacheElemLen = (static_cast<int64_t>(vlFp32) / fusedALen) * fusedALen;
         int64_t offsetBytes = alignUp(paramCacheElemLen * UINT32_BYTES, static_cast<int64_t>(blockSize));
-        int64_t cacheBytes =
-            offsetBytes + SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM * alignUp(paramCacheElemLen * FLOAT32_BYTES,
-                static_cast<int64_t>(blockSize));
-        int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement;
-        int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes - cacheBytes) / perElemBytes;
-        int64_t bInner = elemFactorMax / fusedALen;
-        bInner = bInner <= 0 ? 1 : bInner;
-        bInner = fusedBLen <= bInner ? fusedBLen : bInner;
-        while ((paramBytes + cacheBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
-                   static_cast<int64_t>(aicoreParams_.ubSize)) &&
-               bInner > 1) {
-            bInner--;
-        }
-        int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
-        int64_t bTail = fusedBLen % bInner;
-        int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
-        int64_t totalTiles = bOuter;
-        int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
-        usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
-
-        tilingData.set_totalTiles(totalTiles);
-        tilingData.set_tilesPerCore(tilesPerCore);
-        tilingData.set_usedCoreNums(usedCoreNums);
-        tilingData.set_totalALen(fusedALen);
-        tilingData.set_aOuter(1);
-        tilingData.set_bOuter(bOuter);
-        tilingData.set_tileBlockALen(fusedALen);
-        tilingData.set_tileBlockATail(fusedALen);
-        tilingData.set_tileBlockAPaddingNum(0);
-        tilingData.set_tileBlockBLen(bInner);
-        tilingData.set_tileBlockBTail(tileBlockBTail);
-        tilingData.set_epsilon(epsilon);
-        return ge::GRAPH_SUCCESS;
+        int64_t cacheBytes = offsetBytes + SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM *
+                                               alignUp(paramCacheElemLen * FLOAT32_BYTES,
+                                                   static_cast<int64_t>(blockSize));
+        return FillLastChannelTilingForBSplit(paramBytes, cacheBytes);
     }
 
     if (isContinuousLastChannel) {
-        auto alignUp = [](int64_t value, int64_t base) {
-            return (value + base - 1) / base * base;
-        };
         int64_t paramAlignLen = alignUp(fusedALen, static_cast<int64_t>(vlFp32));
         int64_t paramBytes =
             DOUBLE_BUFFER * (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * paramAlignLen;
         int64_t paramCacheBytes = (MEAN_VAR_NUM + WEIGHT_BIAS_NUM) * FLOAT32_BYTES * paramAlignLen;
-        int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement;
-        int64_t elemFactorMax =
-            (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes - paramCacheBytes) / perElemBytes;
-        int64_t bInner = elemFactorMax / fusedALen;
-        bInner = bInner <= 0 ? 1 : bInner;
-        bInner = fusedBLen <= bInner ? fusedBLen : bInner;
-        while ((paramBytes + paramCacheBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
-                   static_cast<int64_t>(aicoreParams_.ubSize)) &&
-               bInner > 1) {
-            bInner--;
-        }
-        int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
-        int64_t bTail = fusedBLen % bInner;
-        int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
-        int64_t totalTiles = bOuter;
-        int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
-        usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
-
-        tilingData.set_totalTiles(totalTiles);
-        tilingData.set_tilesPerCore(tilesPerCore);
-        tilingData.set_usedCoreNums(usedCoreNums);
-        tilingData.set_totalALen(fusedALen);
-        tilingData.set_aOuter(1);
-        tilingData.set_bOuter(bOuter);
-        tilingData.set_tileBlockALen(fusedALen);
-        tilingData.set_tileBlockATail(fusedALen);
-        tilingData.set_tileBlockAPaddingNum(0);
-        tilingData.set_tileBlockBLen(bInner);
-        tilingData.set_tileBlockBTail(tileBlockBTail);
-        tilingData.set_epsilon(epsilon);
-        return ge::GRAPH_SUCCESS;
+        return FillLastChannelTilingForBSplit(paramBytes, paramCacheBytes);
     }
 
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*ATileBase)

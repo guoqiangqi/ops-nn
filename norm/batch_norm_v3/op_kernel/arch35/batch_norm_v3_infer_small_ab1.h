@@ -40,10 +40,6 @@ class BatchNormV3InferSmallAB1 {
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
         AscendC::RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
-
 public:
     __aicore__ inline BatchNormV3InferSmallAB1(){};
 
@@ -75,9 +71,8 @@ public:
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
 
         int64_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
-        int64_t alignedOffsetLen = AlignUp(paramCacheElemLen, VL_FP32);
         int64_t alignedParamCacheLen = AlignUp(paramCacheElemLen, VL_FP32);
-        pipe_->InitBuffer(offsetBuf_, alignedOffsetLen * sizeof(uint32_t));
+        pipe_->InitBuffer(offsetBuf_, alignedParamCacheLen * sizeof(uint32_t));
         pipe_->InitBuffer(betaFp32Buf_, alignedParamCacheLen * sizeof(float));
         pipe_->InitBuffer(gammaFp32Buf_, alignedParamCacheLen * sizeof(float));
         pipe_->InitBuffer(meanFp32Buf_, alignedParamCacheLen * sizeof(float));
@@ -294,13 +289,9 @@ private:
                 uint32_t maskLen = activeLen;
                 MaskReg pregMask = AscendC::MicroAPI::UpdateMask<float>(maskLen);
 
-                LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMask, activeLen);
-
-                Sub(x, x, mean, pregMask);
-                Mul(x, x, gamma, pregMask);
-                Mul(x, x, rstd, pregMask);
-                Add(y, x, beta, pregMask);
-                StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMask, activeLen);
+                NormCommon::LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMask, activeLen);
+                NormCommon::NormalizeWithScaleBiasReg(x, gamma, beta, mean, rstd, y, pregMask);
+                NormCommon::StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMask, activeLen);
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(yLocalTmp, uY, 0);
         }
@@ -310,38 +301,6 @@ private:
     {
         uint32_t abLen = static_cast<uint32_t>(tilingData_->totalALen * tilingData_->totalB1Len);
         return static_cast<uint32_t>(VL_FP32 / abLen) * abLen;
-    }
-
-    __aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTensor<float>& dst,
-        AscendC::MicroAPI::UnalignReg& uSrc, MaskReg& preg, uint32_t postUpdateStride)
-    {
-        if constexpr (IsSameType<T, float>::value) {
-            DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dst, uSrc, src, postUpdateStride);
-        } else {
-            RegTensor<T> xB16;
-            RegTensor<T> xB16Unpack;
-            DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                xB16, uSrc, src, postUpdateStride);
-            UnPack((RegTensor<uint32_t>&)xB16Unpack, (RegTensor<uint16_t>&)xB16);
-            Cast<float, T, castTraitB162B32>(dst, xB16Unpack, preg);
-        }
-    }
-
-    __aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTensor<float>& src,
-        AscendC::MicroAPI::UnalignReg& uDst, MaskReg& preg, uint32_t postUpdateStride)
-    {
-        if constexpr (IsSameType<T, float>::value) {
-            DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dst, src, uDst, postUpdateStride);
-        } else {
-            RegTensor<T> xB16;
-            RegTensor<T> xB16Pack;
-            Cast<T, float, castTraitB322B16>(xB16, src, preg);
-            Pack((RegTensor<uint16_t>&)xB16Pack, (RegTensor<uint32_t>&)xB16);
-            DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dst, xB16Pack, uDst, postUpdateStride);
-        }
     }
 
     template <typename T_SRC>

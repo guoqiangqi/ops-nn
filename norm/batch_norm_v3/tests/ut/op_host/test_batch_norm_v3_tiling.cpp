@@ -3802,6 +3802,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw)
     //dlog_setlevel(0, 3, 0);
 }
 
+TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nd)
+{
+    gert::StorageShape ndShape = {{1, 8, 1, 128}, {1, 8, 1, 128}};
+    RunBatchNormV3InferTilingForTest(ndShape, ge::FORMAT_ND, 8, 910000);
+}
+
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1)
 {
     gert::StorageShape x_shape = {{4400000, 3, 1, 1, 2}, {4400000, 3, 1, 1, 2}};
