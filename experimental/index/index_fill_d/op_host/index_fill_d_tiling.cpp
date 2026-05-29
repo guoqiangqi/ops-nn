@@ -75,10 +75,7 @@ namespace optiling {
         uint32_t typeLength = 0;
         ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
         uint64_t inputLength = inputNum * typeLength;
-        if (inputNum == 0) {
-            OP_LOGE(context, "inputNum is 0");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "inputNum is 0"), return ge::GRAPH_FAILED);
         inputBytes = inputLength / inputNum;
         auto dataType = context->GetInputDesc(0)->GetDataType();
         
@@ -120,17 +117,11 @@ namespace optiling {
             bufferNum = DOUBLE_BUFFER_NUM;
         }
 
-        if (ubDataNumber == 0 || bufferNum == 0) {
-            OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(ubDataNumber == 0 || bufferNum == 0, OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0"), return ge::GRAPH_FAILED);
 
         // 根据选择的buffer数量计算tile参数
         tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) * typeLength / ubDataNumber;
-        if (inputBytes == 0) {
-            OP_LOGE(context, "inputBytes is 0");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(inputBytes == 0, OP_LOGE(context, "inputBytes is 0"), return ge::GRAPH_FAILED);
         tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
 
         return ge::GRAPH_SUCCESS;

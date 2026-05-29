@@ -57,23 +57,23 @@ static bool CheckShape(const aclTensor* self, const aclIntArray* index, int64_t 
     if (self->IsEmpty()) {
         return true;
     }
-    // 校验self的shape是否等于out的shape
-    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     // 最大维度限制
     OP_CHECK_MAX_DIM(self, MAX_DIM, return false);
+    // 校验self的shape是否等于out的shape
+    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
 
     auto selfShape = self->GetViewShape();
     auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
-    if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim, selfDim);
-        return false;
-    }
-
     if ((dim < 0 && (dim * (-1)) > selfDim && selfDim > 0) || (dim < 0 && (dim * (-1)) > 1 && selfDim == 0)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
             selfDim);
+        return false;
+    }
+
+    if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim, selfDim);
         return false;
     }
 
