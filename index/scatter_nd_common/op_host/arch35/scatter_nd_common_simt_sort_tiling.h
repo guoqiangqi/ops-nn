@@ -44,7 +44,7 @@ protected:
     int64_t afterAxisFactor_ = 0;
     int64_t updateLoopSize_ = 0;
     int64_t updateTailNum_ = 0;
-    int64_t eachCoreAfterAxisCount_ = 0;//todo
+    int64_t eachCoreAfterAxisCount_ = 0;
 
 private:
     bool IsSimtSortSupportType(ge::DataType updateDtype);
