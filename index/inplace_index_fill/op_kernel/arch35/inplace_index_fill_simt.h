@@ -186,23 +186,9 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
         // ================================================================
         BuildIndicesMask(workspace);
 
-        COM_T process_num = static_cast<COM_T>(tilingData_->n * p * q);
-
-        // 预计算 magic number 除法参数
-        COM_T shift_n = 0;
-        COM_T magic_n = 0;
-        GetUintDivMagicAndShift(magic_n, shift_n, n);
-
-        COM_T shift_q = 0;
-        COM_T magic_q = 0;
-        GetUintDivMagicAndShift(magic_q, shift_q, q);
-
         // 调用路径B的 SIMT 核函数
-        Simt::VF_CALL<InplaceIndexFillCommon::MaskBasedFillSimt<T_X, INDEX_TYPE, COM_T>>(
-            Simt::Dim3{SIMT_THREAD_NUM},
-            x, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
-            fillValue, process_num, n,
-            shift_n, magic_n, shift_q, magic_q);
+        InplaceIndexFillCommon::CallMaskBasedFill<T_X, INDEX_TYPE, COM_T>(
+            x, (__gm__ int8_t*)maskGm_.GetPhyAddr(), fillValue, n, p, q);
     }
 }
 

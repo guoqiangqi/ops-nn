@@ -264,21 +264,9 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
     COM_T p = static_cast<COM_T>(tilingData_->p);
     COM_T q = static_cast<COM_T>(tilingData_->q);
     COM_T n = static_cast<COM_T>(tilingData_->n);
-    COM_T process_num = static_cast<COM_T>(tilingData_->n * p * q);
 
-    COM_T shift_n = 0;
-    COM_T magic_n = 0;
-    GetUintDivMagicAndShift(magic_n, shift_n, n);
-
-    COM_T shift_q = 0;
-    COM_T magic_q = 0;
-    GetUintDivMagicAndShift(magic_q, shift_q, q);
-
-    Simt::VF_CALL<InplaceIndexFillCommon::MaskBasedFillSimt<T_X, INDEX_TYPE, COM_T>>(
-        Simt::Dim3{SIMT_THREAD_NUM},
-        x, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
-        fillValue, process_num, n,
-        shift_n, magic_n, shift_q, magic_q);
+    InplaceIndexFillCommon::CallMaskBasedFill<T_X, INDEX_TYPE, COM_T>(
+        x, (__gm__ int8_t*)maskGm_.GetPhyAddr(), fillValue, n, p, q);
 }
 
 } // namespace InplaceIndexFillDenseIndices

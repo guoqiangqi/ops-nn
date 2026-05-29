@@ -204,6 +204,26 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void MaskBasedFillSi
     }
 }
 
+// 封装 magic number 计算 + MaskBasedFillSimt 调用
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void CallMaskBasedFill(
+    __gm__ T_X* x, __gm__ int8_t* maskAddr, T_X fillValue,
+    COM_T n, COM_T p, COM_T q)
+{
+    COM_T process_num = n * p * q;
+
+    COM_T shift_n = 0, magic_n = 0;
+    GetUintDivMagicAndShift(magic_n, shift_n, n);
+
+    COM_T shift_q = 0, magic_q = 0;
+    GetUintDivMagicAndShift(magic_q, shift_q, q);
+
+    Simt::VF_CALL<MaskBasedFillSimt<T_X, INDEX_TYPE, COM_T>>(
+        Simt::Dim3{SIMT_THREAD_NUM},
+        x, maskAddr, fillValue, process_num, n,
+        shift_n, magic_n, shift_q, magic_q);
+}
+
 } // namespace InplaceIndexFillCommon
 
 #endif  // INPLACE_INDEX_FILL_COMMON_H
