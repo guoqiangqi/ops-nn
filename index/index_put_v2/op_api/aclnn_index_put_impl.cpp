@@ -949,8 +949,25 @@ static const aclTensor* SortedIndexPutProcess(const aclTensor* selfCast, const a
     FVector<const aclTensor*, DIMLIMIT> allIndices;
     ConstructStrideAndValue(selfCast, valueSize, stride);
     bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
-    auto strideTensor = executor->ConvertToTensor(stride.data(), stride.size(), DataType::DT_INT32);
-    auto valueSizeTensor = executor->ConvertToTensor(valueSize.data(), valueSize.size(), DataType::DT_INT32);
+    FVector<int64_t, DIMLIMIT> definedStride;
+    FVector<int64_t, DIMLIMIT> definedValueSize;
+    int64_t indicesSize = static_cast<int64_t>(indices->Size());
+    for (int64_t i = 0; i < indicesSize && i < selfSize; i++) {
+        if ((*indices)[i] && (*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+            definedStride.emplace_back(stride[i]);
+            definedValueSize.emplace_back(valueSize[i]);
+        }
+    }
+    OP_LOGI("definedStride size: %ld", static_cast<int64_t>(definedStride.size()));
+    for (int64_t i = 0; i < static_cast<int64_t>(definedStride.size()); i++) {
+        OP_LOGI("definedStride[%ld] = %ld", i, definedStride[i]);
+    }
+    OP_LOGI("definedValueSize size: %ld", static_cast<int64_t>(definedValueSize.size()));
+    for (int64_t i = 0; i < static_cast<int64_t>(definedValueSize.size()); i++) {
+        OP_LOGI("definedValueSize[%ld] = %ld", i, definedValueSize[i]);
+    }
+    auto strideTensor = executor->ConvertToTensor(definedStride.data(), definedStride.size(), DataType::DT_INT32);
+    auto valueSizeTensor = executor->ConvertToTensor(definedValueSize.data(), definedValueSize.size(), DataType::DT_INT32);
 
     // Indices Broadcast
     auto ret = IndicesBroadcastUndeter(definedIndices, executor);   // scalar tensor will be broadcast
@@ -1336,8 +1353,10 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
         CHECK_RET(arch3510Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(arch3510Result, selfRef, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (!isNonContiguous) {
+      auto viewCopyResult = l0op::ViewCopy(arch3510Result, selfRef, uniqueExecutor.get());
+      CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
