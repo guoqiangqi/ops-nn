@@ -50,6 +50,5 @@ static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRang
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(QuantBatchMatmulV3)
     .InferShape(InferShapeForQuantBatchMatmulV3)
-    .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3)
-    .PrivateAttr("fixed_shift_value", (int64_t)0);
+    .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3);
 }

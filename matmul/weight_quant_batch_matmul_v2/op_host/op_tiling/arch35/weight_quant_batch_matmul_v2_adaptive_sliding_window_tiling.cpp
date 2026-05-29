@@ -281,9 +281,19 @@ bool WeightQuantBatchMatmulV2TilingASW::CheckAntiQuantScale(uint64_t baseN, uint
 
 void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
+    size_t SHIFT_VALUE_INDEX = 5;
+    int64_t fixedShiftValue = -2;
+    auto attrs = context_->GetAttrs();
+    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
+        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
+        fixedShiftValue = shiftValuePtr ? *shiftValuePtr : -1;
+    }
+    
+    OP_LOGI("xxxxxxxxxxx", "fixed_shift_value is %ld", fixedShiftValue);
     tilingData_->hasBias = matmulInfoPtr_->hasBias;
     tilingData_->mTailTile = adaptiveWin_.mTailTile;
     tilingData_->nTailTile = adaptiveWin_.nTailTile;
+    tilingData_.shiftValue = fixedShiftValue
 }
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
