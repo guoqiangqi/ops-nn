@@ -87,6 +87,7 @@ void ScatterNdCommonSimtSortTiling::CalcTilingWhenTight(int64_t halfUbSize, int6
     if (indicesAlignSize <= 0) {
         return;
     }
+
     int64_t indicesSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesAlignSize);
     indicesFactor_ = Ops::Base::CeilAlign(indicesSize, ALIGN_SIZE) / indicesAlignSize;
     int64_t sortTmpSize = GetSortTmpSize(sortTmpType, indicesFactor_, false);
