@@ -417,7 +417,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
                 numColAlign2VL * FLOATBYTESIZE +                                         // reduceBuf
                 1 * FLOATBYTESIZE +                                                      // tmpSumBuf
                 firstVcaddLength * FLOATBYTESIZE);                                       // reduceTmpBuf
-
+    
     if (ubFactor < 1) {
         // tilingKey_ += DX_SPLIT_KEY;
         computeModeDx_ = ComputeModeDx::SPLIT_D;
@@ -429,6 +429,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
         }
     } else {
         ubFactor = std::min(ubFactor, static_cast<int64_t>(blockFactorDx_));
+        std::cout << "ubFactor: " << ubFactor << " ubsize: " << ubSize_ << std::endl;
         bodyPart_ = powerFactor;
         ubFactor_ = ubFactor;
     }

@@ -882,3 +882,38 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dgamma_large_rows
     EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
         ge::GRAPH_SUCCESS);
 }
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_full_load_2)
+{
+    // rows=256, cols=64 => not big_m (256 < 64*2=128 fails, 256 >= 128 true, but 256 < 64*64/2=2048)
+    // Actually BigM: rows >= cols*2 AND rows >= MFACTOR*aivCoreNum/2 = 64*64/2=2048 => 256 < 2048 => no BigM
+    // UB check: inputUbSize = 2*(ceil(256*4)*8) + ceil(256*4) = 2*8192 + 1024 = 17408
+    //           outputUbSize = ceil(257*4)*8 = 8224
+    //           total = 2*(17408+8224) = 51264, UB=245760 => fits => FULL_LOAD
+    // Need larger rows: rows=8192, cols=64
+    // BigM check: 8192 >= 128 and 8192 >= 2048 => BigM kicks in (priority 500 > 1000)
+    // To avoid BigM: rows must be < cols*2 or < MFACTOR*CORE/2
+    // Use rows=2000, cols=64: 2000 < 2048 => no BigM
+    // UB: inputUbSizeForOneColSet = ceil(2000*4)*8 = 8000*8=64000, dy same = 64000, rstd=8000
+    //     total input = 64000+64000+8000 = 136000
+    //     output = ceil(2001*4)*8 = 8004*8=64032
+    //     2*(136000+64032) = 400064, UB=245760 => 400064 > 245760 => WITH_LARGE_ROWS!
+    gert::StorageShape dy_shape = {{2, 16239, 9 ,2 ,2, 2}, {2, 16239, 9 ,2 ,2, 2}};
+    gert::StorageShape x_shape = {{2, 16239, 9 ,2 ,2, 2}, {2, 16239, 9 ,2 ,2, 2}};
+    gert::StorageShape rstd_shape = {{2, 16239, 9 ,2}, {2, 16239, 9 ,2}};
+    gert::StorageShape gamma_shape = {{2, 2}, {2, 2}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape offset_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{2, 16239, 9 ,2 ,2, 2}, {2, 16239, 9 ,2 ,2, 2}};
+    gert::StorageShape dgamma_out_shape = {{2, 2}, {2, 2}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &offset_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 1};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
