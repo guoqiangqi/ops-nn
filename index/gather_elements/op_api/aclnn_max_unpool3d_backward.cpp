@@ -10,11 +10,7 @@
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-<<<<<<< HEAD
 #include "index/common/op_api/gather_elements.h"
-=======
-#include "op_api/gather_elements.h"
->>>>>>> b8aa70bd0... header file move
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_max_unpool3d_backward.h"
 #include "opdev/common_types.h"

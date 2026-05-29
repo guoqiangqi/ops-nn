@@ -32,11 +32,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
-<<<<<<< HEAD
 #include "norm/common/op_api/batch_norm_backward.h"
-=======
-#include "op_api/batch_norm_backward.h"
->>>>>>> b8aa70bd0... header file move
 #include "aclnn_fast_batch_norm_backward.h"
 
 using namespace op;

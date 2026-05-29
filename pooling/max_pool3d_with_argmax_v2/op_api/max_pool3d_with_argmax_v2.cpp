@@ -18,11 +18,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool3d_with_argmax_v2.h"
-=======
-#include "op_api/max_pool3d_with_argmax_v2.h"
->>>>>>> b8aa70bd0... header file move
 
 using namespace op;
 
