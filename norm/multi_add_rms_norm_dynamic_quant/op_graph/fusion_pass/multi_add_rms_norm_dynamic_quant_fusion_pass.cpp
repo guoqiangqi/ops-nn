@@ -196,6 +196,33 @@ static DynamicQuantResult BuildDynamicQuantNode(
     };
 }
 
+static es::EsTensorHolder BuildAddChain(
+    es::EsGraphBuilder& graph_bdr, es::EsGraphBuilder& dummy_bdr, int64_t p_num_add_nodes)
+{
+    auto x1_0 = graph_bdr.CreateInput(0);
+    auto x1_1 = p_num_add_nodes > 0 ? graph_bdr.CreateInput(1) : dummy_bdr.CreateInput(0);
+    auto x1_2 = p_num_add_nodes > 1 ? graph_bdr.CreateInput(2) : dummy_bdr.CreateInput(1);
+    auto x1_3 = p_num_add_nodes > 2 ? graph_bdr.CreateInput(3) : dummy_bdr.CreateInput(2);
+    auto x1_4 = p_num_add_nodes > 3 ? graph_bdr.CreateInput(4) : dummy_bdr.CreateInput(3);
+
+    if (p_num_add_nodes == 0) {
+        return x1_0;
+    }
+    auto x1 = es::Add(x1_0, x1_1);
+    if (p_num_add_nodes == 1) {
+        return x1;
+    }
+    x1 = es::Add(x1, x1_2);
+    if (p_num_add_nodes == 2) {
+        return x1;
+    }
+    x1 = es::Add(x1, x1_3);
+    if (p_num_add_nodes == 3) {
+        return x1;
+    }
+    return es::Add(x1, x1_4);
+}
+
 static void MakePatternForMultiAddRmsNormDynamicQuant(
     std::vector<PatternUniqPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
 {
@@ -204,69 +231,36 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
     auto graph_bdr = es::EsGraphBuilder(pattern_name.c_str());
     auto dummy_bdr = es::EsGraphBuilder("dummy");
 
-    auto x1_0 = graph_bdr.CreateInput(0);
-    auto x1_1 = p_num_add_nodes > 0 ? graph_bdr.CreateInput(1) : dummy_bdr.CreateInput(0);
-    auto x1_2 = p_num_add_nodes > 1 ? graph_bdr.CreateInput(2) : dummy_bdr.CreateInput(1);
-    auto x1_3 = p_num_add_nodes > 2 ? graph_bdr.CreateInput(3) : dummy_bdr.CreateInput(2);
-    auto x1_4 = p_num_add_nodes > 3 ? graph_bdr.CreateInput(4) : dummy_bdr.CreateInput(3);
+    auto x1 = BuildAddChain(graph_bdr, dummy_bdr, p_num_add_nodes);
     auto x2 = graph_bdr.CreateInput(1 + p_num_add_nodes);
     auto gamma = graph_bdr.CreateInput(2 + p_num_add_nodes);
 
     auto smooth1 = p_num_smooth > 0 ? graph_bdr.CreateInput(3 + p_num_add_nodes) : dummy_bdr.CreateInput(4);
     auto smooth2 = p_num_smooth > 1 ? graph_bdr.CreateInput(4 + p_num_add_nodes) : dummy_bdr.CreateInput(5);
 
-    es::EsTensorHolder x1;
-    if (p_num_add_nodes == 0) {
-        x1 = x1_0;
-    } else if (p_num_add_nodes == 1) {
-        x1 = es::Add(x1_0, x1_1);
-    } else if (p_num_add_nodes == 2) {
-        auto x1_add1 = es::Add(x1_0, x1_1);
-        x1 = es::Add(x1_add1, x1_2);
-    } else if (p_num_add_nodes == 3) {
-        auto x1_add1 = es::Add(x1_0, x1_1);
-        auto x1_add2 = es::Add(x1_add1, x1_2);
-        x1 = es::Add(x1_add2, x1_3);
-    } else { // this case: p_num_add_nodes = 4
-        auto x1_add1 = es::Add(x1_0, x1_1);
-        auto x1_add2 = es::Add(x1_add1, x1_2);
-        auto x1_add3 = es::Add(x1_add2, x1_3);
-        x1 = es::Add(x1_add3, x1_4);
-    }
-
     auto arnResult = BuildAddRmsNormNode(graph_bdr, x1, x2, gamma);
-    auto& x = arnResult.x;
-    auto& y = arnResult.y;
-
-    auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, y, BuildConstNode(graph_bdr)) : y;
+    auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, arnResult.y, BuildConstNode(graph_bdr)) : arnResult.y;
 
     auto dq1Result = p_num_smooth == 0 ? BuildDynamicQuantNode(graph_bdr, y_reshape)
                                        : BuildDynamicQuantNode(graph_bdr, y_reshape, smooth1);
-    auto& y1 = dq1Result.y;
-    auto& scale1 = dq1Result.scale;
 
+    std::vector<es::EsTensorHolder> outputs;
+    outputs.emplace_back(std::move(dq1Result.y));
     if (p_num_smooth == 2) {
         auto dq2Result = BuildDynamicQuantNode(graph_bdr, y_reshape, smooth2);
-        std::vector<es::EsTensorHolder> outputs;
-        outputs.emplace_back(std::move(y1));
         outputs.emplace_back(std::move(dq2Result.y));
-        outputs.emplace_back(std::move(x));
-        outputs.emplace_back(std::move(y));
-        outputs.emplace_back(std::move(scale1));
+        outputs.emplace_back(std::move(arnResult.x));
+        outputs.emplace_back(std::move(arnResult.y));
+        outputs.emplace_back(std::move(dq1Result.scale));
         outputs.emplace_back(std::move(dq2Result.scale));
-        auto graph = graph_bdr.BuildAndReset(outputs);
-        auto pattern = std::make_unique<Pattern>(std::move(*graph));
-        pattern_graphs.emplace_back(std::move(pattern));
     } else {
-        std::vector<es::EsTensorHolder> outputs;
-        outputs.emplace_back(std::move(y1));
-        outputs.emplace_back(std::move(x));
-        outputs.emplace_back(std::move(y));
-        outputs.emplace_back(std::move(scale1));
-        auto graph = graph_bdr.BuildAndReset(outputs);
-        auto pattern = std::make_unique<Pattern>(std::move(*graph));
-        pattern_graphs.emplace_back(std::move(pattern));
+        outputs.emplace_back(std::move(arnResult.x));
+        outputs.emplace_back(std::move(arnResult.y));
+        outputs.emplace_back(std::move(dq1Result.scale));
     }
+
+    auto graph = graph_bdr.BuildAndReset(outputs);
+    pattern_graphs.emplace_back(std::make_unique<Pattern>(std::move(*graph)));
 }
 
 static std::tuple<int64_t, int64_t, bool> GetMatchedNodes(
