@@ -163,9 +163,9 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     bool aPermCheck = ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2]
     if (!aPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "PermX1",
+            args.opName, "permX1",
             Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be %s", "PermX1", "[1,0,2]").c_str());
+            Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1,0,2]").c_str());
         return ge::GRAPH_FAILED;
     }
     // perm_x2
@@ -176,10 +176,10 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     }
     if (!bPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "PermX2",
+            args.opName, "permX2",
             Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
             Ops::NN::FormatString(
-                "The value of %s must be in %s", "PermX2", isMxfp8 ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
+                "The value of %s must be in %s", "permX2", isMxfp8 ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -188,9 +188,9 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     if (!yPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "PermY",
+            args.opName, "permY",
             Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be %s", "PermY", "[1,0,2]").c_str());
+            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK((TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMxfp8) != ge::GRAPH_SUCCESS),

@@ -184,9 +184,9 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2] or [0,1,2]
         if (!aPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "PermX1",
+                args.opName, "permX1",
                 Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be in %s", "PermX1", "{[1,0,2], [0,1,2]}").c_str());
+                Ops::NN::FormatString("The value of %s must be in %s", "permX1", "{[1,0,2], [0,1,2]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -196,9 +196,9 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
                           ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)); // bPerm 021
         if (!bPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "PermX2",
+                args.opName, "permX2",
                 Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be in %s", "PermX2", "{[0,1,2], [0,2,1]}").c_str());
+                Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1]}").c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -207,9 +207,9 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
         bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
         if (!yPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "PermY",
+                args.opName, "permY",
                 Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be %s", "PermY", "[1,0,2]").c_str());
+                Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
             return ge::GRAPH_FAILED;
         }
     }

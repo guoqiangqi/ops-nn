@@ -151,7 +151,7 @@ ge::graphStatus OpSpecificCheck(
                 args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
                 Ops::NN::FormatString(
                     "%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)", "Shape[-2]",
-                    "x3", "Shape[-2]", "output", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "output", args.nValue)
+                    "x3", "Shape[-2]", "y", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "y", args.nValue)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -161,7 +161,7 @@ ge::graphStatus OpSpecificCheck(
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
                     Ops::NN::FormatString(
-                        "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, output")
+                        "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, y")
                         .c_str());
                 return ge::GRAPH_FAILED;
             }
@@ -179,7 +179,7 @@ ge::graphStatus OpSpecificCheck(
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
                 Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "output", nOriValue)
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y", nOriValue)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -219,7 +219,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingConte
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
             Ops::NN::FormatString(
-                "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "output",
+                "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y",
                 outputShape[cDims - FINAL_SHAPE_DIM])
                 .c_str());
         return ge::GRAPH_FAILED;

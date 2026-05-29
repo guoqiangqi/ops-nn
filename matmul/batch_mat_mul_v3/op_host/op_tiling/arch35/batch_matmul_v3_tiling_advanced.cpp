@@ -63,11 +63,11 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
     // 先校验bias的尾值是否与output尾值相等
     if (biasShape[biasDims - FINAL_SHAPE_DIM] != outputShape[cDims - FINAL_SHAPE_DIM]) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args.opName, "bias, output",
+            args.opName, "bias, out",
             Ops::NN::FormatString(
                 "%s, %s", Ops::Base::ToString(biasShape).c_str(), Ops::Base::ToString(outputShape).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be equal to %s of %s", "Last dim", "bias", "last dim", "output")
+            Ops::NN::FormatString("%s of %s must be equal to %s of %s", "Last dim", "bias", "last dim", "out")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -101,13 +101,13 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
         if (!(batchBias3 == batchInfo.batchC3 && batchBias2 == batchInfo.batchC2 && batchBias1 == batchInfo.batchC1 &&
               batchBias0 == batchInfo.batchC0)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                args.opName, "bias, output",
+                args.opName, "bias, out",
                 Ops::NN::FormatString(
                     "%s, %s", Ops::Base::ToString(biasShape).c_str(),
                     Ops::Base::ToString(context.GetOutputShape(0)->GetOriginShape()).c_str())
                     .c_str(),
                 Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s", "Batch-axis", "bias", "batch-axis", "output")
+                    "%s of %s must be equal to %s of %s", "Batch-axis", "bias", "batch-axis", "out")
                     .c_str());
             return ge::GRAPH_FAILED;
         }

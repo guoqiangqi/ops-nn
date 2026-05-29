@@ -181,7 +181,7 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
                 context.GetNodeName(), "x3", Ops::Base::ToString(x3Shape).c_str(),
                 Ops::NN::FormatString(
                     "%s of %s must be equal to %s of %s (%ld), %s of %s must be equal to %s of %s (%ld)", "Shape[0]",
-                    "x3", "Shape[0]", "output", m, "Shape[1]", "x3", "Shape[1]", "output", n)
+                    "x3", "Shape[0]", "y", m, "Shape[1]", "x3", "Shape[1]", "y", n)
                     .c_str());
             return false;
         }
@@ -194,7 +194,7 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 context.GetNodeName(), "bias", Ops::Base::ToString(biasShape).c_str(),
                 Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "output", n)
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y", n)
                     .c_str());
             return false;
         }
@@ -268,8 +268,8 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context.GetNodeName(), "output", Ops::NN::FormatString("%zu", cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dim of %s must be at least %d", "output", 2).c_str());
+            context.GetNodeName(), "y", Ops::NN::FormatString("%zu", cDimNum).c_str(),
+            Ops::NN::FormatString("The shape dim of %s must be at least %d", "y", 2).c_str());
         return false;
     }
     return OpSpecificCheck(context, m, n, hasX3Input, hasBias);
