@@ -97,15 +97,9 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetAttr()
     auto *attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
     tilingParams_.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
-    OP_CHECK_IF(tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1,
+    OP_CHECK_IF(tilingParams_.scaleAlg != 1,
         OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
-        "[0, 1]"),
-        return ge::GRAPH_FAILED);
-    // FP4 output only supports scaleAlg=0 (OCP); scaleAlg=1 (CLUB) requires FP8 output
-    OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
-        std::to_string(tilingParams_.scaleAlg).c_str(),
-        "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, scaleAlg must be 0"),
+        "{1}, only cuBLAS mode is supported"),
         return ge::GRAPH_FAILED);
 
     // dst_dtype: Int attribute at position 3
