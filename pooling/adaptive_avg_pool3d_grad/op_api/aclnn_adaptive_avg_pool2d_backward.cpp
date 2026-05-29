@@ -13,11 +13,7 @@
 #include "aclnn_adaptive_avg_pool3d_backward.h"
 #include "aclnn_adaptive_avg_pool2d_backward.h"
 #include "adaptive_avg_pool3d_backward.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/adaptive_avg_pool2d_assist_matrix.h"
-=======
-#include "op_api/adaptive_avg_pool2d_assist_matrix.h"
->>>>>>> b8aa70bd0... header file move
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
