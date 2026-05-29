@@ -14,15 +14,7 @@
 #include "adaptive_avg_pool2d.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-<<<<<<< HEAD
-<<<<<<< HEAD
 #include "pooling/common/op_api/shape_op.h"
-=======
-#include "op_api/shape_op.h"
->>>>>>> b8aa70bd0... header file move
-=======
-#include "../common/shape_op.h"
->>>>>>> 0cabc0f80... update based on new requirement
 #include "level0/mul.h"
 #include "level0/reduce_mean.h"
 #include "level0/unsqueeze.h"
