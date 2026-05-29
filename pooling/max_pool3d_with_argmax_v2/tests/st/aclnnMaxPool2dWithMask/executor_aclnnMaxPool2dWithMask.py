@@ -37,76 +37,76 @@ class MethodTorchNnMaxPool2DWithMaskApi(BaseApi):
             out = out.to(ori_type)
             indices = indices.to(torch.int8)
 
-        return out
+        return out, indices
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
         if len(input_data.kwargs['self'].shape) == 3:
             return AclFormat.ACL_FORMAT_ND
         return AclFormat.ACL_FORMAT_NCHW
 
-@register("aclnn_max_pool_2d_with_mask")
-class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
-    def init_by_input_data(self, input_data: InputDataset):
-        input_args = [] # 算子入参列表
-        output_packages = [] # 算子出参数据包列表
-        is_ND = 0
+# @register("aclnn_max_pool_2d_with_mask")
+# class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
+    # def init_by_input_data(self, input_data: InputDataset):
+    #     input_args = [] # 算子入参列表
+    #     output_packages = [] # 算子出参数据包列表
+    #     is_ND = 0
 
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        if self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        if self.device == "pyaclnn":
-            device = f"npu:{self.device_id}"
-        else:
-            device = "cpu"
+    #     if self.device == "gpu":
+    #         device = f"cuda:{self.device_id}"
+    #     if self.device == "npu":
+    #         device = f"{self.device}:{self.device_id}"
+    #     if self.device == "pyaclnn":
+    #         device = f"npu:{self.device_id}"
+    #     else:
+    #         device = "cpu"
 
-        # === 处理输入参数 ===
-        # 将输入数据转换为aclnn所需C++格式
-        for i, arg in enumerate(input_data.args):
-            data = self.backend.convert_input_data(arg, index=i)
-            input_args.extend(data)
+    #     # === 处理输入参数 ===
+    #     # 将输入数据转换为aclnn所需C++格式
+    #     for i, arg in enumerate(input_data.args):
+    #         data = self.backend.convert_input_data(arg, index=i)
+    #         input_args.extend(data)
         
-        for name, kwarg in input_data.kwargs.items():
-            if name == "self":
-                if len(kwarg.shape) == 3:
-                    C, H, W = kwarg.shape
-                    N = 1
-                    is_ND = 1
-                else:
-                    N, C, H, W = kwarg.shape
-            if name == "kernelSize":
-                k_h = kwarg[0]
-                k_w = kwarg[1]
-                H_indices = k_h * k_w
+    #     for name, kwarg in input_data.kwargs.items():
+    #         if name == "self":
+    #             if len(kwarg.shape) == 3:
+    #                 C, H, W = kwarg.shape
+    #                 N = 1
+    #                 is_ND = 1
+    #             else:
+    #                 N, C, H, W = kwarg.shape
+    #         if name == "kernelSize":
+    #             k_h = kwarg[0]
+    #             k_w = kwarg[1]
+    #             H_indices = k_h * k_w
             
-            data = self.backend.convert_input_data(kwarg, name=name)
-            input_args.extend(data)
+    #         data = self.backend.convert_input_data(kwarg, name=name)
+    #         input_args.extend(data)
 
-        # === 处理算子输出 ===
-        for index, output_data in enumerate(self.task_result.output_info_list):
-            if index == 0:
-                if len(output_data.shape) == 3:
-                    C_out, H_out, W_out = output_data.shape
-                    N_out = 1
-                else:
-                    N_out, C_out, H_out, W_out = output_data.shape
-            output = self.backend.convert_output_data(output_data, index)
-            output_packages.extend(output)
+    #     # === 处理算子输出 ===
+    #     for index, output_data in enumerate(self.task_result.output_info_list):
+    #         if index == 0:
+    #             if len(output_data.shape) == 3:
+    #                 C_out, H_out, W_out = output_data.shape
+    #                 N_out = 1
+    #             else:
+    #                 N_out, C_out, H_out, W_out = output_data.shape
+    #         output = self.backend.convert_output_data(output_data, index)
+    #         output_packages.extend(output)
         
-        # 将算子输出Tensor追加到输入参数
-        input_args.extend(output_packages)
+    #     # 将算子输出Tensor追加到输入参数
+    #     input_args.extend(output_packages)
 
-        W_indices = (math.ceil(H_out * W_out / 16) + 1) * 2 * 16
-        indices = torch.zeros((N, C, H_indices, W_indices), dtype=torch.int8).to(device)
-        if is_ND == 1:
-            indices = indices.squeeze(0)
-        value_to_insert = self.backend.convert_input_data(indices)
-        input_args.extend(value_to_insert)
+    #     W_indices = (math.ceil(H_out * W_out / 16) + 1) * 2 * 16
+    #     indices = torch.zeros((N, C, H_indices, W_indices), dtype=torch.int8).to(device)
+    #     if is_ND == 1:
+    #         indices = indices.squeeze(0)
+    #     value_to_insert = self.backend.convert_input_data(indices)
+    #     input_args.extend(value_to_insert)
 
-        return input_args, output_packages
+    #     return input_args, output_packages
     
-    def after_call(self, output_packages):
-        output = []
-        for output_pack in output_packages:
-            output.append(self.acl_tensor_to_torch(output_pack))
-        return output
+    # def after_call(self, output_packages):
+    #     output = []
+    #     for output_pack in output_packages:
+    #         output.append(self.acl_tensor_to_torch(output_pack))
+    #     return output
