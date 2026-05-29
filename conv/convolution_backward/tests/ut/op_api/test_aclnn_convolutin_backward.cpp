@@ -2115,4 +2115,111 @@ TEST_F(convolution_backward_test, ascend910B2_test_gradOutput_input_dim_not_equa
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(convolution_backward_test, ascend910B2_test_empty_tensor_biasSizes_nullptr_error) {
+  auto input_tensor_desc = TensorDesc({0, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto grad_output_tensor_desc = TensorDesc({0, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+  auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  bool transposed = false;
+  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
+  int groups = 1;
+  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+  auto gradInput = TensorDesc({0, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+  int8_t cubeMathType = 0;
+
+  uint64_t workspace_size = 0;
+  aclOpExecutor* executor = nullptr;
+
+  aclnnStatus aclRet = aclnnConvolutionBackwardGetWorkspaceSize(
+      grad_output_tensor_desc.ToAclTypeRawPtr(),
+      input_tensor_desc.ToAclTypeRawPtr(),
+      weight_tensor_desc.ToAclTypeRawPtr(),
+      nullptr,
+      stride_desc.ToAclTypeRawPtr(),
+      padding_desc.ToAclTypeRawPtr(),
+      dilation_desc.ToAclTypeRawPtr(),
+      transposed,
+      output_padding_desc.ToAclTypeRawPtr(),
+      groups,
+      output_mask.ToAclTypeRawPtr(),
+      cubeMathType,
+      gradInput.ToAclTypeRawPtr(),
+      gradWeight.ToAclTypeRawPtr(),
+      gradBias.ToAclTypeRawPtr(),
+      &workspace_size,
+      &executor);
+
+  if (executor != nullptr) {
+    delete executor;
+  }
+
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_test, ascend910B2_test_gradOutput_empty_tensor_error) {
+  auto input_tensor_desc = TensorDesc({1, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto grad_output_tensor_desc = TensorDesc({0, 16, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+  auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+  auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  bool transposed = false;
+  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
+  int groups = 1;
+  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+  auto gradInput = TensorDesc({1, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+  int8_t cubeMathType = 0;
+
+  auto ut =
+      OP_API_UT(aclnnConvolutionBackward,
+                INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+                      padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+                OUTPUT(gradInput, gradWeight, gradBias));
+
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_test, ascend910B2_test_weight_empty_tensor_error) {
+  auto input_tensor_desc = TensorDesc({1, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto weight_tensor_desc = TensorDesc({0, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto grad_output_tensor_desc = TensorDesc({1, 16, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+  auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+  auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+  bool transposed = false;
+  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
+  int groups = 1;
+  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+  auto gradInput = TensorDesc({1, 16, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradWeight = TensorDesc({0, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+  auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+  int8_t cubeMathType = 0;
+
+  auto ut =
+      OP_API_UT(aclnnConvolutionBackward,
+                INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+                      padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+                OUTPUT(gradInput, gradWeight, gradBias));
+
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 }
