@@ -238,7 +238,11 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf *self, const uint32_t stri
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         loadToA1HLoop = 1;  // 此时只需加载一行
         uint32_t allWoExpand = woExpand;
-        woExpand = ((self->ctx.realWoSize_ - 1) * self->ctx.tiling_->strideW) + 1;
+        if (unlikely(self->ctx.realWoSize_ == 1)) {
+            woExpand = self->ctx.tiling_->strideW;
+        } else {
+            woExpand = ((self->ctx.realWoSize_ - 1) * self->ctx.tiling_->strideW) + 1;
+        }
         // 子wk可能不需要加载完整地wo参与计算，计算右侧wo跳过部分
         uint32_t actualDstWoEndIdx = self->ctx.curWoRightIdx_ < 0 ? allWoExpand - 1 + self->ctx.curWoRightIdx_ : 0;
         if (self->ctx.tiling_->strideW > 1 && actualDstWoEndIdx % self->ctx.tiling_->strideW) {
