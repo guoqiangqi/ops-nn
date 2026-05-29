@@ -19,31 +19,14 @@
 #include "kernel_tiling/kernel_tiling.h"
 
 struct ThnnFusedLstmCellTilingDataTest {
-    int64_t ubSize = 0;
-    // lstm input tiling
-    int64_t batch = 0;
-    int64_t hiddenSize = 0;
-
-    // vector block params
-    int64_t singleCoreM = 0;
-    int64_t singleCoreMTail = 0;
-    int64_t singleCoreN = 0;
-    int64_t singleCoreNTail = 0;
-    int64_t baseN = 0;
-    int64_t baseM = 0;
-    int64_t mCnt = 0;
-    int64_t nCnt = 0;
-
-    // reduce block params
-    int64_t singleCoreReduceN = 0;
-    int64_t singleCoreReduceNTail = 0;
-    int64_t baseReduceN = 0;
-    int64_t nReduceCnt = 0;
-    int64_t maxReduceNumOnce = 0;
-    int64_t reduceBlockSize = 0;
-
-    // lstm attr
-    int64_t isBias = 0;
+    uint64_t B = 0;
+    uint64_t H = 0;
+    uint64_t BH = 0;
+    uint64_t col = 0;
+    uint64_t taskTotal = 0;
+    uint64_t taskSingle = 0;
+    uint64_t taskSize = 0;
+    uint64_t tailSize = 0;
 };
 
 inline void InitThnnFusedLstmCellTilingDataTest(uint8_t* tiling, ThnnFusedLstmCellTilingDataTest* data)

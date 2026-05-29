@@ -93,32 +93,15 @@ void TestThnnFusedLstmCellKernel(
 
     ThnnFusedLstmCellTilingDataTest* tilingDatafromBin = reinterpret_cast<ThnnFusedLstmCellTilingDataTest*>(tiling);
 
-    tilingDatafromBin->ubSize = 196352;
-    // lstm input tiling
-    tilingDatafromBin->batch = 1;
-    tilingDatafromBin->hiddenSize = 8;
+    tilingDatafromBin->B=3;
+    tilingDatafromBin->H = 5;
+    tilingDatafromBin->BH = 15;
+    tilingDatafromBin->col = 1;
+    tilingDatafromBin->taskTotal = 3;
+    tilingDatafromBin->taskSingle = 1;
+    tilingDatafromBin->taskSize = 1280;
+    tilingDatafromBin->tailSize = 5;
 
-    // vector block params
-    tilingDatafromBin->singleCoreM = 1;
-    tilingDatafromBin->singleCoreMTail = 1;
-    tilingDatafromBin->singleCoreN = 8;
-    tilingDatafromBin->singleCoreNTail = 8;
-    tilingDatafromBin->baseN = 8;
-    tilingDatafromBin->baseM = 339;
-    tilingDatafromBin->mCnt = 1;
-    tilingDatafromBin->nCnt = 1;
-
-    // reduce block params
-    tilingDatafromBin->singleCoreReduceN = 8;
-    tilingDatafromBin->singleCoreReduceNTail = 8;
-    tilingDatafromBin->baseReduceN = 8;
-    tilingDatafromBin->nReduceCnt = 4;
-    tilingDatafromBin->maxReduceNumOnce = 6104;
-    tilingDatafromBin->reduceBlockSize = 1;
-    // tilingDatafromBin->reduceLoop = 1;
-
-    // lstm attr
-    tilingDatafromBin->isBias = 1;
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
         thnn_fused_lstm_cell, blockDim, inputGates, hiddenGates, cx, inputBias, hiddenBias, hy, cy, storage, workspace,
