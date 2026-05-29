@@ -92,22 +92,14 @@ public:
         endIdx = endIdx > tilingData_->totalTiles ? tilingData_->totalTiles : endIdx;
 
         InitGatherOffset();
-        CopyInBetaGammaMeanVar(true, 0, tilingData_->tileBlockALen);
+        CopyInBetaGammaMeanVar(0, tilingData_->tileBlockALen);
         PrepareSmallLastChannelParamCache();
 
+        int64_t curTileALen = tilingData_->tileBlockALen;
         for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
-            int64_t curColumIdx = FloorDiv(curIdx, tilingData_->bOuter);
-            int64_t curRowIdx = curIdx % tilingData_->bOuter;
-
             int64_t curTileBLen =
-                curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail : tilingData_->tileBlockBLen;
-            int64_t curTileALen = tilingData_->tileBlockALen;
-            if (curColumIdx == (tilingData_->aOuter - 1)) {
-                curTileALen = tilingData_->tileBlockATail;
-            }
-
-            int64_t betaOffset = curColumIdx * tilingData_->tileBlockALen;
-            int64_t xOffset = curRowIdx * tilingData_->totalALen * tilingData_->tileBlockBLen + betaOffset;
+                curIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail : tilingData_->tileBlockBLen;
+            int64_t xOffset = curIdx * tilingData_->totalALen * tilingData_->tileBlockBLen;
 
             CopyInX(xOffset, curTileBLen, curTileALen);
             Compute(curTileBLen, curTileALen);
@@ -154,33 +146,31 @@ private:
         xQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void CopyInBetaGammaMeanVar(bool needCopy, int64_t offset, int64_t curTileALen)
+    __aicore__ inline void CopyInBetaGammaMeanVar(int64_t offset, int64_t curTileALen)
     {
         LocalTensor<T_GAMMA> betaLocal = betaQueue_.AllocTensor<T_GAMMA>();
         LocalTensor<T_GAMMA> gammaLocal = gammaQueue_.AllocTensor<T_GAMMA>();
         LocalTensor<T_RUNNING_MEAN> meanLocal = meanQueue_.AllocTensor<T_RUNNING_MEAN>();
         LocalTensor<T_RUNNING_MEAN> varLocal = varQueue_.AllocTensor<T_RUNNING_MEAN>();
 
-        if (needCopy) {
-            DataCopyExtParams extParam;
-            extParam.blockCount = 1;
+        DataCopyExtParams extParam;
+        extParam.blockCount = 1;
 
-            extParam.blockLen = curTileALen * sizeof(T_GAMMA);
+        extParam.blockLen = curTileALen * sizeof(T_GAMMA);
 
-            DataCopyPadExtParams<T_GAMMA> padExtParam;
-            padExtParam.isPad = false;
+        DataCopyPadExtParams<T_GAMMA> padExtParam;
+        padExtParam.isPad = false;
 
-            DataCopyPad(betaLocal, betaGm_[offset], extParam, padExtParam);
-            DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
+        DataCopyPad(betaLocal, betaGm_[offset], extParam, padExtParam);
+        DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
 
-            extParam.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
+        extParam.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
 
-            DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams1;
-            padExtParams1.isPad = false;
+        DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams1;
+        padExtParams1.isPad = false;
 
-            DataCopyPad(meanLocal, meanGm_[offset], extParam, padExtParams1);
-            DataCopyPad(varLocal, varGm_[offset], extParam, padExtParams1);
-        }
+        DataCopyPad(meanLocal, meanGm_[offset], extParam, padExtParams1);
+        DataCopyPad(varLocal, varGm_[offset], extParam, padExtParams1);
 
         betaQueue_.EnQue(betaLocal);
         gammaQueue_.EnQue(gammaLocal);
@@ -227,7 +217,6 @@ private:
         LocalTensor<float> gammaFp32 = gammaFp32Buf_.Get<float>();
         LocalTensor<float> meanFp32 = meanFp32Buf_.Get<float>();
         LocalTensor<float> rstdFp32 = rstdFp32Buf_.Get<float>();
-        LocalTensor<uint32_t> offset = offsetBuf_.Get<uint32_t>();
 
         __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
         __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
@@ -235,9 +224,8 @@ private:
         __local_mem__ float* gammaFp32Local = (__local_mem__ float*)gammaFp32.GetPhyAddr();
         __local_mem__ float* meanFp32Local = (__local_mem__ float*)meanFp32.GetPhyAddr();
         __local_mem__ float* rstdFp32Local = (__local_mem__ float*)rstdFp32.GetPhyAddr();
-        __ubuf__ uint32_t* offsetLocal = (__ubuf__ uint32_t*)offset.GetPhyAddr();
 
-        VFNormalize(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local, rstdFp32Local, offsetLocal, yLocal,
+        VFNormalize(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local, rstdFp32Local, yLocal,
             curTileBLen * curTileALen);
 
         yQueue_.EnQue(y);
@@ -278,7 +266,7 @@ private:
 
     __aicore__ inline void VFNormalize(__local_mem__ T* xLocal, __local_mem__ float* gammaFp32Local,
         __local_mem__ float* betaFp32Local, __local_mem__ float* meanFp32Local, __local_mem__ float* rstdFp32Local,
-        __ubuf__ uint32_t* offsetLocal, __local_mem__ T* yLocal, uint32_t curElemLen)
+        __local_mem__ T* yLocal, uint32_t curElemLen)
     {
         __VEC_SCOPE__
         {

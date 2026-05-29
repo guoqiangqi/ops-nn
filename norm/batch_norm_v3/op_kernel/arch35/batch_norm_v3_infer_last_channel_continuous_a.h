@@ -332,10 +332,10 @@ private:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> meanQueue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> varQueue_;
     TQue<QuePosition::VECOUT, BUFFER_DEPTH> yQueue_;
-    TBuf<QuePosition::VECCALC> betaFp32Buf_;
-    TBuf<QuePosition::VECCALC> gammaFp32Buf_;
-    TBuf<QuePosition::VECCALC> meanFp32Buf_;
-    TBuf<QuePosition::VECCALC> rstdFp32Buf_;
+    TBuf<TPosition::VECCALC> betaFp32Buf_;
+    TBuf<TPosition::VECCALC> gammaFp32Buf_;
+    TBuf<TPosition::VECCALC> meanFp32Buf_;
+    TBuf<TPosition::VECCALC> rstdFp32Buf_;
 
     GlobalTensor<T> yGm_;
     GlobalTensor<T> xGm_;

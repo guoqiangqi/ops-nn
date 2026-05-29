@@ -573,6 +573,8 @@ __aicore__ inline void StoreTensorUnAlignForDtypeT(
     AscendC::MicroAPI::DataCopyUnAlignPost(dstTmp, uDst, 0);
 }
 
+// NOTE: x is overwritten in place (x = (x - mean) * scale * rstd); only y is the
+// downstream-usable result. Callers must not rely on the original x after this call.
 __aicore__ inline void NormalizeWithScaleBiasReg(RegTensor<float>& x, RegTensor<float>& scale,
     RegTensor<float>& bias, RegTensor<float>& mean, RegTensor<float>& rstd, RegTensor<float>& y, MaskReg& preg)
 {
