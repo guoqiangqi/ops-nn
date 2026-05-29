@@ -4181,8 +4181,8 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nhwc_continuous_a)
     RunBatchNormV3InferTilingForTest(targetShape, ge::FORMAT_NHWC, 168, 930000);
 
     BatchNormV3InferLastChannelTilingDataForTest tilingData{};
-    gert::StorageShape unalignedAShape = {{8192, 1, 8, 9}, {8192, 1, 8, 9}};
-    RunBatchNormV3InferTilingForTest(unalignedAShape, ge::FORMAT_NHWC, 9, 930000, nullptr, &tilingData);
+    gert::StorageShape unalignedAShape = {{8192, 1, 8, 65}, {8192, 1, 8, 65}};
+    RunBatchNormV3InferTilingForTest(unalignedAShape, ge::FORMAT_NHWC, 65, 930000, nullptr, &tilingData);
     constexpr int64_t ubSize = 245760;
     constexpr int64_t vlFp32 = 64;
     constexpr int64_t inputOutputNum = 2;
