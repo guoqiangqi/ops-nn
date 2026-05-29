@@ -24,8 +24,8 @@
     #include "quant_batch_matmul_v4_pergroup.h"
 #endif
 
-#define QBMM_MSD_IMPL_CLASS(quantType, ...)
-    do {
+#define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
+    do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
         if ASCEND_IS_AIV {                                                                                                          \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
@@ -37,7 +37,7 @@
         }                                                                                                                           \
         SyncAll<false>();                                                                                                           \
         QuantBatchMatmulV4Msd<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                  \
-        op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \                                                                                         \
+        op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \
         op.Process();                                                                                                               \
     } while(0)
 
