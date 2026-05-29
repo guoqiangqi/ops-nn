@@ -1458,6 +1458,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/data_format_dim_map/README.md">data_format_dim_map</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据源数据格式和目标数据格式的维度映射关系，将输入的维度索引转换为目标格式下的对应维度索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding/README.md">embedding</a></td>
     <td>✓</td>
     <td>✓</td>
