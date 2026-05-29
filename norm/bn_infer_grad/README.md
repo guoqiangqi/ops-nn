@@ -68,13 +68,6 @@ $$
       <td>-</td>
     </tr>
     <tr>
-      <td>format_mode</td>
-      <td>属性</td>
-      <td>数据排布模式：0=NCHW，1=NHWC，2=NC1HWC0，默认值为0。</td>
-      <td>int</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>x_backprop</td>
       <td>输出</td>
       <td>BNInferGrad计算的输出张量，shape与grads一致。</td>
@@ -88,7 +81,6 @@ $$
 - grads与x_backprop的dtype须保持一致。
 - scale与batch_variance的dtype须为fp32。
 - 当format为NC1HWC0时，scale与batch_variance的shape需调整为(1, C1, 1, 1, C0)。
-- format_mode必须与grads实际数据排布保持一致，否则通道维度计算错位。
 
 ## 调用说明
 
