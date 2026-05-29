@@ -544,7 +544,7 @@ public:
                         AscendC::MicroAPI::MaskPack(cmpMaskT2, cmpMaskT4);
                         AscendC::MicroAPI::MaskPack(cmpMask, cmpMaskT2);
                     }
-                    AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
+                    AscendC::MicroAPI::Select(outYReg, weightReg, outYReg, cmpMask);
                 }
                 AscendC::MicroAPI::DataCopy(outYLocalAddrUpdate, outYReg, tMaskRegUpdate);
                 AscendC::MicroAPI::DataCopy(maxIndicesLocalAddrUpdate, maxIndicesReg, iMaskRegUpdate);
