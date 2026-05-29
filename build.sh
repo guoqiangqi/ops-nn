@@ -1671,3 +1671,4 @@ main() {
 
 set -o pipefail
 main "$@" |while IFS= read -r line; do echo "$(date '+[%Y-%m-%d %H:%M:%S]') $line";done
+
