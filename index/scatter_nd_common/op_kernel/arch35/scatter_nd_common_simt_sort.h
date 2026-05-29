@@ -87,7 +87,7 @@ public:
     __aicore__ inline void ProcessSplitIndices();
     __aicore__ inline void Process();
     __aicore__ inline void SimtOutUpdate(int64_t rowLen, int64_t colLen, int64_t updateOfset);
-    __aicore__ inline void SimtOutUpdateNonSort(int64_t rowLen, int64_t colLen, int64_t updateOfset);
+    __aicore__ inline void SimtOutUpdateWithoutSort(int64_t rowLen, int64_t colLen, int64_t updateOfset);
 
 private:
     TPipe& pipe_;
@@ -145,7 +145,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename CAST_T, uint32_t castType, uint8_t Mode>
-__aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST_T, castType, Mode>::SimtOutUpdateNonSort(
+__aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST_T, castType, Mode>::SimtOutUpdateWithoutSort(
     int64_t rowLen, int64_t colLen, int64_t updateOfset)
 {
     LocalTensor<INDICES_T> outOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
@@ -211,7 +211,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 this->CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
                 int64_t updateOfset = colIdx * tilingData_.afterAxisFactor;
-                SimtOutUpdateNonSort(rowDataLen, colDataLen, updateOfset);
+                SimtOutUpdateWithoutSort(rowDataLen, colDataLen, updateOfset);
             }
         }
     }
