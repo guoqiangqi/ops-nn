@@ -17,12 +17,12 @@
 
 /*!
  * \file bn_infer_grad_proto.h
- * \brief BnInferGrad 算子 IR 原型注册（与 op_host/bn_infer_grad_def.cpp 类名 BnInferGrad 对齐）
+ * \brief BNInferGrad 算子 IR 原型注册（与 op_host/bn_infer_grad_def.cpp 类名 BNInferGrad 对齐）
  *
  * 公式参考: x_backprop = grads * scale * 1/sqrt(batch_variance + epsilon)
  *
  * 注: canndev 历史代号为 `BNInferGrad`（大写 NN），本算子按本仓 def.cpp 已声明的
- * `BnInferGrad` 注册以保持 def 与 proto 一致，避免图融合阶段类型字符串不匹配。
+ * `BNInferGrad` 注册以保持 def 与 proto 一致，避免图融合阶段类型字符串不匹配。
  */
 #ifndef OPS_BN_INFER_GRAD_PROTO_H_
 #define OPS_BN_INFER_GRAD_PROTO_H_
@@ -49,13 +49,13 @@ namespace ge {
 * @par Third-party framework compatibility
 * @li Compatible with the TensorFlow operator BNInferGrad (custom).
 */
-REG_OP(BnInferGrad)
+REG_OP(BNInferGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .INPUT(batch_variance, TensorType({DT_FLOAT}))
     .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(epsilon, Float, 0.0001)
-    .OP_END_FACTORY_REG(BnInferGrad)
+    .OP_END_FACTORY_REG(BNInferGrad)
 } // namespace ge
 
 #endif // OPS_BN_INFER_GRAD_PROTO_H_

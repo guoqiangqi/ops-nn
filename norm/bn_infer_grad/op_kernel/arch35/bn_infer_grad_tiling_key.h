@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_tiling_key.h
- * \brief BnInferGrad TilingKey 模板参数定义
+ * \brief BNInferGrad TilingKey 模板参数定义
  *
  * 模板参数:
  *   D_T_X: 输入数据类型 (float, half, bfloat16)
@@ -31,7 +31,7 @@
 #include "graph/c_types.h"
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(BnInferGrad,
+ASCENDC_TPL_ARGS_DECL(BNInferGrad,
     ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
     ASCENDC_TPL_UINT_DECL(SCH_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1)
 );

@@ -10,29 +10,29 @@
 
 /*!
  * \file test_bn_infer_grad_infershape.cpp
- * \brief BnInferGrad InferShape / InferDataType UT
+ * \brief BNInferGrad InferShape / InferDataType UT
  */
 #include <gtest/gtest.h>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/bn_infer_grad_proto.h"
 
-class BnInferGradInferShapeTest : public testing::Test {
+class BNInferGradInferShapeTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "BnInferGradInferShapeTest SetUp" << std::endl;
+        std::cout << "BNInferGradInferShapeTest SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "BnInferGradInferShapeTest TearDown" << std::endl;
+        std::cout << "BNInferGradInferShapeTest TearDown" << std::endl;
     }
 };
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_nchw)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_nchw)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({2, 16, 8, 8}, ge::DT_FLOAT));
     op.UpdateInputDesc("scale", create_desc({16}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({16}, ge::DT_FLOAT));
@@ -43,9 +43,9 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_nchw)
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_fp16)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_fp16)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({4, 32, 16, 16}, ge::DT_FLOAT16));
     op.UpdateInputDesc("scale", create_desc({32}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({32}, ge::DT_FLOAT));
@@ -56,9 +56,9 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_fp16)
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_nc1hwc0)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_nc1hwc0)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({2, 1, 8, 8, 16}, ge::DT_FLOAT));
     op.UpdateInputDesc("scale", create_desc({16}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({16}, ge::DT_FLOAT));
@@ -69,10 +69,10 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_nc1hwc0)
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp32)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp32)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->infer_datatype;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->infer_datatype;
 
     if (data_type_func != nullptr) {
         ge::DataType input_grads = ge::DT_FLOAT;
@@ -99,10 +99,10 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp32)
     }
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp16)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp16)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->infer_datatype;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->infer_datatype;
 
     if (data_type_func != nullptr) {
         ge::DataType input_grads = ge::DT_FLOAT16;
@@ -129,10 +129,10 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp16)
     }
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_bf16)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_bf16)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->infer_datatype;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->infer_datatype;
 
     if (data_type_func != nullptr) {
         ge::DataType input_grads = ge::DT_BF16;

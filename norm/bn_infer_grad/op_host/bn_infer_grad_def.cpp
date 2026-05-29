@@ -17,14 +17,14 @@
 
 /*!
  * \file bn_infer_grad_def.cpp
- * \brief BnInferGrad 算子定义，声明输入输出和算子配置（built-in / ascend950 / arch35）
+ * \brief BNInferGrad 算子定义，声明输入输出和算子配置（built-in / ascend950 / arch35）
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class BnInferGrad : public OpDef {
+class BNInferGrad : public OpDef {
 public:
-    explicit BnInferGrad(const char* name) : OpDef(name)
+    explicit BNInferGrad(const char* name) : OpDef(name)
     {
         // 3 种 grads dtype（fp16/fp32/bf16）× 4 种 format（ND/NCHW/NHWC/NC1HWC0）= 12 种组合
         this->Input("grads")
@@ -106,5 +106,5 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(BnInferGrad);
+OP_ADD(BNInferGrad);
 } // namespace ops

@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_contiguous.h
- * \brief BnInferGrad CONTIGUOUS 分支 Kernel 实现（TilingKey=0）
+ * \brief BNInferGrad CONTIGUOUS 分支 Kernel 实现（TilingKey=0）
  *
  * 处理 NCHW/NHWC 格式。将 grads 展平后按 tile 切分，
  * 每个 tile 内将 inv_std 按通道展开后执行逐元素乘法。
@@ -33,18 +33,18 @@
 #include "bn_infer_grad_tiling_data.h"
 #include "bn_infer_grad_tiling_key.h"
 
-namespace NsBnInferGrad {
+namespace NsBNInferGrad {
 
 using namespace AscendC;
 
 template <typename T>
-class BnInferGradContiguous {
+class BNInferGradContiguous {
 public:
-    __aicore__ inline BnInferGradContiguous() {}
+    __aicore__ inline BNInferGradContiguous() {}
 
     __aicore__ inline void Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                  GM_ADDR xBackprop, GM_ADDR workspace,
-                                 const BnInferGradTilingData* tilingData);
+                                 const BNInferGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -90,9 +90,9 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
+__aicore__ inline void BNInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                                        GM_ADDR xBackprop, GM_ADDR workspace,
-                                                       const BnInferGradTilingData* tilingData)
+                                                       const BNInferGradTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     channelSize_ = tilingData->channelSize;
@@ -158,7 +158,7 @@ __aicore__ inline void BnInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR sca
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::ComputeInvStd()
+__aicore__ inline void BNInferGradContiguous<T>::ComputeInvStd()
 {
     // 搬入 scale 和 batch_variance
     LocalTensor<float> scaleLocal = scaleBuf.Get<float>();
@@ -194,7 +194,7 @@ __aicore__ inline void BnInferGradContiguous<T>::ComputeInvStd()
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::ExpandInvStd(int64_t tileStart, int64_t curTileLen)
+__aicore__ inline void BNInferGradContiguous<T>::ExpandInvStd(int64_t tileStart, int64_t curTileLen)
 {
     LocalTensor<float> invStdLocal = invStdBuf.Get<float>();
     LocalTensor<float> invStdExpanded = invStdExpandBuf.Get<float>();
@@ -269,7 +269,7 @@ __aicore__ inline void BnInferGradContiguous<T>::ExpandInvStd(int64_t tileStart,
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::CopyIn(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::CopyIn(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t gmOffset = startOffset_ + tileIdx * tileLen_;
@@ -287,7 +287,7 @@ __aicore__ inline void BnInferGradContiguous<T>::CopyIn(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Compute(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::Compute(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t tileStart = startOffset_ + tileIdx * tileLen_;
@@ -323,7 +323,7 @@ __aicore__ inline void BnInferGradContiguous<T>::Compute(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::CopyOut(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::CopyOut(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t gmOffset = startOffset_ + tileIdx * tileLen_;
@@ -341,7 +341,7 @@ __aicore__ inline void BnInferGradContiguous<T>::CopyOut(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Process()
+__aicore__ inline void BNInferGradContiguous<T>::Process()
 {
     // 边界处理：空 tensor 或当前核无数据
     if (coreElements_ <= 0 || numTiles_ <= 0) {
@@ -354,6 +354,6 @@ __aicore__ inline void BnInferGradContiguous<T>::Process()
     }
 }
 
-} // namespace NsBnInferGrad
+} // namespace NsBNInferGrad
 
 #endif // BN_INFER_GRAD_CONTIGUOUS_H
