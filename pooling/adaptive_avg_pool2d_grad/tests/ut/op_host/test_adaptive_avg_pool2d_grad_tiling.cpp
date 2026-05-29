@@ -27,9 +27,11 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
+#include "../../../op_kernel/arch35/adaptive_avg_pool2d_grad_struct.h"
 
 using namespace std;
 using namespace ge;
+using namespace AdaptiveAvgPool2dGradOp;
 
 struct AdaptiveAvgPool2dGradCompileInfo {
     uint64_t coreNum = 0;
@@ -284,8 +286,8 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_compile_info_correct)
 
 // ============ Shape Based Template Tiling Tests ============
 
-static void PrepareAdaptiveAvgPool2dGradCompileInfo(AdaptiveAvgPool2dGradCompileInfo& compileInfo,
-    fe::PlatFormInfos& platformInfo)
+static void PrepareAdaptiveAvgPool2dGradCompileInfo(
+    AdaptiveAvgPool2dGradCompileInfo& compileInfo, fe::PlatFormInfos& platformInfo)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -317,9 +319,9 @@ static void PrepareAdaptiveAvgPool2dGradCompileInfo(AdaptiveAvgPool2dGradCompile
     EXPECT_EQ(compileInfo.ubSize, 196608u);
 }
 
-static void ExecuteAdaptiveAvgPool2dGradTilingKeyCase(gert::StorageShape& yGradShape,
-    gert::StorageShape& xShape, gert::StorageShape& xGradShape, ge::DataType dtype, ge::Format format,
-    const std::vector<int64_t>& outputSize, uint64_t expectTilingKey)
+static void ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
+    gert::StorageShape& yGradShape, gert::StorageShape& xShape, gert::StorageShape& xGradShape, ge::DataType dtype,
+    ge::Format format, const std::vector<int64_t>& outputSize, uint64_t expectTilingKey)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -378,12 +380,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_simt_kernel_nchw_fp32)
     gert::StorageShape xGradShape = {{1, 4, 16, 16}, {1, 4, 16, 16}};
 
     ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT,
-        ge::FORMAT_NCHW,
-        {1, 4, 16, 16},
+        yGradShape, xShape, xGradShape, ge::DT_FLOAT, ge::FORMAT_NCHW, {1, 4, 16, 16},
         GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
 }
 
@@ -394,12 +391,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_simt_kernel_chw_fp16)
     gert::StorageShape xGradShape = {{4, 16, 16}, {4, 16, 16}};
 
     ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT16,
-        ge::FORMAT_NCL,
-        {4, 16, 16},
+        yGradShape, xShape, xGradShape, ge::DT_FLOAT16, ge::FORMAT_NCL, {4, 16, 16},
         GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
 }
 
@@ -410,12 +402,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_nchw_fp32_large_w_
     gert::StorageShape xGradShape = {{1, 128, 16, 512}, {1, 128, 16, 512}};
 
     ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT,
-        ge::FORMAT_NCHW,
-        {1, 128, 16, 512},
+        yGradShape, xShape, xGradShape, ge::DT_FLOAT, ge::FORMAT_NCHW, {1, 128, 16, 512},
         GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
 
@@ -426,12 +413,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_nchw_fp16_large_w_
     gert::StorageShape xGradShape = {{1, 128, 16, 1024}, {1, 128, 16, 1024}};
 
     ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT16,
-        ge::FORMAT_NCHW,
-        {1, 128, 16, 1024},
+        yGradShape, xShape, xGradShape, ge::DT_FLOAT16, ge::FORMAT_NCHW, {1, 128, 16, 1024},
         GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
 
@@ -442,11 +424,6 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_chw_fp32_large_w_w
     gert::StorageShape xGradShape = {{128, 16, 512}, {128, 16, 512}};
 
     ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT,
-        ge::FORMAT_NCL,
-        {128, 16, 512},
+        yGradShape, xShape, xGradShape, ge::DT_FLOAT, ge::FORMAT_NCL, {128, 16, 512},
         GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
