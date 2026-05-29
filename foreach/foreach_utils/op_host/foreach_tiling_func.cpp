@@ -22,15 +22,6 @@
 
 namespace optiling {
 
-static ge::graphStatus Tiling4ForeachAbsTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ABS_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -178,15 +169,6 @@ static ge::graphStatus Tiling4ForeachErfcTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_ERFC_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachLerpListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_LERP_LIST_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
@@ -350,9 +332,6 @@ static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ForeachAbs)
-    .Tiling(Tiling4ForeachAbsTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachCopy)
     .Tiling(Tiling4ForeachCopyTiling)
@@ -430,10 +409,6 @@ IMPL_OP_OPTILING(ForeachDivScalarList)
 
 IMPL_OP_OPTILING(ForeachErfc)
     .Tiling(Tiling4ForeachErfcTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLerpList)
-    .Tiling(Tiling4ForeachLerpListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachLerpScalar)
