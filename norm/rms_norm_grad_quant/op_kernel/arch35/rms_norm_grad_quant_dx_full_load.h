@@ -176,7 +176,7 @@ public:
                 int64_t cols = colsAlignBlock_;
                 int64_t colsAlignHiFP8 = colsAlignHiFP8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                MaskReg maskRegB8 = CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::Q>();
+                MaskReg maskRegB8 = CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
                 Muls(meanReg, meanReg, avgFactor1_, maskReg);
