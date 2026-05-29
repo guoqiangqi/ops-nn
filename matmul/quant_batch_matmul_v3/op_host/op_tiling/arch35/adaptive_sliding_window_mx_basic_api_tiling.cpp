@@ -40,6 +40,33 @@ constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
+// Shape-specific base block tuning for known high-performance workloads.
+constexpr uint64_t TUNE_BASE_K_192 = 192UL;
+constexpr uint64_t TUNE_BASE_N_192 = 192UL;
+constexpr uint64_t TUNE_BASE_M_160 = 160UL;
+constexpr uint64_t SHAPE_K_576 = 576UL;
+constexpr uint64_t SHAPE_N_7168 = 7168UL;
+constexpr uint64_t SHAPE_K_7168 = 7168UL;
+constexpr uint64_t SHAPE_N_2112 = 2112UL;
+constexpr uint64_t SHAPE_M_THRESHOLD_2304 = 2304UL;
+constexpr uint64_t SHAPE_K_512 = 512UL;
+constexpr uint64_t SHAPE_N_32768 = 32768UL;
+
+void ApplyShapeSpecificBaseBlockTuning(
+    const optiling::QuantBatchMatmulInfo& inputParams, uint64_t& baseM, uint64_t& baseN, uint64_t& baseK)
+{
+    if (inputParams.kSize == SHAPE_K_576 && inputParams.nSize == SHAPE_N_7168) {
+        baseK = TUNE_BASE_K_192;
+    }
+    if (inputParams.kSize == SHAPE_K_7168 && inputParams.nSize == SHAPE_N_2112) {
+        baseN = TUNE_BASE_N_192;
+    }
+    if (inputParams.mSize > SHAPE_M_THRESHOLD_2304 && inputParams.kSize == SHAPE_K_512 &&
+        inputParams.nSize == SHAPE_N_32768) {
+        baseM = TUNE_BASE_M_160;
+    }
+}
+
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 } // namespace
@@ -101,6 +128,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+    ApplyShapeSpecificBaseBlockTuning(inputParams_, adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK);
     return true;
 }
 
