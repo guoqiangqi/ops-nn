@@ -52,7 +52,7 @@ __simt_callee__ __aicore__ inline void ApplyAtomicUpdate(__gm__ PARAMS_T* varGmA
 template <typename INDICES_T, typename PARAMS_T, typename TYPE_T, uint8_t Mode>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void SimtOut(__gm__ PARAMS_T* varGmAddr,
     __ubuf__ INDICES_T* indiceLocalAddr, __ubuf__ PARAMS_T* updateLocalAddr, int64_t colLen, uint32_t uniqueIdNum,
-    int64_t updateOfset, int64_t afterAxisFactor, int64_t afterAxis, int64_t varInAxis, TYPE_T magic, TYPE_T shift)
+    int64_t updateOffset, int64_t afterAxisFactor, int64_t afterAxis, int64_t varInAxis, TYPE_T magic, TYPE_T shift)
 {
     for (TYPE_T index = threadIdx.x; index < afterAxisFactor * uniqueIdNum; index += blockDim.x) {
         TYPE_T quotient = Simt::UintDiv(index, magic, shift);
@@ -64,10 +64,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Si
                 continue;
             }
 
-            int64_t varRowOffest = varRowIndex * afterAxis;
-            int64_t varColOffest = updateOfset + updateAxisIdx;
-
-            int64_t varOffset = varRowOffest + varColOffest;
+            int64_t varRowOffset = varRowIndex * afterAxis;
+            int64_t varColOffset = updateOffset + updateAxisIdx;
+            int64_t varOffset = varRowOffset + varColOffset;
             if constexpr (IsSameType<PARAMS_T, bool>::value) {
                 ApplyBoolUpdate<Mode, PARAMS_T>(varGmAddr, varOffset, updateLocalAddr[index]);
             } else {
@@ -86,8 +85,8 @@ public:
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void ProcessSplitIndices();
     __aicore__ inline void Process();
-    __aicore__ inline void SimtOutUpdate(int64_t rowLen, int64_t colLen, int64_t updateOfset);
-    __aicore__ inline void SimtOutUpdateWithoutSort(int64_t rowLen, int64_t colLen, int64_t updateOfset);
+    __aicore__ inline void SimtOutUpdate(int64_t rowLen, int64_t colLen, int64_t updateOffset);
+    __aicore__ inline void SimtOutUpdateWithoutSort(int64_t rowLen, int64_t colLen, int64_t updateOffset);
 
 private:
     TPipe& pipe_;
@@ -115,7 +114,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename CAST_T, uint32_t castType, uint8_t Mode>
-__aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST_T, castType, Mode>::SimtOutUpdate(int64_t rowLen, int64_t colLen, int64_t updateOfset){
+__aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST_T, castType, Mode>::SimtOutUpdate(int64_t rowLen, int64_t colLen, int64_t updateOffset){
     LocalTensor<INDICES_T> updateSumIdxLocal = this->updateSumIdxQue_.template DeQue<INDICES_T>();
     LocalTensor<PARAMS_T> updatesLocal = this->dataQueue_.template DeQue<PARAMS_T>();
 
@@ -135,7 +134,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
         (__gm__ PARAMS_T*)(this->yGm_.GetPhyAddr()),
         (__ubuf__ INDICES_T*)updateSumIdxLocal.GetPhyAddr(),
         (__ubuf__ PARAMS_T*)updateSumLocal.GetPhyAddr(),
-        colLen, uniqueIdNum, updateOfset,
+        colLen, uniqueIdNum, updateOffset,
         afterAxisFactor, afterAxis, varInAxis, magic, shift
     );
 
@@ -146,7 +145,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename CAST_T, uint32_t castType, uint8_t Mode>
 __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST_T, castType, Mode>::SimtOutUpdateWithoutSort(
-    int64_t rowLen, int64_t colLen, int64_t updateOfset)
+    int64_t rowLen, int64_t colLen, int64_t updateOffset)
 {
     LocalTensor<INDICES_T> outOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
     LocalTensor<PARAMS_T> updatesLocal = this->dataQueue_.template DeQue<PARAMS_T>();
@@ -167,7 +166,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
     asc_vf_call<SimtOut<INDICES_T, PARAMS_T, TYPE_T, Mode>>(
         Simt::Dim3(THREAD_NUM), (__gm__ PARAMS_T*)(this->yGm_.GetPhyAddr()),
         (__ubuf__ INDICES_T*)outOfstLocal.GetPhyAddr(), (__ubuf__ PARAMS_T*)updatesLocal.GetPhyAddr(), colLen,
-        uniqueIdNum, updateOfset, afterAxisFactor, afterAxis, varInAxis, magic, shift);
+        uniqueIdNum, updateOffset, afterAxisFactor, afterAxis, varInAxis, magic, shift);
 
     this->dataQueue_.template FreeTensor(updatesLocal);
 }
@@ -197,8 +196,8 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 this->ComputeUpdateSum(rowDataLen, colDataLen);
-                int64_t updateOfset = colIdx * tilingData_.afterAxisFactor;
-                SimtOutUpdate(rowDataLen, colDataLen, updateOfset);
+                int64_t updateOffset = colIdx * tilingData_.afterAxisFactor;
+                SimtOutUpdate(rowDataLen, colDataLen, updateOffset);
             }
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
@@ -210,8 +209,8 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 this->CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
-                int64_t updateOfset = colIdx * tilingData_.afterAxisFactor;
-                SimtOutUpdateWithoutSort(rowDataLen, colDataLen, updateOfset);
+                int64_t updateOffset = colIdx * tilingData_.afterAxisFactor;
+                SimtOutUpdateWithoutSort(rowDataLen, colDataLen, updateOffset);
             }
         }
     }
