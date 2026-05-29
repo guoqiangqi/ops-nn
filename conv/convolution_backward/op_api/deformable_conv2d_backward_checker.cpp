@@ -10,6 +10,7 @@
 #include "deformable_conv2d_backward_checker.h"
 #include "convolution_backward_checker.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace Ops {
 namespace NN {
