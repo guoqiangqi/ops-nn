@@ -137,13 +137,6 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
 
     conv3dBpInputAttr.opImplModeEnum = conv3dBpInputAttr.hf32 ? conv3dBpInputAttr.opImplModeEnum : 0x1;
 
-    OP_LOGD(GetNodeType().GetString(),
-        "GetNodeAttrs success: strides=%zu, pads=%zu, dilations=%zu, groups=%ld, format=%s, implMode=%ld, hf32=%d",
-        conv3dBpInputAttr.strides.size(), conv3dBpInputAttr.pads.size(), 
-        conv3dBpInputAttr.dilations.size(), conv3dBpInputAttr.groups, 
-        conv3dBpInputAttr.dataFormat.c_str(), conv3dBpInputAttr.opImplModeEnum,
-        conv3dBpInputAttr.hf32);
-
     return true;
 }
 

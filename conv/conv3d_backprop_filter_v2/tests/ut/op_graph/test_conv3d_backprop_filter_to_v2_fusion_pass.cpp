@@ -40,24 +40,25 @@ void SetPlatform(const std::string& soc)
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-es::EsTensorHolder CreateConv3dBpFilterNode(es::EsGraphBuilder& builder, const char* opType,
-    const es::EsTensorHolder& x, const es::EsTensorHolder& filterSize,
-    const es::EsTensorHolder& outBackprop, std::vector<int64_t> strides,
-    std::vector<int64_t> pads, std::vector<int64_t> dilations,
-    int64_t groups, const std::string& dataFormat, DataType outDtype,
+es::EsTensorHolder CreateConv3dBpFilterNode(
+    es::EsGraphBuilder& builder, const char* opType, const es::EsTensorHolder& x, const es::EsTensorHolder& filterSize,
+    const es::EsTensorHolder& outBackprop, std::vector<int64_t> strides, std::vector<int64_t> pads,
+    std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat, DataType outDtype,
     const std::vector<int64_t>& outShape, Format outFormat)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
-        .OpType(opType).Name(opType)
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                      {"filter_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                      {"out_backprop", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .InstanceOutputDataType("y", outDtype)
-        .InstanceOutputShape("y", outShape)
-        .InstanceOutputFormat("y", outFormat)
-        .Build();
+                    .OpType(opType)
+                    .Name(opType)
+                    .IrDefInputs(
+                        {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                         {"filter_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                         {"out_backprop", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                    .InstanceOutputDataType("y", outDtype)
+                    .InstanceOutputShape("y", outShape)
+                    .InstanceOutputFormat("y", outFormat)
+                    .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *filterSize.GetProducer(), filterSize.GetProducerOutIndex(), node, 1);
@@ -88,7 +89,8 @@ bool CheckNodeExists(GraphPtr& graph, const std::string& type)
     for (auto node : graph->GetAllNodes()) {
         AscendString nodeType;
         node.GetType(nodeType);
-        if (nodeType.GetString() == type) return true;
+        if (nodeType.GetString() == type)
+            return true;
     }
     return false;
 }
@@ -107,11 +109,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, patternTest)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -126,11 +128,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, unsupportedDtypeFail)
     auto x = builder.CreateInput(0, "x", DT_INT8, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_INT8, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_INT8, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_INT8, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -146,11 +148,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, unsupportedPlatformFail)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -165,11 +167,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, bf16FusionSuccess)
     auto x = builder.CreateInput(0, "x", DT_BF16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_BF16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_BF16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_BF16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -184,11 +186,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, fp32FusionSuccess)
     auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -204,11 +206,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, mc62cm12APlatformSuccess)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -223,11 +225,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, differentShapeSmallBatch)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {1, 16, 8, 8, 8});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {1, 1, 4, 4, 32});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {1, 1, 2, 2, 16}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {1, 1, 2, 2, 16}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -242,11 +244,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, noTransposeCase)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {2, 32, 1, 4, 4}, FORMAT_NCDHW);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 32, 1, 4, 4}, FORMAT_NCDHW);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -261,11 +263,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, dhwcFormatCase)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {1, 4, 4, 32, 2}, FORMAT_DHWCN);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {1, 4, 4, 32, 2}, FORMAT_DHWCN);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
@@ -280,11 +282,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, largeDivideKCase)
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 256, 32, 32, 32});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 16, 16, 512});
-    
-    auto y = CreateConv3dBpFilterNode(builder, "Conv3DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
-        DT_FLOAT16, {2, 1, 8, 8, 256}, FORMAT_NDHWC);
-    
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 8, 8, 256}, FORMAT_NDHWC);
+
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});

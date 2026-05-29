@@ -27,15 +27,6 @@
 namespace ops {
 namespace Conv3DBackpropFusionUtils {
 
-using ge::AscendString;
-using ge::DataType;
-using ge::Format;
-using ge::GNode;
-using ge::Shape;
-using ge::TensorDesc;
-using ge::es::EsGraphBuilder;
-using ge::es::EsTensorHolder;
-
 // Conv3D Backprop 公共常量定义
 constexpr int32_t CONV3D_DIM_LENGTH = 5;
 constexpr int32_t OUTPUT_INDEX = 0;
@@ -70,10 +61,10 @@ const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
 };
 
 // 支持的数据类型
-const std::set<DataType> SUPPORTED_DTYPES = {
-    DataType::DT_BF16,
-    DataType::DT_FLOAT16,
-    DataType::DT_FLOAT
+const std::set<ge::DataType> SUPPORTED_DTYPES = {
+    ge::DataType::DT_BF16,
+    ge::DataType::DT_FLOAT16,
+    ge::DataType::DT_FLOAT
 };
 
 // Transpose排列常量
@@ -82,8 +73,8 @@ const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};    // NDHWC ->
 const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};  // NCDHW -> NDHWC
 
 // Conv3DBackpropInput算子类型
-const AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
-const AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
+const ge::AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
+const ge::AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
 
 // Conv3DBackprop属性结构体
 struct Conv3DBackpropAttrs {
@@ -109,10 +100,10 @@ struct Conv3DBackpropAttrs {
 
 // Conv3DBackprop描述信息结构体
 struct Conv3DBackpropDescInfo {
-    TensorDesc input0Desc;   // input_size (InputV2) 或 x (FilterV2)
-    TensorDesc input1Desc;   // filter (InputV2) 或 filter_size (FilterV2)
-    TensorDesc outBackpropDesc;
-    TensorDesc outputDesc;
+    ge::TensorDesc input0Desc;   // input_size (InputV2) 或 x (FilterV2)
+    ge::TensorDesc input1Desc;   // filter (InputV2) 或 filter_size (FilterV2)
+    ge::TensorDesc outBackpropDesc;
+    ge::TensorDesc outputDesc;
 };
 
 class Conv3DBackpropFusionUtilsPass {
@@ -125,9 +116,9 @@ public:
     static std::vector<int64_t> NdHwcToNcdhw(const std::vector<int64_t>& ndhwc);
 
     static void SetPlaceholderDesc(
-        EsTensorHolder& tensorHolder,
+        ge::es::EsTensorHolder& tensorHolder,
         int64_t idx,
-        const TensorDesc& desc);
+        const ge::TensorDesc& desc);
 
     static bool InWhitelist(
         const std::vector<int64_t>& shape,
@@ -138,20 +129,20 @@ public:
         NpuArch& npuArch);
 
     static bool IsSupportedDtype(
-        DataType dtype,
-        const std::set<DataType>& supportedDtypes);
+        ge::DataType dtype,
+        const std::set<ge::DataType>& supportedDtypes);
 
     static bool CreateTransposeNode(
-        EsGraphBuilder& builder,
-        const EsTensorHolder& input,
+        ge::es::EsGraphBuilder& builder,
+        const ge::es::EsTensorHolder& input,
         const std::vector<int32_t>& perm,
         const std::string& name,
-        Format format,
-        EsTensorHolder& output,
-        TensorDesc& outDesc,
-        const AscendString& opType);
+        ge::Format format,
+        ge::es::EsTensorHolder& output,
+        ge::TensorDesc& outDesc,
+        const ge::AscendString& opType);
 
-    static std::string DtypeToShortString(DataType dtype);
+    static std::string DtypeToShortString(ge::DataType dtype);
 };
 
 } // namespace Conv3DBackpropFusionUtils
