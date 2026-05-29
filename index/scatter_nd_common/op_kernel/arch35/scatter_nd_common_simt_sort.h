@@ -26,7 +26,7 @@ namespace ScatterNdCommon {
 using namespace AscendC;
 
 // 处理bool类型的更新（无原子操作）
-template <MODE_T Mode, typename PARAMS_T>
+template <uint8_t Mode, typename PARAMS_T>
 __simt_callee__ __aicore__ inline void ApplyBoolUpdate(PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
     if constexpr (Mode == MODE_MAX) {
         if (value > 0) {
@@ -40,7 +40,7 @@ __simt_callee__ __aicore__ inline void ApplyBoolUpdate(PARAMS_T* varGmAddr, int6
 }
 
 // 处理非bool类型的原子更新
-template <MODE_T Mode, typename PARAMS_T>
+template <uint8_t Mode, typename PARAMS_T>
 __simt_callee__ __aicore__ inline void ApplyAtomicUpdate(PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
     if constexpr (Mode == MODE_MAX) {
         Simt::AtomicMax(varGmAddr + varOffset, value);
