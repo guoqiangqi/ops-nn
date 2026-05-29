@@ -94,9 +94,9 @@ static AddRmsNormResult BuildAddRmsNormNode(
             {"gamma", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({
-            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
             {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
         })
         .IrDefAttrs({
             {"epsilon", es::CompliantNodeBuilder::kEsAttrOptional, "Float",
@@ -107,9 +107,9 @@ static AddRmsNormResult BuildAddRmsNormNode(
     es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
     es::AddEdgeAndUpdatePeerDesc(*graph, *gamma.GetProducer(), gamma.GetProducerOutIndex(), node, 2);
     return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2)),
         es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
-        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
-        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
     };
 }
 
@@ -127,7 +127,8 @@ static DynamicQuantResult BuildDynamicQuantNode(
         .Name("DynamicQuant")
         .IrDefInputs({
             {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"group_index", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({
             {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},

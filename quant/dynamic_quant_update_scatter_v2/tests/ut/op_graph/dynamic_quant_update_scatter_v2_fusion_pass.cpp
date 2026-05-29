@@ -131,7 +131,11 @@ static DynamicQuantV2Result BuildDynamicQuantV2Node(es::EsGraphBuilder& builder,
     GNode node = es::CompliantNodeBuilder(graph)
         .OpType("DynamicQuantV2")
         .Name("DynamicQuantV2")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+            {"group_index", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
+        })
         .IrDefOutputs({
             {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
             {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
