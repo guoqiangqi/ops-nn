@@ -52,12 +52,13 @@ constexpr uint32_t HIFP8_NUM_BLOCK = 32;
 constexpr uint32_t FLOAT_NUM_2VL = 128;
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
+constexpr uint32_t NUM_ONE = 1;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
 constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
-uint32_t BLOCKSIZE = GetUbBlockSize();
-uint32_t BLOCKSIZEB32 = GetUbBlockSize() / sizeof(float);
-
+constexpr uint32_t BLOCKSIZE = platform::GetUbBlockSize();
+constexpr uint32_t BLOCKSIZEB32 = platform::GetUbBlockSize() / sizeof(float);
+ 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::UNKNOWN,

@@ -43,6 +43,8 @@ constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
 constexpr uint32_t DG_SPLIT_KEY = 1;
 constexpr uint32_t STATIC_QUANT_MODE = 0;
+constexpr uint32_t LOG_2 = 2;
+constexpr int64_t RETAINED_SIZE_1K = 1024;
 
 const std::string OP_NAME = "RmsNormGradQuant";
 
@@ -395,20 +397,23 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     uint64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
     uint64_t dxDtypeSize = 1;
     uint64_t numColAlignFullLoad =
-        CeilDiv(cols_ * dyDtypeSize, static_cast<uint64_t>(blockSize)) * blockSize / dyDtypeSize;
-    uint64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<uint64_t>(blockSize)) * blockSize / dxDtypeSize;
+        CeilDiv(cols_ * dyDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
+    uint64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
     uint64_t numColAlign2VL =
-        CeilDiv(cols_ * FLOATBYTESIZE, static_cast<uint64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
-    uint64_t powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
-    powerFactor = std::pow(LOG_2, powerFactor); // 公式保持一致add_rms_norm
-    uint64_t firstVcaddLength = CeilDiv(CeilDiv(powerFactor, vlFp32_), blockSize) * blockSize;
+        CeilDiv(cols_ * FLOATBYTESIZE, static_cast<int64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
+    uint32_t powerFactor = 1;
+    if (numColAlignFullLoad > 1) {
+        powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
+        powerFactor = std::pow(LOG_2, powerFactor); // 公式保持一致add_rms_norm
+    }
+    uint64_t firstVcaddLength = CeilDiv(CeilDiv(powerFactor, vlFp32_), blockSize_) * blockSize_;
     int64_t ubFactor;
 
-    // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize + scales + offsetX
+    // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize_ + scales + offsetX
     ubFactor = (ubSize_ - RETAINED_SIZE_1K - numColAlignFullLoad * gammaDtypeSize) /     // gamma
-               (numColAlignFullLoad * dyDtypeSize * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM + // Dy + x
-                FLOATBYTESIZE * DOUBLE_BUFFER_NUM +                                      // rstd
-                numColAlignB8 * dxDtypeSize * DOUBLE_BUFFER_NUM +                        // dx
+               (numColAlignFullLoad * dyDtypeSize * TWO * BUFFER_NUM + // Dy + x
+                FLOATBYTESIZE * BUFFER_NUM +                                      // rstd
+                numColAlignB8 * dxDtypeSize * BUFFER_NUM +                        // dx
                 numColAlign2VL * FLOATBYTESIZE +                                         // reduceBuf
                 1 * FLOATBYTESIZE +                                                      // tmpSumBuf
                 firstVcaddLength * FLOATBYTESIZE);                                       // reduceTmpBuf

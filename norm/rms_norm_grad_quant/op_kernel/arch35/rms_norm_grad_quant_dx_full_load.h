@@ -51,7 +51,7 @@ public:
         colsAlignBlock_ =
             IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
         colsAlignB8_ = AlignUp(cols_, HIFP8_NUM_BLOCK);
-        colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
+        colsAlignB32_ = AlignUp(cols_, FLOAT_NUM_BLOCK);
 
         ubFactor_ = tiling_->ubFactor;
         colFlodFactor_ = tiling_->bodyPart;
@@ -68,7 +68,7 @@ public:
         Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactor_, V_LENGTH) * sizeof(float));
         Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * colsAlignB8_ * sizeof(T_DX));
         Ppipe_->InitBuffer(inQueueGamma_, 1, colsAlignBlock_ * sizeof(T_GAMMA));
-        Ppipe_->InitBuffer(reduceBuf_, ubFactor_ * colsAlign2VL_ * sizeof(float));
+        Ppipe_->InitBuffer(reduceBuf_, ubFactor_ * colsAlignB32_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactor_, V_LENGTH) * sizeof(float));
         
         // init tmp buffer
@@ -76,7 +76,7 @@ public:
             ubFactor_ *
             (((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32) *
             sizeof(float);
-        pipe.InitBuffer(reduceTmpBuf_, firstVcaddResult);
+        Ppipe_->InitBuffer(reduceTmpBuf_, firstVcaddResult);
 
         scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
         Ppipe_->InitBuffer(inQueueScalesX_, 1, sizeof(T_SCALES_X));
@@ -119,9 +119,9 @@ public:
             CopyInGamma();
         }
         CopyInDy(rowIdx, calcRowNumSub);
-        LocalTensor<float> dyLocal = inQueueDy_.DeQue<float>();
+        LocalTensor<T_DY> dyLocal = inQueueDy_.DeQue<T_DY>();
         CopyInX(rowIdx, calcRowNumSub);
-        LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
+        LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
         CopyInRstd(rowIdx, calcRowNumSub);
         LocalTensor<float> rstdLocal = inQueueRstd_.DeQue<float>();
         LocalTensor<T_GAMMA> gammaLocal = gammaLocal_;
@@ -150,7 +150,7 @@ public:
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
                     Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    DataCopy(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3, maskReg);
+                    DataCopy(reduceAddr + static_cast<uint32_t>(r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
                 }
             }
         }
@@ -330,28 +330,28 @@ public:
         inQueueX_.EnQue(xLocal);
     }
 
-    __aicore__ inline void ComputeSquareReduceSum(
-        LocalTensor<DX> xLocal, LocalTensor<float> xTmpLocal, LocalTensor<float> xReduceTmpLocal, uint64_t curUbFactor)
+    __aicore__ inline void ComputeReduceSum(
+        LocalTensor<float> xLocal, LocalTensor<float> xTmpLocal, LocalTensor<float> xReduceTmpLocal, uint64_t curUbFactor)
     {
-        __local_mem__ DX* xLocalAddr = (__local_mem__ DX*)xLocal.GetPhyAddr();
+        __local_mem__ float* xLocalAddr = (__local_mem__ float*)xLocal.GetPhyAddr();
         __local_mem__ float* xTmpLocalUbAddr = (__local_mem__ float*)xTmpLocal.GetPhyAddr();
         __local_mem__ float* xReduceTmpLocalUbAddr = (__local_mem__ float*)xReduceTmpLocal.GetPhyAddr();
 
-        if (colsAlignBlock_ <= V_LENGTH) {
-            CalculateSquareReduceSumRLessThanVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignBlock_);
-        } else if (colsAlignBlock_ <= (V_LENGTH + V_LENGTH)) {
-            CalculateSquareReduceSumRLessThanTwoVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignBlock_);
-        } else if (colsAlignBlock_ <= V_LENGTH * V_LENGTH * NUM_TWO) {
-            CalculateSquareReduceSumRCommon<NUM_ONE>(
-                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignBlock_, colFlodFactor_);
+        if (colsAlignB32_ <= V_LENGTH) {
+            CalculateReduceSumRLessThanVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignB32_);
+        } else if (colsAlignB32_ <= (V_LENGTH + V_LENGTH)) {
+            CalculateReduceSumRLessThanTwoVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignB32_);
+        } else if (colsAlignB32_ <= V_LENGTH * V_LENGTH * NUM_TWO) {
+            CalculateReduceSumRCommon<NUM_ONE>(
+                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignB32_, colFlodFactor_);
         } else {
-            CalculateSquareReduceSumRCommon<NUM_TWO>(
-                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignBlock_, colFlodFactor_);
+            CalculateReduceSumRCommon<NUM_TWO>(
+                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, cols_, colsAlignB32_, colFlodFactor_);
         }
     }
 
-    __aicore__ inline void CalculateSquareReduceSumRLessThanVL(
-        __local_mem__ DX* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
+    __aicore__ inline void CalculateReduceSumRLessThanVL(
+        __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
@@ -367,15 +367,15 @@ public:
             uint32_t colCountSreg = colNum;
             MaskReg pregLoop = UpdateMask<float>(colCountSreg);
             for (uint16_t i = 0; i < curAloops; i++) {
-                LoadTensorForDtypeTIn(xLocalAddr, xReg, pregLoop, (i * colNumAlign));
+                LoadAndCast(xReg, xLocalAddr, pregLoop, (i * colNumAlign));
                 ReduceSum(sumReg, xReg, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
             }
         }
     }
 
-    __aicore__ inline void CalculateSquareReduceSumRLessThanTwoVL(
-        __local_mem__ DX* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
+    __aicore__ inline void CalculateReduceSumRLessThanTwoVL(
+        __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
@@ -395,8 +395,8 @@ public:
             uint32_t colTailSreg = colNum - V_LENGTH;
             MaskReg pregTail = UpdateMask<float>(colTailSreg);
             for (uint16_t i = 0; i < curAloops; i++) {
-                LoadTensorForDtypeTIn(xLocalAddr, xReg, pregFull, (i * colNumAlign));
-                LoadTensorForDtypeTIn(xLocalAddr + V_LENGTH, xTailReg, pregTail, (i * colNumAlign));
+                LoadAndCast(xReg, xLocalAddr, pregFull, (i * colNumAlign));
+                LoadAndCast(xTailReg, xLocalAddr + V_LENGTH, pregTail, (i * colNumAlign));
                 Add(addReg, xReg, xTailReg, pregFull);
                 ReduceSum(sumReg, addReg, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
@@ -405,8 +405,8 @@ public:
     }
 
     template <int32_t LAST_LOOP_NUMS>
-    __aicore__ inline void CalculateSquareReduceSumRCommon(
-        __local_mem__ DX* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
+    __aicore__ inline void CalculateReduceSumRCommon(
+        __local_mem__ float* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
         uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t colFlodFactor_)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
@@ -447,17 +447,17 @@ public:
                 uint32_t sregfirstFlodTial = firstFlodTial;
                 for (uint16_t j = 0; j < firstFlodAddLoops; j++) {
                     pregLoop = UpdateMask<float>(sregfirstFlodTial);
-                    LoadTensorForDtypeTIn(xLocalAddr, xReg1, pregFull, (i * colNumAlign + j * V_LENGTH));
-                    LoadTensorForDtypeTIn(
-                        xLocalAddr + colFlodNum, xReg2, pregFull, (i * colNumAlign + j * V_LENGTH));
+                    LoadAndCast(xReg1, xLocalAddr, pregFull, (i * colNumAlign + j * V_LENGTH));
+                    LoadAndCast(
+                        xReg2, xLocalAddr + colFlodNum, pregFull, (i * colNumAlign + j * V_LENGTH));
                     Add(addReg, xReg1, xReg2, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
                 for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
-                    LoadTensorForDtypeTIn(
-                        xLocalAddr + firstFlodAddLoops * V_LENGTH, xReg3, pregFull,
+                    LoadAndCast(
+                        xReg3, xLocalAddr + firstFlodAddLoops * V_LENGTH, pregFull,
                         (i * colNumAlign + j * V_LENGTH));
                     ReduceSum(sumReg3, xReg3, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -553,12 +553,10 @@ private:
     int64_t rows_;
     int64_t cols_;
     int64_t colsAlignBlock_;
-    int64_t colsAlign2VL_;
+    int64_t colsAlignB32_;
     int64_t colsAlignB8_;
     int64_t blockFactor_;
     int64_t ubFactor_;
-    int64_t ubFactorN_;
-    int64_t ubFactorD_;
     int64_t colFlodFactor_;
     float avgFactor1_;
 };
