@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(data_format_dim_map "ascend950pr_9599" "-DDATA_FORMAT_DIM_MAP_UT")
+    AddOpTestCase(data_format_dim_map "ascend950pr_9599" "-DDATA_FORMAT_DIM_MAP_UT -DC_DT_INT32=3 -DC_DT_INT64=9")
 endif()

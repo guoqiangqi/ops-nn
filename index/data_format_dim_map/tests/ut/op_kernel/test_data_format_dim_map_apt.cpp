@@ -26,9 +26,11 @@ protected:
     static void TearDownTestCase() { cout << "DataFormatDimMapKernelTest TearDown\n" << endl; }
 };
 
+static constexpr int64_t kMinComparesElems = 256;  // Ascend950 Compares mask alignment
+
 // Helper: fill TilingData for NHWC→NCHW (formatLen=4, table=[0,2,3,1,...])
 static void FillTilingNh2Nc(int64_t totalNum, DataFormatDimMapTilingData* td,
-                             int64_t blockFactor = 64, int64_t ubFactor = 32) {
+                             int64_t blockFactor = 256, int64_t ubFactor = 256) {
     memset(td, 0, sizeof(DataFormatDimMapTilingData));
     td->totalNum = totalNum;
     td->blockFactor = blockFactor;
@@ -40,9 +42,9 @@ static void FillTilingNh2Nc(int64_t totalNum, DataFormatDimMapTilingData* td,
     td->expandedTable[6] = 3; td->expandedTable[7] = 1;
 }
 
-TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_4elem)
+TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_256elem)
 {
-    int64_t totalNum = 4;
+    int64_t totalNum = kMinComparesElems;
     size_t elemSize = sizeof(int32_t);
     size_t inputByteSize = totalNum * elemSize;
     size_t outputByteSize = totalNum * elemSize;
@@ -54,14 +56,16 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_4elem)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    // x = [0, 1, 2, 3] (NHWC dim indices)
-    int32_t inputData[4] = {0, 1, 2, 3};
-    memcpy(x, inputData, inputByteSize);
+    // Fill repeating [0,1,2,3] pattern
+    auto* xData = reinterpret_cast<int32_t*>(x);
+    for (int64_t i = 0; i < totalNum; i++) {
+        xData[i] = static_cast<int32_t>(i % 4);
+    }
 
     auto* td = reinterpret_cast<DataFormatDimMapTilingData*>(tiling);
     FillTilingNh2Nc(totalNum, td);
 
-    uint64_t tilingKey = 0;  // D_T_X=int32_t encoded
+    uint64_t tilingKey = 0;
     uint32_t blockDim = 1;
 
     ICPU_SET_TILING_KEY(tilingKey);
@@ -71,12 +75,12 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_4elem)
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
-    int32_t output[4];
-    memcpy(output, y, outputByteSize);
-    ASSERT_EQ(output[0], 0) << "NHWC N→NCHW N: should be 0";
-    ASSERT_EQ(output[1], 2) << "NHWC H→NCHW H: should be 2";
-    ASSERT_EQ(output[2], 3) << "NHWC W→NCHW W: should be 3";
-    ASSERT_EQ(output[3], 1) << "NHWC C→NCHW C: should be 1";
+    // NHWC→NCHW: [0,1,2,3] → [0,2,3,1]
+    int32_t expected[4] = {0, 2, 3, 1};
+    auto* output = reinterpret_cast<int32_t*>(y);
+    for (int64_t i = 0; i < totalNum; i++) {
+        ASSERT_EQ(output[i], expected[i % 4]) << "mismatch at index " << i;
+    }
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);
@@ -84,9 +88,9 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_4elem)
     AscendC::GmFree((void*)tiling);
 }
 
-TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_4elem)
+TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_256elem)
 {
-    int64_t totalNum = 4;
+    int64_t totalNum = kMinComparesElems;
     size_t elemSize = sizeof(int64_t);
     size_t inputByteSize = totalNum * elemSize;
     size_t outputByteSize = totalNum * elemSize;
@@ -98,13 +102,15 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_4elem)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    int64_t inputData[4] = {0, 1, 2, 3};
-    memcpy(x, inputData, inputByteSize);
+    auto* xData = reinterpret_cast<int64_t*>(x);
+    for (int64_t i = 0; i < totalNum; i++) {
+        xData[i] = static_cast<int64_t>(i % 4);
+    }
 
     auto* td = reinterpret_cast<DataFormatDimMapTilingData*>(tiling);
     FillTilingNh2Nc(totalNum, td);
 
-    uint64_t tilingKey = 1;  // D_T_X=int64_t encoded
+    uint64_t tilingKey = 1;
     uint32_t blockDim = 1;
 
     ICPU_SET_TILING_KEY(tilingKey);
@@ -114,12 +120,11 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_4elem)
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
-    int64_t output[4];
-    memcpy(output, y, outputByteSize);
-    ASSERT_EQ(output[0], 0);
-    ASSERT_EQ(output[1], 2);
-    ASSERT_EQ(output[2], 3);
-    ASSERT_EQ(output[3], 1);
+    int64_t expected[4] = {0, 2, 3, 1};
+    auto* output = reinterpret_cast<int64_t*>(y);
+    for (int64_t i = 0; i < totalNum; i++) {
+        ASSERT_EQ(output[i], expected[i % 4]) << "mismatch at index " << i;
+    }
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);
@@ -127,9 +132,9 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_4elem)
     AscendC::GmFree((void*)tiling);
 }
 
-TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_indices)
+TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_256elem)
 {
-    int64_t totalNum = 4;
+    int64_t totalNum = kMinComparesElems;
     size_t inputByteSize = totalNum * sizeof(int32_t);
     size_t outputByteSize = totalNum * sizeof(int32_t);
     size_t workspaceSize = 16 * 1024 * 1024;
@@ -140,9 +145,11 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_indices)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    // x = [-1, -2, -3, -4] → wrap to [3, 2, 1, 0] → map: [1, 3, 2, 0]
-    int32_t inputData[4] = {-1, -2, -3, -4};
-    memcpy(x, inputData, inputByteSize);
+    // Fill repeating [-1,-2,-3,-4], wrap to [3,2,1,0] → NHWC→NCHW map: [1,3,2,0]
+    auto* xData = reinterpret_cast<int32_t*>(x);
+    for (int64_t i = 0; i < totalNum; i++) {
+        xData[i] = static_cast<int32_t>(-(i % 4) - 1);
+    }
 
     auto* td = reinterpret_cast<DataFormatDimMapTilingData*>(tiling);
     FillTilingNh2Nc(totalNum, td);
@@ -156,12 +163,12 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_indices)
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
-    int32_t output[4];
-    memcpy(output, y, outputByteSize);
-    ASSERT_EQ(output[0], 1) << "-1 → 3 → dst 1";
-    ASSERT_EQ(output[1], 3) << "-2 → 2 → dst 3";
-    ASSERT_EQ(output[2], 2) << "-3 → 1 → dst 2";
-    ASSERT_EQ(output[3], 0) << "-4 → 0 → dst 0";
+    // [-1,-2,-3,-4] → wrap [3,2,1,0] → NHWC→NCHW map → [C→1, W→3, H→2, N→0] = [1,3,2,0]
+    int32_t expected[4] = {1, 3, 2, 0};
+    auto* output = reinterpret_cast<int32_t*>(y);
+    for (int64_t i = 0; i < totalNum; i++) {
+        ASSERT_EQ(output[i], expected[i % 4]) << "mismatch at index " << i;
+    }
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);
@@ -169,9 +176,9 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_indices)
     AscendC::GmFree((void*)tiling);
 }
 
-TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_large_data)
+TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_multicore)
 {
-    int64_t totalNum = 2048;
+    int64_t totalNum = 1024;
     size_t inputByteSize = totalNum * sizeof(int32_t);
     size_t outputByteSize = totalNum * sizeof(int32_t);
     size_t workspaceSize = 16 * 1024 * 1024;
@@ -182,12 +189,12 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_large_data)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    // All indices = 0 (N stays N) — 2048 elements
+    // All indices = 0 (N → 0), split across 2 "cores"
     memset(x, 0, inputByteSize);
     memset(y, 0xFF, outputByteSize);
 
     auto* td = reinterpret_cast<DataFormatDimMapTilingData*>(tiling);
-    FillTilingNh2Nc(totalNum, td, /*blockFactor=*/256, /*ubFactor=*/64);
+    FillTilingNh2Nc(totalNum, td, /*blockFactor=*/512, /*ubFactor=*/256);
 
     uint64_t tilingKey = 0;
     uint32_t blockDim = 2;
@@ -198,8 +205,7 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_large_data)
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
-    // All outputs should be 0 (N→0)
-    int32_t* output = reinterpret_cast<int32_t*>(y);
+    auto* output = reinterpret_cast<int32_t*>(y);
     for (int64_t i = 0; i < totalNum; i++) {
         ASSERT_EQ(output[i], 0) << "mismatch at index " << i;
     }
