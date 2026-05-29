@@ -295,6 +295,10 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     }
     // Matmul非切K且连续场景下才允许切换tensor api实现
     apiLevel_ = (isMatmul && !isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    // 1952当前只支持基础API
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+    apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
+#endif
 }
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
