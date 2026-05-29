@@ -172,9 +172,10 @@ ge::graphStatus ScatterNdCommonSimtSortTiling::PostTiling()
         context_->SetBlockDim(1);
     }
 
-    auto res = context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
+    uint32_t usedLocalMemorySize = static_cast<uint32_t>(ubSize_ - DCACHE_SIZE);
+    auto res = context_->SetLocalMemorySize(usedLocalMemorySize);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %lu failed.", ubSize_), return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %lu failed.", usedLocalMemorySize), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
