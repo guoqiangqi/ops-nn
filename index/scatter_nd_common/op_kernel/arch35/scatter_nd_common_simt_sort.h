@@ -69,9 +69,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Si
 
             int64_t varOffset = varRowOffest + varColOffest;
             if constexpr (IsSameType<PARAMS_T, bool>::value) {
-                ApplyBoolUpdate<Mode>(varGmAddr, varOffset, updateLocalAddr[index]);
+                ApplyBoolUpdate<Mode, PARAMS_T>(varGmAddr, varOffset, updateLocalAddr[index]);
             } else {
-                ApplyAtomicUpdate<Mode>(varGmAddr, varOffset, updateLocalAddr[index]);
+                ApplyAtomicUpdate<Mode, PARAMS_T>(varGmAddr, varOffset, updateLocalAddr[index]);
             }
         }
     }
