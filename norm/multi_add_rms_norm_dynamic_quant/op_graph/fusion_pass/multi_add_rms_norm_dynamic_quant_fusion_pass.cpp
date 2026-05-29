@@ -139,6 +139,97 @@ static es::EsTensorHolder BuildReshapeNode(
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
+struct AddRmsNormResult {
+    es::EsTensorHolder x;
+    es::EsTensorHolder y;
+    es::EsTensorHolder rstd;
+};
+
+static AddRmsNormResult BuildAddRmsNormNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1,
+    const es::EsTensorHolder& x2, const es::EsTensorHolder& gamma)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("AddRmsNorm")
+        .Name("AddRmsNorm")
+        .IrDefInputs({
+            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"gamma", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({
+            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .IrDefAttrs({
+            {"epsilon", es::CompliantNodeBuilder::kEsAttrOptional, "Float",
+             es::CreateFrom(1e-6f)}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *gamma.GetProducer(), gamma.GetProducerOutIndex(), node, 2);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
+    };
+}
+
+struct DynamicQuantResult {
+    es::EsTensorHolder y;
+    es::EsTensorHolder scale;
+};
+
+static DynamicQuantResult BuildDynamicQuantNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("DynamicQuant")
+        .Name("DynamicQuant")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
+        })
+        .IrDefOutputs({
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
+    };
+}
+
+static DynamicQuantResult BuildDynamicQuantNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& smooth)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("DynamicQuant")
+        .Name("DynamicQuant")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *smooth.GetProducer(), smooth.GetProducerOutIndex(), node, 1);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
+    };
+}
+
 static void MakePatternForMultiAddRmsNormDynamicQuant(
     std::vector<PatternUniqPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
 {
@@ -177,20 +268,35 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
         x1 = es::Add(x1_add3, x1_4);
     }
 
-    auto [x, y, rstd] = es::AddRmsNorm(x1, x2, gamma);
+    auto arnResult = BuildAddRmsNormNode(graph_bdr, x1, x2, gamma);
+    auto& x = arnResult.x;
+    auto& y = arnResult.y;
 
     auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, y, BuildConstNode(graph_bdr)) : y;
 
-    auto [y1, scale1] = p_num_smooth == 0 ? es::DynamicQuant(y_reshape) : es::DynamicQuant(y_reshape, smooth1);
+    auto dq1Result = p_num_smooth == 0 ? BuildDynamicQuantNode(graph_bdr, y_reshape)
+                                       : BuildDynamicQuantNode(graph_bdr, y_reshape, smooth1);
+    auto& y1 = dq1Result.y;
+    auto& scale1 = dq1Result.scale;
 
     if (p_num_smooth == 2) {
-        auto [y2, scale2] = es::DynamicQuant(y_reshape, smooth2);
-        std::vector<es::EsTensorHolder> outputs = {y1, y2, x, y, scale1, scale2};
+        auto dq2Result = BuildDynamicQuantNode(graph_bdr, y_reshape, smooth2);
+        std::vector<es::EsTensorHolder> outputs;
+        outputs.emplace_back(std::move(y1));
+        outputs.emplace_back(std::move(dq2Result.y));
+        outputs.emplace_back(std::move(x));
+        outputs.emplace_back(std::move(y));
+        outputs.emplace_back(std::move(scale1));
+        outputs.emplace_back(std::move(dq2Result.scale));
         auto graph = graph_bdr.BuildAndReset(outputs);
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern_graphs.emplace_back(std::move(pattern));
     } else {
-        std::vector<es::EsTensorHolder> outputs = {y1, x, y, scale1};
+        std::vector<es::EsTensorHolder> outputs;
+        outputs.emplace_back(std::move(y1));
+        outputs.emplace_back(std::move(x));
+        outputs.emplace_back(std::move(y));
+        outputs.emplace_back(std::move(scale1));
         auto graph = graph_bdr.BuildAndReset(outputs);
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern_graphs.emplace_back(std::move(pattern));

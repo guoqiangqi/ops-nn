@@ -49,6 +49,99 @@ static es::EsTensorHolder BuildReshapeNode(
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
+static GNode BuildAddNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1, const es::EsTensorHolder& x2)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Add")
+        .Name("Add")
+        .IrDefInputs({
+            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
+    return node;
+}
+
+static es::EsTensorHolder BuildAddTensor(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1, const es::EsTensorHolder& x2)
+{
+    GNode node = BuildAddNode(builder, x1, x2);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
+struct AddRmsNormResult {
+    es::EsTensorHolder x;
+    es::EsTensorHolder y;
+    es::EsTensorHolder rstd;
+};
+
+static AddRmsNormResult BuildAddRmsNormNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1,
+    const es::EsTensorHolder& x2, const es::EsTensorHolder& gamma)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("AddRmsNorm")
+        .Name("AddRmsNorm")
+        .IrDefInputs({
+            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"gamma", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({
+            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .IrDefAttrs({
+            {"epsilon", es::CompliantNodeBuilder::kEsAttrOptional, "Float",
+             es::CreateFrom(1e-6f)}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *gamma.GetProducer(), gamma.GetProducerOutIndex(), node, 2);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
+    };
+}
+
+struct DynamicQuantResult {
+    es::EsTensorHolder y;
+    es::EsTensorHolder scale;
+};
+
+static DynamicQuantResult BuildDynamicQuantNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& smooth)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("DynamicQuant")
+        .Name("DynamicQuant")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *smooth.GetProducer(), smooth.GetProducerOutIndex(), node, 1);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
+    };
+}
+
 class multi_add_rms_norm_dynamic_quant_fusion_test : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -114,13 +207,19 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     auto smooth2 = graph_builder.CreateInput(6, "smooth2", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
     // Build pattern: 2 Add -> AddRmsNorm -> 2 DynamicQuant(with smooth)
-    auto add1 = es::Add(x1_0, x1_1);
-    auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out, rstd1] = es::AddRmsNorm(add2, x2, gamma);
-    auto [y1, scale1] = es::DynamicQuant(y, smooth1);
-    auto [y2, scale2] = es::DynamicQuant(y, smooth2);
+    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
+    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
+    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
+    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth1);
+    auto dq2 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth2);
 
-    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, y, scale1, scale2};
+    std::vector<es::EsTensorHolder> outputs;
+    outputs.emplace_back(std::move(dq1.y));
+    outputs.emplace_back(std::move(dq2.y));
+    outputs.emplace_back(std::move(arnResult.x));
+    outputs.emplace_back(std::move(arnResult.y));
+    outputs.emplace_back(std::move(dq1.scale));
+    outputs.emplace_back(std::move(dq2.scale));
     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
@@ -154,14 +253,20 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     auto gamma = graph_builder.CreateInput(4, "gamma", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
     // Build pattern: 2 Add -> AddRmsNorm -> Reshape -> 2 DynamicQuant
-    auto add1 = es::Add(x1_0, x1_1);
-    auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out, rstd2] = es::AddRmsNorm(add2, x2, gamma);
-    auto smooth_reshaped = BuildReshapeNode(graph_builder, y, BuildConstNode(graph_builder));
-    auto [y1, scale1] = es::DynamicQuant(y, smooth_reshaped);
-    auto [y2, scale2] = es::DynamicQuant(y, smooth_reshaped);
+    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
+    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
+    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
+    auto smooth_reshaped = BuildReshapeNode(graph_builder, arnResult.y, BuildConstNode(graph_builder));
+    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth_reshaped);
+    auto dq2 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth_reshaped);
 
-    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, smooth_reshaped, scale1, scale2};
+    std::vector<es::EsTensorHolder> outputs;
+    outputs.emplace_back(std::move(dq1.y));
+    outputs.emplace_back(std::move(dq2.y));
+    outputs.emplace_back(std::move(arnResult.x));
+    outputs.emplace_back(std::move(smooth_reshaped));
+    outputs.emplace_back(std::move(dq1.scale));
+    outputs.emplace_back(std::move(dq2.scale));
     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
@@ -194,12 +299,16 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
     auto smooth = graph_builder.CreateInput(5, "smooth", DT_FLOAT16, FORMAT_ND, dims_gamma);
 
     // Build pattern: 2 Add -> AddRmsNorm -> 1 DynamicQuant(with smooth)
-    auto add1 = es::Add(x1_0, x1_1);
-    auto add2 = es::Add(add1, x1_2);
-    auto [y, x_out, rstd3] = es::AddRmsNorm(add2, x2, gamma);
-    auto [y1, scale1] = es::DynamicQuant(y, smooth);
+    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
+    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
+    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
+    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth);
 
-    std::vector<es::EsTensorHolder> outputs = {y1, x_out, y, scale1};
+    std::vector<es::EsTensorHolder> outputs;
+    outputs.emplace_back(std::move(dq1.y));
+    outputs.emplace_back(std::move(arnResult.x));
+    outputs.emplace_back(std::move(arnResult.y));
+    outputs.emplace_back(std::move(dq1.scale));
     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
     CustomPassContext pass_context;
 
