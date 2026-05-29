@@ -44,6 +44,7 @@ constexpr int64_t ALPHA_DIM_NUM = 1;
 constexpr int64_t ALPHA_DIM_SIZE = 1;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
+const std::initializer_list<ge::DataType> MXFP8_OUT_TYPE_LIST = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
 static std::set<std::string> RotateQuant950SupportSoc = {"Ascend950"};
 
@@ -52,7 +53,7 @@ static bool IsRotateQuant950Support()
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == ge::GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -146,7 +147,52 @@ static ge::graphStatus CheckInputShape4Int(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
+static ge::graphStatus CheckInputShape4MxFp4(gert::InferShapeContext* context)
+{
+    const gert::Shape* xShape = context->GetInputShape(X_INDEX);
+    const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
+
+    if (xShape == nullptr || rotShape == nullptr) {
+        OP_LOGE(context, "Input shape is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+
+    size_t xDimNum = xShape->GetDimNum();
+    if (xDimNum != DIMENSION_2) {
+        OP_LOGE(context, "For mxfp4, x shape dimension must be 2, but got %zu", xDimNum);
+        return ge::GRAPH_FAILED;
+    }
+
+    size_t rotDimNum = rotShape->GetDimNum();
+    if (rotDimNum != DIMENSION_2) {
+        OP_LOGE(context, "For mxfp4, rot shape dimension must be 2, but got %zu", rotDimNum);
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t xN = xShape->GetDim(1);
+    int64_t rotK = rotShape->GetDim(0);
+    int64_t rotN = rotShape->GetDim(1);
+    if (rotK != rotN) {
+        OP_LOGE(context, "rot must be a square matrix, but got shape [%ld, %ld]", rotK, rotN);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (rotK == 0) {
+        OP_LOGE(context, "rot K dimension cannot be zero");
+        return ge::GRAPH_FAILED;
+    }
+    if (xN % rotK != 0) {
+        OP_LOGE(context, "x N dimension (%ld) must be divisible by rot K dimension (%ld)", xN, rotK);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (CheckAlphaShape(context) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckInputShape4MxFp8(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
@@ -219,7 +265,27 @@ static ge::graphStatus InferShape4Int(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4MxFp4(gert::InferShapeContext* context)
+{
+    const gert::Shape* xShape = context->GetInputShape(X_INDEX);
+    gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
+    gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
+
+    int64_t xM = xShape->GetDim(0);
+    int64_t xN = xShape->GetDim(1);
+
+    yShape->SetDimNum(DIMENSION_2);
+    yShape->SetDim(0, xM);
+    yShape->SetDim(1, xN);
+
+    scaleShape->SetDimNum(3);
+    scaleShape->SetDim(0, xM);
+    scaleShape->SetDim(1, CeilDiv(xN, MX_BLOCK_SIZE));
+    scaleShape->SetDim(2, MX_SCALE_LAST_DIM);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferShape4MxFp8(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
@@ -237,7 +303,7 @@ static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
     for (size_t i = 0; i < xDimNum - 1; ++i) {
         scaleShape->SetDim(i, xShape->GetDim(i));
     }
-    scaleShape->SetDim(xDimNum - 1, Ops::Base::CeilDiv(xN, MX_BLOCK_SIZE));
+    scaleShape->SetDim(xDimNum - 1, CeilDiv(xN, MX_BLOCK_SIZE));
     scaleShape->SetDim(xDimNum, MX_SCALE_LAST_DIM);
     return ge::GRAPH_SUCCESS;
 }
@@ -259,11 +325,16 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
     }
 
     if (IsRotateQuant950Support()) {
-        if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
+        if (yDtype == ge::DT_FLOAT4_E2M1) {
             OP_CHECK_IF(
-                CheckInputShape4Mx(context) == ge::GRAPH_FAILED, OP_LOGE(context, "Invalid input shape for mxfp8"),
+                CheckInputShape4MxFp4(context) == ge::GRAPH_FAILED, OP_LOGE(context, "Invalid input shape for mxfp4"),
                 return ge::GRAPH_FAILED);
-            return InferShape4Mx(context);
+            return InferShape4MxFp4(context);
+        } else if (yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
+            OP_CHECK_IF(
+                CheckInputShape4MxFp8(context) == ge::GRAPH_FAILED, OP_LOGE(context, "Invalid input shape for mxfp8"),
+                return ge::GRAPH_FAILED);
+            return InferShape4MxFp8(context);
         } else {
             OP_LOGE(
                 context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2, but got %d",
