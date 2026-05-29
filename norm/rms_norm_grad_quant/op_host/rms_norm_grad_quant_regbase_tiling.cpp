@@ -428,6 +428,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
             bodyPart_ = std::pow(TWO, powerofTwoValueDx);
         }
     } else {
+        ubFactor = std::min(ubFactor, static_cast<int64_t>(blockFactorDx_));
         bodyPart_ = powerFactor;
         ubFactor_ = ubFactor;
     }
