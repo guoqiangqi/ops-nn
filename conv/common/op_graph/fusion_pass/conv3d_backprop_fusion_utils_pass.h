@@ -49,6 +49,20 @@ constexpr int64_t H_DIM_NDHWC_INDEX = 2;
 constexpr int64_t W_DIM_NDHWC_INDEX = 3;
 constexpr int64_t C_DIM_NDHWC_INDEX = 4;
 
+// NCDHW格式的维度索引
+constexpr int64_t N_DIM_NCDHW_INDEX = 0;
+constexpr int64_t C_DIM_NCDHW_INDEX = 1;
+constexpr int64_t D_DIM_NCDHW_INDEX = 2;
+constexpr int64_t H_DIM_NCDHW_INDEX = 3;
+constexpr int64_t W_DIM_NCDHW_INDEX = 4;
+
+// DHWCN格式的维度索引
+constexpr int64_t D_DIM_DHWCN_INDEX = 0;
+constexpr int64_t H_DIM_DHWCN_INDEX = 1;
+constexpr int64_t W_DIM_DHWCN_INDEX = 2;
+constexpr int64_t C_DIM_DHWCN_INDEX = 3;
+constexpr int64_t N_DIM_DHWCN_INDEX = 4;
+
 // 支持的SOC列表
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},

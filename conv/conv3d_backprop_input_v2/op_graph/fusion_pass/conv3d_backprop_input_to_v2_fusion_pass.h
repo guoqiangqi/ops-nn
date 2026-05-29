@@ -22,6 +22,7 @@ public:
 
 protected:
     void GetInputIndex(int32_t& inputIdx0, int32_t& inputIdx1, int32_t& outBackpropIdx) const override;
+    std::vector<int32_t> GetDtypeCheckInputIndices() const override;
     ge::AscendString GetNodeType() const override;
     bool CheckTransposeNeeded(const ge::GNode& node) override;
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpInputNode) override;

@@ -36,10 +36,16 @@ protected:
     virtual bool CheckSocAndIntrinsic();
 
     /**
-     * 检查数据类型并保存Tensor描述
-     * 子类需要实现具体的输入索引获取逻辑
+     * 获取需要检查dtype的输入索引列表
+     * InputV2返回{1}（检查filter），FilterV2返回{0}（检查x）
+     * @return 需要检查dtype的输入索引列表
      */
-    virtual bool CheckDtypeAndSaveDescs(const ge::GNode& node);
+    virtual std::vector<int32_t> GetDtypeCheckInputIndices() const = 0;
+
+    /**
+     * 检查数据类型并保存Tensor描述（统一实现）
+     */
+    bool CheckDtypeAndSaveDescs(const ge::GNode& node);
 
     /**
      * 获取各输入的索引（InputV2和FilterV2不同）

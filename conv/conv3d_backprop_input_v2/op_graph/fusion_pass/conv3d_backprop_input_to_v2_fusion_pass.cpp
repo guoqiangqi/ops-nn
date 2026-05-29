@@ -28,6 +28,12 @@ void Conv3DBackpropInputToV2FusionPass::GetInputIndex(int32_t& inputIdx0, int32_
     outBackpropIdx = 2; // out_backprop
 }
 
+std::vector<int32_t> Conv3DBackpropInputToV2FusionPass::GetDtypeCheckInputIndices() const
+{
+    // InputV2: 检查filter（索引1）的dtype，input_size是INT32/INT64不检查
+    return {1};
+}
+
 AscendString Conv3DBackpropInputToV2FusionPass::GetNodeType() const
 {
     return CONV3D_BACKPROP_INPUT;

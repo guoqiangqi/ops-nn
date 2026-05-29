@@ -48,20 +48,48 @@ bool Conv3DBackpropFusionBasePass::CheckDtypeAndSaveDescs(const GNode& node)
         return false;
     }
     
-    // 检查数据类型是否支持
-    DataType fltDtype = srcFltDesc.GetDataType();
-    DataType dedyDtype = srcDedyDesc.GetDataType();
-    DataType outDtype = srcOutDesc.GetDataType();
+    // 获取需要检查dtype的输入索引（由子类决定）
+    auto dtypeCheckIndices = GetDtypeCheckInputIndices();
     
-    if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(fltDtype, SUPPORTED_DTYPES) ||
-        !Conv3DBackpropFusionUtilsPass::IsSupportedDtype(dedyDtype, SUPPORTED_DTYPES) ||
-        !Conv3DBackpropFusionUtilsPass::IsSupportedDtype(outDtype, SUPPORTED_DTYPES)) {
-        OP_LOGD(GetNodeType().GetString(), "Unsupported dtype: filter=%s, dedy=%s, output=%s",
-            Conv3DBackpropFusionUtilsPass::DtypeToShortString(fltDtype).c_str(),
-            Conv3DBackpropFusionUtilsPass::DtypeToShortString(dedyDtype).c_str(),
-            Conv3DBackpropFusionUtilsPass::DtypeToShortString(outDtype).c_str());
+    // 统一检查逻辑：
+    // 1. 检查指定的输入dtype
+    // 2. 检查out_backprop的dtype（固定检查索引2）
+    // 3. 检查output的dtype
+    bool dtypeCheckFailed = false;
+    std::string failedDtypes;
+    
+    // 检查指定输入的dtype
+    for (int32_t idx : dtypeCheckIndices) {
+        ge::TensorDesc desc;
+        if (node.GetInputDesc(idx, desc) == GRAPH_SUCCESS) {
+            DataType dtype = desc.GetDataType();
+            if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(dtype, SUPPORTED_DTYPES)) {
+                dtypeCheckFailed = true;
+                failedDtypes += "input" + std::to_string(idx) + "=" + 
+                    Conv3DBackpropFusionUtilsPass::DtypeToShortString(dtype) + ", ";
+            }
+        }
+    }
+    
+    // 检查out_backprop的dtype（固定索引2）
+    DataType dedyDtype = srcDedyDesc.GetDataType();
+    if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(dedyDtype, SUPPORTED_DTYPES)) {
+        dtypeCheckFailed = true;
+        failedDtypes += "out_backprop=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(dedyDtype) + ", ";
+    }
+    
+    // 检查output的dtype
+    DataType outDtype = srcOutDesc.GetDataType();
+    if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(outDtype, SUPPORTED_DTYPES)) {
+        dtypeCheckFailed = true;
+        failedDtypes += "output=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(outDtype);
+    }
+    
+    if (dtypeCheckFailed) {
+        OP_LOGD(GetNodeType().GetString(), "Unsupported dtype: %s", failedDtypes.c_str());
         return false;
     }
+    
     return true;
 }
 
@@ -97,7 +125,7 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     // 获取 data_format 属性（可选）
     AscendString formatStr;
     conv3dBpInputAttr.dataFormat =
-        (node.GetAttr("data_format", formatStr) == GRAPH_SUCCESS) ? formatStr.GetString() : "NDHWC";
+        (node.GetAttr("data_format", formatStr) == GRAPH_SUCCESS) ? formatStr.GetString() : "NCDHW";
 
     // 获取 _op_impl_mode_enum 属性（可选）
     node.GetAttr("_op_impl_mode_enum", conv3dBpInputAttr.opImplModeEnum);
