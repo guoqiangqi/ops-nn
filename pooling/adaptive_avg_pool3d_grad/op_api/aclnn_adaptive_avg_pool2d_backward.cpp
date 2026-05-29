@@ -33,19 +33,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/fast_vector.h"
 #include "aclnn_kernels/common/op_error_check.h"
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
 #include "pooling/common/op_api/shape_op.h"
-=======
-#include "../common/op_api/shape_op.h"
->>>>>>> 4b160ed9b... re-construct the path
-=======
-#include "../../common/op_api/shape_op.h"
->>>>>>> 9f426301f... import update
-=======
-#include "pooling/common/op_api/shape_op.h"
->>>>>>> 96cda504b... update import
 
 using namespace op;
 #ifdef __cplusplus
