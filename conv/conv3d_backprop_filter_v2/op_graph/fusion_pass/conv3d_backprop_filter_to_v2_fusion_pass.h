@@ -109,7 +109,7 @@ private:
 
     bool CreateOutputWithTranspose(
         ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& conv3dBackpropFilterV2Tensor,
-        ge::GNode* conv3dBackpropFilterV2Node, ge::es::EsTensorHolder& transposedOutputTensor);
+        ge::GNode* conv3dBackpropFilterV2Node, ge::es::EsTensorHolder& transposedYTensor);
 
     ge::TensorDesc srcInputDesc;
     ge::TensorDesc srcFilterSizeDesc;
