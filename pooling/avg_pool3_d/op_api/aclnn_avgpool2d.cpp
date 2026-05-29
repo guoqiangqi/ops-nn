@@ -23,10 +23,17 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
 
+<<<<<<< HEAD
 #include "pooling/common/op_api/pooling.h"
 #include "pooling/common/op_api/avgpool_update.h"
 #include "level0/reduce_mean.h"
 #include "pooling/common/op_api/avgpool_v2.h"
+=======
+#include "op_api/pooling.h"
+#include "op_api/avgpool_update.h"
+#include "level0/reduce_mean.h"
+#include "op_api/avgpool_v2.h"
+>>>>>>> b8aa70bd0... header file move
 #include "aclnn_kernels/transdata.h"
 #include "level0/muls.h"
 #include "aclnn_kernels/cast.h"

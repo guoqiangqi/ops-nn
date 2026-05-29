@@ -13,7 +13,11 @@
  * \brief
  */
 
+<<<<<<< HEAD
 #include "index/common/op_api/gather_elements.h"
+=======
+#include "op_api/gather_elements.h"
+>>>>>>> b8aa70bd0... header file move
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"

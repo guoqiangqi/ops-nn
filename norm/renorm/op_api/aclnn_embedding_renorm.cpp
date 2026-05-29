@@ -17,7 +17,11 @@
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/gather_v2.h"
 #include "level0/mul.h"
+<<<<<<< HEAD
 #include "norm/common/op_api/renorm.h"
+=======
+#include "op_api/renorm.h"
+>>>>>>> b8aa70bd0... header file move
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"

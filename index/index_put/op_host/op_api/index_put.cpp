@@ -13,7 +13,11 @@
  * \brief
  */
 
+<<<<<<< HEAD
 #include "index/common/op_api/index_put.h"
+=======
+#include "op_api/index_put.h"
+>>>>>>> b8aa70bd0... header file move
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
