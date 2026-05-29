@@ -122,7 +122,9 @@ __aicore__ inline void GetConCurrentInput(
     } else if constexpr (std::is_same<T2, int64_t>::value) {
         AscendC::MicroAPI::RegTensor<T2, AscendC::MicroAPI::RegTraitNumTwo> argmaxRegTwo;
         AscendC::MicroAPI::DataCopyGather(argmaxRegTwo, argmaxAddr, parallelRegIndex, pregT2);
-        argmaxReg = (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxRegTwo.reg[0];
+        AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(argmaxReg, argmaxRegTwo, pregT2);
+        AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
+                                (AscendC::MicroAPI::RegTensor<int64_t>&)argmaxReg);
     }
 }
 

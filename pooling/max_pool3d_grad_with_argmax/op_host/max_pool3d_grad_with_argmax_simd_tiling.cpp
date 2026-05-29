@@ -77,13 +77,13 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
-        baseData.dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
-    if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        return false;
-    }
+    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
+    //     baseData.dProBatchSize >= inputData.dGrad) {
+    //     return false;
+    // }
+    // if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    //     return false;
+    // }
 
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
  	if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
@@ -101,7 +101,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    uint32_t idxDtype = TPL_INT64;
+    if (inputData.indexDtype == ge::DataType::DT_INT32) {
+        idxDtype = TPL_INT32;
+    }
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange, splitData.isFull);
