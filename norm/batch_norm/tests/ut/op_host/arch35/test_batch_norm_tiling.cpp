@@ -35,6 +35,21 @@ constexpr int64_t FLOAT32_BYTES_NUM = 4;
 constexpr int64_t X_Y_QUEUE_NUM = 2;
 constexpr int64_t SMALL_TENSOR_QUEUE_NUM = 6;
 
+struct BatchNormInferLastChannelTilingDataForUt {
+    int64_t totalTiles;
+    int64_t tilesPerCore;
+    int64_t usedCoreNums;
+    int64_t totalALen;
+    int64_t aOuter;
+    int64_t bOuter;
+    int64_t tileBlockALen;
+    int64_t tileBlockATail;
+    int64_t tileBlockAPaddingNum;
+    int64_t tileBlockBLen;
+    int64_t tileBlockBTail;
+    float epsilon;
+};
+
 struct BatchNormInferTilingDataForUt {
     int64_t totalTiles;
     int64_t tilesPerCore;
@@ -52,8 +67,116 @@ struct BatchNormInferTilingDataForUt {
     int64_t tileBlockB1Len;
     int64_t tileBlockB1Tail;
     int64_t tileBlockAPaddingNum;
+    int64_t smallAB1Mode;
     float epsilon;
 };
+
+static void RunBatchNormInferTilingForTest(gert::StorageShape& xShape, ge::Format format, int64_t channel,
+    uint64_t expectedTilingKey, BatchNormInferTilingDataForUt* inferTilingData = nullptr,
+    BatchNormInferLastChannelTilingDataForUt* lastChannelTilingData = nullptr)
+{
+    gert::StorageShape scaleShape = {{channel}, {channel}};
+    gert::StorageShape reserveSpace3Shape = {{1}, {1}};
+
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::BatchNormCompileInfo compileInfo;
+
+    std::string opType("BatchNorm");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    ASSERT_NE(opImpl, nullptr);
+    auto tilingFunc = opImpl->tiling;
+    auto tilingParseFunc = opImpl->tiling_parse;
+
+    auto kernelHolder =
+        gert::KernelRunContextFaker()
+            .SetOpType(opType)
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+            .Outputs({&compileInfo})
+            .Build();
+
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(5, 6)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1})
+                      .InputShapes({&xShape, &scaleShape, &scaleShape, &scaleShape, &scaleShape})
+                      .OutputShapes({&xShape, &scaleShape, &scaleShape, &scaleShape, &scaleShape,
+                          &reserveSpace3Shape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<string>("NCHW")},
+                           {"is_training", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"exponential_avg_factor", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tilingContext->GetTilingKey(), expectedTilingKey);
+    if (inferTilingData != nullptr) {
+        auto rawTilingData = tilingContext->GetRawTilingData();
+        ASSERT_NE(rawTilingData, nullptr);
+        ASSERT_EQ(rawTilingData->GetDataSize(), sizeof(BatchNormInferTilingDataForUt));
+        *inferTilingData = *reinterpret_cast<const BatchNormInferTilingDataForUt*>(rawTilingData->GetData());
+    }
+    if (lastChannelTilingData != nullptr) {
+        auto rawTilingData = tilingContext->GetRawTilingData();
+        ASSERT_NE(rawTilingData, nullptr);
+        ASSERT_EQ(rawTilingData->GetDataSize(), sizeof(BatchNormInferLastChannelTilingDataForUt));
+        *lastChannelTilingData =
+            *reinterpret_cast<const BatchNormInferLastChannelTilingDataForUt*>(rawTilingData->GetData());
+    }
+}
 }  // namespace
 
 class BatchNormTilingTest : public testing::Test {
@@ -278,4 +401,73 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nchw_float32_core8_arch35_te
              inferTilingData->tileBlockB1Len * FLOAT32_BYTES_NUM +
          SMALL_TENSOR_QUEUE_NUM * inferTilingData->tileBlockALen * FLOAT32_BYTES_NUM);
     ASSERT_LE(usedUbSize, compile_info.ubSize);
+}
+
+TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_ncdhw_small_ab1_b0_boundary)
+{
+    BatchNormInferTilingDataForUt tilingData{};
+    constexpr int64_t coreNum = 64;
+    constexpr int64_t minSmallAB1B0Len = coreNum * 2;
+
+    gert::StorageShape b0BelowShape = {{minSmallAB1B0Len - 1, 3, 1, 1, 2}, {minSmallAB1B0Len - 1, 3, 1, 1, 2}};
+    RunBatchNormInferTilingForTest(b0BelowShape, ge::FORMAT_NCDHW, 3, 910000, &tilingData);
+    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len - 1);
+    EXPECT_EQ(tilingData.totalALen, 3);
+    EXPECT_EQ(tilingData.totalB1Len, 2);
+    EXPECT_EQ(tilingData.smallAB1Mode, 0);
+
+    gert::StorageShape b0BoundaryShape = {{minSmallAB1B0Len, 3, 1, 1, 2}, {minSmallAB1B0Len, 3, 1, 1, 2}};
+    RunBatchNormInferTilingForTest(b0BoundaryShape, ge::FORMAT_NCDHW, 3, 940000, &tilingData);
+    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len);
+    EXPECT_EQ(tilingData.totalALen, 3);
+    EXPECT_EQ(tilingData.totalB1Len, 2);
+    EXPECT_EQ(tilingData.b0Outer, 1);
+    EXPECT_EQ(tilingData.tileBlockB0Len, minSmallAB1B0Len);
+    EXPECT_EQ(tilingData.smallAB1Mode, 1);
+}
+
+TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_last_channel_small_a_b_boundary)
+{
+    gert::StorageShape belowShape = {{65535, 8, 1, 1}, {65535, 8, 1, 1}};
+    RunBatchNormInferTilingForTest(belowShape, ge::FORMAT_NCHW, 8, 900000);
+
+    gert::StorageShape boundaryShape = {{65536, 8, 1, 1}, {65536, 8, 1, 1}};
+    RunBatchNormInferTilingForTest(boundaryShape, ge::FORMAT_NCHW, 8, 920000);
+}
+
+TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nhwc_continuous_a)
+{
+    gert::StorageShape aOuterOneShape = {{8192, 1, 8, 33}, {8192, 1, 8, 33}};
+    RunBatchNormInferTilingForTest(aOuterOneShape, ge::FORMAT_NHWC, 33, 900000);
+
+    gert::StorageShape targetShapeA84 = {{256, 42, 42, 84}, {256, 42, 42, 84}};
+    RunBatchNormInferTilingForTest(targetShapeA84, ge::FORMAT_NHWC, 84, 930000);
+
+    gert::StorageShape targetShapeA168 = {{256, 42, 42, 168}, {256, 42, 42, 168}};
+    RunBatchNormInferTilingForTest(targetShapeA168, ge::FORMAT_NHWC, 168, 930000);
+
+    gert::StorageShape targetShapeA336 = {{256, 42, 42, 336}, {256, 42, 42, 336}};
+    RunBatchNormInferTilingForTest(targetShapeA336, ge::FORMAT_NHWC, 336, 930000);
+
+    BatchNormInferLastChannelTilingDataForUt tilingData{};
+    gert::StorageShape unalignedAShape = {{8192, 1, 8, 65}, {8192, 1, 8, 65}};
+    RunBatchNormInferTilingForTest(unalignedAShape, ge::FORMAT_NHWC, 65, 930000, nullptr, &tilingData);
+    constexpr int64_t ubSize = 245760;
+    constexpr int64_t vlFp32 = 64;
+    constexpr int64_t paramNum = 6;
+    int64_t paramAlignLen = (tilingData.tileBlockALen + vlFp32 - 1) / vlFp32 * vlFp32;
+    int64_t paramBytes = DOUBLE_BUFFER_NUM * paramNum * FLOAT32_BYTES_NUM * paramAlignLen;
+    int64_t paramCacheBytes = paramNum * FLOAT32_BYTES_NUM * paramAlignLen;
+    int64_t xYBytes = tilingData.tileBlockBLen * tilingData.tileBlockALen * X_Y_QUEUE_NUM * DOUBLE_BUFFER_NUM *
+                      FLOAT32_BYTES_NUM;
+    EXPECT_LE(paramBytes + paramCacheBytes + xYBytes, ubSize);
+
+    gert::StorageShape smallAShape = {{8192, 1, 8, 8}, {8192, 1, 8, 8}};
+    RunBatchNormInferTilingForTest(smallAShape, ge::FORMAT_NHWC, 8, 920000);
+
+    gert::StorageShape aOuterExceedShape = {{256, 16, 16, 512}, {256, 16, 16, 512}};
+    RunBatchNormInferTilingForTest(aOuterExceedShape, ge::FORMAT_NHWC, 512, 900000);
+
+    gert::StorageShape beyondContinuousAShape = {{256, 16, 16, 513}, {256, 16, 16, 513}};
+    RunBatchNormInferTilingForTest(beyondContinuousAShape, ge::FORMAT_NHWC, 513, 900000);
 }
