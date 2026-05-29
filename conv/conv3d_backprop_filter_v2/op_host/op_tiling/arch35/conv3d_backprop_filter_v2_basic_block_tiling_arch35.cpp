@@ -1112,7 +1112,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
             (ge::TypeUtils::FormatToSerialString(format_.fmapFormat) + ", " + 
              ge::TypeUtils::FormatToSerialString(format_.dedyFormat) + " and " +
              ge::TypeUtils::FormatToSerialString(format_.filterFormat)).c_str(),
-            "The formats of fmap, dedy and filter must be NCDHW, when datatype is HiF8"),
+            "The formats of fmap and dedy must be within the range {NCDHW, NDHWC}, the format of filter must be NCDHW, when datatype is HiF8"),
         return false);
     return true;
 }
