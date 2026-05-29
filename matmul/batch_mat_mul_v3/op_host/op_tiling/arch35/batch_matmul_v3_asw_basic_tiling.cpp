@@ -83,16 +83,7 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
         IsTransposeNonContiguous(1)) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
-    size_t SHIFT_VALUE_INDEX = 5;
-    int64_t fixedShiftValue = -2;
-    auto attrs = context_->GetAttrs();
-    if (attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
-        auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
-        fixedShiftValue = shiftValuePtr ? *shiftValuePtr : -1;
-        args_.shiftValue = fixedShiftValue;
-    }
     
-    OP_LOGI("ggggggggggggggg", "fixed_shift_value is %ld", fixedShiftValue);
     return ge::GRAPH_SUCCESS;
 }
 
