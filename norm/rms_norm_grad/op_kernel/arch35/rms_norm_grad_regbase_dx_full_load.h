@@ -44,11 +44,11 @@ public:
 
         colsAlignBlock_ =
             IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
-        colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
+        colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL); // 128
 
-        ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
-        ubFactorD_ = colsAlign2VL_;
-        ubFactorN_ = ubFactor_ / ubFactorD_;
+        ubFactor_ = UB_FACTOR_DX_FULL_LOAD; // 6144
+        ubFactorD_ = colsAlign2VL_; // 128
+        ubFactorN_ = ubFactor_ / ubFactorD_;   //48 
         avgFactor1_ = 1.0f / cols_;
 
         dyGm_.SetGlobalBuffer((__gm__ T_DY*)dy + coreIdx * blockFactor_ * cols_);
