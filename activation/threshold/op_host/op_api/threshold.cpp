@@ -18,11 +18,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
-<<<<<<< HEAD
-#include "activation/common/op_api/threshold.h"
-=======
 #include "op_api/threshold.h"
->>>>>>> b8aa70bd0... header file move
 
 using namespace op;
 
