@@ -75,7 +75,10 @@ namespace optiling {
         uint32_t typeLength = 0;
         ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
         uint64_t inputLength = inputNum * typeLength;
-        OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "inputNum is 0"), return ge::GRAPH_FAILED);
+        if (inputNum == 0) {
+            OP_LOGE(context, "inputNum is 0");
+            return ge::GRAPH_FAILED;
+        }
         inputBytes = inputLength / inputNum;
         auto dataType = context->GetInputDesc(0)->GetDataType();
         
@@ -109,26 +112,26 @@ namespace optiling {
         uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber / typeLength;
         
         // 动态决定buffer数量：如果UB空间足够，使用单流水；否则使用双流水
-        if (singleBufferNeedSize <= coreNum * ubSize) {
-            // UB空间足够，使用单流水以获得更好性能
-            bufferNum = SINGLE_BUFFER_NUM;
-        } else {
-            // UB空间不足，使用双流水
-            bufferNum = DOUBLE_BUFFER_NUM;
-        }
+        bufferNum = singleBufferNeedSize <= coreNum * ubSize ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
 
-        OP_CHECK_IF(ubDataNumber == 0 || bufferNum == 0, OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0"), return ge::GRAPH_FAILED);
+        if (ubDataNumber == 0 || bufferNum == 0) {
+            OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0");
+            return ge::GRAPH_FAILED;
+        }
 
         // 根据选择的buffer数量计算tile参数
         tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) * typeLength / ubDataNumber;
-        OP_CHECK_IF(inputBytes == 0, OP_LOGE(context, "inputBytes is 0"), return ge::GRAPH_FAILED);
+        if (inputBytes == 0) {
+            OP_LOGE(context, "inputBytes is 0");
+            return ge::GRAPH_FAILED;
+        }
         tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
 
         return ge::GRAPH_SUCCESS;
     }
 
     static ge::graphStatus CalculateCoreBlockNums(
-        gert::TilingContext* context, 
+        gert::TilingContext* context,
         uint64_t inputLengthAlgin,
         int64_t coreNum,
         uint64_t tileBlockNum,
