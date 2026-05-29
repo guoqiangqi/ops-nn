@@ -83,7 +83,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>）。</li><li>weight 第一维的数值应等于 self 通道数的整数倍，第二维仅能为1。</li><li>所有维度≥1，H、W 维度应小于 self 的 H、W 维度。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>）。</li><li>weight 第一维的数值应等于 self 通道数的整数倍，第二维仅能为1。</li><li>所有维度≥1。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 bias，表示卷积偏置。</td>
-  <td><ul><li>shape 为（C<sub>out</sub>）。</li><li>一维且数值与 weight 第一维相等。</li></ul></td>
+  <td><ul><li>无 bias 场景，可传入 nullptr。</li><li>shape 为（C<sub>out</sub>）。</li><li>一维且数值与 weight 第一维相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
   <td>1</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>stride（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积扫描步长。</td>
-  <td><ul><li>数组长度需等于self 维度-2。</li><li>strideH 和 strideW∈[1,63]。</li></ul></td>
+  <td><ul><li>数组长度需等于self 维度-2，值应该大于0。</li></ul></td>
   <td>INT32</td>
   <td>-</td>
   <td>-</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>padding（aclIntArray*）</td>
   <td>输入</td>
   <td>对 self 的填充。</td>
-  <td><ul><li>数组长度需等于self 维度-2。</li><li>paddingH、paddingW∈[0,255]。</li></ul></td>
+  <td><ul><li>数组长度需等于self 维度-2，值应该大于等于0。</li></ul></td>
   <td>INT32</td>
   <td>-</td>
   <td>-</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>dilation（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
-  <td><ul><li>数组长度需等于self 维度-2。</li><li>dilationH、dilationW∈[1,255]。</li></ul></td>
+  <td><ul><li>数组长度需等于self 维度-2，值应该大于0。</li></ul></td>
   <td>INT32</td>
   <td>-</td>
   <td>-</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **返回值**
 
-  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
+  aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
@@ -210,7 +210,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr><td align="left">self，weight，out 数据类型不一致。</td></tr>
   <tr><td align="left">stride, padding, dilation 输入 shape 不对。</td></tr>
   <tr><td align="left">weight 和 self 通道数不满足要求。</td></tr>
-  <tr><td align="left">out 的 shape 不满足 infer_shape 结果。</td></tr>
+  <tr><td align="left">out 的 shape 不满足 infershape 结果。</td></tr>
   <tr><td align="left">self, weight，bias，out 为不支持的空 Tensor 输入或输出。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>

@@ -101,7 +101,7 @@ ACLNN_API aclnnStatus aclnnConvTbcGetWorkspaceSize(const aclTensor* self, const 
  * device侧的aclTensor，数据类型支持FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
  * 支持非连续的Tensor，数据格式支持NCHW。
  * @param [in] kernelSize: npu，depthwise2d卷积核尺寸。
- * device侧的aclTensor，支持非连续的Tensor。
+ * aclIntArray，数值为weight的H、W两维的数值。
  * @param [in] bias: npu，偏差。
  * device侧的aclTensor，支持非连续的Tensor，支持一维且数值和weight的第一维相等。
  * @param [in] stride: depthwise2d卷积扫描步长。
