@@ -39,7 +39,7 @@ static ge::graphStatus ShapeCheckAndInfer(
         numDimA != SHAPE_SIZE || numDimB != SHAPE_SIZE,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             NODE_NAME, "x1, x2", dimMsg.c_str(),
-            "The dimensions of x1 and x2 must be 2"),
+            "The shape dim of x1 and x2 must be 2D"),
         return ge::GRAPH_FAILED);
     size_t mIdx = transposeX1 ? SECOND_DIM : FIRST_DIM;
     size_t kaIdx = transposeX1 ? FIRST_DIM : SECOND_DIM;

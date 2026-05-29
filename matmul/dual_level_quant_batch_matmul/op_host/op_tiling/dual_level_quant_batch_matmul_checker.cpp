@@ -66,7 +66,7 @@ bool CheckAttrs(
             context->GetNodeName(), "transA, transB",
             (std::string(inputParams.transA ? "true" : "false") + ", " +
              (inputParams.transB ? "true" : "false")).c_str(),
-            "x1 transpose should be false and x2 transpose should be true"),
+            "x1 transpose must be false and x2 transpose must be true"),
         return false);
     OP_TILING_CHECK(
         inputParams.level1GroupSize != MICROSCALING_GROUP_SIZE,
@@ -162,7 +162,7 @@ bool CheckInputShape(
             dim != static_cast<uint64_t>(shape.GetDim(i++)),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 context->GetNodeName(), variableName, Ops::Base::ToString(shape).c_str(),
-                ("expected " + ToShapeString(expectedShape)).c_str()),
+                ("The shape of " + std::string(variableName) + " must be " + ToShapeString(expectedShape)).c_str()),
             return false);
     }
     return true;
@@ -176,7 +176,7 @@ bool IsInputsValid(gert::TilingContext* context, const DualLevelQuantBatchMatmul
             context->GetNodeName(), "mSize, nSize, kSize",
             (std::to_string(inputParams.mSize) + ", " + std::to_string(inputParams.nSize) + ", " +
              std::to_string(inputParams.kSize)).c_str(),
-            "M, N and K axes cannot be 0"),
+            "The sizes of M, N and K axes can not be 0"),
         return false);
     OP_TILING_CHECK(
         inputParams.x1Format != ge::FORMAT_ND,
@@ -210,7 +210,7 @@ bool CheckInputs(
             x2Level0ScaleShape.GetShapeSize() == 0 || x2Level1ScaleShape.GetShapeSize() == 0,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
             context->GetNodeName(), "x1Level0Scale/x1Level1Scale/x2Level0Scale/x2Level1Scale", "0",
-            "empty tensor is not supported"),
+            "The shape size of x1Level0Scale/x1Level1Scale/x2Level0Scale/x2Level1Scale can not be 0"),
         return false);
 
     // check input shape
@@ -236,7 +236,7 @@ bool CheckInputs(
             biasShape.GetShapeSize() == 0,
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 context->GetNodeName(), "bias", "0",
-                "empty tensor is not supported, if no bias is needed, please use a null pointer"),
+                "The shape size of bias can not be 0, if no bias is needed, please use a null pointer"),
             return false);
         if (!CheckInputShape(context, "bias", biasShape, {inputParams.nSize})) {
             return false;

@@ -106,24 +106,24 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
     OP_TILING_CHECK(
         x1ShapeLen != DIM_NUM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "x1", (std::to_string(x1ShapeLen) + "D").c_str(), "dimension should be 2"),
+            context->GetNodeName(), "x1", (std::to_string(x1ShapeLen) + "D").c_str(), "The shape dim of x1 must be 2D"),
         return false);
     OP_TILING_CHECK(
         x2ShapeLen != DIM_NUM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "x2", (std::to_string(x2ShapeLen) + "D").c_str(), "dimension should be 2"),
+            context->GetNodeName(), "x2", (std::to_string(x2ShapeLen) + "D").c_str(), "The shape dim of x2 must be 2D"),
         return false);
 
     // not yet support empty tensor for input
     OP_TILING_CHECK(
         x1Shape.GetShapeSize() == 0,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "x1", "0", "empty tensor is not supported"),
+            context->GetNodeName(), "x1", "0", "The shape size of x1 can not be 0"),
         return false);
     OP_TILING_CHECK(
         x2Shape.GetShapeSize() == 0,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "x2", "0", "empty tensor is not supported"),
+            context->GetNodeName(), "x2", "0", "The shape size of x2 can not be 0"),
         return false);
 
     auto x1Outer = x1Shape.GetDim(0);
@@ -138,8 +138,8 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
         kX1 != kX2,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context->GetNodeName(), "x1, x2",
-            (std::string("x1_k: ") + std::to_string(kX1) + ", x2_k: " + std::to_string(kX2)).c_str(),
-            "k-axis of the two inputs are different"),
+            (std::to_string(kX1) + ", " + std::to_string(kX2)).c_str(),
+            "The K dimension of x1 must equal the K dimension of x2"),
         return false);
     matmulInfo.kSize = kX1;
     return true;
