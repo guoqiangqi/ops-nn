@@ -138,10 +138,10 @@ uint32_t GetChunkFloatBufferNum(ge::DataType dt, bool isResult, bool isMixedAlig
         return 2U;
     }
     if (dt == ge::DT_FLOAT) {
-        return isResult ? 0U : 1U;
+        return 1U;
     }
     if (dt == ge::DT_FLOAT16) {
-        return isResult ? 2U : 3U;
+        return 3U;
     }
     return 3U;
  }
@@ -209,8 +209,10 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
      auto* platformInfo = context->GetPlatformInfo();
      auto* inputShape = context->GetInputShape(0);
      auto* inputDesc = context->GetInputDesc(0);
+     auto* outputDesc = context->GetOutputDesc(0);
      auto* attrs = context->GetAttrs();
-     if (platformInfo == nullptr || inputShape == nullptr || inputDesc == nullptr || attrs == nullptr) {
+     if (platformInfo == nullptr || inputShape == nullptr || inputDesc == nullptr || outputDesc == nullptr ||
+         attrs == nullptr) {
          return ge::GRAPH_FAILED;
      }
  
@@ -224,21 +226,26 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
          return ge::GRAPH_FAILED;
      }
  
-     uint32_t totalLength = inputShape->GetStorageShape().GetShapeSize();
-     uint32_t typeSize = GetTypeSize(inputDesc->GetDataType());
-     if (typeSize == 0U) {
-         return ge::GRAPH_FAILED;
-     }
- 
     const float alpha = static_cast<float>(*(attrs->GetFloat(0)));
     const float scale = static_cast<float>(*(attrs->GetFloat(1)));
     const float inputScale = static_cast<float>(*(attrs->GetFloat(2)));
     const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
+    uint32_t totalLength = inputShape->GetStorageShape().GetShapeSize();
+    const ge::DataType inputDataType = inputDesc->GetDataType();
+    const ge::DataType outputDataType = outputDesc->GetDataType();
+    const bool isMixedOutput = isResult && (inputDataType != outputDataType);
+    uint32_t typeSize = GetTypeSize(inputDataType);
+    if (isMixedOutput) {
+        typeSize = Max(typeSize, GetTypeSize(outputDataType));
+    }
+    if (typeSize == 0U) {
+        return ge::GRAPH_FAILED;
+    }
     const bool isFloat16AlignedFast =
-        IsFloat16AlignedMixedSignFastPath(inputDesc->GetDataType(), totalLength, alpha, scale, inputScale, isResult);
-    const bool isMixedAlignedFast = IsMixedAlignedFastPath(inputDesc->GetDataType(), totalLength);
+        IsFloat16AlignedMixedSignFastPath(inputDataType, totalLength, alpha, scale, inputScale, isResult);
+    const bool isMixedAlignedFast = IsMixedAlignedFastPath(inputDataType, totalLength);
     uint32_t schMode = isResult ? ELU_GRAD_V2_TPL_SCH_MODE_SAFE_RESULT : ELU_GRAD_V2_TPL_SCH_MODE_SAFE_EXP;
-    const uint32_t computeChunk = SelectComputeChunk(inputDesc->GetDataType(), isResult);
+    const uint32_t computeChunk = SelectComputeChunk(inputDataType, isResult);
  
      auto* tiling = context->GetTilingData<EluGradV2TilingData>();
      size_t* workspace = context->GetWorkspaceSizes(WORKSPACE_SLOTS);
@@ -278,7 +285,7 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
      usedCoreNum = Max(usedCoreNum, 1U);
     const uint32_t avgCoreData = CeilDiv(totalLength, usedCoreNum);
     const uint32_t chunkFloatBufferNum =
-        GetChunkFloatBufferNum(inputDesc->GetDataType(), isResult, isMixedAlignedFast, isFloat16AlignedFast);
+        GetChunkFloatBufferNum(inputDataType, isResult, isMixedAlignedFast, isFloat16AlignedFast);
      const uint32_t maxTileDataNumDouble =
          GetMaxTileDataNum(ubSize, typeSize, ELU_GRAD_V2_MAX_BUFFER_NUM, chunkFloatBufferNum, computeChunk);
      const uint32_t maxTileDataNumSingle =
@@ -308,20 +315,14 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
          return ge::GRAPH_SUCCESS;
      }
  
-    const bool isMixedType = inputDesc->GetDataType() != ge::DT_FLOAT;
+    const bool isMixedType = inputDataType != ge::DT_FLOAT;
     const uint32_t targetPipeTileNum =
-        GetTargetPipeTileNum(inputDesc->GetDataType(), isResult, isMixedAlignedFast, isFloat16AlignedFast);
+        GetTargetPipeTileNum(inputDataType, isResult, isMixedAlignedFast, isFloat16AlignedFast);
 
     uint32_t bufferOpen = 0U;
     uint32_t targetTileNum = 1U;
     const bool isDedicatedFastPath = isMixedAlignedFast || isFloat16AlignedFast;
-    const bool isSafeFloat16GenericExp =
-        (inputDesc->GetDataType() == ge::DT_FLOAT16) && !isResult && !isFloat16AlignedFast;
-    const bool isSafeFloat16GenericResult =
-        (inputDesc->GetDataType() == ge::DT_FLOAT16) && isResult;
-    const bool isSafeFloat32GenericResult = (inputDesc->GetDataType() == ge::DT_FLOAT) && isResult;
-    const bool needsSingleChunkGenericTile =
-        isSafeFloat16GenericExp || isSafeFloat16GenericResult || isSafeFloat32GenericResult;
+    const bool needsSingleChunkGenericTile = !isDedicatedFastPath;
     const bool preferSingleTile =
          (!isDedicatedFastPath && inputDesc->GetDataType() == ge::DT_BF16 && isResult &&
              avgCoreData <= maxTileDataNumSingle) ||
@@ -338,10 +339,10 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
     uint32_t tileDataNum = AlignUp(CeilDiv(avgCoreData, targetTileNum), blockElems);
     tileDataNum = Max(tileDataNum, blockElems);
     if (needsSingleChunkGenericTile) {
-        bufferOpen = (isSafeFloat16GenericExp || isSafeFloat16GenericResult) ? 1U : 0U;
-        tileDataNum = (isSafeFloat16GenericExp || isSafeFloat16GenericResult)
-                          ? Min(computeChunk, maxTileDataNumDouble)
-                          : Min(computeChunk, maxTileDataNumSingle);
+        const bool preferDoubleBuffer = (inputDataType != ge::DT_FLOAT) || !isResult;
+        bufferOpen = (preferDoubleBuffer && maxTileDataNumDouble >= computeChunk) ? 1U : 0U;
+        tileDataNum = (bufferOpen != 0U) ? Min(computeChunk, maxTileDataNumDouble)
+                                         : Min(computeChunk, maxTileDataNumSingle);
     } else if (bufferOpen != 0U) {
         tileDataNum = Min(tileDataNum, maxTileDataNumDouble);
     } else {

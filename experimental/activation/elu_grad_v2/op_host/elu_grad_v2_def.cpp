@@ -18,26 +18,36 @@ class EluGradV2 : public OpDef {
 public:
     explicit EluGradV2(const char* name) : OpDef(name)
     {
+        // OpDef matches dtypes by positional index, so mixed-output support must be
+        // enumerated explicitly instead of relying on InferDataType.
         this->Input("dy")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("alpha").AttrType(OPTIONAL).Float(1.0);
         this->Attr("scale").AttrType(OPTIONAL).Float(1.0);
         this->Attr("input_scale").AttrType(OPTIONAL).Float(1.0);
         this->Attr("is_result").AttrType(OPTIONAL).Bool(false);
 
-        this->AICore().AddConfig("ascend310b");
-        this->AICore().AddConfig("ascend910b");
+        OpAICoreConfig keepPrecisionCfg;
+        keepPrecisionCfg.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(true)
+            .PrecisionReduceFlag(false)
+            .ExtendCfgInfo("opFile.value", "elu_grad_v2");
+        this->AICore().AddConfig("ascend310b", keepPrecisionCfg);
+        this->AICore().AddConfig("ascend910b", keepPrecisionCfg);
     }
 };
 

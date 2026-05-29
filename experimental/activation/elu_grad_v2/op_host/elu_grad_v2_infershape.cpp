@@ -32,6 +32,10 @@ static ge::graphStatus InferShapeEluGradV2(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDataTypeEluGradV2(gert::InferDataTypeContext* context)
 {
+    const auto outputDataType = context->GetOutputDataType(0);
+    if (outputDataType != ge::DT_UNDEFINED) {
+        return ge::GRAPH_SUCCESS;
+    }
     const auto inputDataType = context->GetInputDataType(0);
     context->SetOutputDataType(0, inputDataType);
     return ge::GRAPH_SUCCESS;
