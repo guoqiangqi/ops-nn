@@ -9,15 +9,9 @@
  */
 
 #include "aclnn_max_pool2d_with_indices.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool_with_argmax_v1.h"
 #include "pooling/common/op_api/max_pool3d_with_argmax_v2.h"
 #include "pooling/common/op_api/max_pool_with_argmax_v3.h"
-=======
-#include "op_api/max_pool_with_argmax_v1.h"
-#include "op_api/max_pool3d_with_argmax_v2.h"
-#include "op_api/max_pool_with_argmax_v3.h"
->>>>>>> b8aa70bd0... header file move
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"

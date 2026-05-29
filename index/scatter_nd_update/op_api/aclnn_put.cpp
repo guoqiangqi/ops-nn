@@ -13,11 +13,7 @@
  */
 
 #include "aclnn_kernels/reshape.h"
-<<<<<<< HEAD
 #include "index/common/op_api/scatter_nd_add.h"
-=======
-#include "op_api/scatter_nd_add.h"
->>>>>>> 0c40586ed... update index import
 #include "scatter_nd_update.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"

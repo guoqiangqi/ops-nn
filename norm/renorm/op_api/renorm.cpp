@@ -15,11 +15,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/op_dfx.h"
-<<<<<<< HEAD
 #include "norm/common/op_api/renorm.h"
-=======
-#include "op_api/renorm.h"
->>>>>>> b8aa70bd0... header file move
 
 using namespace op;
 namespace l0op {

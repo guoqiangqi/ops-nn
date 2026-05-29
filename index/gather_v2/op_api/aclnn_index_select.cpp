@@ -15,11 +15,7 @@
  */
 #include "aclnn_index_select.h"
 #include "op_api/gather_v2.h"
-<<<<<<< HEAD
 #include "index/common/op_api/gather_v3.h"
-=======
-#include "op_api/gather_v3.h"
->>>>>>> b8aa70bd0... header file move
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
