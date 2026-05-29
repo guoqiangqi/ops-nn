@@ -27,7 +27,7 @@
 
 ## 函数原型
 
-每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用  aclnnConvTbcGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnConvTbc 接口执行计算。
+每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnConvTbcGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnConvTbc 接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvTbcGetWorkspaceSize(
@@ -68,7 +68,7 @@ aclnnStatus aclnnConvTbc(
   <td>self（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 self，表示卷积输入。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。<li>shape 为（N,C<sub>in</sub>,H<sub>in</sub>）。</li></li><li>N≥0，C≥1，H≥0。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（H<sub>in</sub>,N,C<sub>in</sub>）。</li><li>H，≥0N≥0，C≥1。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -78,7 +78,7 @@ aclnnStatus aclnnConvTbc(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（C<sub>out</sub>,C<sub>in</sub>,K）。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（K,C<sub>in</sub>,C<sub>out</sub>）。</li><li>所有维度≥1。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnConvTbc(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 bias，表示卷积偏置。</td>
-  <td><ul><li>数据类型与 self、weight 一致。</li><li>一维且与 weight 第一维相等，不允许传入空指针。</li></ul></td>
+  <td><ul><li>数据类型与 self、weight 一致。</li><li>一维且与 weight 第三维相等，不允许传入空指针。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
   <td>1</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnConvTbc(
   <td>out（aclTensor*）</td>
   <td>输出</td>
   <td>公式中的 out，表示卷积输出。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 一致。</li><li>shape 为（N,C<sub>out</sub>,H<sub>out</sub>）。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 一致。</li><li>shape 为（H<sub>out</sub>,N,C<sub>out</sub>）。</li><li>通道数等于 weight 第三维，其他维度≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnConvTbc(
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
-  一段接口完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
@@ -179,8 +179,8 @@ aclnnStatus aclnnConvTbc(
   <tr><td align="left">self 的 dim 不为 3。</td></tr>
   <tr><td align="left">weight 的 dim 不为 3。</td></tr>
   <tr><td align="left">bias 的 dim 不为 1。</td></tr>
-  <tr><td align="left">self 的第二个维度值不等于 weight 的第二个维度值。</td></tr>
-  <tr><td align="left">bias 的值不等于 weight 的第一个维度。</td></tr>
+  <tr><td align="left">self 的第三个维度值不等于 weight 的第二个维度值。</td></tr>
+  <tr><td align="left">bias 的值不等于 weight 的第三个维度。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
@@ -308,7 +308,7 @@ aclnnStatus aclnnConvTbc(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>

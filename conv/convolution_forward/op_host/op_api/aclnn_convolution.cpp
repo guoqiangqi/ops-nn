@@ -378,7 +378,7 @@ static inline bool All(T value, Func f, T compare, LIST... list)
     do {                                                                                                      \
         if (!(condition)) {                                                                                   \
             OP_LOGE(                                                                                          \
-                ACLNN_ERR_INNER, "check the condition which is \"%s\" failed, except the condition is true.", \
+                ACLNN_ERR_INNER, "check the condition which is \"%s\" failed, expect the condition is true.", \
                 #condition);                                                                                  \
             delete (impl);                                                                                    \
             return ret_value;                                                                                 \
@@ -428,7 +428,7 @@ public:
         tensorShape = tensor->GetViewShape();
         shape = ToFVector(tensorShape);
 
-        // 未定义的shape，默认为1，实际不会被用到，将所哟类型包括一起查询，未找到的为npos
+        // 未定义的shape，默认为1，实际不会被用到，将所有类型包括一起查询，未找到的为npos
         auto len = shape.size();
         auto npos = formatStr.npos;
         auto index = formatStr.find('N');
@@ -2423,7 +2423,7 @@ static void UpdateOutputDtype(
     }
     if ((upperDtype == op::DataType::DT_FLOAT8_E4M3FN) && op::IsSupportND()) {
         opInfo.outputDtype =
-            op::DataType::DT_FLOAT8_E4M3FN; // In conv2d/3d/3dtranspose hif8 case, the output dtype should be hif8.
+            op::DataType::DT_FLOAT8_E4M3FN; // In conv2d/3d/3dtranspose fp8 case, the output dtype should be fp8.
     }
 }
 
@@ -3287,8 +3287,8 @@ static bool isNotDMA( const aclTensor* input, const aclTensor* weight, const acl
     }
 
     // 非Conv1d时width <= 32767才能走C04
-    constexpr int64_t WIDTH_THRESSHOLD = 32767;
-    if (!isConv1d && inputWidth > WIDTH_THRESSHOLD) {
+    constexpr int64_t WIDTH_THRESHOLD = 32767;
+    if (!isConv1d && inputWidth > WIDTH_THRESHOLD) {
         OP_LOGD("when not conv1d scene, inputWidth[%ld] > 32767", inputWidth);
         return false;
     }
