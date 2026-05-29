@@ -408,7 +408,7 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             auto yGradAddr = (__ubuf__ xDtype *)yGradLocal.GetPhyAddr();
             auto gradXAddr = (__ubuf__ xDtype *)gradXLocal.GetPhyAddr();
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
-            uint32_t rowWidth = ops::CeilDiv(calcColAB * DIGIT_TWO, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
+            uint32_t rowWidth = ops::CeilDiv(calcColAB * DIGIT_TWO, static_cast<uint16_t>(VF_LEN_B16)) * VF_LEN_B16;
 
             ComputeSwigluBackward(static_cast<uint16_t>(calcColAB), static_cast<uint16_t>(calcRow), actAddr, gateAddr,
                 yGradAddr, gradXAddr, rowWidth);
