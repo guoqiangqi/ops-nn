@@ -188,10 +188,12 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockATail);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Len);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Tail);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockAPaddingNum);
+TILING_DATA_FIELD_DEF(int64_t, smallAB1Mode);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNorm_910000, BatchNormInferTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNorm_940000, BatchNormInferTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormInferLastChannelTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
@@ -209,6 +211,8 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNorm_900000, BatchNormInferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNorm_920000, BatchNormInferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNorm_930000, BatchNormInferLastChannelTilingData);
 
 struct ParamsBatchNorm {
     uint64_t coreNum = 0;
