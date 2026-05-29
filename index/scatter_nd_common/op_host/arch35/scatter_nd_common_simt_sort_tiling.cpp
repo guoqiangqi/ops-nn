@@ -127,7 +127,7 @@ void ScatterNdCommonSimtSortTiling::CalcTilingWhenSpacious(int64_t halfUbSize, i
     }
 }
 
-void ScatterNdCommonSimtSortTiling::DoOpTilingSimdSplitIndices()
+void ScatterNdCommonSimtSortTiling::DoOpTilingSplitIndices()
 {
     ge::DataType sortTmpType = indiceCastMode_ ?  indiceCastDtype_ : indiceDtype_;
 
@@ -156,7 +156,7 @@ void ScatterNdCommonSimtSortTiling::DoOpTilingSimdSplitIndices()
 ge::graphStatus ScatterNdCommonSimtSortTiling::DoOpTiling()
 {
     GetCastType();
-    DoOpTilingSimdSplitIndices();
+    DoOpTilingSplitIndices();
     SetStride();
     SetTilingData();
     return ge::GRAPH_SUCCESS;

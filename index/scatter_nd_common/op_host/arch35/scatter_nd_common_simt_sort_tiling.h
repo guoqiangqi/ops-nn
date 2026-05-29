@@ -48,7 +48,7 @@ protected:
 
 private:
     bool IsSimtSortSupportType(ge::DataType updateDtype);
-    void DoOpTilingSimdSplitIndices();
+    void DoOpTilingSplitIndices();
     int64_t CalcOneIndexRowAlignSize(int64_t ubBlock);
     int64_t CalcOneUpdateRowAlignSize(int64_t ubBlock, ge::DataType sortTmpType);
     void CalcTilingWhenTight(int64_t halfUbSize, int64_t indicesAlignSize, ge::DataType sortTmpType);
