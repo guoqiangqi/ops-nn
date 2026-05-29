@@ -37,7 +37,7 @@ class MethodTorchNnMaxPool2DWithMaskApi(BaseApi):
             out = out.to(ori_type)
             indices = indices.to(torch.int8)
 
-        return out
+        return out, indices
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
         if len(input_data.kwargs['self'].shape) == 3:
