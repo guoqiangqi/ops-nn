@@ -311,10 +311,10 @@ __aicore__ inline void ProcessF()
     PipeBarrier<PIPE_V>();
     Add(ubs[BUF9], ubs[BUF9], ubs[BUF12], info.x);
     PipeBarrier<PIPE_V>();
-    Sigmoid(ubs[BUF9], ubs[BUF9], info.x);
+    Sigmoid(ubs[BUF11], ubs[BUF9], info.x);
     PipeBarrier<PIPE_V>();
     if constexpr (Std::is_same<dtype, half>::value) {
-        Cast(ubsHalf[BUF10], ubs[BUF9], RoundMode::CAST_RINT, info.x);
+        Cast(ubsHalf[BUF10], ubs[BUF11], RoundMode::CAST_RINT, info.x);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -327,10 +327,10 @@ __aicore__ inline void ProcessO()
     PipeBarrier<PIPE_V>();
     Add(ubs[BUF13], ubs[BUF13], ubs[BUF16], info.x);
     PipeBarrier<PIPE_V>();
-    Sigmoid(ubs[BUF13], ubs[BUF13], info.x);
+    Sigmoid(ubs[BUF15], ubs[BUF13], info.x);
     PipeBarrier<PIPE_V>();
     if constexpr (Std::is_same<dtype, half>::value) {
-        Cast(ubsHalf[BUF14], ubs[BUF13], RoundMode::CAST_RINT, info.x);
+        Cast(ubsHalf[BUF14], ubs[BUF15], RoundMode::CAST_RINT, info.x);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -344,7 +344,7 @@ __aicore__ inline void ProcessCy()
     Add(ubs[BUF1], ubs[BUF3], ubs[BUF4], info.x);
     PipeBarrier<PIPE_V>();
     if constexpr (Std::is_same<dtype, half>::value) {
-        Cast(ubsHalf[BUF17], ubs[BUF3], RoundMode::CAST_RINT, info.x);
+        Cast(ubsHalf[BUF17], ubs[BUF1], RoundMode::CAST_RINT, info.x);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -353,13 +353,13 @@ __aicore__ inline void ProcessCTanh()
 {
     Tanh(ubs[BUF4], ubs[BUF1], info.x);
     PipeBarrier<PIPE_V>();
-    TanhPartialHighPrecision(ubs[BUF3], ubs[BUF4], ubs[BUF11], ubs[BUF12], info.x);
+    TanhPartialHighPrecision(ubs[BUF1], ubs[BUF4], ubs[BUF9], ubs[BUF12], info.x);
     PipeBarrier<PIPE_V>();
 }
 
 __aicore__ inline void ProcessHy()
 {
-    Mul(ubs[BUF15], ubs[BUF13], ubs[BUF4], info.x);
+    Mul(ubs[BUF13], ubs[BUF14], ubs[BUF4], info.x);
     if constexpr (Std::is_same<dtype, half>::value) {
         PipeBarrier<PIPE_V>();
         Cast(ubsHalf[BUF16], ubs[BUF13], RoundMode::CAST_RINT, info.x);
