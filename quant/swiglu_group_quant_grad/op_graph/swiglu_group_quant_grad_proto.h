@@ -37,13 +37,13 @@ namespace ge {
 * @li grad_weight: Optional output. Gradient of topk_weight tensor. Type is float32, has format ND.
 */
 REG_OP(SwigluGroupQuantGrad)
-    .INPUT(grad_y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
-    .OPTIONAL_INPUT(topk_weight, TensorType({DT_FLOAT32}))
-    .OPTIONAL_INPUT(y_origin, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
+    .INPUT(grad_y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OPTIONAL_INPUT(topk_weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(y_origin, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
-    .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
-    .OPTIONAL_OUTPUT(grad_weight, TensorType({DT_FLOAT32}))
+    .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(grad_weight, TensorType({DT_FLOAT}))
     .ATTR(clamp_value, Float, 0.0)
     .OP_END_FACTORY_REG(SwigluGroupQuantGrad)
 }  // namespace ge

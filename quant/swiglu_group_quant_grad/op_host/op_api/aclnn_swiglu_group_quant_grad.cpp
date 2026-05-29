@@ -49,9 +49,9 @@ static inline bool CheckNotNull(
 
 static inline bool CheckDtypeValid(const aclTensor* gradY, const aclTensor* x, const aclTensor* gradX)
 {
-    OP_CHECK_DTYPE(gradY, GRADY_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE(x, GRADY_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE(gradX, GRADY_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gradY, GRADY_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, GRADY_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gradX, GRADY_DTYPE_SUPPORT_LIST, return false);
     
     if (gradY->GetDataType() != x->GetDataType()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradY and x dtype must be same.");
@@ -127,40 +127,40 @@ aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
     }
     
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor != nullptr, return ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     
-    auto gradYContiguous = l0op::Contiguous(gradY, uniqueExecutor);
-    auto xContiguous = l0op::Contiguous(x, uniqueExecutor);
-    auto gradXContiguous = l0op::Contiguous(gradX, uniqueExecutor);
+    auto gradYContiguous = l0op::Contiguous(gradY, uniqueExecutor.get());
+    auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
+    auto gradXContiguous = l0op::Contiguous(gradX, uniqueExecutor.get());
     
-    aclTensor* topkWeightContiguous = nullptr;
+    const aclTensor* topkWeightContiguous = nullptr;
     if (topkWeightOptional != nullptr) {
-        topkWeightContiguous = l0op::Contiguous(topkWeightOptional, uniqueExecutor);
+        topkWeightContiguous = l0op::Contiguous(topkWeightOptional, uniqueExecutor.get());
     }
     
-    aclTensor* yOriginContiguous = nullptr;
+    const aclTensor* yOriginContiguous = nullptr;
     if (yOriginOptional != nullptr) {
-        yOriginContiguous = l0op::Contiguous(yOriginOptional, uniqueExecutor);
+        yOriginContiguous = l0op::Contiguous(yOriginOptional, uniqueExecutor.get());
     }
     
-    aclTensor* groupIndexContiguous = nullptr;
+    const aclTensor* groupIndexContiguous = nullptr;
     if (groupIndexOptional != nullptr) {
-        groupIndexContiguous = l0op::Contiguous(groupIndexOptional, uniqueExecutor);
+        groupIndexContiguous = l0op::Contiguous(groupIndexOptional, uniqueExecutor.get());
     }
     
-    aclTensor* gradWeightContiguous = nullptr;
+    const aclTensor* gradWeightContiguous = nullptr;
     if (gradWeightOptional != nullptr) {
-        gradWeightContiguous = l0op::Contiguous(gradWeightOptional, uniqueExecutor);
+        gradWeightContiguous = l0op::Contiguous(gradWeightOptional, uniqueExecutor.get());
     }
     
     auto [gradXOut, gradWeightOut] = l0op::SwigluGroupQuantGrad(
         gradYContiguous, xContiguous, topkWeightContiguous, yOriginContiguous,
-        groupIndexContiguous, clampValue, uniqueExecutor);
+        groupIndexContiguous, clampValue, uniqueExecutor.get());
     
-    CHECK_RET(gradXOut != nullptr, return ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(gradXOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor->MoveTo(executor);
+    uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
 
@@ -170,8 +170,8 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
     OP_CHECK_NULL(workspaceSize == 0 ? nullptr : workspace, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(executor, return ACLNN_ERR_PARAM_NULLPTR);
     
-    auto ret = executor->RunKernel<void>(stream);
-    CHECK_RET(ret == ACLNN_SUCCESS, return ret);
+    auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     
     return ACLNN_SUCCESS;
 }

@@ -120,7 +120,7 @@ inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-    size_t outputNum = context->GetOutputShapeNum();
+size_t outputNum = context->GetOutputShapeNum();
     if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX) {
         auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
         if (gradWeightDesc != nullptr) {
@@ -271,8 +271,7 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
     }
     
     auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
-    
-    size_t outputNum = context->GetOutputShapeNum();
+size_t outputNum = context->GetOutputShapeNum();
     if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX && topkWeightShape != nullptr) {
         auto gradWeightShape = context->GetOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
         
