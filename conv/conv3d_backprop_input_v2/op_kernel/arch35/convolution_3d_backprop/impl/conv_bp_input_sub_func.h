@@ -203,7 +203,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf *self)
         self->ctx.dstB2Stride_ = self->ctx.blockBaseN_ * blockSize;
     } else {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            if constexpr (kSCoutFullLoad) {
+            if (kSCoutFullLoad) {
                 if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
                     self->ctx.load2dv2_.srcStride = self->ctx.blockBaseN_;
                 } else {
@@ -321,7 +321,7 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<
     uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if constexpr (kSCoutFullLoad) {  // B1全载时，在load2b2阶段完成子kernel重排
+        if (kSCoutFullLoad) {  // B1全载时，在load2b2阶段完成子kernel重排
             LoadToB2ForKernelSplitB1FullLoad(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, l0b);
         } else {
             LoadToB2ReverseOnlyCommon(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);

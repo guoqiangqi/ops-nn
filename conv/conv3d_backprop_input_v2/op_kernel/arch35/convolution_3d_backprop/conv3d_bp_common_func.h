@@ -216,7 +216,7 @@ static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
     uint64_t curKdIdx, uint32_t curStepKb, LocalTensor<typename Intf::SrcBT> &l0b, uint64_t kIdx)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if constexpr (kSCoutFullLoad) {
+        if (kSCoutFullLoad) {
             UpdateLoadToB2ParamsKForKernelSplit<Intf>(self, l0bKIdx);
         }
     } else {
@@ -248,7 +248,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         ComputeL1B<Intf, kSCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf, kSCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf, kSCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        if constexpr (hasBias) {
+        if (hasBias) {
             ComputeBTBias<Intf>(self);
         }
 

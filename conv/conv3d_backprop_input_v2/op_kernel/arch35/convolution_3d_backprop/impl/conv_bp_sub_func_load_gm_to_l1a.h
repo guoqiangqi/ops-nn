@@ -81,7 +81,7 @@ template <class Intf, bool kSCoutFullLoad>
 static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx, const uint32_t curCoutIdx, uint32_t &curCoutSize)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if constexpr (kSCoutFullLoad) {    // cout全载场景
+        if (kSCoutFullLoad) {    // cout全载场景
             curCoutSize = self->ctx.tiling_->singleCoreCout;
             return;
         }

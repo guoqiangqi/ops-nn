@@ -773,7 +773,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
 
-    if constexpr (hasBias) {
+    if (hasBias) {
         self->ctx.computeBiasOnce_ = false;
     }    
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
@@ -785,7 +785,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         while (self->template Iterate<sync, hasBias, false>(false)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
-            if constexpr (hasBias) {
+            if (hasBias) {
                 if (computeBiasTimes > 0) {
                     self->ctx.computeBiasOnce_ = false;
                     computeBiasTimes -= 1;
@@ -1036,7 +1036,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if constexpr (hasBias) {
+        if (hasBias) {
             if (!self->ctx.enableSplitK_) {
                 self->ctx.computeBiasOnce_ = false;
             }
