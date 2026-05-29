@@ -96,7 +96,9 @@ public:
         int64_t calcRowNumRemain = calcRowNum;
         for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx += ubFactorN_) {
             int64_t calcRowNumSub = Min(ubFactorN_, calcRowNumRemain);
+            PipeBarrier<PIPE_ALL>();
             SubProcess(rowIdx, calcRowNumSub);
+            PipeBarrier<PIPE_ALL>();
             calcRowNumRemain -= ubFactorN_;
         }
         if (calcRowNum > 0) {
@@ -124,6 +126,7 @@ public:
 
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
         uint16_t loopRow = calcRowNumSub;
+        PipeBarrier<PIPE_ALL>();
 
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
@@ -150,8 +153,9 @@ public:
                 }
             }
         }
-
+        PipeBarrier<PIPE_ALL>();
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
+        PipeBarrier<PIPE_ALL>();
         LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
         LocalTensor<T_SCALES_X> scalesXLocal;
         LocalTensor<T_OFFSET_X> offsetXLocal;
@@ -226,6 +230,7 @@ public:
                 }
             }
         }
+        PipeBarrier<PIPE_ALL>();
         inQueueDy_.FreeTensor(dyLocal);
         inQueueX_.FreeTensor(xLocal);
         inQueueRstd_.FreeTensor(rstdLocal);
@@ -347,6 +352,7 @@ public:
                 }
             }
         }
+        PipeBarrier<PIPE_ALL>();
         uint32_t srcShape[2] = {uint32_t(rows), uint32_t(colsAlign2VL_)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstLocal, srcLocal, srcShape, false);
     }
