@@ -104,7 +104,7 @@ void ScatterNdCommonSimtSortTiling::CalcTilingWhenSpacious(int64_t halfUbSize, i
     afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
     indicesFactor_ = halfUbSize / (updateAlignSize + indicesAlignSize);
     int64_t restSize = static_cast<int64_t>(-1);
-    while (restSize <= 0) {
+    while (restSize <= 0 && indicesFactor_ > 1) {
         int64_t occupy = Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
                         Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) +
                         Ops::Base::CeilAlign(indicesFactor_ * indicesDtypeCastSize, ubBlock) +
