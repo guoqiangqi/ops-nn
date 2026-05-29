@@ -15,11 +15,6 @@
 
 namespace optiling {
 
-static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -27,6 +22,11 @@ static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
+}
+
+static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(ForeachCopy)
