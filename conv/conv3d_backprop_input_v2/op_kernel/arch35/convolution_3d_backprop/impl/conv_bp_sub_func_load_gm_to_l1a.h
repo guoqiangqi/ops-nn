@@ -56,7 +56,12 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
         }
 
         if (self->ctx.tiling_->backpropPadRight < 0) {
-            uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+            uint32_t woExpand;
+            if (unlikely(self->ctx.tiling_->wo == 1)) {
+                woExpand = self->ctx.tiling_->strideW;
+            } else {
+                woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
+            }
             uint32_t woEnd = DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW);
             self->ctx.load3d_.padList[1] = woExpand + self->ctx.tiling_->backpropPadRight - ((woEnd - 1) * self->ctx.tiling_->strideW + 1);
         } else {
@@ -270,7 +275,12 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
-    uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    uint32_t woExpand;
+    if (unlikely(self->ctx.tiling_->wo == 1)) {
+        woExpand = self->ctx.tiling_->strideW;
+    } else {
+        woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
+    }
     bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
     uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ? 
                        DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) : 0;
@@ -322,7 +332,12 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
     }
     CalcCurCoutSizeA1(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
-    uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    uint32_t woExpand;
+    if (unlikely(self->ctx.tiling_->wo == 1)) {
+        woExpand = self->ctx.tiling_->strideW;
+    } else {
+        woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
+    }
     uint32_t woStart = 0;
     uint32_t woEnd = DivCeil(woExpand, self->ctx.tiling_->strideW);
     bool resetWoExpand = false;
