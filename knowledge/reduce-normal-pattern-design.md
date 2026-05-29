@@ -144,6 +144,15 @@ framework 默认假设 host 端只读输入张量的 shape / dtype；要让 fram
 1. **fp sum / mean 累加结合律**：严格不满足，工程上认了；二分树顺序差异可能造成 ULP 级误差。max/min/prod/any/all/int sum 严格满足结合律。
 2. **any/all 的 bool 存储**：CANN 中 bool = uint8 / 1B，BS_INPUT=32（不是 16/8）。
 
+### 1.5 Infershape
+
+详见 [[reduce-op-infershape-design]]。要点：
+
+- axes 解析与本文 §1.1 完全一致（空 axes → `[0..rank-1]`；越界 / 重复 axes 同步报错）
+- `keep_dims` OPTIONAL 时按 `op_def .Bool(default)` 兜底，不要 `OP_CHECK_NULL`
+- unknown rank 透传 `SetUnknownRank`
+- 空 tensor 不在 infershape 端短路（output shape 自然带 0 维，由本文 §十二 tiling / kernel 端处理）
+
 ---
 
 ## 二、整体思路
@@ -1187,6 +1196,83 @@ for r0 in [0, R0.i):
 
 A2/A3 不能用 Loop 模式时，要再加 2 层 host for（外加 R1、R2 两层），共 3 层 host for + 1 次 DataCopyPad。
 
+#### 8.3.4 完整 CopyIn 调用骨架（Loop 模式 set/reset + host for）
+
+§8.3.2 / §8.3.3 只给了字段取值；本节给出把任意 K 根 UB 轴装入的完整调用结构。核心：UB 轴从内到外排好后，前 4 根映射到 DataCopyPad + Loop 模式字段，第 5 根及更外用 host for 拆。
+
+```cpp
+// ubAxes[0..K)：BuildUBAxes 产出，out[0]=burst 尾轴（最内 stride 1），out[K-1]=UB 内最外
+// 每根含 {gmIdx, ubSize(actual), paddedSize, gmStride}
+void DoCopyInTile(int64_t baseGmOff, int64_t aLen, int64_t rLen, LocalTensor<D_T>& preIn) {
+    UBAxisDesc ubAxes[MAX_AXIS];
+    const int32_t K = BuildUBAxes(aLen, rLen, ubAxes);
+    const int64_t dt = sizeof(D_T);
+
+    // padding：isPad=true 触发行尾补齐，填充值用 Reducer::pad_value（reducer-agnostic）
+    DataCopyPadExtParams<D_T> padParams{/*isPad=*/true, 0, 0, Reducer::pad_value};
+
+    // ── 第 1 根 → blockLen；行内 padding 由 paddedSize 决定 dstStride ──
+    DataCopyExtParams ext;
+    ext.blockLen  = ubAxes[0].ubSize * dt;                              // 有效字节
+    int64_t copyPadBytes = CeilAlign(ext.blockLen, 32);                 // HW 实际占行（32B 粒度）
+    ext.dstStride = (ubAxes[0].paddedSize * dt - copyPadBytes) / 32;    // partial chunk 时 > 0
+
+    // ── 第 2 根 → blockCount；srcStride = gap(尾→头)，减一次 blockLen ──
+    if (K >= 2) {
+        ext.blockCount = ubAxes[1].ubSize;
+        ext.srcStride  = ubAxes[1].gmStride * dt - ext.blockLen;        // gap 语义
+    } else {
+        ext.blockCount = 1;
+        ext.srcStride  = 0;
+    }
+
+    // ── UB 每层字节步长：ubStride[0]=dt；ubStride[k]=ubStride[k-1]×paddedSize[k-1] ──
+    int64_t ubStride[MAX_AXIS];
+    ubStride[0] = dt;
+    for (int32_t i = 1; i < K; ++i) ubStride[i] = ubStride[i-1] * ubAxes[i-1].paddedSize;
+
+    // ── 第 3/4 根 → loop1/loop2；loop*Stride = advance(头→头)，直接 axisStride×dt ──
+    LoopModeParams lp{};        // 全 0
+    if (K >= 3) {
+        lp.loop1Size      = ubAxes[2].ubSize;
+        lp.loop1SrcStride = ubAxes[2].gmStride * dt;                    // advance 语义
+        lp.loop1DstStride = ubStride[2];
+        lp.loop2Size      = 1;     // ★ 哪怕外层不用也必须 ≥ 1，否则整批搬运 0 次
+    }
+    if (K >= 4) {
+        lp.loop2Size      = ubAxes[3].ubSize;
+        lp.loop2SrcStride = ubAxes[3].gmStride * dt;
+        lp.loop2DstStride = ubStride[3];
+    }
+
+    const bool useLoopMode = (K >= 3);
+    if (useLoopMode) SetLoopModePara(lp, DataCopyMVType::OUT_TO_UB);    // ★ 调用前 set
+
+    // ── 第 5 根及更外 → host for 拆；K≤4 时 outerProd=1，循环一次 ──
+    int64_t outerProd = 1;
+    for (int32_t k = 4; k < K; ++k) outerProd *= ubAxes[k].ubSize;
+    for (int64_t flat = 0; flat < outerProd; ++flat) {
+        int64_t addGm = 0, addUbBytes = 0, cur = flat;
+        for (int32_t k = 4; k < K; ++k) {
+            int64_t ix = cur % ubAxes[k].ubSize; cur /= ubAxes[k].ubSize;
+            addGm      += ix * ubAxes[k].gmStride;
+            addUbBytes += ix * ubStride[k];
+        }
+        DataCopyPad(preIn[addUbBytes / dt], xGm[baseGmOff + addGm], ext, padParams);
+    }
+
+    if (useLoopMode) ResetLoopModePara(DataCopyMVType::OUT_TO_UB);      // ★ 调用后 reset，成对出现
+}
+```
+
+要点：
+
+- **set / reset 必须成对**：`SetLoopModePara` 改的是全局搬运状态，漏 `ResetLoopModePara` 会污染后续 DataCopyPad。仅 `K ≥ 3`（用到 Loop 模式）时才 set/reset。
+- **`loop2Size` 兜底**：`K == 3` 时 loop2 不用，但必须填 `1`——填 0 会让整批搬运 0 次（HW 把 loop2Size 当外层循环计数，0 次=不搬）。
+- **两种 stride 语义不可混**（§8.3.1）：`ext.srcStride`（blockCount 维）是 **gap**（尾→头，减一次 blockLen）；`lp.loop*SrcStride`（loop 维）是 **advance**（头→头，直接 `axisStride × dt`）。
+- **行内 padding 走 `dstStride`**：当 split 轴是 burst 尾轴且 partial（`paddedSize > ubSize`）时 `ext.dstStride > 0`，让 UB 行宽对齐到 paddedSize；否则为 0。
+- 完整 stride 单位（byte vs datablock）与边界例见 [[DataCopyPad_detail]] §5.5 / §八。
+
 
 ---
 
@@ -1200,6 +1286,8 @@ preInBuf  (TQue VECIN,   N_pre_reuse 复用槽（开 DB）+ N_pre_parallel 并�
                                               //  tail A → [R_bundle, A_bundle]），burst 尾轴方向按 block 对齐 padding 由 MTE 完成
 tmpBuf    (TBuf VECCALC, 2 份, fp32)                         // needs_bisection=true：主+尾，Phase A 用
                                               // needs_bisection=false：slot 0 承载 Reduce src，slot 1 是 Reduce dst（与 cacheBuf 是两块不同 buffer）
+                                              // 注：2 份成立的前提是 ReduceXxx 用 isReuseSource=true（src 被 API 当 scratch，靠下一轮 CopyIn 覆盖）。
+                                              //     若需保留 src → isReuseSource=false + 独立 sharedTmpBuffer，tmpBuf 变 3 份（详见 §11.2）
 cacheBuf  (TBuf VECCALC, 1 份, 16KB, fp32)                   // 两路都分配 16 KB；语义随 needs_bisection 变化：
                                               //   needs_bisection=true：bisection 缓存树（cacheCount 层 × aTotal lane，§7.3 算法）
                                               //   needs_bisection=false：临时累加器（仅前 aTotal × 4B lane 实际使用，剩余 lane 闲置）
@@ -1769,9 +1857,13 @@ __aicore__ inline void ReduceMaxOnTmpBuf0(...) {
 | 约束 | 含义 | 在 normal 模板下的体现 |
 |------|------|--------------------|
 | **src / dst 地址不可重叠** | 同一 ub 起点不能既作 src 又作 dst | 本骨架用 `src = tmpBuf[0]`、`dst = tmpBuf[1]`，两块独立 TBuf |
-| **sharedTmpBuffer 与 src/dst 不可重叠** | sharedTmpBuffer 是 API 内部 scratch | 若调"自动分配 sharedTmpBuffer"的重载（内部 PopStackBuffer），不需用户管；若调用提供 buffer 的重载，必须给独立 buffer |
+| **sharedTmpBuffer 与 src/dst 不可重叠** | sharedTmpBuffer 是 API 内部 scratch | 本骨架走 `isReuseSource=true` + 自动分配重载（内部 PopStackBuffer），src 即 scratch、不需用户管。若改 `isReuseSource=false` 且要保留 src，必须传一块 ≥ srcTensor 的独立 fp32 buffer（与 src/dst 不重叠）→ tmpBuf 从 2 份变 3 份 |
 | **不处理累加溢出** | 大数值 / 长 R 累加可能 overflow | fp16/bf16 输入必须先 Cast 到 fp32 做 reduce；中间 tmpBuf 永远是 fp32 |
 | **`srcInnerPad` 参数** | true = 最内层轴数据按 32B 对齐填充 | tail R 路径必须传 `true`；**Generic + tail R** 还需按 §11.3 决策表调 `ClearInnerBurstTailPadVf` 清行 pad（Fast 算子不调）；tail A 路径可填 `true` 也可 `false`（最内 A 是输出方向、对齐 padding 不影响 reduce 结果） |
+
+> **`isReuseSource` 与 src 保留**：本骨架用 `isReuseSource=true`——API 把 src（tmpBuf[0]）当内部 scratch，**调用后 src 内容失效**。normal 模板下这没问题：下一轮 CopyIn → CastSquare 会重新覆盖 tmpBuf[0]，从不在 Reduce 之后复读 src。
+>
+> **若算子在 Reduce 之后还要复用 src**（如 reduce 结果要和原始 src 再做 elewise），必须改成 `isReuseSource=false` 并显式传入 `sharedTmpBuffer`（重载1），大小 ≥ srcTensor、dtype = fp32、且**与 src / dst 地址不重叠**。这意味着 tmpBuf 要从 2 份增加到 3 份（src / dst / sharedTmpBuffer），§四 tilingdata、§5.0.3 UB 预算、§九 layout 需同步加一份。
 
 `srcShape` 是 `uint32_t[2] = {外层维, 内层维}`，对应 UB 物理布局：
 
@@ -2107,6 +2199,8 @@ __aicore__ inline void ProcessOneRChunk(
     }
     DataCopyPad(tmpBuf[slot], gm_ + GmOffset(idx, rIdx), params,
                 /*isPad=*/true, /*paddingValue=*/Reducer::pad_value);
+    // ↑ 此处按 ≤2 轴（blockLen+blockCount）示意；UB 内含 ≥3 根轴时，
+    //   外层 R/A bundle 走 SetLoopModePara(loop1/2Size) + host for，完整骨架见 §8.3.4
 
     pre_elewise(tmpBuf[slot]);              // CastSquare / CastExp / 恒等等，视算子
 
@@ -3050,3 +3144,4 @@ private:
 - Group 模板（借 R 开多核 + workspace + SyncAll）：本设计不覆盖，后续单独沉淀
 - AscendC ReduceXxx 系列 API：见 `adv_api/reduce/reduce.h`（`ReduceSum` / `ReduceMax` / `ReduceMin` / `ReduceProd` / `ReduceAny` / `ReduceAll`）
 - 具体 reducer 算子设计文档建议引用本文 §1.3 接口签名，把 reducer policy 类（`identity` / `combine` / `pad_value` / `post_op` / `needs_bisection`）作为算子特化的核心扩展点
+- Infershape 设计（axes 解析 / 空 axes 语义 / `keep_dims` 默认值 / `Ops::Base::ReduceDims*` helper / 与本文 §1.1 axes 处理一致的契约）：见 [[reduce-op-infershape-design]]
