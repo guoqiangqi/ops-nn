@@ -31,10 +31,10 @@ static ge::graphStatus Tiling4ForeachAbsTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
+static ge::graphStatus Tiling4ForeachSignTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_COPY_OP_CODE) != ge::GRAPH_SUCCESS) {
+    if (tilingObject.Init(FOREACH_SIGN_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
@@ -236,13 +236,13 @@ static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* co
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* context)
+static ge::graphStatus Tiling4ForeachReciprocalTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ROUND_OFF_NUM_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
+    if (tilingObject.Init(SOLO_NEG_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return tilingObject.RunBigScalarKernelTiling();
+    return tilingObject.RunBigKernelTiling();
 }
 
 
@@ -252,15 +252,23 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachSubScalarListTiling(gert::TilingContext* context)
+static ge::graphStatus Tiling4ForeachTanTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SUB_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
+    if (tilingObject.Init(FOREACH_TAN_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus Tiling4ForeachTanhTiling(gert::TilingContext* context)
+{
+    ForeachCommonTiling tilingObject(context);
+    if (tilingObject.Init(FOREACH_TANH_OP_CODE) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return tilingObject.RunBigKernelTiling();
+}
 
 static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
 {
@@ -354,8 +362,8 @@ IMPL_OP_OPTILING(ForeachAbs)
     .Tiling(Tiling4ForeachAbsTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachCopy)
-    .Tiling(Tiling4ForeachCopyTiling)
+IMPL_OP_OPTILING(ForeachSign)
+    .Tiling(Tiling4ForeachSignTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachAcos)
@@ -462,20 +470,29 @@ IMPL_OP_OPTILING(ForeachPowScalarList)
     .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachRoundOffNumber)
-    .Tiling(Tiling4ForeachRoundOffNumberTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+IMPL_OP_OPTILING(ForeachReciprocal)
+    .Tiling(Tiling4ForeachReciprocalTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
+IMPL_OP_OPTILING(ForeachSigmoid)
+    .Tiling(Tiling4ForeachSigmoidTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
+IMPL_OP_OPTILING(ForeachSin)
+    .Tiling(Tiling4ForeachSinTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachSinh)
+    .Tiling(Tiling4ForeachSinhTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachSubScalarList)
-    .Tiling(Tiling4ForeachSubScalarListTiling)
+IMPL_OP_OPTILING(ForeachTan)
+    .Tiling(Tiling4ForeachTanTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 
 
 IMPL_OP_OPTILING(ForeachZeroInplace)
