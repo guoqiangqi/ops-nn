@@ -120,15 +120,12 @@ inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-size_t outputNum = context->GetOutputShapeNum();
-    if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX) {
-        auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
-        if (gradWeightDesc != nullptr) {
-            auto gradWeightDtype = gradWeightDesc->GetDataType();
-            if (gradWeightDtype != ge::DataType::DT_FLOAT) {
-                OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
-                return ge::GRAPH_FAILED;
-            }
+auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
+    if (gradWeightDesc != nullptr) {
+        auto gradWeightDtype = gradWeightDesc->GetDataType();
+        if (gradWeightDtype != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
+            return ge::GRAPH_FAILED;
         }
     }
     
@@ -271,8 +268,7 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
     }
     
     auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
-size_t outputNum = context->GetOutputShapeNum();
-    if (outputNum > OUTPUT_GRAD_WEIGHT_INDEX && topkWeightShape != nullptr) {
+    if (topkWeightShape != nullptr) {
         auto gradWeightShape = context->GetOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
         
         size_t gradWeightDimNum = gradWeightShape->GetStorageShape().GetDimNum();
@@ -402,12 +398,12 @@ inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
     
     uint32_t totalTiles = truncValue * numHTiles;
     
-    tilingParam.tileTokens = tileTokens;
-    tilingParam.tileH = tileH;
-    tilingParam.numHTiles = numHTiles;
-    tilingParam.totalTiles = totalTiles;
-    tilingParam.usedCoreNum = usedCoreNum;
-    tilingParam.tokensPerCore = tokensPerCore;
+    tilingData.set_tileTokens(tileTokens);
+    tilingData.set_tileH(tileH);
+    tilingData.set_numHTiles(numHTiles);
+    tilingData.set_totalTiles(totalTiles);
+    tilingData.set_usedCoreNum(usedCoreNum);
+    tilingData.set_tokensPerCore(tokensPerCore);
 }
 
 inline void SetTilingData(SwigluGroupQuantGradTilingParam &tilingParam, SwigluGroupQuantGradTilingData &tilingData)
