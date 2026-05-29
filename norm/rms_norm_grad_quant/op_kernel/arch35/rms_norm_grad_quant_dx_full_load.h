@@ -176,6 +176,7 @@ public:
                 int64_t cols = colsAlignBlock_;
                 int64_t colsAlignHiFP8 = colsAlignHiFP8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                MaskReg maskRegB8 = CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::Q>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
                 Muls(meanReg, meanReg, avgFactor1_, maskReg);
@@ -211,7 +212,7 @@ public:
                             (AscendC::MicroAPI::RegTensor<uint16_t>&)dxRegHif8, (AscendC::MicroAPI::RegTensor<uint32_t>&)dxRegHif8);
                         AscendC::MicroAPI::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
                             (AscendC::MicroAPI::RegTensor<uint8_t>&)dxRegHif8, (AscendC::MicroAPI::RegTensor<uint16_t>&)dxRegHif8);
-                        DataCopy<T_DX>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                        DataCopy<T_DX>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskRegB8);
                     } else if constexpr(IsSameType<T_DX, int8_t>::value){
                         RegTensor<T_DX> dxRegInt8;
                         RegTensor<half> dxRegFp16;
