@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "inplace_index_fill_struct.h"
+#include "inplace_index_fill_common.h"
 #include "simt_api/asc_simt.h"
 
 namespace InplaceIndexFillSimt {
@@ -45,15 +46,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void InplaceIndexFil
     __gm__ T_X* x, __gm__ INDEX_TYPE* indices, T_X value,
     COM_T total_num, COM_T p, COM_T n, COM_T q,
     COM_T slice_size, COM_T shift, COM_T magic,
-    COM_T shift_q, COM_T magic_q);
-
-// ComputeByN (路径B): 稠密场景，按 N*P*Q 顺序遍历
-// 每个线程从线性索引 i 反算 nIdx，查 mask[nIdx]，若为 1 则顺序写 x[i]=value
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void InplaceIndexFillSimtComputeByN(
-    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
-    COM_T total_num, COM_T p, COM_T n, COM_T q,
-    COM_T shift_n, COM_T magic_n,
     COM_T shift_q, COM_T magic_q);
 
 // ============================================================================
@@ -118,23 +110,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void InplaceIndexFil
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::BuildIndicesMask(GM_ADDR workspace)
 {
-    // 将 workspace 内存设置为 mask 的 GlobalTensor，大小为 N 字节
     int64_t n = tilingData_->n;
-    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), n * sizeof(int8_t));
-
-    // 多核并行将 mask 初始化为全 0
-    constexpr int64_t ALIGN_SIZE = 32;
-    int64_t perCore = ((n + blockNum_ - 1) / blockNum_ + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
-    int64_t start = blockIdx_ * perCore;
-    if (start < n) {
-        int64_t len = (start + perCore <= n) ? perCore : ((n - start + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE);
-        GlobalTensor<int8_t> maskSlice;
-        maskSlice.SetGlobalBuffer((__gm__ int8_t*)(workspace) + start, len);
-        InitOutput<int8_t>(maskSlice, len, int8_t(0));
-    }
-
-    // 核间同步：确保所有核看到 mask 已初始化完毕
-    SyncAll();
+    InplaceIndexFillCommon::InitMaskZero(maskGm_, workspace, n, blockIdx_, blockNum_);
 
     // 所有核并行填充 mask
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);
@@ -221,10 +198,10 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
         GetUintDivMagicAndShift(magic_q, shift_q, q);
 
         // 调用路径B的 SIMT 核函数
-        Simt::VF_CALL<InplaceIndexFillSimtComputeByN<T_X, INDEX_TYPE, COM_T>>(
+        Simt::VF_CALL<InplaceIndexFillCommon::MaskBasedFillSimt<T_X, INDEX_TYPE, COM_T>>(
             Simt::Dim3{SIMT_THREAD_NUM},
             x, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
-            fillValue, process_num, p, n, q,
+            fillValue, process_num, n,
             shift_n, magic_n, shift_q, magic_q);
     }
 }
@@ -273,41 +250,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void InplaceIndexFil
         COM_T offset = pIdx * n * q + nIdx * q + qOffset;
         // 写入填充值（随机写）
         x[offset] = value;
-    }
-}
-
-// ============================================================================
-// 路径B 核函数：ComputeByN
-// 适用于稠密场景（indicesNum 接近或超过 N）
-// 遍历空间：N * P * Q（即 x 的全部元素）
-// ============================================================================
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void InplaceIndexFillSimtComputeByN(
-    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
-    COM_T total_num, COM_T p, COM_T n, COM_T q,
-    COM_T shift_n, COM_T magic_n,
-    COM_T shift_q, COM_T magic_q)
-{
-    // 计算全局线程 ID 和总线程数
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
-
-    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
-        // 从线性索引 i 反算 nIdx：
-        // x 的布局是 [P, N, Q]，即 i = pIdx * N * Q + nIdx * Q + qIdx
-        // 先算 pnIdx = i / Q（得到 pIdx*N + nIdx）
-        COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
-        // 再算 pIdx = pnIdx / N
-        COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
-        // nIdx = pnIdx - pIdx * N = pnIdx % N
-        COM_T nIdx = pnIdx - (pIdx * n);
-
-        // 查 mask 位图：如果 mask[nIdx]==0，说明该 n 位置不需要填充，跳过
-        if (mask[nIdx] == 0) {
-            continue;
-        }
-        // 顺序写：x[i] = value
-        x[i] = value;
     }
 }
 

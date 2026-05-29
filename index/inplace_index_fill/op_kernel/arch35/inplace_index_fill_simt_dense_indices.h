@@ -38,14 +38,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void SetMaskSimt(
     __gm__ int8_t* mask,
     COM_T processNum, COM_T n, int64_t length);
 
-// DenseIndicesCompute: 最终计算核函数（与路径B的ComputeByN相同）
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCompute(
-    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
-    COM_T total_num, COM_T n,
-    COM_T shift_n, COM_T magic_n,
-    COM_T shift_q, COM_T magic_q);
-
 // ============================================================================
 // 主类定义
 // ============================================================================
@@ -92,21 +84,7 @@ template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::InitMask(GM_ADDR workspace)
 {
     int64_t n = tilingData_->n;
-    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), n * sizeof(int8_t));
-
-    // 多核并行将 mask 初始化为全 0
-    constexpr int64_t ALIGN_SIZE = 32;
-    int64_t perCore = ((n + blockNum_ - 1) / blockNum_ + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
-    int64_t start = blockIdx_ * perCore;
-    if (start < n) {
-        int64_t len = (start + perCore <= n) ? perCore : ((n - start + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE);
-        GlobalTensor<int8_t> maskSlice;
-        maskSlice.SetGlobalBuffer((__gm__ int8_t*)(workspace) + start, len);
-        InitOutput<int8_t>(maskSlice, len, int8_t(0));
-    }
-
-    // 核间同步
-    SyncAll();
+    InplaceIndexFillCommon::InitMaskZero(maskGm_, workspace, n, blockIdx_, blockNum_);
 }
 
 // ============================================================================
@@ -273,33 +251,6 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 }
 
 // ============================================================================
-// DenseIndicesCompute：最终计算核函数（顺序遍历 + mask 判断）
-// ============================================================================
-template <typename T_X, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void DenseIndicesCompute(
-    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
-    COM_T total_num, COM_T n,
-    COM_T shift_n, COM_T magic_n,
-    COM_T shift_q, COM_T magic_q)
-{
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
-
-    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
-        // 从线性索引反算 nIdx
-        COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
-        COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
-        COM_T nIdx = pnIdx - (pIdx * n);
-        // 查 mask
-        if (mask[nIdx] == 0) {
-            continue;
-        }
-        // 顺序写
-        x[i] = value;
-    }
-}
-
-// ============================================================================
 // Process：主流程
 // ============================================================================
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
@@ -323,7 +274,7 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
     COM_T magic_q = 0;
     GetUintDivMagicAndShift(magic_q, shift_q, q);
 
-    Simt::VF_CALL<DenseIndicesCompute<T_X, INDEX_TYPE, COM_T>>(
+    Simt::VF_CALL<InplaceIndexFillCommon::MaskBasedFillSimt<T_X, INDEX_TYPE, COM_T>>(
         Simt::Dim3{SIMT_THREAD_NUM},
         x, (__gm__ int8_t*)maskGm_.GetPhyAddr(),
         fillValue, process_num, n,

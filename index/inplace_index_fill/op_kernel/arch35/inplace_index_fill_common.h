@@ -152,4 +152,58 @@ __aicore__ inline uint32_t SortAndUnique(LocalTensor<INDEX_TYPE> sortedOut, Loca
 }
 
 } // namespace InplaceIndexFillDenseIndices
+
+// ============================================================================
+// 公共函数：InitMask 和 MaskBasedFillSimt
+// 被 SIMT 模板和 DenseIndices 模板共用
+// ============================================================================
+namespace InplaceIndexFillCommon {
+using namespace AscendC;
+using InplaceIndexFill::SIMT_THREAD_NUM;
+
+// 多核并行将 mask 位图初始化为全 0，并执行核间同步
+__aicore__ inline void InitMaskZero(
+    GlobalTensor<int8_t>& maskGm, GM_ADDR workspace,
+    int64_t n, uint32_t blockIdx, uint32_t blockNum)
+{
+    maskGm.SetGlobalBuffer((__gm__ int8_t*)(workspace), n * sizeof(int8_t));
+
+    constexpr int64_t ALIGN_SIZE = 32;
+    int64_t perCore = ((n + blockNum - 1) / blockNum + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
+    int64_t start = blockIdx * perCore;
+    if (start < n) {
+        int64_t len = (start + perCore <= n) ? perCore : ((n - start + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE);
+        GlobalTensor<int8_t> maskSlice;
+        maskSlice.SetGlobalBuffer((__gm__ int8_t*)(workspace) + start, len);
+        InitOutput<int8_t>(maskSlice, len, int8_t(0));
+    }
+
+    SyncAll();
+}
+
+// 基于 mask 位图的顺序填充 SIMT 核函数
+// 遍历 P*N*Q，对 mask[nIdx]==1 的位置写入 value
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void MaskBasedFillSimt(
+    __gm__ T_X* x, __gm__ int8_t* mask, T_X value,
+    COM_T total_num, COM_T n,
+    COM_T shift_n, COM_T magic_n,
+    COM_T shift_q, COM_T magic_q)
+{
+    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
+
+    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
+        COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
+        COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
+        COM_T nIdx = pnIdx - (pIdx * n);
+        if (mask[nIdx] == 0) {
+            continue;
+        }
+        x[i] = value;
+    }
+}
+
+} // namespace InplaceIndexFillCommon
+
 #endif  // INPLACE_INDEX_FILL_COMMON_H

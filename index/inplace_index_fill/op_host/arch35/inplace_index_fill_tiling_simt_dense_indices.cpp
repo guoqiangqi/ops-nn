@@ -70,6 +70,9 @@ int64_t InplaceIndexFillTilingSimtDenseIndices::GetOptimalIndiceUBFactor(
     int64_t indicesUbFactor, int64_t indicesNum, int64_t n)
 {
     int64_t indicesFactor = std::min(indicesUbFactor, indicesNum);
+    if (indicesFactor <= 0) {
+        return indicesFactor;
+    }
 
     // 逐步缩小 indicesFactor，直到满足多核并行条件
     while (indicesFactor > INDICES_UB_FACTOR_MIN_THRESHOLD &&
@@ -128,28 +131,6 @@ ge::graphStatus InplaceIndexFillTilingSimtDenseIndices::DoOpTiling()
     DoIndicesTilingTask();
     SetTilingData();
 
-    return ge::GRAPH_SUCCESS;
-}
-
-// ============================================================================
-// GetWorkspaceSize：申请 workspace
-// ============================================================================
-ge::graphStatus InplaceIndexFillTilingSimtDenseIndices::GetWorkspaceSize()
-{
-    size_t sysWorkspaceSize = SYS_WORKSPACE_SIZE;
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    }
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    // workspace = N 字节（mask 位图）+ 系统 workspace
-    currentWorkspace[0] = (inputData.dimSize * sizeof(int8_t)) + sysWorkspaceSize;
-
-    // 核间同步模式
-    context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
 }
 
