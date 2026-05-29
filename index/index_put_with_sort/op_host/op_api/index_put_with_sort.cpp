@@ -13,11 +13,7 @@
  * \brief
  */
 
-<<<<<<< HEAD
-#include "op_api/index_put_with_sort.h"
-=======
- #include "../../common/op_api/index_put_with_sort.h"
->>>>>>> 4b160ed9b... re-construct the path
+#include "index/common/op_api/index_put_with_sort.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"

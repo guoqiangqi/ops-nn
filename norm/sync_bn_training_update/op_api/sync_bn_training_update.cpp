@@ -12,11 +12,7 @@
  * \file sync_bn_training_update.cpp
  * \brief
  */
-<<<<<<< HEAD
 #include "norm/common/op_api/sync_bn_training_update.h"
-=======
-#include "../../common/op_api/sync_bn_training_update.h"
->>>>>>> 9f426301f... import update
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"

@@ -9,11 +9,7 @@
  */
 
 #include "aclnn_max_pool3d_with_argmax_backward.h"
-<<<<<<< HEAD
 #include "pooling/common/op_api/max_pool3d_grad_with_argmax.h"
-=======
-#include "../../common/op_api/max_pool3d_grad_with_argmax.h"
->>>>>>> 9f426301f... import update
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/contiguous.h"

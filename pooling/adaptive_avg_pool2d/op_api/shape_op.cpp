@@ -8,11 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-<<<<<<< HEAD
 #include "pooling/common/op_api/shape_op.h"
-=======
-#include "../../common/op_api/shape_op.h"
->>>>>>> 9f426301f... import update
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
