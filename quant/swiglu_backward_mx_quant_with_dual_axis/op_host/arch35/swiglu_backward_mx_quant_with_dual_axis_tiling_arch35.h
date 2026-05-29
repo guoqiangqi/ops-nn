@@ -37,8 +37,8 @@ struct SwigluBackwardMxQuantWithDualAxisCompileInfo {
 };
 
 struct SwigluBackwardMxQuantWithDualAxisTilingParam {
-    int64_t totalCoreNum{0};    // 平台总核数（仅 tiling 侧使用）
-    int64_t usedCoreNum{0};     // 传给 kernel 的核数
+    int64_t totalCoreNum{0};
+    int64_t usedCoreNum{0};
     int64_t ubSize{0};
     int64_t roundMode{0};
     int64_t dstType{0};
@@ -53,8 +53,8 @@ struct SwigluBackwardMxQuantWithDualAxisTilingParam {
     int64_t dimNBlockNum{0};
     int64_t dimNTail{0};
     int64_t workspaceSize{0};
-    int64_t dtypeSize{2}; // 输入是fp16/bf16
-    int64_t dimBatch{1}; // 非group模式下batch数量
+    int64_t dtypeSize{2};
+    int64_t dimBatch{1};
     ge::DataType yDtype{ge::DT_UNDEFINED};
 };
 
