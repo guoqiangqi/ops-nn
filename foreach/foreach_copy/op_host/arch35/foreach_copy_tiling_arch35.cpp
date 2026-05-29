@@ -82,9 +82,7 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
             return ge::GRAPH_SUCCESS;
         }
     }
-    coreNum = 24;
-    ubSize = 1024 * 1024;
-    return ge::GRAPH_SUCCESS;
+    return ge::GRAPH_FAILED;
 }
 
 static ge::graphStatus ForeachCopyTilingFunc(gert::TilingContext* context)
