@@ -66,9 +66,9 @@ bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
         return false;
     }
 
-    if (!Conv3DBackpropFusionUtilsPass::InWhitelist(outShape, OUTPUT_SHAPE_WHITELIST) ||
-        !Conv3DBackpropFusionUtilsPass::InWhitelist(fltShape, FILTER_SHAPE_WHITELIST) ||
-        !Conv3DBackpropFusionUtilsPass::InWhitelist(srcDedyDesc.GetShape().GetDims(), DEDY_SHAPE_WHITELIST)) {
+    if (!Conv3DBackpropFusionUtilsPass::InWhitelist(outShape, outputShapeWhitelist) ||
+        !Conv3DBackpropFusionUtilsPass::InWhitelist(fltShape, filterShapeWhitelist) ||
+        !Conv3DBackpropFusionUtilsPass::InWhitelist(srcDedyDesc.GetShape().GetDims(), dedyShapeWhitelist)) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: shape not in whitelist");
         return false;
     }

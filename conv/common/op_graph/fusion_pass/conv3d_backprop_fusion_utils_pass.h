@@ -81,25 +81,6 @@ const std::vector<int32_t> FILTER_TRANSPOSE_PERM = {4, 3, 0, 1, 2};  // DHWCN ->
 const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};    // NDHWC -> NCDHW
 const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};  // NCDHW -> NDHWC
 
-// Shape白名单
-const std::vector<std::vector<int64_t>> OUTPUT_SHAPE_WHITELIST = {
-    {256, 1, 8, 8, 512},   {256, 1, 32, 32, 128}, {256, 1, 8, 8, 1024},  {256, 1, 16, 16, 256},
-    {256, 1, 64, 64, 64},  {256, 1, 32, 32, 256}, {256, 1, 64, 64, 128}, {256, 1, 128, 128, 3},
-    {256, 1, 16, 16, 512}, {64, 1, 32, 32, 128},  {64, 1, 64, 64, 32}
-};
-
-const std::vector<std::vector<int64_t>> FILTER_SHAPE_WHITELIST = {
-    {1, 4, 4, 512, 1037}, {1, 4, 4, 128, 269}, {1, 4, 4, 1024, 1037}, {1, 4, 4, 256, 525},
-    {1, 4, 4, 64, 141},   {1, 4, 4, 256, 781}, {1, 4, 4, 128, 397},   {1, 4, 4, 3, 205},
-    {1, 4, 4, 512, 1549}, {1, 5, 5, 128, 256}, {1, 5, 5, 32, 128}
-};
-
-const std::vector<std::vector<int64_t>> DEDY_SHAPE_WHITELIST = {
-    {256, 1, 4, 4, 1037},  {256, 1, 16, 16, 269}, {256, 1, 4, 4, 1037},  {256, 1, 8, 8, 525},
-    {256, 1, 32, 32, 141}, {256, 1, 16, 16, 781}, {256, 1, 32, 32, 397}, {256, 1, 64, 64, 205},
-    {256, 1, 8, 8, 1549},  {64, 1, 16, 16, 256},  {64, 1, 32, 32, 128}
-};
-
 // Conv3DBackpropInput算子类型
 const AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
 const AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
@@ -134,82 +115,32 @@ struct Conv3DBackpropDescInfo {
     TensorDesc outputDesc;
 };
 
-/**
- * Conv3DBackprop融合规则工具类
- * 提供Transpose创建、Shape计算、白名单检查等公共方法
- */
 class Conv3DBackpropFusionUtilsPass {
 public:
-    /**
-     * 计算Transpose后的Shape
-     * @param inputShape 输入Shape
-     * @param perm 转置排列
-     * @return 转置后的Shape
-     */
+
     static std::vector<int64_t> CalcTransposeShape(
         const std::vector<int64_t>& inputShape,
         const std::vector<int32_t>& perm);
 
-    /**
-     * NDHWC格式转NCDHW格式
-     * @param ndhwc NDHWC格式的Shape
-     * @return NCDHW格式的Shape
-     */
     static std::vector<int64_t> NdHwcToNcdhw(const std::vector<int64_t>& ndhwc);
 
-    /**
-     * 设置Placeholder节点的输出描述
-     * @param tensorHolder TensorHolder对象
-     * @param idx 输出索引
-     * @param desc Tensor描述
-     */
     static void SetPlaceholderDesc(
         EsTensorHolder& tensorHolder,
         int64_t idx,
         const TensorDesc& desc);
 
-    /**
-     * 检查Shape是否在白名单中
-     * @param shape 待检查的Shape
-     * @param whitelist 白名单列表
-     * @return 是否在白名单中
-     */
     static bool InWhitelist(
         const std::vector<int64_t>& shape,
         const std::vector<std::vector<int64_t>>& whitelist);
 
-    /**
-     * 检查SOC和Intrinsic是否支持
-     * @param supportSocList 支持的SOC列表
-     * @param npuArch 输出的NPU架构
-     * @return 是否支持
-     */
     static bool CheckSocAndIntrinsic(
         const std::map<std::string, NpuArch>& supportSocList,
         NpuArch& npuArch);
 
-    /**
-     * 检查数据类型是否支持
-     * @param dtype 数据类型
-     * @param supportedDtypes 支持的数据类型集合
-     * @return 是否支持
-     */
     static bool IsSupportedDtype(
         DataType dtype,
         const std::set<DataType>& supportedDtypes);
 
-    /**
-     * 创建Transpose节点
-     * @param builder Graph构建器
-     * @param input 输入Tensor
-     * @param perm 转置排列
-     * @param name 节点名称
-     * @param format 输出格式
-     * @param output 输出Tensor
-     * @param outDesc 输出Tensor描述
-     * @param opType 算子类型（用于日志）
-     * @return 是否成功创建
-     */
     static bool CreateTransposeNode(
         EsGraphBuilder& builder,
         const EsTensorHolder& input,
@@ -220,11 +151,6 @@ public:
         TensorDesc& outDesc,
         const AscendString& opType);
 
-    /**
-     * 数据类型转短字符串
-     * @param dtype 数据类型
-     * @return 短字符串表示
-     */
     static std::string DtypeToShortString(DataType dtype);
 };
 

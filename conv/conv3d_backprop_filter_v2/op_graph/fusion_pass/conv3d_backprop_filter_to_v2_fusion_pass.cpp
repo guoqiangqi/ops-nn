@@ -25,6 +25,14 @@ constexpr int64_t CONDICTION_DIVIDE_K = 16 * 32 * 32;
 const std::vector<int32_t> TRANSPOSE_PERM_NDHWC = {0, 2, 3, 4, 1};   // NCDHW -> NDHWC
 const std::vector<int32_t> TRANSPOSE_PERM_DHWCN = {2, 3, 4, 1, 0};   // NCDHW -> DHWCN
 
+void Conv3DBackpropFilterToV2FusionPass::GetInputIndex(int32_t& inputIdx0, int32_t& inputIdx1, int32_t& outBackpropIdx) const
+{
+    // FilterV2的输入索引：x(0), filter_size(1), out_backprop(2)
+    inputIdx0 = 0;      // x
+    inputIdx1 = 1;      // filter_size
+    outBackpropIdx = 2; // out_backprop
+}
+
 std::vector<int32_t> Conv3DBackpropFilterToV2FusionPass::GetDtypeCheckInputIndices() const
 {
     // FilterV2: 检查x（索引0）的dtype，filter_size是INT32/INT64不检查
@@ -187,7 +195,7 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     conv3dBackpropFilterV2Node->UpdateInputDesc(2, srcDedyDesc);
     
     EsTensorHolder finalY = conv3dBackpropFilterV2;
-    
+    conv3dBackpropFilterV2Node->UpdateOutputDesc(OUTPUT_INDEX, srcOutDesc);
     if (needTranspose) {
         // 需要Transpose：创建输出transpose
         if (!CreateOutputWithTranspose(builder, conv3dBackpropFilterV2, conv3dBackpropFilterV2Node, finalY)) {
@@ -195,7 +203,7 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
             return nullptr;
         }
     } 
-    conv3dBackpropFilterV2Node->UpdateOutputDesc(OUTPUT_INDEX, srcOutDesc);
+    
     return builder.BuildAndReset(std::vector<EsTensorHolder>{finalY});
 }
 
