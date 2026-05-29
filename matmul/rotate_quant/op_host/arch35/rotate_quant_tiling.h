@@ -20,9 +20,9 @@
 #include "op_host/tiling_base.h"
 #include "../../op_kernel/arch35/rotate_quant_tiling_data.h"
 
-namespace optiling {
-using namespace RotateQuantAptOpt;
-using Ops::NN::Optiling::TilingBaseClass;
+namespace Ops {
+namespace NN {
+namespace RotateQuant {
 
 struct RotateQuantAptCompileInfo {
     uint64_t ubSize{0};
@@ -36,23 +36,12 @@ struct RotateQuantAptCompileInfo {
     uint64_t cubeFreq{0};
 };
 
-enum class RoundModeList {
-    MODE_ROUND = 0,
-    MODE_FLOOR = 1,
-    MODE_CEIL = 2,
-    MODE_TRUNC = 3,
-    MODE_RINT = 4,
-    MODE_HYBRID = 5,
-    MODE_UNDEFINED = -1,
-};
-
 struct RotateQuantAptInfo {
-public:
     int64_t M = 0;
     int64_t N = 0;
     int64_t K = 0;
     int64_t nKRatio = 0;
-    uint64_t rotType = 0; // 旋转类型，1：单旋转，0：多旋转
+    uint64_t rotType = 0;
     float alpha = 0.0;
     float dstTypeMax = 0.0;
     int32_t axis = -1;
@@ -67,9 +56,9 @@ public:
     uint32_t realCoreNum = 0;
 };
 
-class RotateQuantAptTiling : public TilingBaseClass {
+class RotateQuantAptTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit RotateQuantAptTiling(gert::TilingContext* context) : TilingBaseClass(context) { InitCompileInfo(); };
+    explicit RotateQuantAptTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) { InitCompileInfo(); };
     ~RotateQuantAptTiling() override = default;
 
 protected:
@@ -96,10 +85,12 @@ protected:
     ge::graphStatus CalcTilingData();
     bool SetMatmulTiling();
 
-    RotateQuantAptTilingData tilingData_;
+    RotateQuantAptOpt::RotateQuantAptTilingData tilingData_;
     RotateQuantAptInfo inputParams_;
     RotateQuantAptCompileInfo compileInfo_;
     size_t tilingDataSize_ = 0;
 };
-} // namespace optiling
+} // namespace RotateQuant
+} // namespace NN
+} // namespace Ops
 #endif // __OP_HOST_ROTATE_QUANT_TILING_H__
