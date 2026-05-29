@@ -237,9 +237,9 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
 
     auto gammaDesc = context_->GetInputDesc(INPUT_INDEX_3);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
-    auto gammaDtype = gammaDesc->GetDataType();
-    if (gammaDtype != ge::DataType::DT_FLOAT && gammaDtype != dyDtype_) {
-        std::string dtypeMsg = ToString(gammaDtype);
+    gammaDtype_ = gammaDesc->GetDataType();
+    if (gammaDtype_ != ge::DataType::DT_FLOAT && gammaDtype_ != dyDtype_) {
+        std::string dtypeMsg = ToString(gammaDtype_);
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
             "The dtype of input gamma should be FLOAT or the same as the dtype of input dy");
         return ge::GRAPH_FAILED;
@@ -389,7 +389,31 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, static_cast<int64_t>(aivCoreNum_));
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
-    if (cols_ > DX_UB_FACTOR) {
+
+
+    uint64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
+    uint64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
+    uint64_t dxDtypeSize = 1;
+    uint64_t numColAlignFullLoad =
+        CeilDiv(cols_ * dyDtypeSize, static_cast<uint64_t>(blockSize)) * blockSize / dyDtypeSize;
+    uint64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<uint64_t>(blockSize)) * blockSize / dxDtypeSize;
+    uint64_t numColAlign2VL =
+        CeilDiv(cols_ * FLOATBYTESIZE, static_cast<uint64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
+    uint64_t powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
+    powerFactor = std::pow(LOG_2, powerFactor); // 公式保持一致add_rms_norm
+    uint64_t firstVcaddLength = CeilDiv(CeilDiv(powerFactor, vlFp32_), blockSize) * blockSize;
+    int64_t ubFactor;
+
+    // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize + scales + offsetX
+    ubFactor = (ubSize_ - RETAINED_SIZE_1K - numColAlignFullLoad * gammaDtypeSize) /     // gamma
+               (numColAlignFullLoad * dyDtypeSize * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM + // Dy + x
+                FLOATBYTESIZE * DOUBLE_BUFFER_NUM +                                      // rstd
+                numColAlignB8 * dxDtypeSize * DOUBLE_BUFFER_NUM +                        // dx
+                numColAlign2VL * FLOATBYTESIZE +                                         // reduceBuf
+                1 * FLOATBYTESIZE +                                                      // tmpSumBuf
+                firstVcaddLength * FLOATBYTESIZE);                                       // reduceTmpBuf
+
+    if (ubFactor < 1) {
         // tilingKey_ += DX_SPLIT_KEY;
         computeModeDx_ = ComputeModeDx::SPLIT_D;
         bodyPart_ = 1; // only for splitD
@@ -399,7 +423,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
             bodyPart_ = std::pow(TWO, powerofTwoValueDx);
         }
     } else {
-        bodyPart_ = 1;
+        bodyPart_ = powerFactor;
+        ubFactor_ = ubFactor;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -517,6 +542,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
     tilingData_.dxTilingData.blockFactorDx = blockFactorDx_;
     tilingData_.dxTilingData.bodyPart = bodyPart_;
     tilingData_.dxTilingData.usedCoreNumDx = usedCoreNumDx_;
+    tilingData_.dxTilingData.ubFactor = ubFactor_;
 
     tilingData_.blockSize = blockSize_;
     tilingData_.usedCoreNumDG = usedCoreNumDG_;

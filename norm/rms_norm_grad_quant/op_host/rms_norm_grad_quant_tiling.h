@@ -121,6 +121,7 @@ protected:
     int64_t rows_{0}; // A轴
     int64_t cols_{0}; // R轴
     int64_t blockFactorDx_{0};
+    int64_t ubFactor_{0};
     int64_t bodyPart_{0};
     int64_t colsPerCore_{0};
     int64_t rowsPerCore_{0};
@@ -156,6 +157,7 @@ protected:
     rms_norm_grad_quant::ComputeModeDgamma computeModeDgamma_;
 
     ge::DataType dyDtype_{ge::DataType::DT_FLOAT};
+    ge::DataType gammaDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};
     RmsNormGradQuantRegbaseTilingData tilingData_;
     ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
