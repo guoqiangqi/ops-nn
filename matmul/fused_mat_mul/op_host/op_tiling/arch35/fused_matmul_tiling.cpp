@@ -24,7 +24,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_host/tiling_key.h"
 #include "register/op_impl_registry.h"
-#include "matmul/common/op_host/op_tiling/log_format_util.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 using namespace optiling;

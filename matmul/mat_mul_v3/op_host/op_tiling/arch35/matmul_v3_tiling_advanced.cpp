@@ -22,7 +22,7 @@
 #include "./matmul_tiling_cfg.h"
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_strategy.h"
-#include "matmul/common/op_host/op_tiling/log_format_util.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 using namespace optiling;

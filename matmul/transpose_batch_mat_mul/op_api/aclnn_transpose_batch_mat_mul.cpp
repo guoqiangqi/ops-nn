@@ -17,7 +17,7 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "log/log.h"
-#include "matmul/common/op_host/op_tiling/log_format_util.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
