@@ -27,7 +27,7 @@ using namespace AscendC;
 
 // 处理bool类型的更新（无原子操作）
 template <uint8_t Mode, typename PARAMS_T>
-__simt_callee__ __aicore__ inline void ApplyBoolUpdate(PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
+__simt_callee__ __aicore__ inline void ApplyBoolUpdate(__gm__ PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
     if constexpr (Mode == MODE_MAX) {
         if (value > 0) {
             varGmAddr[varOffset] = value;
@@ -41,7 +41,7 @@ __simt_callee__ __aicore__ inline void ApplyBoolUpdate(PARAMS_T* varGmAddr, int6
 
 // 处理非bool类型的原子更新
 template <uint8_t Mode, typename PARAMS_T>
-__simt_callee__ __aicore__ inline void ApplyAtomicUpdate(PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
+__simt_callee__ __aicore__ inline void ApplyAtomicUpdate(__gm__ PARAMS_T* varGmAddr, int64_t varOffset, PARAMS_T value) {
     if constexpr (Mode == MODE_MAX) {
         Simt::AtomicMax(varGmAddr + varOffset, value);
     } else {
