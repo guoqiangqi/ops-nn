@@ -38,12 +38,7 @@
 #include <string>
 #include <vector>
 
-#include "ge/ge_utils.h"
-#include "common/inc/error_util.h"
-#include "es_nn_ops.h"
-#include "es_math_ops.h"
-#include "platform/platform_info.h"
-#include "compliant_node_builder.h"
+#include "common/inc/op_graph/fusion_pass_node_utils.h"
 
 using namespace ge;
 using namespace fe;
@@ -108,35 +103,6 @@ static Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<Subgra
         input_shapes.emplace_back(tensor_desc.GetShape());
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
-}
-
-static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
-{
-    auto graph = builder.GetCGraphBuilder()->GetGraph();
-    GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("Const")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
-}
-
-static es::EsTensorHolder BuildReshapeNode(
-    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
-{
-    auto graph = builder.GetCGraphBuilder()->GetGraph();
-    GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape")
-        .Name("Reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
 struct AddRmsNormResult {

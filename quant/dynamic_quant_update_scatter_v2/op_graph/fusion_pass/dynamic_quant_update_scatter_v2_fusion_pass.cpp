@@ -34,12 +34,7 @@
 
 #include "dynamic_quant_update_scatter_v2_fusion_pass.h"
 
-#include "ge/ge_utils.h"
-#include "common/inc/error_util.h"
-#include "es_nn_ops.h"
-#include "es_math_ops.h"
-#include "platform/platform_info.h"
-#include "compliant_node_builder.h"
+#include "common/inc/op_graph/fusion_pass_node_utils.h"
 
 using namespace ge;
 using namespace fe;
@@ -60,35 +55,6 @@ static const std::string FUSED_OP_TYPE = "DynamicQuantUpdateScatterV2";
 static const std::string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
-
-static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
-{
-    auto graph = builder.GetCGraphBuilder()->GetGraph();
-    GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("Const")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
-}
-
-static es::EsTensorHolder BuildReshapeNode(
-    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
-{
-    auto graph = builder.GetCGraphBuilder()->GetGraph();
-    GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape")
-        .Name("Reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
-}
 
 static es::EsTensorHolder BuildNegNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
 {
