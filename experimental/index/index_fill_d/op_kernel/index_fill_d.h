@@ -15,8 +15,6 @@
 #ifndef INDEX_FILL_D_H
 #define INDEX_FILL_D_H
 
-#define K_MAX_SHAPE_DIM 0
-
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "index_fill_d_tiling_data.h"
@@ -44,11 +42,11 @@ private:
     GlobalTensor<TYPE_X> assist1Gm;
     GlobalTensor<TYPE_X> assist2Gm;
     GlobalTensor<TYPE_Y> yGm;
-    uint32_t coreDataNum;
-    uint32_t tileNum;
-    uint32_t tileDataNum;
-    uint32_t tailDataNum;
-    uint32_t processDataNum;
+    uint32_t coreDataNum = 0;
+    uint32_t tileNum = 0;
+    uint32_t tileDataNum = 0;
+    uint32_t tailDataNum = 0;
+    uint32_t processDataNum = 0;
 };
 
 template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM>

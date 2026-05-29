@@ -25,7 +25,7 @@ namespace optiling {
 
     using namespace Ops::NN::OpTiling;
 
-    uint32_t BLOCK_SIZE = 256;
+    const uint32_t BLOCK_SIZE = 256;
     const uint32_t WS_SYS_SIZE = 0;
     const uint32_t DATA_NUM_FP32 = 13;
     const uint32_t DATA_NUM_I32 = 12;
@@ -58,12 +58,11 @@ namespace optiling {
     static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     {
         OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-        size_t usrSize = 0;
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
         size_t* currentWorkspace = context->GetWorkspaceSizes(
             1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
-        currentWorkspace[0] = usrSize + sysWorkspaceSize;
+        currentWorkspace[0] = sysWorkspaceSize;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -77,6 +76,7 @@ namespace optiling {
         ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
         uint64_t inputLength = inputNum * typeLength;
         if (inputNum == 0) {
+            OP_LOGE(context, "inputNum is 0");
             return ge::GRAPH_FAILED;
         }
         inputBytes = inputLength / inputNum;
@@ -121,12 +121,14 @@ namespace optiling {
         }
 
         if (ubDataNumber == 0 || bufferNum == 0) {
+            OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0");
             return ge::GRAPH_FAILED;
         }
 
         // 根据选择的buffer数量计算tile参数
         tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) * typeLength / ubDataNumber;
         if (inputBytes == 0) {
+            OP_LOGE(context, "inputBytes is 0");
             return ge::GRAPH_FAILED;
         }
         tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
@@ -149,6 +151,7 @@ namespace optiling {
         uint64_t& tailBlockNum)
     {
         if(0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
+            OP_LOGE(context, "BLOCK_SIZE is 0 or coreNum is 0 or tileBlockNum is 0 or inputBytes is 0");
             return ge::GRAPH_FAILED;
         }
         

@@ -98,3 +98,10 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_index_fill_tensor](./examples/test_aclnn_index_fill_tensor.cpp) | 通过[aclnnIndexFillTensor](./docs/aclnnIndexFillTensor&aclnnInplaceIndexFillTensor.md)接口方式调用IndexFillD算子。 |
+
+## 贡献说明
+
+
+| 贡献者      | 贡献方     | 贡献算子  | 贡献时间   | 贡献内容                |
+| ----------- | ---------- | --------- | ---------- | ----------------------- |
+| Nice_try | 个人开发者 | IndexFillD | 2026/4/23 | IndexFillD算子适配开源仓 |
