@@ -243,7 +243,8 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     int64_t aOuter = 1;
     isSmallAB1Mode_ = false;
 
-    if (fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT && fusedB0Len_ >= MIN_SMALL_AB1_B0_LEN) {
+    if (fusedALen_ > 0 && fusedB1Len_ > 0 && fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT &&
+        fusedB0Len_ >= MIN_SMALL_AB1_B0_LEN) {
         smallAB1Mode = 1;
         isSmallAB1Mode_ = true;
         aInner = fusedALen_;
