@@ -207,7 +207,11 @@ public:
                     } else if constexpr(IsSameType<T_DX, hifloat8_t>::value){
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                        AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                            (AscendC::MicroAPI::RegTensor<uint16_t>&)dxRegHif8, (AscendC::MicroAPI::RegTensor<uint32_t>&)dxRegHif8);
+                        AscendC::MicroAPI::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                            (AscendC::MicroAPI::RegTensor<uint8_t>&)dxRegHif8, (AscendC::MicroAPI::RegTensor<uint16_t>&)dxRegHif8);
+                        DataCopy<T_DX>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
                     } else if constexpr(IsSameType<T_DX, int8_t>::value){
                         RegTensor<T_DX> dxRegInt8;
                         RegTensor<half> dxRegFp16;
