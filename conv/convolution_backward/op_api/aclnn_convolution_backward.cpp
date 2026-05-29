@@ -1086,7 +1086,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
                                     outputTensor.gradBias->GetDataType()) != REDUCESUM_SUPPORTED_DTYPES.end();
         OP_CHECK(biasSupport,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
-              "gradBias", std::to_string(outputTensor.gradBias->GetDataType()).c_str(),
+              "gradBias", op::ToString(outputTensor.gradBias->GetDataType()).GetString(),
               "When outputMask[2] = True, the gradBias dataType must be [DT_FLOAT16, DT_FLOAT, DT_BF16]"),
             return ACLNN_ERR_INNER_NULLPTR);
     }

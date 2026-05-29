@@ -102,7 +102,7 @@ bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &
   bool dimInputExpect = dimInput >= 0;
   OP_CHECK(dimInputExpect,
       OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
-        FormatString("%d,%d", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
+        FormatString("%ld,%ld", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
         FormatString("(in_dim + pad_dim * 2) should be greater than or equal to "
           "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
           inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], weightShape[dimIdx], (*params.dilation)[dimOrder]
@@ -159,7 +159,7 @@ bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_
   bool dimInputExpect = dimInput >= 0;
   OP_CHECK(dimInputExpect,
       OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
-        FormatString("%d,%d", inputVal, (*params.padding)[dimOrder]),
+        FormatString("%ld,%ld", inputVal, (*params.padding)[dimOrder]),
         FormatString("(in_dim + pad_dim * 2) should be greater than or equal to "
           "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
           inputVal, (*params.padding)[dimOrder], weightVal, (*params.dilation)[dimOrder]
@@ -282,8 +282,8 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradBias() {
   }
   OP_CHECK(outputTensor_.gradBias->GetDataType() == inputTensor_.gradOutput->GetDataType(),
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias, gradOutput", 
-      (std::to_string(outputTensor_.gradBias->GetDataType()) + "," 
-      + std::to_string(inputTensor_.gradOutput->GetDataType())).c_str(),
+      FormatString("%s,%s",op::ToString(outputTensor_.gradBias->GetDataType()).GetString(),
+      op::ToString(inputTensor_.gradOutput->GetDataType()).GetString()),
       "the dtypes of [gradBias, gradOutput] must be the same"),    
       return false);
   return true;
@@ -530,7 +530,7 @@ bool ConvolutionBackwardChecker::CheckConvShape() {
     OP_CHECK(inputTensor_.gradOutput->Size() != 0 && inputTensor_.weight->Size() != 0,
              OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
               ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput,weight",
-              FormatString("%d,%d", inputTensor_.gradOutput->Size(), inputTensor_.weight->Size()),
+              FormatString("%ld,%ld", inputTensor_.gradOutput->Size(), inputTensor_.weight->Size()),
               "[gradOutput,weight] do not support empty tensors"),
              return false);
     if (outputTensor_.gradInput != nullptr) {
@@ -956,7 +956,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
 
       OP_CHECK(inputShape[0] == 0 || inputShape[1] == 0,
               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputShape[0],inputShape[1]",
-              (std::to_string(inputShape[0]) + "," + std::to_string(inputShape[0]).c_str()), 
+              (std::to_string(inputShape[0]) + "," + std::to_string(inputShape[1]).c_str()), 
               "inputShape[0] or inputShape[1] should be 0"),
               return false);
     }
