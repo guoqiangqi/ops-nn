@@ -15,13 +15,13 @@
 
 /*!
  * \file bn_infer_grad_tiling_data.h
- * \brief BnInferGrad TilingData 结构体定义
+ * \brief BNInferGrad TilingData 结构体定义
  */
 
 #ifndef _BN_INFER_GRAD_TILING_DATA_H_
 #define _BN_INFER_GRAD_TILING_DATA_H_
 
-struct BnInferGradTilingData {
+struct BNInferGradTilingData {
     // 基本参数
     int64_t totalElements = 0;     // grads 的总元素数
     int64_t channelSize = 0;       // 通道数 C

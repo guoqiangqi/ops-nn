@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad.h
- * \brief BnInferGrad 主头文件 - 包含所有分支的 Kernel 实现
+ * \brief BNInferGrad 主头文件 - 包含所有分支的 Kernel 实现
  */
 #ifndef BN_INFER_GRAD_H
 #define BN_INFER_GRAD_H

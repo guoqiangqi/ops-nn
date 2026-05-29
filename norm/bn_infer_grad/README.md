@@ -1,4 +1,4 @@
-# BnInferGrad
+# BNInferGrad
 
 ## 产品支持情况
 
@@ -77,7 +77,7 @@ $$
     <tr>
       <td>x_backprop</td>
       <td>输出</td>
-      <td>BnInferGrad计算的输出张量，shape与grads一致。</td>
+      <td>BNInferGrad计算的输出张量，shape与grads一致。</td>
       <td>fp16、fp32、bf16</td>
       <td>ND、NCHW、NHWC、NC1HWC0</td>
     </tr>
@@ -94,5 +94,5 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式  | [test_geir_bn_infer_grad.cpp](examples/test_geir_bn_infer_grad.cpp) | 通过图模式方式调用BnInferGrad算子。 |
+| 图模式  | [test_geir_bn_infer_grad.cpp](examples/test_geir_bn_infer_grad.cpp) | 通过图模式方式调用BNInferGrad算子。 |
 

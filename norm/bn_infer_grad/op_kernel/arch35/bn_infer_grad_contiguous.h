@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_contiguous.h
- * \brief BnInferGrad CONTIGUOUS 分支 Kernel 实现（TilingKey=0）
+ * \brief BNInferGrad CONTIGUOUS 分支 Kernel 实现（TilingKey=0）
  *
  * 处理 NCHW/NHWC 格式。将 grads 展平后按 tile 切分，
  * 每个 tile 内将 inv_std 按通道展开后执行逐元素乘法。
@@ -33,18 +33,18 @@
 #include "bn_infer_grad_tiling_data.h"
 #include "bn_infer_grad_tiling_key.h"
 
-namespace NsBnInferGrad {
+namespace NsBNInferGrad {
 
 using namespace AscendC;
 
 template <typename T>
-class BnInferGradContiguous {
+class BNInferGradContiguous {
 public:
-    __aicore__ inline BnInferGradContiguous() {}
+    __aicore__ inline BNInferGradContiguous() {}
 
     __aicore__ inline void Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                  GM_ADDR xBackprop, GM_ADDR workspace,
-                                 const BnInferGradTilingData* tilingData);
+                                 const BNInferGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -52,6 +52,12 @@ private:
     __aicore__ inline void Compute(int64_t tileIdx);
     __aicore__ inline void CopyOut(int64_t tileIdx);
     __aicore__ inline void ExpandInvStd(int64_t tileStart, int64_t tileLen);
+    __aicore__ inline void ExpandInvStdNCHW(int64_t tileStart, int64_t curTileLen,
+                                             LocalTensor<float>& invStdLocal,
+                                             LocalTensor<float>& invStdExpanded);
+    __aicore__ inline void ExpandInvStdNHWC(int64_t tileStart, int64_t curTileLen,
+                                             LocalTensor<float>& invStdLocal,
+                                             LocalTensor<float>& invStdExpanded);
     __aicore__ inline void ComputeInvStd();
 
 private:
@@ -90,9 +96,9 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
+__aicore__ inline void BNInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                                        GM_ADDR xBackprop, GM_ADDR workspace,
-                                                       const BnInferGradTilingData* tilingData)
+                                                       const BNInferGradTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     channelSize_ = tilingData->channelSize;
@@ -158,7 +164,7 @@ __aicore__ inline void BnInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR sca
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::ComputeInvStd()
+__aicore__ inline void BNInferGradContiguous<T>::ComputeInvStd()
 {
     // 搬入 scale 和 batch_variance
     LocalTensor<float> scaleLocal = scaleBuf.Get<float>();
@@ -194,82 +200,100 @@ __aicore__ inline void BnInferGradContiguous<T>::ComputeInvStd()
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::ExpandInvStd(int64_t tileStart, int64_t curTileLen)
+__aicore__ inline void BNInferGradContiguous<T>::ExpandInvStdNCHW(int64_t tileStart, int64_t curTileLen,
+                                                                   LocalTensor<float>& invStdLocal,
+                                                                   LocalTensor<float>& invStdExpanded)
+{
+    constexpr int64_t ALIGN_ELEMS = 8;
+
+    // NCHW 格式：通道索引 c = (globalIdx / spatialSize) % channelSize
+    // 同一通道的 spatialSize 个元素连续存储
+    if (spatialSize_ >= ALIGN_ELEMS && (spatialSize_ % ALIGN_ELEMS == 0)) {
+        // spatialSize 对齐到 8：所有 segment 起始位置都是 8 的倍数，可以安全使用 Duplicate
+        int64_t pos = 0;
+        int64_t globalIdx = tileStart;
+        while (pos < curTileLen) {
+            int64_t c = (globalIdx / spatialSize_) % channelSize_;
+            int64_t remaining = spatialSize_ - (globalIdx % spatialSize_);
+            int64_t segLen = remaining;
+            if (segLen > curTileLen - pos) {
+                segLen = curTileLen - pos;
+            }
+            // segLen >= 8 因为 spatialSize 是 8 的倍数且 remaining <= spatialSize
+            // 对于最后一个 segment 可能 segLen < 8，用 max(segLen, 8) 并确保不越界
+            int64_t dupCount = segLen < ALIGN_ELEMS ? ALIGN_ELEMS : segLen;
+            Duplicate(invStdExpanded[pos], invStdLocal.GetValue(c), static_cast<uint32_t>(dupCount));
+            pos += segLen;
+            globalIdx += segLen;
+        }
+    } else {
+        // spatialSize 非对齐：segment 边界不在 8 的倍数位置，
+        // 使用标量 SetValue 逐元素填充以确保正确性
+        for (int64_t i = 0; i < curTileLen; i++) {
+            int64_t globalIdx = tileStart + i;
+            int64_t c = (globalIdx / spatialSize_) % channelSize_;
+            invStdExpanded.SetValue(i, invStdLocal.GetValue(c));
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void BNInferGradContiguous<T>::ExpandInvStdNHWC(int64_t tileStart, int64_t curTileLen,
+                                                                   LocalTensor<float>& invStdLocal,
+                                                                   LocalTensor<float>& invStdExpanded)
+{
+    constexpr int64_t ALIGN_ELEMS = 8;
+
+    // NHWC 格式：通道索引 c = globalIdx % channelSize
+    int64_t numRepeats = curTileLen / channelSize_;
+    int64_t remainElems = curTileLen % channelSize_;
+
+    if (channelSize_ >= ALIGN_ELEMS && (channelSize_ % ALIGN_ELEMS == 0)) {
+        // C 对齐到 8，可以安全使用 DataCopy
+        uint32_t copyLen = static_cast<uint32_t>(channelSize_);
+        for (int64_t r = 0; r < numRepeats; r++) {
+            DataCopy(invStdExpanded[r * channelSize_], invStdLocal, copyLen);
+        }
+        // 处理不足一组 C 的尾部（remainElems 一定是 C 的子集，也对齐到 8）
+        if (remainElems > 0) {
+            // remainElems < channelSize，使用标量填充
+            int64_t base = numRepeats * channelSize_;
+            for (int64_t i = 0; i < remainElems; i++) {
+                int64_t c = (tileStart + base + i) % channelSize_;
+                invStdExpanded.SetValue(base + i, invStdLocal.GetValue(c));
+            }
+        }
+    } else if (channelSize_ == 1) {
+        // C=1：所有元素乘以同一个 inv_std 值
+        int64_t dupCount = curTileLen < ALIGN_ELEMS ? ALIGN_ELEMS : curTileLen;
+        Duplicate(invStdExpanded, invStdLocal.GetValue(0), static_cast<uint32_t>(dupCount));
+    } else {
+        // C 不对齐到 8：使用标量 SetValue 逐元素填充
+        for (int64_t i = 0; i < curTileLen; i++) {
+            int64_t c = (tileStart + i) % channelSize_;
+            invStdExpanded.SetValue(i, invStdLocal.GetValue(c));
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void BNInferGradContiguous<T>::ExpandInvStd(int64_t tileStart, int64_t curTileLen)
 {
     LocalTensor<float> invStdLocal = invStdBuf.Get<float>();
     LocalTensor<float> invStdExpanded = invStdExpandBuf.Get<float>();
 
     // Ascend C 向量指令（Duplicate/DataCopy）要求目标地址 32 字节对齐（即 float 偏移为 8 的倍数）。
     // 对于非对齐的 segment 边界，使用标量 SetValue 逐元素填充。
-    constexpr int64_t ALIGN_ELEMS = 8;
-
     if (formatMode_ == 0) {
-        // NCHW 格式：通道索引 c = (globalIdx / spatialSize) % channelSize
-        // 同一通道的 spatialSize 个元素连续存储
-        if (spatialSize_ >= ALIGN_ELEMS && (spatialSize_ % ALIGN_ELEMS == 0)) {
-            // spatialSize 对齐到 8：所有 segment 起始位置都是 8 的倍数，可以安全使用 Duplicate
-            int64_t pos = 0;
-            int64_t globalIdx = tileStart;
-            while (pos < curTileLen) {
-                int64_t c = (globalIdx / spatialSize_) % channelSize_;
-                int64_t remaining = spatialSize_ - (globalIdx % spatialSize_);
-                int64_t segLen = remaining;
-                if (segLen > curTileLen - pos) {
-                    segLen = curTileLen - pos;
-                }
-                // segLen >= 8 因为 spatialSize 是 8 的倍数且 remaining <= spatialSize
-                // 对于最后一个 segment 可能 segLen < 8，用 max(segLen, 8) 并确保不越界
-                int64_t dupCount = segLen < ALIGN_ELEMS ? ALIGN_ELEMS : segLen;
-                Duplicate(invStdExpanded[pos], invStdLocal.GetValue(c), static_cast<uint32_t>(dupCount));
-                pos += segLen;
-                globalIdx += segLen;
-            }
-        } else {
-            // spatialSize 非对齐：segment 边界不在 8 的倍数位置，
-            // 使用标量 SetValue 逐元素填充以确保正确性
-            for (int64_t i = 0; i < curTileLen; i++) {
-                int64_t globalIdx = tileStart + i;
-                int64_t c = (globalIdx / spatialSize_) % channelSize_;
-                invStdExpanded.SetValue(i, invStdLocal.GetValue(c));
-            }
-        }
+        ExpandInvStdNCHW(tileStart, curTileLen, invStdLocal, invStdExpanded);
     } else if (formatMode_ == 1) {
-        // NHWC 格式：通道索引 c = globalIdx % channelSize
-        int64_t numRepeats = curTileLen / channelSize_;
-        int64_t remainElems = curTileLen % channelSize_;
-
-        if (channelSize_ >= ALIGN_ELEMS && (channelSize_ % ALIGN_ELEMS == 0)) {
-            // C 对齐到 8，可以安全使用 DataCopy
-            uint32_t copyLen = static_cast<uint32_t>(channelSize_);
-            for (int64_t r = 0; r < numRepeats; r++) {
-                DataCopy(invStdExpanded[r * channelSize_], invStdLocal, copyLen);
-            }
-            // 处理不足一组 C 的尾部（remainElems 一定是 C 的子集，也对齐到 8）
-            if (remainElems > 0) {
-                // remainElems < channelSize，使用标量填充
-                int64_t base = numRepeats * channelSize_;
-                for (int64_t i = 0; i < remainElems; i++) {
-                    int64_t c = (tileStart + base + i) % channelSize_;
-                    invStdExpanded.SetValue(base + i, invStdLocal.GetValue(c));
-                }
-            }
-        } else if (channelSize_ == 1) {
-            // C=1：所有元素乘以同一个 inv_std 值
-            int64_t dupCount = curTileLen < ALIGN_ELEMS ? ALIGN_ELEMS : curTileLen;
-            Duplicate(invStdExpanded, invStdLocal.GetValue(0), static_cast<uint32_t>(dupCount));
-        } else {
-            // C 不对齐到 8：使用标量 SetValue 逐元素填充
-            for (int64_t i = 0; i < curTileLen; i++) {
-                int64_t c = (tileStart + i) % channelSize_;
-                invStdExpanded.SetValue(i, invStdLocal.GetValue(c));
-            }
-        }
+        ExpandInvStdNHWC(tileStart, curTileLen, invStdLocal, invStdExpanded);
     }
     PipeBarrier<PIPE_ALL>();
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::CopyIn(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::CopyIn(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t gmOffset = startOffset_ + tileIdx * tileLen_;
@@ -287,7 +311,7 @@ __aicore__ inline void BnInferGradContiguous<T>::CopyIn(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Compute(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::Compute(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t tileStart = startOffset_ + tileIdx * tileLen_;
@@ -323,7 +347,7 @@ __aicore__ inline void BnInferGradContiguous<T>::Compute(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::CopyOut(int64_t tileIdx)
+__aicore__ inline void BNInferGradContiguous<T>::CopyOut(int64_t tileIdx)
 {
     int64_t curTileLen = (tileIdx < numTiles_ - 1) ? tileLen_ : lastTileLen_;
     int64_t gmOffset = startOffset_ + tileIdx * tileLen_;
@@ -341,7 +365,7 @@ __aicore__ inline void BnInferGradContiguous<T>::CopyOut(int64_t tileIdx)
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradContiguous<T>::Process()
+__aicore__ inline void BNInferGradContiguous<T>::Process()
 {
     // 边界处理：空 tensor 或当前核无数据
     if (coreElements_ <= 0 || numTiles_ <= 0) {
@@ -354,6 +378,6 @@ __aicore__ inline void BnInferGradContiguous<T>::Process()
     }
 }
 
-} // namespace NsBnInferGrad
+} // namespace NsBNInferGrad
 
 #endif // BN_INFER_GRAD_CONTIGUOUS_H

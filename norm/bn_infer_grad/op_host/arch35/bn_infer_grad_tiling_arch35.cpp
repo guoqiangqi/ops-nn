@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_tiling.cpp
- * \brief BnInferGrad Tiling 实现（通用，支持 arch32/arch35）
+ * \brief BNInferGrad Tiling 实现（通用，支持 arch32/arch35）
  *
  * Tiling 通过 platform API 动态获取平台参数，
  * 因此同一份代码可适配 arch32 (Ascend910B) 和 arch35 (Ascend950) 等架构。
@@ -69,7 +69,7 @@ static inline int64_t AlignDown(int64_t value, int64_t alignment)
 }
 
 // Tiling 计算上下文：在各阶段 helper 之间传递平台/形状/输出参数
-struct BnInferGradCtx {
+struct BNInferGradCtx {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     int64_t totalElements = 0;
@@ -104,10 +104,10 @@ struct BnInferGradCtx {
 
 static ge::graphStatus HandleEmptyTensorTiling(gert::TilingContext* context, ge::DataType dataType)
 {
-    OP_LOGW(context, "BnInferGrad: totalElements is 0 (empty tensor), skipping");
-    BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
+    OP_LOGW(context, "BNInferGrad: totalElements is 0 (empty tensor), skipping");
+    BNInferGradTilingData* tiling = context->GetTilingData<BNInferGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(BNInferGradTilingData), 0, sizeof(BNInferGradTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(1);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -151,7 +151,7 @@ static void ParseEpsilonAndFormat(gert::TilingContext* context, int64_t rank,
 }
 
 static ge::graphStatus ExtractShapeInfo(gert::TilingContext* context,
-                                        const gert::Shape& gradsShape, BnInferGradCtx& ctx)
+                                        const gert::Shape& gradsShape, BNInferGradCtx& ctx)
 {
     int64_t rank = ctx.rank;
     if (ctx.format == ge::FORMAT_NCHW || ctx.format == ge::FORMAT_ND) {
@@ -190,7 +190,7 @@ static ge::graphStatus ExtractShapeInfo(gert::TilingContext* context,
     return ge::GRAPH_FAILED;
 }
 
-static ge::graphStatus ComputeContiguousTiling(gert::TilingContext* context, BnInferGradCtx& ctx)
+static ge::graphStatus ComputeContiguousTiling(gert::TilingContext* context, BNInferGradCtx& ctx)
 {
     // UB 切分：
     // 总 UB 占用 = tileLen * BYTES_PER_ELEM + alignedC * 3 * FLOAT_SIZE
@@ -235,13 +235,13 @@ static ge::graphStatus ComputeContiguousTiling(gert::TilingContext* context, BnI
     ctx.tileLen = tileLen;
     ctx.numTiles = numTiles;
     ctx.lastTileLen = lastTileLen;
-    OP_LOGI(context, "BnInferGrad CONTIGUOUS: tileLen=%ld numTiles=%ld lastTileLen=%ld "
+    OP_LOGI(context, "BNInferGrad CONTIGUOUS: tileLen=%ld numTiles=%ld lastTileLen=%ld "
             "usedCoreNum=%ld elemsPerCore=%ld tailCoreElems=%ld",
             tileLen, numTiles, lastTileLen, usedCoreNum, elemsPerCore, tailCoreElems);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ComputeNc1hwc0TileSize(gert::TilingContext* context, BnInferGradCtx& ctx)
+static ge::graphStatus ComputeNc1hwc0TileSize(gert::TilingContext* context, BNInferGradCtx& ctx)
 {
     // overhead: invStdBuf(alignedC * 4) + scaleBuf(alignedC * 4) + varianceBuf(alignedC * 4)
     int64_t overheadNc1hwc0 = ctx.alignedC * 3 * static_cast<int64_t>(FLOAT_SIZE);
@@ -261,7 +261,7 @@ static ge::graphStatus ComputeNc1hwc0TileSize(gert::TilingContext* context, BnIn
     return ge::GRAPH_SUCCESS;
 }
 
-static void SplitNc1hwc0Tasks(BnInferGradCtx& ctx)
+static void SplitNc1hwc0Tasks(BNInferGradCtx& ctx)
 {
     int64_t totalTasks = ctx.N * ctx.C1;
     int64_t usedCoreNum = (totalTasks < ctx.coreNum) ? totalTasks : ctx.coreNum;
@@ -291,7 +291,7 @@ static void SplitNc1hwc0Tasks(BnInferGradCtx& ctx)
     ctx.lastTileHW = lastTileHW;
 }
 
-static ge::graphStatus ComputeNc1hwc0Tiling(gert::TilingContext* context, BnInferGradCtx& ctx)
+static ge::graphStatus ComputeNc1hwc0Tiling(gert::TilingContext* context, BNInferGradCtx& ctx)
 {
     // 显式 0 校验，防止后续除法触发除零（静态分析也据此识别 C0 != 0）
     if (ctx.C0 <= 0) {
@@ -308,7 +308,7 @@ static ge::graphStatus ComputeNc1hwc0Tiling(gert::TilingContext* context, BnInfe
     }
     SplitNc1hwc0Tasks(ctx);
 
-    OP_LOGI(context, "BnInferGrad NC1HWC0: tileHW=%ld numTilesHW=%ld lastTileHW=%ld "
+    OP_LOGI(context, "BNInferGrad NC1HWC0: tileHW=%ld numTilesHW=%ld lastTileHW=%ld "
             "totalTasks=%ld usedCoreNum=%ld tasksPerCore=%ld tailCoreTasks=%ld",
             ctx.tileHW, ctx.numTilesHW, ctx.lastTileHW, ctx.totalTasks, ctx.usedCoreNum,
             ctx.tasksPerCore, ctx.tailCoreTasks);
@@ -316,7 +316,7 @@ static ge::graphStatus ComputeNc1hwc0Tiling(gert::TilingContext* context, BnInfe
 }
 
 static ge::graphStatus FillTilingData(gert::TilingContext* context,
-                                      BnInferGradTilingData* tiling, const BnInferGradCtx& ctx)
+                                      BNInferGradTilingData* tiling, const BNInferGradCtx& ctx)
 {
     tiling->totalElements = ctx.totalElements;
     tiling->channelSize = ctx.channelSize;
@@ -349,7 +349,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InitContextAndShape(gert::TilingContext* context, BnInferGradCtx& ctx,
+static ge::graphStatus InitContextAndShape(gert::TilingContext* context, BNInferGradCtx& ctx,
                                            gert::Shape& gradsShape)
 {
     ctx.coreNum = static_cast<int64_t>(GetAivCoreNum(context));
@@ -369,9 +369,9 @@ static ge::graphStatus InitContextAndShape(gert::TilingContext* context, BnInfer
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
+static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
 {
-    BnInferGradCtx ctx{};
+    BNInferGradCtx ctx{};
     gert::Shape gradsShape;
     if (InitContextAndShape(context, ctx, gradsShape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -384,12 +384,12 @@ static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
     // 框架的 AutoContiguous 会将 NHWC 等格式归一化为 ND，
     // 因此使用显式属性区分 NCHW 与 NHWC；5D 输入直接识别为 NC1HWC0
     ParseEpsilonAndFormat(context, ctx.rank, ctx.epsilon, ctx.format);
-    OP_LOGI(context, "BnInferGrad: format=%d rank=%ld dtype=%d",
+    OP_LOGI(context, "BNInferGrad: format=%d rank=%ld dtype=%d",
             (int)ctx.format, ctx.rank, (int)ctx.dataType);
     OP_CHECK_IF(ExtractShapeInfo(context, gradsShape, ctx) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "ExtractShapeInfo failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ctx.channelSize <= 0, OP_LOGE(context, "channelSize <= 0"), return ge::GRAPH_FAILED);
-    OP_LOGI(context, "BnInferGrad: format=%d N=%ld C=%ld spatial=%ld total=%ld dtype=%d coreNum=%ld",
+    OP_LOGI(context, "BNInferGrad: format=%d N=%ld C=%ld spatial=%ld total=%ld dtype=%d coreNum=%ld",
             (int)ctx.formatMode, ctx.N, ctx.channelSize, ctx.spatialSize, ctx.totalElements,
             (int)ctx.dataType, ctx.coreNum);
 
@@ -397,9 +397,9 @@ static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
 
-    BnInferGradTilingData* tiling = context->GetTilingData<BnInferGradTilingData>();
+    BNInferGradTilingData* tiling = context->GetTilingData<BNInferGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BnInferGradTilingData), 0, sizeof(BnInferGradTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(BNInferGradTilingData), 0, sizeof(BNInferGradTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     ctx.alignedC = AlignUp(ctx.channelSize, static_cast<int64_t>(ALIGN_ELEM_FP32));
     ctx.schMode = (ctx.format == ge::FORMAT_NC1HWC0) ? SCH_NC1HWC0 : SCH_CONTIGUOUS;
@@ -419,15 +419,15 @@ static ge::graphStatus BnInferGradTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForBnInferGrad([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForBNInferGrad([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-struct BnInferGradCompileInfo {};
+struct BNInferGradCompileInfo {};
 
-IMPL_OP_OPTILING(BnInferGrad)
-    .Tiling(BnInferGradTilingFunc)
-    .TilingParse<BnInferGradCompileInfo>(TilingParseForBnInferGrad);
+IMPL_OP_OPTILING(BNInferGrad)
+    .Tiling(BNInferGradTilingFunc)
+    .TilingParse<BNInferGradCompileInfo>(TilingParseForBNInferGrad);
 
 } // namespace optiling

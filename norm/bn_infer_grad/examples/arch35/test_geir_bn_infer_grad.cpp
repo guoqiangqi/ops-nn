@@ -10,11 +10,11 @@
 
 /**
  * @file test_geir_bn_infer_grad.cpp
- * @brief GE IR 图模式调用示例 - BnInferGrad (arch35)
+ * @brief GE IR 图模式调用示例 - BNInferGrad (arch35)
  *
  * 数学公式: x_backprop = grads * scale * 1/sqrt(batch_variance + epsilon)
  *
- * 通过 GE Session 构建计算图，编译并执行 BnInferGrad 算子。
+ * 通过 GE Session 构建计算图，编译并执行 BNInferGrad 算子。
  */
 
 #include <iostream>
@@ -141,8 +141,8 @@ int CreateOppInGraph(
     Graph& graph)
 {
     Status ret = SUCCESS;
-    // 创建 BnInferGrad 算子节点
-    auto bnInferGradOp = op::BnInferGrad("bn_infer_grad_1");
+    // 创建 BNInferGrad 算子节点
+    auto bnInferGradOp = op::BNInferGrad("bn_infer_grad_1");
 
     // NCHW 形式：N=2, C=4, H=4, W=4
     std::vector<int64_t> gradsShape = {2, 4, 4, 4};

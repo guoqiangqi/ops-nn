@@ -42,7 +42,7 @@ protected:
 };
 
 // 通用 tiling 填充：CONTIGUOUS 分支（NCHW/NHWC）
-static void FillTilingContiguous(BnInferGradTilingData* tilingData, int64_t N, int64_t C, int64_t HW,
+static void FillTilingContiguous(BNInferGradTilingData* tilingData, int64_t N, int64_t C, int64_t HW,
                                   int64_t formatMode, float epsilon)
 {
     int64_t totalElements = N * C * HW;
@@ -75,7 +75,7 @@ static void FillTilingContiguous(BnInferGradTilingData* tilingData, int64_t N, i
 }
 
 // 通用 tiling 填充：NC1HWC0 分支
-static void FillTilingNc1hwc0(BnInferGradTilingData* tilingData, int64_t N, int64_t C1, int64_t HW,
+static void FillTilingNc1hwc0(BNInferGradTilingData* tilingData, int64_t N, int64_t C1, int64_t HW,
                                int64_t C0, float epsilon)
 {
     int64_t C = C1 * C0;
@@ -117,7 +117,7 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp32)
     int64_t N = 2, C = 16, HW = 8 * 8;
     size_t gradsByteSize = N * C * HW * sizeof(float);
     size_t scaleByteSize = C * sizeof(float);
-    size_t tiling_data_size = sizeof(BnInferGradTilingData);
+    size_t tiling_data_size = sizeof(BNInferGradTilingData);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -132,20 +132,20 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp32)
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BnInferGradTilingData* tilingData = reinterpret_cast<BnInferGradTilingData*>(tiling);
+    BNInferGradTilingData* tilingData = reinterpret_cast<BNInferGradTilingData*>(tiling);
     FillTilingContiguous(tilingData, N, C, HW, 0, 0.0001f);
 
     ReadFile(path + "/bn_infer_grad_data/input_grads.bin", gradsByteSize, grads, gradsByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBnInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
                                  GM_ADDR workspace, GM_ADDR tiling) {
         ::bn_infer_grad<float, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelBNInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/bn_infer_grad_data/output.bin", x_backprop, gradsByteSize);
 
     AscendC::GmFree(grads);
@@ -162,7 +162,7 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp16)
     int64_t N = 2, C = 16, HW = 8 * 8;
     size_t gradsByteSize = N * C * HW * sizeof(uint16_t);
     size_t scaleByteSize = C * sizeof(float);
-    size_t tiling_data_size = sizeof(BnInferGradTilingData);
+    size_t tiling_data_size = sizeof(BNInferGradTilingData);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -177,20 +177,20 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp16)
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BnInferGradTilingData* tilingData = reinterpret_cast<BnInferGradTilingData*>(tiling);
+    BNInferGradTilingData* tilingData = reinterpret_cast<BNInferGradTilingData*>(tiling);
     FillTilingContiguous(tilingData, N, C, HW, 0, 0.0001f);
 
     ReadFile(path + "/bn_infer_grad_data/input_grads.bin", gradsByteSize, grads, gradsByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBnInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
                                  GM_ADDR workspace, GM_ADDR tiling) {
         ::bn_infer_grad<half, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelBNInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/bn_infer_grad_data/output.bin", x_backprop, gradsByteSize);
 
     AscendC::GmFree(grads);
@@ -207,7 +207,7 @@ TEST_F(bn_infer_grad_test, test_case_nhwc_fp32)
     int64_t N = 2, C = 16, HW = 8 * 8;
     size_t gradsByteSize = N * C * HW * sizeof(float);
     size_t scaleByteSize = C * sizeof(float);
-    size_t tiling_data_size = sizeof(BnInferGradTilingData);
+    size_t tiling_data_size = sizeof(BNInferGradTilingData);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -222,20 +222,20 @@ TEST_F(bn_infer_grad_test, test_case_nhwc_fp32)
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BnInferGradTilingData* tilingData = reinterpret_cast<BnInferGradTilingData*>(tiling);
+    BNInferGradTilingData* tilingData = reinterpret_cast<BNInferGradTilingData*>(tiling);
     FillTilingContiguous(tilingData, N, C, HW, 1, 0.0001f);
 
     ReadFile(path + "/bn_infer_grad_data/input_grads.bin", gradsByteSize, grads, gradsByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBnInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
                                  GM_ADDR workspace, GM_ADDR tiling) {
         ::bn_infer_grad<float, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelBNInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/bn_infer_grad_data/output.bin", x_backprop, gradsByteSize);
 
     AscendC::GmFree(grads);
@@ -252,7 +252,7 @@ TEST_F(bn_infer_grad_test, test_case_nc1hwc0_fp32)
     int64_t N = 2, C1 = 1, HW = 8 * 8, C0 = 16;
     size_t gradsByteSize = N * C1 * HW * C0 * sizeof(float);
     size_t scaleByteSize = C1 * C0 * sizeof(float);
-    size_t tiling_data_size = sizeof(BnInferGradTilingData);
+    size_t tiling_data_size = sizeof(BNInferGradTilingData);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -267,20 +267,20 @@ TEST_F(bn_infer_grad_test, test_case_nc1hwc0_fp32)
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BnInferGradTilingData* tilingData = reinterpret_cast<BnInferGradTilingData*>(tiling);
+    BNInferGradTilingData* tilingData = reinterpret_cast<BNInferGradTilingData*>(tiling);
     FillTilingNc1hwc0(tilingData, N, C1, HW, C0, 0.0001f);
 
     ReadFile(path + "/bn_infer_grad_data/input_grads.bin", gradsByteSize, grads, gradsByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBnInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
                                  GM_ADDR workspace, GM_ADDR tiling) {
         ::bn_infer_grad<float, 1>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelBNInferGrad, blockDim, grads, scale, variance, x_backprop, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/bn_infer_grad_data/output.bin", x_backprop, gradsByteSize);
 
     AscendC::GmFree(grads);

@@ -26,23 +26,23 @@ using namespace std;
 using namespace ge;
 
 namespace optiling {
-struct BnInferGradCompileInfo {};
+struct BNInferGradCompileInfo {};
 } // namespace optiling
 
-class BnInferGradTilingTest : public testing::Test {
+class BNInferGradTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "BnInferGradTilingTest SetUp" << std::endl;
+        std::cout << "BNInferGradTilingTest SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "BnInferGradTilingTest TearDown" << std::endl;
+        std::cout << "BNInferGradTilingTest TearDown" << std::endl;
     }
 };
 
-static void BnInferGradTilingTestCase(std::initializer_list<int64_t> gradsShapeList,
+static void BNInferGradTilingTestCase(std::initializer_list<int64_t> gradsShapeList,
                                        std::initializer_list<int64_t> scaleShapeList,
                                        ge::DataType gradsDtype, float epsilon, int64_t formatMode,
                                        ge::graphStatus expectedStatus)
@@ -64,17 +64,17 @@ static void BnInferGradTilingTestCase(std::initializer_list<int64_t> gradsShapeL
         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
       }
     })";
-    std::string op_type("BnInferGrad");
+    std::string op_type("BNInferGrad");
 
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    optiling::BnInferGradCompileInfo compile_info;
+    optiling::BNInferGradCompileInfo compile_info;
 
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->tiling_parse;
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->tiling_parse;
 
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -127,79 +127,79 @@ static void BnInferGradTilingTestCase(std::initializer_list<int64_t> gradsShapeL
 }
 
 // NCHW fp32
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nchw_fp32_001)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nchw_fp32_001)
 {
-    BnInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // NCHW fp16
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nchw_fp16_002)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nchw_fp16_002)
 {
-    BnInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT16, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT16, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // NCHW bf16
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nchw_bf16_003)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nchw_bf16_003)
 {
-    BnInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_BF16, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_BF16, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // NHWC fp32 (format_mode = 1)
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_fp32_004)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_fp32_004)
 {
-    BnInferGradTilingTestCase({2, 8, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 1, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 8, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 1, ge::GRAPH_SUCCESS);
 }
 
 // NHWC fp16 (format_mode = 1)
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_fp16_005)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_fp16_005)
 {
-    BnInferGradTilingTestCase({2, 8, 8, 16}, {16}, ge::DT_FLOAT16, 0.0001f, 1, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 8, 8, 16}, {16}, ge::DT_FLOAT16, 0.0001f, 1, ge::GRAPH_SUCCESS);
 }
 
 // NC1HWC0 fp32 (5D 自动检测)
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nc1hwc0_fp32_006)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nc1hwc0_fp32_006)
 {
-    BnInferGradTilingTestCase({2, 1, 8, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 1, 8, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // NC1HWC0 fp16
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nc1hwc0_fp16_007)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nc1hwc0_fp16_007)
 {
-    BnInferGradTilingTestCase({2, 1, 8, 8, 16}, {16}, ge::DT_FLOAT16, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 1, 8, 8, 16}, {16}, ge::DT_FLOAT16, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // 空 tensor
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_empty_tensor_008)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_empty_tensor_008)
 {
-    BnInferGradTilingTestCase({0, 16, 8, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({0, 16, 8, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // 自定义 epsilon
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_custom_epsilon_009)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_custom_epsilon_009)
 {
-    BnInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT, 1e-5f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 16, 8, 8}, {16}, ge::DT_FLOAT, 1e-5f, 0, ge::GRAPH_SUCCESS);
 }
 
 // 大 shape
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_large_shape_010)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_large_shape_010)
 {
-    BnInferGradTilingTestCase({4, 64, 32, 32}, {64}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({4, 64, 32, 32}, {64}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }
 
 // NCHW rank 不足（< 4）
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nchw_rank_lt4_011)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nchw_rank_lt4_011)
 {
-    BnInferGradTilingTestCase({2, 16, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_FAILED);
+    BNInferGradTilingTestCase({2, 16, 8}, {16}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_FAILED);
 }
 
 // NHWC rank 不足（< 4）
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_rank_lt4_012)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_nhwc_rank_lt4_012)
 {
-    BnInferGradTilingTestCase({2, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 1, ge::GRAPH_FAILED);
+    BNInferGradTilingTestCase({2, 8, 16}, {16}, ge::DT_FLOAT, 0.0001f, 1, ge::GRAPH_FAILED);
 }
 
 // 通道数较大
-TEST_F(BnInferGradTilingTest, test_bn_infer_grad_tiling_large_channel_013)
+TEST_F(BNInferGradTilingTest, test_bn_infer_grad_tiling_large_channel_013)
 {
-    BnInferGradTilingTestCase({2, 256, 4, 4}, {256}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
+    BNInferGradTilingTestCase({2, 256, 4, 4}, {256}, ge::DT_FLOAT, 0.0001f, 0, ge::GRAPH_SUCCESS);
 }

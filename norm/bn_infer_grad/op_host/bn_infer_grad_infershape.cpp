@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_infershape.cpp
- * \brief BnInferGrad 算子形状推导实现
+ * \brief BNInferGrad 算子形状推导实现
  *
  * 输出 x_backprop 的 shape 与输入 grads 完全相同。
  */
@@ -27,7 +27,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShape4BnInferGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4BNInferGrad(gert::InferShapeContext* context)
 {
     // 获取输入 grads 的 shape
     const gert::Shape* gradsShape = context->GetInputShape(0);
@@ -46,7 +46,7 @@ static ge::graphStatus InferShape4BnInferGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4BnInferGrad(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4BNInferGrad(gert::InferDataTypeContext* context)
 {
     // x_backprop dtype = grads dtype
     const ge::DataType inputDtype = context->GetInputDataType(0);
@@ -54,8 +54,8 @@ static ge::graphStatus InferDataType4BnInferGrad(gert::InferDataTypeContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(BnInferGrad)
-    .InferShape(InferShape4BnInferGrad)
-    .InferDataType(InferDataType4BnInferGrad);
+IMPL_OP_INFERSHAPE(BNInferGrad)
+    .InferShape(InferShape4BNInferGrad)
+    .InferDataType(InferDataType4BNInferGrad);
 
 } // namespace ops

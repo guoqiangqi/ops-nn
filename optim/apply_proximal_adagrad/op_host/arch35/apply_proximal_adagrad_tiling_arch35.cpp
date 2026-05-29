@@ -209,6 +209,42 @@ static void SetTilingKey(gert::TilingContext* context, ge::DataType dataType,
     ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
 }
 
+// Multi-core + UB split for non-empty tensors. Fills tiling, sets block dim and
+// tiling key. Empty-tensor handling lives in the caller.
+static ge::graphStatus FillTilingForNonEmpty(gert::TilingContext* context,
+                                             int64_t totalElements,
+                                             ge::DataType dataType,
+                                             uint64_t ubSize, int64_t coreNum,
+                                             ApplyProximalAdagradTilingData* tiling)
+{
+    int64_t blockFactor = 0;
+    int64_t usedCoreNum = 0;
+    int64_t ubBlockSize = 0;
+    OP_CHECK_IF(ComputeMultiCoreSplit(context, totalElements, coreNum,
+                                      blockFactor, usedCoreNum,
+                                      ubBlockSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeMultiCoreSplit error"),
+                return ge::GRAPH_FAILED);
+
+    int64_t ubFactor = 0;
+    OP_CHECK_IF(ComputeUbSplit(context, ubSize, dataType, blockFactor,
+                               ubBlockSize, ubFactor) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeUbSplit error"),
+                return ge::GRAPH_FAILED);
+
+    tiling->blockFactor = blockFactor;
+    tiling->ubFactor = ubFactor;
+    context->SetBlockDim(usedCoreNum);
+
+    // Guard the modulo against ubBlockSize == 0; ComputeMultiCoreSplit already
+    // rejects ubBlockSize <= 0, the explicit check here just satisfies static
+    // analyzers that don't track the postcondition through the call.
+    uint32_t padTail =
+        (ubBlockSize > 0 && (totalElements % ubBlockSize) != 0) ? 1U : 0U;
+    SetTilingKey(context, dataType, padTail);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
@@ -248,33 +284,8 @@ static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* conte
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t blockFactor = 0;
-    int64_t usedCoreNum = 0;
-    int64_t ubBlockSize = 0;
-    OP_CHECK_IF(ComputeMultiCoreSplit(context, totalElements, coreNum,
-                                      blockFactor, usedCoreNum,
-                                      ubBlockSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ComputeMultiCoreSplit error"),
-                return ge::GRAPH_FAILED);
-
-    int64_t ubFactor = 0;
-    OP_CHECK_IF(ComputeUbSplit(context, ubSize, dataType, blockFactor,
-                               ubBlockSize, ubFactor) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ComputeUbSplit error"),
-                return ge::GRAPH_FAILED);
-
-    tiling->blockFactor = blockFactor;
-    tiling->ubFactor = ubFactor;
-    context->SetBlockDim(usedCoreNum);
-
-    // Guard the modulo against ubBlockSize == 0; ComputeMultiCoreSplit already
-    // rejects ubBlockSize <= 0, the explicit check here just satisfies static
-    // analyzers that don't track the postcondition through the call.
-    uint32_t padTail =
-        (ubBlockSize > 0 && (totalElements % ubBlockSize) != 0) ? 1U : 0U;
-    SetTilingKey(context, dataType, padTail);
-
-    return ge::GRAPH_SUCCESS;
+    return FillTilingForNonEmpty(context, totalElements, dataType, ubSize,
+                                 coreNum, tiling);
 }
 
 static ge::graphStatus TilingParseForApplyProximalAdagrad(

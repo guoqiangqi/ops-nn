@@ -15,7 +15,7 @@
 
 /*!
  * \file bn_infer_grad_nc1hwc0.h
- * \brief BnInferGrad NC1HWC0 分支 Kernel 实现（TilingKey=1）
+ * \brief BNInferGrad NC1HWC0 分支 Kernel 实现（TilingKey=1）
  *
  * 处理 NC1HWC0 五维格式 (N, C1, H, W, C0)。
  * 按 (n, c1) 任务分配到多核，每个任务处理 H*W*C0 个元素。
@@ -38,18 +38,18 @@
 #include "bn_infer_grad_tiling_data.h"
 #include "bn_infer_grad_tiling_key.h"
 
-namespace NsBnInferGrad {
+namespace NsBNInferGrad {
 
 using namespace AscendC;
 
 template <typename T>
-class BnInferGradNc1hwc0 {
+class BNInferGradNc1hwc0 {
 public:
-    __aicore__ inline BnInferGradNc1hwc0() {}
+    __aicore__ inline BNInferGradNc1hwc0() {}
 
     __aicore__ inline void Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                  GM_ADDR xBackprop, GM_ADDR workspace,
-                                 const BnInferGradTilingData* tilingData);
+                                 const BNInferGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -101,9 +101,9 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
+__aicore__ inline void BNInferGradNc1hwc0<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
                                                      GM_ADDR xBackprop, GM_ADDR workspace,
-                                                     const BnInferGradTilingData* tilingData)
+                                                     const BNInferGradTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     channelSize_ = tilingData->channelSize;
@@ -168,7 +168,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::Init(GM_ADDR grads, GM_ADDR scale,
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::ComputeInvStd()
+__aicore__ inline void BNInferGradNc1hwc0<T>::ComputeInvStd()
 {
     // 搬入 scale 和 batch_variance
     LocalTensor<float> scaleLocal = scaleBuf.Get<float>();
@@ -200,7 +200,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::ComputeInvStd()
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::ExpandInvStdForC1(int64_t c1Idx, int64_t curTileHW)
+__aicore__ inline void BNInferGradNc1hwc0<T>::ExpandInvStdForC1(int64_t c1Idx, int64_t curTileHW)
 {
     // 将 inv_std[c1*C0 : c1*C0+C0] 重复 curTileHW 次，填充 invStdExpanded
     LocalTensor<float> invStdLocal = invStdBuf.Get<float>();
@@ -221,7 +221,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::ExpandInvStdForC1(int64_t c1Idx, i
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::CopyIn(int64_t gmOffset, int64_t curTileElems)
+__aicore__ inline void BNInferGradNc1hwc0<T>::CopyIn(int64_t gmOffset, int64_t curTileElems)
 {
     LocalTensor<T> gradsLocal = inQueueGrads.template AllocTensor<T>();
 
@@ -236,7 +236,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::CopyIn(int64_t gmOffset, int64_t c
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::Compute(int64_t c1Idx, int64_t curTileElems)
+__aicore__ inline void BNInferGradNc1hwc0<T>::Compute(int64_t c1Idx, int64_t curTileElems)
 {
     // 对齐到 8 的整数倍
     int64_t alignedTileElems = ((curTileElems + 7) / 8) * 8;
@@ -265,7 +265,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::Compute(int64_t c1Idx, int64_t cur
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::CopyOut(int64_t gmOffset, int64_t curTileElems)
+__aicore__ inline void BNInferGradNc1hwc0<T>::CopyOut(int64_t gmOffset, int64_t curTileElems)
 {
     LocalTensor<T> resultLocal = outQueueResult.template DeQue<T>();
 
@@ -280,7 +280,7 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::CopyOut(int64_t gmOffset, int64_t 
 }
 
 template <typename T>
-__aicore__ inline void BnInferGradNc1hwc0<T>::Process()
+__aicore__ inline void BNInferGradNc1hwc0<T>::Process()
 {
     // 边界处理：空 tensor 或当前核无任务
     if (coreTasks_ <= 0) {
@@ -314,6 +314,6 @@ __aicore__ inline void BnInferGradNc1hwc0<T>::Process()
     }
 }
 
-} // namespace NsBnInferGrad
+} // namespace NsBNInferGrad
 
 #endif // BN_INFER_GRAD_NC1HWC0_H
