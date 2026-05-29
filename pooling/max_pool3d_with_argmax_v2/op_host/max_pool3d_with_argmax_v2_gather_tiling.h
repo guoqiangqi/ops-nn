@@ -204,6 +204,7 @@ private:
         context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData>();
     MaxPool3DWithArgmaxV2GatherBaseInfo baseData_;
     MaxPool3DWithArgmaxV2GatherSplitInfo splitData_;
+    int64_t calIndexType_ = 0;
 };
 
 }  // namespace optiling
