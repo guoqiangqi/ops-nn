@@ -301,7 +301,7 @@ protected:
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
-    bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
+    bool AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
     DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
         const ge::DataType yDtype) const;
