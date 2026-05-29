@@ -213,24 +213,26 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
 
 uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
 {
-    if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32 && !isThreadNum512) {
-        return SIMT_NCDHW_TILING_KEY_INT32_T256;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32 && !isThreadNum512) {
-        return SIMT_NDHWC_TILING_KEY_INT32_T256;
-    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32 && !isThreadNum512) {
-        return SIMT_NCDHW_TILING_KEY_INT64_T256;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32 && !isThreadNum512) {
-        return SIMT_NDHWC_TILING_KEY_INT64_T256;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32 && isThreadNum512) {
-        return SIMT_NDHWC_TILING_KEY_INT32_T512;
-    } else if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32 && isThreadNum512) {
-        return SIMT_NCDHW_TILING_KEY_INT32_T512;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32 && isThreadNum512) {
-        return SIMT_NDHWC_TILING_KEY_INT64_T512;
-    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32 && isThreadNum512) {
-        return SIMT_NCDHW_TILING_KEY_INT64_T512;
-    }
-    return SIMT_NCDHW_TILING_KEY_INT32_T256;
+    bool isNcdhw = (inputData.data_format == "ncdhw");
+    bool isInt32 = (outputDataCount <= MAX_INT32);
+    bool isThreadNum256 = !isThreadNum512;
+
+    int idx = (isNcdhw ? 0 : 1) * 4 +
+              (isInt32 ? 0 : 1) * 2 +
+              (isThreadNum256 ? 0 : 1);
+
+    static const uint64_t keyTable[8] = {
+        SIMT_NCDHW_TILING_KEY_INT32_T256,  // ncdhw, int32, 256
+        SIMT_NCDHW_TILING_KEY_INT32_T512,  // ncdhw, int32, 512
+        SIMT_NCDHW_TILING_KEY_INT64_T256,  // ncdhw, int64, 256
+        SIMT_NCDHW_TILING_KEY_INT64_T512,  // ncdhw, int64, 512
+        SIMT_NDHWC_TILING_KEY_INT32_T256,  // ndhwc, int32, 256
+        SIMT_NDHWC_TILING_KEY_INT32_T512,  // ndhwc, int32, 512
+        SIMT_NDHWC_TILING_KEY_INT64_T256,  // ndhwc, int64, 256
+        SIMT_NDHWC_TILING_KEY_INT64_T512   // ndhwc, int64, 512
+    };
+
+    return keyTable[idx];
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
