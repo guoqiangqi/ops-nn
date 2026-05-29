@@ -21,7 +21,7 @@
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
-#include "threshold.h"
+#include "op_api/threshold.h"
 #include "aclnn_threshold.h"
 
 using namespace op;
@@ -63,7 +63,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     auto supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
 
-    // 检查self的数据类型能否转换为输出的数据类型
+    // 检查self的数据类型能否转换为输出的数据类�?
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
 
     return true;
@@ -73,7 +73,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
 
-    // 检查self和out的shape是否保持一致
+    // 检查self和out的shape是否保持一�?
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
 
     return true;
@@ -82,7 +82,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
 static aclnnStatus CheckParams(
     const aclTensor* self, const aclScalar* threshold, const aclScalar* value, const aclTensor* out)
 {
-    // 1. 检查参数是否为空指针
+    // 1. 检查参数是否为空指�?
     CHECK_RET(CheckNotNull(self, threshold, value, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
@@ -101,7 +101,7 @@ aclnnStatus ExecThresholdGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    // 固定写法，参数检查
+    // 固定写法，参数检�?
     auto ret = CheckParams(self, threshold, value, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -126,7 +126,7 @@ aclnnStatus ExecThresholdGetWorkspaceSize(
     auto thresholdOut = l0op::Threshold(selfCast, threshold, value, uniqueExecutor.get());
     CHECK_RET(thresholdOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将计算结果转换成输出out的数据类型
+    // 固定写法，将计算结果转换成输出out的数据类�?
     auto castOut = l0op::Cast(thresholdOut, out->GetDataType(), uniqueExecutor.get());
     CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
