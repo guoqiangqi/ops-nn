@@ -19,6 +19,20 @@
 namespace Convolution3DBackpropFunc {
 
 template <class Intf>
+static __aicore__ inline uint64_t CalSplitKWorkspaceOffset(Intf* self, uint64_t useN, uint64_t blockIdx)
+{
+    uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+    uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+    uint64_t singleCoreWorkspaceSize =
+        singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
+    uint64_t dinOffset =
+        (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM;
+    uint64_t nOffset = self->ctx.curNIdx_ * useN * singleCoreMAlignBaseM;
+    uint64_t mOffset = self->ctx.curMIdx_ * useN * self->ctx.tiling_->baseM;
+    return blockIdx * singleCoreWorkspaceSize + dinOffset + nOffset + mOffset;
+}
+
+template <class Intf>
 static __aicore__ inline uint64_t ComputeDstOffset(
     Intf* self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
 {
@@ -36,17 +50,8 @@ static __aicore__ inline uint64_t ComputeDstOffset(
             self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM +
             GetBlockIdx() * singleCoreWorkspaceSize;
     } else if (self->ctx.useUbAccumForSplitK_) {
-        // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
         fixPipeParams.dstStride = self->ctx.baseUseM_;
-        uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
-        uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
-        uint64_t singleCoreWorkspaceSize =
-            singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
-        uint64_t realOffset =
-            (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-            self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
-            self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM;
-        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
+        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, GetBlockIdx());
     } else {
         // loop2_dst_stride, element, c
         fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
@@ -81,17 +86,14 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if constexpr (std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre =
-            (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
     } else if constexpr (
         (std::is_same<typename Intf::DstT, half>::value) && (std::is_same<typename Intf::L0cT, int32_t>::value)) {
         SetQuantInt32ToHalf(self, fixPipeParams);
     } else if constexpr (std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre =
-            (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value) {
-        fixPipeParams.quantPre =
-            (self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::QF322HIF8_PRE; // Half to Away Round
+        fixPipeParams.quantPre = (self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr (std::is_same<typename Intf::DstT, int8_t>::value) {
         SetQuantInt8(self, fixPipeParams);
@@ -102,8 +104,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
 #if (__NPU_ARCH__ != 5102)
         if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
-            Fixpipe<float, float, CFG_COLUMN_MAJOR>(
-                self->ctx.l0cOutGm_[dstOffset], useC1Buf.template ReinterpretCast<float>(), fixPipeParams);
+            Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf.template ReinterpretCast<float>(), fixPipeParams);
         } else {
             Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
         }
@@ -112,8 +113,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(
         Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
-        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(
-            output[dstOffset], useC1Buf, self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
+        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf, self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf, fixPipeParams);
     }
@@ -125,16 +125,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(
 {
     uint64_t dstOffset = 0;
     if (self->ctx.useUbAccumForSplitK_) {
-        // 计算workspace内存起始地址
-        uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
-        uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
-        uint64_t singleCoreWorkspaceSize =
-            singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
-        uint64_t realOffset =
-            (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-            self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
-            self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM;
-        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
+        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, GetBlockIdx());
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
                     static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ *

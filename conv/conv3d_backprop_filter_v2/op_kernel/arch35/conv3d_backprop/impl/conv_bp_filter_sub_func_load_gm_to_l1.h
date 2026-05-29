@@ -140,83 +140,28 @@ __aicore__ inline void LoadToB1(
     Intf* self, bool cachePosB1, const Out2L1ScalarParams& params, uint64_t kbStepIdx, bool& skipCurrentHiCompute)
 {
     skipCurrentHiCompute = false;
-    // 需要载入BL1的条件为，被计算的BL0块是BL1上的第一块数据，一次载入完整BL1大小
-    // 此时满足以下条件之一需要载入BL1：
-    // 1.BL1上无db，并且K方向需要多于一个buffer，每次都需要载入；BL1开db，并且K方向buffer数量小于等于2
-    // 2.singleShapeK / stepKb > 2, 优先循环k方向，BL1上数据无法复用
-    // 3.order_M时，L1上驻留AL1, BL1数据不复用
-    // 4.order_N时，BL1驻留在L1上，且K <=
-    // 2，即L1上可以栽下全部Kb，此时遍历M方向，BL1数据上数据不会被覆盖，只在M方向循环第一次时载入BL1
     if (params.isLoad2L1B) {
-        // L0shape到orgShape的对应关系，L0和L1是16对齐的，orgShape是Wi对齐的,先算Wo对齐再算Wi对齐
-        // 先算L0B所在BL1块的起始地址，16对齐的
-        uint64_t b1SrcKAlign = kbStepIdx * self->ctx.kbl1_;
-        // load3d必须有完整Wo，做Wo对齐，计算起始地址所在的Ho
-        uint32_t b1SrcHo = b1SrcKAlign / self->ctx.singleShapeWo_;
-        uint32_t b1SrcHoGm = b1SrcHo + self->ctx.hoStartIdx_;
-        // 计算Ho对应的Hi，根据卷积原理
-        int64_t b1SrcHiGm = static_cast<uint64_t>(b1SrcHoGm) * self->ctx.tiling_->strideH - self->ctx.tiling_->padUp;
-        uint32_t b1SrcHi = 0;
-        if (b1SrcHiGm > 0 && self->ctx.hiStartIdx_ > 0) {
-            b1SrcHi = b1SrcHiGm - self->ctx.hiStartIdx_;
-        } else if (b1SrcHiGm > 0) {
-            b1SrcHi = b1SrcHiGm;
-        }
-
-        uint32_t kbl1 = self->ctx.kbl1_;
-        if (self->ctx.stepKbRound == (kbStepIdx + 1)) {
-            kbl1 = self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - b1SrcKAlign;
-        }
-        uint32_t ho = CalRows2Copy(kbl1, self->ctx.singleShapeWo_);
-        uint32_t hiCopyLen = ho * self->ctx.tiling_->strideH + self->ctx.strideKernelDilationH;
-        if ((b1SrcHiGm + hiCopyLen <= 0) || (b1SrcHiGm >= self->ctx.tiling_->hi)) {
+        B1HiCopyParams hiParams;
+        if (CalB1HiCopyParams(self, kbStepIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
             return;
         }
-
-        uint32_t padUp = 0;
-        if (b1SrcHiGm < 0) {
-            hiCopyLen = hiCopyLen + b1SrcHiGm;
-            padUp = -b1SrcHiGm;
-        }
-        if (b1SrcHiGm + hiCopyLen > self->ctx.tiling_->hi) {
-            hiCopyLen = self->ctx.tiling_->hi - b1SrcHiGm;
-        }
-
-        uint32_t hiRemainLen = params.singleShapeHi - b1SrcHi;
-        hiCopyLen = hiRemainLen > hiCopyLen ? hiCopyLen : hiRemainLen;
-        if (hiCopyLen == 0) {
-            skipCurrentHiCompute = true;
-            return;
-        }
-        LocalTensor<typename Intf::SrcT> useB1Buf;
-        if (cachePosB1) {
-            useB1Buf = self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>();
-        } else {
-            useB1Buf = self->ctx.b1Pong_.template AllocTensor<typename Intf::SrcT>();
-        }
-        // 得到gm的偏移量
-        uint64_t out2B1SrcAddrOffset = 0;
+        LocalTensor<typename Intf::SrcT> useB1Buf = cachePosB1 ?
+                                                        self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>() :
+                                                        self->ctx.b1Pong_.template AllocTensor<typename Intf::SrcT>();
+        uint64_t out2B1SrcAddrOffset = CalB1GmOffset(self, hiParams.b1SrcHi, params);
         if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-            out2B1SrcAddrOffset = params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi;
+            LoadToB1Dn2Nz(self, hiParams.hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         } else {
-            out2B1SrcAddrOffset =
-                params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi * self->ctx.tiling_->cin;
+            LoadToB1Nd2Nz(self, hiParams.hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         }
-
-        if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-            LoadToB1Dn2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
-        } else {
-            LoadToB1Nd2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
-        }
-
         if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiCopyLen;
-            self->ctx.bL1PadUpPing = padUp;
+            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPing = hiParams.padUp;
             self->ctx.b1Ping_.EnQue(useB1Buf);
         } else {
-            self->ctx.bL1HiCopyLenPong = hiCopyLen;
-            self->ctx.bL1PadUpPong = padUp;
+            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPong = hiParams.padUp;
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
     }

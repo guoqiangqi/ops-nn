@@ -161,6 +161,55 @@ static __aicore__ inline void LoadToB1Nd2Nz(
     }
 }
 
+template <class Intf>
+static __aicore__ inline bool CalB1HiCopyParams(
+    Intf* self, uint64_t kbStepIdx, const Out2L1ScalarParams& params, B1HiCopyParams& hiParams)
+{
+    uint64_t b1SrcKAlign = kbStepIdx * self->ctx.kbl1_;
+    uint32_t b1SrcHo = b1SrcKAlign / self->ctx.singleShapeWo_;
+    uint32_t b1SrcHoGm = b1SrcHo + self->ctx.hoStartIdx_;
+    int64_t b1SrcHiGm = static_cast<uint64_t>(b1SrcHoGm) * self->ctx.tiling_->strideH - self->ctx.tiling_->padUp;
+    if (b1SrcHiGm > 0 && self->ctx.hiStartIdx_ > 0) {
+        hiParams.b1SrcHi = b1SrcHiGm - self->ctx.hiStartIdx_;
+    } else if (b1SrcHiGm > 0) {
+        hiParams.b1SrcHi = b1SrcHiGm;
+    }
+
+    uint32_t kbl1 = self->ctx.kbl1_;
+    if (self->ctx.stepKbRound == (kbStepIdx + 1)) {
+        kbl1 = self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - b1SrcKAlign;
+    }
+    uint32_t ho = CalRows2Copy(kbl1, self->ctx.singleShapeWo_);
+    uint32_t hiCopyLen = ho * self->ctx.tiling_->strideH + self->ctx.strideKernelDilationH;
+    if ((b1SrcHiGm + hiCopyLen <= 0) || (b1SrcHiGm >= self->ctx.tiling_->hi)) {
+        return true;
+    }
+
+    if (b1SrcHiGm < 0) {
+        hiCopyLen = hiCopyLen + b1SrcHiGm;
+        hiParams.padUp = -b1SrcHiGm;
+    }
+    if (b1SrcHiGm + hiCopyLen > self->ctx.tiling_->hi) {
+        hiCopyLen = self->ctx.tiling_->hi - b1SrcHiGm;
+    }
+    uint32_t hiRemainLen = params.singleShapeHi - hiParams.b1SrcHi;
+    hiParams.hiCopyLen = hiRemainLen > hiCopyLen ? hiCopyLen : hiRemainLen;
+    if (hiParams.hiCopyLen == 0) {
+        return true;
+    }
+    return false;
+}
+
+template <class Intf>
+static __aicore__ inline uint64_t CalB1GmOffset(Intf* self, uint32_t b1SrcHi, const Out2L1ScalarParams& params)
+{
+    if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
+        return params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi;
+    } else {
+        return params.out2B1SrcAddr + static_cast<uint64_t>(b1SrcHi) * self->ctx.tiling_->wi * self->ctx.tiling_->cin;
+    }
+}
+
 } // namespace ConvolutionBackpropFunc
 
 #endif

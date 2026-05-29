@@ -20,6 +20,15 @@ namespace ConvolutionBackpropFunc {
 constexpr FixpipeConfig CFG_NZ_UB = {CO2Layout::NZ, true};
 
 template <class Intf>
+static __aicore__ inline void UpdateHwKIterState(Intf* self, bool tailCinExist, uint64_t baseCin)
+{
+    self->ctx.head_ = self->ctx.tail_ == self->ctx.hwK_ ? 0 : self->ctx.tail_;
+    if (tailCinExist && self->ctx.head_ == 0) {
+        self->ctx.cinRemainLen_ -= baseCin;
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void LoadL0c2GmDkhkwkEqOne(
     Intf* self, const GlobalTensor<typename Intf::DstT>& output, LocalTensor<typename Intf::L0cT>& l0c)
 {
@@ -148,16 +157,11 @@ static __aicore__ inline void LoadL0c2GmBaseNUndivided(
 
         int64_t dstBaseNOffset =
             dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ + j * baseNAlignLength * self->ctx.tiling_->dk;
-        self->ctx.head_ = self->ctx.tail_ == self->ctx.hwK_ ? 0 : self->ctx.tail_;
 
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
-        // 当cin有尾块时，在cin跨行时更新cinRemainLen_的值
-        if (tailCinExist && self->ctx.head_ == 0) {
-            self->ctx.cinRemainLen_ -= baseCin;
-        }
+        UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
-    // 更新上一次N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNL0Idx_;
     return;
 }
@@ -211,16 +215,10 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2Nd(
 
         int64_t dstBaseNOffset =
             dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ * self->ctx.cinG_ + j * baseCin;
-        self->ctx.head_ = self->ctx.tail_ == self->ctx.hwK_ ? 0 : self->ctx.tail_;
-
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_ROW_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
-        // 当cin有尾块时，在cin跨行时更新cinRemainLen_的值
-        if (tailCinExist && self->ctx.head_ == 0) {
-            self->ctx.cinRemainLen_ -= baseCin;
-        }
+        UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
-    // 更新上一次N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNL0Idx_;
     return;
 }
@@ -281,16 +279,10 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(
         int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset +
                                  self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout +
                                  j * baseCin * self->ctx.tiling_->cout;
-        self->ctx.head_ = self->ctx.tail_ == self->ctx.hwK_ ? 0 : self->ctx.tail_;
-
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
-        // 当cin有尾块时，在cin跨行时更新cinRemainLen_
-        if (tailCinExist && self->ctx.head_ == 0) {
-            self->ctx.cinRemainLen_ -= baseCin;
-        }
+        UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
-    // 更新last N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNL0Idx_;
     return;
 }

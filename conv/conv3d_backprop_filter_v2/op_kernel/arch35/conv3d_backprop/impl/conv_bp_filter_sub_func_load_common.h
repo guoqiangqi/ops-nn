@@ -36,6 +36,12 @@ struct Out2L1ScalarParams {
     uint32_t singleShapeWi{0};
 };
 
+struct B1HiCopyParams {
+    uint32_t b1SrcHi{0};
+    uint32_t hiCopyLen{0};
+    uint32_t padUp{0};
+};
+
 __aicore__ inline uint64_t Ceil(uint64_t a, uint32_t b)
 {
     if (b == 0) {
