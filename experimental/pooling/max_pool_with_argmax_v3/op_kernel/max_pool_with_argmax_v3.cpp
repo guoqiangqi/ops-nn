@@ -13,7 +13,7 @@
  * technically reviewed for functional accuracy and security
  */
 
-#include "max_pool_with_argmax_v3.h"
+#include "op_api/max_pool_with_argmax_v3.h"
 
 template <uint32_t schMode>
 __global__ __aicore__ void max_pool_with_argmax_v3(
