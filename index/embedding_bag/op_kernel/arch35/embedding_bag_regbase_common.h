@@ -490,10 +490,8 @@ public:
             AscendC::MicroAPI::RegTensor<I> maxIndicesReg;
 
             AscendC::MicroAPI::MaskReg cmpMask;
-            AscendC::MicroAPI::MaskReg cmpMask1;
-            AscendC::MicroAPI::MaskReg cmpMask2;
+            AscendC::MicroAPI::MaskReg cmpMaskNotNan;
             AscendC::MicroAPI::MaskReg initMask;
-            AscendC::MicroAPI::MaskReg cmpMaskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
             AscendC::MicroAPI::MaskReg cmpMaskT2;
             AscendC::MicroAPI::MaskReg cmpMaskT4;
 
@@ -522,29 +520,31 @@ public:
                     AscendC::MicroAPI::DataCopy(weightReg, weightLocalAddrUpdate);
                     AscendC::MicroAPI::Duplicate(maxIndicesCalcReg, maxIndicesCalcLocalAddr[j]); // 当前处理行的索引
                     AscendC::MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, weightReg, outYReg, tMaskRegUpdate);
-                    AscendC::MicroAPI::Compare<T, CMPMODE::NE>(cmpMask1, weightReg, weightReg, tMaskRegUpdate); // weightReg nan mask
-                    AscendC::MicroAPI::Compare<T, CMPMODE::EQ>(cmpMask2, outYReg, outYReg, tMaskRegUpdate); // outYReg not nan mask
-                    AscendC::MicroAPI::Select(cmpMask1, cmpMask1, cmpMask2, cmpMask2);
-                    AscendC::MicroAPI::Select(cmpMask, cmpMaskAll, cmpMask, cmpMask1);
+                    AscendC::MicroAPI::Compare<T, CMPMODE::EQ>(cmpMaskNotNan, weightReg, weightReg, tMaskRegUpdate); // weightReg nan mask
+                    AscendC::MicroAPI::MaskAnd(cmpMask, cmpMask, cmpMaskNotNan, tMaskRegUpdate);
+                    AscendC::MicroAPI::Compare<T, CMPMODE::EQ>(cmpMaskNotNan, outYReg, outYReg, tMaskRegUpdate); // outYReg not nan mask
+                    AscendC::MicroAPI::MaskAnd(cmpMask, cmpMask, cmpMaskNotNan, tMaskRegUpdate);
 
                     if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
                         AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
-                        AscendC::MicroAPI::Select(cmpMask, initMask, cmpMask, initMask);
+                        AscendC::MicroAPI::MaskOr(cmpMask, initMask, cmpMask, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
                     } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT2, cmpMask);
                         AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
-                        AscendC::MicroAPI::Select(cmpMaskT2, initMask, cmpMaskT2, initMask);
+                        AscendC::MicroAPI::MaskOr(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
+                        AscendC::MicroAPI::MaskPack(cmpMask, cmpMaskT2);
                     } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT2, cmpMask);
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT4, cmpMaskT2);
                         AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
-                        AscendC::MicroAPI::Select(cmpMaskT4, initMask, cmpMaskT4, initMask);
+                        AscendC::MicroAPI::MaskOr(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
+                        AscendC::MicroAPI::MaskPack(cmpMaskT2, cmpMaskT4);
+                        AscendC::MicroAPI::MaskPack(cmpMask, cmpMaskT2);
                     }
-                    AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        outYReg, weightReg, outYReg, tMaskRegUpdate);
+                    AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
                 }
                 AscendC::MicroAPI::DataCopy(outYLocalAddrUpdate, outYReg, tMaskRegUpdate);
                 AscendC::MicroAPI::DataCopy(maxIndicesLocalAddrUpdate, maxIndicesReg, iMaskRegUpdate);
