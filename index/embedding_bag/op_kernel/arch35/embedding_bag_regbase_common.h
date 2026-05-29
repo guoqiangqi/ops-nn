@@ -594,8 +594,10 @@ public:
     __aicore__ inline void DisposalBagSize(GlobalTensor<I> globalTensor, int64_t inclueLastOfst)
     {
         if (inclueLastOfst){
- 	        globalTensor(0) = 0;
- 	        AscendC::DataCacheCleanAndInvalid<I, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(globalTensor[0]);
+            LocalTensor<I> dataDupLocal = maxIndicesCalcBuf_.Get<I>();
+            Duplicate(dataDupLocal, (I)0, 1);
+            DataCopyExtParams copyParam{1, static_cast<uint32_t>(1 * sizeof(I)), 0, 0, 0};
+            DataCopyPad(globalTensor, dataDupLocal, copyParam);
         }
     }
 };
