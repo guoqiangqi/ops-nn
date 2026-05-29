@@ -32,9 +32,6 @@ static constexpr int64_t INDICES_MIN_BLOCK_SIZE = 1024;
 static constexpr int64_t TEMPLATE_MODE_SIMT_SORT = 5;
 static constexpr uint64_t RESERVE_SIZE = 256;
 static constexpr uint64_t DB_BUFFER = 2;
-
-
-
 static constexpr uint64_t MIN_TILING_SIZE = 128;
 
 bool ScatterNdCommonSimtSortTiling::IsSimtSortSupportType(ge::DataType updateDtype)
