@@ -22,8 +22,8 @@ namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_SMALL_A = 920000;
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_CONTINUOUS_A = 930000;
-constexpr int64_t MAX_SMALL_A = 32;
-constexpr int64_t MAX_CONTINUOUS_A = 512;
+constexpr int64_t MAX_SMALL_A = 8;
+constexpr int64_t MAX_CONTINUOUS_A_OUTER = 6;
 constexpr int64_t MIN_SMALL_A_B_LEN = 65536;
 
 constexpr int64_t NHWC_DIM_NUM = 4;
@@ -100,6 +100,7 @@ protected:
 
 private:
     ge::graphStatus FillLastChannelTilingForBSplit(int64_t paramBytes, int64_t cacheBytes);
+    int64_t GetBaseTilingAOuter() const;
 
     const char* opName = "BatchNormV3InferLastChannel";
 
@@ -241,9 +242,33 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
     }
 
     isSmallLastChannel = fusedALen > 0 && fusedALen <= MAX_SMALL_A && fusedBLen >= MIN_SMALL_A_B_LEN;
-    isContinuousLastChannel =
-        fusedALen > MAX_SMALL_A && fusedALen <= MAX_CONTINUOUS_A && fusedBLen >= MIN_SMALL_A_B_LEN;
     return ge::GRAPH_SUCCESS;
+}
+
+int64_t BatchNormV3InferLastChannelTiling::GetBaseTilingAOuter() const
+{
+    if (aTileBase <= 0 || bytesPerElement <= 0 || aicoreParams_.ubSize <= 0) {
+        return 0;
+    }
+    int64_t paramBytes = (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement) * aTileBase;
+    int64_t ubBufferSize = (static_cast<int64_t>(aicoreParams_.ubSize) / DOUBLE_BUFFER - paramBytes) /
+                           bytesPerElement / INPUT_OUTPUT_NUM;
+    int64_t bFactorMax = ubBufferSize / aTileBase;
+    if (bFactorMax <= 0) {
+        return 0;
+    }
+    int64_t bInner = fusedBLen <= bFactorMax ? fusedBLen : bFactorMax;
+    int64_t elemBytes =
+        bInner * INPUT_OUTPUT_NUM * bytesPerElement + WEIGHT_BIAS_NUM * bytesPerWeightElement +
+        MEAN_VAR_NUM * FLOAT32_BYTES;
+    if (elemBytes <= 0) {
+        return 0;
+    }
+    int64_t aFactorMax = static_cast<int64_t>(aicoreParams_.ubSize) / DOUBLE_BUFFER / aTileBase / elemBytes;
+    int64_t aInnerMax = fusedALen / aTileBase;
+    int64_t aInner = aInnerMax <= aFactorMax ? aInnerMax : aFactorMax;
+    int64_t tileBlockALen = aInner == 0 ? aTileBase : aInner * aTileBase;
+    return Ops::Base::CeilDiv(fusedALen, tileBlockALen);
 }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::FillLastChannelTilingForBSplit(
@@ -298,6 +323,10 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
         return FillLastChannelTilingForBSplit(paramBytes, cacheBytes);
     }
 
+    int64_t baseAOuter = GetBaseTilingAOuter();
+    isContinuousLastChannel = dataType == ge::DT_FLOAT && fusedALen > MAX_SMALL_A &&
+                              fusedBLen >= MIN_SMALL_A_B_LEN && baseAOuter > 1 &&
+                              baseAOuter <= MAX_CONTINUOUS_A_OUTER;
     if (isContinuousLastChannel) {
         int64_t paramAlignLen = alignUp(fusedALen, static_cast<int64_t>(vlFp32));
         int64_t paramBytes =
