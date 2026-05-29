@@ -128,7 +128,8 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
             Ops::Base::ToString(dtype[INPUT_X2_IDX]).c_str(), Ops::Base::ToString(dtype[INPUT_BIAS_IDX]).c_str(),
             Ops::Base::ToString(dtype[INPUT_X3_IDX]).c_str(), Ops::Base::ToString(dtype[OUTPUT_Y_IDX]).c_str())
             .c_str(),
-        Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/bias/x3/y", "dtype support list").c_str());
+        Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/bias/x3/y", "dtype support list")
+            .c_str());
     return false;
 }
 
@@ -192,7 +193,8 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
         if (biasValue != n) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 context.GetNodeName(), "bias", Ops::Base::ToString(biasShape).c_str(),
-                Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "output", n)
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "output", n)
                     .c_str());
             return false;
         }
@@ -257,7 +259,8 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
                 "%s, %s", Ops::Base::ToString(context.GetInputShape(0)->GetStorageShape()).c_str(),
                 Ops::Base::ToString(context.GetInputShape(1)->GetStorageShape()).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "x1, x2", "(0, INT32_MAX]").c_str());
+            Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "x1, x2", "(0, INT32_MAX]")
+                .c_str());
         return false;
     }
     // check output dim num

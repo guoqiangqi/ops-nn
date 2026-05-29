@@ -105,7 +105,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
                 std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str(),
                 std::to_string(args.x3Type).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y/bias/x3", "dtype support list")
+            Ops::NN::FormatString(
+                "The dtypes of %s must be within the range %s", "x1/x2/y/bias/x3", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else if (args.hasBias) {
@@ -115,7 +116,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
                 "%s, %s, %s, %s", std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(),
                 std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y/bias", "dtype support list").c_str());
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y/bias", "dtype support list")
+                .c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -124,7 +126,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
                 "%s, %s, %s", std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(),
                 std::to_string(args.cType).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y", "dtype support list").c_str());
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y", "dtype support list")
+                .c_str());
         return ge::GRAPH_FAILED;
     }
 }
@@ -157,7 +160,8 @@ ge::graphStatus OpSpecificCheck(
             if (x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC)) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
-                    Ops::NN::FormatString("%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, output")
+                    Ops::NN::FormatString(
+                        "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, output")
                         .c_str());
                 return ge::GRAPH_FAILED;
             }
@@ -268,7 +272,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     if (isBatchZero) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("Batch axes of %s must be positive numbers", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -284,7 +289,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString(
                 "The batch_axis of %s must satisfy the broadcast rule: the batch_axis at corresponding "
                 "positions must be equal or one of them must be 1",

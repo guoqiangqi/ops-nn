@@ -135,7 +135,8 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
     if (kA != kB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "K-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -143,7 +144,8 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
     if ((m <= 0) || (kA <= 0) || (n <= 0)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be positive numbers", "m, k, n", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -283,7 +285,8 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
     if (dtype_x2 != ge::DT_FLOAT16 || dtype_x1 != ge::DT_FLOAT16) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args_.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtype_x1).c_str(), Ops::Base::ToString(dtype_x2).c_str())
+            Ops::NN::FormatString(
+                "%s, %s", Ops::Base::ToString(dtype_x1).c_str(), Ops::Base::ToString(dtype_x2).c_str())
                 .c_str(),
             Ops::NN::FormatString(
                 "When optional parameter %s exists, the dtypes of %s must be %s", "scale", "x1, x2", "FLOAT16")
@@ -382,7 +385,8 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
     if (batchA != batchB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "Batch-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }

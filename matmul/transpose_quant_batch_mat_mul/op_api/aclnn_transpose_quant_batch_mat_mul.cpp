@@ -117,14 +117,16 @@ inline static bool CheckDtypeValid(
         if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_FP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
-                Ops::NN::FormatString("The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_FP8).GetString())
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_FP8).GetString())
                     .c_str());
             return false;
         }
         if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_FP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
-                Ops::NN::FormatString("The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_FP8).GetString())
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_FP8).GetString())
                     .c_str());
             return false;
         }
@@ -132,14 +134,16 @@ inline static bool CheckDtypeValid(
         if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_MXFP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
-                Ops::NN::FormatString("The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_MXFP8).GetString())
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_MXFP8).GetString())
                     .c_str());
             return false;
         }
         if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_MXFP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
-                Ops::NN::FormatString("The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_MXFP8).GetString())
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_MXFP8).GetString())
                     .c_str());
             return false;
         }
@@ -147,14 +151,16 @@ inline static bool CheckDtypeValid(
     if (!CheckType(x1Scale->GetDataType(), x1_SCALE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
-            Ops::NN::FormatString("The dtype of %s must be in %s", "x1Scale", op::ToString(x1_SCALE_SUPPORT_LIST).GetString())
+            Ops::NN::FormatString(
+                "The dtype of %s must be in %s", "x1Scale", op::ToString(x1_SCALE_SUPPORT_LIST).GetString())
                 .c_str());
         return false;
     }
     if (!CheckType(x2Scale->GetDataType(), x2_SCALE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-            Ops::NN::FormatString("The dtype of %s must be in %s", "x2Scale", op::ToString(x2_SCALE_SUPPORT_LIST).GetString())
+            Ops::NN::FormatString(
+                "The dtype of %s must be in %s", "x2Scale", op::ToString(x2_SCALE_SUPPORT_LIST).GetString())
                 .c_str());
         return false;
     }
@@ -162,7 +168,8 @@ inline static bool CheckDtypeValid(
     if (!CheckType(out->GetDataType(), OUT_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
-            Ops::NN::FormatString("The dtype of %s must be in %s", "out", op::ToString(OUT_DTYPE_SUPPORT_LIST).GetString())
+            Ops::NN::FormatString(
+                "The dtype of %s must be in %s", "out", op::ToString(OUT_DTYPE_SUPPORT_LIST).GetString())
                 .c_str());
         return false;
     }
@@ -211,7 +218,8 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
         if (x1Scale->GetViewShape().GetDim(0) != m) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 OP_NAME, "x1Scale", Ops::NN::FormatString("%ld", x1Scale->GetViewShape().GetDim(0)).c_str(),
-                Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", m)
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", m)
                     .c_str());
             return false;
         }
@@ -243,7 +251,8 @@ inline static bool CheckScalex2Valid(
                 OP_NAME, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
                 Ops::NN::FormatString(
                     "In %s scene, the shape of %s must be %s", "MXFp8", "x2Scale",
-                    Ops::NN::FormatString("[%ld, %ld, %ld, 2]", batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]]).c_str())
+                    Ops::NN::FormatString("[%ld, %ld, %ld, 2]", batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]])
+                        .c_str())
                     .c_str());
             return false;
         }
@@ -258,7 +267,8 @@ inline static bool CheckScalex2Valid(
         if (scaleDim0 != n) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 OP_NAME, "x2Scale", Ops::NN::FormatString("%ld", scaleDim0).c_str(),
-                Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x2Scale", "n-axis", "x2", n)
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x2Scale", "n-axis", "x2", n)
                     .c_str());
             return false;
         }
@@ -316,13 +326,15 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
 
     if (!allowedPermX1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "permX1", Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX1)[0], (*permX1)[1], (*permX1)[2]).c_str(),
+            OP_NAME, "permX1",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX1)[0], (*permX1)[1], (*permX1)[2]).c_str(),
             Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1, 0, 2]").c_str());
         return false;
     }
     if (!allowedPermX2) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "permX2", Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX2)[0], (*permX2)[1], (*permX2)[2]).c_str(),
+            OP_NAME, "permX2",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX2)[0], (*permX2)[1], (*permX2)[2]).c_str(),
             Ops::NN::FormatString("The value of %s must be %s", "permX2", permX2ErrorInfo.c_str()).c_str());
         return false;
     }
@@ -357,7 +369,8 @@ static bool CheckShapeValid(
     if (x1KDim != x2KDim) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             OP_NAME, "x1, x2",
-            Ops::NN::FormatString("%s, %s", op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString()).c_str(),
+            Ops::NN::FormatString("%s, %s", op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "K-axis", "x1, x2").c_str());
         return false;
     }
@@ -366,7 +379,8 @@ static bool CheckShapeValid(
         if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2Shape).GetString(),
-                Ops::NN::FormatString("The k-axis and n-axis of %s must be %d and %d", "x2", TQBMM_VALID_K, TQBMM_VALID_N)
+                Ops::NN::FormatString(
+                    "The k-axis and n-axis of %s must be %d and %d", "x2", TQBMM_VALID_K, TQBMM_VALID_N)
                     .c_str());
             return false;
         }
@@ -374,7 +388,8 @@ static bool CheckShapeValid(
         if (x1KDim % K_ALIGNMENT64 != 0) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1Shape).GetString(),
-                Ops::NN::FormatString("%s of %s must be exactly divisible by %lu", "K-axis", "x1", K_ALIGNMENT64).c_str());
+                Ops::NN::FormatString("%s of %s must be exactly divisible by %lu", "K-axis", "x1", K_ALIGNMENT64)
+                    .c_str());
             return false;
         }
     }
@@ -437,7 +452,8 @@ inline static aclnnStatus CheckParams(
     // Only support DAV_3510
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "platform", Ops::NN::FormatString("%d", static_cast<int>(GetCurrentPlatformInfo().GetCurNpuArch())).c_str(),
+            OP_NAME, "platform",
+            Ops::NN::FormatString("%d", static_cast<int>(GetCurrentPlatformInfo().GetCurNpuArch())).c_str(),
             Ops::NN::FormatString("The value of %s can only be %s", "platform", "DAV_3510").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }

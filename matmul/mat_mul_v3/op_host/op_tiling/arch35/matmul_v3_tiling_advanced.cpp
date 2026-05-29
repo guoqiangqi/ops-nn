@@ -95,7 +95,8 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
                 Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
             Ops::NN::FormatString(
-                "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
+                "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
+                "of "
                 "%s must be %s",
                 "self, mat2, out, bias", "{FLOAT16, FLOAT, BF16}", "self/mat2", "FLOAT16 or BF16", "out, bias", "FLOAT")
                 .c_str());
@@ -108,7 +109,8 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
                 Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
             Ops::NN::FormatString(
-                "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes of "
+                "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
+                "of "
                 "%s must be %s",
                 "self, mat2, out", "{FLOAT16, FLOAT, BF16}", "self/mat2", "FLOAT16 or BF16", "out", "FLOAT")
                 .c_str());
@@ -149,7 +151,8 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "MatMulV3", paramName,
-                Ops::NN::FormatString("%s, %s", Ops::Base::ToString(oriShape).c_str(), Ops::Base::ToString(storageShape).c_str())
+                Ops::NN::FormatString(
+                    "%s, %s", Ops::Base::ToString(oriShape).c_str(), Ops::Base::ToString(storageShape).c_str())
                     .c_str(),
                 Ops::NN::FormatString(
                     "The NZ aligned %s of %s must be equal to %s of %s", "oriShape", paramName, "storageShape",
@@ -171,7 +174,8 @@ ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
     if (args_.isATrans) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args_.opName, "transposeA", Ops::NN::FormatString("%s", args_.isATrans ? "true" : "false").c_str(),
-            Ops::NN::FormatString("In %s case, the value of %s cannot be %s", "non-contiguous self-slice", "transposeA", "true")
+            Ops::NN::FormatString(
+                "In %s case, the value of %s cannot be %s", "non-contiguous self-slice", "transposeA", "true")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -189,7 +193,8 @@ ge::graphStatus MatMulV3Tiling::CheckInputTranspose(int64_t (&dims)[TWO_BATCH_DI
     if (oriDimNum != THREE_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args_.opName, paramName, Ops::NN::FormatString("%zu", oriDimNum).c_str(),
-            Ops::NN::FormatString("In %s scene, the shape dim of %s must be %d", "non-contiguous transpose", paramName, 3)
+            Ops::NN::FormatString(
+                "In %s scene, the shape dim of %s must be %d", "non-contiguous transpose", paramName, 3)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -325,7 +330,8 @@ ge::graphStatus MatMulV3Tiling::GetShape()
                 "%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
                 Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "self, mat2", "[0, INT32_MAX]").c_str());
+            Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "self, mat2", "[0, INT32_MAX]")
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     // check output dim num

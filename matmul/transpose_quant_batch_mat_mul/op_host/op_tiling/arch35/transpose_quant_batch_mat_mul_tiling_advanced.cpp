@@ -113,7 +113,8 @@ ge::graphStatus TQBMMGetShapeMKN(
     if (kA != kB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "K-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -121,7 +122,8 @@ ge::graphStatus TQBMMGetShapeMKN(
     if ((m <= 0) || (kA <= 0) || (n <= 0)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be positive numbers", "m, k, n", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -134,7 +136,8 @@ ge::graphStatus TQBMMGetShapeMKN(
     if (!isMxfp8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "x2", Ops::Base::ToString(bShape).c_str(),
-            Ops::NN::FormatString("The k-axis and n-axis of %s must be %d and %d", "x2", TQBMM_VALID_K, TQBMM_VALID_N).c_str());
+            Ops::NN::FormatString("The k-axis and n-axis of %s must be %d and %d", "x2", TQBMM_VALID_K, TQBMM_VALID_N)
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -175,7 +178,8 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args.opName, "PermX2",
             Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be in %s", "PermX2", isMxfp8 ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
+            Ops::NN::FormatString(
+                "The value of %s must be in %s", "PermX2", isMxfp8 ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -184,7 +188,8 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     if (!yPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "PermY", Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
+            args.opName, "PermY",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
             Ops::NN::FormatString("The value of %s must be %s", "PermY", "[1,0,2]").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -241,7 +246,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
             Ops::Base::ToString(scaleX1Dtype).c_str(), Ops::Base::ToString(scaleX2Dtype).c_str(),
             Ops::Base::ToString(args.cType).c_str())
             .c_str(),
-        Ops::NN::FormatString("The dtypes of %s must be in the supported combinations", "x1, x2, x1Scale, x2Scale, out").c_str());
+        Ops::NN::FormatString("The dtypes of %s must be in the supported combinations", "x1, x2, x1Scale, x2Scale, out")
+            .c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -334,8 +340,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
         }
         if (scaleX1ShapePtr->GetStorageShape().GetDim(0) != m) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                args_.opName, "x1Scale", Ops::NN::FormatString("%ld", scaleX1ShapePtr->GetStorageShape().GetDim(0)).c_str(),
-                Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", m)
+                args_.opName, "x1Scale",
+                Ops::NN::FormatString("%ld", scaleX1ShapePtr->GetStorageShape().GetDim(0)).c_str(),
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", m)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -347,8 +355,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
         }
         if (scaleX2ShapePtr->GetStorageShape().GetDim(0) != n) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                args_.opName, "x2Scale", Ops::NN::FormatString("%ld", scaleX2ShapePtr->GetStorageShape().GetDim(0)).c_str(),
-                Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x2Scale", "n-axis", "x2", n)
+                args_.opName, "x2Scale",
+                Ops::NN::FormatString("%ld", scaleX2ShapePtr->GetStorageShape().GetDim(0)).c_str(),
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x2Scale", "n-axis", "x2", n)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -398,7 +408,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args_.opName, "x1, x2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", static_cast<int>(ALLOW_DIM)).c_str());
+            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", static_cast<int>(ALLOW_DIM))
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
@@ -486,7 +497,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetBatchInfo(
     if (batchA != batchB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "Batch-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }

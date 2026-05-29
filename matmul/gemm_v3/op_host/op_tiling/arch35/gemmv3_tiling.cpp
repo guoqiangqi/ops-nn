@@ -102,7 +102,8 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     if (ka != kb) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "A, B",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be equal", "K-axis", "A, B").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -118,7 +119,8 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     if (!isValidDimValue(args.mValue) || !isValidDimValue(args.kValue) || !isValidDimValue(args.nValue)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "A, B",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str()).c_str(),
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
             Ops::NN::FormatString("%s of %s must be within the range %s", "m, k, n", "A, B", "(0, INT32_MAX]").c_str());
         return ge::GRAPH_FAILED;
     }
@@ -195,7 +197,8 @@ ge::graphStatus GemmV3Tiling::GetShape()
         if (cShape[0] != yShape[0] || cShape[1] != yShape[1]) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args_.opName, "C, out",
-                Ops::NN::FormatString("%s, %s", Ops::Base::ToString(cShape).c_str(), Ops::Base::ToString(yShape).c_str())
+                Ops::NN::FormatString(
+                    "%s, %s", Ops::Base::ToString(cShape).c_str(), Ops::Base::ToString(yShape).c_str())
                     .c_str(),
                 Ops::NN::FormatString("The shapes of %s must be the same", "C, out").c_str());
             return ge::GRAPH_FAILED;
