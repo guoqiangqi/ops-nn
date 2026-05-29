@@ -23,9 +23,9 @@ constexpr int64_t TILINGKEY_INFER = 910000;
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
 constexpr int64_t MIN_ND_DIM_NUM = 2;
+constexpr int64_t NUM_TWO = 2;
 constexpr int64_t WEIGHT_BIAS_NUM = 2;
 constexpr int64_t MEAN_VAR_NUM = 2;
-constexpr int64_t INPUT_OUTPUT_NUM = 2;
 
 constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
@@ -83,10 +83,10 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
-    // 6、计算Workspace 大小
-    ge::graphStatus GetWorkspaceSize() override;
-    // 7、保存Tiling数据
+    // 6、保存Tiling数据
     ge::graphStatus PostTiling() override;
+    // 7、计算Workspace 大小
+    ge::graphStatus GetWorkspaceSize() override;
 
     void Reset();
 
@@ -138,18 +138,18 @@ ge::graphStatus BatchNormV3InferTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const BatchNormV3CompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    opName = context_->GetNodeName();
     blockSize_ = static_cast<uint64_t>(compileInfo->blockSize);
     vlFp32_ = static_cast<uint64_t>(compileInfo->vectorLength) / FLOAT32_BYTES;
     vlFp16_ = static_cast<uint64_t>(compileInfo->vectorLength) / FLOAT16_BYTES;
 
-    opName = context_->GetNodeName();
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
+        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
     } else {
         aicoreParams_.numBlocks = compileInfo->coreNum;
         aicoreParams_.ubSize = compileInfo->ubSize;
@@ -231,7 +231,7 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
                             (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
-                           bytesPerElement_ / INPUT_OUTPUT_NUM;
+                           bytesPerElement_ / NUM_TWO;
 
     // 先按照B切分，再切A
     // UB可载入最大tile块数
@@ -252,7 +252,7 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
     int64_t maxAInnerByUb =
         aicoreParams_.ubSize / DOUBLE_BUFFER /
-        (INPUT_OUTPUT_NUM * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
+        (NUM_TWO * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
          WEIGHT_BIAS_NUM * bytesPerWeightElement_ + MEAN_VAR_NUM * FLOAT32_BYTES);
     aInner = std::min(aInner, maxAInnerByUb);
     OP_CHECK_IF(aInner <= 0,
