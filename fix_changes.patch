@@ -1,0 +1,541 @@
+From e273541f6e81349b9ae876cdc42aa86b67b5eac5 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E5=A7=9A=E8=B7=AF=C2=A0?= <yaolu15@huawei.com>
+Date: Fri, 29 May 2026 10:05:44 +0800
+Subject: [PATCH 1/2] =?UTF-8?q?fix:=20es::AddRmsNorm/DynamicQuant/Add=20?=
+ =?UTF-8?q?=E4=B8=8D=E5=AD=98=E5=9C=A8=EF=BC=8C=E6=94=B9=E7=94=A8=20Compli?=
+ =?UTF-8?q?antNodeBuilder?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- es::AddRmsNorm 和 es::DynamicQuant 在当前 CANN 版本不可用
+- 新增 BuildAddRmsNormNode (3输出: x, y, rstd) helper
+- 新增 BuildDynamicQuantNode (2输出: y, scale，带/不带 smooth) helper
+- EsTensorHolder 为 move-only 类型，vector 初始化改用 emplace_back(std::move)
+- UT 同步修复，额外新增 BuildAddTensor helper 替换 es::Add
+---
+ ...add_rms_norm_dynamic_quant_fusion_pass.cpp | 116 +++++++++++++-
+ ...add_rms_norm_dynamic_quant_fusion_test.cpp | 147 +++++++++++++++---
+ 2 files changed, 239 insertions(+), 24 deletions(-)
+
+diff --git a/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp b/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
+index 82e8b780..bfe04818 100644
+--- a/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
++++ b/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
+@@ -139,6 +139,97 @@ static es::EsTensorHolder BuildReshapeNode(
+     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+ }
+ 
++struct AddRmsNormResult {
++    es::EsTensorHolder x;
++    es::EsTensorHolder y;
++    es::EsTensorHolder rstd;
++};
++
++static AddRmsNormResult BuildAddRmsNormNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1,
++    const es::EsTensorHolder& x2, const es::EsTensorHolder& gamma)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("AddRmsNorm")
++        .Name("AddRmsNorm")
++        .IrDefInputs({
++            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"gamma", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({
++            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
++        })
++        .IrDefAttrs({
++            {"epsilon", es::CompliantNodeBuilder::kEsAttrOptional, "Float",
++             es::CreateFrom(1e-6f)}
++        })
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *gamma.GetProducer(), gamma.GetProducerOutIndex(), node, 2);
++    return {
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
++    };
++}
++
++struct DynamicQuantResult {
++    es::EsTensorHolder y;
++    es::EsTensorHolder scale;
++};
++
++static DynamicQuantResult BuildDynamicQuantNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("DynamicQuant")
++        .Name("DynamicQuant")
++        .IrDefInputs({
++            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
++        })
++        .IrDefOutputs({
++            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
++        })
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
++    return {
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
++    };
++}
++
++static DynamicQuantResult BuildDynamicQuantNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& smooth)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("DynamicQuant")
++        .Name("DynamicQuant")
++        .IrDefInputs({
++            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({
++            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
++        })
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *smooth.GetProducer(), smooth.GetProducerOutIndex(), node, 1);
++    return {
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
++    };
++}
++
+ static void MakePatternForMultiAddRmsNormDynamicQuant(
+     std::vector<PatternUniqPtr>& pattern_graphs, int64_t p_num_add_nodes, int64_t p_num_smooth, bool p_has_reshape)
+ {
+@@ -177,20 +268,35 @@ static void MakePatternForMultiAddRmsNormDynamicQuant(
+         x1 = es::Add(x1_add3, x1_4);
+     }
+ 
+-    auto [x, y, rstd] = es::AddRmsNorm(x1, x2, gamma);
++    auto arnResult = BuildAddRmsNormNode(graph_bdr, x1, x2, gamma);
++    auto& x = arnResult.x;
++    auto& y = arnResult.y;
+ 
+     auto y_reshape = p_has_reshape ? BuildReshapeNode(graph_bdr, y, BuildConstNode(graph_bdr)) : y;
+ 
+-    auto [y1, scale1] = p_num_smooth == 0 ? es::DynamicQuant(y_reshape) : es::DynamicQuant(y_reshape, smooth1);
++    auto dq1Result = p_num_smooth == 0 ? BuildDynamicQuantNode(graph_bdr, y_reshape)
++                                       : BuildDynamicQuantNode(graph_bdr, y_reshape, smooth1);
++    auto& y1 = dq1Result.y;
++    auto& scale1 = dq1Result.scale;
+ 
+     if (p_num_smooth == 2) {
+-        auto [y2, scale2] = es::DynamicQuant(y_reshape, smooth2);
+-        std::vector<es::EsTensorHolder> outputs = {y1, y2, x, y, scale1, scale2};
++        auto dq2Result = BuildDynamicQuantNode(graph_bdr, y_reshape, smooth2);
++        std::vector<es::EsTensorHolder> outputs;
++        outputs.emplace_back(std::move(y1));
++        outputs.emplace_back(std::move(dq2Result.y));
++        outputs.emplace_back(std::move(x));
++        outputs.emplace_back(std::move(y));
++        outputs.emplace_back(std::move(scale1));
++        outputs.emplace_back(std::move(dq2Result.scale));
+         auto graph = graph_bdr.BuildAndReset(outputs);
+         auto pattern = std::make_unique<Pattern>(std::move(*graph));
+         pattern_graphs.emplace_back(std::move(pattern));
+     } else {
+-        std::vector<es::EsTensorHolder> outputs = {y1, x, y, scale1};
++        std::vector<es::EsTensorHolder> outputs;
++        outputs.emplace_back(std::move(y1));
++        outputs.emplace_back(std::move(x));
++        outputs.emplace_back(std::move(y));
++        outputs.emplace_back(std::move(scale1));
+         auto graph = graph_bdr.BuildAndReset(outputs);
+         auto pattern = std::make_unique<Pattern>(std::move(*graph));
+         pattern_graphs.emplace_back(std::move(pattern));
+diff --git a/norm/multi_add_rms_norm_dynamic_quant/tests/ut/op_graph/multi_add_rms_norm_dynamic_quant_fusion_test.cpp b/norm/multi_add_rms_norm_dynamic_quant/tests/ut/op_graph/multi_add_rms_norm_dynamic_quant_fusion_test.cpp
+index 5a656aa8..35deed15 100644
+--- a/norm/multi_add_rms_norm_dynamic_quant/tests/ut/op_graph/multi_add_rms_norm_dynamic_quant_fusion_test.cpp
++++ b/norm/multi_add_rms_norm_dynamic_quant/tests/ut/op_graph/multi_add_rms_norm_dynamic_quant_fusion_test.cpp
+@@ -49,6 +49,99 @@ static es::EsTensorHolder BuildReshapeNode(
+     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+ }
+ 
++static GNode BuildAddNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1, const es::EsTensorHolder& x2)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("Add")
++        .Name("Add")
++        .IrDefInputs({
++            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
++    return node;
++}
++
++static es::EsTensorHolder BuildAddTensor(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1, const es::EsTensorHolder& x2)
++{
++    GNode node = BuildAddNode(builder, x1, x2);
++    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
++}
++
++struct AddRmsNormResult {
++    es::EsTensorHolder x;
++    es::EsTensorHolder y;
++    es::EsTensorHolder rstd;
++};
++
++static AddRmsNormResult BuildAddRmsNormNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x1,
++    const es::EsTensorHolder& x2, const es::EsTensorHolder& gamma)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("AddRmsNorm")
++        .Name("AddRmsNorm")
++        .IrDefInputs({
++            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"gamma", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({
++            {"x", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"rstd", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
++        })
++        .IrDefAttrs({
++            {"epsilon", es::CompliantNodeBuilder::kEsAttrOptional, "Float",
++             es::CreateFrom(1e-6f)}
++        })
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *gamma.GetProducer(), gamma.GetProducerOutIndex(), node, 2);
++    return {
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
++    };
++}
++
++struct DynamicQuantResult {
++    es::EsTensorHolder y;
++    es::EsTensorHolder scale;
++};
++
++static DynamicQuantResult BuildDynamicQuantNode(
++    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& smooth)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    GNode node = es::CompliantNodeBuilder(graph)
++        .OpType("DynamicQuant")
++        .Name("DynamicQuant")
++        .IrDefInputs({
++            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({
++            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
++            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
++        })
++        .Build();
++    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
++    es::AddEdgeAndUpdatePeerDesc(*graph, *smooth.GetProducer(), smooth.GetProducerOutIndex(), node, 1);
++    return {
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
++        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1))
++    };
++}
++
+ class multi_add_rms_norm_dynamic_quant_fusion_test : public testing::Test {
+ protected:
+     static void SetUpTestCase()
+@@ -114,13 +207,19 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
+     auto smooth2 = graph_builder.CreateInput(6, "smooth2", DT_FLOAT16, FORMAT_ND, dims_gamma);
+ 
+     // Build pattern: 2 Add -> AddRmsNorm -> 2 DynamicQuant(with smooth)
+-    auto add1 = es::Add(x1_0, x1_1);
+-    auto add2 = es::Add(add1, x1_2);
+-    auto [y, x_out, rstd1] = es::AddRmsNorm(add2, x2, gamma);
+-    auto [y1, scale1] = es::DynamicQuant(y, smooth1);
+-    auto [y2, scale2] = es::DynamicQuant(y, smooth2);
++    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
++    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
++    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
++    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth1);
++    auto dq2 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth2);
+ 
+-    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, y, scale1, scale2};
++    std::vector<es::EsTensorHolder> outputs;
++    outputs.emplace_back(std::move(dq1.y));
++    outputs.emplace_back(std::move(dq2.y));
++    outputs.emplace_back(std::move(arnResult.x));
++    outputs.emplace_back(std::move(arnResult.y));
++    outputs.emplace_back(std::move(dq1.scale));
++    outputs.emplace_back(std::move(dq2.scale));
+     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
+     CustomPassContext pass_context;
+ 
+@@ -154,14 +253,20 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
+     auto gamma = graph_builder.CreateInput(4, "gamma", DT_FLOAT16, FORMAT_ND, dims_gamma);
+ 
+     // Build pattern: 2 Add -> AddRmsNorm -> Reshape -> 2 DynamicQuant
+-    auto add1 = es::Add(x1_0, x1_1);
+-    auto add2 = es::Add(add1, x1_2);
+-    auto [y, x_out, rstd2] = es::AddRmsNorm(add2, x2, gamma);
+-    auto smooth_reshaped = BuildReshapeNode(graph_builder, y, BuildConstNode(graph_builder));
+-    auto [y1, scale1] = es::DynamicQuant(y, smooth_reshaped);
+-    auto [y2, scale2] = es::DynamicQuant(y, smooth_reshaped);
+-
+-    std::vector<es::EsTensorHolder> outputs = {y1, y2, x_out, smooth_reshaped, scale1, scale2};
++    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
++    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
++    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
++    auto smooth_reshaped = BuildReshapeNode(graph_builder, arnResult.y, BuildConstNode(graph_builder));
++    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth_reshaped);
++    auto dq2 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth_reshaped);
++
++    std::vector<es::EsTensorHolder> outputs;
++    outputs.emplace_back(std::move(dq1.y));
++    outputs.emplace_back(std::move(dq2.y));
++    outputs.emplace_back(std::move(arnResult.x));
++    outputs.emplace_back(std::move(smooth_reshaped));
++    outputs.emplace_back(std::move(dq1.scale));
++    outputs.emplace_back(std::move(dq2.scale));
+     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
+     CustomPassContext pass_context;
+ 
+@@ -194,12 +299,16 @@ TEST_F(multi_add_rms_norm_dynamic_quant_fusion_test, multi_add_rms_norm_dynamic_
+     auto smooth = graph_builder.CreateInput(5, "smooth", DT_FLOAT16, FORMAT_ND, dims_gamma);
+ 
+     // Build pattern: 2 Add -> AddRmsNorm -> 1 DynamicQuant(with smooth)
+-    auto add1 = es::Add(x1_0, x1_1);
+-    auto add2 = es::Add(add1, x1_2);
+-    auto [y, x_out, rstd3] = es::AddRmsNorm(add2, x2, gamma);
+-    auto [y1, scale1] = es::DynamicQuant(y, smooth);
++    auto add1 = BuildAddTensor(graph_builder, x1_0, x1_1);
++    auto add2 = BuildAddTensor(graph_builder, add1, x1_2);
++    auto arnResult = BuildAddRmsNormNode(graph_builder, add2, x2, gamma);
++    auto dq1 = BuildDynamicQuantNode(graph_builder, arnResult.y, smooth);
+ 
+-    std::vector<es::EsTensorHolder> outputs = {y1, x_out, y, scale1};
++    std::vector<es::EsTensorHolder> outputs;
++    outputs.emplace_back(std::move(dq1.y));
++    outputs.emplace_back(std::move(arnResult.x));
++    outputs.emplace_back(std::move(arnResult.y));
++    outputs.emplace_back(std::move(dq1.scale));
+     std::shared_ptr<Graph> graph = graph_builder.Build(outputs);
+     CustomPassContext pass_context;
+ 
+-- 
+2.34.1
+
+
+From e2777c0f7dbd9ced5cdf62d8ec93f3025176c975 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E5=A7=9A=E8=B7=AF=C2=A0?= <yaolu15@huawei.com>
+Date: Fri, 29 May 2026 10:12:59 +0800
+Subject: [PATCH 2/2] =?UTF-8?q?refactor:=20=E6=8F=90=E5=8F=96=20BuildConst?=
+ =?UTF-8?q?Node/BuildReshapeNode=20=E5=88=B0=E5=85=AC=E5=85=B1=E5=A4=B4?=
+ =?UTF-8?q?=E6=96=87=E4=BB=B6=E6=B6=88=E9=99=A4=E9=87=8D=E5=A4=8D=E4=BB=A3?=
+ =?UTF-8?q?=E7=A0=81?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 common/inc/op_graph/fusion_pass_node_utils.h
+  包含 BuildConstNode 和 BuildReshapeNode inline 函数
+  并统一 include ge_utils/error_util/es_nn_ops/es_math_ops/platform_info/compliant_node_builder
+- MultiAdd 和 DynQuant fusion_pass.cpp 各减少 ~35 行重复代码
+---
+ common/inc/op_graph/fusion_pass_node_utils.h  | 54 +++++++++++++++++++
+ ...add_rms_norm_dynamic_quant_fusion_pass.cpp | 36 +------------
+ ...ic_quant_update_scatter_v2_fusion_pass.cpp | 36 +------------
+ 3 files changed, 56 insertions(+), 70 deletions(-)
+ create mode 100644 common/inc/op_graph/fusion_pass_node_utils.h
+
+diff --git a/common/inc/op_graph/fusion_pass_node_utils.h b/common/inc/op_graph/fusion_pass_node_utils.h
+new file mode 100644
+index 00000000..edcb7d41
+--- /dev/null
++++ b/common/inc/op_graph/fusion_pass_node_utils.h
+@@ -0,0 +1,54 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++#ifndef OPS_BUILT_IN_COMMON_INC_OP_GRAPH_FUSION_PASS_NODE_UTILS_H_
++#define OPS_BUILT_IN_COMMON_INC_OP_GRAPH_FUSION_PASS_NODE_UTILS_H_
++
++#include "ge/ge_utils.h"
++#include "common/inc/error_util.h"
++#include "es_nn_ops.h"
++#include "es_math_ops.h"
++#include "platform/platform_info.h"
++#include "compliant_node_builder.h"
++
++namespace ops {
++
++inline ge::es::EsTensorHolder BuildConstNode(ge::es::EsGraphBuilder& builder)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    ge::GNode node = ge::es::CompliantNodeBuilder(graph)
++        .OpType("Const")
++        .Name("Const")
++        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
++        .Build();
++    return ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
++}
++
++inline ge::es::EsTensorHolder BuildReshapeNode(
++    ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& x, const ge::es::EsTensorHolder& shape)
++{
++    auto graph = builder.GetCGraphBuilder()->GetGraph();
++    ge::GNode node = ge::es::CompliantNodeBuilder(graph)
++        .OpType("Reshape")
++        .Name("Reshape")
++        .IrDefInputs({
++            {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
++            {"shape", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}
++        })
++        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
++        .Build();
++    ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
++    ge::es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
++    return ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
++}
++
++} // namespace ops
++
++#endif // OPS_BUILT_IN_COMMON_INC_OP_GRAPH_FUSION_PASS_NODE_UTILS_H_
+diff --git a/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp b/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
+index bfe04818..9177555c 100644
+--- a/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
++++ b/norm/multi_add_rms_norm_dynamic_quant/op_graph/fusion_pass/multi_add_rms_norm_dynamic_quant_fusion_pass.cpp
+@@ -38,12 +38,7 @@
+ #include <string>
+ #include <vector>
+ 
+-#include "ge/ge_utils.h"
+-#include "common/inc/error_util.h"
+-#include "es_nn_ops.h"
+-#include "es_math_ops.h"
+-#include "platform/platform_info.h"
+-#include "compliant_node_builder.h"
++#include "common/inc/op_graph/fusion_pass_node_utils.h"
+ 
+ using namespace ge;
+ using namespace fe;
+@@ -110,35 +105,6 @@ static Status InferShape(UniqueGraphPtr& replace_graph, const std::vector<Subgra
+     return GeUtils::InferShape(*replace_graph, input_shapes);
+ }
+ 
+-static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
+-{
+-    auto graph = builder.GetCGraphBuilder()->GetGraph();
+-    GNode node = es::CompliantNodeBuilder(graph)
+-        .OpType("Const")
+-        .Name("Const")
+-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+-        .Build();
+-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+-}
+-
+-static es::EsTensorHolder BuildReshapeNode(
+-    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+-{
+-    auto graph = builder.GetCGraphBuilder()->GetGraph();
+-    GNode node = es::CompliantNodeBuilder(graph)
+-        .OpType("Reshape")
+-        .Name("Reshape")
+-        .IrDefInputs({
+-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+-        })
+-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+-        .Build();
+-    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+-    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
+-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+-}
+-
+ struct AddRmsNormResult {
+     es::EsTensorHolder x;
+     es::EsTensorHolder y;
+diff --git a/quant/dynamic_quant_update_scatter_v2/op_graph/fusion_pass/dynamic_quant_update_scatter_v2_fusion_pass.cpp b/quant/dynamic_quant_update_scatter_v2/op_graph/fusion_pass/dynamic_quant_update_scatter_v2_fusion_pass.cpp
+index e2318879..8ca20d59 100644
+--- a/quant/dynamic_quant_update_scatter_v2/op_graph/fusion_pass/dynamic_quant_update_scatter_v2_fusion_pass.cpp
++++ b/quant/dynamic_quant_update_scatter_v2/op_graph/fusion_pass/dynamic_quant_update_scatter_v2_fusion_pass.cpp
+@@ -34,12 +34,7 @@
+ 
+ #include "dynamic_quant_update_scatter_v2_fusion_pass.h"
+ 
+-#include "ge/ge_utils.h"
+-#include "common/inc/error_util.h"
+-#include "es_nn_ops.h"
+-#include "es_math_ops.h"
+-#include "platform/platform_info.h"
+-#include "compliant_node_builder.h"
++#include "common/inc/op_graph/fusion_pass_node_utils.h"
+ 
+ using namespace ge;
+ using namespace fe;
+@@ -61,35 +56,6 @@ static const std::string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
+ 
+ using UniqueGraphPtr = std::unique_ptr<Graph>;
+ 
+-static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder)
+-{
+-    auto graph = builder.GetCGraphBuilder()->GetGraph();
+-    GNode node = es::CompliantNodeBuilder(graph)
+-        .OpType("Const")
+-        .Name("Const")
+-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+-        .Build();
+-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+-}
+-
+-static es::EsTensorHolder BuildReshapeNode(
+-    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+-{
+-    auto graph = builder.GetCGraphBuilder()->GetGraph();
+-    GNode node = es::CompliantNodeBuilder(graph)
+-        .OpType("Reshape")
+-        .Name("Reshape")
+-        .IrDefInputs({
+-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+-        })
+-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+-        .Build();
+-    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+-    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
+-    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+-}
+-
+ static es::EsTensorHolder BuildNegNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
+ {
+     auto graph = builder.GetCGraphBuilder()->GetGraph();
+-- 
+2.34.1
+

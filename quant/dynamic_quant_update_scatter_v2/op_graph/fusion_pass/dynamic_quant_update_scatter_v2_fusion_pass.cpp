@@ -99,6 +99,60 @@ static es::EsTensorHolder BuildBitcastNode(es::EsGraphBuilder& builder, const es
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
+struct DynamicQuantV2Result {
+    es::EsTensorHolder y;
+    es::EsTensorHolder scale;
+    es::EsTensorHolder offset;
+};
+
+static DynamicQuantV2Result BuildDynamicQuantV2Node(es::EsGraphBuilder& builder, const es::EsTensorHolder& x)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("DynamicQuantV2")
+        .Name("DynamicQuantV2")
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({
+            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+            {"offset", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    return {
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
+        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
+    };
+}
+
+static es::EsTensorHolder BuildScatterNode(
+    es::EsGraphBuilder& builder, const es::EsTensorHolder& var,
+    const es::EsTensorHolder& indices, const es::EsTensorHolder& updates, const char* reduce)
+{
+    auto graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode node = es::CompliantNodeBuilder(graph)
+        .OpType("Scatter")
+        .Name("Scatter")
+        .IrDefInputs({
+            {"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+             es::CreateFrom(ge::AscendString(reduce))},
+            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+             es::CreateFrom(static_cast<int64_t>(0))}
+        })
+        .Build();
+    es::AddEdgeAndUpdatePeerDesc(*graph, *var.GetProducer(), var.GetProducerOutIndex(), node, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *indices.GetProducer(), indices.GetProducerOutIndex(), node, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *updates.GetProducer(), updates.GetProducerOutIndex(), node, 2);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+}
+
 static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr>& pattern_graphs)
 {
     auto graph_builder = es::EsGraphBuilder("patternForDynamicQuantUpdateScatterV2");
@@ -112,23 +166,26 @@ static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr
     auto Const2 = BuildConstNode(graph_builder);
     auto Const3 = BuildConstNode(graph_builder);
 
-    auto [y, scale, offset] = es::DynamicQuantV2(x);
-    y = BuildReshapeNode(graph_builder, y, Const0);
+    auto dqv2 = BuildDynamicQuantV2Node(graph_builder, x);
+    auto y = BuildReshapeNode(graph_builder, dqv2.y, Const0);
     y = BuildBitcastNode(graph_builder, y, DT_INT32);
     y = BuildReshapeNode(graph_builder, y, Const1);
-    y = es::Scatter(In0, indices, y, "update");
+    y = BuildScatterNode(graph_builder, In0, indices, y, "update");
     y = BuildReshapeNode(graph_builder, y, Const2);
     y = BuildBitcastNode(graph_builder, y, DT_INT4);
     y = BuildReshapeNode(graph_builder, y, Const3); // var
 
-    scale = es::Scatter(In1, indices, scale, "update");
+    auto scale = BuildScatterNode(graph_builder, In1, indices, dqv2.scale, "update");
     scale = BuildUnsqueezeNode(graph_builder, scale); // var_scale
 
-    offset = BuildNegNode(graph_builder, offset);
-    offset = es::Scatter(In2, indices, offset, "update");
+    auto offset = BuildNegNode(graph_builder, dqv2.offset);
+    offset = BuildScatterNode(graph_builder, In2, indices, offset, "update");
     offset = BuildUnsqueezeNode(graph_builder, offset); // var_offset
 
-    std::vector<es::EsTensorHolder> pattern_outputs = {y, scale, offset};
+    std::vector<es::EsTensorHolder> pattern_outputs;
+    pattern_outputs.emplace_back(std::move(y));
+    pattern_outputs.emplace_back(std::move(scale));
+    pattern_outputs.emplace_back(std::move(offset));
     auto graph = graph_builder.BuildAndReset(pattern_outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern_graphs.emplace_back(std::move(pattern));
@@ -396,7 +453,7 @@ UniqueGraphPtr DynamicQuantUpdateScatterV2FusionPass::Replacement(const std::uni
 
     OP_LOGW_IF(
         InferShape(replaceGraph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(), "Infershape for replacement failed.");
-    return std::move(replaceGraph);
+    return replaceGraph;
 }
 
 REG_FUSION_PASS(DynamicQuantUpdateScatterV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
