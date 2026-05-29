@@ -51,18 +51,21 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
         baseData.isPad = 1;
     }
     baseData.dProBatchSize = 1;
-    if (inputData.dKernel > inputData.dStride) {
-        baseData.dProBatchSize = Ops::Base::CeilDiv(inputData.dKernel, inputData.dStride);
+    int64_t effectiveDKernel = (inputData.dKernel - 1) * inputData.dDilation + 1;
+    if (effectiveDKernel > inputData.dStride) {
+        baseData.dProBatchSize = Ops::Base::CeilDiv(effectiveDKernel, inputData.dStride);
     }
 
     baseData.hProBatchSize = 1;
-    if (inputData.hKernel > inputData.hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData.hKernel, inputData.hStride);
+    int64_t effectiveHKernel = (inputData.hKernel - 1) * inputData.hDilation + 1;
+    if (effectiveHKernel > inputData.hStride) {
+        baseData.hProBatchSize = Ops::Base::CeilDiv(effectiveHKernel, inputData.hStride);
     }
 
     baseData.wProBatchSize = 1;
-    if (inputData.wKernel > inputData.wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData.wKernel, inputData.wStride);
+    int64_t effectiveWKernel = (inputData.wKernel - 1) * inputData.wDilation + 1;
+    if (effectiveWKernel > inputData.wStride) {
+        baseData.wProBatchSize = Ops::Base::CeilDiv(effectiveWKernel, inputData.wStride);
     }
 
     baseData.isOverlap = 0;
@@ -77,13 +80,13 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
-        baseData.dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
-    if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        return false;
-    }
+    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad &&
+    //     baseData.dProBatchSize >= inputData.dGrad) {
+    //     return false;
+    // }
+    // if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    //     return false;
+    // }
 
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
  	if (outDataCount > static_cast<int64_t>(MAX_INT32)) {
@@ -101,7 +104,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    uint32_t idxDtype = TPL_INT64;
+    if (inputData.indexDtype == ge::DataType::DT_INT32) {
+        idxDtype = TPL_INT32;
+    }
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange, splitData.isFull);
@@ -111,11 +117,14 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
     int64_t dInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.dOutputInner + inputData.dKernel - 1, inputData.dStride), inputData.dGrad);
+        Ops::Base::CeilDiv(splitData.dOutputInner + (inputData.dKernel - 1) * inputData.dDilation, inputData.dStride),
+        inputData.dGrad);
     int64_t hInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride), inputData.hGrad);
+        Ops::Base::CeilDiv(splitData.hOutputInner + (inputData.hKernel - 1) * inputData.hDilation, inputData.hStride),
+        inputData.hGrad);
     int64_t wInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride), inputData.wGrad);
+        Ops::Base::CeilDiv(splitData.wOutputInner + (inputData.wKernel - 1) * inputData.wDilation, inputData.wStride),
+        inputData.wGrad);
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
