@@ -120,7 +120,7 @@ inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
+    auto gradWeightDesc = context->GetOutputDesc(OUTPUT_GRAD_WEIGHT_INDEX);
     if (gradWeightDesc != nullptr) {
         auto gradWeightDtype = gradWeightDesc->GetDataType();
         if (gradWeightDtype != ge::DataType::DT_FLOAT) {
