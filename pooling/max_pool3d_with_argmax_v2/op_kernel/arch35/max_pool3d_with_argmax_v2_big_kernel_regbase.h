@@ -156,7 +156,7 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                             // nan mask
     MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);                                        // not nan mask
     MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                                   // nan index
-    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                             // max nan index wsunmoon
+    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                             // max nan index
     MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                                                 // max value
     MicroAPI::Duplicate(vd2, vd1, maskAll);                                                       // max value
     MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                          // nan mask, all max value index
@@ -254,8 +254,8 @@ private:
 template <typename T1, typename T2, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, T2, TINDEX>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
-    inDHW_ = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
     inHW_ = tilingData_->hInDim * tilingData_->wInDim;
+    inDHW_ = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
     if (GetBlockIdx() < tilingData_->blockTail) {
         beginIdx_ = GetBlockIdx() * (tilingData_->blockFactor + 1);
         endIdx_ = beginIdx_ + tilingData_->blockFactor + 1;
