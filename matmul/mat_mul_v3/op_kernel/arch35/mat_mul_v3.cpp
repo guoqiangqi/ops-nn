@@ -18,12 +18,6 @@
 #define IS_BLAZE true
 #endif
 
-#if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)
-#define IS_BLAZE false
-#else
-#define IS_BLAZE true
-#endif
-
 #include "mat_mul_tiling_key.h"
 #include "../mat_mul_v3_common.h"
 #include "mat_mul_asw_kernel.h"
