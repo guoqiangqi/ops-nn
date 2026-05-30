@@ -1,5 +1,6 @@
 {
     "op_type": "RotateQuant",
+    "optional_input_mode": "gen_placeholder",
     "op_list": [
       {
         "bin_filename": "RotateQuant_bf16_int4",
@@ -19,6 +20,14 @@
             "format": "ND",
             "paramType": "required",
             "shape": [-2]
+          },
+          {
+            "name": "alpha",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
           }
         ],
         "outputs": [
@@ -46,13 +55,35 @@
             "value": null
           },
           {
-            "name": "alpha",
+            "name": "axis",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "round_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "scale_alg",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "dst_type_max",
             "dtype": "float",
             "value": null
-          }]
+          },
+          {
+            "name": "trans",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
       },
       {
         "bin_filename": "RotateQuant_bf16_int8",
+        "simplified_key": "diy,2/2/2/2/2/27/27/27/2/0",
         "inputs": [
           {
             "name": "x",
@@ -68,6 +99,14 @@
             "dtype": "bfloat16",
             "format": "ND",
             "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "alpha",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
             "shape": [-2]
           }
         ],
@@ -96,13 +135,35 @@
             "value": null
           },
           {
-            "name": "alpha",
+            "name": "axis",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "round_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "scale_alg",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "dst_type_max",
             "dtype": "float",
             "value": null
-          }]
+          },
+          {
+            "name": "trans",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
       },
       {
         "bin_filename": "RotateQuant_fp16_int4",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/29/0",
         "inputs": [
           {
             "name": "x",
@@ -118,6 +179,14 @@
             "dtype": "float16",
             "format": "ND",
             "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "alpha",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
             "shape": [-2]
           }
         ],
@@ -146,13 +215,35 @@
             "value": null
           },
           {
-            "name": "alpha",
+            "name": "axis",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "round_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "scale_alg",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "dst_type_max",
             "dtype": "float",
             "value": null
-          }]
+          },
+          {
+            "name": "trans",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
       },
       {
         "bin_filename": "RotateQuant_fp16_int8",
+        "simplified_key": "diy,2/2/2/2/2/1/1/27/2/0",
         "inputs": [
           {
             "name": "x",
@@ -168,6 +259,14 @@
             "dtype": "float16",
             "format": "ND",
             "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "alpha",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
             "shape": [-2]
           }
         ],
@@ -196,10 +295,31 @@
             "value": null
           },
           {
-            "name": "alpha",
+            "name": "axis",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "round_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "scale_alg",
+            "dtype": "int",
+            "value": null
+          },
+          {
+            "name": "dst_type_max",
             "dtype": "float",
             "value": null
-          }]
+          },
+          {
+            "name": "trans",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
       }
     ]
   }

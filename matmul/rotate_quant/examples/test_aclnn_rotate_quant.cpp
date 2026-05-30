@@ -161,11 +161,15 @@ int aclnnRotateQuantTest(int32_t deviceId, aclrtStream& stream)
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("Create scale tensor failed.\n"); return ret);
 
     // 调用aclnnRotateQuant第一段接口
-    float alpha = 0.0f;
+    int64_t axis = -1;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t scaleAlg = 0;
+    double dstTypeMax = 0.0;
+    bool trans = false;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, alpha, yTensor, scaleTensor,
-                                            &workspaceSize, &executor);
+    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax, trans,
+                                            yTensor, scaleTensor, &workspaceSize, &executor);
     CHECK_FREE_RET(ret == ACL_SUCCESS,
                    LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
