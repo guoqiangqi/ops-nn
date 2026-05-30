@@ -425,7 +425,14 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     LocalTensor<COMPUTE_TYPE> dstLocal = dstLocalT.template ReinterpretCast<COMPUTE_TYPE>();
 
     if constexpr (!std::is_same_v<T, float>) {
-        Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
+        const uint32_t computeVfLen = static_cast<uint32_t>(COMPUTE_VF_LEN);
+        const uint32_t castLoopNum = (srcElemCount + computeVfLen - 1) / computeVfLen;
+        for (uint32_t loop = castLoopNum; loop > 0; --loop) {
+            const uint32_t castOffset = (loop - 1) * computeVfLen;
+            const uint32_t remain = srcElemCount - castOffset;
+            const uint32_t curCount = remain > computeVfLen ? computeVfLen : remain;
+            Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
+        }
         PIPE_V_S();
     }
 
