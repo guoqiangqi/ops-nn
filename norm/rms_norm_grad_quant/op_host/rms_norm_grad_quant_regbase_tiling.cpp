@@ -415,7 +415,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     int64_t ubFactor;
 
     // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize_ + scales + offsetX
-    ubFactor = (ubSize_ - RETAINED_SIZE_1K - numColAlignGamma * gammaDtypeSize) /     // gamma
+    ubFactor = (static_cast<int64_t>(ubSize_) - RETAINED_SIZE_1K - numColAlignGamma * gammaDtypeSize) /     // gamma
                (numColAlignFullLoad * dyDtypeSize * TWO * BUFFER_NUM + // Dy + x
                 FLOATBYTESIZE * BUFFER_NUM +                                      // rstd
                 numColAlignB8 * dxDtypeSize * BUFFER_NUM +                        // dx
