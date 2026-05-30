@@ -79,7 +79,10 @@ ge::graphStatus EluTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(
-        inputDtype != this->outputDtype, OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
+        inputDtype != this->outputDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "input, output",
+            (Ops::Base::ToString(inputDtype) + ", " + Ops::Base::ToString(this->outputDtype)).c_str(),
+            "input and output dtype must be the same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -96,7 +99,10 @@ ge::graphStatus EluTiling::CheckShape()
     const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputShape != outputShape, OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        inputShape != outputShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "x, y",
+            (Ops::Base::ToString(inputShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+            "input x and output y shape must be the same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -123,7 +129,9 @@ ge::graphStatus EluTiling::RunTiling()
     } else if (this->outputDtype == ge::DT_BF16) {
         res = elewiseBaseTiling.DoTiling<EluOp::EluDag<bfloat16_t, float>::OpDag>(tiling->baseTiling);
     } else {
-        OP_LOGE(tilingContext, "data type check failed. dtype：%d", this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "output",
+            Ops::Base::ToString(this->outputDtype).c_str(),
+            "dtype must be in [DT_FLOAT16, DT_FLOAT, DT_BF16]");
         return ge::GRAPH_FAILED;
     }
 
