@@ -51,7 +51,7 @@ static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT1
 
 class ClippedSwigluArch35Tiling {
 public:
-    explicit ClippedSwigluArch35Tiling(gert::TilingContext* context) : context_(context){}
+    explicit ClippedSwigluArch35Tiling(gert::TilingContext* context) : context_(context) {}
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();
@@ -98,14 +98,10 @@ private:
 ge::graphStatus ClippedSwigluArch35Tiling::Init()
 {
     tilingData_ = context_->GetTilingData<ClippedSwigluArch35TilingData>();
-    OP_CHECK_IF(
-        tilingData_ == nullptr,
-        OP_LOGE(context_, "get tilingdata ptr failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingData_ == nullptr, OP_LOGE(context_, "get tilingdata ptr failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (memset_s(tilingData_, sizeof(ClippedSwigluArch35TilingData), 0, sizeof(ClippedSwigluArch35TilingData)) != EOK),
-        OP_LOGE(context_, "memset tilingdata failed"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "memset tilingdata failed"), return ge::GRAPH_FAILED);
     if (GetPlatformInfo() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context_, "GetPlatformInfo failed.");
         return ge::GRAPH_FAILED;
@@ -119,20 +115,13 @@ ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNumAll_ = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (coreNumAll_ <= 0),
-        OP_LOGE(context_, "core num must > 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNumAll_ <= 0), OP_LOGE(context_, "core num must > 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     ubSize_ = ubSize;
-    OP_CHECK_IF(
-        (ubSize_ == 0),
-        OP_LOGE(context_, "ubSize must > 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize_ == 0), OP_LOGE(context_, "ubSize must > 0"), return ge::GRAPH_FAILED);
     blockSize_ = Ops::Base::GetUbBlockSize(context_);
-    OP_CHECK_IF((blockSize_ <= 0), OP_LOGE(context_, "block size is invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((blockSize_ <= 0), OP_LOGE(context_, "block size is invalid."), return ge::GRAPH_FAILED);
     workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
@@ -140,21 +129,14 @@ ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
 ge::graphStatus ClippedSwigluArch35Tiling::DoTiling()
 {
     OP_CHECK_IF(
-        CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "check x and attrs failed."),
+        CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check x and attrs failed."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "check group_index failed."),
+        CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check group_index failed."),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check y failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CheckY() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "check y failed."),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CountUbFactor() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "CountUbFactor failed."),
-        return ge::GRAPH_FAILED);
+        CountUbFactor() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CountUbFactor failed."), return ge::GRAPH_FAILED);
     ComputeCoreSplit();
     SetTilingKey();
     FillTilingData();
@@ -179,9 +161,10 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     auto* attrLimit = attrs->GetAttrPointer<float>(LIMIT_INDEX);
     gluLimit_ = attrLimit == nullptr ? CLAMP_LIMIT_DEFAULT : *attrLimit;
 
-    OP_CHECK_IF(gluLimit_ <= 0.0f,
-                OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        gluLimit_ <= 0.0f,
+        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
+        return ge::GRAPH_FAILED);
     auto* attrBias = attrs->GetAttrPointer<float>(BIAS_INDEX);
     gluBias_ = attrBias == nullptr ? GLU_BIAS_DEFAULT : *attrBias;
     auto* attrInterleaved = attrs->GetAttrPointer<bool>(INTERLEAVED_INDEX);
@@ -192,21 +175,22 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     xDims_ = inputShapeX.GetDimNum();
-    OP_CHECK_IF(xDims_ <= 0,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDims_),
-        "> 0"),
+    OP_CHECK_IF(
+        xDims_ <= 0, OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDims_), "> 0"),
         return ge::GRAPH_FAILED);
     if (cutDim_ < 0) {
         cutDim_ = cutDim_ + xDims_;
     }
-    std::string reasonMsg = "in [" + std::to_string(0) + ", " + std::to_string(xDims_ - 1) +  "]";
-    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < 0),
+    std::string reasonMsg = "in [" + std::to_string(0) + ", " + std::to_string(xDims_ - 1) + "]";
+    OP_CHECK_IF(
+        (cutDim_ > (xDims_ - 1) || cutDim_ < 0),
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "dim", std::to_string(cutDim_), reasonMsg),
         return ge::GRAPH_FAILED);
     int64_t xSize = inputShapeX.GetShapeSize();
-    OP_CHECK_IF(xSize <= 0,
-        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xSize),
-        "x shape size must > 0"),
+    OP_CHECK_IF(
+        xSize <= 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(xSize), "x shape size must > 0"),
         return ge::GRAPH_FAILED);
     xCutDimNum_ = inputShapeX.GetDim(cutDim_);
     dimBatchSize_ = 1;
@@ -223,18 +207,20 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
         }
     }
     dimH_ = dim2H_ / CONST_2;
-    std::string reason = "xShape[ " + std::to_string(cutDim_) +
-        "] must be divisible by 2";
-    OP_CHECK_IF(xCutDimNum_ % 2 != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(inputShapeX).c_str(),
-        reason.c_str()),
+    std::string reason = "xShape[ " + std::to_string(cutDim_) + "] must be divisible by 2";
+    OP_CHECK_IF(
+        xCutDimNum_ % 2 != 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "x", Ops::Base::ToString(inputShapeX).c_str(), reason.c_str()),
         return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
     xDtype_ = descX->GetDataType();
-    OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
-        "float16, bfloat16, float32"),
+    OP_CHECK_IF(
+        (SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+            "float16, bfloat16, float32"),
         return ge::GRAPH_FAILED);
     if (xDtype_ == ge::DT_FLOAT) {
         dtypeSize_ = CONST_4;
@@ -254,14 +240,16 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetGroupIndex()
         auto descGroupIndex = context_->GetInputDesc(GROUP_INDEX_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, descGroupIndex);
         auto groupIndexDtype = descGroupIndex->GetDataType();
-        OP_CHECK_IF(groupIndexDim != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "group_index",
-            std::to_string(groupIndexDim), "1D"),
+        OP_CHECK_IF(
+            groupIndexDim != 1,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "group_index", std::to_string(groupIndexDim), "1D"),
             return ge::GRAPH_FAILED);
 
-        OP_CHECK_IF(groupIndexDtype != ge::DT_INT64,
-            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "group_index", ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(),
-            "int64"),
+        OP_CHECK_IF(
+            groupIndexDtype != ge::DT_INT64,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context_->GetNodeName(), "group_index", ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(),
+                "int64"),
             return ge::GRAPH_FAILED);
         groupNum_ = inputShapeGroupIndex.GetDim(0);
     }
@@ -278,45 +266,48 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
     OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
     auto yDtype = descY->GetDataType();
     auto xShape = context_->GetInputShape(0)->GetStorageShape();
-    OP_CHECK_IF(yDims != xDims_,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", std::to_string(yDims),
-        std::to_string(xDims_)),
+    OP_CHECK_IF(
+        yDims != xDims_,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", std::to_string(yDims), std::to_string(xDims_)),
         return ge::GRAPH_FAILED);
 
-    std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) +
-        "xShape[" + std::to_string(cutDim_) + "] / 2 must be equal yShape[" + std::to_string(cutDim_) + "]";
+    std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) + "xShape[" + std::to_string(cutDim_) +
+                            "] / 2 must be equal yShape[" + std::to_string(cutDim_) + "]";
     OP_CHECK_IF(
         inputShapeY.GetDim(cutDim_) != (xCutDimNum_ / 2),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(inputShapeY).c_str(),
-        reasonMsg.c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "y", Ops::Base::ToString(inputShapeY).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
 
-    std::string dtypeMsg = "x dtype is " +
-        ge::TypeUtils::DataTypeToSerialString(xDtype_) + " , y dtype is " + ge::TypeUtils::DataTypeToSerialString(yDtype);
-    OP_CHECK_IF(yDtype != xDtype_,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and y",
-        dtypeMsg.c_str(),
-        "y dtype must be same as x dtype"),
+    std::string dtypeMsg = "x dtype is " + ge::TypeUtils::DataTypeToSerialString(xDtype_) + " , y dtype is " +
+                           ge::TypeUtils::DataTypeToSerialString(yDtype);
+    OP_CHECK_IF(
+        yDtype != xDtype_,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "x and y", dtypeMsg.c_str(), "y dtype must be same as x dtype"),
         return ge::GRAPH_FAILED);
-    std::string shapeMsg = "x shape is " + Ops::Base::ToString(xShape) + " y shape is " + Ops::Base::ToString(inputShapeY);
-    for (int64_t i=0; i < cutDim_; i++) {
-        int64_t xShapeValue =  xShape.GetDim(i);
+    std::string shapeMsg =
+        "x shape is " + Ops::Base::ToString(xShape) + " y shape is " + Ops::Base::ToString(inputShapeY);
+    for (int64_t i = 0; i < cutDim_; i++) {
+        int64_t xShapeValue = xShape.GetDim(i);
         int64_t yShapeValue = inputShapeY.GetDim(i);
-        std::string shapeMsgValue = "xShape[" + std::to_string(i) + "] should be equal yShape[" + std::to_string(i) + "].";
-        OP_CHECK_IF(xShapeValue != yShapeValue,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y",
-        shapeMsg, shapeMsgValue),
-        return ge::GRAPH_FAILED);
-    }
-    if (cutDim_ < yDims -1) {
-        for (int64_t i=cutDim_ + 1; i < yDims; i++) {
-            int64_t xShapeValue =  xShape.GetDim(i);
-            int64_t yShapeValue = inputShapeY.GetDim(i);
-            std::string shapeMsgValue = "xShape[" + std::to_string(i) + "] should be equal yShape[" + std::to_string(i) + "].";
-            OP_CHECK_IF(xShapeValue != yShapeValue,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y",
-            shapeMsg, shapeMsgValue),
+        std::string shapeMsgValue =
+            "xShape[" + std::to_string(i) + "] should be equal yShape[" + std::to_string(i) + "].";
+        OP_CHECK_IF(
+            xShapeValue != yShapeValue,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y", shapeMsg, shapeMsgValue),
             return ge::GRAPH_FAILED);
+    }
+    if (cutDim_ < yDims - 1) {
+        for (int64_t i = cutDim_ + 1; i < yDims; i++) {
+            int64_t xShapeValue = xShape.GetDim(i);
+            int64_t yShapeValue = inputShapeY.GetDim(i);
+            std::string shapeMsgValue =
+                "xShape[" + std::to_string(i) + "] should be equal yShape[" + std::to_string(i) + "].";
+            OP_CHECK_IF(
+                xShapeValue != yShapeValue,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y", shapeMsg, shapeMsgValue),
+                return ge::GRAPH_FAILED);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -338,8 +329,10 @@ ge::graphStatus ClippedSwigluArch35Tiling::CountUbFactor()
     int64_t groupNumAlign = Ops::Base::CeilDiv(groupNum_, oneBlockNumG) * oneBlockNumG;
     int64_t groupUb = groupNumAlign * CONST_8;
     OP_CHECK_IF(
-        (groupUb > (ubFactor*CONST_2) || ubFactor <= 0),
-        OP_LOGE(context_, "ubHFactor must > 0 and groupUb <= (hUbFactor_*CONST_2), but ubHFactor is %ld, groupUb is %ld",hUbFactor_, groupUb),
+        (groupUb > (ubFactor * CONST_2) || ubFactor <= 0),
+        OP_LOGE(
+            context_, "ubFactor must > 0 and groupUb <= (ubFactor*CONST_2), but ubFactor is %ld, groupUb is %ld",
+            ubFactor, groupUb),
         return ge::GRAPH_FAILED);
     if ((dimH_ < hUbFactor_) && (isInterleaved_ == 0)) {
         hUbFactor_ = Ops::Base::FloorDiv(dimH_, oneBlockNum) * oneBlockNum;
