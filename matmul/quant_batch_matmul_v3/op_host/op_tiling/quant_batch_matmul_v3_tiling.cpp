@@ -987,6 +987,8 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
     }
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
     context_->SetBlockDim(blockDim);
+    OP_LOGD(inputParams_.opName, "PostTiling: node=%s, blockDim=%u, usedCoreNum=%u",
+            context_->GetNodeName(), context_->GetBlockDim(), blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     uint64_t optionAttrs = 0;
     if (inputParams_.cDtype != ge::DT_BF16) {
@@ -1015,6 +1017,17 @@ bool QuantBatchMatmulV3Tiling::GetTbeTiling()
     ConstructCacheParams(compileParams, runParams);
 
     tbeTiling_.tiling_id = std::numeric_limits<uint64_t>::max();
+    {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        auto coreNum = ascendcPlatform.GetCoreNum();
+        auto coreNumAic = ascendcPlatform.GetCoreNumAic();
+        auto coreNumAiv = ascendcPlatform.GetCoreNumAiv();
+        auto coreNumVector = ascendcPlatform.GetCoreNumVector();
+        OP_LOGD(inputParams_.opName, "GetTbeTiling: node=%s, blockDim=%lu, "
+                "coreNum=%u, coreNumAic=%u, coreNumAiv=%u, coreNumVector=%u",
+                context_->GetNodeName(), context_->GetBlockDim(),
+                coreNum, coreNumAic, coreNumAiv, coreNumVector);
+    }
     return GenTiling("QuantBatchMatmulV3", compileParams, runParams, tbeTiling_, context_);
 }
 
