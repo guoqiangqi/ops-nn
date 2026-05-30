@@ -395,9 +395,14 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 
     uint64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
     uint64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
+    
     uint64_t dxDtypeSize = 1;
     uint64_t numColAlignFullLoad =
         CeilDiv(cols_ * dyDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
+
+    uint64_t numColAlignGamma =
+        CeilDiv(cols_ * gammaDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / gammaDtypeSize;
+
     uint64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
     uint64_t numColAlign2VL =
         CeilDiv(cols_ * FLOATBYTESIZE, static_cast<int64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
@@ -410,7 +415,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     int64_t ubFactor;
 
     // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize_ + scales + offsetX
-    ubFactor = (ubSize_ - RETAINED_SIZE_1K - numColAlignFullLoad * gammaDtypeSize) /     // gamma
+    ubFactor = (ubSize_ - RETAINED_SIZE_1K - numColAlignGamma * gammaDtypeSize) /     // gamma
                (numColAlignFullLoad * dyDtypeSize * TWO * BUFFER_NUM + // Dy + x
                 FLOATBYTESIZE * BUFFER_NUM +                                      // rstd
                 numColAlignB8 * dxDtypeSize * BUFFER_NUM +                        // dx

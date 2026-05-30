@@ -48,8 +48,10 @@ public:
         cols_ = tiling_->cols;
         blockFactor_ = tiling_->blockFactorDx;
 
-        colsAlignBlock_ =
+        colsAlignDy_ =
             IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
+        colsAlignGamma_ =
+            IsSameType<T_GAMMA, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
         colsAlignB8_ = AlignUp(cols_, HIFP8_NUM_BLOCK);
         colsAlignB32_ = AlignUp(cols_, FLOAT_NUM_BLOCK);
 
@@ -63,11 +65,11 @@ public:
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
         dxGm_.SetGlobalBuffer((__gm__ T_DX*)dx + coreIdx * blockFactor_ * cols_);
 
-        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * colsAlignBlock_ * sizeof(T_DY));
-        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * colsAlignBlock_ * sizeof(T_X));
+        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * colsAlignDy_ * sizeof(T_DY));
+        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * colsAlignDy_ * sizeof(T_X));
         Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactor_, V_LENGTH) * sizeof(float));
         Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * colsAlignB8_ * sizeof(T_DX));
-        Ppipe_->InitBuffer(inQueueGamma_, 1, colsAlignBlock_ * sizeof(T_GAMMA));
+        Ppipe_->InitBuffer(inQueueGamma_, 1, colsAlignGamma_ * sizeof(T_GAMMA));
         Ppipe_->InitBuffer(reduceBuf_, ubFactor_ * colsAlignB32_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactor_, V_LENGTH) * sizeof(float));
         
@@ -130,7 +132,7 @@ public:
         LocalTensor<float> reduceTmpLocal = reduceTmpBuf_.Get<float>();
         uint16_t loopRow = calcRowNumSub;
         constexpr uint32_t oneRepeat = V_LENGTH;
-        int64_t cols = colsAlignBlock_;
+        int64_t cols = colsAlignDy_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
         __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
@@ -178,7 +180,7 @@ public:
             RegTensor<float> scalesXReg, scalesXResultReg, offsetXReg;
             for (uint16_t r = 0; r < loopRow; r++) {
                 uint32_t sreg = cols_;
-                int64_t cols = colsAlignBlock_;
+                int64_t cols = colsAlignDy_;
                 int64_t colsAlignHiFP8 = colsAlignB8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
@@ -552,7 +554,7 @@ private:
     uint32_t usedCoreNum_;
     int64_t rows_;
     int64_t cols_;
-    int64_t colsAlignBlock_;
+    int64_t colsAlignDy_;
     int64_t colsAlignB32_;
     int64_t colsAlignB8_;
     int64_t blockFactor_;
