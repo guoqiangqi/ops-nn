@@ -87,6 +87,12 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     } else {
         runInfo_.l1BufferNum = NUM_TWO;
     }
+    bool isBatchMatMul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+
+    apiLevel_ = isBatchMatMul ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -96,7 +102,7 @@ uint64_t BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingKey() const
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetFullLoad(MatMulV3FullLoad::B_FULL_LOAD)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .GetTilingKey();
 }
 
