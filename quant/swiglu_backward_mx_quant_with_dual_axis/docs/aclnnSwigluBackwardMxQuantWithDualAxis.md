@@ -420,6 +420,9 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
     for (auto i : shape) {
+        if (i != 0 && shapeSize > INT64_MAX / i) {
+            return -1;
+        }
         shapeSize *= i;
     }
     return shapeSize;
@@ -483,10 +486,8 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     // 反向输出 shape: [M, 2N] = [256, 1024] (concat(gradA, gradB) 的量化结果)
     std::vector<int64_t> y1OutShape = {256, 1024};
     std::vector<int64_t> y2OutShape = {256, 1024};
-    // mxscale1 shape: [M, ceil(2N/32), 2] = [256, 32, 2]
-    std::vector<int64_t> mxscale1OutShape = {256, 32, 2};
-    // mxscale2 shape: [ceil(M/32) + G, 2N, 2] = [8 + 1, 1024, 2] = [9, 1024, 2]
-    std::vector<int64_t> mxscale2OutShape = {9, 1024, 2};
+    std::vector<int64_t> mxscale1OutShape = {256, 16, 2};
+    std::vector<int64_t> mxscale2OutShape = {5, 1024, 2};
 
     void* xDeviceAddr = nullptr;
     void* yGradDeviceAddr = nullptr;
@@ -518,8 +519,8 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     std::vector<int64_t> groupIndexHostData = {256};
     std::vector<uint8_t> y1OutHostData(256 * 1024, 0);
     std::vector<uint8_t> y2OutHostData(256 * 1024, 0);
-    std::vector<uint8_t> mxscale1OutHostData(256 * 32 * 2, 0);
-    std::vector<uint8_t> mxscale2OutHostData(9 * 1024 * 2, 0);
+    std::vector<uint8_t> mxscale1OutHostData(256 * 16 * 2, 0);
+    std::vector<uint8_t> mxscale2OutHostData(5 * 1024 * 2, 0);
 
     // 参数设置
     bool activateLeft = true;
