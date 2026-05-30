@@ -75,7 +75,7 @@ int64_t UnsortedSegmentSumDetermTiling::FindMaxRowsInUb()
     uint32_t alignNum = ubBlockSize_ / sizeof(float);
     row32BAlign_ = (innerDim_ + alignNum - 1) / alignNum * alignNum;
     ubSize_ -= NUMBER_THREE * ubBlockSize_;   
-    ubSize_ = 20000;
+    ubSize_ = 8000;
     uint64_t oneRowOccupyBytes = valueTypeBytes_ * row32BAlign_         //x输入
                                 + idTypeBytes_ * DOUBLE             //segmentId输入、sortedId
                                 + sizeof(uint32_t);                  //sortedIdx
