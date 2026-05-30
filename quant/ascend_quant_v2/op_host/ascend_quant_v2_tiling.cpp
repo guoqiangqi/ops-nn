@@ -97,7 +97,9 @@ ge::graphStatus AscendQuantV2::CheckInputValid(const gert::Shape& input1, const 
     size_t input1DimNum = input1.GetDimNum();
     size_t input2DimNum = input2.GetDimNum();
     if (input1DimNum != input2DimNum && static_cast<int32_t>(input2DimNum) != 1) {
-        OP_LOGE(context_->GetNodeName(), "scale/offset's number of dimensions is invalid, should be same as x or 1");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "scale/offset_dim_num", std::to_string(input2DimNum).c_str(),
+            "must equal x dim num or be 1");
         return ge::GRAPH_FAILED;
     }
     size_t input1Axis =
@@ -106,19 +108,17 @@ ge::graphStatus AscendQuantV2::CheckInputValid(const gert::Shape& input1, const 
     int64_t input1Dim = input1.GetDim(input1Axis);
     int64_t input2Dim = input2.GetDim(input2Axis);
     if (input1Dim != input2Dim && input2Dim != 1) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "scale/offset dim(%zu)'s value(%ld) is invalid, should be same as x dim(%zu)'s value(%ld) or 1", input2Axis,
-            input2Dim, input1Axis, input1Dim);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "scale/offset", std::to_string(input2Dim).c_str(),
+            "must equal x dim value or be 1");
         return ge::GRAPH_FAILED;
     }
 
     auto input2Size = input2.GetShapeSize();
     if (input2Size != input2Dim) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "scale/offset should be 1-dimensional, otherwise all dimensions except the dimension specified by axis "
-            "should be 1.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "scale/offset", "invalid_shape",
+            "must be 1-dimensional or all dims except axis dim are 1");
         return ge::GRAPH_FAILED;
     }
 
@@ -142,7 +142,7 @@ RoundMode AscendQuantV2::GetRoundMode(std::string& roundMode)
 ge::graphStatus AscendQuantV2::CheckSupport310P()
 {
     if (dstType_ != ge::DT_INT8) {
-        OP_LOGE(context_->GetNodeName(), "dstType only support int8 in 310P");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dstType", "invalid_dtype", "DT_INT8");
         return ge::GRAPH_FAILED;
     }
     axis_ = -1;
@@ -154,12 +154,13 @@ ge::graphStatus AscendQuantV2::CheckShapeEqual(const gert::Shape& shape1, const 
     size_t x1DimNum = shape1.GetDimNum();
     size_t x2DimNum = shape2.GetDimNum();
     OP_CHECK_IF(
-        x1DimNum != x2DimNum, OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."),
+        x1DimNum != x2DimNum, 
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale", "scale_shape", "must equal offset shape"),
         return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < x1DimNum; i++) {
         OP_CHECK_IF(
             shape1.GetDim(i) != shape2.GetDim(i),
-            OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale", "scale_shape", "must equal offset shape"), return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -177,8 +178,8 @@ ge::graphStatus AscendQuantV2::CheckAttrs(const gert::Shape& xShape)
     roundMode_ = GetRoundMode(roundModeStr);
     OP_CHECK_IF(
         (roundMode_ == RoundMode::MODE_UNDEFINED),
-        OP_LOGE(
-            context_->GetNodeName(), "invalid round mode:%s, value should be in [round/trunc/ceil/floor].", roundMode),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "roundMode", roundMode, "value should be in [round/trunc/ceil/floor]"),
         return ge::GRAPH_FAILED);
     // get dstType
     const int32_t* dstType = attrs->GetAttrPointer<int32_t>(g_AttrDstType);
@@ -193,30 +194,36 @@ ge::graphStatus AscendQuantV2::CheckAttrs(const gert::Shape& xShape)
     // check 310P support dstType
     if (!isAscend910B_) {
         OP_CHECK_IF(
-            CheckSupport310P() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check 310P support failed."),
+            CheckSupport310P() != ge::GRAPH_SUCCESS, 
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "310P", "check_failed", "dstType must be DT_INT8"),
             return ge::GRAPH_FAILED);
     }
     // check dstType and output dtype, must be same
     if (dstType_ != ge::DT_INT8 && dstType_ != ge::DT_INT4) {
-        OP_LOGE(context_->GetNodeName(), "dst type:%d is invalid, type should be int8 or int4", dstType_);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "dstType", std::to_string(dstType_).c_str(), "must be DT_INT8 or DT_INT4");
         return ge::GRAPH_FAILED;
     }
     if (dstType_ != yDtype_) {
-        OP_LOGE(context_->GetNodeName(), "dst type:%d not equal output dtype:%d", dstType_, yDtype_);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "dstType", std::to_string(dstType_).c_str(), "must equal output y dtype");
         return ge::GRAPH_FAILED;
     }
     if (dstType_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) {
-        OP_LOGE(context_->GetNodeName(), "if dst_type is DT_INT4, x last dim must be divisible by 2");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "x_last_dim", "invalid", "must be divisible by 2 when dstType is DT_INT4");
         return ge::GRAPH_FAILED;
     }
     // check axis and shape, support last two dim
     if (axis_ >= xDimNum || axis_ < -xDimNum) {
-        OP_LOGE(context_->GetNodeName(), "invalid axis:%d, axis can't exceed the dimension of x", axis_);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "axis", std::to_string(axis_).c_str(), "can not exceed x dim num");
         return ge::GRAPH_FAILED;
     }
     if (xDimNum > g_AxisMax) {
         if (axis_ < -g_AxisMax || (axis_ >= 0 && axis_ < xDimNum - g_AxisMax)) {
-            OP_LOGE(context_->GetNodeName(), "invalid axis:%d, axis must be one of last two dimensions", axis_);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context_->GetNodeName(), "axis", std::to_string(axis_).c_str(), "must be one of last two dimensions");
             return ge::GRAPH_FAILED;
         }
     }
@@ -299,23 +306,24 @@ ge::graphStatus AscendQuantV2::GetOpParam()
     const gert::Shape& xInputShape = EnsureNotScalar(xInput->GetStorageShape());
     const gert::Shape& scaleInputShape = EnsureNotScalar(scaleInput->GetStorageShape());
     OP_CHECK_IF(
-        (CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
+        (CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS), 
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "attrs", "invalid", "is invalid"),
         return ge::GRAPH_FAILED);
     // check the shape of the scale is valid
     OP_CHECK_IF(
         (CheckInputValid(xInputShape, scaleInputShape, axis_) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "x and scale is invalid."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x, scale", "invalid_shapes", "is invalid"), return ge::GRAPH_FAILED);
     // if offset is not null, check the shape of the offset
     if (hasOffset_) {
         const gert::Shape& offsetInputShape = EnsureNotScalar(offsetInput->GetStorageShape());
         // check scale and offset is same
         OP_CHECK_IF(
             (CheckShapeEqual(scaleInputShape, offsetInputShape) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "scale and offset is invalid."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scale, offset", "scale_shape, offset_shape", "is invalid"), return ge::GRAPH_FAILED);
         // check the shape of the offset is valid
         OP_CHECK_IF(
             (CheckInputValid(xInputShape, offsetInputShape, axis_) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "x and offset is invalid."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x, offset", "x_shape, offset_shape", "is invalid"), return ge::GRAPH_FAILED);
     }
     // check excute mode
     int32_t xDimNum = static_cast<int32_t>(xInputShape.GetDimNum());
@@ -494,7 +502,7 @@ void AscendQuantV2::CalcTiling()
     int64_t shape1 = xInputShape_.GetDim(1);
     shape0 = GetNewShape0(shape0, shape1);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dtypeSize", "0", "should not be zero"), return);
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
     }
@@ -529,7 +537,7 @@ void AscendQuantV2::CalcTilingNz()
     K_ = xInputShape_.GetDim(1);
     N_ = xInputShape_.GetDim(dim_2);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dtypeSize", "0", "should not be zero"), return);
     needCoreNum_ = K_ / length;
     if(needCoreNum_ >= static_cast<int64_t>(coreNum_)){
         needCoreNum_ = static_cast<int64_t>(coreNum_);
@@ -542,7 +550,7 @@ void AscendQuantV2::CalcPerHeadTiling()
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dtypeSize", "0", "should not be zero"), return);
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
     }
