@@ -114,7 +114,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
     isEmptyTensor = (xSizeNum == 0UL);
 
     if (xDimNum <= 1UL) {
-        OP_LOGE(context, "x shape dimension is less than 2!");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "xDimNum", "1", "dimension must be greater than or equal to 2");
         return ge::GRAPH_FAILED;
     }
     int64_t xDimLast = xShape->GetStorageShape().GetDim(xDimNum - 1);
@@ -123,8 +123,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
     if (yDtype == ge::DT_INT4) {
         OP_CHECK_IF(
             (xDimLast % EVEN_FACTOR),
-            OP_LOGE(context, "if y datatype is int4, the last dim(%ld) of x should be an even number.",
-                xDimLast),
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x_last_dim", std::to_string(xDimLast), "must be an even number when y dtype is int4"),
             return ge::GRAPH_FAILED);
     }
 
@@ -135,11 +134,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
             groupNum = groupShape->GetStorageShape().GetDim(groupShape->GetStorageShape().GetDimNum() - 1);
             OP_CHECK_IF(
                 (groupNum <= 0 || groupNum > MAX_EXPERT_NUM),
-                OP_LOGE(context, "moe expert nums must in [1, 1024]."),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "groupNum", std::to_string(groupNum), "[1, 1024]"),
                 return ge::GRAPH_FAILED);
             OP_CHECK_IF(
                 (groupNum > 0 && isPerChannel_),
-                OP_LOGE(context, "quant_mode perchannel not support group_index."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "group_index", std::to_string(groupNum), "not supported when quant_mode is perchannel"),
                 return ge::GRAPH_FAILED);
         }
 
@@ -148,31 +147,26 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
         if (groupNum >= 1UL) {
             OP_CHECK_IF(
                 (smoothDimNum != MOE_SMOOTH_NUM),
-                OP_LOGE(context, "In moe scenario, smooth_scales dim num must be two."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum), "must be 2 in moe scenario"),
                 return ge::GRAPH_FAILED);
             int64_t smoothDimFirst = smoothShape->GetStorageShape().GetDim(0);
             if (groupNum != static_cast<size_t>(smoothDimFirst)) {
-                OP_LOGE(context,
-                    "moe expert and smooth_scales first dim is not equal! expert nums is :%u, smooth_scales is:%ld.",
-                    groupNum, smoothDimFirst);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "smooth_scales_first_dim", std::to_string(smoothDimFirst), "groupNum must equal smooth_scales first dim in moe scenario");
                 return ge::GRAPH_FAILED;
             }
         } else {
             if (smoothDimNum != 1UL) {
-                OP_LOGE(context, "smooth_scales dim num is not one.");
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum), "must be 1 in non-moe scenario");
                 return ge::GRAPH_FAILED;
             }
         }
         int64_t smoothDimLast = smoothShape->GetStorageShape().GetDim(smoothDimNum - 1);
         if (!isPerChannel_ && xDimLast != smoothDimLast) {
-            OP_LOGE(context, "x and smooth_scales last dim are not equal! x is :%ld, smooth_scales is:%ld.",
-                xDimLast, smoothDimLast);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x_last_dim", std::to_string(xDimLast), "must equal smooth_scales last dim");
             return ge::GRAPH_FAILED;
         }
         if (isPerChannel_ && xDimSecendToLast != smoothDimLast) {
-            OP_LOGE(context, "x second to last dim (-2 dim) and smooth_scales last dim should be equal when quant_mode is perchannel, "
-                             "but now x is :%ld, smooth_scales is:%ld.",
-                    xDimSecendToLast, smoothDimLast);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x_secend_to_last_dim", std::to_string(xDimSecendToLast), "must equal smooth_scales last dim when quant_mode is perchannel");
             return ge::GRAPH_FAILED;
         }
         hasSmooth = true;
@@ -191,7 +185,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(gert::TilingContex
     // 检查x和y
     OP_CHECK_IF(
         (CheckOpDim(xShape, yShape, xDimNum, yDimNum) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "x and y shape is inconsistency."),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y", "xShape, yShape", "shapes must be identical"),
         return ge::GRAPH_FAILED);
 
     // 检查x和scale
@@ -202,24 +196,23 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(gert::TilingContex
     if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD) {
         OP_CHECK_IF(
             scaleDimNum != 1 || scaleShape->GetStorageShape().GetDim(0) != 1,
-            OP_LOGE(context, "scale shape is wrong, must be [1]."),
+            OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "scale", "scaleShape", "[1]"),
             return ge::GRAPH_FAILED);
     } else if (isPerChannel_){
         // check batch dims
         OP_CHECK_IF(
             (CheckOpDim(xShape, scaleShape, xDimNum - PER_CHANNEL_EXCLUDE_DIM, scaleDimNum - 1) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context, "scale shape is wrong, the shape of scale excluding the last dim must be same as "
-                             "the shape of x excluding the last two dims"),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scale", "scaleShape", "must match x shape excluding last two dims in perchannel mode"),
             return ge::GRAPH_FAILED);
         // check last dim
         OP_CHECK_IF(
             (xShape->GetStorageShape().GetDim(xDimNum - 1) != scaleShape->GetStorageShape().GetDim(scaleDimNum - 1)),
-            OP_LOGE(context, "scale shape is wrong, the last dim of scale must be the same as the last dim of x"),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scale_last_dim", "scaleLastDim", "must equal x last dim"),
             return ge::GRAPH_FAILED);        
     } else {
         OP_CHECK_IF(
             (CheckOpDim(xShape, scaleShape, xDimNum - 1, scaleDimNum) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context, "scale shape is wrong, must be same as x exclude the last dim."),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scale", "scaleShape", "must match x shape excluding last dim"),
             return ge::GRAPH_FAILED);
     }
 
@@ -229,9 +222,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(gert::TilingContex
         OP_CHECK_NULL_WITH_CONTEXT(context, offsetShape);
         OPS_ERR_IF(
             scaleShape->GetStorageShape() != offsetShape->GetStorageShape(),
-            OP_LOGE(context, "scale shape : %s and offset shape : %s must be same",
-                Shape2String(scaleShape->GetStorageShape()).c_str(),
-                Shape2String(offsetShape->GetStorageShape()).c_str()),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "scale, offset", "scaleShape, offsetShape", "shapes must be identical"),
             return ge::GRAPH_FAILED);
     }
 
@@ -260,7 +251,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOutputDtype(gert::TilingContext*
     std::vector<ge::DataType> ySupportDtype = {
         ge::DT_INT8, ge::DT_INT4, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8};
     if (std::find(ySupportDtype.begin(), ySupportDtype.end(), yDtype) == ySupportDtype.end()) {
-        OP_LOGE(context, "y dtype only support int8, int4, float8_e5m2, float8_e4m3fn, hifloat8.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y", yDtype, "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, or DT_HIFLOAT8");
         return ge::GRAPH_FAILED;
     }
 
@@ -268,7 +259,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOutputDtype(gert::TilingContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleDesc);
     auto scaleDtype = scaleDesc->GetDataType();
     if (scaleDtype != ge::DataType::DT_FLOAT) {
-        OP_LOGE(context, "scale dtype only supports fp32!");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "scale", scaleDtype, "DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 
@@ -277,7 +268,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOutputDtype(gert::TilingContext*
         OP_CHECK_NULL_WITH_CONTEXT(context, offsetDesc);
         auto offsetDtype = scaleDesc->GetDataType();
         if (offsetDtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context, "offset dtype only supports fp32!");
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "offset", offsetDtype, "DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
     }
@@ -291,7 +282,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckInputDtype(gert::TilingContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     auto xDtype = xDesc->GetDataType();
     if (xDtype != ge::DataType::DT_FLOAT16 && xDtype != ge::DataType::DT_BF16) {
-        OP_LOGE(context, "x dtype is %s, but only support fp16 or bf16.", Ops::Base::ToString(xDtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", xDtype, "DT_FLOAT16 or DT_BF16");
         return ge::GRAPH_FAILED;
     }
 
@@ -299,20 +290,18 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckInputDtype(gert::TilingContext* 
     if (smoothDesc != nullptr) {
         auto smoothDtype = smoothDesc->GetDataType();
         if (smoothDtype != ge::DataType::DT_FLOAT16 && smoothDtype != ge::DataType::DT_BF16) {
-            OP_LOGE(context, "smooth_scale dtype is %s, but only support float16 or bfloat16.",
-                Ops::Base::ToString(smoothDtype).c_str());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "smooth_scale", smoothDtype, "must be DT_FLOAT16 or DT_BF16");
             return ge::GRAPH_FAILED;
         }
         if (xDtype != smoothDtype) {
-            OP_LOGE(context, "x and smooth_scales dtype is not equal.");
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, smooth_scales", "xDtype, smoothDtype", "dtypes must be equal");
             return ge::GRAPH_FAILED;
         }
         auto groupDesc = context->GetOptionalInputDesc(GROUP_INDEX);
         if (groupDesc != nullptr) {
             auto groupDtype = groupDesc->GetDataType();
             if (groupDtype != ge::DataType::DT_INT32) {
-                OP_LOGE(context, "group dtype is %s, but only support int32.",
-                    Ops::Base::ToString(groupDtype).c_str());
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "group_index", groupDtype, "must be DT_INT32");
                 return ge::GRAPH_FAILED;
             }
             groupDtypeSize = g_dTypeLen[groupDtype];
@@ -330,8 +319,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, dstTypePtr);
     int32_t dstType = *dstTypePtr;
     if (dstType != yDtype) {
-        OP_LOGE(context, "Invalid attr dst_type: %d. output y dtype is %s, correspond to %d.", dstType,
-            Ops::Base::ToString(static_cast<ge::DataType>(yDtype)).c_str(), yDtype);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type", dstType, "must match output y dtype");
         return ge::GRAPH_FAILED;
     }
 
@@ -346,7 +334,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(gert::TilingContext* conte
         dstTypeMax = (dstTypeMaxAttr != nullptr) ? *dstTypeMaxAttr : 0.0f;
 
         if (dstTypeMax > HIFLOAT8_MAX_VALUE || dstTypeMax < 0) {
-            OP_LOGE(context, "dstTypeMax must in range [0, 32768].");
+            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "dstTypeMax", dstTypeMax, "[0, 32768]");
             return ge::GRAPH_FAILED;
         }
 
@@ -363,8 +351,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(gert::TilingContext* conte
             // quantMode_ will be computed later
             isPerChannel_ = true;
         } else {
-            OP_LOGE(context, "Invalid attr quant_mode: %s, only support pertoken, pertensor or perchannel.",
-                quantModeStr.c_str());
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "quant_mode", "quantModeStr", "must be pertoken, pertensor, or perchannel");
             return ge::GRAPH_FAILED;
         }
 
@@ -635,7 +622,7 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(gert::TilingContext* conte
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) + mMaxBlockSize * sizeof(half)) < maxUbSize
         mBlockSize = (static_cast<int64_t>(maxUseUbSize) - 4 * USE_BUFFER_NUM * sizeof(float) * nBlockSize) / (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) + USE_BUFFER_NUM * sizeof(int16_t));
         OPS_ERR_IF(
-            mBlockSize <= 0, OP_LOGE(context, "mBlockSize should be greater than 0, got %ld", mBlockSize),
+            mBlockSize <= 0, OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "mBlockSize", mBlockSize, ">0"),
             return);
         mBlockNum = Ops::Base::CeilDiv(mLen, mBlockSize);
         totalBlockNum = totalBatchLen * nBlockNum;
@@ -669,11 +656,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CalculateTilingDataForPerChannel(gert
     const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
     nLen = xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - 1);
     OPS_ERR_IF(
-            nLen <= 0, OP_LOGE(context, "nLen should be greater than 0, got %ld", nLen),
+            nLen <= 0, OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "nLen", nLen, ">0"),
             return ge::GRAPH_FAILED);
     mLen = xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - PER_CHANNEL_EXCLUDE_DIM);
     OPS_ERR_IF(
-            mLen <= 0, OP_LOGE(context, "mLen should be greater than 0, got %ld", mLen),
+            mLen <= 0, OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "mLen", mLen, ">0"),
             return ge::GRAPH_FAILED);
     // 获取输入x的维度x-2
     size_t dimNum = xShape->GetStorageShape().GetDimNum() - PER_CHANNEL_EXCLUDE_DIM;
@@ -752,8 +739,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::GetCompileInfo(gert::TilingContext* c
     ubSize = compileInfo->ubSize;
     OP_CHECK_IF(
         (vectorCoreNum <= 0 || ubSize <= 0),
-        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo Failed, coreNum:%u, ubSize:%lu.",
-            vectorCoreNum, ubSize),
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "vectorCoreNum, ubSize", "vectorCoreNum, ubSize", "compile_info", "values must be greater than 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
