@@ -28,6 +28,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -229,21 +230,9 @@ static inline bool Equal(T a, T b)
 }
 
 template <typename T>
-static inline bool Greater(T a, T b)
-{
-    return a > b;
-}
-
-template <typename T>
 static inline bool LessEqual(T a, T b)
 {
     return a <= b;
-}
-
-template <typename T>
-static inline bool Less(T a, T b)
-{
-    return a < b;
 }
 
 template <typename T, typename Func>
@@ -273,106 +262,6 @@ static inline bool All(T value, Func f, T compare, LIST... list)
     return false;
 }
 } // namespace
-
-// param必须等于给定值
-#define CHECK_PARAM_EQ(param, value)                                                                          \
-    do {                                                                                                      \
-        if ((param) != (value)) {                                                                             \
-            OP_LOGE(                                                                                          \
-                ACLNN_ERR_PARAM_INVALID, "expected %s = %s, get %s", #param, op::ToString(value).GetString(), \
-                op::ToString(param).GetString());                                                             \
-            return ACLNN_ERR_PARAM_INVALID;                                                                   \
-        }                                                                                                     \
-    } while (0)
-
-// param必须大于给定值
-#define CHECK_PARAM_GT(param, boundary)                                                                          \
-    do {                                                                                                         \
-        if ((param) <= (boundary)) {                                                                             \
-            OP_LOGE(                                                                                             \
-                ACLNN_ERR_PARAM_INVALID, "expected %s > %s, get %s", #param, op::ToString(boundary).GetString(), \
-                op::ToString(param).GetString());                                                                \
-            return ACLNN_ERR_PARAM_INVALID;                                                                      \
-        }                                                                                                        \
-    } while (0)
-
-// param必须小于给定值
-#define CHECK_PARAM_LT(param, boundary)                                                                          \
-    do {                                                                                                         \
-        if ((param) >= (boundary)) {                                                                             \
-            OP_LOGE(                                                                                             \
-                ACLNN_ERR_PARAM_INVALID, "expected %s < %s, get %s", #param, op::ToString(boundary).GetString(), \
-                op::ToString(param).GetString());                                                                \
-            return ACLNN_ERR_PARAM_INVALID;                                                                      \
-        }                                                                                                        \
-    } while (0)
-
-// param必须大于等于给定值
-#define CHECK_PARAM_GTE(param, boundary)                                                                          \
-    do {                                                                                                          \
-        if ((param) < (boundary)) {                                                                               \
-            OP_LOGE(                                                                                              \
-                ACLNN_ERR_PARAM_INVALID, "expected %s >= %s, get %s", #param, op::ToString(boundary).GetString(), \
-                op::ToString(param).GetString());                                                                 \
-            return ACLNN_ERR_PARAM_INVALID;                                                                       \
-        }                                                                                                         \
-    } while (0)
-/**
- * 定义CHECK系列宏，支持任意param和变长参数的比较
- */
-// param满足等于参数列表之一
-#define CHECK_PARAM_EQ_ONE(param, type, ...)                                                           \
-    do {                                                                                               \
-        if (!Any((param), Equal<type>, __VA_ARGS__)) {                                                 \
-            OP_LOGE(                                                                                   \
-                ACLNN_ERR_PARAM_INVALID, "expected %s equals one of %s, get %s", #param, #__VA_ARGS__, \
-                op::ToString(param).GetString());                                                      \
-            return ACLNN_ERR_PARAM_INVALID;                                                            \
-        }                                                                                              \
-    } while (0)
-
-// 参数列表满足都等于value
-#define CHECK_PARAM_ALL_EQ(value, type, ...)                                          \
-    do {                                                                              \
-        if (!All((value), Equal<type>, __VA_ARGS__)) {                                \
-            OP_LOGE(                                                                  \
-                ACLNN_ERR_PARAM_INVALID, "expected all of %s equal %s", #__VA_ARGS__, \
-                op::ToString(value).GetString());                                     \
-            return ACLNN_ERR_PARAM_INVALID;                                           \
-        }                                                                             \
-    } while (0)
-
-// 参数列表满足都大于等于value
-#define CHECK_PARAM_ALL_GTE(value, type, ...)                                                                        \
-    do {                                                                                                             \
-        if (!All((value), LessEqual<type>, __VA_ARGS__)) {                                                           \
-            OP_LOGE(                                                                                                 \
-                ACLNN_ERR_PARAM_INVALID, "expected all of %s >= %s", #__VA_ARGS__, op::ToString(value).GetString()); \
-            return ACLNN_ERR_PARAM_INVALID;                                                                          \
-        }                                                                                                            \
-    } while (0)
-
-// param满足小于所有参数列表
-#define CHECK_PARAM_LT_ALL(param, type, ...)                                                              \
-    do {                                                                                                  \
-        if (!All((param), Less<type>, __VA_ARGS__)) {                                                     \
-            OP_LOGE(                                                                                      \
-                ACLNN_ERR_PARAM_INVALID, "expected %s less than all of %s, get %s", #param, #__VA_ARGS__, \
-                op::ToString(param).GetString());                                                         \
-            return ACLNN_ERR_PARAM_INVALID;                                                               \
-        }                                                                                                 \
-    } while (0)
-
-// param满足大于所有参数列表
-#define CHECK_PARAM_GT_ALL(param, type, ...)                                                            \
-    do {                                                                                                \
-        if (!All((param), Greater<type>, __VA_ARGS__)) {                                                \
-            OP_LOGE(                                                                                    \
-                ACLNN_ERR_PARAM_INVALID, "expected %s greater all of %s, get %s", #param, #__VA_ARGS__, \
-                op::ToString(param).GetString());                                                       \
-            return ACLNN_ERR_PARAM_INVALID;                                                             \
-        }                                                                                               \
-    } while (0)
 
 #define CHECK_RET_RELEASE(condition, impl, ret_value)                                                         \
     do {                                                                                                      \
@@ -432,21 +321,27 @@ public:
         auto len = shape.size();
         auto npos = formatStr.npos;
         auto index = formatStr.find('N');
+        nIdx_ = index;
         n_ = (index == npos || index >= len) ? 1 : shape[index];
 
         index = formatStr.find('C');
+        cIdx_ = index;
         c_ = (index == npos || index >= len) ? 1 : shape[index];
 
         index = formatStr.find('D');
+        dIdx_ = index;
         d_ = (index == npos || index >= len) ? 1 : shape[index];
 
         index = formatStr.find('H');
+        hIdx_ = index;
         h_ = (index == npos || index >= len) ? 1 : shape[index];
 
         index = formatStr.find('W');
+        wIdx_ = index;
         w_ = (index == npos || index >= len) ? 1 : shape[index];
 
         index = formatStr.find('L');
+        lIdx_ = index;
         l_ = (index == npos || index >= len) ? 1 : shape[index];
 
         // formatStr.endswith('C')
@@ -482,6 +377,12 @@ public:
     {
         return l_;
     }
+    size_t NIdx() const { return nIdx_; }
+    size_t CIdx() const { return cIdx_; }
+    size_t DIdx() const { return dIdx_; }
+    size_t HIdx() const { return hIdx_; }
+    size_t WIdx() const { return wIdx_; }
+    size_t LIdx() const { return lIdx_; }
     bool ChannelLast() const
     {
         return channelLast_;
@@ -510,6 +411,12 @@ private:
     int64_t h_ = 0;
     int64_t w_ = 0;
     int64_t l_ = 0;
+    size_t nIdx_ = 0;
+    size_t cIdx_ = 0;
+    size_t dIdx_ = 0;
+    size_t hIdx_ = 0;
+    size_t wIdx_ = 0;
+    size_t lIdx_ = 0;
     bool channelLast_ = false;
     bool isZeroTensor_ = false;
 };
@@ -630,8 +537,8 @@ static FVector<int64_t> ConstructPad(FVector<int64_t>& oldPad, FVector<int64_t>&
 struct ConvEngine {
 public:
     ConvParams params;
-    // 存储输入输出的元数据，可被直接访问，避免多次调用Get函数带来性能损失
     ConvMeta meta;
+    std::string entityName;
     explicit ConvEngine(ConvParams& convParams) : params(convParams)
     {
         meta.FromParams(params);
@@ -837,8 +744,14 @@ public:
             return ret;
         }
 
-        CHECK_PARAM_EQ(weightDim, inputDim);
-        CHECK_PARAM_EQ(outputDim, inputDim);
+        if (weightDim != inputDim) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "filter", std::to_string(weightDim), std::to_string(inputDim));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (outputDim != inputDim) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "y", std::to_string(outputDim), std::to_string(inputDim));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     }
@@ -888,22 +801,37 @@ public:
         size_t inputDim = engine.meta.input.shape.size();
 
         auto strideSize = engine.meta.stride.size();
-        CHECK_PARAM_EQ(strideSize, inputDim - 2);
+        if (strideSize != inputDim - 2) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "strides", std::to_string(strideSize), std::to_string(inputDim - 2));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         auto dilationSize = engine.meta.dilation.size();
-        CHECK_PARAM_EQ(dilationSize, inputDim - 2);
+        if (dilationSize != inputDim - 2) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "dilations", std::to_string(dilationSize), std::to_string(inputDim - 2));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         auto paddingSize = engine.meta.padding.size();
         if (((inputDim == CONV_1D_DIM_SIZE || inputDim == CONV_2D_DIM_SIZE) && !engine.params.transposed) ||
             (inputDim == CONV_2D_DIM_SIZE && engine.params.transposed)) {
-            CHECK_PARAM_EQ_ONE(paddingSize, size_t, inputDim - 2, inputDim * 2 - 4);
+            if (!Any(paddingSize, Equal<size_t>, inputDim - 2, inputDim * 2 - 4)) {
+                OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "pads", std::to_string(paddingSize), std::to_string(inputDim - 2) + " or " + std::to_string(inputDim * 2 - 4));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         } else {
-            CHECK_PARAM_EQ(paddingSize, inputDim - 2);
+            if (paddingSize != inputDim - 2) {
+                OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "pads", std::to_string(paddingSize), std::to_string(inputDim - 2));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         }
 
         if (engine.params.transposed) {
             auto outputPaddingSize = engine.meta.outputPadding.size();
-            CHECK_PARAM_EQ(outputPaddingSize, inputDim - 2);
+            if (outputPaddingSize != inputDim - 2) {
+                OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "outputPadding", std::to_string(outputPaddingSize), std::to_string(inputDim - 2));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         }
 
         return ACLNN_SUCCESS;
@@ -932,17 +860,29 @@ public:
     aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
-        CHECK_PARAM_EQ_ONE(inputDim, size_t, CONV_1D_DIM_SIZE);
+        if (!Any(inputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "x", std::to_string(inputDim), std::to_string(CONV_1D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         size_t weightDim = engine.meta.weight.shape.size();
-        CHECK_PARAM_EQ_ONE(weightDim, size_t, CONV_1D_DIM_SIZE);
+        if (!Any(weightDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "filter", std::to_string(weightDim), std::to_string(CONV_1D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         size_t outputDim = engine.meta.output.shape.size();
-        CHECK_PARAM_EQ_ONE(outputDim, size_t, CONV_1D_DIM_SIZE);
+        if (!Any(outputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "y", std::to_string(outputDim), std::to_string(CONV_1D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         constexpr size_t biasDimAllowTbc = 1;
         size_t biasDim = engine.meta.bias.shape.size();
-        CHECK_PARAM_EQ_ONE(biasDim, size_t, biasDimAllowTbc);
+        if (!Any(biasDim, Equal<size_t>, biasDimAllowTbc)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "bias", std::to_string(biasDim), std::to_string(biasDimAllowTbc));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     };
@@ -955,28 +895,49 @@ public:
     aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
-        CHECK_PARAM_EQ_ONE(inputDim, size_t, CONV_2D_DIM_SIZE);
+        if (!Any(inputDim, Equal<size_t>, CONV_2D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "x", std::to_string(inputDim), std::to_string(CONV_2D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         size_t weightDim = engine.meta.weight.shape.size();
-        CHECK_PARAM_EQ_ONE(weightDim, size_t, CONV_2D_DIM_SIZE);
+        if (!Any(weightDim, Equal<size_t>, CONV_2D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "filter", std::to_string(weightDim), std::to_string(CONV_2D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         size_t outputDim = engine.meta.output.shape.size();
-        CHECK_PARAM_EQ_ONE(outputDim, size_t, CONV_2D_DIM_SIZE);
+        if (!Any(outputDim, Equal<size_t>, CONV_2D_DIM_SIZE)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "y", std::to_string(outputDim), std::to_string(CONV_2D_DIM_SIZE));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         if (engine.params.bias != nullptr) {
             size_t biasDim = engine.meta.bias.shape.size();
             constexpr size_t biasDimAllow = 1;
-            CHECK_PARAM_EQ_ONE(biasDim, size_t, biasDimAllow);
+            if (!Any(biasDim, Equal<size_t>, biasDimAllow)) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "bias", std::to_string(biasDim), std::to_string(biasDimAllow));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         }
 
         auto strideSize = engine.meta.stride.size();
-        CHECK_PARAM_EQ(strideSize, inputDim - 2);
+        if (strideSize != inputDim - 2) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "strides", std::to_string(strideSize), std::to_string(inputDim - 2));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         auto dilationSize = engine.meta.dilation.size();
-        CHECK_PARAM_EQ(dilationSize, inputDim - 2);
+        if (dilationSize != inputDim - 2) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "dilations", std::to_string(dilationSize), std::to_string(inputDim - 2));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         auto paddingSize = engine.meta.padding.size();
-        CHECK_PARAM_EQ(paddingSize, inputDim - 2);
+        if (paddingSize != inputDim - 2) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(engine.entityName, "pads", std::to_string(paddingSize), std::to_string(inputDim - 2));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     };
@@ -1037,8 +998,14 @@ public:
         if (!CheckConvParamsDtype(inputDtype, "inputDtype", dtypeSupportList)) {
             return ACLNN_ERR_PARAM_INVALID;
         }
-        CHECK_PARAM_EQ(inputDtype, weightDtype);
-        CHECK_PARAM_EQ(weightDtype, outputDtype);
+        if (inputDtype != weightDtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(engine.entityName, "x", Ops::Base::ToString(inputDtype), Ops::Base::ToString(weightDtype));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (weightDtype != outputDtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(engine.entityName, "filter", Ops::Base::ToString(weightDtype), Ops::Base::ToString(outputDtype));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     }
@@ -1059,7 +1026,10 @@ public:
                 return ACLNN_ERR_PARAM_INVALID;
             }
             if (inputDtype != DataType::DT_HIFLOAT8) {
-                CHECK_PARAM_EQ(inputDtype, biasDtype);
+                if (inputDtype != biasDtype) {
+                    OP_LOGE_FOR_INVALID_DTYPE(engine.entityName, "x", Ops::Base::ToString(inputDtype), Ops::Base::ToString(biasDtype));
+                    return ACLNN_ERR_PARAM_INVALID;
+                }
             }
         }
         DataType outputDtype = engine.meta.output.dataType;
@@ -1071,8 +1041,14 @@ public:
             return ACLNN_ERR_PARAM_INVALID;
         }
 
-        CHECK_PARAM_EQ(inputDtype, weightDtype);
-        CHECK_PARAM_EQ(weightDtype, outputDtype);
+        if (inputDtype != weightDtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(engine.entityName, "x", Ops::Base::ToString(inputDtype), Ops::Base::ToString(weightDtype));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (weightDtype != outputDtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(engine.entityName, "filter", Ops::Base::ToString(weightDtype), Ops::Base::ToString(outputDtype));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     }
@@ -1112,38 +1088,80 @@ public:
 
         switch (inputDimNum) {
             case CONV_1D_DIM_SIZE: {
-                // conv1d convtranspose1d，input weight output format都应是NCL
-                CHECK_PARAM_ALL_EQ(Format::FORMAT_NCL, op::Format, inputFormat, weightFormat, outputFormat);
+                if (!All(Format::FORMAT_NCL, Equal<op::Format>, inputFormat, weightFormat, outputFormat)) {
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(engine.entityName, "x, filter, y",
+                        Ops::Base::ToString(inputFormat) + ", " + Ops::Base::ToString(weightFormat) + ", " + Ops::Base::ToString(outputFormat),
+                        "formats of x, filter and y should all be NCL");
+                    return ACLNN_ERR_PARAM_INVALID;
+                }
                 break;
             }
             case CONV_2D_DIM_SIZE: {
-                // conv2d input weight output format 支持NCHW. conv2d transpose支持 NCHW
                 OP_LOGD("conv2d transpose: [%d]", engine.params.transposed);
                 if (!engine.params.transposed) {
                     if (op::IsSupportND()) {
-                        CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCHW);
+                        if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                            return ACLNN_ERR_PARAM_INVALID;
+                        }
                     } else {
-                        CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCHW, Format::FORMAT_FRACTAL_Z);
+                        if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW, Format::FORMAT_FRACTAL_Z)) {
+                            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCHW) + " or " + Ops::Base::ToString(Format::FORMAT_FRACTAL_Z));
+                            return ACLNN_ERR_PARAM_INVALID;
+                        }
                     }
-                    CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCHW);
-                    CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCHW);
+                    if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
                 } else {
-                    CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCHW);
-                    CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCHW);
-                    CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCHW);
+                    if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
                 }
                 break;
             }
             case CONV_3D_DIM_SIZE: {
                 if (op::IsSupportND()) {
-                    CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCDHW);
-                    CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCDHW);
-                    CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCDHW);
+                    if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCDHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_NCDHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCDHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCDHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCDHW)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_NCDHW));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
                     break;
                 } else {
-                    CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC);
-                    CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC);
-                    CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC);
+                    if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_NCDHW) + " or " + Ops::Base::ToString(Format::FORMAT_NDHWC));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCDHW) + " or " + Ops::Base::ToString(Format::FORMAT_NDHWC));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
+                    if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCDHW, Format::FORMAT_NDHWC)) {
+                        OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_NCDHW) + " or " + Ops::Base::ToString(Format::FORMAT_NDHWC));
+                        return ACLNN_ERR_PARAM_INVALID;
+                    }
                     break;
                 }
             }
@@ -1151,7 +1169,6 @@ public:
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "invalid input dim: %zu", inputDimNum);
                 return ACLNN_ERR_PARAM_INVALID;
         }
-        // 输入和输出format要求必须一致
         if (inputFormat != outputFormat) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
@@ -1159,12 +1176,14 @@ public:
                 op::ToString(inputFormat).GetString(), op::ToString(outputFormat).GetString());
             return ACLNN_ERR_PARAM_INVALID;
         }
-        // bias format不支持 NHWC
         if (engine.params.bias != nullptr) {
             auto biasFormat = engine.meta.bias.format;
-            CHECK_PARAM_EQ_ONE(
-                biasFormat, op::Format, Format::FORMAT_NCL, Format::FORMAT_NCHW, Format::FORMAT_NCDHW,
-                Format::FORMAT_ND);
+            if (!Any(biasFormat, Equal<op::Format>, Format::FORMAT_NCL, Format::FORMAT_NCHW, Format::FORMAT_NCDHW,
+                    Format::FORMAT_ND)) {
+                OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "bias", Ops::Base::ToString(biasFormat),
+                    Ops::Base::ToString(Format::FORMAT_NCL) + " or " + Ops::Base::ToString(Format::FORMAT_NCHW) + " or " + Ops::Base::ToString(Format::FORMAT_NCDHW) + " or " + Ops::Base::ToString(Format::FORMAT_ND));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
 
             if (engine.params.transposed && biasFormat != Format::FORMAT_ND) {
                 OP_LOGW(
@@ -1188,9 +1207,18 @@ public:
         auto outputFormat = engine.meta.output.format;
 
         // conv_tbc，input weight output format都应是ND或者NCL
-        CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_ND, Format::FORMAT_NCL);
-        CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_ND, Format::FORMAT_NCL);
-        CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_ND, Format::FORMAT_NCL);
+        if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_ND, Format::FORMAT_NCL)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_ND) + " or " + Ops::Base::ToString(Format::FORMAT_NCL));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_ND, Format::FORMAT_NCL)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_ND) + " or " + Ops::Base::ToString(Format::FORMAT_NCL));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_ND, Format::FORMAT_NCL)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_ND) + " or " + Ops::Base::ToString(Format::FORMAT_NCL));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     };
@@ -1206,9 +1234,18 @@ public:
         auto weightFormat = engine.meta.weight.format;
         auto outputFormat = engine.meta.output.format;
 
-        CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCHW);
-        CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCHW);
-        CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCHW);
+        if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat), Ops::Base::ToString(Format::FORMAT_NCHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         // 输入和输出format要求必须一致
         if (inputFormat != outputFormat) {
@@ -1238,7 +1275,7 @@ public:
 
     aclnnStatus Check(ConvEngine& engine) override
     {
-        if (CheckShape(engine.meta.input, engine.meta.weight, engine.params.transposed) != ACLNN_SUCCESS) {
+        if (CheckShape(engine.entityName, engine.meta.input, engine.meta.weight, engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape check failed");
             return ACLNN_ERR_PARAM_INVALID;
         }
@@ -1254,7 +1291,7 @@ public:
         }
         // check pad
         if (CheckPad(
-                engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
+                engine.entityName, engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
                 engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "pad check failed");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1321,9 +1358,21 @@ private:
         auto inputFormat = engine.meta.input.format;
         auto weightFormat = engine.meta.weight.format;
         auto outputFormat = engine.meta.output.format;
-        CHECK_PARAM_EQ_ONE(inputFormat, op::Format, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW);
-        CHECK_PARAM_EQ_ONE(weightFormat, op::Format, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW);
-        CHECK_PARAM_EQ_ONE(outputFormat, op::Format, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW);
+        if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", Ops::Base::ToString(inputFormat),
+                Ops::Base::ToString(Format::FORMAT_NCHW) + " or " + Ops::Base::ToString(Format::FORMAT_NCL) + " or " + Ops::Base::ToString(Format::FORMAT_NCDHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", Ops::Base::ToString(weightFormat),
+                Ops::Base::ToString(Format::FORMAT_NCHW) + " or " + Ops::Base::ToString(Format::FORMAT_NCL) + " or " + Ops::Base::ToString(Format::FORMAT_NCDHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!Any(outputFormat, Equal<op::Format>, Format::FORMAT_NCHW, Format::FORMAT_NCL, Format::FORMAT_NCDHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", Ops::Base::ToString(outputFormat),
+                Ops::Base::ToString(Format::FORMAT_NCHW) + " or " + Ops::Base::ToString(Format::FORMAT_NCL) + " or " + Ops::Base::ToString(Format::FORMAT_NCDHW));
+            return ACLNN_ERR_PARAM_INVALID;
+        }
         if (inputFormat != outputFormat || inputFormat != weightFormat || weightFormat != outputFormat) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
@@ -1445,7 +1494,7 @@ private:
     }
 
     static aclnnStatus CheckPad(
-        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& dilation,
+        const std::string& entityName, TensorMeta& input, TensorMeta& weight, FVector<int64_t>& dilation,
         FVector<int64_t>& padding, bool transposed)
     {
         FVector<int64_t> inputShape, weightShape;
@@ -1478,11 +1527,8 @@ private:
                 }
 
                 if (inputShapeValueAfterPad < 0) {
-                    OP_LOGE(
-                        ACLNN_ERR_PARAM_INVALID,
-                        "after pad and dilation, expect input shape[%zu] should be greater than kernel shape[%zu], "
-                        "(input + pad - dilation * (weight - 1) - 1) should >= 0, actual get: %ld",
-                        i, i, inputShapeValueAfterPad);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(entityName, "x", Ops::Base::ToString(input.tensorShape),
+                        "after pad and dilation, input shape value must be >= 0");
                     return ACLNN_ERR_PARAM_INVALID;
                 }
             }
@@ -1572,14 +1618,18 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    static aclnnStatus CheckShape(TensorMeta& input, TensorMeta& weight, bool transposed = false)
+    static aclnnStatus CheckShape(const std::string& entityName, TensorMeta& input, TensorMeta& weight, bool transposed = false)
     {
-        // check n c
         int64_t inputShapeN = input.N();
         int64_t inputShapeC = input.C();
         int64_t weightShapeN = weight.N();
         int64_t weightShapeC = weight.C();
-        CHECK_PARAM_ALL_GTE(0L, int64_t, inputShapeN, inputShapeC, weightShapeN, weightShapeC);
+        if (!All(0L, LessEqual<int64_t>, inputShapeN, inputShapeC, weightShapeN, weightShapeC)) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter",
+                Ops::Base::ToString(input.tensorShape) + ", " + Ops::Base::ToString(weight.tensorShape),
+                "Shape[" + std::to_string(input.NIdx()) + "], Shape[" + std::to_string(input.CIdx()) + "] of x and Shape[" + std::to_string(weight.NIdx()) + "], Shape[" + std::to_string(weight.CIdx()) + "] of filter must be >= 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         // check space(d h w or l)
         FVector<int64_t> inputShape = input.shape;
@@ -1622,7 +1672,7 @@ public:
     ~ValueCheckerTbc() override = default;
     aclnnStatus Check(ConvEngine& engine) override
     {
-        if (CheckShapeTbc(engine.meta.input, engine.meta.weight, engine.meta.output) != ACLNN_SUCCESS) {
+        if (CheckShapeTbc(engine.entityName, engine.meta.input, engine.meta.weight, engine.meta.output) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check conv_tbc shape failed");
             return ACLNN_ERR_PARAM_INVALID;
         }
@@ -1632,8 +1682,11 @@ public:
             return ACLNN_ERR_PARAM_INVALID;
         }
         int64_t kernelSize = engine.meta.weight.shape[CONVTBC_L_INDEX];
-        CHECK_PARAM_GT(kernelSize, 0);
-        if (CheckPadTbc(engine.meta.input, engine.meta.weight, engine.meta.padding) != ACLNN_SUCCESS) {
+        if (kernelSize <= 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(engine.entityName, "filter", Ops::Base::ToString(engine.meta.weight.tensorShape), "Shape[" + std::to_string(engine.meta.weight.LIdx()) + "] of filter must be greater than 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (CheckPadTbc(engine.entityName, engine.meta.input, engine.meta.weight, engine.meta.padding) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "pad check failed");
             return ACLNN_ERR_PARAM_INVALID;
         }
@@ -1652,9 +1705,8 @@ private:
     input weight output 的shape均需大于等于0
     bias（一维）的值要等于channel_out
     */
-    aclnnStatus CheckShapeTbc(TensorMeta& input, TensorMeta& weight, TensorMeta& output) const
+    aclnnStatus CheckShapeTbc(const std::string& entityName, TensorMeta& input, TensorMeta& weight, TensorMeta& output) const
     {
-        // check shape >= 0
         int64_t inputShapeN = input.N();
         int64_t inputShapeC = input.C();
         int64_t inputShapeL = input.L();
@@ -1665,9 +1717,13 @@ private:
         int64_t outputShapeC = output.C();
         int64_t outputShapeL = output.L();
 
-        CHECK_PARAM_ALL_GTE(
-            0L, int64_t, inputShapeN, inputShapeC, inputShapeL, weightShapeN, weightShapeC, weightShapeL, outputShapeN,
-            outputShapeC, outputShapeL);
+        if (!All(0L, LessEqual<int64_t>, inputShapeN, inputShapeC, inputShapeL, weightShapeN, weightShapeC,
+                weightShapeL, outputShapeN, outputShapeC, outputShapeL)) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter, y",
+                Ops::Base::ToString(input.tensorShape) + ", " + Ops::Base::ToString(weight.tensorShape) + ", " + Ops::Base::ToString(output.tensorShape),
+                "Shape[" + std::to_string(input.NIdx()) + "], Shape[" + std::to_string(input.CIdx()) + "], Shape[" + std::to_string(input.LIdx()) + "] of x, Shape[" + std::to_string(weight.NIdx()) + "], Shape[" + std::to_string(weight.CIdx()) + "], Shape[" + std::to_string(weight.LIdx()) + "] of filter and Shape[" + std::to_string(output.NIdx()) + "], Shape[" + std::to_string(output.CIdx()) + "], Shape[" + std::to_string(output.LIdx()) + "] of y must be >= 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         return ACLNN_SUCCESS;
     }
@@ -1684,7 +1740,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    static aclnnStatus CheckPadTbc(TensorMeta& input, TensorMeta& weight, FVector<int64_t>& padding)
+    static aclnnStatus CheckPadTbc(const std::string& entityName, TensorMeta& input, TensorMeta& weight, FVector<int64_t>& padding)
     {
         FVector<int64_t> inputShape = input.shape;
         FVector<int64_t> weightShape = weight.shape;
@@ -1693,7 +1749,10 @@ private:
         constexpr int64_t dilationValue = 1;
         if (!input.IsZeroTensor()) {
             int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] - dilationValue * (weightShapeL - 1) - 1);
-            CHECK_PARAM_GTE(inputShapeValueAfterPad, 0);
+            if (inputShapeValueAfterPad < 0) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(entityName, "x", Ops::Base::ToString(input.tensorShape), "after pad, input shape value must be >= 0");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         }
         return ACLNN_SUCCESS;
     }
@@ -1705,7 +1764,7 @@ public:
     ~ValueCheckerDepthwise2d() override = default;
     aclnnStatus Check(ConvEngine& engine) override
     {
-        if (CheckShapeDepthwise2d(engine.meta.input, engine.meta.weight) != ACLNN_SUCCESS) {
+        if (CheckShapeDepthwise2d(engine.entityName, engine.meta.input, engine.meta.weight) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape check failed");
             return ACLNN_ERR_PARAM_INVALID;
         }
@@ -1721,7 +1780,7 @@ public:
         }
         // check pad
         if (CheckPadDepthwise2d(
-                engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
+                engine.entityName, engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
                 engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "pad check failed");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1757,15 +1816,22 @@ public:
     };
 
 private:
-    static aclnnStatus CheckShapeDepthwise2d(TensorMeta& input, TensorMeta& weight)
+    static aclnnStatus CheckShapeDepthwise2d(const std::string& entityName, TensorMeta& input, TensorMeta& weight)
     {
-        // check n c
         int64_t inputShapeN = input.N();
         int64_t inputShapeC = input.C();
         int64_t weightShapeN = weight.N();
         int64_t weightShapeC = weight.C();
-        CHECK_PARAM_ALL_GTE(0L, int64_t, inputShapeN, inputShapeC, weightShapeN, weightShapeC);
-        CHECK_PARAM_GT(weightShapeN, 0L);
+        if (!All(0L, LessEqual<int64_t>, inputShapeN, inputShapeC, weightShapeN, weightShapeC)) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter",
+                Ops::Base::ToString(input.tensorShape) + ", " + Ops::Base::ToString(weight.tensorShape),
+                "Shape[" + std::to_string(input.NIdx()) + "], Shape[" + std::to_string(input.CIdx()) + "] of x and Shape[" + std::to_string(weight.NIdx()) + "], Shape[" + std::to_string(weight.CIdx()) + "] of filter must be >= 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (weightShapeN <= 0L) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(entityName, "filter", Ops::Base::ToString(weight.tensorShape), "Shape[" + std::to_string(weight.NIdx()) + "] of filter must be greater than 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
 
         // check space(d h w or l)
         FVector<int64_t> inputShape, weightShape;
@@ -1806,7 +1872,7 @@ private:
     }
 
     static aclnnStatus CheckPadDepthwise2d(
-        const TensorMeta& input, const TensorMeta& weight, const FVector<int64_t>& dilation,
+        const std::string& entityName, const TensorMeta& input, const TensorMeta& weight, const FVector<int64_t>& dilation,
         const FVector<int64_t>& padding, bool transposed)
     {
         FVector<int64_t> inputShape, weightShape;
@@ -1827,7 +1893,10 @@ private:
             if (!transposed && !input.IsZeroTensor()) {
                 int64_t inputShapeValueAfterPad =
                     (inputShapeValue + paddingValueFront * 2 - dilationValue * (weightShapeValue - 1) - 1);
-                CHECK_PARAM_GTE(inputShapeValueAfterPad, 0);
+                if (inputShapeValueAfterPad < 0) {
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(entityName, "x", Ops::Base::ToString(input.tensorShape), "after pad and dilation, input shape value must be >= 0");
+                    return ACLNN_ERR_PARAM_INVALID;
+                }
             }
         }
 
@@ -5243,6 +5312,7 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
     ConvParams params = {input,         weight, bias,   stride,       padding,       dilation, transposed,
                          outputPadding, groups, output, cubeMathType, workspaceSize, executor};
     ConvEngine convEngine(params);
+    convEngine.entityName = "aclnnConvolutionGetWorkspaceSize";
     // check param
     auto ret = CheckConvParams(convEngine);
     CHECK_RET_CODE(ret, "Check Param failed");
@@ -5356,6 +5426,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
                          dilationArray, false,         nullptr, 1,           permuteOutputT,
                          cubeMathType,  workspaceSize, executor};
     ConvEngine convEngine(params);
+    convEngine.entityName = "aclnnConvTbcGetWorkspaceSize";
     // conv_tbc param check
     ret = CheckConvTbcParams(convEngine);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -5411,6 +5482,7 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     ConvParams params = {self,    weight, bias, stride,       padding,       dilation, false,
                          nullptr, groups, out,  cubeMathType, workspaceSize, executor};
     ConvEngine convEngine(params);
+    convEngine.entityName = "aclnnConvDepthwise2dGetWorkspaceSize";
     // check param
     auto ret = CheckConvDepthwise2dKernelSize(convEngine, kernelSize);
     CHECK_RET_CODE(ret, "Check kernelSize failed");
