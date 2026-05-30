@@ -31,23 +31,28 @@
 
 namespace ge {
 /**
-* @brief Performs reverse computation of inference batch normalization.
+* @brief Performs the backpropagation of BatchNorm for inference .
 
 * @par Inputs:
 * Three inputs, including:
-* @li grads: A 4D Tensor of type float16, float32 or bfloat16, for the gradients.
-* @li scale: A 1D Tensor of type float32, with format ND, shape must be C channel.
-* @li batch_variance: A 1D Tensor of type float32, with format ND, shape must be C channel.
+* @li grads: A tensor of type float16 or float32 or bfloat16. Indicates the gradient of the BathNorm output parameter "y".
+* Shape support 4D and 5D. Format support NHWC, NCHW or NC1HWC0.
+* @li scale: A 1D tensor of type float32. Shape must be C channel.
+* Specifies the scaling factor. Has the same format as "grads".
+* @li batch_variance: A 1D tensor of type float32. Calculated variance, that is, the value of BatchNorm output parameter "batch_variance".
+* Shape must be C channel. Has the same format as "grads". \n
 
 * @par Attributes:
-* @li epsilon: An optional float32. Defaults to "0.0001". A small float number used to avoid
-*              division by zero in 1/sqrt(batch_variance + epsilon).
+* epsilon: An optional float32. Defaults to "0.0001". A small float number
+* added to the variance of "batch_variance". \n
 
 * @par Outputs:
-* x_backprop: A 4D Tensor of type float16, float32 or bfloat16. Has the same shape as "grads".
+* x_backprop: A tensor of type float16 or float32 or bfloat16.
+* Indicates the gradient of BathNorm input data "x".
+* Has the same type, shape and format as "grads". \n
 
-* @par Third-party framework compatibility
-* @li Compatible with the TensorFlow operator BNInferGrad (custom).
+* @attention Constraints:
+* The preceding layer of this operator must be operator BatchNorm.
 */
 REG_OP(BNInferGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))

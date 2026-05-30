@@ -107,8 +107,6 @@
   </tr>
 </tbody></table>
 
-> 备注：`accum` 通过 input ref 原地更新，**不在输出端口暴露**，与 CANN built-in `REG_OP(ApplyProximalAdagrad)` 单输出 IR 保持兼容。算子运行后，输入 `accum` 张量的 Device 显存就是更新后的累加器。
-
 ## 约束说明
 
 - 仅支持 <term>Ascend 950PR/Ascend 950DT</term>（arch35 / DAV_3510），不适配其他芯片代际。
