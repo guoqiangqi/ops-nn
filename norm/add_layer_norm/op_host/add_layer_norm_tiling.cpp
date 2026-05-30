@@ -552,7 +552,6 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
     float eps = *context->GetAttrs()->GetFloat(0);
-
     auto enableAdditionalOutput = *context->GetAttrs()->GetBool(1);
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
