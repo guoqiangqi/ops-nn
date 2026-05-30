@@ -593,9 +593,12 @@ public:
 
     __aicore__ inline void DisposalBagSize(GlobalTensor<I> globalTensor, int64_t inclueLastOfst)
     {
-        if (inclueLastOfst){
+        if (inclueLastOfst && GetBlockIdx() == 0) { 
             LocalTensor<I> dataDupLocal = maxIndicesCalcBuf_.Get<I>();
             Duplicate(dataDupLocal, (I)0, 1);
+            event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             DataCopyExtParams copyParam{1, static_cast<uint32_t>(1 * sizeof(I)), 0, 0, 0};
             DataCopyPad(globalTensor, dataDupLocal, copyParam);
         }
