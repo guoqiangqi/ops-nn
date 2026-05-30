@@ -44,7 +44,6 @@ constexpr int64_t ALPHA_DIM_NUM = 1;
 constexpr int64_t ALPHA_DIM_SIZE = 1;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
-const std::initializer_list<ge::DataType> MXFP8_OUT_TYPE_LIST = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
 static std::set<std::string> RotateQuant950SupportSoc = {"Ascend950"};
 
@@ -53,7 +52,7 @@ static bool IsRotateQuant950Support()
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == ge::GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -280,7 +279,7 @@ static ge::graphStatus InferShape4MxFp4(gert::InferShapeContext* context)
 
     scaleShape->SetDimNum(3);
     scaleShape->SetDim(0, xM);
-    scaleShape->SetDim(1, CeilDiv(xN, MX_BLOCK_SIZE));
+    scaleShape->SetDim(1, Ops::Base::CeilDiv(xN, MX_BLOCK_SIZE));
     scaleShape->SetDim(2, MX_SCALE_LAST_DIM);
     return ge::GRAPH_SUCCESS;
 }
@@ -303,7 +302,7 @@ static ge::graphStatus InferShape4MxFp8(gert::InferShapeContext* context)
     for (size_t i = 0; i < xDimNum - 1; ++i) {
         scaleShape->SetDim(i, xShape->GetDim(i));
     }
-    scaleShape->SetDim(xDimNum - 1, CeilDiv(xN, MX_BLOCK_SIZE));
+    scaleShape->SetDim(xDimNum - 1, Ops::Base::CeilDiv(xN, MX_BLOCK_SIZE));
     scaleShape->SetDim(xDimNum, MX_SCALE_LAST_DIM);
     return ge::GRAPH_SUCCESS;
 }
