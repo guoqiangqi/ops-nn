@@ -53,6 +53,7 @@ static int64_t DivRtn(int64_t x, int64_t y)
         OP_LOGE("MaxPool3DWithArgmaxV2", "strides value cannot be zero.");
         return GRAPH_FAILED;
     }
+    
     if (x < 0) {
         OP_LOGE("MaxPool3DWithArgmaxV2", "x value cannot small than zero.");
         return GRAPH_FAILED;
