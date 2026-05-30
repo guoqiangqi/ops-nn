@@ -1,0 +1,1480 @@
+{
+  "groups": {
+    "interleaved_no_group": {
+      "case_count": 144,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "dim": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "alpha": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "limit": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "bias": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 9,
+          "covered": 9,
+          "missing": []
+        },
+        "x_shape": {
+          "expected": 16,
+          "covered": 16,
+          "missing": []
+        },
+        "interleaved": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "group_index": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dtype × dim": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × alpha": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "dtype × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × bias": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "dtype × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "dtype × x_shape": {
+          "expected": 48,
+          "covered": 48,
+          "coverage_pct": 100.0
+        },
+        "dtype × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × dim": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "ndim × alpha": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "ndim × limit": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "ndim × bias": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "ndim × data_range": {
+          "expected": 54,
+          "covered": 54,
+          "coverage_pct": 100.0
+        },
+        "ndim × x_shape": {
+          "expected": 96,
+          "covered": 96,
+          "coverage_pct": 100.0
+        },
+        "ndim × interleaved": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "ndim × isGroup": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "ndim × group_index": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dim × x_shape": {
+          "expected": 32,
+          "covered": 32,
+          "coverage_pct": 100.0
+        },
+        "dim × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "alpha × bias": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "alpha × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "alpha × x_shape": {
+          "expected": 48,
+          "covered": 48,
+          "coverage_pct": 100.0
+        },
+        "alpha × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "alpha × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "alpha × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "limit × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "limit × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "limit × x_shape": {
+          "expected": 32,
+          "covered": 32,
+          "coverage_pct": 100.0
+        },
+        "limit × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "bias × x_shape": {
+          "expected": 48,
+          "covered": 48,
+          "coverage_pct": 100.0
+        },
+        "bias × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "bias × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "bias × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "data_range × x_shape": {
+          "expected": 144,
+          "covered": 144,
+          "coverage_pct": 100.0
+        },
+        "data_range × interleaved": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × isGroup": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × group_index": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "x_shape × interleaved": {
+          "expected": 16,
+          "covered": 16,
+          "coverage_pct": 100.0
+        },
+        "x_shape × isGroup": {
+          "expected": 16,
+          "covered": 16,
+          "coverage_pct": 100.0
+        },
+        "x_shape × group_index": {
+          "expected": 16,
+          "covered": 16,
+          "coverage_pct": 100.0
+        },
+        "interleaved × isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "interleaved × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "isGroup × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        }
+      },
+      "missing_pairs_sample": []
+    },
+    "interleaved_with_group": {
+      "case_count": 119,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 4,
+          "covered": 4,
+          "missing": []
+        },
+        "dim": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "alpha": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "limit": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "bias": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 9,
+          "covered": 9,
+          "missing": []
+        },
+        "x_shape": {
+          "expected": 7,
+          "covered": 7,
+          "missing": []
+        },
+        "groupNum": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "interleaved": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "group_index": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "dtype × dim": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "dtype × x_shape": {
+          "expected": 21,
+          "covered": 21,
+          "coverage_pct": 100.0
+        },
+        "dtype × groupNum": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dtype × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × dim": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × alpha": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × limit": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × bias": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × data_range": {
+          "expected": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "ndim × x_shape": {
+          "expected": 28,
+          "covered": 28,
+          "coverage_pct": 100.0
+        },
+        "ndim × groupNum": {
+          "expected": 24,
+          "covered": 24,
+          "coverage_pct": 100.0
+        },
+        "ndim × interleaved": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "ndim × isGroup": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "ndim × group_index": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × alpha": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dim × x_shape": {
+          "expected": 14,
+          "covered": 14,
+          "coverage_pct": 100.0
+        },
+        "dim × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "dim × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "alpha × x_shape": {
+          "expected": 14,
+          "covered": 14,
+          "coverage_pct": 100.0
+        },
+        "alpha × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "alpha × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "limit × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "limit × x_shape": {
+          "expected": 14,
+          "covered": 14,
+          "coverage_pct": 100.0
+        },
+        "limit × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "limit × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "bias × x_shape": {
+          "expected": 14,
+          "covered": 14,
+          "coverage_pct": 100.0
+        },
+        "bias × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "bias × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "data_range × x_shape": {
+          "expected": 63,
+          "covered": 63,
+          "coverage_pct": 100.0
+        },
+        "data_range × groupNum": {
+          "expected": 54,
+          "covered": 54,
+          "coverage_pct": 100.0
+        },
+        "data_range × interleaved": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × isGroup": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × group_index": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "x_shape × groupNum": {
+          "expected": 42,
+          "covered": 42,
+          "coverage_pct": 100.0
+        },
+        "x_shape × interleaved": {
+          "expected": 7,
+          "covered": 7,
+          "coverage_pct": 100.0
+        },
+        "x_shape × isGroup": {
+          "expected": 7,
+          "covered": 7,
+          "coverage_pct": 100.0
+        },
+        "x_shape × group_index": {
+          "expected": 7,
+          "covered": 7,
+          "coverage_pct": 100.0
+        },
+        "groupNum × interleaved": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "groupNum × isGroup": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "groupNum × group_index": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "interleaved × isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "interleaved × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "isGroup × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        }
+      },
+      "missing_pairs_sample": []
+    },
+    "frontback_no_group": {
+      "case_count": 108,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 4,
+          "covered": 4,
+          "missing": []
+        },
+        "dim": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "alpha": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "limit": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "bias": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 9,
+          "covered": 9,
+          "missing": []
+        },
+        "x_shape": {
+          "expected": 12,
+          "covered": 12,
+          "missing": []
+        },
+        "interleaved": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "group_index": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "dtype × dim": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "dtype × x_shape": {
+          "expected": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "dtype × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × dim": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × alpha": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × limit": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × bias": {
+          "expected": 8,
+          "covered": 8,
+          "coverage_pct": 100.0
+        },
+        "ndim × data_range": {
+          "expected": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "ndim × x_shape": {
+          "expected": 48,
+          "covered": 48,
+          "coverage_pct": 100.0
+        },
+        "ndim × interleaved": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "ndim × isGroup": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "ndim × group_index": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × alpha": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "dim × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dim × x_shape": {
+          "expected": 24,
+          "covered": 24,
+          "coverage_pct": 100.0
+        },
+        "dim × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "dim × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "alpha × x_shape": {
+          "expected": 24,
+          "covered": 24,
+          "coverage_pct": 100.0
+        },
+        "alpha × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "limit × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "limit × x_shape": {
+          "expected": 24,
+          "covered": 24,
+          "coverage_pct": 100.0
+        },
+        "limit × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "bias × x_shape": {
+          "expected": 24,
+          "covered": 24,
+          "coverage_pct": 100.0
+        },
+        "bias × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "data_range × x_shape": {
+          "expected": 108,
+          "covered": 108,
+          "coverage_pct": 100.0
+        },
+        "data_range × interleaved": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × isGroup": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × group_index": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "x_shape × interleaved": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "x_shape × isGroup": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "x_shape × group_index": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "interleaved × isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "interleaved × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "isGroup × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        }
+      },
+      "missing_pairs_sample": []
+    },
+    "frontback_with_group": {
+      "case_count": 68,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "dim": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "alpha": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "limit": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "bias": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 9,
+          "covered": 9,
+          "missing": []
+        },
+        "x_shape": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "groupNum": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "interleaved": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "group_index": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "dtype × dim": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "dtype × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "dtype × x_shape": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dtype × groupNum": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dtype × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dtype × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × dim": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "ndim × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "ndim × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "ndim × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "ndim × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "ndim × x_shape": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "ndim × groupNum": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "ndim × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "ndim × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dim × alpha": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × limit": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × bias": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dim × data_range": {
+          "expected": 27,
+          "covered": 27,
+          "coverage_pct": 100.0
+        },
+        "dim × x_shape": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dim × groupNum": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "dim × interleaved": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dim × isGroup": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "dim × group_index": {
+          "expected": 3,
+          "covered": 3,
+          "coverage_pct": 100.0
+        },
+        "alpha × limit": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "alpha × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "alpha × x_shape": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "alpha × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "alpha × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "alpha × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × bias": {
+          "expected": 4,
+          "covered": 4,
+          "coverage_pct": 100.0
+        },
+        "limit × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "limit × x_shape": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "limit × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "limit × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "limit × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × data_range": {
+          "expected": 18,
+          "covered": 18,
+          "coverage_pct": 100.0
+        },
+        "bias × x_shape": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "bias × groupNum": {
+          "expected": 12,
+          "covered": 12,
+          "coverage_pct": 100.0
+        },
+        "bias × interleaved": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × isGroup": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "bias × group_index": {
+          "expected": 2,
+          "covered": 2,
+          "coverage_pct": 100.0
+        },
+        "data_range × x_shape": {
+          "expected": 54,
+          "covered": 54,
+          "coverage_pct": 100.0
+        },
+        "data_range × groupNum": {
+          "expected": 54,
+          "covered": 54,
+          "coverage_pct": 100.0
+        },
+        "data_range × interleaved": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × isGroup": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "data_range × group_index": {
+          "expected": 9,
+          "covered": 9,
+          "coverage_pct": 100.0
+        },
+        "x_shape × groupNum": {
+          "expected": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "x_shape × interleaved": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "x_shape × isGroup": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "x_shape × group_index": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "groupNum × interleaved": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "groupNum × isGroup": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "groupNum × group_index": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "interleaved × isGroup": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "interleaved × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "isGroup × group_index": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        }
+      },
+      "missing_pairs_sample": []
+    }
+  },
+  "summary": {
+    "total_cases": 439,
+    "avg_pairwise_coverage_pct": 100.0
+  }
+}

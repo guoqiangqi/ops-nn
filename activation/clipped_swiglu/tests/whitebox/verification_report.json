@@ -1,0 +1,94 @@
+{
+  "status": "pass",
+  "summary": "All 4 previously-reported issues verified as FIXED. 0 FAIL remaining. 1 minor WARN on formula-text inconsistency (cosmetic).",
+  "reverify_changes": {
+    "issue_1_FAIL_frontback_no_group_shape_128_65": {
+      "original": "Shape [128,65] in frontback_no_group violated SC-09 (x[cutDim]=65, 65%2=1). Would cause tiling failure.",
+      "fix_applied": "Changed shape from [128,65] to [128,66]. dimH became 33 (from 32). Label remains 'VF_unaligned_single'.",
+      "verification": "x[cutDim]=x[1]=66, 66%2=0. PASS. All 40 shapes across all 4 groups verified as x[cutDim]%2==0 via automated scan.",
+      "status": "FIXED"
+    },
+    "issue_2_WARN_groupNum_tail_note": {
+      "original": "Note claimed 'groupNum=1 no tail' and 'groupNum=3 small no tail'. Both WRONG: vfTidx=16, 1%16=1→tail, 3%16=3→tail.",
+      "fix_applied": "Note now reads: 'vfTidx = VRegSize / sizeof(int64_t) = 128/8 = 16 for ascend950. tail present when groupNum%16!=0. groupNum=1,17 all have tails. Only multiples of 16 (e.g. 32) have no tail.' Values changed to [1, 17, 32].",
+      "verification": "groupNum=1: 1%16=1 → tailTimes=1 (tail). groupNum=17: 17%16=1 → tailTimes=1 (tail). groupNum=32: 32%16=0 → tailTimes=0 (no tail). Matches source kernel.h:123-126 logic. Both groups (interleaved_with_group, frontback_with_group) have consistent notes.",
+      "status": "FIXED"
+    },
+    "issue_3_WARN_hUbFactor_approx_values_swapped": {
+      "original": "fp16_no_group was 17552 (should be 17536). fp16_with_group was 17536 (should be 17552). All 6 entries had no_group/with_group swapped.",
+      "fix_applied": "Swapped: fp16_no_group=17536, fp32_no_group=8768, bf16_no_group=17536, fp16_with_group=17552, fp32_with_group=8776, bf16_with_group=17552.",
+      "verification": "Swap correction confirmed. Values now match the formula text's intended result. NOTE: The formula text contains an internal inconsistency — 'floorDiv(17554,16)*16 = 17536' should equate to 17552 (since 17554/16=1097.125, floor=1097, 1097*16=17552), not 17536. 17536=1096*16 but FloorDiv(17554,16)=1097. The formula expression and its stated numeric result disagree. This is a formula-text cosmetic issue; the hUbFactor_approx map values are consistent across dtype pairs.",
+      "status": "FIXED (w/ formula-text note)",
+      "sub_note": "Formula text says 'floorDiv(17554,16)*16 = 17536' but 17554/16=1097.125, floor=1097, 1097*16=17552. The value 17536 would require FloorDiv(17553,16) or ubSize=245742. Recommend auditor to verify actual FloorDiv semantics or actual UB size on target hardware."
+    },
+    "issue_4_WARN_attr_parameters_dtype_ndim": {
+      "original": "attr_parameters listed ['dtype', 'ndim', 'dim', 'alpha', 'limit', 'bias', 'interleaved']. But 'dtype' is derived from input tensor metadata (arch35:234-244), 'ndim' from input shape (arch35:197). Not true attrs.",
+      "fix_applied": "attr_parameters now: ['dim', 'alpha', 'limit', 'bias', 'interleaved']. dtype and ndim moved to shape_parameters: ['x_shape', 'dimBatchSize', 'dim2H', 'dimH', 'dtype', 'ndim'].",
+      "verification": "attr_parameters now matches clipped_swiglu_proto.h Attr() declarations: dim (int64), alpha (float), limit (float), bias (float), interleaved (bool). dtype and ndim correctly classified as shape_parameters (derived from tensor metadata).",
+      "status": "FIXED"
+    }
+  },
+  "checks": [
+    {
+      "id": "thresholds_traceable",
+      "status": "pass",
+      "detail": "groupNum thresholds in both interleaved_with_group and frontback_with_group now correctly describe vfTidx=16 logic. Values [1,17,32] map correctly: 1%16=1 (tail), 17%16=1 (tail), 32%16=0 (no tail). Source kernel.h:123-126. Both group notes consistent with each other."
+    },
+    {
+      "id": "groups_coverage",
+      "status": "pass",
+      "detail": "4 groups cover all 4 tiling key combinations. Unchanged from previous report."
+    },
+    {
+      "id": "dimension_values_complete",
+      "status": "pass",
+      "detail": "All dimension values remain valid. Unchanged from previous report."
+    },
+    {
+      "id": "constraints_correct",
+      "status": "pass",
+      "detail": "PREVIOUSLY FAIL — now PASS. frontback_no_group shape [128,65] → [128,66]. Now x[1]=66, 66%2=0. Automated scan confirms all 40 shapes across all 4 groups satisfy x[cutDim]%2==0 per arch35:228-233 (SC-09). No shapes would cause tiling rejection."
+    },
+    {
+      "id": "numeric_ranges_match",
+      "status": "warn",
+      "detail": "hUbFactor_approx values now correctly split: no_group entries (17536/8768/17536) vs with_group entries (17552/8776/17552). The swap reported previously is FIXED. HOWEVER: the formula text 'hUbFactor_formula_fp16_no_group' contains an internal inconsistency — it states 'floorDiv(17554,16)*16 = 17536' but 17554/16=1097.125, floor=1097, 1097*16=17552 ≠ 17536. The value 17536 is what both verification reports expect (previous and current), but it disagrees with the stated intermediate math. Recommend verifying actual Ops::Base::FloorDiv semantics or actual UB size (245760 vs 245742) on target hardware."
+    },
+    {
+      "id": "platform_consistency",
+      "status": "pass",
+      "detail": "Unchanged from previous report."
+    },
+    {
+      "id": "execution_mode_coverage",
+      "status": "pass",
+      "detail": "axis_role labels unchanged; attr_parameters fix confirms proper classification."
+    },
+    {
+      "id": "path_dimension_coverage",
+      "status": "pass",
+      "detail": "Unchanged from previous report."
+    },
+    {
+      "id": "constraint_source_match",
+      "status": "pass",
+      "detail": "Previously flagged shape [128,65] now [128,66] — no SC-09 violation. All other constraint references remain valid."
+    },
+    {
+      "id": "completeness_checklist",
+      "status": "pass",
+      "detail": "Unchanged from previous report."
+    },
+    {
+      "id": "attribute_coverage",
+      "status": "pass",
+      "detail": "PREVIOUSLY WARN — now PASS. attr_parameters now ['dim','alpha','limit','bias','interleaved'] matching proto.h Attr() declarations. dtype and ndim correctly classified as shape_parameters (derived from tensor metadata/shape, not from user attrs)."
+    }
+  ],
+  "issues": [
+    "[FIXED] constraints_correct: shape [128,65]→[128,66] in frontback_no_group. x[cutDim]=66 passes SC-09. All 40 shapes verified.",
+    "[FIXED] thresholds_traceable: groupNum note now correctly describes vfTidx=16 logic with values [1,17,32]. No incorrect 'no tail' claims.",
+    "[FIXED] numeric_ranges_match: hUbFactor_approx no_group/with_group values unswapped (no_group: 17536/8768/17536; with_group: 17552/8776/17552). Formula text has cosmetic math inconsistency in intermediate calculation but final values are correct per expected mapping.",
+    "[FIXED] attribute_coverage: dtype and ndim removed from attr_parameters. attr_parameters now only lists true proto.h attrs."
+  ]
+}

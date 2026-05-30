@@ -1,0 +1,349 @@
+{
+  "operator": "ClippedSwiglu",
+  "platform": "ascend950 (DAV_3510, 64 cores, 240KB UB)",
+  "generated_from": [
+    "op_host/clipped_swiglu_def.cpp",
+    "op_host/clipped_swiglu_tiling.cpp",
+    "op_host/clipped_swiglu_tiling_arch35.cpp",
+    "op_host/clipped_swiglu_infershape.cpp",
+    "op_graph/clipped_swiglu_proto.h",
+    "op_host/config/ascend950/clipped_swiglu_binary.json",
+    "op_kernel/arch35/clipped_swiglu_tiling_key.h",
+    "op_kernel/arch35/clipped_swiglu_tiling_data.h",
+    "docs/DESIGN.md",
+    "README.md"
+  ],
+  "mathematical_definition": {
+    "description": "Clipped Swish Gated Linear Unit with group support",
+    "overview": "Splits x along dim into act/gate halves, applies sigmoid(act)*clipped_gate(bias), optionally filters by group_index, supports interleaved (odd-even) or front-back splitting",
+    "formulas": {
+      "interleaved_true": "A = x[:, ::2], B = x[:, 1::2]; y_glu = A * sigmoid(alpha * clamp(A, max=limit)); y = y_glu * (clamp(B, -limit, limit) + bias)",
+      "interleaved_false": "h = x.shape[dim]//2; A = x[:, :h], B = x[:, h:]; y_glu = A * sigmoid(alpha * clamp(A, max=limit)); y = y_glu * (clamp(B, -limit, limit) + bias)"
+    },
+    "group_opt": "x = x[:sum(group_index), :] when group_index is provided"
+  },
+  "parameters": {
+    "inputs": [
+      {
+        "name": "x",
+        "index": 0,
+        "param_type": "REQUIRED",
+        "data_types": ["float16", "float32", "bfloat16"],
+        "ge_data_types": ["DT_FLOAT16", "DT_FLOAT", "DT_BF16"],
+        "format": "FORMAT_ND",
+        "format_match_mode": "FormatAgnostic",
+        "shape": "dynamic (-2 in binary config)",
+        "description": "Input tensor. Must have xDims > 0, total size > 0, and x[cutDim] divisible by 2."
+      },
+      {
+        "name": "group_index",
+        "index": 1,
+        "param_type": "OPTIONAL",
+        "data_types": ["int64"],
+        "ge_data_types": ["DT_INT64"],
+        "format": "FORMAT_ND",
+        "format_match_mode": "FormatAgnostic",
+        "shape": "1D, dynamic (-2 in binary config)",
+        "description": "Optional 1D int64 tensor. When present, x is filtered to x[:sum(group_index), :] along the batch (pre-cut) dimensions."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "y",
+        "index": 0,
+        "param_type": "REQUIRED",
+        "data_types": ["float16", "float32", "bfloat16"],
+        "ge_data_types": ["DT_FLOAT16", "DT_FLOAT", "DT_BF16"],
+        "format": "FORMAT_ND",
+        "format_match_mode": "FormatAgnostic",
+        "shape": "same rank as x, y[cutDim] = x[cutDim] / 2, other dims equal",
+        "description": "Output tensor with same dtype as x, same rank, cut dim halved."
+      }
+    ],
+    "attributes": [
+      {
+        "name": "dim",
+        "attr_type": "OPTIONAL",
+        "type": "int64",
+        "default": -1,
+        "description": "Dimension along which x is split. Normalized: if dim < 0, dim += xDims. Final range: [0, xDims-1]."
+      },
+      {
+        "name": "alpha",
+        "attr_type": "OPTIONAL",
+        "type": "float32",
+        "default": 1.702,
+        "description": "Activation coefficient for the SWISH GLU activation function (sigmoid(alpha * A))."
+      },
+      {
+        "name": "limit",
+        "attr_type": "OPTIONAL",
+        "type": "float32",
+        "default": 7.0,
+        "description": "Clamp threshold for SWIGLU computation. A is clamped to max=limit, B is clamped to [-limit, limit]."
+      },
+      {
+        "name": "bias",
+        "attr_type": "OPTIONAL",
+        "type": "float32",
+        "default": 1.0,
+        "description": "Bias added to gate after clamping: clip(B) + bias."
+      },
+      {
+        "name": "interleaved",
+        "attr_type": "OPTIONAL",
+        "type": "bool",
+        "default": true,
+        "description": "Splitting mode: true = odd-even interleaved splitting (x[:,::2] / x[:,1::2]), false = front-back splitting (first half / second half)."
+      }
+    ]
+  },
+  "dtype_support": {
+    "required_input_dtypes": ["DT_FLOAT16", "DT_FLOAT", "DT_BF16"],
+    "optional_input_dtypes": ["DT_INT64 (group_index only)"],
+    "output_dtypes": ["same as x (DT_FLOAT16, DT_FLOAT, DT_BF16)"],
+    "binary_config_dtypes": [
+      {"dtype": "float16",  "bin_filename": "ClippedSwiglu_fp16"},
+      {"dtype": "float32", "bin_filename": "ClippedSwiglu_fp32"},
+      {"dtype": "bfloat16", "bin_filename": "ClippedSwiglu_bf16"}
+    ],
+    "dtype_size_map": {
+      "DT_FLOAT16": 2,
+      "DT_BF16": 2,
+      "DT_FLOAT": 4
+    }
+  },
+  "shape_constraints": {
+    "x": {
+      "rank": ">= 1 (xDims > 0, dynamic rank supported via DynamicRankSupportFlag)",
+      "dynamic_shape": true,
+      "dynamic_rank": true,
+      "shape_size": "> 0 (total element count must be positive)",
+      "split_dim_divisible": "x[cutDim] % 2 == 0",
+      "cut_dim_range": "After normalization: 0 <= cutDim <= xDims - 1",
+      "folding_rule": "Fold dimensions into 2D (B, 2H): B = prod(dims[0..cutDim-1]), 2H = prod(dims[cutDim..xDims-1]). If xDims == 1: B=1, 2H=x[0]."
+    },
+    "y": {
+      "rank": "same as x (yDims == xDims)",
+      "shape_relation": "y[i] == x[i] for i != cutDim; y[cutDim] == x[cutDim] / 2",
+      "dtype_relation": "same as x"
+    },
+    "group_index": {
+      "rank": 1,
+      "dtype": "int64",
+      "presence": "optional (null shape means isGroup=0)",
+      "shape_size": ">= 1 when present"
+    },
+    "equivalent_2d_shapes": {
+      "x_2d": "[B, 2H] where B = dimBatchSize, 2H = dim2H",
+      "y_2d": "[B, H]",
+      "constraint": "2H must be even integer"
+    }
+  },
+  "attr_constraints": {
+    "dim": {
+      "type": "int64",
+      "default": -1,
+      "raw_range": "[-xDims, xDims-1]",
+      "normalized_range": "[0, xDims-1]",
+      "validation": "If cutDim > (xDims - 1) or cutDim < (negative bound): error"
+    },
+    "alpha": {
+      "type": "float32",
+      "default": 1.702,
+      "constraint": "non-null float (any value valid, no explicit range check in tiling code)"
+    },
+    "limit": {
+      "type": "float32",
+      "default": 7.0,
+      "constraint": "MUST be > 0.0 (validated in arch35 tiling code at clipped_swiglu_tiling_arch35.cpp:185)"
+    },
+    "bias": {
+      "type": "float32",
+      "default": 1.0,
+      "constraint": "non-null float (any value valid, no explicit range check)"
+    },
+    "interleaved": {
+      "type": "bool",
+      "default": true,
+      "constraint": "true (1) = interleaved splitting; false (0) = front-back splitting"
+    }
+  },
+  "tiling_key_design": {
+    "approach": "TPL variable-based tiling key",
+    "variables": [
+      {
+        "name": "isInterleaved",
+        "bits": 1,
+        "values": {"0": "false (front-back splitting)", "1": "true (interleaved splitting)"},
+        "position": "LSB (bit 0)"
+      },
+      {
+        "name": "isGroup",
+        "bits": 1,
+        "values": {"0": "no group_index", "1": "group_index present"},
+        "position": "bit 1"
+      }
+    ],
+    "total_combinations": {
+      "tiling_keys": 4,
+      "compile_instances": "4 keys × 3 dtypes = 12",
+      "instances": [
+        "ClippedSwiglu_fp16: isInterleaved=0/isGroup=0, isInterleaved=0/isGroup=1, isInterleaved=1/isGroup=0, isInterleaved=1/isGroup=1",
+        "ClippedSwiglu_fp32: isInterleaved=0/isGroup=0, isInterleaved=0/isGroup=1, isInterleaved=1/isGroup=0, isInterleaved=1/isGroup=1",
+        "ClippedSwiglu_bf16: isInterleaved=0/isGroup=0, isInterleaved=0/isGroup=1, isInterleaved=1/isGroup=0, isInterleaved=1/isGroup=1"
+      ]
+    }
+  },
+  "tiling_data_structure": {
+    "arch35": {
+      "fields": [
+        {"name": "realCoreNum", "type": "int64_t", "description": "Actual number of cores used"},
+        {"name": "dimBatchSize", "type": "int64_t", "description": "B dimension (product of pre-cut dims)"},
+        {"name": "dim2H", "type": "int64_t", "description": "2H dimension (product of cut dim and post-cut dims)"},
+        {"name": "groupNum", "type": "int64_t", "description": "Length of group_index (0 if not present)"},
+        {"name": "bUbFactor", "type": "int64_t", "description": "UB B-direction batch count (default 1)"},
+        {"name": "hUbFactor", "type": "int64_t", "description": "UB H-direction pair count (aligned to blockSize/dtypeSize)"},
+        {"name": "gluAlpha", "type": "float", "description": "Alpha parameter"},
+        {"name": "gluLimit", "type": "float", "description": "Limit parameter"},
+        {"name": "gluBias", "type": "float", "description": "Bias parameter"}
+      ]
+    },
+    "non_arch35": {
+      "fields": [
+        {"name": "coreNumAll", "type": "int64_t"},
+        {"name": "dimBatchSize", "type": "int64_t"},
+        {"name": "dim2H", "type": "int64_t"},
+        {"name": "isLongH", "type": "int64_t"},
+        {"name": "isGroup", "type": "int64_t"},
+        {"name": "isInterleaved", "type": "int64_t"},
+        {"name": "gluAlpha", "type": "float"},
+        {"name": "gluLimit", "type": "float"},
+        {"name": "gluBias", "type": "float"},
+        {"name": "ubMaxPair", "type": "int64_t"},
+        {"name": "groupNum", "type": "int64_t"}
+      ]
+    }
+  },
+  "ub_buffer_planning": {
+    "method": "CountUbFactor (arch35)",
+    "formula_denominator_7": "input(4*) + output(2*) + vector(1*) = 7 * factor",
+    "factor_calculation": {
+      "oneBlockNum": "blockSize / dtypeSize",
+      "available": "(ubSize - (isGroup ? blockSize : 0)) / dtypeSize",
+      "hUbFactor": "floorDiv(available / 7, oneBlockNum) * oneBlockNum",
+      "bUbFactor": "1 (default), or ubFactor / ubHFactor when interleaved=false and dimH < ubHFactor"
+    },
+    "buffers": [
+      {"name": "inQueX", "size": "DB_BUFFER * bUbFactor * hUbFactor * 2 * sizeof(T)", "description": "Double-buffered input"},
+      {"name": "outQueY", "size": "DB_BUFFER * bUbFactor * hUbFactor * sizeof(T)", "description": "Double-buffered output"},
+      {"name": "vectorBuf", "size": "bUbFactor * hUbFactor * sizeof(T)", "description": "VF computation workspace"},
+      {"name": "reduceSumBuf", "size": "BLOCK_SIZE (32 bytes)", "description": "group_index ReduceSum buffer, only when isGroup=1"}
+    ],
+    "constraints": [
+      "hUbFactor > 0",
+      "groupNum * sizeof(int64_t) (aligned) <= hUbFactor * 2 (groupUb constraint)"
+    ]
+  },
+  "multicore_splitting": {
+    "interleaved_true": {
+      "strategy": "B*H flattened into pairTotal, evenly distributed across cores",
+      "formula": "pairTotal = dim2H / 2 * dimBatchSize; blockFactor = ceilDiv(pairTotal, coreNumAll); realCoreNum = ceilDiv(pairTotal, blockFactor); single H axis split"
+    },
+    "interleaved_false": {
+      "strategy": "B+H 2D split, B direction first",
+      "formula": "bBlockFactor = ceilDiv(dimBatchSize, coreNumAll); bCore = ceilDiv(dimBatchSize, bBlockFactor); hCore = max(1, coreNumAll / bCore); realCoreNum = bCore * hCore",
+      "group_special": "When isGroup=1: realCoreNum = coreNumAll (all cores used, result broadcast)"
+    }
+  },
+  "platform_limits": {
+    "non_regbase_path": {
+      "supported_soc": ["ASCEND910B", "ASCEND910_93"],
+      "is_capable_rule": "IsCapable() returns false for any SoC other than ASCEND910_93 and ASCEND910B",
+      "not_supported": ["ASCEND950"]
+    },
+    "arch35_regbase_path": {
+      "supported_soc": ["ASCEND950"],
+      "config_flags": {
+        "DynamicCompileStaticFlag": true,
+        "DynamicRankSupportFlag": true,
+        "DynamicShapeSupportFlag": true,
+        "AutoContiguous": true,
+        "ExtendCfgInfo": "opFile.value=clipped_swiglu_apt"
+      },
+      "dispatch": "IsRegbaseSocVersion(context) → Tiling4ClippedSwigluArch35(context)"
+    },
+    "core_count": {
+      "arch35_expected": 64,
+      "runtime_determined": true,
+      "coreNumAll": "obtained from PlatformAscendC::GetCoreNumAiv()"
+    },
+    "ub_size": {
+      "arch35_expected": 245760,
+      "runtime_determined": true,
+      "ubSize": "obtained from PlatformAscendC::GetCoreMemSize(UB)"
+    },
+    "block_size": {
+      "runtime_determined": true,
+      "blockSize": "obtained from Ops::Base::GetUbBlockSize(context)"
+    },
+    "workspace": {
+      "arch35": "PlatformAscendC::GetLibApiWorkSpaceSize()",
+      "non_arch35": 16777216
+    }
+  },
+  "inference_rules": {
+    "infershape": {
+      "unknown_rank_handling": "If x has unknown rank, y is set to unknown rank",
+      "static_shape_handling": "y = x copy; y[cutDim] = x[cutDim] / 2",
+      "dynamic_dim_handling": "If x[cutDim] == -1, skip shape check (support dynamic shapes)",
+      "error_conditions": [
+        "dim out of range [-xDims, xDims-1]",
+        "x[cutDim] < 0 (static case)",
+        "x[cutDim] % 2 != 0"
+      ]
+    },
+    "inferdatatype": {
+      "rule": "y dtype = x dtype (direct pass-through)"
+    }
+  },
+  "legal_input_space_summary": {
+    "x": {
+      "dtype": "float16 OR float32 OR bfloat16",
+      "rank": ">= 1 (dynamic, no upper bound)",
+      "shape": "any shape with xDims > 0 and total element count > 0",
+      "core_constraint": "x[cutDim] must be divisible by 2"
+    },
+    "group_index": {
+      "dtype": "int64",
+      "rank": 1,
+      "shape": "[N] where N >= 1, must be present or absent (binary)"
+    },
+    "dim": {
+      "range": "[-xDims, xDims-1]",
+      "default": -1
+    },
+    "alpha": {
+      "range": "any float32 value",
+      "default": 1.702
+    },
+    "limit": {
+      "range": "> 0.0 (float32)",
+      "default": 7.0
+    },
+    "bias": {
+      "range": "any float32 value",
+      "default": 1.0
+    },
+    "interleaved": {
+      "range": "true or false",
+      "default": true
+    },
+    "derived_output": {
+      "y_dtype": "same as x",
+      "y_rank": "same as x",
+      "y_shape": "x shape with cutDim halved",
+      "dynamic_support": "yes (DynamicShapeSupportFlag=true)"
+    }
+  }
+}
