@@ -292,8 +292,9 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
   }
 
   if (params.cubeMathType == USE_FP16) {
-    OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType", 
-      std::to_string(params.cubeMathType).c_str(), "0 or 1 or 3");
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType", 
+      std::to_string(params.cubeMathType).c_str(), "the value of cubeMathType must be 0 or 1 or 3,"
+      "when promoted input dtype is fp16/bf16 and output dtype is fp32 and group > 1");
     return false;
   }
 
