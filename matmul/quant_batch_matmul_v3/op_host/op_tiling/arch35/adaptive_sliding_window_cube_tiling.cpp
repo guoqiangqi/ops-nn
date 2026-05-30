@@ -43,7 +43,7 @@ constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
 
 // NpuArch::DAV_RESV 负载均衡相关
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
-constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_64 = 64UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 
@@ -57,6 +57,7 @@ constexpr uint64_t MIN_TAIL_BLOCK_SIZE = 1024;
 constexpr uint64_t THOUSAND_NUM_BALANCE = 1000;
 constexpr double CUBE_BOUND_RATIO = 0.85;
 constexpr double EPSILON = 1e-9;
+constexpr uint64_t TMP_32 = 32UL; // 临时用于k对齐，a8w4场景待适配
 
 const std::vector<int32_t> supportedNpuArch = {
     static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_RESV)};
@@ -646,15 +647,15 @@ uint64_t AdaptiveSlidingWindowCubeTiling::GetMaxBaseWithLimit(
                                          static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
 
     // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
-    uint64_t kAlignValue = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
-    uint64_t kLimitValue = isMemoryBound ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / dtypeSize;
+    uint64_t kAlignValue = ops::CeilAlign(inputParams_.kSize, TMP_32); // 这里TMP_32表示最小baseK对齐个数
+    uint64_t kLimitValue = isMemoryBound ? TMP_32 : BASIC_BLOCK_K_128_BYTE / dtypeSize;
     uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * dtypeSize;
 
     // L0 buffer限制
-    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / TMP_32;
     uint64_t maxBaseBlock = std::min(aicoreParams_.l0aSize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
 
-    // // bias table约束
+    // bias table约束, 待检查是否要加上
     // if (isRightMatrix && inputParams_.hasBias) {
     //     maxBaseBlock = std::min(maxBaseBlock, compileInfo_.btSize / DB_SIZE / DATA_SIZE_FP32_OR_INT32);
     // }
@@ -662,7 +663,7 @@ uint64_t AdaptiveSlidingWindowCubeTiling::GetMaxBaseWithLimit(
     // K内轴时，要求kL1至少256B对齐
     bool isKInner = !inputParams_.transA || inputParams_.transB;
     uint64_t kAlignUnit =
-        isKInner ? (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / dtypeSize : BASIC_BLOCK_SIZE_16;
+        isKInner ? (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / dtypeSize : TMP_32;
     uint64_t maxBaseMNWithKInner = aicoreParams_.l1Size / (2 * DB_SIZE * dtypeSize * std::min(kAlignUnit, kAlignValue));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
 
@@ -698,7 +699,7 @@ double AdaptiveSlidingWindowCubeTiling::GetBalanceRateWithTail(
 void AdaptiveSlidingWindowCubeTiling::GetBaseKRebalance()
 {
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
-    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, TMP_32);
     uint64_t maxBaseK = aicoreParams_.l0aSize / DB_SIZE / dtypeSize / std::max(adaptiveWin_.baseM, adaptiveWin_.baseN);
 
     if (kValueAlign <= maxBaseK) {
@@ -708,7 +709,7 @@ void AdaptiveSlidingWindowCubeTiling::GetBaseKRebalance()
 
     // K外轴场景
     if (inputParams_.transA && !inputParams_.transB) {
-        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
+        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, TMP_32);
         return;
     }
 
@@ -743,10 +744,8 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceBlock()
     basicTiling_.usedCoreNum = compileInfo_.aicNum;
     uint64_t usedCoreNum = basicTiling_.usedCoreNum;
 
-    // 切K场景，要求输出size同时小于L0C和UB
-    uint64_t baseMNBufferLimit = usedCoreNum == compileInfo_.aicNum ?
-                                     aicoreParams_.l0cSize :
-                                     std::min(aicoreParams_.l0cSize, aicoreParams_.ubSize);
+    // 切K场景，要求输出size小于L0C
+    uint64_t baseMNBufferLimit = aicoreParams_.l0cSize;
 
     uint64_t batchNum = inputParams_.batchA;
     double l2CacheUsage = std::max(
@@ -760,17 +759,17 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceBlock()
         (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / inputParams_.kSize;
 
     uint64_t baseMBest =
-        std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16), static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+        std::min(ops::CeilAlign(inputParams_.mSize, TMP_32), static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
     uint64_t baseNBest = std::max(
-        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+        static_cast<uint64_t>(TMP_32),
         std::min(
-            ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16),
+            ops::CeilAlign(inputParams_.nSize, TMP_32),
             ops::FloorAlign(
-                baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / baseMBest, static_cast<uint64_t>(BASIC_BLOCK_SIZE_16))));
+                baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / baseMBest, static_cast<uint64_t>(TMP_32))));
     double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
     bool isMemoryBound = cubeBoundParamBest > cubeBoundEdge;
     uint64_t innerAlignUnit =
-        isMemoryBound ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) : static_cast<uint64_t>(BASIC_BLOCK_SIZE_64);
+        isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
 
     // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
     double fixpBoundEdge =
@@ -778,20 +777,20 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceBlock()
     uint64_t dtypeSizeA = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
     uint64_t dtypeSizeB = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.bDtype));
     uint64_t baseMAlignUnit =
-        inputParams_.transA ? innerAlignUnit / dtypeSizeA : static_cast<uint64_t>(BASIC_BLOCK_SIZE_16);
+        inputParams_.transA ? innerAlignUnit / dtypeSizeA : static_cast<uint64_t>(TMP_32);
     uint64_t baseNAlignUnit =
         (static_cast<double>(inputParams_.kSize) < fixpBoundEdge) ?
             (BASIC_BLOCK_K_256_BYTE / dtypeSizeB) :
-            (inputParams_.transB ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_16) : innerAlignUnit / dtypeSizeB);
+            (inputParams_.transB ? static_cast<uint64_t>(TMP_32) : innerAlignUnit / dtypeSizeB);
 
     // 计算候选解集的上界
     uint64_t maxBaseM = GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
     uint64_t maxBaseN = GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
 
     adaptiveWin_.baseM = std::max(
-        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16), std::min(maxBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)));
+        static_cast<uint64_t>(TMP_32), std::min(maxBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)));
     adaptiveWin_.baseN = std::max(
-        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+        static_cast<uint64_t>(TMP_32),
         std::min(
             maxBaseN,
             ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / adaptiveWin_.baseM, baseNAlignUnit)));
@@ -832,8 +831,8 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceBlock()
     }
 
     // 最终约束
-    adaptiveWin_.baseM = std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseM);
-    adaptiveWin_.baseN = std::min(ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseN);
+    adaptiveWin_.baseM = std::min(ops::CeilAlign(inputParams_.mSize, TMP_32), adaptiveWin_.baseM);
+    adaptiveWin_.baseN = std::min(ops::CeilAlign(inputParams_.nSize, TMP_32), adaptiveWin_.baseN);
     GetBaseKRebalance();
 }
 
@@ -843,7 +842,7 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceStep(uint64_t leftL1Size)
     // Shape约束 && issue queue约束
     uint64_t maxStepK =
         std::min(ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)), NUM_EIGHT);
-    uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / sizeof(inputParams_.aDtype) : BASIC_BLOCK_SIZE_16;
+    uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / sizeof(inputParams_.aDtype) : TMP_32;
     uint64_t resKL1 = 0;
     uint64_t singleMovSize = 0;
     float headMovRatio = 0.f;
