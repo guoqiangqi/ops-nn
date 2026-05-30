@@ -63,6 +63,7 @@ __global__ __aicore__ void rms_norm_grad_quant(
             opDX.Process();
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        SyncAll();
         pipe.Reset();
         RmsNormGradQuant::RmsNormGradQuantDgammaBigM<DTYPE_DY> opDgamma;
         opDgamma.Init(dy, x, rstd, dgamma, workspace, &tilingData, &pipe);
@@ -84,6 +85,7 @@ __global__ __aicore__ void rms_norm_grad_quant(
             opDX.Process();
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        SyncAll();
         pipe.Reset();
         const RmsNormGradQuantRegbaseTilingData* __restrict tilingDataDgamma = &tilingData;
         if constexpr (COMPUTE_DGAMMA_MODE == COMPUTE_MODE_DGAMMA_FULL_LOAD) {
