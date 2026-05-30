@@ -230,7 +230,7 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolW(
         Adds(mulWIdxUb[mulWOffset], resetIdx, static_cast<int32_t>(kerWStartIdx - kerWStartIdxTotal), poolVars.VL_NUM * repeat);
         PipeBarrier<PIPE_V>();
         for (int64_t i = kerWStartIdx + 1; i < kerWEndIdx; i++) {
-            Adds(cmpIdx, resetIdx, (i - kerWStartIdxTotal), poolVars.VL_NUM * repeat);
+            Adds(cmpIdx, resetIdx, static_cast<int32_t>(i - kerWStartIdxTotal), poolVars.VL_NUM * repeat);
             auto nexCmpOffset = poolVars.VL_NUM * (i - kerWStartIdxTotal);
             Compare(cmpMask, xLocalTransVL[nexCmpOffset], mulWUb[mulWOffset], CMPMODE::GT, mask, repeat, repeatParams);
             Compare(
