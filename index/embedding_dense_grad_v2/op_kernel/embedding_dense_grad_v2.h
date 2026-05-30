@@ -232,20 +232,21 @@ private:
         LocalTensor<uint32_t> posIdxLocal = posIdxQue_.AllocTensor<uint32_t>();
         uint64_t gradAddrOffset = 0;
         uint64_t indicesOffset = progress;
-        DataCopyParams gradCopyParams{1, static_cast<uint16_t>(curEmbeddingDim_ * sizeof(MT)), 0, 0};
-        DataCopyParams indiceCopyParams{1, static_cast<uint16_t>(sizeof(uint32_t)), 0, 0};
-        DataCopyPadParams padParams{true, 0, 0, 0};
-        DataCopyPad(posIdxLocal, posIdxGm_[indicesOffset], indiceCopyParams, padParams);
-        DataCopyPad(indiceLocal, indiceGm_[indicesOffset], indiceCopyParams, padParams);
+        DataCopyExtParams gradCopyParams{1, static_cast<uint32_t>(curEmbeddingDim_ * sizeof(MT)), 0, 0, 0};
+        DataCopyExtParams indiceCopyParams{1, static_cast<uint32_t>(sizeof(uint32_t)), 0, 0, 0};
+        DataCopyPadExtParams<uint32_t> indicePadParams{true, 0, 0, 0};
+        DataCopyPadExtParams<MT> gradPadParams{true, 0, 0, 0};
+        DataCopyPad(posIdxLocal, posIdxGm_[indicesOffset], indiceCopyParams, indicePadParams);
+        DataCopyPad(indiceLocal, indiceGm_[indicesOffset], indiceCopyParams, indicePadParams);
         PIPE_MTE2_S();
         gradAddrOffset = posIdxLocal.GetValue(0) * embeddingDim_ + formerEmbeddingDim_ * dimJ;
         if(isDifferentDtype_) {
             uint64_t gradLocalCastedOffset = gradLocalCasted.GetSize() / 2;
-            DataCopyPad(gradLocalCasted[gradLocalCastedOffset], gradGm_[gradAddrOffset], gradCopyParams, padParams);
+            DataCopyPad(gradLocalCasted[gradLocalCastedOffset], gradGm_[gradAddrOffset], gradCopyParams, gradPadParams);
             PIPE_MTE2_V();
             Cast(gradLocal, gradLocalCasted[gradLocalCastedOffset], RoundMode::CAST_NONE, curEmbeddingDim_);
         }else {
-            DataCopyPad(gradLocalCasted, gradGm_[gradAddrOffset], gradCopyParams, padParams);
+            DataCopyPad(gradLocalCasted, gradGm_[gradAddrOffset], gradCopyParams, gradPadParams);
         }
         gradQue_.EnQue<CT>(gradLocal);
         indiceQue_.EnQue<uint32_t>(indiceLocal);
@@ -495,8 +496,8 @@ private:
      __aicore__ inline void CopyStageIn(const uint64_t indexId)
      {
         LocalTensor<CT> gradLocal = gradQue_.AllocTensor<CT>();
-        DataCopyParams gradCopyParams{1, static_cast<uint16_t>(curEmbeddingDim_ * sizeof(CT)), 0, 0};
-        DataCopyPadParams padParams{true, 0, 0, 0};
+        DataCopyExtParams gradCopyParams{1, static_cast<uint32_t>(curEmbeddingDim_ * sizeof(CT)), 0, 0, 0};
+        DataCopyPadExtParams<CT> padParams{true, 0, 0, 0};
         DataCopyPad(gradLocal, outStageGm_[indexId * formerEmbeddingDim_], gradCopyParams, padParams);
         gradQue_.EnQue<CT>(gradLocal);
      }
