@@ -43,11 +43,13 @@ static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
 static constexpr int64_t INT16_INDEX_MAX = 32767;
+constexpr int64_t INT32_INDEX_MAX = 2147483647;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP16 = 2;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP32 = 3;
 static constexpr int64_t NUM_TWO_THRESHOLD = 2;
 static constexpr int64_t PADDING_THRESHOLD = 2;
 static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
+static constexpr uint64_t NUM_TEN = 10;
 
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t NUM_64 = 64;
@@ -308,6 +310,17 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
     baseData_.oneBlockNumT1 = Ops::Base::GetUbBlockSize(context_) / baseData_.inputBytes;
     baseData_.oneBlockNumT2 = Ops::Base::GetUbBlockSize(context_) / baseData_.indexBytes;
+
+    int64_t gmPlaneSize = baseData_.dInput * baseData_.hInput * baseData_.wInput;
+    // fp32 -> UB_INDEXT=int32, CAL must >= int32
+    bool isFloat32 = (baseData_.inputBytes == FLOAT32_SIZE);
+    if (!isFloat32 && gmPlaneSize <= INT16_INDEX_MAX) {
+        calIndexType_ = 1;
+    } else if (gmPlaneSize <= INT32_INDEX_MAX) {
+        calIndexType_ = 0;
+    } else {
+        calIndexType_ = 2;
+    }
 }
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
@@ -401,7 +414,8 @@ uint64_t MaxPool3DWithArgmaxV2GatherTiling::GetTilingKey() const
     if (baseData_.isPad == 1) {
         tilingKey = PADDING_TILING_KEY;
     }
-    return tilingKey;
+    uint64_t calTypeKey = static_cast<uint64_t>(calIndexType_) * NUM_TEN;
+    return tilingKey + calTypeKey;
 }
 
 void MaxPool3DWithArgmaxV2GatherTiling::DoBufferCalculate()
@@ -451,7 +465,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        // V121 
+        // V121
         if (inputElementCount > INT16_INDEX_MAX) {
             return false;
         }
