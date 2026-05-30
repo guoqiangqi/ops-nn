@@ -72,9 +72,11 @@ const std::vector<int32_t> FILTER_TRANSPOSE_PERM = {4, 3, 0, 1, 2};  // DHWCN ->
 const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};    // NDHWC -> NCDHW
 const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};  // NCDHW -> NDHWC
 
-// Conv3DBackpropInput算子类型
 const ge::AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
 const ge::AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
+
+const ge::AscendString CONV3D_BACKPROP_INPUT_V2_PASS= "Conv3DBackpropInputToV2FusionPass";
+const ge::AscendString CONV3D_BACKPROP_FILTER_V2_PASS= "Conv3DBackpropFilterToV2FusionPass";
 
 // Conv3DBackprop属性结构体
 struct Conv3DBackpropAttrs {

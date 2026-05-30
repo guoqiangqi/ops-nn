@@ -41,7 +41,7 @@ std::vector<int32_t> Conv3DBackpropFilterToV2FusionPass::GetDtypeCheckInputIndic
 
 AscendString Conv3DBackpropFilterToV2FusionPass::GetNodeType() const
 {
-    return CONV3D_BACKPROP_FILTER;
+    return CONV3D_BACKPROP_FILTER_V2_PASS;
 }
 
 bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded(const GNode& node)
@@ -105,11 +105,6 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
     GNode* conv3dBackpropFilterV2Node,
     EsTensorHolder& transOutput)
 {
-    if (conv3dBackpropFilterV2Node == nullptr) {
-        OP_LOGE(GetNodeType().GetString(), "conv3dBackpropFilterV2Node is nullptr in CreateOutputWithTranspose");
-        return false;
-    }
-    
     TensorDesc ncdhwDesc;
     ncdhwDesc.SetDataType(srcOutDesc.GetDataType());
     auto yShapeVec = srcOutDesc.GetShape().GetDims();

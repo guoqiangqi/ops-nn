@@ -35,7 +35,7 @@ std::vector<int32_t> Conv3DBackpropInputToV2FusionPass::GetDtypeCheckInputIndice
     return {1};
 }
 
-AscendString Conv3DBackpropInputToV2FusionPass::GetNodeType() const { return CONV3D_BACKPROP_INPUT; }
+AscendString Conv3DBackpropInputToV2FusionPass::GetNodeType() const { return CONV3D_BACKPROP_INPUT_V2_PASS; }
 
 bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
 {
@@ -45,7 +45,7 @@ bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
     }
 
     if (srcDedyDesc.GetOriginFormat() != FORMAT_NDHWC) {
-        OP_LOGD(GetNodeType().GetString(), "Transpose not needed: dedy format is not NDHWC");
+        OP_LOGD(GetNodeType().GetString(), "Transpose not needed: out_backprop format is not NDHWC");
         return false;
     }
 
@@ -59,7 +59,7 @@ bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded(const GNode& node)
     auto outShape = srcOutDesc.GetShape().GetDims();
     auto fltShape = srcFltDesc.GetShape().GetDims();
     if (outShape.size() != CONV3D_DIM_LENGTH || fltShape.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGD(GetNodeType().GetString(), "Transpose not needed: shape dim != 5");
+        OP_LOGD(GetNodeType().GetString(), "Transpose not needed: filter or y shape dim != 5");
         return false;
     }
 
@@ -90,12 +90,6 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
     EsGraphBuilder& builder, const EsTensorHolder& conv3dBpInputV2, GNode* conv3dBpInputV2Node,
     EsTensorHolder& transOutput)
 {
-    if (conv3dBpInputV2Node == nullptr) {
-        OP_LOGE(GetNodeType().GetString(), "convNode is nullptr in CreateOutputWithTranspose");
-        return false;
-    }
-
-    // 设置Conv节点的输出描述为NCDHW格式
     TensorDesc outNcdhwDesc;
     outNcdhwDesc.SetDataType(srcOutDesc.GetDataType());
     auto ncdhw = Conv3DBackpropFusionUtilsPass::NdHwcToNcdhw(srcOutDesc.GetShape().GetDims());
@@ -134,7 +128,7 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
     if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
             builder, dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose", Format::FORMAT_NCDHW, transDedy, transDedyDesc,
             GetNodeType())) {
-        OP_LOGE(GetNodeType().GetString(), "Create dedy transpose node failed");
+        OP_LOGE(GetNodeType().GetString(), "Create out_backprop transpose node failed");
         return false;
     }
 
@@ -164,7 +158,7 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
 
     // 创建输出transpose
     if (!CreateOutputWithTranspose(builder, conv3dBpInputV2, conv3dBpInputV2Node, conv3dBpInputTrans)) {
-        OP_LOGE(GetNodeType().GetString(), "Create output with transpose failed");
+        OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed");
         return false;
     }
 

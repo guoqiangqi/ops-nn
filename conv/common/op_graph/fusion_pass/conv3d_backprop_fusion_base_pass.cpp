@@ -82,7 +82,7 @@ bool Conv3DBackpropFusionBasePass::CheckDtypeAndSaveDescs(const GNode& node)
     DataType outDtype = srcOutDesc.GetDataType();
     if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(outDtype, SUPPORTED_DTYPES)) {
         dtypeCheckFailed = true;
-        failedDtypes += "output=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(outDtype);
+        failedDtypes += "y=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(outDtype);
     }
     
     if (dtypeCheckFailed) {
