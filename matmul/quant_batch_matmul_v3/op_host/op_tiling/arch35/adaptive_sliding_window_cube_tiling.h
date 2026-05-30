@@ -39,6 +39,17 @@ protected:
     uint64_t singleCoreASizeWithFullLoad_ = 0;
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
 
+    // 负载均衡相关方法
+    void GetRebalanceBlock();
+    uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
+                                 bool isMemoryBound) const;
+    double GetBalanceRateWithTail(uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN) const;
+    void GetBaseKRebalance();
+    double GetHbmBW() const;
+    double GetL2BW() const;
+    double GetCoreFreq() const;
+    void GetRebalanceStep(uint64_t leftL1Size);
+
 private:
     bool CalL1Tiling3510();
     bool CalL1TilingMmadS8S4();

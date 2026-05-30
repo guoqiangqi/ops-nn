@@ -23,6 +23,12 @@
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 
+// NpuArch::DAV_RESV 负载均衡相关
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include "platform/platform_infos_def.h"
+
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
@@ -34,6 +40,20 @@ constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32 * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64 * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
 constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
+
+// NpuArch::DAV_RESV 负载均衡相关
+constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
+
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
+constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
+constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
+constexpr uint64_t DATA_SIZE_FP32_OR_INT32 = 4UL;
+constexpr uint64_t NUM_EIGHT = 8UL;
+constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
+constexpr uint64_t MIN_TAIL_BLOCK_SIZE = 1024;
+constexpr uint64_t THOUSAND_NUM_BALANCE = 1000;
+constexpr double CUBE_BOUND_RATIO = 0.85;
+constexpr double EPSILON = 1e-9;
 
 const std::vector<int32_t> supportedNpuArch = {
     static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_RESV)};
@@ -77,6 +97,17 @@ bool AdaptiveSlidingWindowCubeTiling::IsCapable()
 
 bool AdaptiveSlidingWindowCubeTiling::CalcBasicBlock()
 {
+    // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
+    const char* enableQbmmv3BalanceStr = std::getenv("ENABLE_QBMMV3_BALANCE");
+    bool enableQbmmv3Balance = compileInfo_.supportMmadS8S4 && enableQbmmv3BalanceStr != nullptr &&
+                               strcmp(enableQbmmv3BalanceStr, "True") == 0;
+    
+    // 负载均衡 计算baseM baseN baseK useTailWinLogic默认开启
+    if (enableQbmmv3Balance) {
+        GetRebalanceBlock();
+        return true;
+    }
+
     BaseBlockMode mode = compileInfo_.supportMmadS8S4 ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::DEFAULT;
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(mode)) {
@@ -535,6 +566,17 @@ void AdaptiveSlidingWindowCubeTiling::PostCacheLinePass(uint64_t leftL1Size, uin
 
 void AdaptiveSlidingWindowCubeTiling::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size)
 {
+    // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
+    const char* enableQbmmv3BalanceStr = std::getenv("ENABLE_QBMMV3_BALANCE");
+    bool enableQbmmv3Balance = compileInfo_.supportMmadS8S4 && enableQbmmv3BalanceStr != nullptr &&
+                               strcmp(enableQbmmv3BalanceStr, "True") == 0;
+
+    // 负载均衡 计算baseM baseN baseK useTailWinLogic默认开启
+    if (enableQbmmv3Balance && !isABFullLoad_ && !isAFullLoad_ && !isBFullLoad_) {
+        GetRebalanceStep(leftL1Size);
+        return;
+    }
+
     basicTiling_.stepKa = 1U;
     basicTiling_.stepKb = 1U;
     basicTiling_.depthA1 = 1U;
@@ -552,6 +594,287 @@ void AdaptiveSlidingWindowCubeTiling::CalL1TilingDepth4MmadS8S4(uint64_t leftL1S
     basicTiling_.depthA1 = isAFullLoad_ ? basicTiling_.stepKa : basicTiling_.stepKa * DB_SIZE;
     basicTiling_.stepKb = isBFullLoad_ ? 1U : basicTiling_.stepKb;
     basicTiling_.depthB1 = isBFullLoad_ ? basicTiling_.stepKb : basicTiling_.stepKb * DB_SIZE;
+}
+
+// ============== 负载均衡方法实现（迁移自BatchMatMulV3）==============
+
+double AdaptiveSlidingWindowCubeTiling::GetHbmBW() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 0.0;
+    }
+    std::string coreCntStr = "8";
+    std::string ddrRateStr = "31";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    return GetCoreFreq() * std::atoi(coreCntStr.c_str()) * std::atoi(ddrRateStr.c_str()) / static_cast<double>(KB_SIZE);
+}
+
+double AdaptiveSlidingWindowCubeTiling::GetL2BW() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 0.0;
+    }
+    std::string coreCntStr = "8";
+    std::string l2RateStr = "100";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    return GetCoreFreq() * std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) / static_cast<double>(KB_SIZE);
+}
+
+double AdaptiveSlidingWindowCubeTiling::GetCoreFreq() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 1.4; // 默认频率 1650MHz
+    }
+    std::string freqStr = "1400";
+    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+    return std::atoi(freqStr.c_str()) / static_cast<double>(THOUSAND_NUM_BALANCE);
+}
+
+uint64_t AdaptiveSlidingWindowCubeTiling::GetMaxBaseWithLimit(
+    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound) const
+{
+    uint64_t shapeValue = isRightMatrix ? inputParams_.nSize : inputParams_.mSize;
+    uint64_t dtypeSize = isRightMatrix ? static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.bDtype)) :
+                                         static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+
+    // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
+    uint64_t kAlignValue = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
+    uint64_t kLimitValue = isMemoryBound ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / dtypeSize;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * dtypeSize;
+
+    // L0 buffer限制
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseBlock = std::min(aicoreParams_.l0aSize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+
+    // // bias table约束
+    // if (isRightMatrix && inputParams_.hasBias) {
+    //     maxBaseBlock = std::min(maxBaseBlock, compileInfo_.btSize / DB_SIZE / DATA_SIZE_FP32_OR_INT32);
+    // }
+
+    // K内轴时，要求kL1至少256B对齐
+    bool isKInner = !inputParams_.transA || inputParams_.transB;
+    uint64_t kAlignUnit =
+        isKInner ? (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / dtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseMNWithKInner = aicoreParams_.l1Size / (2 * DB_SIZE * dtypeSize * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+
+    // 输入shape约束
+    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    return maxBaseBlock;
+}
+
+double AdaptiveSlidingWindowCubeTiling::GetBalanceRateWithTail(
+    uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN) const
+{
+    // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
+    uint64_t batch = inputParams_.batchA;
+    uint64_t totalRound =
+        batch * MathUtil::CeilDivision(inputParams_.mSize, baseM) * MathUtil::CeilDivision(inputParams_.nSize, baseN);
+    uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
+    if (mainRound == 0) {
+        return (static_cast<double>(batch) * inputParams_.mSize * inputParams_.nSize / usedCoreNum) /
+               ((mainRound + 1) * baseM * baseN);
+    }
+    uint64_t totalTailSplit = ops::FloorDiv(usedCoreNum, (totalRound - usedCoreNum * mainRound));
+    if (ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TAIL_BLOCK_SIZE) {
+        return (static_cast<double>(batch) * inputParams_.mSize * inputParams_.nSize / usedCoreNum) /
+               ((mainRound + 1) * baseM * baseN);
+    }
+    uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
+    uint64_t offset = ops::FloorDiv(totalTailSplit - tailSplitSqrt * tailSplitSqrt, tailSplitSqrt) + 1;
+    double tailRound = 1.0 / (tailSplitSqrt * (tailSplitSqrt + offset - 1));
+    return (static_cast<double>(inputParams_.mSize) * inputParams_.nSize / usedCoreNum) /
+           ((mainRound + tailRound) * baseM * baseN);
+}
+
+void AdaptiveSlidingWindowCubeTiling::GetBaseKRebalance()
+{
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
+    uint64_t maxBaseK = aicoreParams_.l0aSize / DB_SIZE / dtypeSize / std::max(adaptiveWin_.baseM, adaptiveWin_.baseN);
+
+    if (kValueAlign <= maxBaseK) {
+        adaptiveWin_.baseK = kValueAlign;
+        return;
+    }
+
+    // K外轴场景
+    if (inputParams_.transA && !inputParams_.transB) {
+        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
+        return;
+    }
+
+    // K内轴场景：优先256B对齐
+    if (maxBaseK * dtypeSize >= BASIC_BLOCK_K_256_BYTE) {
+        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_K_256_BYTE / dtypeSize);
+        return;
+    }
+
+    // 小K场景：从候选集中选择
+    std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
+    for (uint64_t baseK : baseKCandidate) {
+        if (maxBaseK >= baseK) {
+            adaptiveWin_.baseK = baseK;
+            return;
+        }
+    }
+}
+
+void AdaptiveSlidingWindowCubeTiling::GetRebalanceBlock()
+{
+    // 获取规格，计算相关性能指标
+    double hbmBW = GetHbmBW();
+    double l2BW = GetL2BW();
+    double singleCoreComputePower = GetCoreFreq() * NUM_EIGHT;
+    double balanceRateEdge = 0.9;
+    double cmr = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+                 (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    double computePower = singleCoreComputePower * compileInfo_.aicNum;
+
+    // 初始化usedCoreNum
+    basicTiling_.usedCoreNum = compileInfo_.aicNum;
+    uint64_t usedCoreNum = basicTiling_.usedCoreNum;
+
+    // 切K场景，要求输出size同时小于L0C和UB
+    uint64_t baseMNBufferLimit = usedCoreNum == compileInfo_.aicNum ?
+                                     aicoreParams_.l0cSize :
+                                     std::min(aicoreParams_.l0cSize, aicoreParams_.ubSize);
+
+    uint64_t batchNum = inputParams_.batchA;
+    double l2CacheUsage = std::max(
+        static_cast<double>(
+            batchNum * (inputParams_.mSize + inputParams_.nSize) * inputParams_.kSize *
+            static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype))) /
+            static_cast<double>(compileInfo_.l2Size),
+        1.0);
+
+    double cubeBoundEdge =
+        (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / inputParams_.kSize;
+
+    uint64_t baseMBest =
+        std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16), static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    uint64_t baseNBest = std::max(
+        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+        std::min(
+            ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16),
+            ops::FloorAlign(
+                baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / baseMBest, static_cast<uint64_t>(BASIC_BLOCK_SIZE_16))));
+    double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
+    bool isMemoryBound = cubeBoundParamBest > cubeBoundEdge;
+    uint64_t innerAlignUnit =
+        isMemoryBound ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) : static_cast<uint64_t>(BASIC_BLOCK_SIZE_64);
+
+    // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
+    double fixpBoundEdge =
+        (inputParams_.mSize * inputParams_.nSize * hbmBW) / ((inputParams_.mSize + inputParams_.nSize) * l2BW);
+    uint64_t dtypeSizeA = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+    uint64_t dtypeSizeB = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.bDtype));
+    uint64_t baseMAlignUnit =
+        inputParams_.transA ? innerAlignUnit / dtypeSizeA : static_cast<uint64_t>(BASIC_BLOCK_SIZE_16);
+    uint64_t baseNAlignUnit =
+        (static_cast<double>(inputParams_.kSize) < fixpBoundEdge) ?
+            (BASIC_BLOCK_K_256_BYTE / dtypeSizeB) :
+            (inputParams_.transB ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_16) : innerAlignUnit / dtypeSizeB);
+
+    // 计算候选解集的上界
+    uint64_t maxBaseM = GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN = GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+
+    adaptiveWin_.baseM = std::max(
+        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16), std::min(maxBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)));
+    adaptiveWin_.baseN = std::max(
+        static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+        std::min(
+            maxBaseN,
+            ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / adaptiveWin_.baseM, baseNAlignUnit)));
+
+    double cubeBoundParam = (1.0 / adaptiveWin_.baseM) + (1.0 / adaptiveWin_.baseN);
+    cubeBoundEdge = cubeBoundEdge * CUBE_BOUND_RATIO;
+    double balanceRate = GetBalanceRateWithTail(usedCoreNum, adaptiveWin_.baseM, adaptiveWin_.baseN);
+
+    // 搜索最优解
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN =
+            std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32_OR_INT32 / curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
+            double curBalanceRate = GetBalanceRateWithTail(usedCoreNum, curBaseM, curBaseN);
+
+            // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
+            if (balanceRate >= balanceRateEdge && curCubeBoundParam > cubeBoundParam &&
+                curCubeBoundParam > cubeBoundEdge) {
+                continue;
+            }
+
+            // 当前解满足cubebound并且负载均衡率更高
+            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
+            // 综合评选负载均衡和计算访存能力
+            bool balanceCond =
+                ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
+                ((std::abs(curCubeBoundParam / curBalanceRate - cubeBoundParam / balanceRate) < EPSILON) &&
+                 curBalanceRate > balanceRate);
+
+            if (cubeBoundCond || balanceCond) {
+                adaptiveWin_.baseM = curBaseM;
+                adaptiveWin_.baseN = curBaseN;
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+        }
+    }
+
+    // 最终约束
+    adaptiveWin_.baseM = std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseM);
+    adaptiveWin_.baseN = std::min(ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseN);
+    GetBaseKRebalance();
+}
+
+void AdaptiveSlidingWindowCubeTiling::GetRebalanceStep(uint64_t leftL1Size)
+{
+    bool isKInner = !inputParams_.transA || inputParams_.transB;
+    // Shape约束 && issue queue约束
+    uint64_t maxStepK =
+        std::min(ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)), NUM_EIGHT);
+    uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / sizeof(inputParams_.aDtype) : BASIC_BLOCK_SIZE_16;
+    uint64_t resKL1 = 0;
+    uint64_t singleMovSize = 0;
+    float headMovRatio = 0.f;
+    for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
+        uint64_t curKL1 = basicTiling_.baseK * stepK;
+        uint64_t aL1Size = basicTiling_.baseM * curKL1 * sizeof(inputParams_.aDtype);
+        uint64_t bL1Size = basicTiling_.baseN * curKL1 * sizeof(inputParams_.bDtype);
+
+        headMovRatio = ((float)stepK / ops::CeilDiv(inputParams_.kSize, g_result.baseK)) /
+                       ops::CeilDiv(
+                           ops::CeilDiv(inputParams_.mSize, basicTiling_.baseM) *
+                               ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN) * inputParams_.batchC,
+                           basicTiling_.usedCoreNum);
+
+        // 表达式中的2代表让aL1/bL1仅使用一半的L1 Size，避免bank冲突
+        if ((aL1Size + bL1Size) * DB_SIZE > leftL1Size ||
+            std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
+            break;
+        }
+        bool condNoRes = resKL1 == 0;
+        bool condKAlign256B = curKL1 % (BASIC_BLOCK_K_256_BYTE / sizeof(inputParams_.aDtype)) == 0;
+        bool condKAlign =
+            resKL1 % kAlignUnit != 0 && (condKAlign256B || (!condKAlign256B && singleMovSize < L1_SINGLE_SIZE_LIMIT));
+        bool condMovSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 && singleMovSize < L1_SINGLE_SIZE_LIMIT;
+        if (condNoRes || ((condKAlign || condMovSize) && headMovRatio <= 0.25)) {
+            resKL1 = curKL1;
+            singleMovSize = std::max(aL1Size, bL1Size);
+        }
+    }
+    basicTiling_.stepKa = resKL1 / basicTiling_.baseK;
+    basicTiling_.stepKb = resKL1 / basicTiling_.baseK;
+    basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
+    basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
+    return;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
