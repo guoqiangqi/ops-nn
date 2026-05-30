@@ -123,19 +123,21 @@ static bool CheckDtypeValid(
         OP_CHECK_DTYPE_NOT_SUPPORT(offset, GetScaleOffsetDtypeSupportList(), return false);
         OP_CHECK_DTYPE_NOT_SAME(scale, offset, return false);
     }
-    if (!CheckDtypeCompatible(self, scale)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "input x:%s not compatible with scale:%s.",
-            op::ToString(self->GetDataType()).GetString(), op::ToString(scale->GetDataType()).GetString());
-        return false;
-    }
+if (!CheckDtypeCompatible(self, scale)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x, scale",
+                (op::ToString(self->GetDataType()).GetString() + ", " + op::ToString(scale->GetDataType()).GetString()).c_str(),
+                "x dtype must be compatible with scale dtype");
+            return false;
+        }
 
-    if (static_cast<int32_t>(out->GetDataType()) != dstType) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "dstType:%d(%s) must be able to represent the y dtype[%s].", dstType,
-            op::ToString(static_cast<op::DataType>(dstType)).GetString(), op::ToString(out->GetDataType()).GetString());
-        return false;
-    }
+if (static_cast<int32_t>(out->GetDataType()) != dstType) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "dstType, y",
+                (std::to_string(dstType) + "(" + op::ToString(static_cast<op::DataType>(dstType)).GetString() + "), " + op::ToString(out->GetDataType()).GetString()).c_str(),
+                "dstType must be able to represent y dtype");
+            return false;
+        }
 
     return true;
 }
@@ -148,7 +150,10 @@ static bool CheckDim(const aclTensor* self, const aclTensor* scale, const aclTen
         int64_t offsetDimNum = static_cast<int64_t>(offset->GetViewShape().GetDimNum());
         int64_t offsetDim = offset->GetViewShape().GetDim(offsetDimNum - 1);
         if (scaleDim != offsetDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim of scale must be the same as dim of offset");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "scale, offset",
+                ("scaleLastDim=" + std::to_string(scaleDim) + ", offsetLastDim=" + std::to_string(offsetDim)).c_str(),
+                "scale last dim must be same as offset last dim");
             return false;
         }
     }
@@ -158,12 +163,13 @@ static bool CheckDim(const aclTensor* self, const aclTensor* scale, const aclTen
         dimNum = 1;
     }
     int64_t lastDim = self->GetViewShape().GetDim(dimNum - 1);
-    if (scaleDim != lastDim && scaleDim != 1) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "the last dim size(%ld) of x must be same as scale and offset(%ld).", lastDim,
-            scaleDim);
-        return false;
-    }
+if (scaleDim != lastDim && scaleDim != 1) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x, scale",
+                ("xLastDim=" + std::to_string(lastDim) + ", scaleLastDim=" + std::to_string(scaleDim)).c_str(),
+                "x last dim must be same as scale/offset last dim or scale dim must be 1");
+            return false;
+        }
     return true;
 }
 
@@ -173,7 +179,10 @@ static bool CheckDimOne(const aclTensor* tensor)
     for (int64_t i = 0; i < dimNum - 1; ++i) {
         int64_t dim = tensor->GetViewShape().GetDim(i);
         if (dim != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dim(%ld) of scale or offset must be 1, but it is(%ld).", i, dim);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "scale/offset",
+                ("dim[" + std::to_string(i) + "]=" + std::to_string(dim)).c_str(),
+                "scale/offset dim (except last dim) must be 1");
             return false;
         }
     }
@@ -183,10 +192,12 @@ static bool CheckDimOne(const aclTensor* tensor)
 static bool CheckInt32OutputShape(const aclTensor* self, const aclTensor* out)
 {
     int64_t dimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-    if (dimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype int32 not support scalar.");
-        return false;
-    }
+if (dimNum == 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x", "scalar",
+                "dtype DT_INT32 not support scalar tensor");
+            return false;
+        }
     int64_t dimInput = self->GetViewShape().GetDim(dimNum - 1);
     int64_t dimOutput = out->GetViewShape().GetDim(dimNum - 1);
     // check last dim
@@ -194,21 +205,21 @@ static bool CheckInt32OutputShape(const aclTensor* self, const aclTensor* out)
         ((static_cast<uint64_t>(dimOutput) * INT4_NUMS_IN_INT32_SPACE) != static_cast<uint64_t>(dimInput)) ? true :
                                                                                                              false;
     if (inputIsNot8xOutput) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "the y last dim must be 1/8 of input last dim, input last dim is (%ld), output last dim is (%ld).",
-            dimInput, dimOutput);
-        return false;
-    }
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x, y",
+                ("xLastDim=" + std::to_string(dimInput) + ", yLastDim=" + std::to_string(dimOutput)).c_str(),
+                "y last dim must be 1/8 of x last dim when dtype is DT_INT32");
+            return false;
+        }
     // check others dim
     for (int64_t i = 0; i < dimNum - 1; ++i) {
         dimInput = self->GetViewShape().GetDim(i);
         dimOutput = out->GetViewShape().GetDim(i);
         if (dimInput != dimOutput) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "the dim(%ld) of input must be same with output, input is (%ld), output is (%ld).", i, dimInput,
-                dimOutput);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x, y",
+                ("dim[" + std::to_string(i) + "]: x=" + std::to_string(dimInput) + ", y=" + std::to_string(dimOutput)).c_str(),
+                "x and y dim (except last) must be same");
             return false;
         }
     }
@@ -219,16 +230,21 @@ static bool CheckInt32OutputShape(const aclTensor* self, const aclTensor* out)
 static bool CheckInt4LastDim(const aclTensor* self)
 {
     int64_t dimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-    if (dimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype int4 not support scalar.");
-        return false;
-    }
+if (dimNum == 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x", "scalar",
+                "dtype DT_INT4 not support scalar tensor");
+            return false;
+        }
     int64_t lastDimInput = self->GetViewShape().GetDim(dimNum - 1);
     bool lastDimOdd = ((static_cast<uint64_t>(lastDimInput) % INT4_NUMS_IN_INT8_SPACE) > 0) ? true : false;
     if (lastDimOdd) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x last dim must be divisible by 2, last dim is (%ld).", lastDimInput);
-        return false;
-    }
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "x[last_dim]",
+                std::to_string(lastDimInput).c_str(),
+                "x last dim must be divisible by 2 when dtype is DT_INT4");
+            return false;
+        }
     return true;
 }
 
@@ -241,13 +257,17 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
     // check input int32
     if (y->GetDataType() == op::DataType::DT_INT32 && !CheckInt32OutputShape(x, y)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check output shape failed.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ACLNN_ERR_PARAM_INVALID, "y", "y_shape",
+            "output y shape check failed for DT_INT32");
         return false;
     }
 
     // check input int4
     if (y->GetDataType() == op::DataType::DT_INT4 && !CheckInt4LastDim(x)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check input shape failed.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ACLNN_ERR_PARAM_INVALID, "x", "x_shape",
+            "input x shape check failed for DT_INT4");
         return false;
     }
 
@@ -258,15 +278,20 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     CHECK_RET(CheckDim(x, scale, offset), false);
 
     if (!CheckDimOne(scale)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ACLNN_ERR_PARAM_INVALID, "scale",
+            std::to_string(scale->GetViewShape().GetDimNum()).c_str(),
+            "scale dim num must be 1");
         return false;
     }
     OP_CHECK_BROADCAST_WITH_SHAPE(scale, x->GetViewShape(), return false);
 
     if (offset != nullptr) {
         if (!CheckDimOne(offset)) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu", offset->GetViewShape().GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ACLNN_ERR_PARAM_INVALID, "offset",
+                std::to_string(offset->GetViewShape().GetDimNum()).c_str(),
+                "offset dim num must be 1");
             return false;
         }
         OP_CHECK_BROADCAST_WITH_SHAPE(offset, x->GetViewShape(), return false);
@@ -278,15 +303,16 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 static bool CheckRoundMode(const char* roundMode)
 {
     if (roundMode == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be empty");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ACLNN_ERR_PARAM_INVALID, "roundMode", "null",
+            "roundMode cannot be empty");
         return false;
     }
     const std::string mode = std::string(roundMode);
     if (mode != "round" && mode != "floor" && mode != "ceil" && mode != "trunc") {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "check roundMode failed, roundMode[%s] not in ['round','floor','ceil','trunc'].",
-            mode.c_str());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ACLNN_ERR_PARAM_INVALID, "roundMode", mode.c_str(),
+            "roundMode must be in ['round', 'floor', 'ceil', 'trunc']");
         return false;
     }
     return true;
