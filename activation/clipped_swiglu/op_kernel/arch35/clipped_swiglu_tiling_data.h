@@ -21,7 +21,7 @@
 struct ClippedSwigluArch35TilingData {
     int64_t realCoreNum;
     int64_t dimBatchSize;
-    int64_t dim2H;
+    int64_t dimH;
     int64_t groupNum;
     int64_t bUbFactor;
     int64_t hUbFactor;

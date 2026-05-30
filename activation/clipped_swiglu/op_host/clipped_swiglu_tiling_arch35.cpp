@@ -78,6 +78,7 @@ private:
     int64_t cutDim_ = 0;
     int64_t dimBatchSize_ = 1;
     int64_t dim2H_ = 1;
+    int64_t dimH_ = 1;
     int64_t xCutDimNum_ = 0;
     ge::DataType xDtype_ = ge::DT_FLOAT;
     int64_t dtypeSize_ = CONST_2;
@@ -88,12 +89,8 @@ private:
     float gluBias_ = 0.0;
     int64_t hUbFactor_ = 1;
     int64_t bUbFactor_ = 1;
-    int64_t hLoopTimes_ = 1;
-    int64_t hTail_ = 1;
     int64_t groupNum_ = 0;
     int64_t realCoreNum_ = 0;
-    int64_t bCore_ = 1;
-    int64_t hCore_ = 1;
     uint64_t tilingKey_ = 0;
     int64_t workspaceSize_ = 0;
 };
@@ -225,6 +222,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
+    dimH_ = dim2H_ / CONST_2;
     std::string reason = "xShape[ " + std::to_string(cutDim_) +
         "] must be divisible by 2";
     OP_CHECK_IF(xCutDimNum_ % 2 != 0,
@@ -343,9 +341,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CountUbFactor()
         (groupUb > (ubFactor*CONST_2) || ubFactor <= 0),
         OP_LOGE(context_, "ubHFactor must > 0 and groupUb <= (hUbFactor_*CONST_2), but ubHFactor is %ld, groupUb is %ld",hUbFactor_, groupUb),
         return ge::GRAPH_FAILED);
-    int64_t dimH = dim2H_ / CONST_2;
-    if ((dimH < hUbFactor_) && (isInterleaved_ == 0)) {
-        hUbFactor_ = Ops::Base::FloorDiv(dimH, oneBlockNum) * oneBlockNum;
+    if ((dimH_ < hUbFactor_) && (isInterleaved_ == 0)) {
+        hUbFactor_ = Ops::Base::FloorDiv(dimH_, oneBlockNum) * oneBlockNum;
+        if (hUbFactor_ <= 0) {
+            hUbFactor_ = oneBlockNum;
+        }
         bUbFactor_ = ubFactor / hUbFactor_;
     } else {
         bUbFactor_ = 1;
@@ -359,20 +359,17 @@ void ClippedSwigluArch35Tiling::ComputeCoreSplit()
         int64_t pairTotal = dim2H_ * dimBatchSize_ / CONST_2;
         int64_t blockFactor = (pairTotal + coreNumAll_ - 1) / coreNumAll_;
         realCoreNum_ = (pairTotal + blockFactor - 1) / blockFactor;
-        bCore_ = realCoreNum_;
-        hCore_ = 1;
     } else {
-        hCore_ = 1;
+        int64_t hCore = 1;
         int64_t bBlockFactor = (dimBatchSize_ + coreNumAll_ - 1) / coreNumAll_;
-        bCore_ = (dimBatchSize_ + bBlockFactor - 1) / bBlockFactor;
-        int64_t core = coreNumAll_ / bCore_;
+        int64_t bCore = (dimBatchSize_ + bBlockFactor - 1) / bBlockFactor;
+        int64_t core = coreNumAll_ / bCore;
         if (core > 1) {
-            hCore_ = core;
-            int64_t dimH = dim2H_ / CONST_2;
-            int64_t hBlockFactor = (dimH + hCore_ - 1) / hCore_;
-            hCore_ = (dimH + hBlockFactor - 1) / hBlockFactor;
+            hCore = core;
+            int64_t hBlockFactor = (dimH_ + hCore - 1) / hCore;
+            hCore = (dimH_ + hBlockFactor - 1) / hBlockFactor;
         }
-        realCoreNum_ = bCore_ * hCore_;
+        realCoreNum_ = bCore * hCore;
         if (isGroup_ == 1) {
             realCoreNum_ = coreNumAll_;
         }
@@ -391,7 +388,7 @@ void ClippedSwigluArch35Tiling::SetTilingKey()
 void ClippedSwigluArch35Tiling::FillTilingData()
 {
     tilingData_->dimBatchSize = dimBatchSize_;
-    tilingData_->dim2H = dim2H_;
+    tilingData_->dimH = dimH_;
     tilingData_->gluAlpha = gluAlpha_;
     tilingData_->gluLimit = gluLimit_;
     tilingData_->gluBias = gluBias_;
@@ -404,11 +401,12 @@ void ClippedSwigluArch35Tiling::FillTilingData()
 void ClippedSwigluArch35Tiling::PrintTilingInfo()
 {
     std::ostringstream info;
-    info << "!!!!!! tilingKey_: " << tilingKey_;
+    info << "Print tilingData: tilingKey_: " << tilingKey_;
     info << ", coreNumAll: " << coreNumAll_;
     info << ", ubSize_: " << ubSize_;
     info << ", dimBatchSize: " << dimBatchSize_;
     info << ", dim2H: " << dim2H_;
+    info << ", dimH: " << dimH_;
     info << ", isGroup: " << isGroup_;
     info << ", isInterleaved: " << isInterleaved_;
     info << ", gluLimit: " << gluLimit_;
@@ -418,8 +416,6 @@ void ClippedSwigluArch35Tiling::PrintTilingInfo()
     info << ", bUbFactor: " << bUbFactor_;
     info << ", groupNum: " << groupNum_;
     info << ", realCoreNum: " << realCoreNum_;
-    info << ", bCore: " << bCore_;
-    info << ", hCore: " << hCore_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

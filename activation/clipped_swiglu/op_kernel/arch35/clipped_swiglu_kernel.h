@@ -96,7 +96,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Init(GM_A
 {
     blockIdx_ = GetBlockIdx();
     realCoreNum_ = tiling_->realCoreNum;
-    dimH_ = tiling_->dim2H / DIM_HALVE;
+    dimH_ = tiling_->dimH;
     hBlockFactor_ = dimH_;
     vfLenT_ = Ops::Base::GetVRegSize() / sizeof(T);
     hUbFactor_ = tiling_->hUbFactor;
@@ -301,7 +301,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::UbDataCop
         AscendC::MicroAPI::RegTensor<T> xReg;
         AscendC::MicroAPI::MaskReg mask;
         for (uint16_t i = 0; i < times; i++) {
-            mask = MicroAPI::UpdateMask<float>(size);
+            mask = MicroAPI::UpdateMask<T>(size);
             AscendC::MicroAPI::AddrReg srcIdxOffset = AscendC::MicroAPI::CreateAddrReg<T>(i, vfLen);
             AscendC::MicroAPI::DataCopy(xReg, inAddr, srcIdxOffset);
             AscendC::MicroAPI::DataCopy(outAddr, xReg, srcIdxOffset, mask);
@@ -419,8 +419,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                             srcIdxOffset1);
                         AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
                             srcIdxOffset1);
-                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, maskT);
-                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, maskT);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask);
                     } else {
                         // float
                         AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1F, x1UbAddrT, srcIdxOffset1);
@@ -433,8 +433,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                             srcIdxOffset1);
                         AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
                             srcIdxOffset1);
-                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, maskT);
-                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, maskT);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, mask);
+                        AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, mask);
                     } else {
                         // float
                         AscendC::MicroAPI::DataCopy((MicroAPI::RegTensor<T> &)vregX1DeF, x1UbAddrT, srcIdxOffset1);
