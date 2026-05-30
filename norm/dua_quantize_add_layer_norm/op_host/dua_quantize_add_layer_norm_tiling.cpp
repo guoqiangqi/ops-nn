@@ -65,16 +65,22 @@ static inline void GetSocInfos(gert::TilingContext* context, uint64_t& ubSize, u
     maxCoreNum = ascendcPlatform.GetCoreNumAiv();
 }
 
-static inline void GetAndSetAttrs(
+static inline ge::graphStatus GetAndSetAttrs(
     gert::TilingContext* context, DuaQuantizeAddLayerNormTilingData* tiling, uint64_t& tilingKey)
 {
-    float eps = *context->GetAttrs()->GetFloat(EPS_IDX);
-    int64_t axis = *context->GetAttrs()->GetInt(AXIS_IDX);
+    const float* attrEps = context->GetAttrs()->GetFloat(EPS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrEps);
+    const int64_t* attrAxis = context->GetAttrs()->GetInt(AXIS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrAxis);
+
+    float eps = *attrEps;
+    int64_t axis = *attrAxis;
     OP_LOGD("DuaQuantizeAddLayerNorm", "eps: %f, axis: %ld", eps, axis);
     tiling->set_eps(eps);
     if (axis == AXIS_VALUE_FOR_MUL_MODE) {
         tilingKey += TILING_MUL_MODE;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 static inline void GetRowCols(gert::TilingContext* context, int32_t& numRow, int32_t& numLastDim)
@@ -143,7 +149,8 @@ static ge::graphStatus Tiling4DuaQuantizeAddLayerNorm(gert::TilingContext* conte
     GetSocInfos(context, ubSize, maxCoreNum);
 
     uint64_t tilingKey = TILING_BASE;
-    GetAndSetAttrs(context, &tiling, tilingKey);
+    OP_CHECK_IF(GetAndSetAttrs(context, &tiling, tilingKey) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetAndSetAttrs error ..."), return ge::GRAPH_FAILED);
 
     int32_t numRow = 1;
     int32_t numLastDim = 1;
