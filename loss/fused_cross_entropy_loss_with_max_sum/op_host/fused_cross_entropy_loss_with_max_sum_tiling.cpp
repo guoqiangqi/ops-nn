@@ -162,9 +162,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tensor);
     int64_t bt = tensor->GetStorageShape().GetDim(DIM_INDEX0);
 
-    auto usedCoreNum = CeilDiv(bt, 
-    
-    );
+    auto usedCoreNum = CeilDiv(bt, TILING_ELEMENTS);
     coreNum = coreNum > usedCoreNum ? usedCoreNum : coreNum;
     OP_CHECK_IF(
         (ubSizePlatForm <= RESERVED_UB),
