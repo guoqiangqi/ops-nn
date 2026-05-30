@@ -56,9 +56,9 @@ const aclTensor* AscendQuantV2(
     auto out = executor->AllocTensor(outShape, op::DataType(dstType));
 
     if (!IsAiCoreSupport(x)) {
-        OP_LOGE(
-            ACL_ERROR_INVALID_PARAM, "dtype[%s] of input x is not supported",
-            op::ToString(x->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ACL_ERROR_INVALID_PARAM, "x", op::ToString(x->GetDataType()).GetString(),
+            "dtype must be in [DT_FLOAT16, DT_FLOAT, DT_BF16]");
         return nullptr;
     }
 
