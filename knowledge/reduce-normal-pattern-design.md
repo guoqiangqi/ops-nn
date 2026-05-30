@@ -1162,6 +1162,11 @@ stride 字段两种语义（极易混淆）：
 
 完整公式与 stride 单位（byte vs datablock）详见 [[DataCopyPad_detail]] §5.2~5.5。
 
+> ⚠ **CopyIn 硬约束**
+> - K = 2：blockLen + blockCount
+> - K ∈ [3, 4]：必须 `SetLoopModePara`（loop1 / loop2），禁止 host for
+> - K ≥ 5：第 5 根及更外才允许 host for
+
 #### 8.3.2 例 1：tail R 中等 pattern（单次搞定）
 
 pattern `A0R0A1R1`，aSplit=A1，rSplit=R0，UB 排布 `[A1.i, R0.i, R1_align]`（3 根轴）。
