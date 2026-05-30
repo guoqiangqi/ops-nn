@@ -128,49 +128,49 @@ public:
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
         LocalTensor<float> reduceTmpLocal = reduceTmpBuf_.Get<float>();
+        // AscendC::PipeBarrier<PIPE_ALL>();
+
+        Phase1(rowIdx, calcRowNumSub, gammaLocal, dyLocal, xLocal, rstdLocal, reduceLocal);
+        // AscendC::PipeBarrier<PIPE_ALL>();
+
+        ComputeReduceSum(reduceLocal, reduceTmpLocal, tmpSumLocal, calcRowNumSub);
+        // AscendC::PipeBarrier<PIPE_ALL>();
+
+        FinalPhase(rowIdx, calcRowNumSub, tmpSumLocal, gammaLocal, dyLocal, xLocal, rstdLocal, reduceLocal);
+        // AscendC::PipeBarrier<PIPE_ALL>();
+
+        inQueueDy_.FreeTensor(dyLocal);
+        inQueueX_.FreeTensor(xLocal);
+        inQueueRstd_.FreeTensor(rstdLocal);
+        // AscendC::PipeBarrier<PIPE_ALL>();
+
+        CopyOutDx(rowIdx, calcRowNumSub);
+    }
+
+    __aicore__ inline void FinalPhase(int64_t rowIdx, int64_t calcRowNumSub, LocalTensor<float>& tmpSumLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_DY>& dyLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<float>& reduceLocal)
+    {
         uint16_t loopRow = calcRowNumSub;
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
-        uint16_t repeatCount = DivCeil(cols_, oneRepeat);
-        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
-            for (uint16_t r = 0; r < loopRow; r++) {
-                MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                for (uint16_t i = 0; i < repeatCount; i++) {
-                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg2, dyReg, gammaReg, maskReg);
-                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    DataCopy(reduceAddr + static_cast<uint32_t>(r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
-                }
-            }
-        }
-
-        ComputeReduceSum(reduceLocal, reduceTmpLocal, tmpSumLocal, calcRowNumSub);
+        uint16_t repeatCount = (cols_ + oneRepeat - 1) / oneRepeat;
 
         LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
-        LocalTensor<T_SCALES_X> scalesXLocal;
-        LocalTensor<T_OFFSET_X> offsetXLocal;
+ 
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __local_mem__ T_DX* dxAddr = (__ubuf__ T_DX*)dxLocal.GetPhyAddr();
         __local_mem__ T_SCALES_X* scalesXAddr;
         __local_mem__ T_OFFSET_X* offsetXAddr;
 
-        scalesXLocal = scalesXLocal_;
-        scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
+        scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal_.GetPhyAddr();
         if constexpr (HAS_OFFSET_X) {
-            offsetXLocal = offsetXLocal_;
-            offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal.GetPhyAddr();
+            offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal_.GetPhyAddr();
         }
+
+        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
+        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -181,8 +181,8 @@ public:
                 int64_t cols = colsAlignBlock_;
                 int64_t colsAlignHiFP8 = colsAlignB8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + (r));
                 Muls(meanReg, meanReg, avgFactor1_, maskReg);
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     maskReg = UpdateMask<float>(sreg);
@@ -208,11 +208,11 @@ public:
                         Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
                     }
                     if constexpr (IsSameType<T_DX, float>::value) {
-                        DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                        DataCopy(dxAddr + (r * cols + i * oneRepeat), dxReg, maskReg);
                     } else if constexpr(IsSameType<T_DX, hifloat8_t>::value){
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + (r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
                     } else if constexpr(IsSameType<T_DX, int8_t>::value){
                         RegTensor<T_DX> dxRegInt8;
                         RegTensor<half> dxRegFp16;
@@ -221,21 +221,51 @@ public:
                         Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
                         Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + (r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
                     } else {
                         RegTensor<T_DX> dxRegB16;
                         Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK_B32>(
-                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                            dxAddr + (r * cols + i * oneRepeat), dxRegB16, maskReg);
                     }
                 }
             }
         }
-        inQueueDy_.FreeTensor(dyLocal);
-        inQueueX_.FreeTensor(xLocal);
-        inQueueRstd_.FreeTensor(rstdLocal);
         outQueueDx_.EnQue(dxLocal);
-        CopyOutDx(rowIdx, calcRowNumSub);
+    }
+
+
+    __aicore__ inline void Phase1(int64_t rowIdx, int64_t calcRowNumSub, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_DY>& dyLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<float>& reduceLocal)
+    {
+        uint16_t loopRow = calcRowNumSub;
+        constexpr uint32_t oneRepeat = V_LENGTH;
+        int64_t cols = colsAlignBlock_;
+
+        uint16_t repeatCount = (cols_ + oneRepeat - 1) / oneRepeat;
+
+        
+        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
+        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
+            for (uint16_t r = 0; r < loopRow; r++) {
+                MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
+                for (uint16_t i = 0; i < repeatCount; i++) {
+                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+                    Mul(mulReg2, dyReg, gammaReg, maskReg);
+                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+                    Mul(mulReg0, xReg, rstdReg, maskReg);
+                    Mul(mulReg3, mulReg2, mulReg0, maskReg);
+                    DataCopy(reduceAddr + (r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
+                }
+            }
+        }
     }
 
     __aicore__ inline void CopyInRstd(int64_t rowIdx, int64_t count)
@@ -331,7 +361,7 @@ public:
     }
 
     __aicore__ inline void ComputeReduceSum(
-        LocalTensor<float> xLocal, LocalTensor<float> xTmpLocal, LocalTensor<float> xReduceTmpLocal, uint64_t curUbFactor)
+        LocalTensor<float>& xLocal, LocalTensor<float>& xTmpLocal, LocalTensor<float>& xReduceTmpLocal, uint64_t curUbFactor)
     {
         __local_mem__ float* xLocalAddr = (__local_mem__ float*)xLocal.GetPhyAddr();
         __local_mem__ float* xTmpLocalUbAddr = (__local_mem__ float*)xTmpLocal.GetPhyAddr();
@@ -354,9 +384,9 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
+        uint32_t colNum = (numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colNumAlign = (numColAlign);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -378,8 +408,8 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colNum = (numCol);
+        uint32_t colNumAlign = (numColAlign);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         __VEC_SCOPE__
@@ -412,21 +442,21 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
         uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t colFlodFactor_)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        uint32_t colFlodNum = static_cast<uint32_t>(colFlodFactor_);
+        uint32_t colNum = (numCol);
+        uint32_t colNumAlign = (numColAlign);
+        uint32_t colFlodNum = (colFlodFactor_);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         // first flod
-        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor_);
+        uint32_t firstFlodTial = (colNum - colFlodFactor_);
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + V_LENGTH - 1) / V_LENGTH);
         uint16_t firstFlodWithOutAddLoops =
             static_cast<uint16_t>((colFlodNum + V_LENGTH - 1) / V_LENGTH) - firstFlodAddLoops;
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
+        uint32_t firstVcaddNum = ((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
         uint32_t firstVcaddNumCeilAlign =
-            static_cast<uint32_t>((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
+            ((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
 
         // second flod
         // rstd cal
@@ -460,7 +490,7 @@ public:
                     Add(addReg, xReg1, xReg2shiftLeft, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
+                        xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
                 for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
                     LoadAndCast(
@@ -468,7 +498,7 @@ public:
                         (i * colNumAlign + j * V_LENGTH));
                     ReduceSum(sumReg3, xReg3, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
+                        xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
                         sumReg3, pregOne);
                 }
             }
@@ -479,7 +509,7 @@ public:
                 uint32_t sregSecondReduce = firstVcaddNum;
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    DataCopy(xReg1, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign));
                     ReduceSum(sumReg, xReg1, pregLast);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
                 }
@@ -488,8 +518,8 @@ public:
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 RegTensor<float> shiftLeft;
                 for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    DataCopy(xReg2, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + V_LENGTH));
+                    DataCopy(xReg1, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign));
+                    DataCopy(xReg2, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + V_LENGTH));
                     ShiftLefts(
                         (RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                         pregLast);
