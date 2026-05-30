@@ -36,6 +36,7 @@ protected:
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
 };
 }
 }
