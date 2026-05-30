@@ -308,7 +308,7 @@ bool ConvolutionBackwardChecker::CheckParamsValidForBpFilter8bit() {
   OP_CHECK(params_.groups == 1,
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups",
       std::to_string(params_.groups).c_str(),
-      FormatString("When outputMask[1] = True and dtype = %s,the value of groups must be 1", op::ToString(inputTensor_.input->GetDataType())
+      FormatString("When outputMask[1] = True and dtype = %s,the value of groups must be 1", op::ToString(inputTensor_.input->GetDataType()))
       ),
     return false);
   return true;
@@ -402,7 +402,8 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
         outputTensor_.gradWeight->GetDataType(), outputTensor_.gradBias->GetDataType()
         ), FormatString("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be the %s,"
         "when outputMask[1] = true, any input or gradBias data types is is %s",
-         op::ToString(dType).GetString(), op::ToString(dType).GetString())),return false);
+         op::ToString(dType).GetString(), op::ToString(dType).GetString())),
+      return false);
   } else {
     OP_CHECK(!is8bitFlag || all8bitFlag, 
       OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
@@ -411,7 +412,7 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
         inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
         outputTensor_.gradWeight->GetDataType()
         ), FormatString("the dtypes of [gradOutput, input, weight, gradWeight] must be the %s,"
-        "when outputMask[1] = true, any input data types is %s", op::ToString(dType).GetString(), op::ToString(dType).GetString())),
+        "when one of them dtype is %s", op::ToString(dType).GetString(), op::ToString(dType).GetString())),
       return false);
   }
 
