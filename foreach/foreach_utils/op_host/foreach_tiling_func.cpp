@@ -101,6 +101,15 @@ static ge::graphStatus Tiling4ForeachAddcmulScalarTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
+static ge::graphStatus Tiling4ForeachAsinTiling(gert::TilingContext* context)
+{
+    ForeachCommonTiling tilingObject(context);
+    if (tilingObject.Init(FOREACH_ASIN_OP_CODE) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return tilingObject.RunBigKernelTiling();
+}
+
 static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -275,6 +284,86 @@ static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContex
 
 IMPL_OP_OPTILING(ForeachAbs)
     .Tiling(Tiling4ForeachAbsTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAcos)
+    .Tiling(Tiling4ForeachAcosTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddList)
+    .Tiling(Tiling4ForeachAddListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachAddScalar)
+    .Tiling(Tiling4ForeachAddScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachAddScalarList)
+    .Tiling(Tiling4ForeachAddScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddcdivList)
+    .Tiling(Tiling4ForeachAddcdivListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddcdivScalar)
+    .Tiling(Tiling4ForeachAddcdivScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachAddcdivScalarList)
+    .Tiling(Tiling4ForeachAddcdivScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddcmulList)
+    .Tiling(Tiling4ForeachAddcmulListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddcmulScalar)
+    .Tiling(Tiling4ForeachAddcmulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachDivList)
+    .Tiling(Tiling4ForeachDivListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachDivScalar)
+    .Tiling(Tiling4ForeachDivScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachDivScalarList)
+    .Tiling(Tiling4ForeachDivScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachErfc)
+    .Tiling(Tiling4ForeachErfcTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachLerpList)
+    .Tiling(Tiling4ForeachLerpListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachLerpScalar)
+    .Tiling(Tiling4ForeachLerpScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachMulScalar)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachMulScalarList)
+    .Tiling(Tiling4ForeachMulScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachPowList)
+    .Tiling(Tiling4ForeachPowListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachPowScalarAndTensor)
+    .Tiling(Tiling4ForeachPowScalarAndTensorTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachPowScalarList)
+    .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSqrt)
