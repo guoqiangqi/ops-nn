@@ -89,6 +89,7 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
     uint32_t reserved1 = 0;
+    int64_t shiftValue = 0;
     AscendC::tiling::TCubeTiling matmulTiling;
     WeightQuantBatchMatmulV2BatchParams params;
 };

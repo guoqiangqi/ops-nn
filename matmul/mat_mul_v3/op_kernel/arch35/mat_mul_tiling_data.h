@@ -121,6 +121,7 @@ struct BatchMatMulV3BasicTilingData {
     MatMulV3BasicTilingData matMulTilingData;
     uint32_t batchDimAll = 1;
     uint32_t reserved = 0;
+    int64_t shiftValue = 0;
 };
 #pragma pack(pop)
 
