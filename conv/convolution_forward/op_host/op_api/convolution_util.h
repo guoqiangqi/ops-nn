@@ -20,6 +20,7 @@
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "opdev/format_utils.h"
 
 namespace Ops {
 namespace NN {
@@ -28,6 +29,48 @@ namespace NN {
 }
 
 namespace ConvolutionUtil {
+#define CHECK_PARAM_NULLPTR(entityName, param, paramName)                                                       \
+    do {                                                                                                        \
+        if ((param) == nullptr) {                                                                               \
+            OP_LOGE_FOR_INVALID_VALUE(entityName, paramName, "nullptr", "not nullptr");                         \
+            return ACLNN_ERR_PARAM_NULLPTR;                                                                     \
+        }                                                                                                       \
+    } while (0)
+
+template<typename T, typename Converter>
+inline std::string VectorToString(const std::vector<T>& vec, Converter converter)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < vec.size(); ++i) {
+        result += converter(vec[i]);
+        if (i < vec.size() - 1) {
+            result += ",";
+        }
+    }
+    result += "]";
+    return result;
+}
+
+template<typename T, typename Converter>
+std::string VectorsToString(const std::vector<std::vector<T>>& vecs, Converter converter, size_t skipIdx = -1)
+{
+    std::string result = "[";
+    for (size_t j = 0; j < vecs.size(); ++j) {
+        result += VectorToString(vecs[j], converter);
+    }
+    result += "]";
+    return result;
+}
+
+std::string GeFormatToString(const ge::Format& geFormat);
+
+std::string GeDtypeToString(const ge::DataType& geDtype);
+
+template<typename T>
+std::string IntToString(const T& intValue)
+{
+    return std::to_string(intValue);
+}
 
 constexpr int64_t RESERVED_SIZE_8K = 8 * 1024;
 
