@@ -261,7 +261,7 @@ static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr
     if (!CheckType(x1->GetDataType(), X1_X2_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
-            op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
+            "The dtype of x1 must be within the range " + op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -290,7 +290,7 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
     if (!CheckType(x2->GetDataType(), X1_X2_INPUT_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
-            op::ToString(X1_X2_INPUT_DTYPE_SUPPORT_LIST).GetString());
+            "The dtype of x2 must be within the range " + op::ToString(X1_X2_INPUT_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -306,9 +306,10 @@ static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x1Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x1Level0Scale", op::ToString(x1Level0Scale->GetDataType()).GetString(),
-            op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1Level0Scale",
+                                              op::ToString(x1Level0Scale->GetDataType()).GetString(),
+                                              "The dtype of x1Level0Scale must be within the range " +
+                                                  op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(IsFormatSupport(x1Level0Scale, Format::FORMAT_ND, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
@@ -326,7 +327,7 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
     if (!CheckType(x1Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x1Level1Scale", op::ToString(x1Level1Scale->GetDataType()).GetString(),
-            op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
+            "The dtype of x1Level1Scale must be within the range " + op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x1Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
@@ -348,9 +349,10 @@ static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x2Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2Level0Scale", op::ToString(x2Level0Scale->GetDataType()).GetString(),
-            op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Level0Scale",
+                                              op::ToString(x2Level0Scale->GetDataType()).GetString(),
+                                              "The dtype of x2Level0Scale must be within the range " +
+                                                  op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(IsFormatSupport(x2Level0Scale, Format::FORMAT_ND, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
@@ -366,9 +368,10 @@ static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), ACLNN_ERR_PARAM_INVALID);
     if (!CheckType(x2Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2Level1Scale", op::ToString(x2Level1Scale->GetDataType()).GetString(),
-            op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Level1Scale",
+                                              op::ToString(x2Level1Scale->GetDataType()).GetString(),
+                                              "The dtype of x2Level0Scale must be within the range " +
+                                                  op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (x2Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
@@ -390,7 +393,7 @@ static aclnnStatus CheckTensorY(const aclTensor* y)
     if (!CheckType(y->GetDataType(), Y_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "y", op::ToString(y->GetDataType()).GetString(),
-            op::ToString(Y_DTYPE_SUPPORT_LIST).GetString());
+            "The dtype of y must be within the range " + op::ToString(Y_DTYPE_SUPPORT_LIST).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -479,7 +482,7 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
     if (!CheckType(x2Ref->GetDataType(), X1_X2_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x2Ref", op::ToString(x2Ref->GetDataType()).GetString(),
-            op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
+            "The dtype of x2Ref must be within the range " + op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
         return false;
     }
     return ACLNN_SUCCESS;
