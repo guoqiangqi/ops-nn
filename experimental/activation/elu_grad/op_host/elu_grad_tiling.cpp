@@ -54,8 +54,14 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context, "0", "coreNum", "platform",
+            "coreNum must be greater than 0"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0,
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context, "0", "ubSize", "platform",
+            "ubSize must be greater than 0"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
