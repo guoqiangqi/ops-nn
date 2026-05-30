@@ -68,15 +68,15 @@ private:
     FusedCrossEntropyLossWithMaxSumTilingData tilingData_;
     gert::TilingContext* tilingContext_ = nullptr;
 
-    uint32_t formerbtCountLen = 0;
-    uint32_t latterbtCountLen = 0;
-    uint32_t formerbtCountTime = 0;
-    uint32_t latterbtCountTime = 0;
-    uint32_t formerCoreNum = 0;
-    uint32_t formerCoreReservedbtNum = 0;
-    uint32_t latterCoreReservedbtNum = 0;
-    uint32_t singleCalculationQuantity = 0;
-    uint32_t singleCalculationReservedQuantity = 0;
+    int64_t formerbtCountLen = 0;
+    int64_t latterbtCountLen = 0;
+    int64_t formerbtCountTime = 0;
+    int64_t latterbtCountTime = 0;
+    int64_t formerCoreNum = 0;
+    int64_t formerCoreReservedbtNum = 0;
+    int64_t latterCoreReservedbtNum = 0;
+    int64_t singleCalculationQuantity = 0;
+    int64_t singleCalculationReservedQuantity = 0;
 
     uint32_t coreNum = 0;
     uint32_t ubSizePlatForm = 0;
@@ -89,6 +89,9 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
         tilingContext_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
+    OP_CHECK_IF(
+        (coreNum == 0), OP_LOGE(tilingContext_->GetNodeName(), "totalCoreNum must be greater than zero"),
+        return ge::GRAPH_FAILED);
     ubSizePlatForm = static_cast<uint32_t>(compileInfo->ubSizePlatForm);
     sysWorkspaceSize = compileInfo->sysWorkspaceSize;
 
@@ -97,8 +100,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
         return TilingForMenory();
     }
 
-    uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
-    uint32_t v = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX1));
+    int64_t bt = tensor->GetStorageShape().GetDim(DIM_INDEX0);
+    int64_t v = tensor->GetStorageShape().GetDim(DIM_INDEX1);
 
     formerCoreNum = bt % coreNum;
     latterbtCountLen = bt / coreNum;
@@ -110,6 +113,11 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
     formerbtCountTime = formerbtCountLen / PER_TIME_COMPUTE_LINE;
     latterbtCountTime = latterbtCountLen / PER_TIME_COMPUTE_LINE;
 
+    OP_CHECK_IF(
+        (ubSizePlatForm <= DATA_MOVE_LINE * 4 + RESERVED_UB),
+        OP_LOGE(tilingContext_->GetNodeName(), "ubSizePlatForm %u insufficient, need at least %u",
+                ubSizePlatForm, DATA_MOVE_LINE * 4 + RESERVED_UB),
+        return ge::GRAPH_FAILED);
     auto reserverdUB = (ubSizePlatForm - DATA_MOVE_LINE * 4 - RESERVED_UB) / 3;
     auto elementsNumber = reserverdUB / DATA_MOVE_LINE * DATA_MOVE_LINE / 4;
 
@@ -152,10 +160,17 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
 {
     auto tensor = tilingContext_->GetOptionalInputTensor(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tensor);
-    uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
+    int64_t bt = tensor->GetStorageShape().GetDim(DIM_INDEX0);
 
-    auto usedCoreNum = CeilDiv(bt, TILING_ELEMENTS);
+    auto usedCoreNum = CeilDiv(bt, 
+    
+    );
     coreNum = coreNum > usedCoreNum ? usedCoreNum : coreNum;
+    OP_CHECK_IF(
+        (ubSizePlatForm <= RESERVED_UB),
+        OP_LOGE(tilingContext_->GetNodeName(), "ubSizePlatForm %u insufficient, need at least %u",
+                ubSizePlatForm, RESERVED_UB),
+        return ge::GRAPH_FAILED);
     auto reserverdUB = (ubSizePlatForm - RESERVED_UB) / 2;
     auto elementsNumber = reserverdUB / FLOAT_BYTES;
     elementsNumber = elementsNumber / SIZE_PER_BLOCK * SIZE_PER_BLOCK;

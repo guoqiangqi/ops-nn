@@ -223,7 +223,7 @@ protected:
     uint64_t curVecTasks_ = 0;
     uint64_t batchOffset_ = 0;
     uint64_t targetPadNum_ = 0;
-    uint32_t cubeCoreNumAligned_ = 0;
+    uint64_t cubeCoreNumAligned_ = 0;
     BinaryRepeatParams selectRepeatParams{1, 0, 1, DEFAULT_REPEAT_STRIDE, 0, DEFAULT_REPEAT_STRIDE};
     event_t eventIdMte2ToVList[DOUBLE_BUFFER];
     event_t eventIdVToMte3ToVList[DOUBLE_BUFFER];
@@ -978,7 +978,7 @@ template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
 __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::AllReduceMaxSumInitBuffer()
 {
     uint32_t maxLoopNumDoubleBuffer = MAX_LOOP_NUM * DOUBLE_BUFFER;
-    uint32_t maxLoopNumAllCoreDoubleBuffer = maxLoopNumDoubleBuffer * cubeCoreNumAligned_;
+    uint64_t maxLoopNumAllCoreDoubleBuffer = maxLoopNumDoubleBuffer * cubeCoreNumAligned_;
     uint32_t bufOffset = 0;
     zeroTensor = calcBuf_.GetWithOffset<float>(DATA_PER_BLOCK_B32 * DOUBLE_BUFFER, bufOffset);
     bufOffset += sizeof(float) * DATA_PER_BLOCK_B32 * DOUBLE_BUFFER;
@@ -1048,9 +1048,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 {
     uint32_t cmpResPpOffset = pp * DATA_PER_BLOCK_B8;
     uint32_t loopPpOffset = pp * MAX_LOOP_NUM;
-    uint32_t loopPpAllCoreOffset = loopPpOffset * cubeCoreNumAligned_;
-    int32_t cubeCoreNumCeilDiv = (cubeCoreNum_ + DATA_PER_BLOCK_B32 - 1) / DATA_PER_BLOCK_B32;
-    uint32_t calCountAllCore = calCount * cubeCoreNumAligned_;
+    uint64_t loopPpAllCoreOffset = loopPpOffset * cubeCoreNumAligned_;
+    uint64_t cubeCoreNumCeilDiv = (cubeCoreNum_ + DATA_PER_BLOCK_B32 - 1) / DATA_PER_BLOCK_B32;
+    uint64_t calCountAllCore = calCount * cubeCoreNumAligned_;
     uint8_t subStride = cubeCoreNumAligned_ / DATA_PER_BLOCK_B32;
     UnaryRepeatParams unaryParams{DEFAULT_BLK_STRIDE, DEFAULT_BLK_STRIDE, DEFAULT_REPEAT_STRIDE, DEFAULT_REPEAT_STRIDE};
     PipeBarrier<PIPE_V>();
@@ -1161,10 +1161,10 @@ template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
 __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::AllReduceMaxSumProcess()
 {
     uint32_t calCount = MAX_LOOP_NUM;
-    uint32_t loopOffset = 0;
-    uint32_t outerLoop = 0;
-    uint32_t outerLoopTail = 0;
-    uint32_t batchNum = 0;
+    uint64_t loopOffset = 0;
+    uint64_t outerLoop = 0;
+    uint64_t outerLoopTail = 0;
+    uint64_t batchNum = 0;
     AllReduceMaxSumInnerTiling(loopOffset, outerLoop, outerLoopTail, batchNum);
     if (batchNum == 0) {
         return;
@@ -1183,7 +1183,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         AllReduceMaxSumCopyIn(extCopyFromWsParams, gmOffsetPre, calCount, pp);
     }
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVList[pp]);
-    for (uint32_t loopNum = 1; loopNum < outerLoop; loopNum++) {
+    for (uint64_t loopNum = 1; loopNum < outerLoop; loopNum++) {
         uint64_t gmOffset = loopOffset + loopNum * MAX_LOOP_NUM;
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVList[pp]);
         AllReduceMaxSumCompute(gmOffsetPre, calCount, pp);

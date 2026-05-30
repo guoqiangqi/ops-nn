@@ -244,12 +244,12 @@ private:
     LocalTensor<float> logTensor;
     LocalTensor<float> softmaxLogitsTensor;
 
-    uint32_t btCountTime = 0;
-    uint32_t btCountLen = 0;
-    uint32_t reservedbtNum = 0;
-    uint32_t singleCalLen = 0;
-    uint32_t singleCalReservedLen = 0;
-    uint32_t elementsNumber = 0;
+    int64_t btCountTime = 0;
+    int64_t btCountLen = 0;
+    int64_t reservedbtNum = 0;
+    int64_t singleCalLen = 0;
+    int64_t singleCalReservedLen = 0;
+    int64_t elementsNumber = 0;
 
     int64_t vLen = 0;
     int64_t baseBtOffset = 0;

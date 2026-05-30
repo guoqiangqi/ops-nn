@@ -15,17 +15,17 @@
 #define DTYPE_VOCAB_PARALLEL_LOGITS float
 
 struct FusedCrossEntropyLossWithMaxSumTilingData {
-    uint32_t formerbtCountLen;
-    uint32_t latterbtCountLen;
-    uint32_t formerbtCountTime;
-    uint32_t latterbtCountTime;
-    uint32_t formerCoreNum;
-    uint32_t formerCoreReservedbtNum;
-    uint32_t latterCoreReservedbtNum;
-    uint32_t singleCalculationQuantity;
-    uint32_t singleCalculationReservedQuantity;
-    uint32_t elementsNumber;
-    uint32_t vLen;
+    int64_t formerbtCountLen;
+    int64_t latterbtCountLen;
+    int64_t formerbtCountTime;
+    int64_t latterbtCountTime;
+    int64_t formerCoreNum;
+    int64_t formerCoreReservedbtNum;
+    int64_t latterCoreReservedbtNum;
+    int64_t singleCalculationQuantity;
+    int64_t singleCalculationReservedQuantity;
+    int64_t elementsNumber;
+    int64_t vLen;
 };
 
 inline void InitFusedCrossEntropyLossWithMaxSumTilingData(uint8_t* tiling,
