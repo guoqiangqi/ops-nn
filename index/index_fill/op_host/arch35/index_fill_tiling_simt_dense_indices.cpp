@@ -31,8 +31,6 @@ constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 5;
 constexpr int64_t UB_AGLIN_VALUE = 32;
-constexpr int64_t N_LIMIT = 64;
-constexpr int64_t INDICES_UB_LENGTH = 32;
 constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
 constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
 
@@ -52,14 +50,12 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
 {
     // indicesUbFactor进一步细化设置，indicesUbFactor要尽量大，如此才能更有效的达到去重和防同地址写冲突的效果；同时，尽量多的核并行处理。
     int64_t indicesFactor = std::min(indicesUbFactor, indicesNum);
-    while (indicesFactor > INDICES_UB_FACTOR_MIN_THRESHOLD && indicesFactor > n + DUP_ELEMENTS_MIN_THRESHOLD) {
+    int64_t minThreshold = std::max(INDICES_UB_FACTOR_MIN_THRESHOLD, n + DUP_ELEMENTS_MIN_THRESHOLD);
+    if (indicesFactor > minThreshold) {
         int64_t totalBlocks = Ops::Base::CeilDiv(indicesNum, indicesFactor);
-        if (totalBlocks * TWO > coreNum_) {
-            break;
+        if (totalBlocks * TWO <= coreNum_) {
+            indicesFactor = minThreshold;
         }
-
-        // 说明每次ub处理，最少有256个重复元素.
-        indicesFactor = std::max(n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
     }
     return indicesFactor;
 }
@@ -108,6 +104,10 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     while (calcBufSize > maxUbAvailable) {
         indicesUbFactor = indicesUbFactor - 1024;
+        if (indicesUbFactor <= 0) {
+            indicesUbFactor = INDICES_UB_FACTOR_MIN_THRESHOLD;
+            break;
+        }
         calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     }
 
@@ -168,7 +168,6 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
 {
-    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetTilingKey enter 01");
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;

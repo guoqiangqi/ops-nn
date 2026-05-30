@@ -86,6 +86,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::BuildIndicesMask
 {
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
     ZeroMemory(maskGm_, tilingData_->n);
+    SyncAll();
 
     uint64_t n = tilingData_->n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);
@@ -245,10 +246,10 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtComputeByN(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
     COM_T shift_n, COM_T magic_n, COM_T shift_q, COM_T magic_q)
 {
-    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
+    COM_T threadIdxLocal = static_cast<COM_T>(blockIdx.x * blockDim.x + threadIdx.x);
+    COM_T threadNum = static_cast<COM_T>(gridDim.x * blockDim.x);
 
-    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
+    for (COM_T i = threadIdxLocal; i < total_num; i += threadNum) {
         COM_T pnIdx = Simt::UintDiv(i, magic_q, shift_q);
         COM_T pIdx = Simt::UintDiv(pnIdx, magic_n, shift_n);
         COM_T nIdx = pnIdx - (pIdx * n);
