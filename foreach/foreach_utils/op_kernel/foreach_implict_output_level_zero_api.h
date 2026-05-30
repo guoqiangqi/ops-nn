@@ -338,7 +338,7 @@ private:
 
     __aicore__ inline void BeforeProcess()
     {
-        scalarOneBlockQueue.DeQue<T>();
+        scalarOneBlockQueue.DeQue<P>();
     }
 
     __aicore__ inline void AfterProcess()

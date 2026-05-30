@@ -1,0 +1,852 @@
+[
+    {
+        "case_name": "Test_001",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_002",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [43, 46], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_003",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_004",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_005",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [25, 15, 3, 5, 37, 12], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_006",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 95, 2149, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_007",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [25, 29, 9, 98], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_008",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 15, 71, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_009",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [26, 25, 59, 21], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_010",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [67, 30], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_011",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [506, 9823], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_012",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [10, 5, 17, 110, 107], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_013",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 9, 11, 4, 12, 42, 89], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_014",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_015",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 27, 82, 6], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_016",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "value_range": [32767, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "value_range": [32767, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "value_range": [32767, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [27, 21, 9, 28], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_017",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [5, 9, 7, 107, 58], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_018",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [4, 5, 2, 2, 5, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_019",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 67, 59], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_020",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 5, 16, 17, 70, 17], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_021",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [5, 33, 83], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_022",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [5, 55, 47, 1989], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_023",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [11, 29, 25, 85], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_024",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [29, 84, 29], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_025",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_026",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [10, 43], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_027",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [12, 81, 24], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_028",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 18, 2, 28, 13, 57, 14], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_029",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [13, 3, 117, 76], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_030",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [23, 24, 28, 4, 25, 77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_031",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [4, 5, 2, 3, 2, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_032",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 67, 67], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_033",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "value_range": [255, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "value_range": [255, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "value_range": [255, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [3, 2, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_034",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [21, 2, 17, 4, 24, 12, 54, 4], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_035",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [29, 9, 3, 2, 3, 11, 90, 31], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_036",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [9278, 3767], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_037",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [125, 15], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_038",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [26, 12, 107, 117], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_039",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [19, 33, 123], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_040",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [13, 7222, 4810], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_041",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [8, 9195, 764], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_042",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 21, 9, 29, 100], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_043",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "value_range": [-128, -128], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "value_range": [-128, -128], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "value_range": [-128, -128], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [77], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_044",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_045",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "value_range": [-32768, -32768], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "value_range": [-32768, -32768], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "value_range": [-32768, -32768], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [106, 47], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_046",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [15, 9, 5, 2, 7, 117, 53], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_047",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [25, 12, 21, 11, 45], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_048",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "value_range": [-32768, 32767], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "value_range": [-32768, 32767], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int16", "param_type": "dynamic", "shape": [2, 3, 3, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_049",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "value_range": [-128, 127], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "value_range": [-128, 127], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "int8", "param_type": "dynamic", "shape": [59, 2], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    },
+    {
+        "case_name": "Test_050",
+        "op_name": "ForeachNeg",
+        "case_path": "op_test_acl",
+        "expect_func": "/home/wangchenhao/optest/AscendOpTest/golden.py:calc_expect_func",
+        "input_desc": [
+            {"name": "x0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "value_range": [0, 255], "data_path": ""},
+            {"name": "x1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "value_range": [0, 255], "data_path": ""},
+            {"name": "x2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "value_range": [0, 255], "data_path": ""}
+        ],
+        "output_desc": [
+            {"name": "y0", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y1", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "data_path": "", "golden_path": "", "err_threshold": [0, 0]},
+            {"name": "y2", "format": "ND", "data_type": "uint8", "param_type": "dynamic", "shape": [78], "data_path": "", "golden_path": "", "err_threshold": [0, 0]}
+        ],
+        "attr_desc": []
+    }
+]
