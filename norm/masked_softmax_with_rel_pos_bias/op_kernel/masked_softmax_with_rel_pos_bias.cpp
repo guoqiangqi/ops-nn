@@ -12,6 +12,7 @@
  * \file masked_softmax_with_rel_pos_bias.cpp
  * \brief
  */
+
 #include "kernel_operator.h"
 #include "masked_softmax_with_rel_pos_bias_B.h"
 #include "masked_softmax_with_rel_pos_bias_BW.h"
