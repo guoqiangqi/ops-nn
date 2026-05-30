@@ -645,7 +645,6 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, Ac
                                                                 AscendC::UnaryRepeatParams(1, 1, 8, 4));
                     AscendC::PipeBarrier<PIPE_V>();
                 }
-                AscendC::DumpTensor(ubSum_, 1, 64 * 256);
                 AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
                                                  ubSum_[i * VEC_ITER_NUMEL], // src
                                                  beta_,                      // scalar
