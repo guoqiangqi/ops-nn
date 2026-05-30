@@ -80,8 +80,8 @@ public:
         oneTensor = oneBuf.Get<T>();
         infTensor = infBuf.Get<T>();
 
-        Duplicate(quantMinTensor, static_cast<T>(quantMin), coreLength);
-        Duplicate(quantMaxTensor, static_cast<T>(quantMax), coreLength);
+        Duplicate(quantMinTensor, static_cast<T>(static_cast<float>(quantMin)), coreLength);
+        Duplicate(quantMaxTensor, static_cast<T>(static_cast<float>(quantMax)), coreLength);
         Duplicate(oneTensor, static_cast<T>(1.0f), coreLength);
         Duplicate(zeroTensor, static_cast<T>(0.0f), coreLength);
         Duplicate(infTensor, static_cast<T>(0x80000000), coreLength);
