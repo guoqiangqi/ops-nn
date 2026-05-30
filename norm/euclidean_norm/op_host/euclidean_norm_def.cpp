@@ -12,8 +12,7 @@
  * \file euclidean_norm_def.cpp
  * \brief EuclideanNorm 算子定义
  *
- * y = sqrt( sum( x^2 ) ) along axes ；reduce 类算子，按 reduce-normal-pattern-design 的
- * sum reducer 路径实例化，pre-elewise=square、post-elewise=sqrt+Cast。
+ * y = sqrt( sum( x^2 ) ) along axes ；reduce 类算子，按 sum reducer 路径实例化，pre-elewise=square、post-elewise=sqrt+Cast。
  */
 #include "register/op_def_registry.h"
 

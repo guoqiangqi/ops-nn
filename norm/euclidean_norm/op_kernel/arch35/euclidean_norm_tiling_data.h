@@ -12,7 +12,7 @@
  * \file euclidean_norm_tiling_data.h
  * \brief EuclideanNorm 算子 TilingData 定义
  *
- * 直接套用 reduce-normal-pattern-design.md §四 的 ReduceNormalGenericTilingData 布局，
+ * 直接套用 ReduceNormalGenericTilingData 布局，
  * 无 EuclideanNorm 专属字段（sqrt 是 in-register、不需要传系数；与 mean 需要 invRTotal 不同）。
  *
  * 字段分 5 组：
@@ -62,7 +62,7 @@ struct EuclideanNormTilingData {
     // ─── 外层 R loop 扁平化 ───
     int64_t rLoopCntTotal = 0;
 
-    // ─── UB buffer 字节数（详见 reduce-ub-partition-rules）───
+    // ─── UB buffer 字节数 ───
     int64_t preReduceUbSize = 0;
     int64_t postReduceUbSize = 0;
     int64_t tmpBufUbSize = 0;

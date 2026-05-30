@@ -12,16 +12,16 @@
  * \file euclidean_norm_empty.h
  * \brief EuclideanNorm 空 tensor 模板 kernel 类实现。
  *
- * 见 reduce-normal-pattern-design.md §十二。覆盖两种几何：
+ * 覆盖两种几何：
  *   EMPTY_A (∃ A 轴 axisShape==0)：output 是空 tensor，kernel 零操作。
  *       usedCoreNum=0、SetBlockDim(1)、所有核命中 `blockIdx >= usedCoreNum` 早退。
  *   EMPTY_R (∃ R 轴 axisShape==0 且 ∀ A 轴 axisShape>0)：output entry = sqrt(sum(empty)) = sqrt(0) = 0。
  *       由于 sqrt(0)=0 且 Cast(0)=0 对 fp16/bf16/fp32/int32 均成立，
  *       本算子退化为 "Duplicate D_T(0) → outBuf → DataCopyPad" —— 不需要 fp32 tmpBuf、
- *       不需要 sqrt（与设计 §12.3.5 "无 post-elewise" 路径同型，N_tmp=0）。
+ *       不需要 sqrt（与设计 "无 post-elewise" 路径同型，N_tmp=0）。
  *
  * 与 normal 模板共享：
- *   - TilingData struct（字段含义按 §12.3.4 重映射；新增 aTotal 走 axisShape[0]）
+ *   - TilingData struct（字段含义按重映射；新增 aTotal 走 axisShape[0]）
  *   - TilingKey 两 bool（isEmptyTensor / isTailR）：空模板下 isTailR 固定 0、kernel 不读
  *
  * 物理隔离：本文件独立；kernel 类不带 isTailR 模板参数（empty 与 tail 类型无关）。
@@ -65,7 +65,7 @@ public:
     __aicore__ inline void Init(GM_ADDR y, const EuclideanNormTilingData* td)
     {
         usedCoreNum_       = td->usedCoreNum;
-        aTotal_            = td->axisShape[0];          // §12.3.4：aTotal 走 axisShape[0]
+        aTotal_            = td->axisShape[0];          // aTotal 走 axisShape[0]
         aUbFactor_         = td->aUbFactor;
         aBigCoreCnt_       = td->aBigCoreCnt;
         aBigCoreLoopCnt_   = td->aBigCoreLoopCnt;
@@ -83,7 +83,7 @@ public:
         // EMPTY_R: usedCoreNum>0 → 走下面主循环
         if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) return;
 
-        // blockIdx → [aStart, aEnd) 按 a 元素数切（§6.3 同型简化版：aSplit 单核独享一段，外层无 outer A）
+        // blockIdx → [aStart, aEnd) 按 a 元素数切（同型简化版：aSplit 单核独享一段，外层无 outer A）
         int64_t aStart, aEnd;
         if (blockIdx < static_cast<int64_t>(aBigCoreCnt_)) {
             aStart = blockIdx * aBigCoreLoopCnt_ * aUbFactor_;
@@ -152,7 +152,7 @@ private:
         outQue_.FreeTensor(outDeq);
     }
 
-    // ─── tilingdata 镜像（§12.3.4 映射） ───
+    // ─── tilingdata 镜像 ───
     int32_t usedCoreNum_       = 0;
     int64_t aTotal_            = 0;     // = tilingData.axisShape[0]
     int64_t aUbFactor_         = 0;
