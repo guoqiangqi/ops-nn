@@ -536,9 +536,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeBiasShape(const gert::StorageShape* bi
         return false);
     OP_TILING_CHECK(biasStorageShape.GetDim(DIM_INDEX_0) != VALID_BIAS_SHAPE_SIZE ||
                         static_cast<size_t>(biasStorageShape.GetDim(DIM_INDEX_1)) != inputParams_.nSize,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "bias",
-                                                           Ops::Base::ToString(biasStorageShape).c_str(),
-                                                           "The shape of bias must be [1, nSize]"),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        inputParams_.opName, "bias", Ops::Base::ToString(biasStorageShape).c_str(),
+                        "The shape of bias must be [1, " + std::to_string(inputParams_.nSize) + "]"),
                     return false);
     return true;
 }
@@ -564,7 +564,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
                 x1ScaleStorageShape.GetDim(2) != 2UL,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 inputParams_.opName, "x1Scale", Ops::Base::ToString(x1ScaleStorageShape).c_str(),
-                "The shape of x1Scale must be [m, ceilDiv(k, 64), 2]"),
+                "The shape of x1Scale must be [" + std::to_string(static_cast<int64_t>(inputParams_.mSize)) + ", " +
+                    std::to_string(ops::CeilDiv(static_cast<int64_t>(inputParams_.kSize), GROUP_ALIGN_SIZE * 2L)) +
+                    ", 2]"),
             return false);
     }
     return true;
@@ -620,7 +622,8 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
                 x2ScaleStorageShape.GetDim(2) != 2,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleStorageShape).c_str(),
-                "The shape of x2Scale must be [n, ceilDiv(k, 64), 2]"),
+                "The shape of x2Scale must be [" + std::to_string(static_cast<int64_t>(inputParams_.nSize)) + ", " +
+                    std::to_string(ops::CeilDiv<int64_t>(inputParams_.kSize, (GROUP_ALIGN_SIZE * 2))) + ", 2]"),
             return false);
     } else if (inputParams_.groupSize > 0) {
         return AnalyzeX2ScalePerGroupShape(x2ScaleShape);
