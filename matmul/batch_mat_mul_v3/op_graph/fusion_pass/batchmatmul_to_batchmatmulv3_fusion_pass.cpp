@@ -19,7 +19,7 @@
 
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "ge/compliant_node_builder.h"
+
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 
@@ -37,6 +37,7 @@ constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr int64_t kCaptureTensorIdx = 0;
 constexpr int64_t kX1InputIdx = 0;
 constexpr int64_t kX2InputIdx = 1;
+constexpr int64_t kBiasInputIdx = 2;
 constexpr size_t kNumTwo = 2;
 constexpr int64_t kBlockByteSize = 32L;
 constexpr int64_t kBlockCube = 16L;
@@ -548,48 +549,57 @@ Status InferShape(const std::unique_ptr<ge::Graph>& replaceGraph,
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
+PatternUniqPtr BuildBatchMatMulPattern(const char* patternName)
+{
+    auto graphBuilder = es::EsGraphBuilder(patternName);
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+
+    es::EsTensorHolder y = es::BatchMatMul(x1, x2, false, false);
+
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
+    return pattern;
+}
+
+PatternUniqPtr BuildBatchMatMulV2Pattern(const char* patternName)
+{
+    auto graphBuilder = es::EsGraphBuilder(patternName);
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+
+    es::EsTensorHolder y = es::BatchMatMulV2(x1, x2, nullptr, false, false);
+
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
+    return pattern;
+}
+
+PatternUniqPtr BuildBatchMatMulV2WithBiasPattern(const char* patternName)
+{
+    auto graphBuilder = es::EsGraphBuilder(patternName);
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+    auto bias = graphBuilder.CreateInput(2);
+
+    es::EsTensorHolder y = es::BatchMatMulV2(x1, x2, bias, false, false);
+
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
+    return pattern;
+}
+
 } // namespace
 
 std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-
-    auto graphBuilder1 = es::EsGraphBuilder("pattern_batchmatmul");
-    auto x1 = graphBuilder1.CreateInput(0);
-    auto x2 = graphBuilder1.CreateInput(1);
-    auto y = es::BatchMatMul(x1, x2, false, false);
-    auto graph1 = graphBuilder1.BuildAndReset();
-    auto pattern1 = std::make_unique<Pattern>(std::move(*graph1));
-    pattern1->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    patternGraphs.emplace_back(std::move(pattern1));
-
-    auto graphBuilder2 = es::EsGraphBuilder("pattern_batchmatmulv2");
-    auto* graph2Ptr = graphBuilder2.GetCGraphBuilder()->GetGraph();
-    auto x1V2 = graphBuilder2.CreateInput(0);
-    auto x2V2 = graphBuilder2.CreateInput(1);
-    auto bmmV2Node = es::CompliantNodeBuilder(graph2Ptr)
-        .OpType("BatchMatMulV2")
-        .Name("batch_matmul_v2")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-        })
-        .IrDefOutputs({
-            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-        })
-        .IrDefAttrs({
-            {"adj_x1", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
-            {"adj_x2", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
-        })
-        .Build();
-    es::AddEdgeAndUpdatePeerDesc(*graph2Ptr, *x1V2.GetProducer(), x1V2.GetProducerOutIndex(), bmmV2Node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph2Ptr, *x2V2.GetProducer(), x2V2.GetProducerOutIndex(), bmmV2Node, 1);
-    auto yV2 = es::EsTensorHolder(graphBuilder2.GetCGraphBuilder()->GetTensorHolderFromNode(bmmV2Node, 0));
-    auto graph2 = graphBuilder2.BuildAndReset({yV2});
-    auto pattern2 = std::make_unique<Pattern>(std::move(*graph2));
-    pattern2->CaptureTensor({bmmV2Node, kCaptureTensorIdx});
-    patternGraphs.emplace_back(std::move(pattern2));
-
+    patternGraphs.emplace_back(BuildBatchMatMulPattern("pattern_batchmatmul"));
+    patternGraphs.emplace_back(BuildBatchMatMulV2Pattern("pattern_batchmatmulv2"));
+    patternGraphs.emplace_back(BuildBatchMatMulV2WithBiasPattern("pattern_batchmatmulv2_bias"));
     return patternGraphs;
 }
 
@@ -602,19 +612,6 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
         return false;
     }
     GNode matchedNode = nodeIo.node;
-
-    AscendString nodeType;
-    if (matchedNode.GetType(nodeType) != SUCCESS) {
-        OPS_LOG_E(kPassName, "Failed to get node type.");
-        return false;
-    }
-    std::string typeStr = nodeType.GetString();
-    if (typeStr == kOpTypeBatchMatMulV3) {
-        return false;
-    }
-    if (typeStr != kOpTypeBatchMatMul && typeStr != kOpTypeBatchMatMulV2) {
-        return false;
-    }
 
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -632,6 +629,13 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
     bool supportFixPipeL0c2Ub = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2ub") !=
                                 platformInfo.ai_core_intrinsic_dtype_map.end();
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+
+    bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
+
+    if (!supportL12btBf16 && haveBias) {
+        OPS_LOG_D(kPassName, "BatchMatMulV3 does not support bias when L12btBf16 is not supported.");
+        return false;
+    }
 
     if (!supportL12btBf16) {
         if (CheckShape(matchedNode, coreNum, platformInfo)) {
@@ -681,35 +685,27 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
         enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
     }
 
+    bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
+
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-    auto* graph = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
 
     auto rX1 = replaceGraphBuilder.CreateInput(0, "x1", inputDtypes[0], inputFormats[0],
                                                 inputShapes[0].GetDims());
     auto rX2 = replaceGraphBuilder.CreateInput(1, "x2", inputDtypes[1], inputFormats[1],
                                                 inputShapes[1].GetDims());
 
-    auto v3Node = es::CompliantNodeBuilder(graph)
-        .OpType("BatchMatMulV3")
-        .Name("batchmatmul_v3")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-        })
-        .IrDefOutputs({
-            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-        })
-        .IrDefAttrs({
-            {"adj_x1", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
-            {"adj_x2", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(static_cast<int64_t>(0))},
-            {"enable_hf32", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
-        })
-        .Build();
+    int64_t offsetX = 0;
+    es::EsTensorHolder rY;
+    if (haveBias) {
+        auto rBias = replaceGraphBuilder.CreateInput(kBiasInputIdx, "bias", inputDtypes[kBiasInputIdx],
+                                                     inputFormats[kBiasInputIdx],
+                                                     inputShapes[kBiasInputIdx].GetDims());
+        rY = es::BatchMatMulV3(rX1, rX2, rBias, nullptr, transX1, transX2, offsetX, enableHf32);
+    } else {
+        rY = es::BatchMatMulV3(rX1, rX2, nullptr, nullptr, transX1, transX2, offsetX, enableHf32);
+    }
 
-    es::AddEdgeAndUpdatePeerDesc(*graph, *rX1.GetProducer(), rX1.GetProducerOutIndex(), v3Node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *rX2.GetProducer(), rX2.GetProducerOutIndex(), v3Node, 1);
-
+    GNode v3Node = *rY.GetProducer();
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputDesc;
@@ -720,16 +716,12 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     v3Node.UpdateInputDesc(kX2InputIdx, x2Desc);
     v3Node.UpdateOutputDesc(0, outputDesc);
 
-    bool adjX1 = transX1;
-    bool adjX2 = transX2;
-    int64_t offsetX = 0;
-    bool attrEnableHf32 = enableHf32;
-    v3Node.SetAttr("adj_x1", adjX1);
-    v3Node.SetAttr("adj_x2", adjX2);
-    v3Node.SetAttr("offset_x", offsetX);
-    v3Node.SetAttr("enable_hf32", attrEnableHf32);
+    if (haveBias) {
+        TensorDesc biasDesc;
+        matchedNode.GetInputDesc(kBiasInputIdx, biasDesc);
+        v3Node.UpdateInputDesc(kBiasInputIdx, biasDesc);
+    }
 
-    auto rY = es::EsTensorHolder(replaceGraphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(v3Node, 0));
     std::unique_ptr<Graph> replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
         OPS_LOG_E(kPassName, "InferShape failed.");
