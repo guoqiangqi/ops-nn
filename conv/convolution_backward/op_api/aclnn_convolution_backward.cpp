@@ -412,20 +412,20 @@ static const aclTensor* CallConv2DBackpropFilter(const aclTensor* input, const a
 static const aclTensor* CallConv3DBackpropFilter(const aclTensor* input, const aclTensor* weight,
                                                  const aclTensor* gradOutput, const aclIntArray* stride,
                                                  const aclIntArray* padding, const aclIntArray* dilation,
-                                                 int64_t groups, bool useHf32, DataType inputDtype,
-                                                 aclOpExecutor* executor)
+                                                 int64_t groups, const aclIntArray* outputPadding, bool useHf32,
+                                                 DataType inputDtype, aclOpExecutor* executor)
 {
     if (useHf32) {
-        return l0op::Conv3DBackpropFilterHf32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+        return l0op::Conv3DBackpropFilterHf32(input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else if (inputDtype == DataType::DT_FLOAT) {
         return l0op::Conv3DBackpropFilterFp322Fp32(input, weight, gradOutput, stride, padding, dilation, groups,
-                                                   executor);
+                                                    outputPadding, executor);
     } else if (inputDtype == DataType::DT_BF16) {
         return l0op::Conv3DBackpropFilterBf162Fp32(input, weight, gradOutput, stride, padding, dilation, groups,
-                                                   executor);
+                                                    outputPadding, executor);
     } else {
         return l0op::Conv3DBackpropFilterFp162Fp32(input, weight, gradOutput, stride, padding, dilation, groups,
-                                                   executor);
+                                                    outputPadding, executor);
     }
 }
 
@@ -1507,7 +1507,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
 
             const aclTensor* gradWeightFZ3D = nullptr;
             gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
-                                                      dilation3d, params.groups, useHf32, inputDtype, executor);
+                                                      dilation3d, params.groups, params.outputPadding, useHf32,
+                                                      inputDtype, executor);
             gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
         } else {
             gradWeightFZ = CallConv2DBackpropFilter(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
@@ -2520,19 +2521,19 @@ static const aclTensor* GetGradWeightFZ3D(const ConvolutionBackwardInputTensor& 
     if (useHf32) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterHf32(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                                                         params.stride, params.padding, params.dilation, params.groups,
-                                                        executor);
+                                                        params.outputPadding, executor);
     } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterFp322Fp32(inputTensor.input, inputTensor.weight,
                                                              inputTensor.gradOutput, params.stride, params.padding,
-                                                             params.dilation, params.groups, executor);
+                                                             params.dilation, params.groups, params.outputPadding, executor);
     } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterBf162Fp32(inputTensor.input, inputTensor.weight,
                                                              inputTensor.gradOutput, params.stride, params.padding,
-                                                             params.dilation, params.groups, executor);
+                                                             params.dilation, params.groups, params.outputPadding, executor);
     } else {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterFp162Fp32(inputTensor.input, inputTensor.weight,
                                                              inputTensor.gradOutput, params.stride, params.padding,
-                                                             params.dilation, params.groups, executor);
+                                                             params.dilation, params.groups, params.outputPadding, executor);
     }
     return gradWeightFZ3D;
 }
@@ -2927,19 +2928,19 @@ static aclnnStatus CalculateConv3DTransposeBackward(ConvolutionBackwardInputTens
         if (useHf32) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterHf32(inputTensor.gradOutput, inputTensor.weight,
                                                             inputTensor.input, params.stride, params.padding,
-                                                            params.dilation, params.groups, executor);
+                                                            params.dilation, params.groups, params.outputPadding, executor);
         } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterFp322Fp32(inputTensor.gradOutput, inputTensor.weight,
                                                                  inputTensor.input, params.stride, params.padding,
-                                                                 params.dilation, params.groups, executor);
+                                                                 params.dilation, params.groups, params.outputPadding, executor);
         } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterBf162Fp32(inputTensor.gradOutput, inputTensor.weight,
                                                                  inputTensor.input, params.stride, params.padding,
-                                                                 params.dilation, params.groups, executor);
+                                                                 params.dilation, params.groups, params.outputPadding, executor);
         } else {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterFp162Fp32(inputTensor.gradOutput, inputTensor.weight,
                                                                  inputTensor.input, params.stride, params.padding,
-                                                                 params.dilation, params.groups, executor);
+                                                                 params.dilation, params.groups, params.outputPadding, executor);
         }
 
         OP_CHECK(gradWeightFZ3D != nullptr,
@@ -3183,6 +3184,35 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor& inputTensor
     if (!(Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         CHECK_RET(CheckSupportedForConv3dBackpropFilter(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID);
     }
+    if ((*params.outputMask)[1]) { // 计算dw时
+        outputTensor.gradWeight = View4Das5D(outputTensor.gradWeight, executor);
+        OP_CHECK(outputTensor.gradWeight != nullptr, OP_LOGD("gradWeight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
+    }
+    // 兼容 ConvTranspose1d stride（可能是1维）
+    int64_t stride0 = params.stride->Size() >= 1 ? (*params.stride)[0] : 1;
+    int64_t stride1 = params.stride->Size() >= 2 ? (*params.stride)[1] : stride0; // 1维时复制
+    FVector<int64_t> newStrides = {1, stride0, stride1};
+    // 兼容 ConvTranspose1d dilation（可能是1维）
+    int64_t dilation0 = params.dilation->Size() >= 1 ? (*params.dilation)[0] : 1;
+    int64_t dilation1 = params.dilation->Size() >= 2 ? (*params.dilation)[1] : dilation0; // 1维时复制
+    FVector<int64_t> newDilation = {1, dilation0, dilation1};
+    FVector<int64_t> newPad {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
+    if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right]
+        newPad = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
+    }
+    params.stride = executor->AllocIntArray(newStrides.data(), newStrides.size());
+    OP_CHECK(params.stride != nullptr, OP_LOGD("newStrides alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+    params.dilation = executor->AllocIntArray(newDilation.data(), newDilation.size()); // conv3D Dilation dim = 5;
+    OP_CHECK(params.dilation != nullptr, OP_LOGD("newDilation alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+    params.padding = executor->AllocIntArray(newPad.data(), newPad.size()); // conv3D Pad dim = 6;
+    // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
+    int64_t outputPad0 = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
+    int64_t outputPad1 = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : outputPad0; // 1维时复制
+    FVector<int64_t> newOutputPad = {0, 0, 0, outputPad0, outputPad1};
+    params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
+    OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+
+    OP_CHECK(params.padding!= nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
     // Check if need to swap D and H dimensions for Conv3D backward
     bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
@@ -3826,7 +3856,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(Ops::NN::Conv::DeformableCo
     FVector<int64_t> newOutputPadding = {0, 0};
     auto* bp_outputPadding = executor->AllocIntArray(newOutputPadding.data(), 2);
     OP_CHECK_NULL(bp_outputPadding, return ACLNN_ERR_INNER_NULLPTR);
-    const int bp_groups = params.groups;
+    const int bp_groups = static_cast<int>(params.groups);
     FVector<bool> newOutputMask = {1, 1, 1};
     auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
     OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
