@@ -561,10 +561,19 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoCopyInTile(
     loopParams.loop2Size = 0;
     loopParams.loop2SrcStride = 0;
     loopParams.loop2DstStride = 0;
-    DataCopyPadExtParams<D_T> padParams{true, 0, 0, static_cast<D_T>(0)};
-
+    // blockLen 不 32B 对齐时必须 rightPadding > 0，否则 dummy 段填首元素值（≠ paddingValue=0）。
+    // dstStride 跳过段的 stale 由 ClearChunkExtensionVf 清。
     const int64_t dtBytes = static_cast<int64_t>(sizeof(D_T));
     extParams.blockLen = static_cast<uint32_t>(ubAxes[0].ubSize * dtBytes);
+
+    uint32_t misalign = extParams.blockLen & (kBlockBytes - 1u);
+    uint8_t rPad = 0;
+    if (misalign != 0) {
+        uint32_t gapBytes = kBlockBytes - misalign;
+        rPad = static_cast<uint8_t>(gapBytes / static_cast<uint32_t>(dtBytes));
+    }
+    DataCopyPadExtParams<D_T> padParams{true, 0, rPad, static_cast<D_T>(0)};
+
     const int64_t copyPadBytes  = (static_cast<int64_t>(extParams.blockLen) + kBlockBytes - 1) / kBlockBytes * kBlockBytes;
     const int64_t target0Bytes  = ubAxes[0].paddedSize * dtBytes;
     extParams.dstStride = static_cast<uint32_t>((target0Bytes - copyPadBytes) / static_cast<int64_t>(kBlockBytes));
