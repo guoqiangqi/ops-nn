@@ -289,8 +289,21 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs* attrs, Conv3dBpF
 }
 
 static bool ValidateGroupsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, int32_t& groups)
+{
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+    const auto groups_attr = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);
+    OP_CHECK_IF(
+        groups_attr == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"), return false);
+    groups = static_cast<int32_t>(*groups_attr);
+    OP_CHECK_IF(
+        groups <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            op_name, "groups", std::to_string(groups), "The value of groups must be greater than 0"),
+        return false);
+    return true;
+}
 
-    bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
+bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     const auto attrs = context->GetAttrs();
@@ -345,21 +358,6 @@ static bool ValidateGroupsAttr(const char* op_name, const gert::RuntimeAttrs* at
             runInfoV2.dilation_d, runInfoV2.dilation_h, runInfoV2.dilation_w);
     }
 
-    return true;
-}
-
-bool SetGroupsAttrs(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2, int32_t filter_shape_c)
-{
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
-    const auto groups_attr = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);
-    OP_CHECK_IF(
-        groups_attr == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"), return false);
-    groups = static_cast<int32_t>(*groups_attr);
-    OP_CHECK_IF(
-        groups <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "groups", std::to_string(groups), "The value of groups must be greater than 0"),
-        return false);
     return true;
 }
 
