@@ -120,11 +120,53 @@ class MatMulV3GoldenHelper:
         return data
 
     def _hf_32_input_generate(self, input_fp32):
-        input_hf32 = input_fp32.view(np.int32)
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
-        input_hf32 = input_hf32.view(np.float32)
-        return input_hf32
+        """
+        FP32 → HF32 精度转换，模拟昇腾 Cube 单元内部 HF32 计算行为。
+
+        HF32 定义：
+            32位浮点格式，与 FP32 数值范围相同但尾数精度降低：
+            ┌─────────┬──────────┬──────────────────┬─────────────────┐
+            │  类型   │ 符号位   │   指数位(bias=127)│  显式尾数位      │
+            ├─────────┼──────────┼──────────────────┼─────────────────┤
+            │  FP32   │  1 bit   │  8 bits           │  23 bits        │
+            │  HF32   │  1 bit   │  8 bits           │  11 bits        │
+            └─────────┴──────────┴──────────────────┴─────────────────┘
+            FP32/HF32 共享相同的 bit layout 高 20 位（bit31..bit12）：
+              bit31:     符号位（不变）
+              bit30-23:  指数位（不变，bias=127，数值范围与FP32相同）
+              bit22-12:  HF32 尾数位（保留FP32尾数的最高11位）
+              bit11-0:   被截断的FP32尾数低12位（HF32中置零）
+
+            因此 HF32 精度 ≈ FP16（10位显式尾数 + 1位隐式1 → 12位有效精度），
+            而 FP32 为 24位有效精度。
+
+        转换原理：
+            1. 使用 uint32 视图操作 bit，避免有符号算术右移导致负数符号扩展
+               污染指数域的问题
+            2. 截断：保留 bit31..bit12，清除 bit11..bit0（mask = 0xFFFFF000）
+            3. 舍入：采用 IEEE RNE（Round to Nearest Even）策略
+               - guard  bit: bit11（截断边界的第一位，即 FP32 尾数 M11）
+               - round  bit: bit10（截断边界的第二位，即 FP32 尾数 M10）
+               - sticky bit: bit9..bit0 任一非0（截断区域的其余位）
+               - lsb    bit: bit12（保留区域的最低位，用于 round-to-even 判断）
+               舍入规则：
+                 当 guard=1 时：
+                   - 若 round=1 或 sticky≠0：向上舍入（+1 到 bit12）
+                   - 若 round=0 且 sticky=0：round-to-even（lsb=1则舍入，lsb=0则保留）
+                 当 guard=0 时：直接截断（已精确，无需舍入）
+               简化公式：round_up = guard & (round | sticky | lsb)
+
+            4. 若需向上舍入，在 bit12 位置加 1（即 +0x1000），进位自然传播到指数
+        """
+        x = input_fp32.view(np.uint32)
+        truncated = x & np.uint32(0xFFFFF000)
+        guard = (x >> np.uint32(11)) & np.uint32(1)
+        round_bit = (x >> np.uint32(10)) & np.uint32(1)
+        sticky = ((x & np.uint32(0x3FF)) != np.uint32(0)).astype(np.uint32)
+        lsb = (x >> np.uint32(12)) & np.uint32(1)
+        round_up = guard & (round_bit | sticky | lsb)
+        result = truncated + (round_up << np.uint32(12))
+        return result.view(np.float32)
 
     def _get_safe(self, container, idx, out_of_range=None):
         if container is None or len(container) == 0:
