@@ -19,7 +19,6 @@
 #include "opdev/op_log.h"
 #include "opdev/make_op_executor.h"
 
-
 using namespace op;
 using namespace std;
 using namespace Ops::NN;
