@@ -554,5 +554,5 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_more_irregular_shapes_smoke
         SCOPED_TRACE(item.name);
         ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
             item.yGradShape, item.xShape, item.dtype, item.format, item.expectTilingKey);
-    }1
+    }
 }
