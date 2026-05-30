@@ -281,11 +281,6 @@ IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachTan)
-    .Tiling(Tiling4ForeachTanTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-
 IMPL_OP_OPTILING(ForeachZeroInplace)
     .Tiling(Tiling4ForeachZeroInplaceTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
