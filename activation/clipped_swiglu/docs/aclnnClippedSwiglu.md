@@ -315,7 +315,7 @@ aclnnStatus aclnnClippedSwiglu(
 
 ## 约束说明
 
-确定性计算： aclnnClippedSwiglu建议为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+确定性计算： aclnnClippedSwiglu默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
 
 ## 调用示例
 
