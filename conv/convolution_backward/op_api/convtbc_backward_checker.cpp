@@ -93,7 +93,7 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
       OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "bias, weight", 
       (std::to_string(inputTensor_.bias->GetViewShape().GetDim(0)) + "," 
       + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
-      "Dim of bias and weight must be the same"), return false);
+      "Dim of bias and weight[2] must be the same"), return false);
   // pad >= 0
   OP_CHECK(params_.pad >= 0,
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
