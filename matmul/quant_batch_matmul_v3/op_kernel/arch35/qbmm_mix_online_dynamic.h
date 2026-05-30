@@ -57,8 +57,6 @@ constexpr AscendC::MicroAPI::CastTrait ctHalf2Fp32One = {
     AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
 
-constexpr uint64_t FIXPIPE_DEQ_SCALE_MASK = 0xFFFFE000;
-
 template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, CubeFormat aFormat,
           CubeFormat bFormat, CubeFormat cFormat, bool aTrans, bool bTrans, class l0cDtype,
           class blockType = QuantBmmAswBlock, const MatmulConfig &mmCfg = MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG>
@@ -85,7 +83,6 @@ protected:
     __aicore__ inline void ProcessWithoutBatch();
     __aicore__ inline void ProcessWithBatch();
     __aicore__ inline void InitBiasEpilogueMode();
-    __aicore__ inline void UpdateFixpipeDequantScalar(GM_ADDR scale, GM_ADDR ptScale);
     __aicore__ inline void MMCompute();
     __aicore__ inline void DequantCompute();
     __aicore__ inline void VFDoDequantWithX1Pertoken(__ubuf__ cType *dequantOutInUbAddr,
@@ -99,8 +96,6 @@ protected:
     __aicore__ inline void VFDoDequant(__ubuf__ cType *dst, __ubuf__ l0cDtype *l0cOut, __ubuf__ scaleType *scale,
                                        __ubuf__ ptScaleType *perTokenScale, __ubuf__ BiasDtype *bias, uint16_t mSize,
                                        uint16_t nSize);
-    __aicore__ inline void VFDoFloatBiasAfterFixpipe(__ubuf__ cType *dst, __ubuf__ l0cDtype *l0cOut,
-                                                     __ubuf__ float *bias, uint16_t mSize, uint16_t nSize);
     __aicore__ inline void NotifyCube() { AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(AIV_SYNC_AIC_FLAG); }
     __aicore__ inline void WaitForVector()
     {
@@ -143,13 +138,11 @@ protected:
     LocalTensor<cType> dequantOutInUBPong_;
     float scaleScalar_;
     float pertokenScaleScalar_;
-    uint64_t fixpipeScaleScalar_ = 0;
 
     const DequantBmm::QuantBatchMatmulV3TilingDataParams *tilingData_;
     uint32_t biasDtype_;
     uint32_t dequantOutInUBPingPongID_ = 0;
     bool isBiasEpilogue_ = false;
-    bool isFixpipeDequantEpilogue_ = false;
     constexpr static uint16_t INPUT_BUFFER_FLAG_0 = 0;
     constexpr static uint16_t INPUT_BUFFER_FLAG_1 = 1;
     constexpr static uint16_t INPUT_BUFFER_FLAG_2 = 2;
@@ -189,30 +182,16 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
                                       IsSameType<aType, fp8_e5m2_t>::value;
     constexpr bool isFloatScale = IsSameType<scaleType, float>::value && IsSameType<ptScaleType, float>::value;
     bool hasBias = static_cast<bool>(tilingData_->matmulTiling.isBias);
-    // FP8/HIF8 float-bias cases add bias in UB; TT still uses fixpipe for scalar dequant.
-    isFixpipeDequantEpilogue_ = hasBias && isFp8OrHif8Input && isFloatScale &&
-                                static_cast<bool>(tilingData_->params.isDoubleScale) &&
-                                static_cast<bool>(tilingData_->params.isPerTensor) &&
-                                biasDtype_ == DT_FLOAT;
-    bool isFp8OrHif8PertokenBiasEpilogue = hasBias && isFp8OrHif8Input && isFloatScale &&
-                                           static_cast<bool>(tilingData_->params.isPertoken) &&
-                                           biasDtype_ == DT_FLOAT;
+    // FP8/HIF8 float-bias epilogue keeps dequant in UB for both TT and per-token modes.
+    bool isFp8OrHif8FloatBiasEpilogue =
+        hasBias && isFp8OrHif8Input && isFloatScale && biasDtype_ == DT_FLOAT &&
+        (static_cast<bool>(tilingData_->params.isPertoken) ||
+         (static_cast<bool>(tilingData_->params.isDoubleScale) &&
+          static_cast<bool>(tilingData_->params.isPerTensor)));
     isBiasEpilogue_ = hasBias &&
-                      (isFixpipeDequantEpilogue_ || isFp8OrHif8PertokenBiasEpilogue ||
+                      (isFp8OrHif8FloatBiasEpilogue ||
                        (IsSameType<aType, int8_t>::value &&
                         (biasDtype_ == DT_BF16 || biasDtype_ == DT_FLOAT16 || biasDtype_ == DT_FLOAT)));
-}
-
-LOCAL_TEMPLATE_CLASS_MIX_PARAMS
-__aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateFixpipeDequantScalar(
-    GM_ADDR scale, GM_ADDR ptScale)
-{
-    if (!isFixpipeDequantEpilogue_) {
-        return;
-    }
-    float deqScale = (*((__gm__ float *)scale)) * (*((__gm__ float *)ptScale));
-    uint32_t uint32Scale = *(reinterpret_cast<uint32_t *>(&deqScale));
-    fixpipeScaleScalar_ = static_cast<uint64_t>(uint32Scale & FIXPIPE_DEQ_SCALE_MASK);
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
@@ -277,7 +256,6 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
         if (static_cast<bool>(tilingData_->matmulTiling.isBias) && !isBiasEpilogue_) {
             biasGlobal_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        UpdateFixpipeDequantScalar(scale, ptScale);
     }
     if ASCEND_IS_AIV {
         if (static_cast<bool>(tilingData_->params.isPerTensor)) {
@@ -406,9 +384,6 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
     mm.SetTensorB(bGlobal_[block_.offset_.offsetB], bTrans);
     if (static_cast<bool>(tilingData_->matmulTiling.isBias) && !isBiasEpilogue_) {
         mm.SetBias(biasGlobal_[block_.offset_.offsetBias]);
-    }
-    if (isFixpipeDequantEpilogue_) {
-        mm.SetQuantScalar(fixpipeScaleScalar_);
     }
     mm.Iterate();
     mm.GetTensorC(l0cOutUb_, 0, true);
@@ -618,11 +593,6 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::VFDoDequantWithX1Pertensor(
     __ubuf__ cType *dequantOutInUbAddr, __ubuf__ l0cDtype *l0cOutUbAddr, uint16_t mSize)
 {
-    if (isFixpipeDequantEpilogue_) {
-        VFDoFloatBiasAfterFixpipe(dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ float *)biasUbFloat_.GetPhyAddr(),
-                                  mSize, block_.params_.singleCoreN);
-        return;
-    }
     if (!isBiasEpilogue_) {
         if (static_cast<bool>(tilingData_->params.isPerTensor)) {
             VFDoDequant<true, BasicQuantMode::PERTENSOR_MODE, false, float>(
@@ -693,52 +663,6 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
                 VFDoDequant<false, BasicQuantMode::DEFAULT, true, bfloat16_t>(
                     dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr,
                     (__ubuf__ bfloat16_t *)biasUbB16_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
-            }
-        }
-    }
-}
-
-LOCAL_TEMPLATE_CLASS_MIX_PARAMS
-__aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::VFDoFloatBiasAfterFixpipe(
-    __ubuf__ cType *dst, __ubuf__ l0cDtype *l0cOut, __ubuf__ float *bias, uint16_t mSize, uint16_t nSize)
-{
-    uint32_t eleNumPerVf = platform::GetVRegSize() / sizeof(l0cDtype);
-    uint32_t nSrcUbAligned = DequantBmm::Align(nSize, static_cast<uint16_t>(DATA_BLOCK / sizeof(l0cDtype)));
-    uint32_t nDstUbAligned = DequantBmm::Align(nSize, static_cast<uint16_t>(DATA_BLOCK / sizeof(cType)));
-    uint16_t nLoopCnt = (nSize + eleNumPerVf - 1) / eleNumPerVf;
-    __VEC_SCOPE__
-    {
-        for (uint16_t mIdx = 0; mIdx < mSize; mIdx++) {
-            uint32_t elementNum = nSize;
-            for (uint16_t vfBlockIdx = 0; vfBlockIdx < nLoopCnt; vfBlockIdx++) {
-                AscendC::MicroAPI::RegTensor<l0cDtype> l0cOutReg;
-                AscendC::MicroAPI::RegTensor<float> biasReg, castSrcOutReg, addBiasOutReg;
-                AscendC::MicroAPI::RegTensor<cType> castResultOutReg;
-                uint32_t calcNum = elementNum > eleNumPerVf ? eleNumPerVf : elementNum;
-                AscendC::MicroAPI::MaskReg maskN = AscendC::MicroAPI::UpdateMask<l0cDtype>(calcNum);
-                uint32_t l0cOutOffset = mIdx * nSrcUbAligned + vfBlockIdx * eleNumPerVf;
-                AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
-                if constexpr (IsSameType<l0cDtype, int32_t>::value) {
-                    AscendC::MicroAPI::Cast<float, l0cDtype, ctInt322Fp32>(castSrcOutReg, l0cOutReg, maskN);
-                } else {
-                    castSrcOutReg = l0cOutReg;
-                }
-                AscendC::MicroAPI::DataCopy(biasReg, bias + vfBlockIdx * eleNumPerVf);
-                AscendC::MicroAPI::Add(addBiasOutReg, castSrcOutReg, biasReg, maskN);
-                if constexpr (!IsSameType<cType, float>::value) {
-                    AscendC::MicroAPI::Cast<cType, float, ctFp322Half>(castResultOutReg, addBiasOutReg, maskN);
-                } else {
-                    castResultOutReg = addBiasOutReg;
-                }
-                uint32_t dstUbOffset = mIdx * nDstUbAligned + vfBlockIdx * eleNumPerVf;
-                if constexpr (IsSameType<cType, float>::value) {
-                    AscendC::MicroAPI::DataCopy<cType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
-                        dst + dstUbOffset, castResultOutReg, maskN);
-                } else {
-                    AscendC::MicroAPI::DataCopy<cType, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                        dst + dstUbOffset, castResultOutReg, maskN);
-                }
-                elementNum -= calcNum;
             }
         }
     }

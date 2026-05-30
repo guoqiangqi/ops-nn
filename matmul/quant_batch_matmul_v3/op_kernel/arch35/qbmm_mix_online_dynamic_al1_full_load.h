@@ -196,9 +196,6 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     if (static_cast<bool>(this->tilingData_->matmulTiling.isBias) && !this->isBiasEpilogue_) {
         mm.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);
     }
-    if (this->isFixpipeDequantEpilogue_) {
-        mm.SetQuantScalar(this->fixpipeScaleScalar_);
-    }
 
     if (isMMultiCore_) {
         // MDL模板，L1输入场景默认al1M=M，分核全载需要通过设置SetOrgShape指定al1M=singleCoreM
