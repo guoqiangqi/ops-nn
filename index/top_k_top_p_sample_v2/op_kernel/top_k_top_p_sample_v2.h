@@ -54,6 +54,7 @@ public:
     __aicore__ inline void Process()
     {
         if (g_coreType == AscendC::AIC){
+            
             return;
         }
 
