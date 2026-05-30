@@ -15,8 +15,8 @@
 
 #pragma once
 
-#define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_HIGH_LEVEL 0
+#define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_TENSOR_LEVEL 2
 
 #define MAT_MUL_NO_TRANS 0 //  数据格式定义
