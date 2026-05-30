@@ -43,6 +43,9 @@ constexpr size_t DIALTIONS_INDEX = 2;
 constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
 constexpr size_t PADDING_INDEX = 6;
+// output_padding is appended after runtime-added attrs (paddingString@6, useHf32@7),
+// so proto-defined output_padding occupies index 8 in gert::RuntimeAttrs
+constexpr size_t OUTPUT_PADDING_INDEX = 8;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -253,6 +256,55 @@ bool SetDilationsAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInf
     return true;
 }
 
+bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    const auto attrs = context->GetAttrs();
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
+
+    if (attrs->GetAttrNum() <= OUTPUT_PADDING_INDEX) {
+        OP_LOGD(op_name, "no output_padding attr, use default value 0");
+        runInfoV2.output_padding.output_padding_d = 0;
+        runInfoV2.output_padding.output_padding_h = 0;
+        runInfoV2.output_padding.output_padding_w = 0;
+        return true;
+    }
+
+    const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
+    OP_CHECK_IF(outputPadding == nullptr, OP_LOGE(op_name, "get output_padding from context fail."), return false);
+    OP_CHECK_IF(outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM,
+                OP_LOGE(op_name, "output_padding length = %zu must be 5.", outputPadding->GetSize()), return false);
+
+    const int64_t* outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
+    std::vector<int64_t> normalized_output_padding(outputPadding->GetSize(), 0);
+    const ge::Format inputFormat = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
+    OP_CHECK_IF(!GetNCDHWShape(outputPaddingData, normalized_output_padding.data(), inputFormat),
+        OP_LOGE(op_name, "GetNCDHWShape failed for output_padding."), return false);
+
+    runInfoV2.output_padding.output_padding_d = normalized_output_padding[NCDHW_D_INDEX];
+    runInfoV2.output_padding.output_padding_h = normalized_output_padding[NCDHW_H_INDEX];
+    runInfoV2.output_padding.output_padding_w = normalized_output_padding[NCDHW_W_INDEX];
+
+    OP_LOGD(op_name, "ConvTranspose backward weight grad: output_padding_d=%d, output_padding_h=%d, output_padding_w=%d",
+            runInfoV2.output_padding.output_padding_d,
+            runInfoV2.output_padding.output_padding_h,
+            runInfoV2.output_padding.output_padding_w);
+
+    if (runInfoV2.output_padding.output_padding_d != 0 ||
+        runInfoV2.output_padding.output_padding_h != 0 ||
+        runInfoV2.output_padding.output_padding_w != 0) {
+        runInfoV2.dilation_d += runInfoV2.output_padding.output_padding_d;
+        runInfoV2.dilation_h += runInfoV2.output_padding.output_padding_h;
+        runInfoV2.dilation_w += runInfoV2.output_padding.output_padding_w;
+        OP_CHECK_IF(runInfoV2.dilation_d > DILATION_UPPER || runInfoV2.dilation_h > DILATION_UPPER || runInfoV2.dilation_w > DILATION_UPPER,
+            OP_LOGE(op_name, "dilation + output_padding exceeds upper bound %d, dilation_d=%d, dilation_h=%d, dilation_w=%d",
+                    DILATION_UPPER, runInfoV2.dilation_d, runInfoV2.dilation_h, runInfoV2.dilation_w), return false);
+        OP_LOGD(op_name, "ConvTranspose backward: added output_padding to dilation, new dilation_d=%d, dilation_h=%d, dilation_w=%d",
+                runInfoV2.dilation_d, runInfoV2.dilation_h, runInfoV2.dilation_w);
+    }
+
+    return true;
+}
 void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs* attrs, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     runInfoV2.hf32Flag = 0;
@@ -792,6 +844,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set strides attrs."), return false);
     OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set dilation attrs."), return false);
+    OP_CHECK_IF(!SetOutputPaddingAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set output_padding attrs."), return false);
 
     const gert::ContinuousVector* pads = nullptr;
     if (!ValidatePadsAttr(op_name, context->GetAttrs(), pads)) {
