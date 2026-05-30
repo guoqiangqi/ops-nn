@@ -16,6 +16,7 @@ __input__ = {
 }
 
 import numpy as np
+import en_dtypes
 
 def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pertoken_scale = None, *, dtype: int,
                                  transpose_x1: bool = False, transpose_x2: bool = False,
@@ -25,6 +26,17 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pert
     output_dtypes = kwargs['output_dtypes']
     out_dtype = output_dtypes[0]
     testcase_name = kwargs['testcase_name']
+
+    if input_deq_scale.dtype.name == "float8_e8m0":
+        deq_scale_shape = scale.shape
+        fp32_deq_scale = np.random.uniform(low=0.001, high=10, size=deq_scale_shape).astype(np.float32)
+        input_deq_scale = fp32_deq_scale.astype(en_dtypes.float8_e8m0)
+        np.save(testcase_name + "_deq_scale.npy", input_deq_scale)
+        if pertoken_scale is not None and pertoken_scale.dtype.name == "float8_e8m0":
+            pertoken_scale_shape = pertoken_scale.shape
+            fp32_pertoken_scale = np.random.uniform(low=0.001, high=10, size=pertoken_scale_shape).astype(np.float32)
+            pertoken_scale = fp32_pertoken_scale.astype(en_dtypes.float8_e8m0)
+            np.save(testcase_name + "_pertoken_scale.npy", pertoken_scale)
 
     # convert scale to uint64
     if input_deq_scale.dtype == "uint64" and pertoken_scale is None:
