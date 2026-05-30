@@ -188,26 +188,27 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
 {
     int64_t xDimNum = xShape.GetDimNum();
     int64_t expectScaleDimNum = xDimNum + 1;
-    std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum()) + " and " + std::to_string(mxScale2Shape.GetDimNum());
+    std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum()) + " and" + std::to_string(mxScale2Shape.GetDimNum());
     OP_CHECK_IF(mxScale1Shape.GetDimNum() != expectScaleDimNum || mxScale2Shape.GetDimNum() != expectScaleDimNum,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mxscale1_out and mxscale2_out", dimMsg.c_str(),
-        ("mxscale1_out and mxscale2_out shape dims must be " + std::to_string(expectScaleDimNum)).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mxscale1_out and mxscale2_out",
+            dimMsg.c_str(), ("mxscale1_out and mxscale2_out shape dims must be "
+            + std::to_string(expectScaleDimNum)).c_str()),
         return ge::GRAPH_FAILED);
 
     int64_t scaleLastIdx = expectScaleDimNum - 1;
     std::string dimMsgScale =
         Ops::Base::ToString(mxScale1Shape) + " and " + Ops::Base::ToString(mxScale2Shape);
     OP_CHECK_IF((mxScale1Shape.GetDim(scaleLastIdx) != DIGIT_TWO) || (mxScale2Shape.GetDim(scaleLastIdx) != DIGIT_TWO),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mxscale1_out and mxscale2_out", dimMsgScale.c_str(),
-        "mxscale1_out and mxscale2_out shape last dim must be 2"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mxscale1_out and mxscale2_out",
+            dimMsgScale.c_str(), "mxscale1_out and mxscale2_out shape last dim must be 2"),
         return ge::GRAPH_FAILED);
 
     int64_t dimGradX = tilingParams_.dimN * DIGIT_TWO;
     int64_t batchDimCount = xDimNum - 2;
     OP_CHECK_IF(CheckMxScale1Shape(mxScale1Shape, xShape, dimGradX, batchDimCount) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckMxScale1Shape failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckMxScale2Shape(mxScale2Shape, xShape, dimGradX, batchDimCount, expectScaleDimNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "CheckMxScale2Shape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckMxScale2Shape(mxScale2Shape, xShape, dimGradX, batchDimCount, expectScaleDimNum)
+        != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckMxScale2Shape failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -281,8 +282,8 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckMxScale2Shape(cons
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert::Shape &xShape, const gert::Shape &y1Shape,
-    const gert::Shape &y2Shape)
+ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert::Shape &xShape,
+    const gert::Shape &y1Shape, const gert::Shape &y2Shape)
 {
     int64_t xDimNum = xShape.GetDimNum();
     int64_t y1DimNum = y1Shape.GetDimNum();
@@ -314,8 +315,8 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
 
     // Check all batch dimensions match between x and y1_out
     for (int64_t i = 0; i < xDimNum - 2; i++) {
-        std::string reasonBatch = "x shape is " + Ops::Base::ToString(xShape) +
-            ", y1_out shape is " + Ops::Base::ToString(y1Shape) + ", the " + std::to_string(i) + "th dimension must match";
+        std::string reasonBatch = "x shape is " + Ops::Base::ToString(xShape) + ", y1_out shape is "
+            + Ops::Base::ToString(y1Shape) + ", the " + std::to_string(i) + "th dimension must match";
         OP_CHECK_IF(xShape.GetDim(i) != y1Shape.GetDim(i),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1_out",
             Ops::Base::ToString(y1Shape).c_str(), reasonBatch.c_str()), return ge::GRAPH_FAILED);
