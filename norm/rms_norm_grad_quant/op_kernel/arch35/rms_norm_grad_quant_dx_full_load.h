@@ -388,7 +388,7 @@ public:
             RegTensor<float> xTailReg;
             RegTensor<float> addReg;
             RegTensor<float> sumReg;
-
+            RegTensor<float> xTailRegshiftLeft;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             // 64 CHANGE dtype need check
@@ -397,7 +397,10 @@ public:
             for (uint16_t i = 0; i < curAloops; i++) {
                 LoadAndCast(xReg, xLocalAddr, pregFull, (i * colNumAlign));
                 LoadAndCast(xTailReg, xLocalAddr + V_LENGTH, pregTail, (i * colNumAlign));
-                Add(addReg, xReg, xTailReg, pregFull);
+                ShiftLefts(
+                    (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
+                    pregTail);
+                Add(addReg, xReg, xTailRegshiftLeft, pregFull);
                 ReduceSum(sumReg, addReg, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
             }
@@ -433,6 +436,7 @@ public:
         {
             RegTensor<float> xReg1;
             RegTensor<float> xReg2;
+            RegTensor<float> xReg2shiftLeft;
             RegTensor<float> addReg;
             RegTensor<float> sumReg;
 
@@ -450,7 +454,10 @@ public:
                     LoadAndCast(xReg1, xLocalAddr, pregFull, (i * colNumAlign + j * V_LENGTH));
                     LoadAndCast(
                         xReg2, xLocalAddr + colFlodNum, pregFull, (i * colNumAlign + j * V_LENGTH));
-                    Add(addReg, xReg1, xReg2, pregFull);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xReg2shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
+                        pregLoop);
+                    Add(addReg, xReg1, xReg2shiftLeft, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
