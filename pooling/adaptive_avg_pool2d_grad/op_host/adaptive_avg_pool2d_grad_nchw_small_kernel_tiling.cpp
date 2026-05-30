@@ -62,10 +62,8 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
 
-    const int64_t hInputInner =
-        Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
-    const int64_t wInputInner =
-        Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
+    const int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
+    const int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
     const int64_t highAxisInner = splitData.highAxisInner;
     const int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, transColAlign);
@@ -87,9 +85,7 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
     splitData.transOutQueBufferSize = Ops::Base::CeilAlign(transOutQueBytes, baseData.ubBlockSize);
 
     splitData.totalBufferSize =
-        BUFFER_NUM * (splitData.inputQueBufferSize +
-                      splitData.transQueBufferSize +
-                      splitData.transOutQueBufferSize);
+        BUFFER_NUM * (splitData.inputQueBufferSize + splitData.transQueBufferSize + splitData.transOutQueBufferSize);
 }
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
@@ -99,8 +95,7 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    if (kernelH * kernelW >= KERNEL_SIZE_MAX ||
-        baseData.inputNCSize < HIGH_THRESHOLD ||
+    if (kernelH * kernelW >= KERNEL_SIZE_MAX || baseData.inputNCSize < HIGH_THRESHOLD ||
         gradInputW * gradInputH < WINSIZE_THRESHOLD) {
         return false;
     }
@@ -129,8 +124,7 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsMeetTargetCoreNum()
     const int64_t tmpHOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
     const int64_t tmpHighAxisOutputOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
 
-    return tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >=
-           baseData.coreUsedForBestPerformance;
+    return tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >= baseData.coreUsedForBestPerformance;
 }
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsMeetUBSize()
@@ -206,21 +200,17 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoUBTiling()
         (gradOutputH % splitData.hOutputInner == 0) ? splitData.hOutputInner : (gradOutputH % splitData.hOutputInner);
 
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-    splitData.highAxisTail =
-        (baseData.inputNCSize % splitData.highAxisInner == 0) ?
-            splitData.highAxisInner :
-            (baseData.inputNCSize % splitData.highAxisInner);
+    splitData.highAxisTail = (baseData.inputNCSize % splitData.highAxisInner == 0) ?
+                                 splitData.highAxisInner :
+                                 (baseData.inputNCSize % splitData.highAxisInner);
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum =
-        splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
+    splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
 
-    splitData.normalCoreProcessNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
-    splitData.usedCoreNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
+    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
+    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum =
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
@@ -305,7 +295,11 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::GetWorkspaceSize()
 uint64_t AdaptiveAvgPool2dGradTilingSmallKernel::GetTilingKey() const
 {
     const int64_t outDataCount = inputData_.nX * inputData_.cX * inputData_.hX * inputData_.wX;
-    const uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    bool needInt64 =
+        (outDataCount > static_cast<int64_t>(INT32_MAX) ||
+         inputData_.hGrad * inputData_.hX > static_cast<int64_t>(INT32_MAX) ||
+         inputData_.wGrad * inputData_.wX > static_cast<int64_t>(INT32_MAX));
+    const uint32_t idxDtype = needInt64 ? TPL_INT64 : TPL_INT32;
     const uint32_t isChannelLast = 0;
     return GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxDtype, isChannelLast);
 }
@@ -317,10 +311,7 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2dGrad, AdaptiveAvgPool2dGradTilingSmallKernel, 20);
 } // namespace optiling
