@@ -77,7 +77,7 @@ inline uint64_t GetSmallNBaseK(const MatMulV3Args& args, uint64_t baseM, uint64_
     uint64_t baseKAlignValue = GetSmallNBaseKAlignValue(args);
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
-        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);;
+        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);
     return std::min(kValueAlign, kValueMax);
 }
 
@@ -256,8 +256,14 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        if (isGeluOp && IsSmallNShape(args_, opType)) {
-            AdjustSmallNTiling(opType);
+        if (isGeluOp) {
+            if (IsSmallNShape(args_, opType)) {
+                // 对GeluOpType，M大N小时，增大baseM以缓解搬运bound
+                AdjustSmallNTiling();
+            }
+            // gelu 暂时只支持Basic模板
+            fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+            l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
         }
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
@@ -295,6 +301,51 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
+}
+
+ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling) const
+{
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType != "gelu_erf" && opType != "gelu_tanh") {
+        return MatMulV3BasicAswtTiling::GetTilingData(tiling);
+    }
+
+    std::shared_ptr<FusedMatMulBasicTilingData> tilingDataPtr;
+    try {
+        tilingDataPtr = std::make_shared<FusedMatMulBasicTilingData>();
+    } catch (const std::bad_alloc& e) {
+        OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for fused tilingData");
+        return ge::GRAPH_FAILED;
+    }
+    ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
+    // M大N小时，使用workspaceGM做中转消除Padding数据，以缓解Gelu的计算Bound
+    tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_) ? 1U : 0U;
+    tiling.tilingData = tilingDataPtr;
+    tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);
+    return ret;
+}
+
+ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
+{
+    ge::graphStatus ret = MatMulV3BasicAswtTiling::PostTiling();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    auto attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if ((opType == "gelu_erf" || opType == "gelu_tanh") && NeedWorkspaceForSmallN(args_)) {
+        size_t* workspaces = context_->GetWorkspaceSizes(1);
+        OP_TILING_CHECK(workspaces == nullptr,
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
+        // Kernel indexes the GELU GM workspace with the output matrix offset, so reserve the full output area.
+        workspaces[0] += static_cast<size_t>(args_.mValue * args_.nValue * DATA_SIZE_FP32);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace fused_matmul

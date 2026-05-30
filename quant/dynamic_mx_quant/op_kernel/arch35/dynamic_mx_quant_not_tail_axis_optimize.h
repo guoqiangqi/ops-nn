@@ -183,8 +183,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
-    uint16_t rowsSingleLoop =
-        static_cast<uint16_t>(min(blockCount, static_cast<int64_t>(vfLen) / dataLen)); // 单次处理能处理的行数
+    uint16_t rowsSingleLoop = 0;
+    if (blockCount < static_cast<int64_t>(vfLen) / dataLen) {
+        rowsSingleLoop = static_cast<uint16_t>(blockCount);
+    } else {
+        rowsSingleLoop = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / dataLen);
+    } // 单次处理能处理的行数 
     uint16_t dataLenSingleLoop = rowsSingleLoop * static_cast<uint16_t>(dataLen);      // 单次处理长度
     uint16_t regLoop = Ceil(static_cast<uint16_t>(blockCount), rowsSingleLoop);        // 循环数
     uint16_t rowsTailLoop = static_cast<uint16_t>(blockCount) % rowsSingleLoop;        // 尾循环处理的行数
@@ -355,8 +359,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
     int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
 {
     constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
-    uint16_t rowsSingleLoop =
-        static_cast<uint16_t>(min(blockCount, static_cast<int64_t>(vfLen) / dataLen)); // 单次处理能处理的行数
+    uint16_t rowsSingleLoop = 0;
+    if (blockCount < static_cast<int64_t>(vfLen) / dataLen) {
+        rowsSingleLoop = static_cast<uint16_t>(blockCount);
+    } else {
+        rowsSingleLoop = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / dataLen);
+    } // 单次处理能处理的行数
     uint16_t dataLenSingleLoop = rowsSingleLoop * static_cast<uint16_t>(dataLen);      // 单次处理长度
     uint16_t regLoop = Ceil(static_cast<uint16_t>(blockCount), rowsSingleLoop);        // 循环数
     uint16_t rowsTailLoop = static_cast<uint16_t>(blockCount) % rowsSingleLoop;        // 尾循环处理的行数
@@ -462,9 +470,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
             // calcMode=1时，前面求 数的最大值，现提取指数
             AscendC::MicroAPI::And(expMaxReg, xMaxReg, infForXReg, mask);
-
             AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMaxReg, zeroReg, mask);
+           
             if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
                 AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
                 AscendC::MicroAPI::Sub(expMaxReg, xMaxReg, subNumForScale, mask);
@@ -509,7 +516,6 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             maskNum = static_cast<uint32_t>(dataLen);
             mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
             AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMaxReg, zeroReg, mask);
             if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
                 AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
                 AscendC::MicroAPI::Select<calcTypeInt>(expMaxReg, fp4MaxExpReg, expMaxReg, invalidDataMask);
@@ -518,7 +524,6 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         }
         AscendC::MicroAPI::ShiftRights(mxScaleReg, expMaxReg, this->shrNum_, mask);
         AscendC::MicroAPI::Select<calcTypeInt>(mxScaleReg, mxScaleReg, fp8NanRegTensor, infMask);
-        AscendC::MicroAPI::Select<calcTypeInt>(mxScaleReg, mxScaleReg, zeroReg, zeroMask);
         if constexpr (IsSame<T, half>::value) {
             AscendC::MicroAPI::Pack(fp16MxScale, mxScaleReg);
             AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
@@ -529,6 +534,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         AscendC::MicroAPI::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
 
         // 求1/scale
+        AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMaxReg, zeroReg, mask);
         AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMaxReg, biasRegTensor, mask);
         AscendC::MicroAPI::Sub(scaleReprocal, biasRegTensor, expMaxReg, mask);
         AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);

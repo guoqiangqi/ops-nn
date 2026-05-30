@@ -182,14 +182,6 @@ static inline bool CheckAddbmmFormat(const aclTensor* batch1, const aclTensor* b
     return true;
 }
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
-}
-
 static aclnnStatus CheckInputParams(
     const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
     const aclScalar* alpha, const aclTensor* out, int8_t cubeMathType)
@@ -229,6 +221,7 @@ static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const ac
     // 获取self的第2维度和mat2的最后1维度作为输出shape
     op::Shape outShape = {selfShape.GetDim(1), mat2Shape.GetDim(2)};
     auto out = executor->AllocTensor(outShape, self->GetDataType());
+    OP_CHECK_NULL(out, return nullptr);
     OP_LOGI("Returning an empty tensor without actually doing calculation");
     return out;
 }
@@ -239,7 +232,9 @@ const aclTensor* addBmmProcessBroadcastSelf(
     std::vector<int64_t> tensorShape{(batch1->GetViewShape())[SECOND_DIM], (batch2->GetViewShape())[THIRD_DIM]};
     int64_t tensorSize = tensorShape.size();
     auto outShape = executor->AllocIntArray(tensorShape.data(), tensorSize);
+    OP_CHECK_NULL(outShape, return nullptr);
     auto out = l0op::BroadcastTo(self, outShape, executor);
+    OP_CHECK_NULL(out, return nullptr);
     return out;
 }
 
@@ -250,9 +245,9 @@ static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScal
     if (self != nullptr && self->GetDataType() == op::DataType::DT_BF16) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
     }
-    CHECK_RET(selfContiguous != nullptr, nullptr);
+    OP_CHECK_NULL(selfContiguous, return nullptr);
     const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
-    CHECK_RET(mulOut != nullptr, nullptr);
+    OP_CHECK_NULL(mulOut, return nullptr);
     return mulOut;
 }
 
@@ -494,6 +489,9 @@ aclnnStatus aclnnAddbmmGetWorkspaceSize(
     const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAddbmm, DFX_IN(self, batch1, batch2, beta, alpha, cubeMathType), DFX_OUT(out));
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 参数检查
     auto ret = CheckInputParams(self, batch1, batch2, beta, alpha, out, cubeMathType);

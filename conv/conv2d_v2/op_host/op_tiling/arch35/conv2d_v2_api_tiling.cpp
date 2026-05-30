@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "conv2d_v2_api_tiling.h"
 #include <cstdint>
 #include <algorithm>
 #include <set>
@@ -20,11 +21,12 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
-#include "conv2d_v2_api_tiling.h"
+#include "common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
 using namespace conv_tiling_algo_bb;
+using namespace optiling::conv_ops_tiling;
 using namespace std;
 #define UNUSED __attribute__((unused))
 
@@ -715,7 +717,7 @@ bool Conv2dTiling::CheckAttrBeforeCoreBind()
     if (attrInfo.padLeft < 0 || attrInfo.padRight < 0 ||
         attrInfo.padTop < 0 || attrInfo.padBottom < 0) {
         OP_LOGE(nodeType,
-            "Illlegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, which must >= 0.",
+            "Illegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, which must >= 0.",
             attrInfo.padTop, attrInfo.padBottom, attrInfo.padLeft, attrInfo.padRight);
         return false;
     }
@@ -934,7 +936,7 @@ bool Conv2dTiling::CheckAlgorithmLimit()
 {
     if (attrInfo.groups > 1 && isC04Flag) {
         // group conv2d currently not support c04 mode
-        OP_LOGE(nodeType, "not support C04 mode in group Conv.");
+        OP_LOGE(nodeType, "not support C04 mode in group conv.");
         return false;
     }
 
@@ -991,7 +993,7 @@ bool Conv2dTiling::CheckFixpipeLimits()
     uint64_t fixpipeLoop2DstStride = static_cast<uint64_t>(shapeInfo.orgHo) * shapeInfo.orgWo;
     if (descInfo.fMapType.format == ConvFormat::NCHW && fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
         OP_LOGE(nodeType, 
-            "Output shape not satisfy Fixpipe's limits: hout(%ld)*wout(%ld)=%lu, which must <= %lu",
+            "Output shape does not satisfy Fixpipe's limits: hout(%ld)*wout(%ld)=%lu, which must <= %lu",
             shapeInfo.orgHo, shapeInfo.orgWo, fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
         return false;
     }
@@ -1002,7 +1004,7 @@ bool Conv2dTiling::CheckFixpipeLimits()
     if (descInfo.fMapType.format == ConvFormat::NHWC && outputOrder == static_cast<int8_t>(OutputOrder::HW) &&
         fixpipeLoop3DstStride > fixpipeLoop3DstStrideLimit) {
         OP_LOGE(nodeType,
-            "Output shape not satisfy Fixpipe's limits: wout(%lu)*cout(%lu)=%lu, which must <= %lu",
+            "Output shape does not satisfy Fixpipe's limits: wout(%lu)*cout(%lu)=%lu, which must <= %lu",
             shapeInfo.orgWo, shapeInfo.orgCo, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
         return false;
     }
@@ -1016,7 +1018,7 @@ bool Conv2dTiling::CheckDataCopyLimits()
     uint64_t loadAL1loop1SrcStride = shapeInfo.orgHi * shapeInfo.orgWi * DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
     if (descInfo.fMapType.format == ConvFormat::NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
         OP_LOGE(nodeType, 
-            "Fmap shape not satisfy DataCopy's limits: hin(%ld)*win(%ld)*typesize(%u)=%lu, must <= %lu",
+            "Fmap shape does not satisfy DataCopy's limits: hin(%ld)*win(%ld)*datatype size(%u)=%lu, must <= %lu",
             shapeInfo.orgHi, shapeInfo.orgWi, DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
             loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
         return false;
@@ -1048,9 +1050,18 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
     fmapUsedL1Size = AlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, C0_SIZE) * innerBatch;
 
     uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
+    std::vector<int64_t> xShape = {shapeInfo.singleBatch, shapeInfo.orgCi, shapeInfo.orgHi, shapeInfo.orgWi};
+    std::vector<int64_t> filterShape = {shapeInfo.orgCo, shapeInfo.orgCi, shapeInfo.orgkH, shapeInfo.orgkW};
     if (minL1LoadSize > platformInfo.l1Size) {
-        OP_LOGD(nodeType, "KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
-            minL1LoadSize, platformInfo.l1Size);
+        if (platformInfo.npuArch == NpuArch::DAV_5102) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeType.c_str(), "x, filter",
+                VectorsToString(std::vector<std::vector<int64_t>>{xShape, filterShape}, IntToString<int64_t>).c_str(),
+                FormatString("KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+                    minL1LoadSize, platformInfo.l1Size).c_str());
+        } else {
+            OP_LOGD(nodeType, "%s AscendC: KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+                nodeType.c_str(), minL1LoadSize, platformInfo.l1Size);
+        }
         return false;
     }
     return true;
@@ -1060,6 +1071,12 @@ bool Conv2dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
         this->isDmaFlag = true;
+        if (platformInfo.npuArch == NpuArch::DAV_5102) {
+            OP_LOGE(nodeType,
+                "Conv2d does not support DMA mode. "
+                "Please adjust the parameters to satisfy Load3D constraints (see above error details).");
+            return false;
+        }
     }
 
     if (!CheckDataCopyLimits()) {

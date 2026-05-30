@@ -31,6 +31,7 @@
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
 #include "op_api/aclnn_util.h"
+#include "aclnn_kernels/reshape.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -39,6 +40,8 @@ extern "C" {
 
 static constexpr size_t MIN_INPUT_DIM_NUM = 1;
 static constexpr size_t MAX_INPUT_DIM_MUM = 8;
+static constexpr size_t MIN_INDICES_FOR_SORTED = 32;
+static constexpr size_t MIN_UPDATES_FOR_SORTED = 512;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
@@ -53,8 +56,14 @@ static const std::initializer_list<op::DataType> NULL_SUPPORT_LIST = {};
 static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
+static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
+    int64_t indexSize = static_cast<int64_t>(indices->Size());
+    int64_t updatesSize = static_cast<int64_t>(updates->Size());
+    if (indexSize <= MIN_INDICES_FOR_SORTED && updatesSize <= MIN_UPDATES_FOR_SORTED) {
+        return false;
+    }
+
     int64_t deterministicValue = 0;
     rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != RT_ERROR_NONE) {
@@ -204,13 +213,22 @@ static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
     auto indexSize = static_cast<int64_t>(indices->Size());
     const aclTensor* scatterAddRes = nullptr;
     if (indexSize > 1) {
-        // 直接对 indices 排序，输出 indices 类型与输入相同
-        auto indicesType = indices->GetDataType();
-        auto sortResult = l0op::Sort(indices, -1, false, true, indicesType, executor);
+        auto indicesFlat = l0op::Reshape(indices, {-1}, executor);
+        CHECK_RET(indicesFlat != nullptr, nullptr);
+        auto indicesType = indicesFlat->GetDataType();
+        auto indicesShape = indices->GetViewShape();
+
+        auto sortResult = l0op::Sort(indicesFlat, -1, false, true, indicesType, executor);
         auto sortIdxOut = std::get<0>(sortResult);
         auto posIdx = std::get<1>(sortResult);
         CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
-        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOut, posIdx, "add", executor);
+
+        auto sortIdxOutReshape = l0op::Reshape(sortIdxOut, indicesShape, executor);
+        CHECK_RET(sortIdxOutReshape != nullptr, nullptr);
+        auto posIdxReshape = l0op::Reshape(posIdx, indicesShape, executor);
+        CHECK_RET(posIdxReshape != nullptr, nullptr);
+
+        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOutReshape, posIdxReshape, "add", executor);
     } else {
         // indexSize == 1 时，不需要 Sort，直接使用原始 indices
         const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
@@ -263,7 +281,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
          const aclTensor* scatterAddResFloat = nullptr;
-        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat)) {
+        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat, indicesContiguous, updatesContiguousFloat)) {
             scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(
                 varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, uniqueExecutor.get());
         } else {
@@ -279,7 +297,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous)) {
+        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous, indicesContiguous, updatesContiguous)) {
             scatterAddRes = DoScatterAddWithSortedForTfScatterAdd(
                 varRefContiguous, indicesContiguous, updatesContiguous, uniqueExecutor.get());
         } else {

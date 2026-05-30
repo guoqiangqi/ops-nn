@@ -205,7 +205,7 @@ struct ConvPreProcess {
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
                     uint64_t biasLoadNum = self->ctx.singleCoreCo;
                     if constexpr (Intf::groupOptPreloadFlag) {
-                        biasLoadNum = self->ctx.convTilingData->convApiTiling.orgCo;
+                        biasLoadNum *= self->ctx.singleGroupOpt;
                     }
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm,
                         biasLoadNum, 0);
@@ -214,15 +214,13 @@ struct ConvPreProcess {
                 }
                 if (self->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag) {
                     if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
-                        if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
-                            event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
-                            SetFlag<HardEvent::FIX_MTE2>(eventId);
-                            WaitFlag<HardEvent::FIX_MTE2>(eventId);
-                        }
+                        event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
+                        SetFlag<HardEvent::FIX_MTE2>(eventId);
+                        WaitFlag<HardEvent::FIX_MTE2>(eventId);
                     }
                     uint64_t scaleLoadNum = self->ctx.singleCoreCo;
                     if constexpr (Intf::groupOptPreloadFlag) {
-                        scaleLoadNum = self->ctx.convTilingData->convApiTiling.orgCo;
+                        scaleLoadNum *= self->ctx.singleGroupOpt;
                     }
                     if (self->ctx.enableVectorQuant) {
                         self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
@@ -256,6 +254,11 @@ struct ConvPreProcess {
                                     self->ctx.reluWeight1GM, scaleLoadNum, 0);
                             }
                         }
+                    }
+                    if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
+                        event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::MTE2_FIX));
+                        SetFlag<HardEvent::MTE2_FIX>(eventId);
+                        WaitFlag<HardEvent::MTE2_FIX>(eventId);
                     }
                 }
             }
