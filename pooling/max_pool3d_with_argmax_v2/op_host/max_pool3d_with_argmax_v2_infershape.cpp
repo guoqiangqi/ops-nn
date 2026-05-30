@@ -20,7 +20,6 @@
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include <string>
-#include "common_dtype.h"
 
 using namespace ge;
 
@@ -88,8 +87,8 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto indices_dtype = indices_td->GetDataType();
     OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
     OP_CHECK_IF(input_format != FORMAT_ND && input_format != FORMAT_NCDHW && input_format != FORMAT_NDHWC,
-             OP_LOGE(context->GetNodeName(), "format only supports ND, NCDHW, NDHWC"),
-             return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "format only supports ND, NCDHW, NDHWC"),
+        return GRAPH_FAILED);
 
     size_t param_d_dim = PARAM_D_DIM;
     size_t param_h_dim = PARAM_H_DIM;
@@ -103,30 +102,36 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
 
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
     OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    std::string errMsg4Ksize = optiling::ConcatString("Length of ksize ", ksize->GetSize(), " must be 3!");
+    std::string errMsg4Ksize = std::string("Length of ksize ") + std::to_string(ksize->GetSize()) + " must be 3!";
     OP_CHECK_IF(ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Ksize.c_str()), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "%s", errMsg4Ksize.c_str()),
+        return GRAPH_FAILED);
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OPS_CHECK_NULL_WITH_CONTEXT(context, strides);
-    std::string errMsg4Strides = optiling::ConcatString("Length of strides ", strides->GetSize(), " must be 3!");
+    std::string errMsg4Strides = std::string("Length of strides ") + std::to_string(strides->GetSize()) +
+        " must be 3!";
     OP_CHECK_IF(strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Strides.c_str()), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "%s", errMsg4Strides.c_str()),
+        return GRAPH_FAILED);
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
 
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, pads);
-    std::string errMsg4Pads = optiling::ConcatString("Length of pads ", pads->GetSize(), " must be 3!");
+    std::string errMsg4Pads = std::string("Length of pads ") + std::to_string(pads->GetSize()) + " must be 3!";
     OP_CHECK_IF(pads->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Pads.c_str()), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "%s", errMsg4Pads.c_str()),
+        return GRAPH_FAILED);
     auto pads_data = static_cast<const int64_t*>(pads->GetData());
 
     auto dilation = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_DILATION);
     OPS_CHECK_NULL_WITH_CONTEXT(context, dilation);
-    std::string errMsg4Dilation = optiling::ConcatString("Length of dilation ", dilation->GetSize(), " must be 3!");
+    std::string errMsg4Dilation = std::string("Length of dilation ") + std::to_string(dilation->GetSize()) +
+        " must be 3!";
     OP_CHECK_IF(dilation->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Dilation.c_str()), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "%s", errMsg4Dilation.c_str()),
+        return GRAPH_FAILED);
     auto dilation_data = static_cast<const int64_t*>(dilation->GetData());
 
     auto ceil_mode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
@@ -141,7 +146,7 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
         input_h_dim = input_h_dim - 1;
         input_w_dim = input_w_dim - 1;
     }
-    
+
     const gert::Shape* in_shape = context->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     gert::Shape* out_max_shape = context->GetOutputShape(INDEX_OUT_MAX);
@@ -166,20 +171,26 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     for (size_t i = 0; i < dim_num; i++) {
         int64_t input_dim = in_shape->GetDim(i);
         if (i == input_d_dim) {
-            int64_t param[PARAM_NUM] = {ksize_data[param_d_dim], strides_data[param_d_dim], pads_data[param_d_dim],
-                                        dilation_data[param_d_dim]};
+            int64_t param[PARAM_NUM] = {
+                ksize_data[param_d_dim], strides_data[param_d_dim], pads_data[param_d_dim],
+                dilation_data[param_d_dim]
+            };
             UpdateMaxShape(param, *ceil_mode, input_dim, max_dim);
             out_max_shape->SetDim(i, max_dim);
             out_indices_shape->SetDim(i, max_dim);
         } else if (i == input_h_dim) {
-            int64_t param[PARAM_NUM] = {ksize_data[param_h_dim], strides_data[param_h_dim], pads_data[param_h_dim],
-                                        dilation_data[param_h_dim]};
+            int64_t param[PARAM_NUM] = {
+                ksize_data[param_h_dim], strides_data[param_h_dim], pads_data[param_h_dim],
+                dilation_data[param_h_dim]
+            };
             UpdateMaxShape(param, *ceil_mode, input_dim, max_dim);
             out_max_shape->SetDim(i, max_dim);
             out_indices_shape->SetDim(i, max_dim);
         } else if (i == input_w_dim) {
-            int64_t param[PARAM_NUM] = {ksize_data[param_w_dim], strides_data[param_w_dim], pads_data[param_w_dim],
-                                        dilation_data[param_w_dim]};
+            int64_t param[PARAM_NUM] = {
+                ksize_data[param_w_dim], strides_data[param_w_dim], pads_data[param_w_dim],
+                dilation_data[param_w_dim]
+            };
             UpdateMaxShape(param, *ceil_mode, input_dim, max_dim);
             out_max_shape->SetDim(i, max_dim);
             out_indices_shape->SetDim(i, max_dim);
