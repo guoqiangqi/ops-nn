@@ -405,21 +405,21 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
 
     if (!CheckType(x1->GetDataType(), EIGHT_BIT_FLOAT_INPUT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
-            op::ToString(EIGHT_BIT_FLOAT_INPUT_LIST).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
+                                              std::string("The dtype of x1 must be within the range ") +
+                                                  op::ToString(EIGHT_BIT_FLOAT_INPUT_LIST).GetString());
         return false;
     };
     if (!CheckType(x2->GetDataType(), FOUR_BIT_FLOAT_INPUT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
-            op::ToString(FOUR_BIT_FLOAT_INPUT_LIST).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
+                                              std::string("The dtype of x2 must be within the range ") +
+                                                  op::ToString(FOUR_BIT_FLOAT_INPUT_LIST).GetString());
         return false;
     };
     if (!CheckType(out->GetDataType(), Y_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "out", op::ToString(out->GetDataType()).GetString(),
-            op::ToString(Y_SUPPORT_LIST).GetString());
+            std::string("The dtype of out must be within the range ") + op::ToString(Y_SUPPORT_LIST).GetString());
         return false;
     };
 
@@ -432,15 +432,15 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
             return false;
         }
         if (!CheckType(x2Scale->GetDataType(), Y_SUPPORT_LIST)) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-                op::ToString(Y_SUPPORT_LIST).GetString());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
+                                                  std::string("The dtype of x2Scale must be within the range ") +
+                                                      op::ToString(Y_SUPPORT_LIST).GetString());
             return false;
         };
         if (!CheckType(yScale->GetDataType(), Y_SCALE_SUPPORT_LIST)) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                kOpName, "yScale", op::ToString(yScale->GetDataType()).GetString(),
-                op::ToString(Y_SCALE_SUPPORT_LIST).GetString());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "yScale", op::ToString(yScale->GetDataType()).GetString(),
+                                                  std::string("The dtype of yScale must be within the range ") +
+                                                      op::ToString(Y_SCALE_SUPPORT_LIST).GetString());
             return false;
         };
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
@@ -448,9 +448,9 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
         if (bias != nullptr) {
             // 检查1：bias 类型必须在 Y_SUPPORT_LIST 中
             if (!CheckType(bias->GetDataType(), Y_SUPPORT_LIST)) {
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
-                    op::ToString(Y_SUPPORT_LIST).GetString());
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
+                                                      std::string("The dtype of bias must be within the range ") +
+                                                          op::ToString(Y_SUPPORT_LIST).GetString());
                 return false;
             };
             // 检查2：bias dtype 必须与 out dtype 一致
