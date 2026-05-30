@@ -24,6 +24,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "log/log.h"
 
 using namespace op;
 using Ops::NN::IsTransposeLastTwoDims;

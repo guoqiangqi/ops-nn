@@ -27,6 +27,7 @@
 #include "opdev/platform.h"
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
+#include "log/log.h"
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
