@@ -397,8 +397,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     int64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
     int64_t dxDtypeSize = 1;
     int64_t numColAlignFullLoad =
-        CeilDiv(cols_ * dyDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
-    int64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<uint64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
+        CeilDiv(cols_ * dyDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
+    int64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
     int64_t numColAlign2VL =
         CeilDiv(cols_ * FLOATBYTESIZE, static_cast<int64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
     uint32_t powerFactor = 1;
