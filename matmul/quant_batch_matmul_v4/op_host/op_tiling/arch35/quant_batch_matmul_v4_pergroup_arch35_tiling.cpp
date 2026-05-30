@@ -71,6 +71,13 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CalcDequantTiling(
 
 ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
 {
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
+        
     isUbQuant_ = true;
     InitCompileInfo();
     SetTransAttr(trans_);
@@ -128,12 +135,6 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
 
 ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::PostTiling()
 {
-    // OP_TILING_CHECK(
-    //     context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-    //     CUBE_INNER_ERR_REPORT(
-    //         inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
-    //         context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
-    //     return ge::GRAPH_FAILED);
     ge::graphStatus ret = QuantBatchMatmulV3BasicTiling::PostTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
