@@ -31,7 +31,8 @@ constexpr uint64_t SMALL_N_BASE_M_LARGE = 1024UL;
 constexpr uint64_t SMALL_N_BASE_M_MEDIUM = 512UL;
 constexpr uint64_t SMALL_N_BASE_M_SMALL = 256UL;
 constexpr uint64_t ADD_MUL_SMALL_N_LIMIT = 32UL;
-constexpr uint64_t ADD_MUL_BASE_M = 1024UL;
+constexpr uint64_t ADD_MUL_BASE_M_LARGE = 1024UL;
+constexpr uint64_t ADD_MUL_BASE_M_SMALL = 512UL;
 
 inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
@@ -49,7 +50,10 @@ inline bool NeedWorkspaceForSmallN(const MatMulV3Args& args, const string& opTyp
 inline uint64_t GetSmallNBaseM(const MatMulV3Args& args, string opType)
 {
     if(opType == "add" || opType == "mul"){
-        return ADD_MUL_BASE_M;
+        if(args.aType == ge::DT_FLOAT){
+            return ADD_MUL_BASE_M_SMALL;
+        }
+        return ADD_MUL_BASE_M_LARGE;
     }
     if (args.kValue >= SMALL_N_BASE_M_SMALL_K_MIN) {
         return SMALL_N_BASE_M_SMALL;
@@ -73,7 +77,7 @@ inline uint64_t GetSmallNBaseK(const MatMulV3Args& args, uint64_t baseM, uint64_
     uint64_t baseKAlignValue = GetSmallNBaseKAlignValue(args);
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
-        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);
+        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);;
     return std::min(kValueAlign, kValueMax);
 }
 
@@ -160,7 +164,9 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
     // Spread tail tiles across M and N until the remaining work can occupy available AICs.
     while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum) {
         runInfo_.tailInfo.mCnt += 1UL;
-        if (runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
+        uint64_t nSubTileSize = runInfo_.baseN / (runInfo_.tailInfo.nCnt + 1UL);
+        if (nSubTileSize >= BASIC_BLOCK_SIZE_16 &&
+            runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
             runInfo_.tailInfo.nCnt += 1UL;
         }
     }
@@ -188,7 +194,7 @@ void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
     const uint64_t tileCnt = GetSmallNTileCnt(args_, runInfo_.baseM, runInfo_.baseN);
     const uint64_t tailCnt = tileCnt <= compileInfo_.aicNum ? 0UL : tileCnt % compileInfo_.aicNum;
     UpdateSmallNTailInfo(tailCnt);
-    runInfo_.usedCoreNum = std::min(tileCnt, compileInfo_.aicNum);
+    runInfo_.usedCoreNum = std::min(tileCnt, static_cast<uint64_t>(compileInfo_.aicNum));
 }
 
 void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
