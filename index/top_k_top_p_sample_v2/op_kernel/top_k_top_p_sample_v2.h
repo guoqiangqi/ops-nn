@@ -55,6 +55,7 @@ public:
     {
         if (g_coreType == AscendC::AIC){
             return;
+            
         }
 
         for (int32_t processRowCount = 0; processRowCount < this->rtCoreRowNum; processRowCount++) {
