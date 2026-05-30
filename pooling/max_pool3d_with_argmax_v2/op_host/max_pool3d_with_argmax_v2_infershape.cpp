@@ -20,6 +20,7 @@
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include <string>
+
 using namespace ge;
 
 namespace ops
