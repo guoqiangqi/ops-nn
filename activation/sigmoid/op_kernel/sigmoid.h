@@ -24,37 +24,27 @@ namespace MySigmoid {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
-
-template <uint32_t schMode>
+template <uint64_t BUFFER_NUM>
 class KernelSigmoid {
 public:
     __aicore__ inline KernelSigmoid() {};
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
-        uint64_t tailBlockNum);
+        GM_ADDR x, GM_ADDR y, const SigmoidTilingData* tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute();
-    __aicore__ inline void ComputePoly();
 
 private:
-    TPipe pipe;
+    TPipe* pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     
     TBuf<QuePosition::VECCALC> tmpCommon;
-    // 专门用于类型转换的 buffer (bf16/fp16 -> float)
     TBuf<QuePosition::VECCALC> tmpForCast;
-    // 用于 需要类型转换 计算路径中的 1.0 (float)
-    LocalTensor<float> ones_float;
-    // 用于 保持原类型 计算路径中的 1.0
-    LocalTensor<DTYPE_X> ones;
 
     GlobalTensor<DTYPE_X> xGm;
     GlobalTensor<DTYPE_Y> yGm;
@@ -65,113 +55,121 @@ private:
     uint64_t processDataNum;
 };
 
-template <uint32_t schMode>
-__aicore__ inline void KernelSigmoid<schMode>::Init(
-    GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
-    uint64_t tailBlockNum)
+template <uint64_t BUFFER_NUM>
+__aicore__ inline void KernelSigmoid<BUFFER_NUM>::Init(
+    GM_ADDR x, GM_ADDR y, const SigmoidTilingData* tilingData, TPipe* pipeIn)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
     uint64_t coreId = GetBlockIdx();
-    uint64_t globalBufferIndex = bigCoreDataNum * coreId;
-    this->tileDataNum = tileDataNum;
+    uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+    this->tileDataNum = tilingData->tileDataNum;
 
-    if (coreId < tailBlockNum) {
-        this->coreDataNum = bigCoreDataNum;
-        this->tileNum = finalBigTileNum;
-        this->tailDataNum = bigTailDataNum;
+    if (coreId < tilingData->tailBlockNum) {
+        this->coreDataNum = tilingData->bigCoreDataNum;
+        this->tileNum = tilingData->finalBigTileNum;
+        this->tailDataNum = tilingData->bigTailDataNum;
     } else {
-        this->coreDataNum = smallCoreDataNum;
-        this->tileNum = finalSmallTileNum;
-        this->tailDataNum = smallTailDataNum;
-        globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+        this->coreDataNum = tilingData->smallCoreDataNum;
+        this->tileNum = tilingData->finalSmallTileNum;
+        this->tailDataNum = tilingData->smallTailDataNum;
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (tilingData->coreId - tilingData->tailBlockNum);
     }
 
     xGm.SetGlobalBuffer((__gm__ DTYPE_X*)x + globalBufferIndex, this->coreDataNum);
     yGm.SetGlobalBuffer((__gm__ DTYPE_Y*)y + globalBufferIndex, this->coreDataNum);
 
-    pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_X));
-    pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_Y));
+    this->pipe = pipeIn;
+    pipe->InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_X));
+    pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_Y));
 
-    if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || std::is_same_v<DTYPE_X, half>) { 
-        // 这里的条件包含了 bf16，或者特定情况下的 fp16，都需要 cast 为 float 计算
-        pipe.InitBuffer(tmpForCast, tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpCommon, tileDataNum * sizeof(float));
-        ones_float = tmpCommon.Get<float>();
+    if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || std::is_same_v<DTYPE_X, half> || std::is_same_v<DTYPE_X, int16_t>) { 
+        pipe->InitBuffer(tmpForCast, tileDataNum * sizeof(float));
+        pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(float));
+        LocalTensor<float> oneLocal = tmpCommon.Get<float>();
         
-        constexpr float one_val = 1.0f;
-        Duplicate(ones_float, one_val, tileDataNum); // 初始化浮点数 1.0, 用于最后取倒数
+        Duplicate(oneLocal, 1.0f, tileDataNum);
     } else if constexpr (std::is_same_v<DTYPE_X, float>){ 
-        // 直接使用原类型计算 (fp16 / fp32)
-        pipe.InitBuffer(tmpCommon, tileDataNum * sizeof(DTYPE_X));
-        ones = tmpCommon.Get<DTYPE_X>();
+        pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(float));
+        LocalTensor<float> oneLocal = tmpCommon.Get<float>();
         
-        DTYPE_X one_val = static_cast<DTYPE_X>(1.0f); // DTYPE_X 可能为half， half不是基础数据类型，不支持constexpr
-        Duplicate(ones, one_val, tileDataNum);
+        Duplicate(oneLocal, 1.0f, tileDataNum);
+    } else if constexpr (std::is_same_v<DTYPE_X, int8_t> || std::is_same_v<DTYPE_X, uint8_t>) { 
+        pipe->InitBuffer(tmpForCast, tileDataNum * sizeof(half));
+        pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(half));
+        LocalTensor<half> oneLocal = tmpCommon.Get<half>();
+        
+        Duplicate(oneLocal, static_cast<half>(1.0f), tileDataNum);
     }
 }
 
-template <uint32_t schMode>
-__aicore__ inline void KernelSigmoid<schMode>::CopyIn(int32_t progress)
+template <uint64_t BUFFER_NUM>
+__aicore__ inline void KernelSigmoid<BUFFER_NUM>::CopyIn(int32_t progress)
 {
     LocalTensor<DTYPE_X> xLocal = inQueueX.AllocTensor<DTYPE_X>();
     DataCopy(xLocal, xGm[progress * this->tileDataNum], this->processDataNum);
     inQueueX.EnQue(xLocal);
 }
 
-template <uint32_t schMode>
-__aicore__ inline void KernelSigmoid<schMode>::CopyOut(int32_t progress)
+template <uint64_t BUFFER_NUM>
+__aicore__ inline void KernelSigmoid<BUFFER_NUM>::CopyOut(int32_t progress)
 {
     LocalTensor<DTYPE_Y> yLocal = outQueueY.DeQue<DTYPE_Y>();
     DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
     outQueueY.FreeTensor(yLocal);
 }
 
-// 标准 Sigmoid 计算 (1 / (1 + exp(-x)))
-template <uint32_t schMode>
-__aicore__ inline void KernelSigmoid<schMode>::Compute()
+template <uint64_t BUFFER_NUM>
+__aicore__ inline void KernelSigmoid<BUFFER_NUM>::Compute()
 {
     LocalTensor<DTYPE_X> xLocal = inQueueX.DeQue<DTYPE_X>();
     LocalTensor<DTYPE_Y> yLocal = outQueueY.AllocTensor<DTYPE_Y>();
 
-    // 处理 需要类型转换 情况
-    if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || 
-        std::is_same_v<DTYPE_X, half>) {
-        // 获取 float 类型的临时 buffer
+    if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || std::is_same_v<DTYPE_X, half> || 
+                    std::is_same_v<DTYPE_X, int16_t>) {
         LocalTensor<float> computeTensor = tmpForCast.Get<float>();
+        LocalTensor<float> oneLocal = tmpCommon.Get<float>();
         
         Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
 
-        // 计算 Sigmoid (float)
-        // x = -x
         Muls(computeTensor, computeTensor, -1.0f, processDataNum);
-        // x = exp(x)
         Exp(computeTensor, computeTensor, processDataNum);
-        // x = x + 1
         Adds(computeTensor, computeTensor, 1.0f, processDataNum);
-        // y = 1 / x (使用 ones_float)
-        Div(computeTensor, ones_float, computeTensor, processDataNum);
-
-        Cast(yLocal, computeTensor, RoundMode::CAST_ROUND, processDataNum);
+        Div(computeTensor, oneLocal, computeTensor, processDataNum);
+        
+        if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || std::is_same_v<DTYPE_X, half>) {
+            Cast(yLocal, computeTensor, RoundMode::CAST_ROUND, processDataNum);
+        }
+        if constexpr (std::is_same_v<DTYPE_X, int16_t>) {
+            Cast(yLocal, computeTensor, RoundMode::CAST_TRUNC, processDataNum);
+        }
 
     } else if constexpr (std::is_same_v<DTYPE_X, float>){
-        // 类型不变
-        DTYPE_X n_one_val = static_cast<DTYPE_X>(-1.0f);
-        DTYPE_X one_val = static_cast<DTYPE_X>(1.0f);
-
-        Muls(xLocal, xLocal, n_one_val, processDataNum);
+        LocalTensor<float> oneLocal = tmpCommon.Get<float>();
+        Muls(xLocal, xLocal, -1.0f, processDataNum);
         Exp(xLocal, xLocal, processDataNum);
-        Adds(xLocal, xLocal, one_val, processDataNum);
-        Div(yLocal, ones, xLocal, processDataNum);
+        Adds(xLocal, xLocal, 1.0f, processDataNum);
+        Div(yLocal, oneLocal, xLocal, processDataNum);
+    } else if constexpr (std::is_same_v<DTYPE_X, int8_t> || std::is_same_v<DTYPE_X, uint8_t>) {
+        LocalTensor<half> computeTensor = tmpForCast.Get<half>();
+        LocalTensor<half> oneLocal = tmpCommon.Get<half>();
+        
+        Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
+
+        Muls(computeTensor, computeTensor, static_cast<half>(-1.0f), processDataNum);
+        Exp(computeTensor, computeTensor, processDataNum);
+        Adds(computeTensor, computeTensor, static_cast<half>(1.0f), processDataNum);
+        Div(computeTensor, oneLocal, computeTensor, processDataNum);
+        
+        Cast(yLocal, computeTensor, RoundMode::CAST_TRUNC, processDataNum);
     }
 
     outQueueY.EnQue<DTYPE_Y>(yLocal);
     inQueueX.FreeTensor(xLocal);
 }
 
-template <uint32_t schMode>
-__aicore__ inline void KernelSigmoid<schMode>::Process()
+template <uint64_t BUFFER_NUM>
+__aicore__ inline void KernelSigmoid<BUFFER_NUM>::Process()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;

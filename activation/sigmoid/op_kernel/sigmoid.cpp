@@ -15,13 +15,32 @@
 
 #include "sigmoid.h"
 
+#define DOUBLE_BUFFER_NUM 2
+#define SINGLE_BUFFER_NUM 1
+
+enum class SigmoidTilingKey : uint32_t
+{
+    TILING_KEY_DB = 0,
+    TILING_KEY_NDB = 1,
+};
 
 template <uint32_t schMode>
 __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
      REGISTER_TILING_DEFAULT(SigmoidTilingData);
      GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
-     MySigmoid::KernelSigmoid<schMode> op; 
-     op.Init(x, y,tilingData.smallCoreDataNum,tilingData.bigCoreDataNum, tilingData.finalBigTileNum,tilingData.finalSmallTileNum, tilingData.tileDataNum,tilingData.smallTailDataNum, tilingData.bigTailDataNum,tilingData.tailBlockNum);      // 算子kernel实例初始化
-     op.Process();                       
+     AscendC::TPipe pipe;
+    // 场景1
+    if constexpr (schMode == static_cast<uint32_t>(SigmiodTilingKey::TILING_KEY_DB))
+    {
+        MySigmiod::Sigmiod<DOUBLE_BUFFER_NUM> op;
+        op.Init(x1, y, &tilingData, &pipe);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(SigmiodTilingKey::TILING_KEY_NDB))
+    {
+        MySigmiod::Sigmiod<SINGLE_BUFFER_NUM> op;
+        op.Init(x1, x2, y, &tilingData, &pipe);
+        op.Process();
+    }                       
 }
