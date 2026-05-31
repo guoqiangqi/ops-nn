@@ -25,7 +25,7 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); //supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); // supportMmadS8S4平台
 
 bool BatchMatMulV3AswBasicTiling::IsContiguousStride(StrideIndexPairs& strideIndexPairs) const
 {
@@ -70,7 +70,7 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
     uint64_t abL1TensorSize = runInfo_.baseK * runInfo_.stepKa * (runInfo_.baseM + runInfo_.baseN) * args_.aDtypeSize;
     if (args_.hasBias) {
-        abL1TensorSize +=  runInfo_.baseN * sizeof(args_.biasType);
+        abL1TensorSize += runInfo_.baseN * sizeof(args_.biasType);
     }
     if (abL1TensorSize * NUM_FOUR <= compileInfo_.l1Size) {
         runInfo_.l1BufferNum = NUM_FOUR;
@@ -112,7 +112,8 @@ void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
         isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (isBatchMatmul && !isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL_BASIC : MatMulV3ApiLevel::BASIC_LEVEL;
+    apiLevel_ =
+        (isBatchMatmul && !isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL_BASIC : MatMulV3ApiLevel::BASIC_LEVEL;
     // 1952当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
@@ -172,14 +173,11 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling)
     return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
 }
 
-uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const
-{
-    return compileInfo_.aicNum;
-}
+uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 // 待matmul负载均衡上库后合并
-void BatchMatMulV3AswBasicTiling::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                              MatMulV3RunInfo& runInfo) const
+void BatchMatMulV3AswBasicTiling::CalL1Tiling(
+    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo) const
 {
     bool isKInner = !args.isATrans || args.isBTrans;
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
@@ -192,7 +190,7 @@ void BatchMatMulV3AswBasicTiling::CalL1Tiling(const MatmulV3CompileInfo& compile
         uint64_t curKL1 = runInfo.baseK * stepK;
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
         uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
-        //表达式中的2代表让aL1/bL1仅使用一半的L1 Size，避免bank冲突
+        // 表达式中的2代表让aL1/bL1仅使用一半的L1 Size，避免bank冲突
         if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
             std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
             break;

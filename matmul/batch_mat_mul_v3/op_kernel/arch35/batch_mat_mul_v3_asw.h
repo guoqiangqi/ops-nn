@@ -24,7 +24,7 @@
 namespace BatchMatMulV3Advanced {
 
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT, 
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
     uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void BatchMatMulBasicKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
@@ -56,14 +56,13 @@ __aicore__ inline void BatchMatMulBasicKernel(
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
-    using MatmulKernel =
-        Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {},                                                // epilogue args
-        {tilingData.mL1,                                   // bs 
+        {tilingData.mL1,                                   // block scheduler args
          tilingData.nL1,
          tilingData.kL1,
          tilingData.baseM,
@@ -86,5 +85,5 @@ __aicore__ inline void BatchMatMulBasicKernel(
     MatmulKernel mm;
     mm(params);
 }
-} // namespace MatmulV3Advanced
+} // namespace BatchMatMulV3Advanced
 #endif

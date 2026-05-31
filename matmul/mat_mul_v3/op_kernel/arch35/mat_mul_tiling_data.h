@@ -88,10 +88,10 @@ struct BatchMatMulV3TilingData {
     uint32_t nL1 = 0;
     uint32_t kL1 = 0;
     uint8_t l1BufferNum = 0;
-    uint8_t ubDB = 1;        // ub默认不开db为1
-    uint32_t sliceM = 1;         // 非连续场景m轴
-    uint32_t srcNdStride = 1;    // 非连续场景m轴stride
-    uint32_t innerBatch = 1; // 非连续transpose场景内轴batch值
+    uint8_t ubDB = 1;         // ub默认不开db为1
+    uint32_t sliceM = 1;      // 非连续场景m轴
+    uint32_t srcNdStride = 1; // 非连续场景m轴stride
+    uint32_t innerBatch = 1;  // 非连续transpose场景内轴batch值
 };
 #pragma pack(pop)
 
@@ -185,8 +185,8 @@ struct BatchMatMulV3MergeBatchBasicTilingData {
 
 #pragma pack(push, 8)
 struct MatMulV3KEqZeroBasicTilingData {
-    uint64_t totalDataAmount = 1;
-    uint64_t aivNum = 1;
+    uint32_t totalDataAmount = 1;
+    uint32_t aivNum = 1;
 };
 #pragma pack(pop)
 

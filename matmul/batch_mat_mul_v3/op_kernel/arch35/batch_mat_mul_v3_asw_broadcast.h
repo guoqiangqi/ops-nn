@@ -48,7 +48,8 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBmmBroadcast>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
+        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBmmBroadcast>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
@@ -56,15 +57,14 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
-    using MatmulKernel =
-        Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
          tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // shape
         {aGM, bGM, cGM, biasGM},                                               // gm addr
         {},                                                                    // epilogue args
-        {tilingData.mL1,                                                       // bs
+        {tilingData.mL1,                                                       // block scheduler args
          tilingData.nL1,
          tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
@@ -90,5 +90,5 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     MatmulKernel mm;
     mm(params);
 }
-} // namespace MatmulV3Advanced
+} // namespace BatchMatMulV3Advanced
 #endif
