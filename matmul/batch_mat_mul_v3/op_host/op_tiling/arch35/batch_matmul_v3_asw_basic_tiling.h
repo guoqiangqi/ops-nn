@@ -24,7 +24,7 @@ using namespace matmul_v3_advanced;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 class BatchMatMulV3AswBasicTiling : public MatMulV3BaseTiling {
 public:
-    BatchMatMulV3AswBasicTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+    BatchMatMulV3AswBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3AswBasicTiling() override {};
@@ -39,7 +39,7 @@ protected:
 
     uint64_t GetNumBlocks() const override;
 
-    ge::graphStatus GetTilingData(TilingResult &tiling) const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
     bool IsTransposeNonContiguous(uint64_t idx) const;
 
     bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
@@ -48,6 +48,5 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::TENSOR_LEVEL_BASIC};
     MatMulV3FullLoad fullLoad_{MatMulV3FullLoad::NONE_FULL_LOAD};
 };
-}
-}
-
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling
