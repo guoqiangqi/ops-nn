@@ -28,7 +28,8 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" && !opType.empty()) {
+    if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" &&
+        opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
     }
     if ((opType == "gelu_erf" || opType == "gelu_tanh") && batchInfo_ != nullptr && batchInfo_->batchC > 1UL) {

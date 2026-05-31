@@ -259,7 +259,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         if (isGeluOp) {
             if (IsSmallNShape(args_, opType)) {
                 // 对GeluOpType，M大N小时，增大baseM以缓解搬运bound
-                AdjustSmallNTiling();
+                AdjustSmallNTiling(opType);
             }
             // gelu 暂时只支持Basic模板
             fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
@@ -321,7 +321,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling
     }
     ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
     // M大N小时，使用workspaceGM做中转消除Padding数据，以缓解Gelu的计算Bound
-    tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_) ? 1U : 0U;
+    tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_, opType) ? 1U : 0U;
     tiling.tilingData = tilingDataPtr;
     tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);
     return ret;
@@ -338,7 +338,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
         return ge::GRAPH_SUCCESS;
     }
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") && NeedWorkspaceForSmallN(args_)) {
+    if ((opType == "gelu_erf" || opType == "gelu_tanh") && NeedWorkspaceForSmallN(args_, opType)) {
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_TILING_CHECK(workspaces == nullptr,
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
