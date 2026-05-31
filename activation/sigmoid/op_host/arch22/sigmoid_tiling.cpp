@@ -27,7 +27,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 #define BLOCK_SIZE 32U
-const uint32_t DATA_NUM_BIT32 = 2;
+const uint32_t DATA_NUM_BIT32 = 3;
 const uint32_t DATA_NUM_BIT16 = 6;
 const uint32_t DATA_NUM_BIT8 = 6;
 const uint32_t TILE_SPLIT_NUM = 1024;

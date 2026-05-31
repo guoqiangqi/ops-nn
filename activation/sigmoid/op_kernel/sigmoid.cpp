@@ -30,17 +30,16 @@ __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
      REGISTER_TILING_DEFAULT(SigmoidTilingData);
      GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
      AscendC::TPipe pipe;
-    // 场景1
-    if constexpr (schMode == static_cast<uint32_t>(SigmiodTilingKey::TILING_KEY_DB))
+    if constexpr (schMode == static_cast<uint32_t>(SigmoidTilingKey::TILING_KEY_DB))
     {
-        MySigmiod::Sigmiod<DOUBLE_BUFFER_NUM> op;
-        op.Init(x1, y, &tilingData, &pipe);
+        MySigmoid::KernelSigmoid<DTYPE_X, DOUBLE_BUFFER_NUM> op;
+        op.Init(x, y, &tilingData, &pipe);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SigmiodTilingKey::TILING_KEY_NDB))
+    if constexpr (schMode == static_cast<uint32_t>(SigmoidTilingKey::TILING_KEY_NDB))
     {
-        MySigmiod::Sigmiod<SINGLE_BUFFER_NUM> op;
-        op.Init(x1, x2, y, &tilingData, &pipe);
+        MySigmoid::KernelSigmoid<DTYPE_X, SINGLE_BUFFER_NUM> op;
+        op.Init(x, y, &tilingData, &pipe);
         op.Process();
     }                       
 }
