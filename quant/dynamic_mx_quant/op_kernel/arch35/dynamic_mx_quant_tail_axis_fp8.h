@@ -451,6 +451,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
     {
         Reg::RegTensor<uint16_t> max16;
         Reg::RegTensor<uint32_t> max32;
+        Reg::RegTensor<uint32_t> clampedMax;
         Reg::RegTensor<uint32_t> exp32;
         Reg::RegTensor<uint32_t> man32;
         Reg::RegTensor<uint32_t> normalExp32;
@@ -493,14 +494,16 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
 
             Reg::Cast<float, T, castTraitHalf2Float>(
                 (Reg::RegTensor<float>&)max32, (Reg::RegTensor<T>&)max16, maskFloat);
-            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, maskFloat);
-            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, maskFloat);
+
+            Reg::Maxs(clampedMax, max32, 0.0001f, maskFloat);
+            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, clampedMax, expMask, maskFloat);
+            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, clampedMax, zeroRegTensor32, maskFloat);
 
             Reg::Mul(
-                (Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32,
+                (Reg::RegTensor<float>&)clampedMax, (Reg::RegTensor<float>&)clampedMax,
                 (Reg::RegTensor<float>&)invMax, maskFloat);
-            Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskFloat);
-            Reg::And(man32, max32, manMaskFP32, maskFloat);
+            Reg::ShiftRights(exp32, clampedMax, SHR_NUM_FOR_FP32, maskFloat);
+            Reg::And(man32, clampedMax, manMaskFP32, maskFloat);
 
             Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, maskFloat);
             Reg::CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, maskFloat);
