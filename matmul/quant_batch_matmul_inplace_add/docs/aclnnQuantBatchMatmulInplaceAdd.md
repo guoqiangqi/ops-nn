@@ -64,7 +64,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ## aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize
 
 - **参数说明：**
-  <table style="table-layout: fixed;width: 1507px"><colgroup>
+  <table style="undefined;table-layout: fixed;width: 1507px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 300px">
@@ -208,7 +208,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
   aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="table-layout: fixed;width: 1030px"><colgroup>
+  <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
   <col style="width: 650px">
