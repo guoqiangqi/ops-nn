@@ -131,7 +131,7 @@ public:
         uint16_t loopRow = calcRowNumSub;
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint32_t cols = static_cast<uint32_t>(colsAlignBlock_);
-        uint32_t colsAlignB32 = static_cast<uint32_t>(colsAlignB32_);
+        int64_t colsAlignB32 = colsAlignB32_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
         __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
