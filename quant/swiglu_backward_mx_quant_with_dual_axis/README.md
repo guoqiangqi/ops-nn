@@ -216,4 +216,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn调用 | [test_aclnn_swiglu_backward_mx_quant_with_dual_axis](./examples/test_aclnn_swiglu_backward_mx_quant_with_dual_axis.cpp) | 通过[aclnnSwigluBackwardMxQuantWithDualAxis](./docs/aclnnSwigluBackwardMxQuantWithDualAxis.md)接口方式调用SwigluBackwardMxQuantWithDualAxis算子。 |
+| aclnn调用 | [test_aclnn_swiglu_backward_mx_quant_with_dual_axis](./examples/arch35/test_aclnn_swiglu_backward_mx_quant_with_dual_axis.cpp) | 通过[aclnnSwigluBackwardMxQuantWithDualAxis](./docs/aclnnSwigluBackwardMxQuantWithDualAxis.md)接口方式调用SwigluBackwardMxQuantWithDualAxis算子。 |
