@@ -249,7 +249,7 @@ static bool CheckShapeValid(
             return false;
         }
     } else {
-        if (x1KDim % K_ALIGNMENT64 != 0) {
+        if (x1KDim <= 0 || static_cast<uint64_t>(x1KDim) % K_ALIGNMENT64 != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K must be a multiple of 64, now K are %ld", x1KDim);
             return false;
         }
