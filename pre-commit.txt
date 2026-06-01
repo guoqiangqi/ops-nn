@@ -1,0 +1,173 @@
+[WARNING] hook id `oat-check` uses deprecated stage names (commit) which will be removed in a future version.  run: `pre-commit migrate-config` to automatically fix this.
+[INFO] Initializing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[WARNING] repo `https://gitcode.com/pre-commit/pre-commit-hooks` uses deprecated stage names (commit, push) which will be removed in a future version.  Hint: often `pre-commit autoupdate --repo https://gitcode.com/pre-commit/pre-commit-hooks` will fix this.  if it does not -- consider reporting an issue to that repo.
+[INFO] Initializing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Installing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+trim trailing whitespace.................................................Passed
+fix end of files.........................................................Failed
+- hook id: end-of-file-fixer
+- exit code: 1
+- files were modified by this hook
+
+Fixing index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp
+Fixing index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp
+Fixing index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp
+Fixing index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h
+Fixing index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp
+
+check yaml...............................................................Passed
+check for added large files..............................................Passed
+check for merge conflicts................................................Passed
+detect private key.......................................................Passed
+check json...........................................(no files to check)Skipped
+clang-format.............................................................Failed
+- hook id: clang-format
+- files were modified by this hook
+
+Formatting [1/4] index/linear_index/tests/ut/op_kernel/test_linear_index.cpp
+Formatting [2/4] activation/ge_glu_grad_v2/tests/ut/op_kernel/test_ge_glu_grad_v2.cpp
+Formatting [3/4] index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h
+Formatting [4/4] index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp
+Formatting [1/4] index/scatter_list/op_kernel/scatter_list_transpose_large.h
+Formatting [2/4] index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling.cpp
+Formatting [3/4] index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp
+Formatting [4/4] index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp
+Formatting [1/1] index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp
+
+ruff check...........................................(no files to check)Skipped
+ruff format..........................................(no files to check)Skipped
+codespell................................................................Passed
+OAT Compliance Check.....................................................Failed
+- hook id: oat-check
+- duration: 17.88s
+- exit code: 1
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[OAT] oat-py installed successfully.
+[OAT] Running OAT scan (Python Edition) — INCREMENTAL MODE
+[OAT] Project: j_XUzT8uwu
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+====================================================================
+  OAT: Compliance issues found. Commit blocked.
+====================================================================
+
+[OAT] Found 1 compliance issue(s):
+  - Invalid File Type:       0
+  - License Header Invalid:  1
+
+[OAT] Details:
+  cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_XUzT8uwu/oat_reports/result.txt
+
+Fix the issues and recommit, or skip with:
+  git commit --no-verify
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[OAT] oat-py installed successfully.
+[OAT] Running OAT scan (Python Edition) — INCREMENTAL MODE
+[OAT] Project: j_XUzT8uwu
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_XUzT8uwu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[OAT] oat-py installed successfully.
+[OAT] Running OAT scan (Python Edition) — INCREMENTAL MODE
+[OAT] Project: j_XUzT8uwu
+[OAT] Checking 3 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (3 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_XUzT8uwu/oat_reports/result.txt
+
+All changes made by hooks:
+diff --git a/index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp b/index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp
+index 46bb39a7..cf9aad60 100644
+--- a/index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp
++++ b/index/embedding_dense_grad_v2/tests/ut/op_kernel/test_embedding_dense_grad_v2.cpp
+@@ -243,4 +243,4 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_false_false)
+     AscendC::GmFree(posIdx);
+     AscendC::GmFree(backProps);
+     AscendC::GmFree(tiling);
+-}
+\ No newline at end of file
++}
+diff --git a/index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp b/index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp
+index b79d1610..d2b3dfb5 100644
+--- a/index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp
++++ b/index/gather_elements_v2/tests/ut/op_kernel/test_gather_elements_v2.cpp
+@@ -77,4 +77,4 @@ TEST_F(gather_elements_v2_test, test_case_8_4096_1248_fp32)
+     AscendC::GmFree(index);
+     AscendC::GmFree(y);
+     AscendC::GmFree(tiling);
+-}
+\ No newline at end of file
++}
+diff --git a/index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp b/index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp
+index 83e34bc1..ed399e47 100644
+--- a/index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp
++++ b/index/index_put_with_sort/tests/ut/op_kernel/test_index_put_with_sort.cpp
+@@ -361,4 +361,4 @@ TEST_F(index_put_with_sort_test, test_case_scatter_in_core_float_true)
+     AscendC::GmFree(values);
+     AscendC::GmFree(tiling);
+     AscendC::GmFree(workspace);
+-}
+\ No newline at end of file
++}
+diff --git a/index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h b/index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h
+index 87507b72..11d3e5cc 100644
+--- a/index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h
++++ b/index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_tiling_def.h
+@@ -46,4 +46,4 @@ inline void InitLinearIndexV2TilingData(uint8_t* tiling, LinearIndexV2TilingData
+ #define GET_TILING_DATA(tiling_data, tiling_arg) \
+     LinearIndexV2TilingData tiling_data;         \
+     InitLinearIndexV2TilingData(tiling_arg, &tiling_data)
+-#endif // _FAST_OP_TEST_LINEAR_INDEX_V2_TILING_H_
+\ No newline at end of file
++#endif // _FAST_OP_TEST_LINEAR_INDEX_V2_TILING_H_
+diff --git a/index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling.cpp b/index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling.cpp
+index 6b2ea704..8ccd3a83 100644
+--- a/index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling.cpp
++++ b/index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling.cpp
+@@ -55,7 +55,7 @@ const int INPUT_3 = 3;
+ namespace optiling {
+ class ScatterAddWithSortedTiling {
+ public:
+-    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
++    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
+     ge::graphStatus Init();
+     ge::graphStatus RunKernelTiling();
+     void TilingDataPrint() const;
+diff --git a/index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp b/index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp
+index d348c272..77c67de3 100644
+--- a/index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp
++++ b/index/scatter_elements_v2/tests/ut/op_kernel/test_scatter_elements_v2.cpp
+@@ -95,4 +95,4 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
+     AscendC::GmFree(output);
+     AscendC::GmFree(workspace);
+     AscendC::GmFree(tiling);
+-}
+\ No newline at end of file
++}
