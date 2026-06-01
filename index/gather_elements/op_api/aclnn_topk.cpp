@@ -80,6 +80,8 @@ static bool CheckNotNull(const aclTensor *self, const aclTensor *values, const a
   OP_CHECK_NULL(self, return false);
   OP_CHECK_NULL(values, return false);
   OP_CHECK_NULL(indices, return false);
+
+  
   return true;
 }
 
