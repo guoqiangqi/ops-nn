@@ -139,8 +139,8 @@ ge::graphStatus ThresholdTiling::RunTiling()
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdCastDagNoValue<bfloat16_t, float>::OpDag>(*tiling);
     } else if (dType == TPL_FP16) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<half>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<half, float>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdCastDagNoValue<half, float>::OpDag>(*tiling);
     } else if (dType == TPL_FP32) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<float>::OpDag>(*tiling);

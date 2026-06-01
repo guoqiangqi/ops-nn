@@ -39,7 +39,7 @@ __global__ __aicore__ void threshold_v2(
                         std::conditional_t<dType == TPL_INT64, int64_t, void>>>>>>>;
 
     TPipe pipe;
-    if constexpr (dType == TPL_BF16) {
+    if constexpr (dType == TPL_BF16 || dType == TPL_FP16) {
         if constexpr (valueMode == TPL_HAS_VALUE) {
             ElementwiseSch<schMode, typename ThresholdCastDag<T, float>::OpDag> sch(&tilingData, &pipe);
             sch.Init(x, threshold, value, y);
