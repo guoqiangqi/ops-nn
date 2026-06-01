@@ -13,6 +13,7 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_cast.h"
 #include "aclnnop/aclnn_weight_quant_batch_matmul_v2.h"
+#include "aclnnop/aclnn_convert_weight_to_int4_pack.h"
 
 #define CHECK_RET(cond, return_expr)     \
     do {                                 \
@@ -36,12 +37,6 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     }
     return shapeSize;
 }
-
-extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack,
-    uint64_t *workspaceSize, aclOpExecutor **executor);
-
-extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-    aclrtStream stream);
 
 int Init(int32_t deviceId, aclrtStream* stream) {
     // 固定写法，资源初始化
