@@ -46,8 +46,8 @@ class SleepOp:
         if self._initialized:
             return
 
-        custom_opp = "/home/developer/Ascend/cann-9.0.0/opp/vendors/custom_nn"
-        ascend_lib = "/home/developer/Ascend/ascend-toolkit/latest/lib64"
+        custom_opp = os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp") + "/vendors/custom_nn"
+        ascend_lib = os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest") + "/lib64"
 
         # Load core libraries
         for lib in ["libascendcl.so", "libplatform.so", "libregister.so", "libruntime.so"]:

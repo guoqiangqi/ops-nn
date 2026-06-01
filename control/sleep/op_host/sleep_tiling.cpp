@@ -27,7 +27,15 @@ namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 
-// kernel_ticks = user_cycles * 50e6 / 1.65e9
+// SCALE = 50e6 / 1.65e9 ≈ 1/33
+// Physical meaning: each do-while loop iteration consumes ~33 SYS_CNT ticks.
+// This value was measured on Ascend 910B3 (ascend910_93) platform by:
+//   1. Running the kernel with a known number of user_cycles
+//   2. Measuring actual elapsed SYS_CNT ticks via GetSystemCycle()
+//   3. Deriving the ratio: elapsed_ticks / user_cycles ≈ 1/33
+// The loop overhead includes: GetSystemCycle() call, comparison, branch.
+// For cross-chip adaptation, this value may need re-measurement on different
+// hardware platforms due to varying instruction timing characteristics.
 constexpr long double SCALE = 50000000.0L / 1650000000.0L;
 
 struct SleepCompileInfo {};

@@ -21,8 +21,8 @@ import time
 
 def load_libraries():
     """Load required CANN and custom op libraries."""
-    cann_lib = "/home/developer/Ascend/ascend-toolkit/latest/lib64"
-    custom_opp_path = "/home/developer/Ascend/cann-9.0.0/opp/vendors/custom_nn"
+    cann_lib = os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest") + "/lib64"
+    custom_opp_path = os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp") + "/vendors/custom_nn"
 
     # Load core CANN libraries first
     libs_to_load = [
