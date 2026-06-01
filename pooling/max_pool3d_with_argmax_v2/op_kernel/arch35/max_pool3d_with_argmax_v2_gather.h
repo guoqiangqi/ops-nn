@@ -986,7 +986,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                         MicroAPI::RegTensor<UB_INDEXT> indexReg;
                         MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
                         UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                        __local_mem__ T2* argmaxAddrLocal = argmaxAddr + outputBase;
+                        __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(outputBase) + static_cast<T2>(wLoop * repeatsElem);
                         MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
                         MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
                         MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
@@ -1005,7 +1005,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                     MicroAPI::RegTensor<UB_INDEXT> indexReg;
                     MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
                     UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                    __local_mem__ T2* argmaxAddrLocal = argmaxAddr + outputBase;
+                    __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(outputBase) + static_cast<T2>(loopW * repeatsElem);
                     MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
                     MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
                     MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
@@ -1092,7 +1092,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 MicroAPI::RegTensor<UB_INDEXT> indexReg;
                 MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
                 UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoop * dBatchOutputStride);
                 CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
                 ProcessW(
                     computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
@@ -1107,7 +1107,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             MicroAPI::RegTensor<UB_INDEXT> indexReg;
             MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
             UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoopTimes * dBatchOutputStride);
             CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
             UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
@@ -1187,7 +1187,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                     MicroAPI::RegTensor<UB_INDEXT> indexReg;
                     MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
                     UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                    __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncDOutBase;
+                    __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncDOutBase) + static_cast<T2>(hLoop * hOutputStride);
                     CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
                     ProcessW(
                         computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
@@ -1202,7 +1202,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 MicroAPI::RegTensor<UB_INDEXT> indexReg;
                 MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
                 UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncDOutBase;
+                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncDOutBase) + static_cast<T2>(hLoopTimes * hOutputStride);
                 CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
 
                 UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncDInputBase + tailHInputOffset);
@@ -1269,7 +1269,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t wOutStrideU32 = ncBatchCount * dOutputActual * hOutputActual * wOutputActual;
     uint32_t tailNcInputOffset = static_cast<uint32_t>(ncLoopTimes) * wInputStrideU32;
     uint32_t tailNcOutputOffset = static_cast<uint32_t>(ncLoopTimes) * wOutStrideU32;
-
+    __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
     for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
         UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
         UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncLoop * wOutStrideU32);
@@ -1277,7 +1277,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
         {
             MicroAPI::RegTensor<UB_INDEXT> indexReg;
             MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-            __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncLoop * wOutStrideU32);
             CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
             ProcessW(
                 computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
@@ -1291,7 +1291,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     {
         MicroAPI::RegTensor<UB_INDEXT> indexReg;
         MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-        __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
+        __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncLoopTimes * wOutStrideU32);
         CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
 
         UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(tailNcInputOffset);
