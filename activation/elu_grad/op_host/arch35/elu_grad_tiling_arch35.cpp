@@ -18,11 +18,13 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include <iostream>
+#include <string>
 #include "../op_kernel/arch35/elu_grad_dag.h"
 #include "../op_kernel/arch35/elu_grad_struct.h"
 
 using namespace ge;
 using namespace EluGradOp;
+using namespace Ops::Base;
 
 namespace optiling {
 const int64_t ASCEND_WORKSPACE = 16777216; //16M
@@ -45,12 +47,15 @@ ge::graphStatus EluGradTiling::CalcInputDtype()
     this->gradsDtype = gradsDesc->GetDataType();
     OP_CHECK_IF(
         this->gradsDtype != ge::DT_FLOAT16 && this->gradsDtype != ge::DT_BF16 && this->gradsDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradoutput dtype not support"),
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "grads",
+            Ops::Base::ToString(this->gradsDtype).c_str(), "[DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     this->activationsDtype = activationsDesc->GetDataType();
     OP_CHECK_IF(
         this->activationsDtype != this->gradsDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "Activations dtype not equal gradoutput"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "grads, activations",
+            (Ops::Base::ToString(this->gradsDtype) + ", " + Ops::Base::ToString(this->activationsDtype)).c_str(),
+            "activations dtype must be the same as grads dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -63,10 +68,13 @@ ge::graphStatus EluGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != ge::DT_FLOAT16 && this->outputDtype != ge::DT_BF16 && this->outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradinput dtype not support"),
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
+            Ops::Base::ToString(this->outputDtype).c_str(), "[DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->outputDtype != this->gradsDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradinput dtype not the same as gradoutput"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "grads, y",
+            (Ops::Base::ToString(this->gradsDtype) + ", " + Ops::Base::ToString(this->outputDtype)).c_str(),
+            "y dtype must be the same as grads dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -87,7 +95,9 @@ ge::graphStatus EluGradTiling::CheckShape()
     const gert::Shape& outputShape = EnsureNotScalar(outStorageShape->GetStorageShape());
 
     OP_CHECK_IF(gradsShape != outputShape && gradsShape != activationsShape,
-               OP_LOGE(tilingContext->GetNodeName(), "Input grads, activations and output y shape not same"),
+               OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "grads, activations, y",
+                   (Ops::Base::ToString(gradsShape) + ", " + Ops::Base::ToString(activationsShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                   "grads, activations and y shapes must be the same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
