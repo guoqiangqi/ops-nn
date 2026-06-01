@@ -55,6 +55,7 @@ ops-nn:
       - "pooling/max_pool_grad_with_argmax_v3/*"
       - "quant/dynamic_mx_quant/*"
       - conv/common/op_host/op_tiling/arch35/*
+      - conv/conv2d_v2/op_host/config/MC62CM12A/MC62CM12AA_8_AiCore_Conv2DV2_runtime_kb.json
       - conv/conv2d_v2/op_host/op_tiling/conv2d_tiling.cpp
       - conv/conv2d_v2/op_host/op_tiling/conv2d_v2_mdc_tiling.cpp
       - conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
