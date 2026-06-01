@@ -52,7 +52,7 @@ const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的
 const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
 const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // 走先排序后取前K个值k/n的比值的阈值
 const float MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // 走先排序后取前K个值k/n的比值的阈值
-const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_NUM = 8900; // 能走到singleBlock模板的最大尾轴的值
+const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900; // bf16数据类型能走到singleBlock模板的最大尾轴的值
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
@@ -411,7 +411,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     if ((xDataType == op::DataType::DT_INT64 || xDataType == op::DataType::DT_UINT64) && 
          sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD && 
          sortDimValue >= MIN_AICPU_CALC_REG_BASE_INT64_DIM) {
-        OP_LOGD("int64 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+        OP_LOGD("int64 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
@@ -419,18 +419,19 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     // 2. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT32 || xDataType == op::DataType::DT_UINT32) && 
          sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
-        OP_LOGD("int32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+        OP_LOGD("int32 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }    
 
     // 对于bf16和float16数据, 如果singleblock的单UB无法将尾轴全部装下，则sortAndTopk性能更好
-    if ((xDataType == op::DataType::DT_BF16 || xDataType == op::DataType::DT_FLOAT16) &&
-        sortDimValue > SINGLE_BLOCK_MAX_LAST_AXIS_NUM && FLOAT16_MAX_LAST_AXIS_NUM >= sortDimValue) {
-        OP_LOGD("float16 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+    bool isBf16OrFp16Type = xDataType == op::DataType::DT_BF16 || xDataType == op::DataType::DT_FLOAT16;
+    bool isInRange = sortDimValue > SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM && FLOAT16_MAX_LAST_AXIS_NUM >= sortDimValue;
+    if (isBf16OrFp16Type && k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && isInRange) {
+        OP_LOGD("float16 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
-    // 对于float32类型, 排序轴核尾轴占比超过
+    // 对于float32类型, k值比较大SortAndTopk的性能较好
     if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT && 
         sortDimValue <= 100000 && k >= 10000) {
         OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
