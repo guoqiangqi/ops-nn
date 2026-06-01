@@ -35,7 +35,7 @@ __aicore__ inline constexpr T ceil_round(T x, T y)
     return ceil_div(x, y) * y;
 }
 
-#define relu_v3_0()                                                                                         \
+#define RELU_V3_SETUP()                                                                                     \
     int block_index = GetBlockIdx();                                                                        \
     int block_dim = GetBlockNum();                                                                          \
     constexpr int MTE_BLOCK_SIZE = 512 / sizeof(uint8_t);                                                   \
@@ -112,7 +112,7 @@ __aicore__ inline std::enable_if_t<std::is_same_v<T, bfloat16_t>> ReluV3(LocalTe
 template<typename T, typename U, typename V>
 __aicore__ inline void relu_v3(GM_ADDR x, GM_ADDR y, GM_ADDR mask, const ReluV3TilingData &tiling)
 {
-    relu_v3_0()
+    RELU_V3_SETUP()
 
     for (int i = compute_start; i < compute_end; i += MAX_TILE_SIZE)
     {
