@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file dynamic_mx_quant_tail_axis_fp8.h
  * \brief
@@ -24,8 +24,7 @@ using namespace AscendC;
 template <typename T, typename U, int64_t SCALE_ALG>
 class DynamicMxQuantTailAxisFP8 {
 public:
-    __aicore__ inline DynamicMxQuantTailAxisFP8()
-    {}
+    __aicore__ inline DynamicMxQuantTailAxisFP8() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuantTailAxisTilingData* tilingData);
     __aicore__ inline void Process();
@@ -35,14 +34,25 @@ private:
     __aicore__ inline void GetGmParams();
     __aicore__ inline void GetUbParams();
 
-    __aicore__ inline void CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
+    __aicore__ inline void CopyIn(
+        int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum,
+        int64_t ubFactorColBlockNum);
     __aicore__ inline void Compute(int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum);
-    __aicore__ inline void CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
+    __aicore__ inline void CopyOut(
+        int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum,
+        int64_t ubFactorColBlockNum);
     __aicore__ inline void ComputeMaxExpOCP(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
-    __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNum1VF, uint32_t totalScaleInUB);
-    __aicore__ inline void ComputeMaxExpcuBLAS(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
-    __aicore__ inline void ComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNumHalfVF, uint32_t totalScaleInUB);
-    __aicore__ inline void ComputeData(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF);
+    __aicore__ inline void ComputeScaleOCP(
+        __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr,
+        uint16_t LoopNum1VF, uint32_t totalScaleInUB);
+    __aicore__ inline void ComputeMaxExpcuBLAS(
+        __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
+    __aicore__ inline void ComputeScalecuBLAS(
+        __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr,
+        uint16_t LoopNumHalfVF, uint32_t totalScaleInUB);
+    __aicore__ inline void ComputeData(
+        __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+        uint16_t LoopNum2VF);
 
 private:
     TPipe pipe_;
@@ -61,36 +71,36 @@ private:
     int64_t totalCoreNum_ = 0;
     int64_t usedCoreNum_ = 0;
 
-    int64_t rowTileNum_ = 0;                // row 方向上的切核数
-    int64_t colTileNum_ = 0;                // col 方向上的切核数
-    int64_t rowNum_ = 1;                    // 合轴之后 -2 轴大小
-    int64_t colNum_ = 1;                    // 合轴之后 -1 轴大小
-    int64_t colNormalBlockNum_ = 0;         // 列方向头核处理的块数 (1 x 256)
-    int64_t colTailLen_ = 0;                // 列方向尾块长度 
-    int64_t rowNormalBlockNum_ = 0;         // 行方向头核处理的块数 (1 行)
-    int64_t rowTailLen_ = 0;                // 行方向尾块长度
-    int64_t maxUbBlockNum_ = 0;             // UB最大能放下的处理块数 (1 x 32) (8 的倍数)
+    int64_t rowTileNum_ = 0;        // row 方向上的切核数
+    int64_t colTileNum_ = 0;        // col 方向上的切核数
+    int64_t rowNum_ = 1;            // 合轴之后 -2 轴大小
+    int64_t colNum_ = 1;            // 合轴之后 -1 轴大小
+    int64_t colNormalBlockNum_ = 0; // 列方向头核处理的块数 (1 x 256)
+    int64_t colTailLen_ = 0;        // 列方向尾块长度
+    int64_t rowNormalBlockNum_ = 0; // 行方向头核处理的块数 (1 行)
+    int64_t rowTailLen_ = 0;        // 行方向尾块长度
+    int64_t maxUbBlockNum_ = 0;     // UB最大能放下的处理块数 (1 x 32) (8 的倍数)
 
     // GM Params
-    int64_t coreIdx_ = 0;                       // Core ID
-    int64_t coreColIdx_ = 0;                    // Core 处理的 GM 数据块列方向的核ID数
-    int64_t coreRowIdx_ = 0;                    // Core 处理的 GM 数据块行方向的核ID数
-    int64_t xGmOffset_ = 0;                     // Core 处理的数据块在 GM 的起始地址偏移
-    int64_t scaleGmOffet_ = 0;                  // Core 处理的数据块得到的Scale在 GM 的地址偏移
-    int64_t scaleColNum_ = 0;                   // 合轴后数据块在尾轴方向上的 scale 数量大小（偶数对齐）
+    int64_t coreIdx_ = 0;      // Core ID
+    int64_t coreColIdx_ = 0;   // Core 处理的 GM 数据块列方向的核ID数
+    int64_t coreRowIdx_ = 0;   // Core 处理的 GM 数据块行方向的核ID数
+    int64_t xGmOffset_ = 0;    // Core 处理的数据块在 GM 的起始地址偏移
+    int64_t scaleGmOffet_ = 0; // Core 处理的数据块得到的Scale在 GM 的地址偏移
+    int64_t scaleColNum_ = 0;  // 合轴后数据块在尾轴方向上的 scale 数量大小（偶数对齐）
 
     // UB Params
-    int64_t ubFactorColNum_ = 0;                // Core 处理的 GM 数据块列方向元素个数
-    int64_t ubFactorCol32BlockNum_ = 0;         // Core 处理的 GM 数据块列方向 32 长度块个数
-    int64_t ubFactorRow1BlockNum_ = 0;          // Core 处理的 GM 数据块行方向 1 长度块个数
-    int64_t ubFactorColLoopNum_ = 0;            // Core 处理的 GM 数据块列方向循环次数
-    int64_t ubFactorRowLoopNum_ = 0;            // Core 处理的 GM 数据块行方向循环次数
-    int64_t ubFactorColNormalBlockNum_ = 0;     // Core 处理的 GM 数据块搬入 UB 列方向 Normal 32 长度数据块
-    int64_t ubFactorColTailBlockNum_ = 0;       // Core 处理的 GM 数据块搬入 UB 列方向 Tail 32 长度数据块
-    int64_t ubFactorColNormalBlockLen_ = 0;     // Core 处理的 GM 数据块搬入 UB 列方向 Normal 数据块元素个数
-    int64_t ubFactorColTailBlockLen_ = 0;       // Core 处理的 GM 数据块搬入 UB 列方向 Tail 数据块元素个数
-    int64_t ubFactorRowNormalBlockNum_ = 0;     // Core 处理的 GM 数据块搬入 UB 行方向 Normal 1 长度数据块
-    int64_t ubFactorRowTailBlockNum_ = 0;       // Core 处理的 GM 数据块搬入 UB 行方向 Tail 1 长度数据块
+    int64_t ubFactorColNum_ = 0;            // Core 处理的 GM 数据块列方向元素个数
+    int64_t ubFactorCol32BlockNum_ = 0;     // Core 处理的 GM 数据块列方向 32 长度块个数
+    int64_t ubFactorRow1BlockNum_ = 0;      // Core 处理的 GM 数据块行方向 1 长度块个数
+    int64_t ubFactorColLoopNum_ = 0;        // Core 处理的 GM 数据块列方向循环次数
+    int64_t ubFactorRowLoopNum_ = 0;        // Core 处理的 GM 数据块行方向循环次数
+    int64_t ubFactorColNormalBlockNum_ = 0; // Core 处理的 GM 数据块搬入 UB 列方向 Normal 32 长度数据块
+    int64_t ubFactorColTailBlockNum_ = 0;   // Core 处理的 GM 数据块搬入 UB 列方向 Tail 32 长度数据块
+    int64_t ubFactorColNormalBlockLen_ = 0; // Core 处理的 GM 数据块搬入 UB 列方向 Normal 数据块元素个数
+    int64_t ubFactorColTailBlockLen_ = 0;   // Core 处理的 GM 数据块搬入 UB 列方向 Tail 数据块元素个数
+    int64_t ubFactorRowNormalBlockNum_ = 0; // Core 处理的 GM 数据块搬入 UB 行方向 Normal 1 长度数据块
+    int64_t ubFactorRowTailBlockNum_ = 0;   // Core 处理的 GM 数据块搬入 UB 行方向 Tail 1 长度数据块
 
     uint16_t f8Emax_ = 0;
     uint32_t dtypeMax = 0;
@@ -103,11 +113,11 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Init(
 #if (__NPU_ARCH__ == 3510)
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
-    ParseTilingData(tilingData);                // 获取TilingData数据
+    ParseTilingData(tilingData); // 获取TilingData数据
 
-    GetGmParams();                              // 计算核间GM地址偏移
+    GetGmParams(); // 计算核间GM地址偏移
 
-    GetUbParams();                              // 计算核内切分参数
+    GetUbParams(); // 计算核内切分参数
 
     pipe_.InitBuffer(inQueue_, DB_BUFFER, maxUbBlockNum_ * blockSize_ * sizeof(T));
     pipe_.InitBuffer(outQueue_, DB_BUFFER, maxUbBlockNum_ * blockSize_ * sizeof(uint8_t));
@@ -129,22 +139,26 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Init(
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::GetGmParams(){
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::GetGmParams()
+{
     coreIdx_ = GetBlockIdx();
     coreColIdx_ = coreIdx_ % colTileNum_;
     coreRowIdx_ = coreIdx_ / colTileNum_;
-    xGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * colNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT * blockSize_;
+    xGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * colNum_ +
+                 coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT * blockSize_;
     scaleColNum_ = ops::CeilDiv(ops::CeilDiv(colNum_, blockSize_), DIGIT_TWO) * DIGIT_TWO;
-    scaleGmOffet_ = coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * scaleColNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT;
+    scaleGmOffet_ =
+        coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * scaleColNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT;
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::GetUbParams(){
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::GetUbParams()
+{
     if (coreColIdx_ == colTileNum_ - 1) {
-        ubFactorCol32BlockNum_ =  ops::CeilDiv(colTailLen_, blockSize_);
+        ubFactorCol32BlockNum_ = ops::CeilDiv(colTailLen_, blockSize_);
         ubFactorColNum_ = colTailLen_;
     } else {
-        ubFactorCol32BlockNum_ =  colNormalBlockNum_ * DIGIT_EIGHT;
+        ubFactorCol32BlockNum_ = colNormalBlockNum_ * DIGIT_EIGHT;
         ubFactorColNum_ = ubFactorCol32BlockNum_ * blockSize_;
     }
 
@@ -154,21 +168,34 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::GetUbParams()
         ubFactorRow1BlockNum_ = rowNormalBlockNum_ * DIGIT_ONE;
     }
 
-    ubFactorColLoopNum_ = ops::CeilDiv(ubFactorCol32BlockNum_, maxUbBlockNum_);                                             // 列方向上UB循环次数（列方向上的切 UB 块数）
-    ubFactorColNormalBlockNum_ = ops::CeilDiv(ubFactorCol32BlockNum_, ubFactorColLoopNum_);                                 // 列方向上头块的Block数量（均衡处理）          用于VF内处理
-    ubFactorColNormalBlockNum_ = ops::CeilDiv(ubFactorColNormalBlockNum_, DIGIT_TWO) * DIGIT_TWO;                           // 列方向上头块的Block数量补成偶数，只有尾块有可能需要补Pad
-    ubFactorColTailBlockNum_ = ubFactorCol32BlockNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) * ubFactorColNormalBlockNum_;     // 列方向上尾块的Block数量（只有一个尾块）      用于VF内处理
-    ubFactorColNormalBlockLen_ = ubFactorColNormalBlockNum_ * blockSize_;                                                   // 列方向上头块的元素数量（均衡处理）           用于数据搬运
-    ubFactorColTailBlockLen_ = ubFactorColNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) * ubFactorColNormalBlockLen_;            // 列方向上尾块的元素数量（只有一个尾块）       用于数据搬运
+    ubFactorColLoopNum_ =
+        ops::CeilDiv(ubFactorCol32BlockNum_, maxUbBlockNum_); // 列方向上UB循环次数（列方向上的切 UB 块数）
+    ubFactorColNormalBlockNum_ =
+        ops::CeilDiv(ubFactorCol32BlockNum_, ubFactorColLoopNum_); // 列方向上头块的Block数量（均衡处理） 用于VF内处理
+    ubFactorColNormalBlockNum_ = ops::CeilDiv(ubFactorColNormalBlockNum_, DIGIT_TWO) *
+                                 DIGIT_TWO; // 列方向上头块的Block数量补成偶数，只有尾块有可能需要补Pad
+    ubFactorColTailBlockNum_ =
+        ubFactorCol32BlockNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) *
+                                     ubFactorColNormalBlockNum_; // 列方向上尾块的Block数量（只有一个尾块） 用于VF内处理
+    ubFactorColNormalBlockLen_ =
+        ubFactorColNormalBlockNum_ * blockSize_; // 列方向上头块的元素数量（均衡处理）           用于数据搬运
+    ubFactorColTailBlockLen_ =
+        ubFactorColNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) *
+                              ubFactorColNormalBlockLen_; // 列方向上尾块的元素数量（只有一个尾块）       用于数据搬运
 
-    ubFactorRowNormalBlockNum_ = ops::FloorDiv(maxUbBlockNum_, ubFactorColNormalBlockNum_);                                 // UB 一次至多载入的行数
-    ubFactorRowLoopNum_ = ops::CeilDiv(ubFactorRow1BlockNum_, ubFactorRowNormalBlockNum_);                                  // 行方向上 UB 循环次数（行方向上的切 UB 块数）
-    ubFactorRowNormalBlockNum_ = ops::CeilDiv(ubFactorRow1BlockNum_, ubFactorRowLoopNum_);                                  // 行方向上的均衡处理                           用于VF内处理
-    ubFactorRowTailBlockNum_ = ubFactorRow1BlockNum_ - (ubFactorRowLoopNum_ - DIGIT_ONE) * ubFactorRowNormalBlockNum_;      // 行方向上尾块的行数（只有一个尾块）            用于VF内处理
+    ubFactorRowNormalBlockNum_ = ops::FloorDiv(maxUbBlockNum_, ubFactorColNormalBlockNum_); // UB 一次至多载入的行数
+    ubFactorRowLoopNum_ =
+        ops::CeilDiv(ubFactorRow1BlockNum_, ubFactorRowNormalBlockNum_); // 行方向上 UB 循环次数（行方向上的切 UB 块数）
+    ubFactorRowNormalBlockNum_ =
+        ops::CeilDiv(ubFactorRow1BlockNum_, ubFactorRowLoopNum_); // 行方向上的均衡处理 用于VF内处理
+    ubFactorRowTailBlockNum_ =
+        ubFactorRow1BlockNum_ - (ubFactorRowLoopNum_ - DIGIT_ONE) *
+                                    ubFactorRowNormalBlockNum_; // 行方向上尾块的行数（只有一个尾块） 用于VF内处理
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ParseTilingData(const DynamicMxQuantTailAxisTilingData* tilingData)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ParseTilingData(
+    const DynamicMxQuantTailAxisTilingData* tilingData)
 {
     roundMode_ = tilingData->roundMode;
     blockSize_ = tilingData->blockSize;
@@ -195,18 +222,26 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Process()
     int64_t dim1LoopIdx = 0;
     for (dim0LoopIdx = 0; dim0LoopIdx < ubFactorRowLoopNum_ - 1; dim0LoopIdx++) {
         for (dim1LoopIdx = 0; dim1LoopIdx < ubFactorColLoopNum_ - 1; dim1LoopIdx++) {
-            CopyIn(dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
+            CopyIn(
+                dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColNormalBlockLen_,
+                ubFactorColNormalBlockNum_);
             Compute(ubFactorRowNormalBlockNum_, ubFactorColNormalBlockNum_);
-            CopyOut(dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
+            CopyOut(
+                dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColNormalBlockLen_,
+                ubFactorColNormalBlockNum_);
         }
-        CopyIn(dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColTailBlockLen_, ubFactorColTailBlockNum_);
+        CopyIn(
+            dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColTailBlockLen_, ubFactorColTailBlockNum_);
         Compute(ubFactorRowNormalBlockNum_, ubFactorColTailBlockNum_);
-        CopyOut(dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColTailBlockLen_, ubFactorColTailBlockNum_);
+        CopyOut(
+            dim0LoopIdx, dim1LoopIdx, ubFactorRowNormalBlockNum_, ubFactorColTailBlockLen_, ubFactorColTailBlockNum_);
     }
     for (dim1LoopIdx = 0; dim1LoopIdx < ubFactorColLoopNum_ - 1; dim1LoopIdx++) {
-        CopyIn(dim0LoopIdx, dim1LoopIdx, ubFactorRowTailBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
+        CopyIn(
+            dim0LoopIdx, dim1LoopIdx, ubFactorRowTailBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
         Compute(ubFactorRowTailBlockNum_, ubFactorColNormalBlockNum_);
-        CopyOut(dim0LoopIdx, dim1LoopIdx, ubFactorRowTailBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
+        CopyOut(
+            dim0LoopIdx, dim1LoopIdx, ubFactorRowTailBlockNum_, ubFactorColNormalBlockLen_, ubFactorColNormalBlockNum_);
     }
     CopyIn(dim0LoopIdx, dim1LoopIdx, ubFactorRowTailBlockNum_, ubFactorColTailBlockLen_, ubFactorColTailBlockNum_);
     Compute(ubFactorRowTailBlockNum_, ubFactorColTailBlockNum_);
@@ -215,12 +250,14 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Process()
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyIn(
+    int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum,
+    int64_t ubFactorColBlockNum)
 {
     int64_t scaleIsNotOdd = ubFactorColBlockNum % DIGIT_TWO;
 
     LocalTensor<T> xLocal = inQueue_.AllocTensor<T>();
-    if (scaleIsNotOdd != 0) {                               // 当前 UB 块一行的scale数不是偶数时，需要将X的Buffer空间预先填充为0
+    if (scaleIsNotOdd != 0) { // 当前 UB 块一行的scale数不是偶数时，需要将X的Buffer空间预先填充为0
         // 非偶数scale时，提前填充0
         Duplicate<T>(xLocal, static_cast<T>(0), maxUbBlockNum_ * blockSize_);
         event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -230,17 +267,20 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyIn(int64_
 
     DataCopyExtParams copyInParamX = {
         static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(ubFactorColNum * sizeof(T)),
-        static_cast<uint32_t>((colNum_ - ubFactorColNum) * sizeof(T)), static_cast<uint32_t>(scaleIsNotOdd * DIGIT_TWO), static_cast<uint32_t>(0)}; // 一个BlockSize=32，输入x为2Bytes，搬入UB需要跳64Bytes，即2个数据块
-    
+        static_cast<uint32_t>((colNum_ - ubFactorColNum) * sizeof(T)), static_cast<uint32_t>(scaleIsNotOdd * DIGIT_TWO),
+        static_cast<uint32_t>(0)}; // 一个BlockSize=32，输入x为2Bytes，搬入UB需要跳64Bytes，即2个数据块
+
     // 搬运X，补Pad示例
-    // Eg1: dataLen = 1  => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [15 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // Eg2: dataLen = 17 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [15 * sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // Eg3: dataLen = 32 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [ 0 * sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // Eg4: dataLen = 35 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [13 * sizeof(T) + 0 * 16 * sizeof(T)] Bytes
-    // 当补的数(rightPad)是16时，一定能补到UB的下一个DataBlock，实现补到32个数对齐的功能
+    // Eg1: dataLen = 1  => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [15 *
+    // sizeof(T) + 2 * 16 * sizeof(T)] Bytes Eg2: dataLen = 17 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [15 *
+    // sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes Eg3: dataLen = 32 => leftPad = [0 *
+    // sizeof(T)] Bytes , rightPad = [ 0 * sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes Eg4:
+    // dataLen = 35 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [13 * sizeof(T) +
+    // 0 * 16 * sizeof(T)] Bytes 当补的数(rightPad)是16时，一定能补到UB的下一个DataBlock，实现补到32个数对齐的功能
     int64_t padRightNumTmp = (ubFactorColNum % 32 > 16) ? (32 - ubFactorColNum % 32) : 16;
     int64_t padRightNum = (ubFactorColNum % 32 == 0) ? 0 : padRightNumTmp;
-    DataCopyPadExtParams<T> padParams_ = {true, static_cast<uint8_t>(0), static_cast<uint8_t>(padRightNum), static_cast<T>(0)};
+    DataCopyPadExtParams<T> padParams_ = {
+        true, static_cast<uint8_t>(0), static_cast<uint8_t>(padRightNum), static_cast<T>(0)};
     int64_t offset = dim0LoopIdx * ubFactorRowNormalBlockNum_ * colNum_ + dim1LoopIdx * ubFactorColNormalBlockLen_;
 
     DataCopyPad(xLocal, xGm_[offset], copyInParamX, padParams_);
@@ -248,14 +288,17 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyIn(int64_
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyOut(
+    int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum,
+    int64_t ubFactorColBlockNum)
 {
     LocalTensor<uint8_t> scaleLocal = mxScaleQueue_.DeQue<uint8_t>();
     LocalTensor<uint8_t> yLocal = outQueue_.DeQue<uint8_t>();
     int64_t scaleIsNotOdd = ubFactorColBlockNum % DIGIT_TWO;
 
     DataCopyExtParams copyOutParamY = {
-        static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(ubFactorColNum * sizeof(uint8_t)), static_cast<uint32_t>(scaleIsNotOdd), // 一个BlockSize=32，输出y为1 Bytes，搬入UB需要跳32Bytes，srcStride = 1
+        static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(ubFactorColNum * sizeof(uint8_t)),
+        static_cast<uint32_t>(scaleIsNotOdd), // 一个BlockSize=32，输出y为1 Bytes，搬入UB需要跳32Bytes，srcStride = 1
         static_cast<uint32_t>((colNum_ - ubFactorColNum) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
 
     int64_t offset = dim0LoopIdx * ubFactorRowNormalBlockNum_ * colNum_ + dim1LoopIdx * ubFactorColNormalBlockLen_;
@@ -267,7 +310,8 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyOut(int64
     copyOutParamScale.srcStride = 0;
     copyOutParamScale.dstStride = scaleColNum_ - copyOutParamScale.blockLen;
 
-    int64_t scaleOffset = dim0LoopIdx * ubFactorRowNormalBlockNum_ * scaleColNum_  + dim1LoopIdx * ubFactorColNormalBlockNum_;
+    int64_t scaleOffset =
+        dim0LoopIdx * ubFactorRowNormalBlockNum_ * scaleColNum_ + dim1LoopIdx * ubFactorColNormalBlockNum_;
     DataCopyPad<uint8_t, PaddingMode::Compact>(scaleGm_[scaleOffset], scaleLocal, copyOutParamScale);
 
     outQueue_.FreeTensor(yLocal);
@@ -275,7 +319,8 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyOut(int64
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpOCP(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpOCP(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
 {
     __VEC_SCOPE__
     {
@@ -298,37 +343,28 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
         Reg::MaskReg invalidDataMask0;
         Reg::MaskReg invalidDataMask1;
         Reg::UnalignReg ureg;
-        
+
         static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
-            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
         for (uint16_t i = 0; i < LoopNum2VF; i++) {
             Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, xLocalAddr, vfLen16Double);
 
             if constexpr (IsSame<T, half>::value) {
-                Reg::And(
-                    vdExpSelect0, (Reg::RegTensor<uint16_t>&)vdExp0, invalidMaskFP16, Mask);
-                Reg::And(
-                    vdExpSelect1, (Reg::RegTensor<uint16_t>&)vdExp1, invalidMaskFP16, Mask);
-                Reg::Compare<uint16_t, CMPMODE::NE>(
-                    invalidDataMask0, vdExpSelect0, invalidMaskFP16, Mask);
-                Reg::Compare<uint16_t, CMPMODE::NE>(
-                    invalidDataMask1, vdExpSelect1, invalidMaskFP16, Mask);
+                Reg::And(vdExpSelect0, (Reg::RegTensor<uint16_t>&)vdExp0, invalidMaskFP16, Mask);
+                Reg::And(vdExpSelect1, (Reg::RegTensor<uint16_t>&)vdExp1, invalidMaskFP16, Mask);
+                Reg::Compare<uint16_t, CMPMODE::NE>(invalidDataMask0, vdExpSelect0, invalidMaskFP16, Mask);
+                Reg::Compare<uint16_t, CMPMODE::NE>(invalidDataMask1, vdExpSelect1, invalidMaskFP16, Mask);
                 Reg::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp0BF16, vdExp0, Mask);
                 Reg::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp1BF16, vdExp1, Mask);
-                Reg::And(
-                    vdExpExtract0, (Reg::RegTensor<uint16_t>&)vdExp0BF16, expMaskBF16, Mask);
-                Reg::And(
-                    vdExpExtract1, (Reg::RegTensor<uint16_t>&)vdExp1BF16, expMaskBF16, Mask);
+                Reg::And(vdExpExtract0, (Reg::RegTensor<uint16_t>&)vdExp0BF16, expMaskBF16, Mask);
+                Reg::And(vdExpExtract1, (Reg::RegTensor<uint16_t>&)vdExp1BF16, expMaskBF16, Mask);
                 Reg::Select<uint16_t>(vdExpExtract0, vdExpExtract0, expMaskBF16, invalidDataMask0);
                 Reg::Select<uint16_t>(vdExpExtract1, vdExpExtract1, expMaskBF16, invalidDataMask1);
             } else {
-                Reg::And(
-                    vdExpExtract0, (Reg::RegTensor<uint16_t>&)vdExp0, expMaskBF16, Mask);
-                Reg::And(
-                    vdExpExtract1, (Reg::RegTensor<uint16_t>&)vdExp1, expMaskBF16, Mask);
+                Reg::And(vdExpExtract0, (Reg::RegTensor<uint16_t>&)vdExp0, expMaskBF16, Mask);
+                Reg::And(vdExpExtract1, (Reg::RegTensor<uint16_t>&)vdExp1, expMaskBF16, Mask);
             }
 
             Reg::Max(vdMaxExp, vdExpExtract0, vdExpExtract1, Mask);
@@ -343,7 +379,8 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpcuBLAS(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpcuBLAS(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
 {
     __VEC_SCOPE__
     {
@@ -360,15 +397,9 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
         for (uint16_t i = 0; i < LoopNum2VF; i++) {
             Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, xLocalAddr, vfLen16Double);
-            Reg::And(
-                (Reg::RegTensor<uint16_t>&)vdExp0, (Reg::RegTensor<uint16_t>&)vdExp0,
-                absMask16Bit, Mask);
-            Reg::And(
-                (Reg::RegTensor<uint16_t>&)vdExp1, (Reg::RegTensor<uint16_t>&)vdExp1,
-                absMask16Bit, Mask);
-            Reg::Max(
-                vdMaxExp, (Reg::RegTensor<uint16_t>&)vdExp0,
-                (Reg::RegTensor<uint16_t>&)vdExp1, Mask);
+            Reg::And((Reg::RegTensor<uint16_t>&)vdExp0, (Reg::RegTensor<uint16_t>&)vdExp0, absMask16Bit, Mask);
+            Reg::And((Reg::RegTensor<uint16_t>&)vdExp1, (Reg::RegTensor<uint16_t>&)vdExp1, absMask16Bit, Mask);
+            Reg::Max(vdMaxExp, (Reg::RegTensor<uint16_t>&)vdExp0, (Reg::RegTensor<uint16_t>&)vdExp1, Mask);
             Reg::ReduceMaxWithDataBlock(vdMaxExp, vdMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                 maxExpAddr, vdMaxExp, ureg, elementAfterReduce_);
@@ -379,7 +410,9 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNum1VF, uint32_t totalScaleInUB)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleOCP(
+    __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr,
+    uint16_t LoopNum1VF, uint32_t totalScaleInUB)
 {
     __VEC_SCOPE__
     {
@@ -414,8 +447,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleO
 
         for (uint16_t i = 0; i < LoopNum1VF; i++) {
             preMaskScale = Reg::UpdateMask<uint16_t>(totalScaleInUB);
-            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                vdMaxExp, maxExpAddr, vfLen16);
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, maxExpAddr, vfLen16);
             Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale); // INF/NAN
             Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
 
@@ -426,10 +458,11 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleO
             Reg::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
 
             Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK_B16>(
-                mxScaleLocalAddr, scaleValue, vfLen32, preMaskScale);           // 128 个scale，占用 128 * 1 Btyes = vfLen32 * sizeof(uint16_t)
+                mxScaleLocalAddr, scaleValue, vfLen32,
+                preMaskScale); // 128 个scale，占用 128 * 1 Btyes = vfLen32 * sizeof(uint16_t)
 
             Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
-            
+
             Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             Reg::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
@@ -445,12 +478,14 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleO
 
 template <typename T, typename U, int64_t SCALE_ALG>
 __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalecuBLAS(
-    __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNumHalfVF, uint32_t totalScaleInUB)
+    __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr,
+    uint16_t LoopNumHalfVF, uint32_t totalScaleInUB)
 {
     __VEC_SCOPE__
     {
         Reg::RegTensor<uint16_t> max16;
         Reg::RegTensor<uint32_t> max32;
+        Reg::RegTensor<uint32_t> clampedMax;
         Reg::RegTensor<uint32_t> exp32;
         Reg::RegTensor<uint32_t> man32;
         Reg::RegTensor<uint32_t> normalExp32;
@@ -486,21 +521,23 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
         Reg::MaskReg maskFloat = Reg::CreateMask<uint32_t>();
 
         static constexpr Reg::CastTrait castTraitHalf2Float = {
-            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         for (uint16_t i = 0; i < LoopNumHalfVF; i++) {
-            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, vfLen32);         // 单搬 64 个数
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
+                max16, maxExpAddr, vfLen32); // 单搬 64 个数
 
             Reg::Cast<float, T, castTraitHalf2Float>(
                 (Reg::RegTensor<float>&)max32, (Reg::RegTensor<T>&)max16, maskFloat);
-            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, maskFloat);
-            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, maskFloat);
+
+            Reg::Maxs(clampedMax, max32, 0.0001f, maskFloat);
+            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, clampedMax, expMask, maskFloat);
+            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, clampedMax, zeroRegTensor32, maskFloat);
 
             Reg::Mul(
-                (Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32,
-                (Reg::RegTensor<float>&)invMax, maskFloat);
-            Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskFloat);
-            Reg::And(man32, max32, manMaskFP32, maskFloat);
+                (Reg::RegTensor<float>&)clampedMax, (Reg::RegTensor<float>&)clampedMax, (Reg::RegTensor<float>&)invMax,
+                maskFloat);
+            Reg::ShiftRights(exp32, clampedMax, SHR_NUM_FOR_FP32, maskFloat);
+            Reg::And(man32, clampedMax, manMaskFP32, maskFloat);
 
             Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, maskFloat);
             Reg::CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, maskFloat);
@@ -520,7 +557,8 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(expOut, extractExp);
 
             Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_PACK_B16>(
-                mxScaleLocalAddr + i * 32, expOut, dataMaskB16Half);               // 64 个 max 计算得到 64 * 1 Bytes = 32 * sizeof(uint16_t) Bytes
+                mxScaleLocalAddr + i * 32, expOut,
+                dataMaskB16Half); // 64 个 max 计算得到 64 * 1 Bytes = 32 * sizeof(uint16_t) Bytes
 
             Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, maskFloat);
             Reg::Sub(halfScale, scaleBias, extractExp, maskFloat);
@@ -528,8 +566,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
             Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
 
-            Reg::StoreAlign<uint16_t>(
-                recipScaleLocalAddr + i * vfLen32, recExpOut, dataMaskB16Half);
+            Reg::StoreAlign<uint16_t>(recipScaleLocalAddr + i * vfLen32, recExpOut, dataMaskB16Half);
         }
     }
     return;
@@ -546,8 +583,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
         Reg::MaskReg dataMask3 = Reg::CreateMask<T>();
         Reg::MaskReg dataMask4 = Reg::CreateMask<T>();
         Reg::MaskReg dataMask5 = Reg::CreateMask<U>();
-        Reg::MaskReg maskAll =
-            Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
 
         Reg::RegTensor<uint16_t> halfScaleForMul;
         Reg::RegTensor<float> floatScaleForMul;
@@ -569,39 +605,28 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
         Reg::RegTensor<bfloat16_t> vdBF16Exp1FP4;
 
         static constexpr Reg::CastTrait castTrait = {
-            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
-            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
         static constexpr Reg::CastTrait castTraitZero = {
-            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         static constexpr Reg::CastTrait castTraitOne = {
-            Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
-            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+            Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         static constexpr Reg::CastTrait castTrait32to8 = {
-            Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr Reg::CastTrait castTrait32to80 = {
-            Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr Reg::CastTrait castTrait32to81 = {
-            Reg::RegLayout::ONE, Reg::SatMode::SAT,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            Reg::RegLayout::ONE, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr Reg::CastTrait castTrait32to82 = {
-            Reg::RegLayout::TWO, Reg::SatMode::SAT,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            Reg::RegLayout::TWO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr Reg::CastTrait castTrait32to83 = {
-            Reg::RegLayout::THREE, Reg::SatMode::SAT,
-            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        
+            Reg::RegLayout::THREE, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+
         for (uint16_t i = 0; i < LoopNum2VF; i++) {
-            Reg::LoadAlign<
-                T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, xLocalAddr, vfLen16Double);
-            Reg::LoadAlign<
-                uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
                 halfScaleForMul, recipScaleLocalAddr, elementAfterReduce_);
             if constexpr (IsSame<T, half>::value) {
                 Reg::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
@@ -610,48 +635,60 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
                     floatScaleForMul, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, maskAll);
                 Reg::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, dataMask3);
                 Reg::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, dataMask4);
-            
+
                 Reg::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask1);
                 Reg::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask1);
                 Reg::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, dataMask3);
                 Reg::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, dataMask4);
-            
+
             } else {
                 Reg::Mul(vdExp0, vdExp0, (Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
                 Reg::Mul(vdExp1, vdExp1, (Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
-              
+
                 Reg::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
                 Reg::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
                 Reg::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask2);
                 Reg::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask2);
-              
-            }  
+            }
             Reg::Cast<U, float, castTrait32to80>(vdExp0FP8Zero, vdExp0FP32Zero, dataMask3);
             Reg::Cast<U, float, castTrait32to82>(vdExp0FP8One, vdExp0FP32One, dataMask3);
             Reg::Cast<U, float, castTrait32to81>(vdExp1FP8Zero, vdExp1FP32Zero, dataMask4);
             Reg::Cast<U, float, castTrait32to83>(vdExp1FP8One, vdExp1FP32One, dataMask4);
-        
-            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8One, dataMask5);
-            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8One, dataMask5);
-            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, dataMask5);
+
+            Reg::Add(
+                (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
+                (Reg::RegTensor<uint8_t>&)vdExp0FP8One, dataMask5);
+            Reg::Add(
+                (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero,
+                (Reg::RegTensor<uint8_t>&)vdExp1FP8One, dataMask5);
+            Reg::Add(
+                (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
+                (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, dataMask5);
 
             Reg::StoreAlign<int8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
                 yLocalAddr, (Reg::RegTensor<int8_t>&)vdExp0FP8Zero, vfLen16Double, dataMask5);
-
         }
     }
     return;
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
-__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Compute(int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum)
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Compute(
+    int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum)
 {
     ubFactorColBlockNum = ops::CeilDiv(ubFactorColBlockNum, DIGIT_TWO) * DIGIT_TWO;
-    uint32_t totalBlockNum = ubFactorRowBlockNum * ubFactorColBlockNum;             // 当前Ub内总的Block数量 = 当前Ub内总的计算出Scale数量
+    uint32_t totalBlockNum =
+        ubFactorRowBlockNum * ubFactorColBlockNum; // 当前Ub内总的Block数量 = 当前Ub内总的计算出Scale数量
 
-    uint16_t LoopNum2VF = ops::CeilDiv(static_cast<uint16_t>(totalBlockNum), elementAfterReduce_);                          // 当前Ub内总的Block数量向上整除8，BlockSize=32，即得到双搬256个X的循环次数
-    uint16_t LoopNum1VF = ops::CeilDiv(static_cast<uint16_t>(totalBlockNum), static_cast<uint16_t>(vfLen16));               // 当前Ub内总的Block数量向上整除128，即得到单搬128个max的循环次数
-    uint16_t LoopNumHalfVF = ops::CeilDiv(static_cast<uint16_t>(totalBlockNum), static_cast<uint16_t>(vfLen32));            // 当前Ub内总的Block数量向上整除64，即得到单搬64个max的循环次数
+    uint16_t LoopNum2VF = ops::CeilDiv(
+        static_cast<uint16_t>(totalBlockNum),
+        elementAfterReduce_); // 当前Ub内总的Block数量向上整除8，BlockSize=32，即得到双搬256个X的循环次数
+    uint16_t LoopNum1VF = ops::CeilDiv(
+        static_cast<uint16_t>(totalBlockNum),
+        static_cast<uint16_t>(vfLen16)); // 当前Ub内总的Block数量向上整除128，即得到单搬128个max的循环次数
+    uint16_t LoopNumHalfVF = ops::CeilDiv(
+        static_cast<uint16_t>(totalBlockNum),
+        static_cast<uint16_t>(vfLen32)); // 当前Ub内总的Block数量向上整除64，即得到单搬64个max的循环次数
 
     LocalTensor<T> xLocal = inQueue_.DeQue<T>();
     LocalTensor<uint16_t> scaleLocal = mxScaleQueue_.AllocTensor<uint16_t>();
