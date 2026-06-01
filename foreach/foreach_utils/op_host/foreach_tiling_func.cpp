@@ -107,11 +107,27 @@ static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* co
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* context)
+{
+    ForeachCommonTiling tilingObject(context);
+    if (tilingObject.Init(FOREACH_ROUND_OFF_NUM_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return tilingObject.RunBigScalarKernelTiling();
+}
 static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
+static ge::graphStatus Tiling4ForeachSubScalarListTiling(gert::TilingContext* context)
+{
+    ForeachCommonTiling tilingObject(context);
+    if (tilingObject.Init(FOREACH_SUB_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return tilingObject.RunBigKernelTiling();
+}
 static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -252,10 +268,16 @@ IMPL_OP_OPTILING(ForeachPowScalarList)
     .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
+IMPL_OP_OPTILING(ForeachRoundOffNumber)
+    .Tiling(Tiling4ForeachRoundOffNumberTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
 IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
+IMPL_OP_OPTILING(ForeachSubScalarList)
+    .Tiling(Tiling4ForeachSubScalarListTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 IMPL_OP_OPTILING(ForeachZeroInplace)
     .Tiling(Tiling4ForeachZeroInplaceTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
