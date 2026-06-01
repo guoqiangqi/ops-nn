@@ -97,11 +97,11 @@ public:
 
     __aicore__ inline void DoMainCompute(uint32_t i_o, uint32_t calcRowNum, LocalTensor<float>& gammaLocal)
     {
-        uint32_t gmBias = i_o * rowFactor * numCol;
-        uint32_t elementNum = calcRowNum * numColAlign;
+        uint64_t gmBias = static_cast<uint64_t>(i_o) * static_cast<uint64_t>(rowFactor) * static_cast<uint64_t>(numCol);
+        uint64_t elementNum = static_cast<uint64_t>(calcRowNum) * static_cast<uint64_t>(numColAlign);
         CopyIn(gmBias, calcRowNum);
         if (isNorm == 1) {
-          ComputeSingleRow(i_o, calcRowNum, gammaLocal, gmBias);
+          ComputeSingleRow(i_o, calcRowNum, gammaLocal);
         } else {
           Compute(i_o, gammaLocal, calcRowNum, elementNum);
         }
@@ -109,7 +109,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyIn(uint32_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyIn(uint64_t gm_bias, uint32_t calc_row_num)
     {    
         LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         if (isNumColAlign) {
@@ -185,7 +185,7 @@ private:
         outQueueY.EnQue<T>(yLocal);
     }
 
-    __aicore__ inline void ComputeSingleRow(uint32_t i_o, uint32_t calc_row_num, LocalTensor<float> gammaLocal, uint32_t gm_bias)
+    __aicore__ inline void ComputeSingleRow(uint32_t i_o, uint32_t calc_row_num, LocalTensor<float> gammaLocal)
     {
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
@@ -287,7 +287,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CopyOutY(uint32_t progress, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutY(uint64_t progress, uint32_t calc_row_num)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         if (isNumColAlign) {
