@@ -101,7 +101,7 @@
   <thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出</th>
+      <th>输入/输出/属性</th>
       <th>描述</th>
       <th>使用说明</th>
       <th>数据类型</th>
@@ -134,7 +134,7 @@
     </tr>
     <tr>
       <td>activate_left</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>SwiGLU 激活侧选择。</td>
       <td><ul><li>True 表示左半部分为 hidden，右半部分为 gate。</li><li>False 表示右半部分为 hidden，左半部分为 gate。</li></ul></td>
       <td>BOOL</td>
@@ -142,7 +142,7 @@
     </tr>
     <tr>
       <td>round_mode</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
       <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
       <td>STRING</td>
@@ -150,7 +150,7 @@
     </tr>
     <tr>
       <td>scale_alg</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
       <td><ul><li>取值范围：{1}，代表 cuBLAS 实现。</li></ul></td>
       <td>INT64</td>
@@ -158,7 +158,7 @@
     </tr>
     <tr>
       <td>dst_dtype</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
       <td>INT64</td>
@@ -166,7 +166,7 @@
     </tr>
     <tr>
       <td>max_dtype_value</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>预留参数。</td>
       <td><ul><li>maxDtypeValue取值仅支持0。</li></ul></td>
       <td>DOUBLE</td>
