@@ -157,9 +157,8 @@ __global__ __aicore__ void mat_mul_v3(
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
 #if IS_BLAZE
         // Layout：左矩阵3D 右矩阵2D 实现
-        using LayoutA = AscendC::Te::NDExtLayoutPtn;
         MatmulV3Advanced::MatMulBasicKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC, 0, 0, 1>(
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, 0, 0, 1>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #else
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
