@@ -358,7 +358,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
         uint64_t x2Offset = 0;
         if constexpr (bTrans == true) {
             if constexpr (weightNz == true) {
-                x2Offset = nIdx * baseN_ * 64;
+                x2Offset = static_cast<uint64_t>(nIdx) * baseN_ * 64;
             } else if constexpr (weightNz == false) {
                 x2Offset = static_cast<uint64_t>(nIdx) * kSize_ * baseN_;
             }
@@ -421,7 +421,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
         curCubeSingleN = nSize_ - nIdx * baseN_;
     }
     uint32_t curCubeSingleM = baseM_ / 2; // 2: 2 lines int4 to 1 line int8
-    uint64_t outOffset = static_cast<uint64_t>(mIdx) * curCubeSingleM * tilingData_->nSize + nIdx * baseN_;
+    uint64_t outOffset = static_cast<uint64_t>(mIdx) * curCubeSingleM * tilingData_->nSize + static_cast<uint64_t>(nIdx) * baseN_;
     if (mIdx == blockDimM_ - 1) {
         curCubeSingleM =  mSize_ - mIdx * curCubeSingleM;
     }
