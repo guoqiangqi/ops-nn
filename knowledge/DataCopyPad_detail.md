@@ -134,6 +134,9 @@ DataCopyExtParams cp{blockCount, blockLen, srcStride, dstStride, 0};
 template <typename T>
 struct DataCopyPadExtParams {
     bool    isPad;           // true → 用 paddingValue 填；false → 填随机
+                             //   ⚠ 仅在 leftPadding/rightPadding 任一非 0 时该语义成立；
+                             //   若两 padding 都为 0 且 blockLen 非 32B 对齐，dummy 段
+                             //   恒填首元素值，与 isPad 无关。详见 §6.2。
     uint8_t leftPadding;     // 左侧填充元素个数
     uint8_t rightPadding;    // 右侧填充元素个数
     T       paddingValue;    // 填充的具体数值（T 类型，64-bit 时只能 0）
@@ -308,7 +311,11 @@ extParams.dstStride = (target0Bytes - copyPadBytes) / 32;
 | 任一非 0 | `false` | 全部随机值 |
 | 任一非 0 | `true`  | 全部 `paddingValue` |
 
-第一行是最容易出 bug 的：你以为 padding 区是随机的或全 0，结果是 valid 数据的**首元素值**。如果该值非 0、又被后续运算（如 reduce、log）读到，结果会偏。**对精度敏感的场景**（如 ReduceSum 的尾 R 维），CopyIn 时务必显式 `isPad=true, paddingValue=0`，或者搬完后再做一次显式清零。
+第一行是最容易出 bug 的：你以为 padding 区是随机的或全 0，结果是 valid 数据的**首元素值**。如果该值非 0、又被后续运算（如 reduce、log）读到，结果会偏。
+
+⚠ **`isPad=true` 不足以绕过这条**：当 `leftPadding = rightPadding = 0` 时，无论 `isPad` 取值，dummy 都填首元素值。要让 dummy 走 `paddingValue` 路径，**必须 `leftPadding` 或 `rightPadding` 任一非 0**（命中表格第 3 行）。
+
+对精度敏感的场景（如 ReduceSum 的尾 R 维），标准做法是用 `rightPadding` 把 blockLen 补齐到 32B 边界：`rightPadding = (32 − blockLen % 32) / sizeof(T)`（misalign 非 0 时）。`rightPadding × sizeof(T) < 32B`，永远在字段限内。
 
 ### 6.3 UB → GM 方向
 
@@ -521,7 +528,13 @@ for (uint32_t r0 = 0; r0 < rUbFactor; ++r0) {
         /*srcStride=*/ (axisStride[R3_idx] - A4_i) * sizeof(D_T),                // gap (尾→头)：R3 advance − blockLen，byte
         /*dstStride=*/ 0,                                                        // gap (尾→头)：UB 紧密排列 gap=0，单位 datablock
         /*rsv=*/0};
-    AscendC::DataCopyPadExtParams<D_T> padParams{true, 0, 0, D_T(0)};            // 显式 padding=0，避免 dummy 填首元素值
+    // blockLen = A4_i * sizeof(D_T)，可能不 32B 对齐 → 必须 rightPadding > 0
+    // 否则 dummy 段填首元素值（详见 §6.2）。dstStride 跳过段 stale 由下游 VF 清。
+    uint32_t blockLenBytes = static_cast<uint32_t>(A4_i * sizeof(D_T));
+    uint32_t misalign = blockLenBytes & 0x1Fu;
+    uint8_t rPad = misalign == 0 ? 0
+                 : static_cast<uint8_t>((32u - misalign) / sizeof(D_T));
+    AscendC::DataCopyPadExtParams<D_T> padParams{true, 0, rPad, D_T(0)};
 
     AscendC::LoopModeParams loopParam{
         /*loop1Size=*/R2, /*loop2Size=*/R1,
@@ -566,7 +579,7 @@ for (uint32_t r0 = 0; r0 < rUbFactor; ++r0)
 
 | 陷阱 | 描述 | 修正 |
 |------|------|------|
-| **dummy 默认填首元素值** | GM→UB 时 `blockLen + leftPadding + rightPadding` 不 32B 对齐、且 leftPadding=rightPadding=0 时，dummy 等于 valid 数据的第一个元素值（非 0、非随机） | 显式 `isPad=true, paddingValue=0`；或对精度敏感场景 CopyIn 后再清零一次 |
+| **dummy 默认填首元素值** | GM→UB 时 `blockLen + leftPadding + rightPadding` 不 32B 对齐、且 leftPadding=rightPadding=0 时，dummy 等于 valid 数据的第一个元素值（非 0、非随机） | **`isPad=true` 不足以绕过**。让 dummy 走 paddingValue 必须 leftPadding 或 rightPadding 任一非 0。标准做法：`rightPadding = (32 − blockLen % 32) / sizeof(T)` 把 dummy 拉到 paddingValue 路径；若 `dstStride > 0` 跳过段是 stale，下游 VF 显式清。详见 §6.2 |
 | **GM 侧 stride 单位混淆** | 把 GM 侧 stride 误填成 datablock（32B 倍数），导致跨越距离变 32 倍 | DataCopyExtParams 里 GM 端 stride 永远 byte，UB 端永远 datablock；LoopModeParams 里 stride 永远 byte |
 | **`leftPadding` / `rightPadding` 单位** | 误以为是 byte，实际是**元素个数** | 填元素数；字节数 = 元素数 × `sizeof(T)`，且不能超 32B |
 | **Atlas A2/A3 用了 Loop 模式或 Compact** | 编译可能通过、运行行为不定义 | 用 `__NPU_ARCH__` 宏分支；或保守不用 |

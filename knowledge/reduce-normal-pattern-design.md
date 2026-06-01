@@ -629,7 +629,7 @@ else:
   - **有更外 R**（rSplit 可外移）：CeilAlign 后 innerRProdAlign 已吃下一个 block，rUbFactor 由更外 R 给出。
   - **单 R 轴**（rSplit == LastR 且无更外 R）：rUbFactor 直接取整根 R（`= axisShape[rSplit]`），跳过 FloorAlign（见 Step 2c-1 守卫条件 `rUbFactor < axisShape[rSplit]`）。
   - 若连一个 block 都装不下、且无更外 R 兜底，tiling 返回 FAIL 交 group 模板。
-- **rUbFactor == axisShape[rSplit] 且 axisShape[rSplit] 非 block 倍数**（如 fp32 + R=1099）：rUbFactor 保留 valid 值 1099；Step 2c-2 把 `rUbFactorAlign = CeilAlign(1099, 8) = 1104`。kernel UB 行步距、ReduceSum 内层 srcShape、`totalElems`、`MergeTmpBufLimited` 的 `rBundlePadded` 全部走 1104；valid 元素数（GM 步距、partial chunk 触发条件、清零范围）走 1099。两者必须分开用，遗漏会按行累计错位（[[reduce-design-pitfalls]] #10）。
+- **rUbFactor == axisShape[rSplit] 且 axisShape[rSplit] 非 block 倍数**（如 fp32 + R=1099）：rUbFactor 保留 valid 值 1099；Step 2c-2 把 `rUbFactorAlign = CeilAlign(1099, 8) = 1104`。kernel UB 行步距、ReduceSum 内层 srcShape、`totalElems`、`MergeTmpBufVf` 的 UB 行步距全部走 1104；valid 元素数（GM 步距、partial chunk 触发条件、清零范围）走 1099。两者必须分开用，遗漏会按行累计错位（[[reduce-design-pitfalls]] #10）。
 
 > **关于 burst 尾轴对齐**（DataCopyPad 语义）：GM 侧 blockLen 可非 block 对齐，但 UB 行占用按 block 取整。所以预算里 burst 尾轴方向必须按对齐后字节计——A 端在 §5.1.2 用 `CeilAlign`，R 端在此处对最内 R 同样 `CeilAlign`，对未外移的 rUbFactor 用 `FloorAlign`（取"对齐后能装下的最大 R 元素数"）。
 
@@ -1213,12 +1213,17 @@ void DoCopyInTile(int64_t baseGmOff, int64_t aLen, int64_t rLen, LocalTensor<D_T
     const int32_t K = BuildUBAxes(aLen, rLen, ubAxes);
     const int64_t dt = sizeof(D_T);
 
-    // padding：isPad=true 触发行尾补齐，填充值用 Reducer::pad_value（reducer-agnostic）
-    DataCopyPadExtParams<D_T> padParams{/*isPad=*/true, 0, 0, Reducer::pad_value};
-
     // ── 第 1 根 → blockLen；行内 padding 由 paddedSize 决定 dstStride ──
     DataCopyExtParams ext;
     ext.blockLen  = ubAxes[0].ubSize * dt;                              // 有效字节
+
+    // dummy 段处理：blockLen 不 32B 对齐时，rightPadding > 0 把 dummy 拉到 paddingValue 路径
+    //   见 [[DataCopyPad_detail]] §6.2；dstStride 跳过段是 stale，下游 ClearChunkExtensionVf 清 identity
+    uint32_t misalign = static_cast<uint32_t>(ext.blockLen) & 0x1Fu;
+    uint8_t rPad = misalign == 0 ? 0
+                 : static_cast<uint8_t>((32u - misalign) / sizeof(D_T));
+    DataCopyPadExtParams<D_T> padParams{/*isPad=*/true, 0, rPad, Reducer::pad_value};
+
     int64_t copyPadBytes = CeilAlign(ext.blockLen, 32);                 // HW 实际占行（32B 粒度）
     ext.dstStride = (ubAxes[0].paddedSize * dt - copyPadBytes) / 32;    // partial chunk 时 > 0
 
@@ -1276,6 +1281,8 @@ void DoCopyInTile(int64_t baseGmOff, int64_t aLen, int64_t rLen, LocalTensor<D_T
 - **`loop2Size` 兜底**：`K == 3` 时 loop2 不用，但必须填 `1`——填 0 会让整批搬运 0 次（HW 把 loop2Size 当外层循环计数，0 次=不搬）。
 - **两种 stride 语义不可混**（§8.3.1）：`ext.srcStride`（blockCount 维）是 **gap**（尾→头，减一次 blockLen）；`lp.loop*SrcStride`（loop 维）是 **advance**（头→头，直接 `axisStride × dt`）。
 - **行内 padding 走 `dstStride`**：当 split 轴是 burst 尾轴且 partial（`paddedSize > ubSize`）时 `ext.dstStride > 0`，让 UB 行宽对齐到 paddedSize；否则为 0。
+- **dummy 字节走 `rightPadding`**：blockLen 不 32B 对齐时 `rPad > 0` 把 dummy 段拉到 paddingValue；dstStride 跳过段（`paddedSize × dt − CeilAlign(blockLen + rPad×dt, 32)` 字节）保持 stale，下游 ClearChunkExtensionVf（needs_bisection=true partial 时，§11.4.2）清 identity。
+- **`BuildUBAxes` 中 rSplit chunk 的 paddedSize**：bisection=true 算子（缓存树）用 constant `rUbFactorAlign`（on burst tail）/ `rUbFactor`（off burst tail）；bisection=false 算子（shrunk）改为 per-iter shrunk 值，见 §11.4.3。其余 axes paddedSize 两路一致。
 - 完整 stride 单位（byte vs datablock）与边界例见 [[DataCopyPad_detail]] §5.5 / §八。
 
 
@@ -1536,21 +1543,29 @@ GenericReduceTiling(context):
 ```
 ComputeR
   ├─ Phase A (i < bisectionTail)
-  │    main 槽（永远 full，§11.4.1 不变量）:
-  │      CopyIn(rIdx=i)                → Process → tmpBuf[slot=0]，paddedSize=rUbFactor
-  │    tail 槽（可能 partial）:
-  │      CopyIn(rIdx=i+bisectionPos)   → Process → tmpBuf[slot=1]，paddedSize=rUbFactor
-  │    MergeTmpBufLimited(rLen_tail)            // §11.4.2，wrapper 内部按 isTailR 算 rLimitLanes
-  │      → tail-R: rLimitLanes = rLen_tail × innerRProdAlign；tail-A: rLimitLanes = rLen_tail × cellElems
-  │      → slot 0 [0, rLimitLanes) = Reducer::combine(main, tail)
-  │        slot 0 [rLimitLanes, ...) = main 不动（main full chunk 顶住 extension）
-  │    (Generic + multi-R only) ClearInnerBurstTailPadVf(validR=axisShape[LastR])  // §11.3
+  │    main 槽（slot 0）:
+  │      CopyIn(rIdx=i)                → Process → tmpBuf[0]，paddedSize=rUbFactor
+  │      if (rLenMain < rUbFactor) ClearChunkExtensionVf(0, rLenMain)            // §11.4.2
+  │      if (Generic && rSplit == LastR && rLenMain < rUbFactor)
+  │          ClearInnerBurstTailPadVf(slot=0, validR=rLenMain)                   // §11.3 head 段
+  │    tail 槽（slot 1）:
+  │      CopyIn(rIdx=i+bisectionPos)   → Process → tmpBuf[1]，paddedSize=rUbFactor
+  │      if (rLenTail < rUbFactor) ClearChunkExtensionVf(1, rLenTail)
+  │      if (Generic && rSplit == LastR && rLenTail < rUbFactor)
+  │          ClearInnerBurstTailPadVf(slot=1, validR=rLenTail)
+  │    MergeTmpBufVf()                                                            // 全段 padded UB tile
+  │    if (Generic && rSplit < LastR)
+  │        ClearInnerBurstTailPadVf(validR=axisShape[LastR])                     // §11.3 multi-R 行 pad
   │    Reduce<Reducer>(tmpBuf[0]) → tmpBuf[1] 前 dimAAlign 个 lane
   │    DoCaching(GetCacheID(i))
   │
-  ├─ Phase B (bisectionTail ≤ i < bisectionPos，永远 full)
-  │    CopyIn(rIdx=i) → Process → tmpBuf[slot=0]，paddedSize=rUbFactor
-  │    (Generic + multi-R only) ClearInnerBurstTailPadVf(validR=axisShape[LastR])
+  ├─ Phase B (bisectionTail ≤ i < bisectionPos)
+  │    CopyIn(rIdx=i) → Process → tmpBuf[0]，paddedSize=rUbFactor
+  │    if (rLen < rUbFactor) ClearChunkExtensionVf(0, rLen)
+  │    if (Generic && rSplit == LastR && rLen < rUbFactor)
+  │        ClearInnerBurstTailPadVf(slot=0, validR=rLen)
+  │    if (Generic && rSplit < LastR)
+  │        ClearInnerBurstTailPadVf(validR=axisShape[LastR])
   │    Reduce<Reducer>(tmpBuf[0])
   │    DoCaching(GetCacheID(i))
   │
@@ -1563,8 +1578,8 @@ ComputeR
 
 关键点：
 - **2 份 tmpBuf 物理 buffer**：slot 0 / slot 1，分别承载 Phase A 主块、尾块；Phase B 只用 slot 0
-- **partial chunk 处理走 §11.4.2 limited merge**：main 永远 full 顶住 extension，merge 上界 = `rLen_tail × innerRProdAlign`；**不预先填 0**，UB 上的 extension 段物理存在但既不读也不清
-- **Generic + `rSplit == LastR`**（含单 R 轴 pattern，以及多 R 轴 climb 未外移的情形）：Phase A tail 的非 identity pad 被 limited merge 跳过（merge 上界卡在 valid 数据末位之前）；Phase B 永远 full → **整路不调 ClearInnerBurstTailPadVf**
+- **partial chunk 处理走 §11.4.2**：rLen < rUbFactor 时 `ClearChunkExtensionVf(slot, rLen)` 把 chunk extension 段清为 identity，再走 `MergeTmpBufVf` 全段 merge
+- **Generic + `rSplit == LastR`**（含单 R 轴 pattern，以及多 R 轴 climb 未外移的情形）：partial 时 ClearChunkExtensionVf 起点 32B 对齐不覆盖 head 段，head 段经 pre_elewise 后非 identity → 每 partial slot 在 ClearChunkExtensionVf 之后、MergeTmpBufVf 之前调一次 ClearInnerBurstTailPadVf（validR = rLen_of_that_slot；full chunk 自动 no-op）
 - **Generic + `rSplit < LastR`**（多 R 轴 climb 已外移）：每个 chunk Reduce 前调一次 ClearInnerBurstTailPadVf 清 LastR 行 pad，validR = axisShape[LastR] 是常量（详见 §11.3）
 
 **B) `needs_bisection == false`**（max / min / prod / any / all）—— Phase A/B 消失，**cacheBuf 仍 16 KB**（与 true 路径同 UB 分配），但**用作临时累加器**：仅前 `aTotal` lane 实际使用，剩余 lane 闲置。
@@ -1598,14 +1613,14 @@ ComputeR
 
 #### 11.0.4 partial chunk 处理总览
 
-partial chunk = 当前 R chunk 的 `rLen < rUbFactor`。两条 needs_bisection 路径处理策略不同，但**都不再依赖"残段必须填 identity 让 partial 看起来像 full"的旧不变约束**：
+partial chunk = 当前 R chunk 的 `rLen < rUbFactor`。两条 needs_bisection 路径处理策略：
 
 | 路径 | 处理策略 | UB 上 extension 段 `[rLen, rUbFactor)` |
 |------|---------|--------------------|
-| needs_bisection=true（sum / mean）| limited merge（§11.4.2）：main 永远 full 顶住，merge 上界压到 `rLen_tail × innerRProdAlign` | 物理存在但既不读也不清 |
+| needs_bisection=true（sum / mean）| ClearChunkExtensionVf + MergeTmpBufVf（§11.4.2）：每个 slot 在 partial 时把 chunk extension 段清为 identity，再走全段 merge | 物理存在，partial 时显式清为 identity |
 | needs_bisection=false（max / min / prod / ...）| shrunk paddedSize（§11.4.3）：per-iter UB layout 按真实 `rLen` 算 | 不分配（逻辑上不属于本 iter 工作集）|
 
-两路对外仍保留的形状不变量只剩一条：**Phase A 主-尾配对的 aLen 必同**（由 aLoopIdx 是外层 loop 保证，主-尾两块在同一 aLoopIdx 内，参 §11.0.5 A 方向 garbage 隔离机制）。
+两路对外的形状不变量：**Phase A 主-尾配对的 aLen 必同**（仅 needs_bisection=true；由 aLoopIdx 是外层 loop 保证，主-尾两块在同一 aLoopIdx 内，参 §11.0.5 A 方向 garbage 隔离机制）。
 
 行 pad（每行 LastR 末尾 `[R_inner, R_inner_align)`）的处理由 §11.3 `ClearInnerBurstTailPadVf` 单独负责，仅 **Generic + tail-R** 触发；Fast 算子任意情况都不需要。
 
@@ -1625,11 +1640,11 @@ R 方向（rSplit + LastR）的填 0 是硬性要求，因为 reduce 沿 R 走�
 
 | 阶段 | 机制 | 起作用的原因 |
 |------|------|-------------|
-| Phase A `MergeTmpBufLimited` **（仅 needs_bisection=true 路径）** | 主-尾必同 aLen | aLoopIdx 是外层 loop，主块与尾块在同一个 aLoopIdx 里被 ProcessOneRChunk 处理（aLen 由 aSplitChunkIdx 决定，同 aLoopIdx 必同 aLen），rIdx 不同但 aLen 必然相同。**A 方向主-尾在 UB 里的形状天然一致**，merge 没有错位风险。needs_bisection=false 路径无主-尾配对，此机制 vacuous |
+| Phase A `MergeTmpBufVf` **（仅 needs_bisection=true 路径）** | 主-尾必同 aLen | aLoopIdx 是外层 loop，主块与尾块在同一个 aLoopIdx 里被 ProcessOneRChunk 处理（aLen 由 aSplitChunkIdx 决定，同 aLoopIdx 必同 aLen），rIdx 不同但 aLen 必然相同。**A 方向主-尾在 UB 里的形状天然一致**，merge 没有错位风险。needs_bisection=false 路径无主-尾配对，此机制 vacuous |
 | `Reduce` | 沿 R 维度合并，A 各位置独立 | `Pattern::Reduce::RA` / `AR` 把 R 维度合掉、保留 A 维度。每个 A entry 各自独立做 reduce，garbage A entry 的输出只影响它自己那一行，不串到 valid A entry |
 | `CopyOut` | 按 actual `aUbFactor × innerAProd` 取行 | 输出 GM 上的 A 维度只有 actual 大小，没有 padding 位置。CopyOut 按真实 A 大小逐行搬出，padding/partial garbage 的输出位置不会被读取，自然丢弃 |
 
-**结论**：三条机制串联起来，A 方向的 garbage 在 merge、reduce、output 三个阶段都被天然隔离到 valid A entries 之外，**不需要任何主动清零**。这是和 §11.3 / §11.4 的本质区别——R 方向 partial chunk（§11.4 limited merge / shrunk paddedSize）与行 pad（§11.3 Generic 专用）有显式处理路径；A 方向 reduce 不沿 A 走、CopyOut 按 actual 取，三处 garbage 都被天然隔离，**任何路径都不需要主动清**。
+**结论**：三条机制串联起来，A 方向的 garbage 在 merge、reduce、output 三个阶段都被天然隔离到 valid A entries 之外，**不需要任何主动清零**。这是和 §11.3 / §11.4 的本质区别——R 方向 partial chunk（§11.4 ClearChunkExtensionVf + MergeTmpBufVf / shrunk paddedSize）与行 pad（§11.3 Generic 专用）有显式处理路径；A 方向 reduce 不沿 A 走、CopyOut 按 actual 取，三处 garbage 都被天然隔离，**任何路径都不需要主动清**。
 
 ---
 
@@ -1755,8 +1770,8 @@ class OperatorKernel {     // ← 占位名，每算子换成自己的类名
             OuterIdx idx { aIdx, a_off, a_len };
             if constexpr (Reducer::needs_bisection) {
                 // ─── A) 二分树路径（sum / mean）───
-                // partial chunk 处理：limited merge（§11.4.2）。main 永远 full、partial 永远在 Phase A 一对的 tail；
-                // limited merge 上界 = rLen_tail，main full chunk 顶住 [rLen_tail, rUbFactor) 段无须清零。
+                // partial chunk 处理：ClearChunkExtensionVf + MergeTmpBufVf（§11.4.2）。
+                // 每个 slot 在 partial 时显式清 chunk extension 段为 identity，再走全段 merge。
                 ClearCacheTree();                                    // 每个 idx 一棵独立树
                 int64_t rLoopCntTotal = tilingData_->rLoopCntTotal;
                 int64_t bisectionPos  = FindNearestPower2(rLoopCntTotal);
@@ -1764,28 +1779,39 @@ class OperatorKernel {     // ← 占位名，每算子换成自己的类名
 
                 // Phase A：主-尾配对
                 for (int64_t i = 0; i < bisectionTail; ++i) {
-                    // main 槽：rLen_main = rUbFactor（永远 full，§11.4.1 不变量）
+                    int64_t rLen_main = RLenOfChunk(i);
                     ProcessOneRChunk(idx, i,                 /*slot=*/0, /*paddedSize=*/rUbFactor);
-                    // tail 槽：rLen_tail = RLenOfChunk(i + bisectionPos)，可能 partial
+                    if (rLen_main < rUbFactor) ClearChunkExtensionVf<Reducer, isTailR>(/*slot=*/0, rLen_main);
+
                     int64_t rLen_tail = RLenOfChunk(i + bisectionPos);
                     ProcessOneRChunk(idx, i + bisectionPos,  /*slot=*/1, /*paddedSize=*/rUbFactor);
+                    if (rLen_tail < rUbFactor) ClearChunkExtensionVf<Reducer, isTailR>(/*slot=*/1, rLen_tail);
 
-                    // limited merge: wrapper 内部按 isTailR 算 rLimitLanes
-                    //   tail-R: rLimitLanes = rLen_tail × innerRProdAlign，2D 循环（外 aBundle / 内 valid rSplit 范围）
-                    //   tail-A: rLimitLanes = rLen_tail × cellElems，1D 循环（cellElems 单段连续）
-                    MergeTmpBufLimited<Reducer>(rLen_tail);
+                    // Generic + rSplit == LastR：清 head 段（ClearChunkExtensionVf 不覆盖）
+                    if (isTailR && rSplit == LastR && !Reducer::is_fast_path) {
+                        if (rLen_main < rUbFactor) ClearInnerBurstTailPadVf<Reducer>(/*slot=*/0, /*validR=*/rLen_main);
+                        if (rLen_tail < rUbFactor) ClearInnerBurstTailPadVf<Reducer>(/*slot=*/1, /*validR=*/rLen_tail);
+                    }
 
-                    if constexpr (isTailR && /* multi-R */ rSplit != LastR && /* Generic op */ !Reducer::is_fast_path) {
+                    // 全段 merge：dtype-agnostic / 几何-agnostic，覆盖全 padded UB tile
+                    MergeTmpBufVf<Reducer>();
+
+                    if (isTailR && /* multi-R */ rSplit != LastR && /* Generic op */ !Reducer::is_fast_path) {
                         // multi-R Generic：清 valid 行内的 LastR row pad
                         ClearInnerBurstTailPadVf<Reducer>(/*validR=*/axisShape[LastR]);
                     }
                     ReduceOnTmpBuf0<Reducer, isTailR>();                 // 派发 ReduceSum / ReduceMax / ...
                     DoCaching(GetCacheID(i));
                 }
-                // Phase B：单块（永远 full，§11.4.1 不变量；不存在 partial）
+                // Phase B：单块（可能 partial，§11.4.1 informational）
                 for (int64_t i = bisectionTail; i < bisectionPos; ++i) {
+                    int64_t rLen = RLenOfChunk(i);
                     ProcessOneRChunk(idx, i, /*slot=*/0, /*paddedSize=*/rUbFactor);
-                    if constexpr (isTailR && /* multi-R */ rSplit != LastR && /* Generic op */ !Reducer::is_fast_path) {
+                    if (rLen < rUbFactor) ClearChunkExtensionVf<Reducer, isTailR>(/*slot=*/0, rLen);
+                    if (isTailR && rSplit == LastR && !Reducer::is_fast_path) {
+                        if (rLen < rUbFactor) ClearInnerBurstTailPadVf<Reducer>(/*slot=*/0, /*validR=*/rLen);
+                    }
+                    if (isTailR && /* multi-R */ rSplit != LastR && /* Generic op */ !Reducer::is_fast_path) {
                         ClearInnerBurstTailPadVf<Reducer>(/*validR=*/axisShape[LastR]);
                     }
                     ReduceOnTmpBuf0<Reducer, isTailR>();
@@ -1887,7 +1913,7 @@ __aicore__ inline void ReduceMaxOnTmpBuf0(...) {
 |---|---|---|
 | **Fast**（`pre_elewise(pad_value) == identity`，如 sum / sum+square / sum+abs / max[fp]）| 任意 | ❌ DataCopyPad isPad 写入 pad_value 经 pre_elewise 后已等价 identity，行 pad 区天然无害 |
 | **Generic** + `rSplit < LastR`（多 R 轴 climb 已外移）| 任意 chunk | ✅ 每条 valid R 行的 LastR 行尾 `[R_inner, R_inner_align)` 经 pre_elewise 后非 identity，必须清 |
-| **Generic** + `rSplit == LastR` + bisection=true | 任意 chunk | ❌ Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过不读；Phase B 永远 full |
+| **Generic** + `rSplit == LastR` + bisection=true | partial chunk only（per slot 独立判断）| ✅ ClearChunkExtensionVf 起点 32B 对齐不覆盖 head 段 `[rLen × innerRPA, CeilAlign(...))`；该段 DataCopyPad rightPadding 填 paddingValue，经 pre_elewise 后非 identity，必须清；调用时机见 §11.3.4 |
 | **Generic** + `rSplit == LastR` + bisection=false | partial chunk only | ✅ shrunk paddedSize 后 chunk 末尾 `[rLen, CeilAlign(rLen, BS_INPUT))` 是非 identity pad，需清 |
 
 tail-A 任何 path 都不需要——burst 尾轴是 A，"行内 pad" 这个概念在 R 方向不存在；LastA 方向的 pad lane 由 CopyOut blockLen 丢弃、不入 Reduce 结果。
@@ -1929,11 +1955,12 @@ DataCopyPad isPad 写入 `pad_value` 时，行内 `[R_inner, R_inner_align)` 段
   |------|--------------|
   | `rSplit < LastR` + bisection=true（任意 chunk）| `aUbFactorAlign × innerAProdAlign × rUbFactor × (innerRProdAlign / R_inner_align)` |
   | `rSplit < LastR` + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign × rLen × (innerRProdAlign / R_inner_align)` |
+  | `rSplit == LastR` + bisection=true + partial chunk（per slot）| `aUbFactorAlign × innerAProdAlign`（每个 A entry 一行，head pad 在 `[rLen, CeilAlign(rLen, BS_TMP))`）|
   | `rSplit == LastR` + bisection=false + partial chunk | `aUbFactorAlign × innerAProdAlign`（每个 A entry 一行，shrunk chunk 内只一段 pad）|
 
   公式说明：tail-R 下 A 不补，`innerAProd == innerAProdAlign`；R 端的 `innerRProdAlign / R_inner_align` 让 LastR 的 CeilAlign 因子抵消，剩下"非最内 R 轴"乘积，等于 UB 内 LastR 行总数 = burst 行数。
 
-  > bisection=true 下 main 永远 full、tail extension 也不会被 Reduce 读到，按 `rUbFactor` 全段清只是浪费 cycle 不出错；bisection=false 下 shrunk layout 物理上只分配 `rLen` 行的工作集，必须用 `rLen` 避免 `StoreAlign` 写过本 iter 的工作集（虽然 buffer 物理仍在，仍属"未分配语义区"）。
+  > bisection=true + `rSplit < LastR` 下按 `rUbFactor` 全段清是正确处理（chunk extension 段经 §11.4.2 ClearChunkExtensionVf 已为 identity，行 pad 清叠加后仍是 identity，Reduce 读全段无副作用）；bisection=true + `rSplit == LastR` 下 partial 时 head 段在 `[rLen, CeilAlign(rLen, BS_TMP))`、full chunk 时 rLen == rUbFactor 已 FloorAlign 对齐 → rowStride == validR → VF wrapper `if (validR < rowStride)` 早 return；bisection=false 下 shrunk layout 物理上只分配 `rLen` 行的工作集，必须用 `rLen` 避免 `StoreAlign` 写过本 iter 的工作集（虽然 buffer 物理仍在，仍属"未分配语义区"）。
 
 #### 11.3.3 实现策略（regbase）
 
@@ -1945,23 +1972,28 @@ DataCopyPad isPad 写入 `pad_value` 时，行内 `[R_inner, R_inner_align)` 段
 template <typename InputT, typename TmpT = float>   // tmpBuf 固定 fp32
 __aicore__ inline void ClearInnerBurstTailPadVf(__ubuf__ TmpT* base,
                                                  uint32_t rowCnt,
+                                                 uint32_t rowStride,      // UB 行步距（元素数，调用方算）
                                                  uint32_t validR)         // R_inner（业务有效列数）
 {
     constexpr uint32_t BS_INPUT = 32 / sizeof(InputT);      // CopyIn 对齐用：b16=16，fp32=8
     constexpr uint32_t BS_TMP   = 32 / sizeof(TmpT);        // VL 视窗下块边界用：fp32=8
     static_assert(sizeof(TmpT) >= sizeof(InputT), "TmpT must be wider or equal to InputT");
 
-    // ─── VEC_SCOPE 外：行长、VL 视窗起点、mask 覆盖范围全部预算好 ───
-    // 行长：CopyIn 按 InputT block size 对齐 → cast 元素数守恒 → fp32 视图下行长不变
-    uint32_t rowStride = ((validR + BS_INPUT - 1) / BS_INPUT) * BS_INPUT;
+    // ─── VEC_SCOPE 外：VL 视窗起点、mask 覆盖范围全部预算好 ───
+    // rowStride 由调用方提供：
+    //   Case 1 (rSplit < LastR)            : R_inner_align = CeilAlign(axisShape[LastR], BS_INPUT)
+    //   Case 2 (rSplit==LastR, bisection=false partial): shrunk paddedSize = CeilAlign(rLen, BS_INPUT)
+    //   Case 3 (rSplit==LastR, bisection=true  partial): rUbFactorAlign × innerRPA
+    //   行内 padding 范围 = [validR, CeilAlign(validR, BS_INPUT)) ⊆ [validR, rowStride)
     if (validR >= rowStride) return;                        // 无 padding，直接返回
 
     // VL 视窗：从最后一个含 valid 数据的 fp32 block 起点开始（必 block 对齐）
     //   一次 StoreAlign 覆盖 VL = 64 fp32 lane，足以一次性覆盖所有 padding：
     //   最大 padding 长度 = (BS_INPUT - 1) + (BS_TMP - 1) ≤ 22 lane ≪ 64 lane
+    uint32_t padEndInRow         = ((validR + BS_INPUT - 1) / BS_INPUT) * BS_INPUT;   // CeilAlign(validR, BS_INPUT)
     uint32_t partialBlockIdx     = validR / BS_TMP;         // VL 视窗起点对应的 fp32 block 下标
     uint32_t partialStartInBlock = validR % BS_TMP;         // 视窗内"保留"段长度（=0 时整窗清零）
-    uint32_t padEnd              = rowStride - partialBlockIdx * BS_TMP;  // 视窗内 padding 结束 lane
+    uint32_t padEnd              = padEndInRow - partialBlockIdx * BS_TMP;  // 视窗内 padding 结束 lane
 
     uint16_t rowCntU16  = static_cast<uint16_t>(rowCnt);
     int32_t  rowStrideI = static_cast<int32_t>(rowStride);
@@ -2007,10 +2039,11 @@ __aicore__ inline void ClearInnerBurstTailPadVf(__ubuf__ TmpT* base,
 
 仅 **Generic 算子 + tail-R** 场景调用，按 §11.3 开头表的"是否需要本 VF"列决定具体调用点：
 
-- **`rSplit < LastR`**（多 R 轴 climb 已外移；任意 path 已通过 fast/generic 决策过滤）：每个 chunk 的 Reduce 之前调一次（bisection=true 主骨架在 Phase A `MergeTmpBufLimited` 之后 + Phase B `ProcessOneRChunk` 之后；bisection=false 在 `ProcessOneRChunk` 之后），`validR = axisShape[LastR]`
-- **`rSplit == LastR` + bisection=false partial chunk**：`ProcessOneRChunk` 之后，`validR = rLen`（当前 chunk 真实长度）
+- **`rSplit < LastR`**（多 R 轴 climb 已外移）：每个 chunk 的 Reduce 之前调一次（bisection=true 主骨架在 Phase A `MergeTmpBufVf` 之前 + Phase B `ClearChunkExtensionVf` 之后；bisection=false 在 `ProcessOneRChunk` 之后），`validR = axisShape[LastR]`，`rowStride = R_inner_align = CeilAlign(axisShape[LastR], BS_INPUT)`，rowCnt 见 §11.3.2 表
+- **`rSplit == LastR` + bisection=true**：每 partial chunk 在 `ClearChunkExtensionVf` 之后、`MergeTmpBufVf` 之前调一次（per slot 独立判断 `rLen < rUbFactor`），`validR = rLen_of_that_slot`，`rowStride = rUbFactorAlign × innerRPA`（single-R 下即 rUbFactorAlign），rowCnt = aBundle（每行一段 head pad）。原因：`ClearChunkExtensionVf` 起点 `CeilAlign(rLen × innerRPA, 8)` 不覆盖 head 段 `[rLen × innerRPA, CeilAlign(...))`；DataCopyPad rightPadding 把 head 段填 `paddingValue`，经 pre_elewise 后非 identity，必须抹回。full chunk 时 wrapper 内 `if (validR >= rowStride)` 早 return
+- **`rSplit == LastR` + bisection=false partial chunk**：`ProcessOneRChunk` 之后，`validR = rLen`（当前 chunk 真实长度），`rowStride = CeilAlign(rLen, BS_INPUT)`（= shrunk paddedSize），rowCnt = aBundle
 
-`rSplit == LastR` + bisection=true Generic 不需要调用：Phase A main 永远 full（无行 pad）；tail 的行 pad 被 limited merge 跳过（merge 上界 `rLen_tail × innerRProdAlign` 已经卡在 valid 数据末位之前）；Phase B 永远 full。Fast 算子任何情形不需要本 VF。
+Fast 算子任何情形不需要本 VF：head 段经 pre_elewise 仍 = identity，对累加无影响。
 
 > 不要在 CopyIn 阶段清零（即便 DataCopyPad 支持 `paddingValue=identity`）——pre-elewise 会破坏 identity；只有 Reduce 之前清零才是真有效。
 
@@ -2043,109 +2076,135 @@ __aicore__ inline void ClearInnerBurstTailPadVf(__ubuf__ TmpT* base,
 partial chunk = 当前 chunk 的 `rLen < rUbFactor`。trigger 条件：`axisShape[rSplit]` 不是 `rUbFactor` 整数倍，最后一个 chunk 是 partial。本节描述两条 needs_bisection 路径下 partial chunk 的处理策略；具体 UB 数据排布详见 §11.5。
 
 > **full chunk 退化形态**（即 `rLen == rUbFactor`，常态）：
-> - **needs_bisection=true**：`limited merge` 上界 = `rUbFactor × innerRProdAlign`，退化为"全段 merge"（即未优化前的固定 `rUbFactor` 全段 merge）
-> - **needs_bisection=false**：`shrunk paddedSize = rUbFactor`，UB layout 占满 buffer，与 partial chunk 唯一差异是没有"末尾未分配区"
-> - **两路通用**：UB 上不存在 extension 段、不存在行末尾 pad（如果 LastR 也对齐则无任何 pad）；§11.3 ClearInnerBurstTailPadVf 在 wrapper 用 `if (R_inner < R_inner_align)` 跳过；§11.5 的 8 个场景 stage 图把所有 "extension 行 / pad 区" 视为不存在即可
+> - **needs_bisection=true**：`ClearChunkExtensionVf` 用 `if (rLen < rUbFactor)` 跳过；`MergeTmpBufVf` 仍跑全段（与 partial 同形）
+> - **needs_bisection=false**：`shrunk paddedSize == rUbFactor`，UB layout 占满 buffer，与 partial chunk 唯一差异是没有"末尾未分配区"
+> - **两路 full chunk 下** §11.5 的 8 个场景 stage 图把 "extension 段" 视为 valid 即可；§11.3 ClearInnerBurstTailPadVf 在 wrapper 用 `if (R_inner < R_inner_align)` 跳过
 >
-> 一句话：**§11.4 / §11.5 描述的都是 partial chunk**；full chunk 是这些场景去掉 extension 段后的退化形态，比 partial 简单，无需单独列场景。
+> 一句话：**§11.4 / §11.5 描述的都是 partial chunk**；full chunk 是退化形态。
 
-#### 11.4.1 partial chunk 在两条 needs_bisection 路径下的位置不变量
+#### 11.4.1 partial chunk 在两条 needs_bisection 路径下的位置分布（informational）
 
-**needs_bisection=true 路径**：
+**needs_bisection=true 路径** partial 分布：
 
-- `main_idx ∈ [0, bisectionTail)`，由 `bisectionPos = FindNearestPower2(rLoopCntTotal)` 和 `bisectionTail = rLoopCntTotal − bisectionPos` 决定
-- `main_idx < bisectionTail = rLoopCntTotal − bisectionPos ≤ rLoopCntTotal − 1`（因 `bisectionPos ≥ 1`）
-- → **main 永远 full**（main_idx 不可能等于 rLoopCntTotal−1）
-- partial chunk 必然落在 Phase A 某一对的 `tail_idx = rLoopCntTotal − 1`（即 `main_idx = bisectionTail − 1` 那一对）
-- Phase B 单块 `i ∈ [bisectionTail, bisectionPos)`，partial 不在此区间，**Phase B 永远 full**
+- 单 R 轴 + `rLoopCntTotal` 非 2 的幂：partial 唯一出现在 `rIdx = rLoopCntTotal − 1`，落在 Phase A 某一对的 tail（`main_idx = bisectionTail − 1`）
+- 单 R 轴 + `rLoopCntTotal` 是 2 的幂：`bisectionPos == rLoopCntTotal`，`bisectionTail == 0`，Phase A 空，Phase B 覆盖 `[0, rLoopCntTotal)`，partial 落在 Phase B slot 0
+- multi-R 轴（∏外层R > 1）：partial 出现 ∏外层R 次（每个外层 R iteration 内的最后一个 `rChunkIdx`），main / tail / Phase B 都可能命中
+
+⚠ 本节描述不影响 partial 处理策略：`rLen < rUbFactor` 时所有 slot 一致按 §11.4.2 处理（`ClearChunkExtensionVf` 清 chunk extension 段为 identity，再 `MergeTmpBufVf` 全段 merge），与 partial 命中位置无关。
 
 **needs_bisection=false 路径**：
 
 - 单循环 `i ∈ [0, rLoopCntTotal)`
 - partial 在 `i = rLoopCntTotal − 1`
-- 没有 "main full" 顶住 extension 的概念
+- shrunk paddedSize per-iter，extension 段不分配（§11.4.3）
 
-#### 11.4.2 needs_bisection=true 的 limited merge
+#### 11.4.2 needs_bisection=true 的 full merge + ClearChunkExtensionVf
 
-利用 §11.4.1 的"main 永远 full"不变量，把 merge 操作的循环上界压成 `rLen_tail × innerRProdAlign` per A entry。
+partial chunk 命中任意 slot（Phase A main / tail / Phase B）时，先把 slot 的 chunk extension 段清为 identity，再 `MergeTmpBufVf` 沿全 padded UB tile 加。
 
-**merge 后 slot 0 内容**（per A entry）：
-
-```
-lane 0 .. rLen_tail × innerRProdAlign − 1   →  combine(main, tail)  ← 实际 merge
-lane rLen_tail × innerRProdAlign .. 末尾    →  main 不动             ← main full chunk 顶住
-```
-
-Reduce 沿 R 全段读 slot 0 `[0, rUbFactorAlign × innerRProdAlign)`（按 padded 行宽；valid 列只到 `rUbFactor × innerRProdAlign`，更外侧的 `[rUbFactor, rUbFactorAlign)` 是 burst-tail 行 pad）：
+**slot 内布局**（partial 清零完毕后，per A entry）：
 
 ```
-result[k] = Σ_{r=0..rLen_tail−1}        combine(main[r,k], tail[r,k])
-         + Σ_{r=rLen_tail..rUbFactor−1} main[r,k]
-         = main_full_sum[k] + tail_partial_sum[k]    ✓
+lane 0 .. rLen × innerRPA − 1                            →  valid（pre_elewise(x)）
+lane rLen × innerRPA .. rUbFactorAlign × innerRPA − 1    →  identity（ClearChunkExtensionVf 清）
+```
+
+`ReduceSum` 沿 R 全段读 slot 0 `[0, rUbFactorAlign × innerRPA)`，identity 段对结果零贡献：
+
+```
+result[k] = Σ_{r=0..rLen−1} combine(slot[r,k])
+         = chunk_sum[k]    ✓
 ```
 
 **VF 几何**：
 
-- **tail-A**：`cellElems = aUbFactorAlign × innerAProdAlign × innerRProdAlign`，extension 是单段连续 → 1D 循环，上界 = `(rLen_tail × cellElems) / VL`，mask 处理 64 lane 余数
 - **tail-R**：rSplit chunk extension 分散在每个 A entry 内 → 2D 循环
-  - 外层 `for a_idx in [0, aBundle)`（aBundle = `aUbFactorAlign × innerAProdAlign`）
-  - 内层 `for r_idx in [0, rLen_tail × innerRProdAlign)` 步长 VL
-  - 寻址 `base + a_idx × rBundle_padded + r_idx`，其中 `rBundle_padded = rUbFactorAlign × innerRProdAlign`（UB 行步距，含 burst-tail pad；与下方 `MergeTmpBufLimitedTailR` 伪码入参一致）
+  - 外层 `for a_idx in [0, aBundleEntries)`，`aBundleEntries = aUbFactorAlign × innerAProdAlign`
+  - 内层 `for lane in [extStart, aStride)` 步长 VL；`aStride = rUbFactorAlign × innerRPA`
+  - 起点 `extStart = CeilAlign(rLen × innerRPA, BS_TMP)`（fp32 视图 BS_TMP=8）保证 StoreAlign 32B 对齐
+  - 头段 `[rLen × innerRPA, extStart)` 由 DataCopyPad rightPadding 兜底（§8.3.4）
   - VF 内 2 层 `uint16_t` 循环 + Reg API，满足 [[ascendc-regbase-vf-programming]] ≤ 4 层约束
 
-##### 11.4.2.1 tail-R 伪码骨架
+- **tail-A**：rSplit 在 UB 最外层 → 单段连续
+  - `cellElems = aUbFactorAlign × innerAProdAlign × innerRProdAlign`
+  - 清 `[rLen × cellElems, rUbFactor × cellElems)`，单层 1D 循环 + VL 余数 mask
+
+##### 11.4.2.1 ClearChunkExtensionVf 伪码（tail-R / tail-A 双分支）
 
 ```cpp
-template <typename T = float>
-__aicore__ inline void MergeTmpBufLimitedTailR(
-    __ubuf__ T* p0,                   // tmpBuf[0]
-    __ubuf__ T* p1,                   // tmpBuf[1]
-    uint32_t aBundle,                 // aUbFactorAlign × innerAProdAlign
-    uint32_t rBundlePadded,           // rUbFactorAlign × innerRProdAlign（UB 行步距，§5.2 line 582）
-    uint32_t rLimitLanes)             // rLen_tail × innerRProdAlign
+template <typename T = float, bool isTailR>
+__aicore__ inline void ClearChunkExtensionVf(
+    __ubuf__ T* slotBase,             // tmpBuf[slot]
+    uint32_t aBundleEntries,          // tail-R: aUbFactorAlign × innerAProdAlign
+    uint32_t innerRPA,                // tail-R: innerRProdAlign（tail-A 视图传 1）
+    uint32_t cellElems,               // tail-A: aUbFactorAlign × innerAProdAlign × innerRProdAlign（tail-R 视图传 0）
+    uint32_t rUbFactor,
+    uint32_t rUbFactorAlign,
+    int64_t rLen)                     // 调用前已保证 rLen < rUbFactor
 {
     constexpr uint32_t VL = 64;
-    uint32_t rRep = (rLimitLanes + VL - 1) / VL;
-    uint16_t aU16 = static_cast<uint16_t>(aBundle);
-    uint16_t rU16 = static_cast<uint16_t>(rRep);
+    constexpr uint32_t BS_TMP = 8;    // 32 / sizeof(fp32)
 
-    __VEC_SCOPE__ {
-        AscendC::Reg::RegTensor<T> aReg, bReg;
-        AscendC::Reg::MaskReg mask;
-        for (uint16_t a = 0; a < aU16; ++a) {
-            int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(rBundlePadded);
-            uint32_t remaining = rLimitLanes;
-            for (uint16_t r = 0; r < rU16; ++r) {
-                int32_t rOff = static_cast<int32_t>(r) * static_cast<int32_t>(VL);
+    if constexpr (isTailR) {
+        const uint32_t rLenInner = static_cast<uint32_t>(rLen) * innerRPA;
+        const uint32_t extStart  = (rLenInner + BS_TMP - 1) / BS_TMP * BS_TMP;
+        const uint32_t aStride   = rUbFactorAlign * innerRPA;
+        if (extStart >= aStride) return;
+        const uint32_t extLanes  = aStride - extStart;
+        const uint32_t repPerA   = (extLanes + VL - 1) / VL;
+        const uint16_t aU16      = static_cast<uint16_t>(aBundleEntries);
+
+        __VEC_SCOPE__ {
+            AscendC::Reg::RegTensor<T> idReg;
+            AscendC::Reg::Duplicate(idReg, static_cast<T>(Reducer::identity));
+            for (uint16_t a = 0; a < aU16; ++a) {
+                int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(aStride);
+                uint32_t remaining = extLanes;
+                for (uint16_t r = 0; r < static_cast<uint16_t>(repPerA); ++r) {
+                    int32_t off = aOff + static_cast<int32_t>(extStart) +
+                                  static_cast<int32_t>(r) * static_cast<int32_t>(VL);
+                    auto mask = AscendC::Reg::UpdateMask<T>(remaining);
+                    AscendC::Reg::StoreAlign(slotBase + off, idReg, mask);
+                }
+            }
+        }
+    } else {  // tail-A
+        const uint32_t startElem  = static_cast<uint32_t>(rLen) * cellElems;
+        const uint32_t totalClear = (rUbFactor - static_cast<uint32_t>(rLen)) * cellElems;
+        const uint32_t repCount   = (totalClear + VL - 1) / VL;
+
+        __VEC_SCOPE__ {
+            AscendC::Reg::RegTensor<T> idReg;
+            AscendC::Reg::Duplicate(idReg, static_cast<T>(Reducer::identity));
+            AscendC::Reg::MaskReg mask;
+            uint32_t remaining = totalClear;
+            for (uint16_t i = 0; i < static_cast<uint16_t>(repCount); ++i) {
+                int32_t off = static_cast<int32_t>(startElem) +
+                              static_cast<int32_t>(i) * static_cast<int32_t>(VL);
                 mask = AscendC::Reg::UpdateMask<T>(remaining);
-                AscendC::Reg::LoadAlign(aReg, p0 + aOff + rOff);
-                AscendC::Reg::LoadAlign(bReg, p1 + aOff + rOff);
-                AscendC::Reg::Add(aReg, aReg, bReg, mask);     // 占位：Reducer::combine
-                AscendC::Reg::StoreAlign(p0 + aOff + rOff, aReg, mask);
+                AscendC::Reg::StoreAlign(slotBase + off, idReg, mask);
             }
         }
     }
 }
 ```
 
-##### 11.4.2.2 tail-A 伪码骨架
+##### 11.4.2.2 MergeTmpBufVf 伪码（dtype-agnostic / 几何-agnostic）
 
 ```cpp
 template <typename T = float>
-__aicore__ inline void MergeTmpBufLimitedTailA(
+__aicore__ inline void MergeTmpBufVf(
     __ubuf__ T* p0,                   // tmpBuf[0]
     __ubuf__ T* p1,                   // tmpBuf[1]
-    uint32_t cellElems,               // aUbFactorAlign × innerAProdAlign × innerRProdAlign
-    uint32_t rLimitLanes)             // rLen_tail × cellElems
+    uint32_t totalElems)              // aUbFactorAlign × innerAProdAlign × rUbFactorAlign × innerRProdAlign
 {
     constexpr uint32_t VL = 64;
-    uint32_t rep    = (rLimitLanes + VL - 1) / VL;
-    uint16_t repU16 = static_cast<uint16_t>(rep);
+    uint16_t repU16 = static_cast<uint16_t>((totalElems + VL - 1) / VL);
 
     __VEC_SCOPE__ {
         AscendC::Reg::RegTensor<T> aReg, bReg;
         AscendC::Reg::MaskReg mask;
-        uint32_t remaining = rLimitLanes;
+        uint32_t remaining = totalElems;
         for (uint16_t i = 0; i < repU16; ++i) {
             int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(VL);
             mask = AscendC::Reg::UpdateMask<T>(remaining);
@@ -2158,7 +2217,7 @@ __aicore__ inline void MergeTmpBufLimitedTailA(
 }
 ```
 
-两份 VF 选哪份在算子落地时按 `if constexpr (isTailR)` 编译期决定：tail-R 调用 `MergeTmpBufLimitedTailR`、tail-A 调用 `MergeTmpBufLimitedTailA`。VF 入参的几何参数（aBundle / rBundlePadded / cellElems / rLimitLanes）在 VF 外算好，VF 内零 `if/else`。
+`ClearChunkExtensionVf` 按 `if constexpr (isTailR)` 编译期分支；`MergeTmpBufVf` 单一形式，不区分 tail 类型。VF 入参的几何参数（aBundleEntries / cellElems / totalElems 等）在 VF 外算好，VF 内零 `if/else`。
 
 #### 11.4.3 needs_bisection=false 的 shrunk paddedSize
 
@@ -2170,13 +2229,13 @@ paddedSize_rSplit = (isTailR && rSplit == LastR)
                   : rLen                          // 多 R: rSplit 是 chunk 计数轴，直接 rLen
 ```
 
-由此：
+**CopyIn 走 §8.3.4 完整骨架**，仅一处不同：`BuildUBAxes` 中 rSplit chunk 那根 axis 的 paddedSize 替换为上方 shrunk 公式（bisection=true 用 constant `*UbFactor[Align]`，给 ClearChunkExtensionVf 留 extension 段；bisection=false 用 per-iter shrunk，无 extension 段）。其余字段映射、loop1/2 dispatch、host for、stride 双语义、rightPadding 全部沿用 §8.3.4。调用约定：bisection=true caller 传 `paddedSize = rUbFactor`（main / tail 都一样）；bisection=false caller 每 iter 传 `paddedSize = paddedSize_rSplit`（per-iter shrunk）。
 
-- **DataCopyPad params**：`blockLen / blockCount / dstStride / srcStride / loop*Size` 按 per-iter `paddedSize_rSplit` 算 ubStride 链
-- **Reduce srcShape**：`srcShape[1] = paddedSize_rSplit × innerRProdAlign`（tail-R）或 `srcShape[0] = paddedSize_rSplit × innerRProdAlign`（tail-A）
-- **UB buffer**：物理大小仍按 max `rUbFactor` 分配，partial chunk 只用前段 lane
+由此衍生：
 
-UB layout 上**不存在 "extension" 段**——partial chunk 用 shrunk paddedSize，buffer 末尾的 lane 在本次 iter 内根本不被任何 DataCopyPad / pre_elewise / Reduce 写或读，相当于"逻辑上不属于本 iter 的工作集"。
+- **UB buffer**：物理仍按 max `rUbFactor × innerRProdAlign` 分配；partial chunk 只用前 `paddedSize_rSplit × innerRProdAlign` 个 lane（在最内 burst-tail 方向）。
+- **UB layout 不存在 "extension" 段**——buffer 末尾 lane 在本 iter 内不被任何 DataCopyPad / pre_elewise / Reduce 写或读，"逻辑上不属于本 iter 的工作集"，**不需要 ClearChunkExtensionVf**（§11.4.2 那条路是 bisection=true 专属）。
+- **Reduce srcShape**：内层维取 `paddedSize_rSplit × innerRProdAlign`（tail-R → srcShape[1]，tail-A → srcShape[0]），跟 bisection=true 的 `rUbFactorAlign × innerRProdAlign` 差一个常量替换。
 
 **ProcessOneRChunk(paddedSize) 伪码骨架**（tail-R 视图，tail-A 对称）：
 
@@ -2187,25 +2246,10 @@ __aicore__ inline void ProcessOneRChunk(
     int64_t slot,            // 0/1；bisection=true 区分 main/tail，bisection=false 恒 0
     int64_t paddedSize)      // 单 R+tailR: CeilAlign(rLen, BS_INPUT)；多 R: rLen；bisection=true: rUbFactor
 {
-    // ── DataCopyPad params 按 per-iter paddedSize 重算 ──
-    DataCopyExtParams params;
-    if constexpr (isTailR) {
-        // 每行（最内 R bundle）字节数 = paddedSize × innerRProdAlign × sizeof(InputT)
-        // 行数（A bundle 平坦）   = aLen × innerAProd
-        params.blockLen   = paddedSize * innerRProdAlign_ * sizeof(InputT);
-        params.blockCount = aLen * innerAProd_;
-        params.srcStride  = (axisShape_[rSplit_] - paddedSize) * stride_[rSplit_] * sizeof(InputT);
-        params.dstStride  = 0;
-    } else {  // tail-A 对称：A bundle 在内、R bundle 在外
-        params.blockLen   = aUbFactor_ * innerAProdAlign_ * sizeof(InputT);
-        params.blockCount = paddedSize * innerRProd_;
-        params.srcStride  = /* 对应 R 轴的 stride 计算 */;
-        params.dstStride  = 0;
-    }
-    DataCopyPad(tmpBuf[slot], gm_ + GmOffset(idx, rIdx), params,
-                /*isPad=*/true, /*paddingValue=*/Reducer::pad_value);
-    // ↑ 此处按 ≤2 轴（blockLen+blockCount）示意；UB 内含 ≥3 根轴时，
-    //   外层 R/A bundle 走 SetLoopModePara(loop1/2Size) + host for，完整骨架见 §8.3.4
+    // ── CopyIn 走 §8.3.4 完整骨架 DoCopyInTile ──
+    //   bisection=false 在 BuildUBAxes 中把 rSplit chunk 的 paddedSize 替换为 per-iter shrunk
+    //   （bisection=true 用 constant *UbFactor[Align]）；其余字段映射 / loop1/2 / host for 不变
+    DoCopyInTile(GmOffset(idx, rIdx), aLen, rLen, /*→*/ tmpBuf[slot]);
 
     pre_elewise(tmpBuf[slot]);              // CastSquare / CastExp / 恒等等，视算子
 
@@ -2221,16 +2265,6 @@ __aicore__ inline void ProcessOneRChunk(
     }
 }
 ```
-
-**与"固定 rUbFactor stride"代码的差异（3 行）**：
-
-| 位置 | shrunk paddedSize 版（本节）| 旧固定版 |
-|---|---|---|
-| `blockLen` | `paddedSize × innerRProdAlign × sizeof(InputT)` | `rUbFactor × innerRProdAlign × sizeof(InputT)` |
-| `srcStride` | `(axisShape[rSplit] − paddedSize) × stride[rSplit] × sizeof` | `(axisShape[rSplit] − rUbFactor) × stride[rSplit] × sizeof` |
-| `srcShape[ inner ]` | `paddedSize × innerRProdAlign` | `rUbFactorAlign × innerRProdAlign` |
-
-bisection=true 路径调用 `ProcessOneRChunk(..., paddedSize=rUbFactor)`（main 与 tail 都是 rUbFactor），上表退化为旧固定版；bisection=false 路径每 iter 传当前 `paddedSize_rSplit`，差异在以上 3 行落地。
 
 ##### 11.4.3.1 辅助 VF：CacheBufFlatCombine
 
@@ -2266,19 +2300,19 @@ __aicore__ inline void CacheBufFlatCombine(
 要点：
 - `aTotal = aUbFactorAlign × innerAProdAlign`（fp32 lane 数），单层 cacheBuf 内容
 - 一进一出 `__VEC_SCOPE__`：Load(cacheBuf) → combine → Store(cacheBuf) 同段地址
-- 与 `MergeTmpBufLimitedTailA`（§11.4.2.2）结构完全对称（1D 循环 + VL 余数 mask）；区别在 src/dst 是 cacheBuf 而非 tmpBuf[0]
+- 结构与 `ClearChunkExtensionVf` tail-A 分支（§11.4.2.1）对称（1D 循环 + VL 余数 mask）；区别在 src/dst 是 cacheBuf 而非 tmpBuf[0]，且操作是 combine 而非 Duplicate(identity)
 - bisection=true 路径不调（用缓存树寻址 + DoCaching，§7.3）
 
 #### 11.4.4 两条优化策略的不对偶性
 
 | 路径 | partial chunk 处理 | 关键资源 |
 |---|---|---|
-| needs_bisection=true | limited merge | "main full chunk" 作为 shadow 顶住 extension |
+| needs_bisection=true | ClearChunkExtensionVf + MergeTmpBufVf | extension 显式清 + 全段 merge |
 | needs_bisection=false | shrunk paddedSize | per-iter UB layout 自由度 |
 
 needs_bisection=true **不能**用 shrunk paddedSize：Phase A 配对 merge 要求 main / tail 同 stride，主块和尾块用不同 paddedSize 会让 a_entry 起点错位。
 
-needs_bisection=false **不能**用 limited merge：无 Phase A 配对、无 main 兜底。
+needs_bisection=false **不需要** ClearChunkExtensionVf：无 Phase A 配对、单 slot 用 shrunk paddedSize 自身避开 extension 概念。
 
 ---
 
@@ -2325,18 +2359,20 @@ slot0: ┌───────────────────────�
        └──────────────────────────────────────────────┘
 ```
 
-**Stage 3：limited merge + Reduce 后**
+**Stage 3：ClearChunkExtensionVf(slot=1, rLen=43) + MergeTmpBufVf + Reduce 后**
 
-`rLenLimit = rLen_tail = 43`。merge 只 add slot1[0..43] 到 slot0[0..43]；slot1[43..56] 不读。
+ClearChunkExtensionVf 把 slot 1 lane [48, 56) 清为 identity = 0（lane [43, 48) 已由 DataCopyPad rightPadding 写为 paddingValue = 0）。MergeTmpBufVf 沿全 56 lane 加：slot 0 lane [0, 56) += slot 1 lane [0, 56)。
 
 ```
 slot0 (post-merge):
-lane   0          43                                  56
-       ┌──────────┬───────────────────────────────────┐
-       │main²+tail²│ main² 不动                       │
-       └──────────┴───────────────────────────────────┘
-                  ↑
-        main full chunk 顶住 [43, 56) 段
+lane   0          43       48                           56
+       ┌──────────┬────────┬───────────────────────────┐
+       │main²+tail²│main²+0│ main² + 0                 │
+       │  valid    │       │                           │
+       └──────────┴────────┴───────────────────────────┘
+                  ↑        ↑
+        slot1 [43, 48) = paddingValue=0（rPad 兜底）
+        slot1 [48, 56) = identity=0（ClearChunkExtensionVf 清）
 ```
 
 Reduce `srcShape = {aBundle, 56}` 沿 R 求和 → tmpBuf[1][0..aBundle)：
@@ -2344,6 +2380,7 @@ Reduce `srcShape = {aBundle, 56}` 沿 R 求和 → tmpBuf[1][0..aBundle)：
 ```
 tmpBuf[1] lane k = Σ_{r=0..55} slot0[r, k]
                 = main_full_sum[k] + tail_partial_sum[k]    ✓
+                  （slot1 [43, 56) 段 = 0，对结果零贡献）
 ```
 
 **Stage 4：MTE3 CopyOut**（aSplit = LastA = A0，§8.2.2 路径 1）：
@@ -2408,23 +2445,30 @@ lane   0       43       48                            56
         非 identity（1）   完全 garbage
 ```
 
-**Stage 3：limited merge + Reduce 后**
+**Stage 3：ClearChunkExtensionVf(slot=1, rLen=43) + ClearInnerBurstTailPadVf(slot=1, validR=43) + MergeTmpBufVf + Reduce 后**
 
-`rLenLimit = rLen_tail = 43`。merge 只 add slot1[0..43] 到 slot0[0..43]；**slot1 [43, 48) 的非 identity 区与 [48, 56) garbage 区都不被读**。
+两步清零分别处理两段非 identity lane：
+
+1. **ClearChunkExtensionVf(1, 43)**：起点 `CeilAlign(43 × 1, 8) = 48`，清 slot 1 lane `[48, 56)` 的 stale `exp(stale)` 为 identity = 0
+2. **ClearInnerBurstTailPadVf(slot=1, validR=43)**：window 起点 `windowOff = 40`，mask 覆盖 lane `[43, 48)`，清这段 `exp(0) = 1` 为 identity = 0
+
+之后 MergeTmpBufVf 沿全 56 lane 加：slot 0 lane `[0, 56) += slot 1 lane [0, 56)`。
 
 ```
 slot 0 post-merge:
-lane   0          43                                  56
-       ┌──────────┬───────────────────────────────────┐
-       │exp(main) │ exp(main) 不动                    │
-       │+exp(tail)│ ← main full chunk 顶住，无任何   │
-       │          │   非 identity 内容                │
-       └──────────┴───────────────────────────────────┘
+lane   0          43       48                          56
+       ┌──────────┬────────┬──────────────────────────┐
+       │exp(main) │exp(main)│exp(main) + 0            │
+       │+exp(tail)│+ 0      │                          │
+       └──────────┴────────┴──────────────────────────┘
+                  ↑        ↑
+        slot1 [43, 48) ClearInnerBurstTailPadVf 抹回 0
+        slot1 [48, 56) ClearChunkExtensionVf 清 0
 ```
 
-> ⚠ 关键：main 槽自始至终无 pad 区、无 stale 区（main full chunk 不变量，§11.4.1）；tail 槽的非 identity 内容被 limited merge 上界 `rLen_tail × innerRProdAlign` 卡在外侧。slot 0 经 merge 后整段无非 identity lane，**Generic + `rSplit == LastR` + bisection=true 整路不需要 ClearInnerBurstTailPadVf**（与 §11.3 开头表一致；本场景是 single-R pattern，rSplit 必为 LastR）。
-
 Reduce `srcShape = {aBundle, 56}` 沿 R 求和 → tmpBuf[1] 正确。
+
+> ⚠ 关键：ClearChunkExtensionVf 与 ClearInnerBurstTailPadVf 的责任边界——前者负责 `[CeilAlign(rLen × innerRPA, 8), rUbFactorAlign × innerRPA)` 段（起点必 32B 对齐），后者负责 head 段 `[rLen × innerRPA, CeilAlign(...))`（per-row masked 写）。**Generic + `rSplit == LastR` + bisection=true partial 必须两个都调**；Fast 算子 head 段经 pre_elewise 仍 = identity，只需 ClearChunkExtensionVf。详见 §11.3.4。
 
 **Stage 4：MTE3 CopyOut** —— 同场景 1（§8.2.2 路径 1）。
 
@@ -2538,20 +2582,23 @@ R0 row 0     ... R0 row (rLen-1)  R0 rows [rLen, rUbFactor) (extension)
 main 槽: 全 valid²。
 tail 槽: 前 rLen 行 valid²；extension 行 stale² 仍 stale。
 
-**Stage 3：limited merge + Reduce**
+**Stage 3：ClearChunkExtensionVf + MergeTmpBufVf + Reduce**
 
-`rLenLimit = rLen_tail × 32` lane per A entry。merge 只 add slot1[0..rLenLimit) 到 slot0[0..rLenLimit)；slot1[rLenLimit..) 不读。
+multi-R 下 partial 可能命中 main 或 tail（§11.4.1 informational）；任一 slot partial 时调 `ClearChunkExtensionVf(slot, rLen_of_that_slot)` 清 R0 extension 行的 32 lane × (rUbFactor − rLen) 段为 identity = 0。MergeTmpBufVf 沿全 `rUbFactor × 32 × aBundle` lane 加。
 
 ```
 slot 0 post-merge（per A entry）:
 
-[0, rLen × 32)              [rLen × 32, rUbFactor × 32)
+[0, rLen_main × 32)         [rLen_main × 32, rUbFactor × 32)
 ┌────────────────────────┐  ┌──────────────────────────┐
-│ main² + tail²          │  │ main² 不动（main full）  │
+│ main² + tail²          │  │ main² (or 0 if partial)  │
+│                        │  │   + tail² (or 0)         │
 └────────────────────────┘  └──────────────────────────┘
+                            ↑
+                  ClearChunkExtensionVf 清掉的 lane = 0
 ```
 
-Reduce `srcShape = {aBundle, rUbFactor × 32}` 沿 R 求和 → 结果对（同场景 1 推导）。
+Reduce `srcShape = {aBundle, rUbFactor × 32}` 沿 R 求和 → 结果正确（identity 段对累加零贡献）。
 
 **Stage 4：MTE3 CopyOut**（§8.2.2 路径 1，tail-R 单 burst）：
 
@@ -2588,7 +2635,7 @@ buffer 末尾物理空间（rUbFactor − rLen 行 × 32 lane）：不分配语�
 
 ---
 
-> ⚠ Fast + multi-R 下，valid 行天然无非 identity 内容（LastR=32 已对齐则无行 pad；若 LastR 非对齐则行 pad 经 pre_elewise 是 identity）；5a 中 extension 行被 limited merge 跳过、5b 中不分配。**两路都不需要 ClearInnerBurstTailPadVf**。
+> ⚠ Fast + multi-R 下，valid 行天然无非 identity 内容（LastR=32 已对齐则无行 pad；若 LastR 非对齐则行 pad 经 pre_elewise 是 identity）；5a 中 extension 行经 ClearChunkExtensionVf 清为 identity、5b 中不分配。**两路都不需要 ClearInnerBurstTailPadVf**。
 
 > **LastR 非对齐子场景**（如 ARAR LastR=20 fp32）：valid 行有 `[20, CeilAlign(20, 8) = 24)` pad lane，DataCopyPad 填 `pad_value = 0`。Fast 算子下 `pre_elewise(0)` 仍 = identity（如 sum: `0`、sum+square: `0² = 0`、sum+abs: `|0| = 0`），Reduce 沿 R 累加这段 lane 等价于累加 identity，结果不变 → 仍不需要 ClearInnerBurstTailPadVf。仅 Generic（如 sum+exp，`exp(0) = 1 ≠ identity`）下需要，即场景 6。
 
@@ -2622,15 +2669,27 @@ tail 槽: 前 rLen 行同 main 槽; extension 行 stale 仍 stale
 - `partialStartInBlock = 31 % 8 = 7`
 - `padEnd = 32 − 24 = 8`
 - mask 覆盖 window lane [7, 8)（= 全局每行 lane 31）
-- **`rowCnt = aBundle × rUbFactor`**（§11.3.2 多 R 轴 + bisection=true 公式；按全段清不出错，extension 行虽是 stale 但不被 Reduce 读）
+- **`rowCnt = aBundle × rUbFactor`**（§11.3.2 多 R 轴 + bisection=true 公式；按全段清，extension 行的 LastR pad lane 也清为 identity，与 ClearChunkExtensionVf 清的 chunk extension 段叠加形成全段 identity 兜底）
 
 清后每条 valid 行 lane [31] = 0 ≡ identity。
 
-**Stage 3：limited merge + Reduce**
+**Stage 3：ClearChunkExtensionVf + MergeTmpBufVf + Reduce**
 
-`rLenLimit = rLen × innerRProdAlign = rLen × 32` lane per A entry。merge → slot 0 [0, rLen×32) = exp(main)+exp(tail), [rLen×32, rUbFactor×32) = exp(main) 不动。
+partial slot 调 `ClearChunkExtensionVf(slot, rLen_of_that_slot)` 清 R0 extension 行（共 `aBundle × (rUbFactor − rLen) × 32` lane）为 identity = 0。MergeTmpBufVf 沿全 `rUbFactor × 32 × aBundle` lane 加。
 
-Reduce `srcShape = {aBundle, rUbFactor × 32}` 沿 R 求和 → 结果对。
+```
+slot 0 post-merge（per A entry）:
+
+[0, rLen_main × 32)         [rLen_main × 32, rUbFactor × 32)
+┌────────────────────────┐  ┌──────────────────────────┐
+│ exp(main) + exp(tail)  │  │ exp(main) (or 0)         │
+│                        │  │   + exp(tail) (or 0)     │
+└────────────────────────┘  └──────────────────────────┘
+                            ↑
+                  ClearChunkExtensionVf 清掉的 lane = 0
+```
+
+Reduce `srcShape = {aBundle, rUbFactor × 32}` 沿 R 求和 → 结果正确（identity 段对累加零贡献；valid 行内 LastR pad lane 已由 Stage 2.5 清为 identity）。
 
 **Stage 4：MTE3 CopyOut**（§8.2.2 路径 1，tail-R 单 burst）。
 
@@ -2689,17 +2748,17 @@ slice [rLen, rUbFactor)：整段 stale（cellElems 单段连续）
 **Stage 2：CastSquare 后**
 
 每个 a entry：[0, 2) valid² + [2, 8) pad² = 0² = 0 = identity。
-extension slice：stale² 仍 stale；limited merge 不读。
+extension slice：stale² 仍 stale，由下一步 ClearChunkExtensionVf 清。
 
-**Stage 3：limited merge + Reduce**
+**Stage 3：ClearChunkExtensionVf + MergeTmpBufVf + Reduce**
 
-tail-A 1D 限制：`cellElems = aUbFactorAlign × innerAProdAlign × innerRProdAlign = aUbFactor × 8`（单 R 轴下 innerRProdAlign=1）；`rLimitLanes = rLen_tail × cellElems`。`MergeTmpBufLimitedTailA` 1D 循环只 add `[0, rLimitLanes)`；slot 0 后段 main full 顶住、不动。
+tail slot partial 时调 `ClearChunkExtensionVf(slot=1, rLen_tail)` 走 tail-A 分支：`cellElems = aUbFactorAlign × innerAProdAlign × innerRProdAlign = aUbFactor × 8`，单段连续清 `[rLen_tail × cellElems, rUbFactor × cellElems)` 为 identity = 0。MergeTmpBufVf 全段加 `[0, rUbFactor × cellElems)`。
 
 Reduce `Pattern = RA` 沿外 R 求和、保留内 A，`srcShape = {rUbFactor, aBundle}`：
 ```
 out[a, lane k] = Σ_{r=0..rUbFactor-1} slot0[r, a, k]
-              = main_full[a,k] + tail_partial[a,k]
               = Σ valid² (k ∈ [0,2)) or Σ pad²=identity (k ∈ [2,8))    ✓
+              （extension slice 段 = 0，零贡献）
 ```
 
 LastA pad lane（k ∈ [2, 8)）：累加 identity，停留在 padding lane，不入 valid。
@@ -2747,16 +2806,17 @@ out[a, lane k] = Σ_{r=0..rLen-1} slot0[r, a, k]    ✓
 **Stage 2：CastExp 后**
 
 每个 a entry：[0, 2) exp(x)；[2, 8) exp(0) = 1 ≠ identity。
-extension slice：stale 不动。
+extension slice：stale 不动，由下一步 ClearChunkExtensionVf 清。
 
-**Stage 3：limited merge + Reduce**
+**Stage 3：ClearChunkExtensionVf + MergeTmpBufVf + Reduce**
 
-limited merge 同 7a 1D，`rLimitLanes = rLen_tail × cellElems`。Reduce `Pattern = RA` 沿外 R 求和：
+tail slot partial 时调 `ClearChunkExtensionVf(slot=1, rLen_tail)` 走 tail-A 分支，单段连续清 `[rLen_tail × cellElems, rUbFactor × cellElems)` 为 identity = 0。MergeTmpBufVf 全段加。Reduce `Pattern = RA` 沿外 R 求和：
 
 ```
-out[a, lane k] = main_full[a,k] + tail_partial[a,k]
+out[a, lane k]:
 valid lane k ∈ [0, 2)：   Σ_r exp(valid)               ← 正确
 pad   lane k ∈ [2, 8)：   Σ_r exp(0) = rUbFactor × 1    ← 停在 pad lane，不入 valid
+（extension slice 段 = 0，零贡献）
 ```
 
 **关键**：pad lane 的脏值（rUbFactor × 1）停在 LastA 维度的 pad 位置，**不进入 valid lane** [0, 2)。Reduce 沿 R 走、A 各 lane 独立、互不污染。
@@ -3124,9 +3184,9 @@ private:
 | 每层 cacheBuf 占用 | **（仅 needs_bisection=true）** `aUbFactorAlign × innerAProdAlign × sizeof(float)` ≤ `cacheBufUbSize / cacheCount`（见 [[reduce-ub-partition-rules]] §3.4） |
 | cacheBuf 每层 stride 32B 对齐 | **（仅 needs_bisection=true）** VF LoadAlign 强制 32B 对齐；用 `cacheLevelStride = CeilAlign(aUbFactorAlign × innerAProdAlign, blockSize/sizeof(fp32))` 作为 stride。AR + A bundle=1 时 levelStride=8 而非 1，否则非对齐访问 → 多 chunk 场景 reduce 结果错乱。`DoCaching` / 取 root 都用 levelStride（详见 §7.3.3） |
 | 极小尾 A（axisShape × sizeof(D_T) < blockSize） | `aUbFactor` = axisShape（有效数），`aUbFactorAlign` 仍为一个 block；DataCopyPad blockLen 按真实字节算，UB 行 padding 自动 |
-| tail R padding 清 identity | 每次 Reduce 之前，tmpBuf 在最内 R 方向 `[R_inner, R_inner_align)` 必须填 `Reducer::identity`（pre-elewise 会破坏 CopyIn 时的 identity）。tail A 不需要。两条 needs_bisection 路径都需要。详见 §11.3 |
-| partial chunk 处理 | `rLen < rUbFactor` 时按 needs_bisection 路径走两套方案：bisection=true 用 limited merge（§11.4.2，main full 顶住 extension）；bisection=false 用 shrunk paddedSize（§11.4.3，per-iter UB layout）。两路都不需要显式清 extension 段。详见 §11.4 |
-| `ClearInnerBurstTailPadVf` 调用条件 | **Generic + tail-R** 才调（Fast 不调，tail-A 任意 path 不调）：`rSplit < LastR` 每 chunk Reduce 前调一次，validR = `axisShape[LastR]`；`rSplit == LastR` 仅 bisection=false partial chunk 调，validR = `rLen`。详见 §11.3.4 决策表 |
+| tail R padding 清 identity | **仅 Generic 算子需要**（Fast 算子 `pre_elewise(pad_value) = identity`，pad 段经 pre_elewise 后已自动为 identity，不需清）。每次 Reduce 之前，tmpBuf 在最内 R 方向 `[R_inner, R_inner_align)` 必须填 `Reducer::identity`（pre-elewise 会破坏 CopyIn 时的 identity）。tail A 不需要。两条 needs_bisection 路径都需要。详见 §11.3 |
+| partial chunk 处理 | `rLen < rUbFactor` 时按 needs_bisection 路径走两套方案：bisection=true 用 ClearChunkExtensionVf + MergeTmpBufVf（§11.4.2，每个 slot 在 partial 时显式清 chunk extension 段为 identity，再走全段 merge）；bisection=false 用 shrunk paddedSize（§11.4.3，per-iter UB layout 不分配 extension）。详见 §11.4 |
+| `ClearInnerBurstTailPadVf` 调用条件 | **Generic + tail-R** 才调（Fast 不调，tail-A 任意 path 不调）：`rSplit < LastR` 每 chunk Reduce 前调一次，validR = `axisShape[LastR]`；`rSplit == LastR` partial chunk：bisection=true 时每 partial slot 单独调（validR = 该 slot 的 rLen），bisection=false 调 1 次（validR = rLen）。详见 §11.3.4 决策表 |
 | A 方向 garbage 不需要清零 | aSplit partial 尾段 / aUbFactorAlign padding / innerAProdAlign padding 三处 A garbage 由 (a) 主-尾必同 aLen（仅 needs_bisection=true）、(b) Reduce 沿 R 走 A 独立、(c) CopyOut 按 actual 取 三条机制联合隔离，**不需要主动清零**。详见 §11.0 "A 方向 garbage 隔离机制"，sim 主动注入验证见 verify_a_isolation.py |
 | 输入 dtype | fp16 / bf16 / fp32 |
 | 输出 shape | 所有 A 轴顺序拼接，连续 |
