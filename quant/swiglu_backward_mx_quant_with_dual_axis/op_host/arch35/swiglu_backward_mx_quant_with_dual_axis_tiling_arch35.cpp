@@ -102,6 +102,11 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetAttr()
         "{1}, only cuBLAS mode is supported"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(tilingParams_.activateLeft != 1,
+        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "activate_left", std::to_string(tilingParams_.activateLeft).c_str(),
+        "{1}, activate_left only support 1"),
+        return ge::GRAPH_FAILED);
+
     // dst_dtype: Int attribute at position 3
     auto *attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstType);

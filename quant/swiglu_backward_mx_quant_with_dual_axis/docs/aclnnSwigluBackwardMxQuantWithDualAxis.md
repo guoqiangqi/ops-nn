@@ -174,7 +174,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>activateLeft (bool)</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>SwiGLU 激活侧选择。</td>
       <td><ul><li>True 表示左半部分为 hidden，右半部分为 gate。</li><li>False 表示右半部分为 hidden，左半部分为 gate。</li></ul></td>
       <td>BOOL</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>roundModeOptional (char*)</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
       <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
       <td>STRING</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>scaleAlg (int64_t)</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
       <td><ul><li>取值范围：{1}，代表 cuBLAS 实现。</li></ul></td>
       <td>INT64</td>
@@ -204,7 +204,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>dstDtype (int64_t)</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
       <td>INT64</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>maxDtypeValue (double)</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>预留参数。</td>
       <td><ul><li>maxDtypeValue取值仅支持0。</li></ul></td>
       <td>DOUBLE</td>
