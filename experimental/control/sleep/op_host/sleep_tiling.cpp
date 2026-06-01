@@ -20,8 +20,8 @@
 #include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "control/sleep/op_kernel/sleep_tiling_data.h"
-#include "control/sleep/op_kernel/sleep_tiling_key.h"
+#include "experimental/control/sleep/op_kernel/sleep_tiling_data.h"
+#include "experimental/control/sleep/op_kernel/sleep_tiling_key.h"
 
 namespace optiling {
 
