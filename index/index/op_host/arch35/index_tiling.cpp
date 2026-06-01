@@ -42,11 +42,11 @@ ge::graphStatus TilingPrepareIndexForAscendC(gert::TilingParseContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ci->core_num = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((ci->core_num <= 0), OP_LOGE(context->GetNodeName(), "Failed to core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ci->core_num <= 0), OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "core_num", ci->core_num, "> 0"), return ge::GRAPH_FAILED);
     uint64_t indexUbSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, indexUbSize);
     ci->ubSize = static_cast<int64_t>(indexUbSize);
-    OP_CHECK_IF((ci->ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ci->ubSize <= 0), OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ubSize", ci->ubSize, "> 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
