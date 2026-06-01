@@ -295,9 +295,11 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
 
     // Last dim must be even (for SwiGLU split)
     int64_t lastDim = xShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF(lastDim % DIGIT_TWO != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-        "input x's last dim must be a multiple of two."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(lastDim % SPLIT_BLOCK_H != 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            "input x's last dim (2N) must be a multiple of 64"),
+            return ge::GRAPH_FAILED);
+
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && lastDim % DIGIT_FOUR != 0),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
         "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, lastDim must be divisible by 4"),
@@ -405,12 +407,6 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
     OP_CHECK_IF(xDimNum < DIGIT_TWO || xDimNum > 6 || y1DimNum != xDimNum,
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x and y1_out", shapeDimMsg.c_str(), "2D to 6D, same dim"),
         return ge::GRAPH_FAILED);
-
-    int64_t lastDim = xShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF(lastDim % SPLIT_BLOCK_H != 0,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-            "input x's last dim (2N) must be a multiple of 64"),
-            return ge::GRAPH_FAILED);
 
     // x and y1_out must have matching shape
     std::string shapeMsg =

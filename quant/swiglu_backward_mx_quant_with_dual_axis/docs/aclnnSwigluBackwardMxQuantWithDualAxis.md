@@ -320,9 +320,6 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>roundModeOptional、dstDtype、scaleAlg 不符合当前支持的值。</td>
     </tr>
     <tr>
-      <td>x 的最后一维不能被2整除。</td>
-    </tr>
-    <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
       <td>361001</td>
       <td>当前平台不在支持的平台范围内。</td>
