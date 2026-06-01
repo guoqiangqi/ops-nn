@@ -182,7 +182,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
     vRegSize_ = compileInfo->vRegSize;
     OP_CHECK_IF(
         coreNum_ <= 0 || ubSize_ <= 0 || vRegSize_ <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "coreNum, ubSize, vRegSize", "coreNum_, ubSize_, vRegSize_", "参数值必须大于0"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "coreNum, ubSize, vRegSize", "coreNum_, ubSize_, vRegSize_", "value must be greater than 0"), return ge::GRAPH_FAILED);
 
     // get attrs: transpose
     auto attrs = context_->GetAttrs();
@@ -201,7 +201,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
 
     intputDtypeSize_ = GetSizeByDataType(inputDtype_);
     outputDtypeSize_ = GetSizeByDataType(outputDtype_);
-    OP_CHECK_IF(intputDtypeSize_ <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "intputDtypeSize", intputDtypeSize_, "dtype size必须大于0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(intputDtypeSize_ <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "intputDtypeSize", intputDtypeSize_, "dtype size must be greater than 0"), return ge::GRAPH_FAILED);
 
     OP_LOGD(context_->GetNodeName(), "Exit NonZeroAscendCTilingImpl init.");
     return ge::GRAPH_SUCCESS;
@@ -350,7 +350,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::CalcQuickDivParams()
     // calc quick div params rk and rm
     for (int64_t i = 0; i < SHAPE_DIM_MAX; i++) {
         uint64_t c = mulInDimRList_[i];
-        OP_CHECK_IF(c <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "c", c, "除数c必须大于0"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(c <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "c", c, "divisor c must be greater than 0"), return ge::GRAPH_FAILED);
         quickDivRKList_[i] = std::ceil(std::log2(c));
         quickDivRMList_[i] =
             std::ceil(std::exp2(quickDivRKList_[i] + QUICK_DIV_NUM_32) / c) - std::exp2(QUICK_DIV_NUM_32);

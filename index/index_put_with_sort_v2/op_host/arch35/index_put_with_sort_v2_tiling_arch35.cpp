@@ -51,7 +51,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapeAllPositive(gert::Shape& sha
         OP_CHECK_IF(
             shape.GetDim(i) <= 0,
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "input",
-                                            shape.GetDim(i), "维度值必须大于0"),
+                                            shape.GetDim(i), "dimension value must be greater than 0"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -62,14 +62,14 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
     OP_CHECK_IF(
         shape0.GetDimNum() != shape1.GetDimNum(),
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
-                                        shape0.GetDimNum(), "两个参数的维度数量必须相等"),
+                                        shape0.GetDimNum(), "dimNum of both parameters must be equal"),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < shape0.GetDimNum(); i++) {
         OP_CHECK_IF(
             shape0.GetDim(i) != shape1.GetDim(i),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
-                                            shape0.GetDim(i), "第%lu维的值必须相等"),
+                                            shape0.GetDim(i), "dimension values must be equal"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
