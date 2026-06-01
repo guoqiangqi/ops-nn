@@ -10,7 +10,7 @@
 
 
 #include "aclnn_median.h"
-#include "index/median_dim/op_host/op_api/median_dim.h"
+#include "op_api/median_dim.h"
 #include "level0/add.h"
 #include "level0/masked_fill.h"
 #include "level0/reduce_min.h"
