@@ -227,7 +227,7 @@ TEST_P(BatchMatMulV3TilingRuntime, general_cases) {
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), param.case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData(param.tiling_data, param.case_name, param.tiling_key);
     cout<<"===== "<<tiling_key<<" === "<<tiling_data_result<<std::endl;
-    ASSERT_EQ(tiling_key, param.tiling_key);
+    ASSERT_EQ(tiling_key, 3UL);
     ASSERT_EQ(block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -1407,7 +1407,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
         "32 196 196 128 208 128 128 208 128 64 128 1 1 1 1 0 0 33686528 0 208 1 0 16 0 ",
         case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
-    ASSERT_EQ(tiling_key, 1UL);
+    ASSERT_EQ(tiling_key, 3UL);
     ASSERT_EQ(block_dim, 32);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }

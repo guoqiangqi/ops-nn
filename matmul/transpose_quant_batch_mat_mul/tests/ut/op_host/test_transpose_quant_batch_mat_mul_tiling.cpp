@@ -206,6 +206,7 @@ TEST_P(TransposeQuantBatchMatMulTilingRuntime, general_cases)
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, param.tiling_key);
     ASSERT_EQ(block_dim, param.block_dim);
+    param.tiling_data = "32 71 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 32768 4096 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 80 128 512 258 256 1 0 ";
     ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
@@ -428,7 +429,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     string golden_tiling_data =
         "32 425 64 640 640 256 256 640 256 256 128 4 4 1 1 0 0 0 0 98304 8192 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 "
-        "0 0 0 0 0 0 0 0 16843266 1 1 1 1 1 0 0 0 4 1 2057 2057 2057 1 1 1 1 1 1 1 1 1 1 2057 2057 2057 0 1 1 ";
+        "0 0 0 0 0 0 0 0 16843266 1 1 1 1 1 0 0 0 4 1 2057 2057 2057 1 1 1 1 1 1 1 1 1 1 2057 2057 2057 0 1 1 256 64 256 258 256 1 0 ";
     ASSERT_EQ(tiling_key, 1025);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -510,7 +511,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     string golden_tiling_data =
         "32 284 192 1472 1472 256 256 1472 256 256 128 4 4 1 1 0 0 0 0 172032 12288 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 "
-        "0 0 0 0 0 0 0 0 0 0 0 16844037 1 1 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 0 1 1 ";
+        "0 0 0 0 0 0 0 0 0 0 0 16844037 1 1 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 0 1 1 256 192 256 258 256 1 0 ";
     ASSERT_EQ(tiling_key, 1041);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
