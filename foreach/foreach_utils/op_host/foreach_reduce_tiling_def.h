@@ -72,7 +72,7 @@ END_TILING_DATA_DEF;
     protected:                                                                                    \
         bool IsCapable() override                                                                 \
         {                                                                                         \
-            return !Ops::NN::OpTiling::IsRegbaseSocVersion(context_);                             \
+            return true;                             \
         }                                                                                         \
         ge::graphStatus DoOpTiling() override                                                     \
         {                                                                                         \

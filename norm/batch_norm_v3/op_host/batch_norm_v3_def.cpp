@@ -115,6 +115,7 @@ public:
         this->Attr("is_training").AttrType(OPTIONAL).Bool(true);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config_950;
         config_950.Input("x")
@@ -292,8 +293,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "batch_norm_v3_apt");
-        this->AICore().AddConfig("ascend950", config_950);
+            .ExtendCfgInfo("opFile.value", "batch_norm_v3");
+        // this->AICore().AddConfig("ascend950", config_950);
     }
 };
 

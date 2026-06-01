@@ -32,7 +32,7 @@ static inline int64_t CeilDiv(int64_t value, int64_t factor)
 
 bool LayerNormGradV3WorkspaceTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
+    if (false) {
         return false;
     }
     return true;

@@ -37,6 +37,7 @@ public:
             .AutoContiguous();
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config310p;
         config310p.DynamicCompileStaticFlag(true)
@@ -71,7 +72,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend950", config_910d);
+        // this->AICore().AddConfig("ascend950", config_910d);
     }
 
 private:
