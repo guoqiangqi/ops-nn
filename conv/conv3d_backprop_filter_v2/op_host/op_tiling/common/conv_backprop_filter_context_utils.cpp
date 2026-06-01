@@ -659,14 +659,17 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo &runInfoV2, const char *padding)
 bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    int64_t effective_dilation_d = runInfoV2.dilation_d - runInfoV2.output_padding.output_padding_d;
+    int64_t effective_dilation_h = runInfoV2.dilation_h - runInfoV2.output_padding.output_padding_h;
+    int64_t effective_dilation_w = runInfoV2.dilation_w - runInfoV2.output_padding.output_padding_w;
     int64_t do_expect =
-        (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b - effective_dilation_d * (runInfoV2.kd - 1) - 1) /
         runInfoV2.stride_d + 1;
     int64_t ho_expect =
-        (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d - effective_dilation_h * (runInfoV2.kh - 1) - 1) /
         runInfoV2.stride_h + 1;
     int64_t wo_expect =
-        (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r - effective_dilation_w * (runInfoV2.kw - 1) - 1) /
         runInfoV2.stride_w + 1;
     OP_CHECK_IF(do_expect != runInfoV2.dout,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_d", std::to_string(runInfoV2.dout), FormatString("The out_backprop's D must be equal to the inferred D[%ld]", do_expect).c_str()),
