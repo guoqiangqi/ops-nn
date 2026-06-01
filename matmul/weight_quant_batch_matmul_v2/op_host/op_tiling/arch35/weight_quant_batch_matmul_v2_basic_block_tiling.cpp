@@ -197,7 +197,7 @@ bool WeightQuantBatchMatmulV2BasicBlockTiling::ValidateInputParam() const
             opName_, "aDtypeBits, bDtypeBits, biasDtypeBits",
             (std::to_string(basicBlockParam_.aDtypeBits) + ", " + std::to_string(basicBlockParam_.bDtypeBits) + ", " +
              std::to_string(basicBlockParam_.biasDtypeBits)).c_str(),
-            "The dtype bits of aDtypeBits, bDtypeBits, biasDtypeBits must be greater than 0, and biasDtypeBits must " +
+            std::string("The dtype bits of aDtypeBits, bDtypeBits, biasDtypeBits must be greater than 0, and biasDtypeBits must ") +
             "match the hasBias flag"),
         return false);
 
