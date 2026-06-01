@@ -117,7 +117,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>yGrad</td>
+      <td>y_grad</td>
       <td>输入</td>
       <td>反向梯度输入，shape 为 [M, N]，即正向 SwiGLU 输出的梯度。</td>
       <td><ul><li>shape 为 [M, N]，其中 N = x 最后一维 / 2。</li><li>数据类型必须与 x 一致。</li><li>不支持空 Tensor。</li></ul></td>
@@ -125,7 +125,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>groupIndexOptional</td>
+      <td>group_index</td>
       <td>可选输入</td>
       <td>分组索引，用于控制分组量化边界。</td>
       <td><ul><li>shape 为 [G]，采用 cumsum 模式，表示每个 group 的行数累积值。传入空指针时表示不分组。</li><li>当前不支持传入空Tensor</li></ul></td>
@@ -133,7 +133,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>activateLeft</td>
+      <td>activate_left</td>
       <td>属性</td>
       <td>SwiGLU 激活侧选择。</td>
       <td><ul><li>True 表示左半部分为 hidden，右半部分为 gate。</li><li>False 表示右半部分为 hidden，左半部分为 gate。</li></ul></td>
@@ -141,7 +141,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>roundModeOptional</td>
+      <td>round_mode</td>
       <td>属性</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
       <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
@@ -149,7 +149,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>scaleAlg</td>
+      <td>scale_alg</td>
       <td>属性</td>
       <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
       <td><ul><li>取值范围：{1}，代表 cuBLAS 实现。</li></ul></td>
@@ -157,7 +157,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>dstDtype</td>
+      <td>dst_dtype</td>
       <td>属性</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
@@ -165,7 +165,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>maxDtypeValue</td>
+      <td>max_dtype_value</td>
       <td>属性</td>
       <td>预留参数。</td>
       <td><ul><li>maxDtypeValue取值仅支持0。</li></ul></td>
@@ -173,7 +173,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>y1Out</td>
+      <td>y1_out</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 <i>P<sub>i</sub></i>。</td>
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
@@ -181,7 +181,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale1Out</td>
+      <td>mxscale1_out</td>
       <td>输出</td>
       <td>表示 -1 轴每个分组对应的量化尺度，对应公式中的 mxscale1。</td>
       <td><ul><li>shape 为 [M, (ceil(N/32)+2-1)/2, 2]，需进行偶数 pad，pad 填充值为 0。</li></ul></td>
@@ -189,7 +189,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>y2Out</td>
+      <td>y2_out</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 <i>P<sub>j</sub></i>。</td>
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
@@ -197,7 +197,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale2Out</td>
+      <td>mxscale2_out</td>
       <td>输出</td>
       <td>表示 -2 轴每个分组对应的量化尺度，对应公式中的 mxscale2。</td>
       <td><ul><li>当 groupIndexOptional 存在时，shape 为 [floor(M/64)+G, N, 2]。</li><li>需进行偶数 pad，pad 填充值为 0。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
