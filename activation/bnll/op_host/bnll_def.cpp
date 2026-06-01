@@ -30,15 +30,37 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aiCoreConfig310p;
+        aiCoreConfig310p.Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        aiCoreConfig310p.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        aiCoreConfig310p.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "bnll_apt");
+        this->AICore().AddConfig("ascend310p", aiCoreConfig310p);
+
+        OpAICoreConfig aiCoreConfig950;
+        aiCoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "bnll");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig950);
     }
 };
 OP_ADD(BNLL);
