@@ -30,8 +30,7 @@ function(gen_ophost_symbol)
             acl_rt
             -Wl,--as-needed
             -Wl,-Bsymbolic
-            unified_dlog
-            mmpa
+#            mmpa
     )
 
   target_link_directories(${OPHOST_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
