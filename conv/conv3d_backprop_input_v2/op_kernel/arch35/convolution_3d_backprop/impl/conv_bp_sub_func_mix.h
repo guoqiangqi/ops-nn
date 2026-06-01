@@ -304,9 +304,10 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     uint64_t hwAlign = static_cast<uint64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     uint32_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
     uint32_t realHeadWi = (self->ctx.headWi_ >> crossBlockNum);
+    uint32_t alignHeadWi = AlignUpByDtype(realHeadWi, align32Byte);
     uint32_t realTailWi = (self->ctx.tailWi_ >> crossBlockNum);
     uint32_t alignMidWi = AlignUpByDtype(srcWi, align32Byte);
-    uint64_t hwSize = AlignUpByDtype(realHeadWi, align32Byte) + static_cast<uint64_t>(self->ctx.midHi_) * alignMidWi +
+    uint64_t hwSize = alignHeadWi + static_cast<uint64_t>(self->ctx.midHi_) * alignMidWi +
         AlignUpByDtype(realTailWi, align32Byte);
     // 将每个kernel拆分的小块L0C的结果暂存在UB上，直到有完整一个W的数据
     uint64_t wsDstOffset = hwSize * self->ctx.baseUseN_ * self->ctx.rearrangeWIndex_ +
@@ -317,7 +318,6 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     fixPipeParams.dstStride = hwSize; // dst N stride, loop2_dst_stride (unit: element)
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
     if (self->ctx.headWi_ != 0) { // 需要首块
-        uint32_t alignHeadWi = AlignUpByDtype(realHeadWi, align32Byte);
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride

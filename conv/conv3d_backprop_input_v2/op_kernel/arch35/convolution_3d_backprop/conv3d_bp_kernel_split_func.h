@@ -243,22 +243,17 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf *self)
 template <class Intf>
 static __aicore__ inline bool IterateForKernelSplit(Intf *self)
 {
-    bool res = true;
-    if (++self->ctx.splitWIndex_ >= self->ctx.tiling_->strideW) {
-        self->ctx.splitWIndex_ = 0;
-    }
-    if (++self->ctx.rearrangeWIndex_ >= self->ctx.tiling_->strideW) {
-        self->ctx.rearrangeWIndex_ = 0;
-        if (++self->ctx.splitHIndex_ >= self->ctx.tiling_->strideH) {
-            self->ctx.splitHIndex_ = 0;
-        }
-        if (++self->ctx.rearrangeHIndex_ >= self->ctx.tiling_->strideH) {
-            self->ctx.rearrangeHIndex_ = 0;
-            res = false;
-        }
-    }
-
-    // 切换子kernel的时候刷新不同子kernel的参数
+    uint32_t splitWNext = self->ctx.splitWIndex_ + 1;
+    self->ctx.splitWIndex_ = splitWNext >= self->ctx.tiling_->strideW ? 0 : splitWNext;
+    uint32_t rearrangeWNext = self->ctx.rearrangeWIndex_ + 1;
+    bool wWrapped = rearrangeWNext >= self->ctx.tiling_->strideW;
+    self->ctx.rearrangeWIndex_ = wWrapped ? 0 : rearrangeWNext;
+    uint32_t hIncr = wWrapped ? 1u : 0u;
+    uint32_t splitHNext = self->ctx.splitHIndex_ + hIncr;
+    self->ctx.splitHIndex_ = splitHNext >= self->ctx.tiling_->strideH ? 0 : splitHNext;
+    uint32_t rearrangeHNext = self->ctx.rearrangeHIndex_ + hIncr;
+    self->ctx.rearrangeHIndex_ = rearrangeHNext >= self->ctx.tiling_->strideH ? 0 : rearrangeHNext;
+    bool res = !wWrapped || rearrangeHNext < self->ctx.tiling_->strideH;
     self->ctx.splitIndex_ = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     RecalcBaseUseMForKernelSplit<Intf>(self);
     // 不同的sub kernel当反向pad up不同时，HoIdx也不同
@@ -278,7 +273,6 @@ static __aicore__ inline bool IterateForKernelSplit(Intf *self)
     self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
     self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
     self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
-
     return res;
 }
 

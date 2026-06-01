@@ -28,7 +28,7 @@ using AscendC::Nd2NzParams;
 namespace Convolution3DBackpropFunc {
 // 设置fmatrix参数
 template <class Intf>
-static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, uint32_t fmapW)
+static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, uint32_t fmapW, uint32_t splitIndex)
 {
     // W
     self->ctx.load3d_.l1W = fmapW;
@@ -36,7 +36,6 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
     self->ctx.load3d_.l1H = fmapH;
     // 设置pad, pad列表[left, right, top, down], 默认是0, 范围[0, 255]
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
         self->ctx.load3d_.padList[0] =
             self->ctx.subPadLeftList_[splitIndex] < 0 ? 0 : self->ctx.subPadLeftList_[splitIndex];
         self->ctx.load3d_.padList[1] =
@@ -110,9 +109,8 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
 }
 
 template <class Intf>
-static __aicore__ inline void CalcRealWo4KernelSplit(Intf *self, uint32_t &realWo)
+static __aicore__ inline void CalcRealWo4KernelSplit(Intf *self, uint32_t &realWo, uint32_t splitIndex)
 {
-    uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->hk == 4 || self->ctx.tiling_->hk == 2) { // 4: kernel size 4*4 2: kernel size 2*2
         if ((self->ctx.tiling_->wi & 0x1) == 1) {
             if (self->ctx.subPadLeftList_[splitIndex] < 0) {
@@ -165,7 +163,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             woOffset -= self->ctx.subPadLeftList_[splitIndex];
         }
-        CalcRealWo4KernelSplit(self, realWo);
+        CalcRealWo4KernelSplit(self, realWo, splitIndex);
     }
 
     uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
@@ -192,7 +190,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
         dn2NzParams.dstNzNStride = 1;
         dn2NzParams.dstNzMatrixStride = 0;
     }
-    CalcSetFmatrixParams(self, curHoSize, realWo);
+    CalcSetFmatrixParams(self, curHoSize, realWo, splitIndex);
 }
 
 template <class Intf>
@@ -210,7 +208,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams4KernelSplit(Intf *self, Nd
     nd2NzParams.dstNzNStride = 1;
     nd2NzParams.dstNzMatrixStride = 0;
 
-    CalcSetFmatrixParams(self, curHoSize, self->ctx.tiling_->wo);
+    CalcSetFmatrixParams(self, curHoSize, self->ctx.tiling_->wo, self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_);
 }
 
 template <class Intf>
@@ -307,7 +305,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
         dn2NzParams.dstNzMatrixStride = 0;
     }
 
-    CalcSetFmatrixParams(self, curHoSize, woExpand);
+    CalcSetFmatrixParams(self, curHoSize, woExpand, 0);
 }
 
 template <class Intf, class src0_T>
@@ -364,7 +362,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
         nd2NzParams.dstNzMatrixStride = 0;
     }
 
-    CalcSetFmatrixParams(self, curHoSize, woExpand);
+    CalcSetFmatrixParams(self, curHoSize, woExpand, 0);
 }
 
 template <class Intf, class src0_T, bool ksCoutFullLoad>
@@ -476,10 +474,10 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
     }
 }
 
-template <class Intf, class src0_T, bool ksCoutFullLoad>
+template <class Intf, class src0_T, bool ksCoutFullLoad, bool isA1FullLoad>
 __aicore__ inline void LoadToA1(Intf *self, uint32_t kIdx, uint32_t curDoutIdx, bool loadFlag)
 {
-    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
+    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (isA1FullLoad && !self->ctx.isLoadA1_))) {
         return;
     }
     LocalTensor<typename Intf::SrcAT> useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();

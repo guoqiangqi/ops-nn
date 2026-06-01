@@ -83,7 +83,11 @@ static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curD
     } else {
         loadFlag = (l0aKIdx == 0);
     }
-    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, kIdx, curDoutIdx, loadFlag);
+    if (self->ctx.isA1FullLoadFlag_) {
+        Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad, true>(self, kIdx, curDoutIdx, loadFlag);
+    } else {
+        Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad, false>(self, kIdx, curDoutIdx, loadFlag);
+    }
 }
 
 template <class Intf, bool ksCoutFullLoad>
