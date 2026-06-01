@@ -19,13 +19,6 @@
 #include "blaze/gemm/block/block_mmad_a8w8_fixpipe_quant.h"
 #include "blaze/gemm/kernel/kernel_qbmm_cube.h"
 
-struct QbmmCubeProblemShape {
-    int64_t m;
-    int64_t n;
-    int64_t k;
-    int64_t b;
-};
-
 template <
     class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
     class cLayout, uint64_t FULL_LOAD_MODE = 0>
@@ -39,15 +32,13 @@ __aicore__ inline void QbmmCubeTensorApiKernel(
     using OutType = C_TYPE;
 
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
-    using ProblemShape = QbmmCubeProblemShape;
-    using SchedulerProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<
-        SchedulerProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+        ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
-        Blaze::Gemm::MatmulWithScaleCube<FULL_LOAD_MODE>, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
-        cLayout,
-        X2ScaleType>;
+        Blaze::Gemm::MatmulWithScaleFixpipeQuant<FULL_LOAD_MODE>, AType, aLayout, AscendC::Std::tuple<BType, X2ScaleType>,
+        bLayout, OutType, cLayout, BiasType, cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
