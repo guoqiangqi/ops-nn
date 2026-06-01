@@ -423,7 +423,9 @@
 
 2. 创建调用脚本。
 
-   在目标算子`examples`目录下，新建调用脚本test_geir_\$\{op_name\}.cpp，\$\{op_name\}表示目标算子名。以`AddExample`算子为例，调用脚本如下，仅供参考，全量代码参见[test_geir_add_example.cpp](../../../examples/add_example/examples/test_geir_add_example.cpp)。
+   在环境任意目录下，新建调用cpp脚本，命名自定义（例如`${test_geir_op_name}.cpp`）。
+
+   为方便理解，以`AddExample`算子为例，调用脚本如下，仅供参考，全量代码参见[test_geir_add_example.cpp](../../../examples/add_example/examples/test_geir_add_example.cpp)。
 
    ```CPP
    int main() {
@@ -470,7 +472,7 @@
 
 3. 创建CMakeLists.txt文件。
 
-   在test_geir_\$\{op_name\}.cpp同级目录下创建CMakeLists.txt文件，以`AddExample`算子为例，示例如下，请根据实际情况自行修改。
+   在`${test_geir_op_name}.cpp`同级目录下创建CMakeLists.txt文件，需注意的是，调用自定义算子（如experimental目录）和标准项目算子（内置算子）时编译脚本有差异。示例如下，仅供参考，请根据实际情况自行修改。
 
     ```bash
    cmake_minimum_required(VERSION 3.14)
@@ -491,25 +493,25 @@
    message(STATUS "ASCEND_PATH: ${ASCEND_PATH}")
    
    file(GLOB files CONFIGURE_DEPENDS
-        test_geir_add_example.cpp         
+        ${test_geir_op_name}.cpp         
    )
    
    # 添加可执行文件（请替换为实际算子可执行文件）
-   add_executable(test_geir_add_example ${files})      
+   add_executable(${test_geir_op_name} ${files})      
    
    find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/compiler/lib64/stub")
    find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/compiler/lib64/stub")
    find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
    
    # 链接所需的动态库
-   target_link_libraries(test_geir_add_example PRIVATE      
+   target_link_libraries(${test_geir_op_name} PRIVATE      
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
    )
    
    # 设置头文件路径
-   target_include_directories(test_geir_add_example PRIVATE       
+   target_include_directories(${test_geir_op_name} PRIVATE       
         ${FWK_INCLUDE_DIR}/graph/
         ${FWK_INCLUDE_DIR}/ge/
         ${ASCEND_PATH}/opp/built-in/op_proto/inc/
@@ -520,7 +522,7 @@
 
 4. 创建run.sh脚本。
 
-   在test_geir_\$\{op_name\}.cpp同级目录下创建run.sh文件，以`AddExample`算子为例，示例如下，请根据实际情况自行修改。
+   在`${test_geir_op_name}.cpp`同级目录下创建run.sh文件，以`AddExample`算子为例，示例如下，请根据实际情况自行修改。
 
     ```bash
     if [ -n "$ASCEND_INSTALL_PATH" ]; then                      # 实际CANN包安装路径
@@ -538,7 +540,7 @@
     cd build
     cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # 执行构建命令
     make
-    ./test_geir_add_example                                     # 替换为实际算子可执行文件名
+    ./${test_geir_op_name}                                     # 替换为实际算子可执行文件名
     ```
 
 5. 运行run.sh脚本。
@@ -548,7 +550,7 @@
     bash run.sh
     ```
 
-    默认在当前执行路径 `/build/bin`下生成可执行文件test_geir_add_example，运行结果如下：
+    默认在当前执行路径 `/build/bin`下生成可执行文件${test_geir_op_name}，运行结果如下：
 
     ```
     INFO - [XIR]: Finalize ir graph session success
