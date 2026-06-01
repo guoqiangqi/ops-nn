@@ -317,8 +317,8 @@ bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
     }
 
     // milan版本，如果有控核，则控制走入basic tiling
-    if (compileInfo_.supportL0c2Out && (aicoreParams_.aicNum != 24 && aicoreParams_.aicNum != 20)) { // these are core nums
-        OP_LOGD(inputParams_.opName, "Current aicNum is: %ld, entering basic tiling", aicoreParams_.aicNum);
+    if (compileInfo_.supportL0c2Out && (aicoreParams_.aicNum != 24 && aicoreParams_.aicNum != 20)) { // 20/24 are core nums
+        OP_LOGI(inputParams_.opName, "Current aicNum is: %ld, entering basic tiling", aicoreParams_.aicNum);
         return true;
     }
 
