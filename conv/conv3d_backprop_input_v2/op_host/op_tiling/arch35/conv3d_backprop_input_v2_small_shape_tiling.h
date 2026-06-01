@@ -35,11 +35,13 @@ public:
 
 protected:
     bool IsCapable() override;
-    // 4、计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
+    void InitBaseMNK(L0TilingParams& l0Params) override;
+    void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
 
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    bool CheckFullLoadCapable();
 };
 
 } // namespace Conv
