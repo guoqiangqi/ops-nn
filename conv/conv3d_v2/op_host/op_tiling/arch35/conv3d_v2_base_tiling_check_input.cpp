@@ -274,6 +274,10 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
                                      (descInfo_.weightFormat == ge::FORMAT_NCDHW ||
                                       descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z_3D) &&
                                       descInfo_.outFormat == ge::FORMAT_NDHWC;
+    OP_LOGD(context_->GetNodeName(),
+            "Conv3dV2 CheckInputDesc: fMapFormat=%d weightFormat=%d outFormat=%d isConv3dDequant=%d isConv3dDequantFormatLegal=%d",
+            (int)descInfo_.fMapFormat, (int)descInfo_.weightFormat, (int)descInfo_.outFormat,
+            (int)flagInfo_.isConv3dDequant, (int)isConv3dDequantFormatLegal);
     std::stringstream ss;
     ss << "[[NCDHW, NCDHW, NDHWC], [NCDHW, FRACTAL_Z_3D, NDHWC]]";
     if (flagInfo_.isConv3dDequant && !isConv3dDequantFormatLegal) {

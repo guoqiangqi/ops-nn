@@ -714,6 +714,23 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor *input, const aclTensor *wei
 {
     L0_DFX(Conv3dv2WithFlag, input, weight, bias, scale, offset, stride, padding, dilation, groups, useHf32);
 
+    OP_LOGD("Conv3dv2WithFlag",
+            "input: viewFmt=%s storageFmt=%s dtype=%d viewShape_dim=%zu"
+            " | weight: viewFmt=%s storageFmt=%s oriFmt=%s dtype=%d storageShape_dim=%zu oriShape_dim=%zu"
+            " | scale=%s bias=%s",
+            op::ToString(input->GetViewFormat()).GetString(),
+            op::ToString(input->GetStorageFormat()).GetString(),
+            (int)input->GetDataType(),
+            input->GetViewShape().GetDimNum(),
+            op::ToString(weight->GetViewFormat()).GetString(),
+            op::ToString(weight->GetStorageFormat()).GetString(),
+            op::ToString(weight->GetOriginalFormat()).GetString(),
+            (int)weight->GetDataType(),
+            weight->GetStorageShape().GetDimNum(),
+            weight->GetOriginalShape().GetDimNum(),
+            scale != nullptr ? op::ToString(scale->GetDataType()).GetString() : "null",
+            bias  != nullptr ? op::ToString(bias->GetDataType()).GetString()  : "null");
+
     if (!IsSupportConv3DToConv3DV2()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3dv2 not support current soc version");
         output = nullptr;

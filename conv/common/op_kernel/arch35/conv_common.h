@@ -385,7 +385,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::
                           convTilingData->convRunInfo.wout * convTilingData->convRunInfo.cout + convOps->nIdxStart +
                           doIdxStart * hwOut * convTilingData->convRunInfo.cout;
     }
-    weightStartAddr = convOps->nIdxStart * convTilingData->convRunInfo.cin * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
+    if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
+        weightStartAddr = convOps->nIdxStart * (C0_SIZE / sizeof(typename CONV::WEIGHT_T));
+    } else {
+        weightStartAddr = convOps->nIdxStart * convTilingData->convRunInfo.cin * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
+    }
 }
 
 template <class CONV, class CONV_TILING>

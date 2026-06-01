@@ -226,6 +226,11 @@ public:
         uint64_t bL1Offset = AlignB(currentBL1Cin1, Intf::k0) * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW *
                              self_->ctx.convTilingData->convApiTiling.nBL1;
 
+        ASC_OP_LOGD("[LoadBL1ND] kIter=%llu nIter=%llu dkIdx=%llu cinIdx=%llu coutIdx=%llu "
+                    "bL1GmPos=%llu bL1GmOffset=%llu currentBL1Dk=%llu currentNBL1=%llu orgCo=%u singleCoreCi=%llu\n",
+                    self_->ctx.kBL1Iter, self_->ctx.nBL1Iter, dkIdx, cinIdx, coutIdx,
+                    bL1GmPos, bL1GmOffset, currentBL1Dk, currentNBL1,
+                    self_->ctx.convTilingData->convApiTiling.orgCo, self_->ctx.singleCoreCi);
         for (uint64_t dkIter = 0; dkIter < currentBL1Dk; ++dkIter) {
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1[bL1Pos], self_->ctx.bgm[bL1GmPos], intriParams);
             bL1Pos += bL1Offset;

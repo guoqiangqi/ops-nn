@@ -1187,11 +1187,21 @@ public:
             bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
                                  input->GetDataType() == DataType::DT_INT8 &&
                                  scale->GetDataType() == DataType::DT_FLOAT;
+            OP_LOGD("QuantConv3dImpl::Impl SocSupportND=true isConv3DQuant=%d is_weight_nz=%d "
+                    "inputDim=%zu inputDtype=%d scaleDtype=%d weightStorageFmt=%s",
+                    (int)isConv3DQuant, (int)is_weight_nz,
+                    input->GetViewShape().GetDimNum(),
+                    (int)input->GetDataType(),
+                    (int)scale->GetDataType(),
+                    op::ToString(weight->GetStorageFormat()).GetString());
             if (isConv3DQuant) {
                 outputFormat = op::Format::FORMAT_NDHWC;
+                OP_LOGD("QuantConv3dImpl::Impl calling Conv3dV2L0 outputDtype=%d outputFormat=%s",
+                        (int)outputDtype, op::ToString(outputFormat).GetString());
                 quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "Conv3dV2L0", input, weight, bias, scale, offset,
                     stride, padding, dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor);
             } else {
+                OP_LOGD("QuantConv3dImpl::Impl calling QuantConvV2L0");
                 quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConvV2L0", input, weight, bias, scale, offset,
                     stride, padding, dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor);
             }
@@ -1221,6 +1231,7 @@ public:
             bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
                                  input->GetDataType() == DataType::DT_INT8 &&
                                  scale->GetDataType() == DataType::DT_FLOAT;
+            OP_LOGD("QuantConv3dImpl::PostProcess SocSupportND=true isConv3DQuant=%d", (int)isConv3DQuant);
             if (isConv3DQuant) {
                 FVector<int64_t> inputDims = {0, 4, 1, 2, 3}; // NDHWC -> NCDHW
                 auto permPre = executor->AllocIntArray(inputDims.data(), inputDims.size());

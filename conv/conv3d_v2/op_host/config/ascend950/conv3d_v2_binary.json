@@ -10,7 +10,9 @@
           "dtype": "bfloat16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -18,7 +20,9 @@
           "dtype": "bfloat16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -26,7 +30,9 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -34,7 +40,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -42,7 +50,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -50,7 +60,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -60,7 +72,9 @@
           "dtype": "bfloat16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -115,7 +129,9 @@
           "dtype": "float16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -123,7 +139,9 @@
           "dtype": "float16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -131,7 +149,9 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -139,7 +159,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -147,7 +169,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -155,7 +179,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -165,7 +191,9 @@
           "dtype": "float16",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -220,7 +248,9 @@
           "dtype": "float32",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -228,7 +258,9 @@
           "dtype": "float32",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -236,7 +268,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -244,7 +278,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -252,7 +288,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -260,7 +298,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -270,7 +310,9 @@
           "dtype": "float32",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -325,7 +367,9 @@
           "dtype": "hifloat8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -333,7 +377,9 @@
           "dtype": "hifloat8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -341,7 +387,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -349,7 +397,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -357,7 +407,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -365,7 +417,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -375,7 +429,9 @@
           "dtype": "hifloat8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -430,7 +486,9 @@
           "dtype": "bfloat16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -438,7 +496,9 @@
           "dtype": "bfloat16",
           "format": "DHWCN",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -446,7 +506,9 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -454,7 +516,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -462,7 +526,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -470,7 +536,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -480,7 +548,9 @@
           "dtype": "bfloat16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -535,7 +605,9 @@
           "dtype": "float16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -543,7 +615,9 @@
           "dtype": "float16",
           "format": "DHWCN",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -551,7 +625,9 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -559,7 +635,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -567,7 +645,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -575,7 +655,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -585,7 +667,9 @@
           "dtype": "float16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -640,7 +724,9 @@
           "dtype": "float32",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -648,7 +734,9 @@
           "dtype": "float32",
           "format": "DHWCN",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -656,7 +744,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -664,7 +754,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -672,7 +764,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -680,7 +774,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -690,7 +786,9 @@
           "dtype": "float32",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -745,7 +843,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -753,7 +853,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -761,7 +863,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -769,7 +873,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -777,7 +883,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -785,7 +893,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -795,7 +905,9 @@
           "dtype": "float16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -850,7 +962,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -858,7 +972,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -866,7 +982,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -874,7 +992,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -882,7 +1002,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -890,7 +1012,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -900,7 +1024,9 @@
           "dtype": "bfloat16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -955,7 +1081,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -963,7 +1091,9 @@
           "dtype": "int8",
           "format": "FRACTAL_Z_3D",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -971,7 +1101,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -979,7 +1111,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -987,7 +1121,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -995,7 +1131,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1005,7 +1143,9 @@
           "dtype": "float16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
@@ -1060,7 +1200,9 @@
           "dtype": "int8",
           "format": "NCDHW",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "filter",
@@ -1068,7 +1210,9 @@
           "dtype": "int8",
           "format": "FRACTAL_Z_3D",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias",
@@ -1076,7 +1220,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "scale",
@@ -1084,7 +1230,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset",
@@ -1092,7 +1240,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "offset_w",
@@ -1100,7 +1250,9 @@
           "dtype": "int8",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1110,7 +1262,9 @@
           "dtype": "bfloat16",
           "format": "NDHWC",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [

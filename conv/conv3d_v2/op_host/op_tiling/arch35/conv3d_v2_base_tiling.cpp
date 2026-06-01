@@ -214,6 +214,9 @@ ge::Format Conv3dBaseTilingV2::GetWeightFormat() const
 {
     auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
     auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
+    OP_LOGD(context_->GetNodeName(), "Conv3dV2 GetWeightFormat: storageFormat=%d originFormat=%d IsWeightNZ=%d",
+            (int)weightStorageFormat, (int)GetPrimaryFormat(weightDesc->GetOriginFormat()),
+            (int)IsWeightNZFormat(weightStorageFormat));
     if (IsWeightNZFormat(weightStorageFormat)) {
         return static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetOriginFormat()));
     }
@@ -225,7 +228,10 @@ gert::Shape Conv3dBaseTilingV2::GetWeightShape(const gert::StorageShape* weightS
     auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
     auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
     if (IsWeightNZFormat(weightStorageFormat)) {
-        return weightShapePtr->GetOriginShape();
+        auto originShape = weightShapePtr->GetOriginShape();
+        OP_LOGD(context_->GetNodeName(), "Conv3dV2 GetWeightShape(FZ3D): using originShape dims=%zu",
+                originShape.GetDimNum());
+        return originShape;
     }
     return weightShapePtr->GetStorageShape();
 }
