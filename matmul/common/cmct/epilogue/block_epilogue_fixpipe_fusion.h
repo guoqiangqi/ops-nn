@@ -76,9 +76,9 @@ public:
 
     __aicore__ inline void Init(Params const &params, ProblemShape &problemShape)
     {
+        problemShape_ = problemShape;
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut *>(params.outGmAddr));
         x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn *>(params.fusionParams.inputGmAddr));
-        problemShape_ = problemShape;
         ASCENDC_ASSERT(sizeof(DataTypeIn) >= sizeof(DataTypeOut),
             { KERNEL_LOG(KERNEL_EORROR, "Unsupport dtype size %zu, %zu!", sizeof(DataTypeIn), sizeof(DataTypeOut)); });
     }
@@ -89,8 +89,7 @@ public:
         int64_t halfBlockShapeM = Cmct::Gemm::CeilDiv(blockShapeM, AscendC::GetTaskRation());
         if (splitM) {
             blockShapeM = (static_cast<uint64_t>(blockShapeM) & 1UL) > 0UL
-                              ? (halfBlockShapeM - AscendC::GetSubBlockIdx())
-                              : halfBlockShapeM;
+                              ? (halfBlockShapeM - AscendC::GetSubBlockIdx()) : halfBlockShapeM;
         }
         int64_t blockShapeN = Get<MNK_N0>(blockShape);
         int64_t N = Get<MNK_N>(problemShape_);
@@ -160,15 +159,6 @@ public:
         }
     }
 
-    __aicore__ inline auto GetTensor(uint64_t uBPingPong)
-    {
-        // GetTensor from ub — same layout as BlockEpilogueFixpipe
-        int64_t ubOffset = (uBPingPong * AscendC::TOTAL_UB_SIZE / sizeof(DataTypeOut)) >> 1;
-        ubBaseOffset_ = ubOffset;
-        ubLocalTmp_ = ubLocal_[ubOffset];
-        return ubLocalTmp_;
-    }
-
     __aicore__ inline void operator()(BlockShape const &blockShape, int64_t dstOffset = 0, bool splitM = false)
     {
         Run(blockShape, dstOffset, splitM);
@@ -181,6 +171,15 @@ public:
             return Status::l1L0ErrorExceedsLimit;
         }
         return Status::success;
+    }
+
+    __aicore__ inline auto GetTensor(uint64_t uBPingPong)
+    {
+        // GetTensor from ub — same layout as BlockEpilogueFixpipe
+        int64_t ubOffset = (uBPingPong * AscendC::TOTAL_UB_SIZE / sizeof(DataTypeOut)) >> 1;
+        ubBaseOffset_ = ubOffset;
+        ubLocalTmp_ = ubLocal_[ubOffset];
+        return ubLocalTmp_;
     }
 };
 } // namespace Block

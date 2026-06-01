@@ -36,13 +36,13 @@ struct FusionOpSelector {
 };
 
 template<class OutType>
-struct FusionOpSelector<OP_TYPE_ADD, OutType> {
-    using type = Block::FusionAdd<OutType, OutType>;
+struct FusionOpSelector<OP_TYPE_MUL, OutType> {
+    using type = Block::FusionMul<OutType, OutType>;
 };
 
 template<class OutType>
-struct FusionOpSelector<OP_TYPE_MUL, OutType> {
-    using type = Block::FusionMul<OutType, OutType>;
+struct FusionOpSelector<OP_TYPE_ADD, OutType> {
+    using type = Block::FusionAdd<OutType, OutType>;
 };
 
 // BlockEpilogueSelector: ADD/MUL use BlockEpilogueStreamKFusion, others use BlockEpilogueStreamK
