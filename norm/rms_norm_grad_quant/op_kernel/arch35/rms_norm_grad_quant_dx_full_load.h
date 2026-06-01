@@ -142,7 +142,7 @@ public:
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
@@ -150,7 +150,7 @@ public:
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
                     Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    DataCopy(reduceAddr + static_cast<uint32_t>(r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
+                    DataCopy(reduceAddr + (r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
                 }
             }
         }
@@ -181,8 +181,8 @@ public:
                 int64_t cols = colsAlignBlock_;
                 int64_t colsAlignHiFP8 = colsAlignB8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + (r));
                 Muls(meanReg, meanReg, avgFactor1_, maskReg);
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     maskReg = UpdateMask<float>(sreg);
@@ -208,11 +208,11 @@ public:
                         Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
                     }
                     if constexpr (IsSameType<T_DX, float>::value) {
-                        DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                        DataCopy(dxAddr + (r * cols + i * oneRepeat), dxReg, maskReg);
                     } else if constexpr(IsSameType<T_DX, hifloat8_t>::value){
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + (r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
                     } else if constexpr(IsSameType<T_DX, int8_t>::value){
                         RegTensor<T_DX> dxRegInt8;
                         RegTensor<half> dxRegFp16;
@@ -221,12 +221,12 @@ public:
                         Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
                         Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + (r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
                     } else {
                         RegTensor<T_DX> dxRegB16;
                         Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK_B32>(
-                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                            dxAddr + (r * cols + i * oneRepeat), dxRegB16, maskReg);
                     }
                 }
             }
@@ -354,9 +354,9 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
+        uint32_t colNum = (numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colNumAlign = (numColAlign);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -378,8 +378,8 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colNum = (numCol);
+        uint32_t colNumAlign = (numColAlign);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         __VEC_SCOPE__
@@ -412,21 +412,21 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
         uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t colFlodFactor_)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        uint32_t colFlodNum = static_cast<uint32_t>(colFlodFactor_);
+        uint32_t colNum = (numCol);
+        uint32_t colNumAlign = (numColAlign);
+        uint32_t colFlodNum = (colFlodFactor_);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         // first flod
-        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor_);
+        uint32_t firstFlodTial = (colNum - colFlodFactor_);
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + V_LENGTH - 1) / V_LENGTH);
         uint16_t firstFlodWithOutAddLoops =
             static_cast<uint16_t>((colFlodNum + V_LENGTH - 1) / V_LENGTH) - firstFlodAddLoops;
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
+        uint32_t firstVcaddNum = ((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
         uint32_t firstVcaddNumCeilAlign =
-            static_cast<uint32_t>((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
+            ((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
 
         // second flod
         // rstd cal
@@ -460,7 +460,7 @@ public:
                     Add(addReg, xReg1, xReg2shiftLeft, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
+                        xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
                 for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
                     LoadAndCast(
@@ -468,7 +468,7 @@ public:
                         (i * colNumAlign + j * V_LENGTH));
                     ReduceSum(sumReg3, xReg3, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
+                        xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
                         sumReg3, pregOne);
                 }
             }
@@ -479,7 +479,7 @@ public:
                 uint32_t sregSecondReduce = firstVcaddNum;
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    DataCopy(xReg1, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign));
                     ReduceSum(sumReg, xReg1, pregLast);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
                 }
@@ -488,8 +488,8 @@ public:
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 RegTensor<float> shiftLeft;
                 for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    DataCopy(xReg2, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + V_LENGTH));
+                    DataCopy(xReg1, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign));
+                    DataCopy(xReg2, xTmpLocalUbAddr + (i * firstVcaddNumCeilAlign + V_LENGTH));
                     ShiftLefts(
                         (RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                         pregLast);
