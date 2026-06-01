@@ -188,7 +188,7 @@ bool UniqueConsecutiveTilingHelper::DoUbTiling()
     int64_t alignValueLength = this->valueQueueSize_ / this->dtSizeX_;
     int64_t alignCountLength = 0;
     if (outIdxDtype_ == ge::DataType::DT_INT64) {
-        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) 
+        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) 
                                 / static_cast<int64_t>(this->blockSize_) 
                                 * static_cast<int64_t>(this->blockSize_);
         this->idxQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) 
