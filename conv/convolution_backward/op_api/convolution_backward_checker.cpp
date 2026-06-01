@@ -143,6 +143,15 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
     return dimExpect;
 }
 
+int64_t GetExpectNumTransposed(const op::Shape& inputShape, const op::Shape& weightShape,
+                               const ConvolutionBackwardParams& params, int64_t dimIdx)
+{
+    int64_t dimOrder = dimIdx - 2; // 2: the dim N and D/C
+    return (*params.stride)[dimOrder] * (inputShape.GetDim(dimIdx) - 1) + (*params.outputPadding)[dimOrder] +
+           (*params.dilation)[dimOrder] * (weightShape[dimIdx] - 1) + 1 -
+           2 * (*params.padding)[dimOrder]; // 2: pad two dim
+}
+
 bool GetExpectValueDHW_95(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params,
                           struct ExpectValue& expectValue, const op::Shape& inputShape, const op::Shape& weightShape)
 {
@@ -759,6 +768,25 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus()
     struct ExpectValue expectValue = {};
     int64_t gradOutputCout = 0;
     if (inputDim == CONV3DINPUTDIM) {
+        if (params_.transposed) {
+            int64_t depthIdx = 2; // NCDHW
+            int64_t heightIdx = 3; // NCDHW
+            int64_t widthIdx = 4; // NCDHW
+            gradOutputCout = gradOutShape.GetDim(1);
+            expectValue.doExpect = GetExpectNumTransposed(inputShape, weightShape, params_, depthIdx);
+            expectValue.hoExpect = GetExpectNumTransposed(inputShape, weightShape, params_, heightIdx);
+            expectValue.woExpect = GetExpectNumTransposed(inputShape, weightShape, params_, widthIdx);
+            expectCheck = expectValue.doExpect == gradOutShape.GetDim(depthIdx) &&
+                          expectValue.hoExpect == gradOutShape.GetDim(heightIdx) &&
+                          expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+            OP_CHECK(expectCheck,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+                FormatString("shape of gradOutput should equal to [%ld, %ld,%ld,%ld,%ld]",
+                gradOutShape.GetDim(0), gradOutputCout, expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect
+                )),
+                return false);
+            return true;
+        }
         if (!Ops::NN::AclnnUtil::IsRegbase()) {
             int64_t depthIdx = 2;  // NCDHW
             int64_t heightIdx = 3; // NCDHW
@@ -797,6 +825,33 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus()
                      FormatString("shape of gradOutput should equal to [%ld, %ld,%ld,%ld,%ld]", gradOutShape.GetDim(0),
                                   gradOutputCout, expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect)),
                  return false);
+    }
+    if (inputDim == CONV1DINPUTDIM && params_.transposed) {
+        int64_t widthIdx = 2; // NCL
+        gradOutputCout = gradOutShape.GetDim(1);
+        expectValue.woExpect = GetExpectNumTransposed(inputShape, weightShape, params_, widthIdx);
+        expectCheck = expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+        OP_CHECK(expectCheck,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+            FormatString("shape of gradOutput should equal to [%ld, %ld, %ld]",
+            gradOutShape.GetDim(0), gradOutputCout, expectValue.woExpect
+            )),
+            return false);
+    }
+    if (inputDim == CONV2DINPUTDIM && params_.transposed) {
+        int64_t heightIdx = 2; // NCHW
+        int64_t widthIdx = 3; // NCHW
+        gradOutputCout = gradOutShape.GetDim(1);
+        expectValue.hoExpect = GetExpectNumTransposed(inputShape, weightShape, params_, heightIdx);
+        expectValue.woExpect = GetExpectNumTransposed(inputShape, weightShape, params_, widthIdx);
+        expectCheck = expectValue.hoExpect == gradOutShape.GetDim(heightIdx) &&
+                      expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+        OP_CHECK(expectCheck,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+            FormatString("shape of gradOutput should equal to [%ld, %ld, %ld, %ld]",
+            gradOutShape.GetDim(0), gradOutputCout, expectValue.hoExpect, expectValue.woExpect
+            )),
+            return false);
     }
     return true;
 }
