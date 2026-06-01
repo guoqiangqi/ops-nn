@@ -31,11 +31,6 @@ using namespace ConvFunc;
 using namespace conv;
 
 CONV_DECLARE_REG_IMPL(Init);
-CONV_DECLARE_REG_IMPL(SetOrgBatch);
-CONV_DECLARE_REG_IMPL(SetOrgFmapShape);
-CONV_DECLARE_REG_IMPL(SetOrgWeightShape);
-CONV_DECLARE_REG_IMPL(SetOrgOutputShape);
-CONV_DECLARE_REG_IMPL(SetSingleFmapShape);
 CONV_DECLARE_REG_IMPL(SetSingleOutputShape);
 CONV_DECLARE_REG_IMPL(SetFmapStartPosition);
 CONV_DECLARE_REG_IMPL(SetOptGroupParams);
@@ -47,14 +42,14 @@ using TypeFalse = struct {
 template <class Intf>
 static __aicore__ inline void InitKDirectionValueC04(Intf *self)
 {
-    size_t multiKL1 = self->ctx.convTilingData->convApiTiling .kAL1 / self->ctx.convTilingData->convApiTiling .kL0;
+    size_t multiKL1 = self->ctx.convTilingData->convApiTiling.kAL1 / self->ctx.convTilingData->convApiTiling.kL0;
     self->ctx.maxKAL1Iter = 0;
     self->ctx.maxKBL1Iter = 0;
     self->ctx.maxKL0Iter = multiKL1 - 1;
     self->ctx.ddr2l0LoopK = multiKL1;
-    self->ctx.kAL1Tail = self->ctx.convTilingData->convApiTiling .kAL1;
-    self->ctx.kBL1Tail = self->ctx.convTilingData->convApiTiling .kBL1;
-    self->ctx.kL0Tail = self->ctx.convTilingData->convApiTiling .kL0;
+    self->ctx.kAL1Tail = self->ctx.convTilingData->convApiTiling.kAL1;
+    self->ctx.kBL1Tail = self->ctx.convTilingData->convApiTiling.kBL1;
+    self->ctx.kL0Tail = self->ctx.convTilingData->convApiTiling.kL0;
     self->ctx.multiKAL1 = multiKL1;
     self->ctx.multiKBL1 = multiKL1;
     self->ctx.kAL1fullload = true;
@@ -69,43 +64,43 @@ static __aicore__ inline void InitKDirectionValue(Intf *self)
         InitKDirectionValueC04(self);
         return;
     }
-    uint64_t totalKAlignK0 = AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling .kernelHxkernelW;
-    self->ctx.maxKAL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling .kAL1) - 1;
-    self->ctx.maxKBL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling .kBL1) - 1;
-    self->ctx.ddr2l0LoopK = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling .kL0);
+    uint64_t totalKAlignK0 = AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW;
+    self->ctx.maxKAL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling.kAL1) - 1;
+    self->ctx.maxKBL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling.kBL1) - 1;
+    self->ctx.ddr2l0LoopK = CeilDiv(totalKAlignK0, self->ctx.convTilingData->convApiTiling.kL0);
     self->ctx.maxKL0Iter = self->ctx.ddr2l0LoopK - 1;
-    self->ctx.kAL1Tail = (self->ctx.singleCoreCi * self->ctx.convTilingData->convApiTiling .kernelHxkernelW) % self->ctx.convTilingData->convApiTiling .kAL1;
-    self->ctx.kAL1Tail = self->ctx.kAL1Tail == 0 ? self->ctx.convTilingData->convApiTiling .kAL1 : self->ctx.kAL1Tail;
-    self->ctx.kBL1Tail = (self->ctx.singleCoreCi * self->ctx.convTilingData->convApiTiling .kernelHxkernelW) % self->ctx.convTilingData->convApiTiling .kBL1;
-    self->ctx.kBL1Tail = self->ctx.kBL1Tail == 0 ? self->ctx.convTilingData->convApiTiling .kBL1 : self->ctx.kBL1Tail;
-    self->ctx.kL0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling .kL0;
+    self->ctx.kAL1Tail = (self->ctx.singleCoreCi * self->ctx.convTilingData->convApiTiling.kernelHxkernelW) % self->ctx.convTilingData->convApiTiling.kAL1;
+    self->ctx.kAL1Tail = self->ctx.kAL1Tail == 0 ? self->ctx.convTilingData->convApiTiling.kAL1 : self->ctx.kAL1Tail;
+    self->ctx.kBL1Tail = (self->ctx.singleCoreCi * self->ctx.convTilingData->convApiTiling.kernelHxkernelW) % self->ctx.convTilingData->convApiTiling.kBL1;
+    self->ctx.kBL1Tail = self->ctx.kBL1Tail == 0 ? self->ctx.convTilingData->convApiTiling.kBL1 : self->ctx.kBL1Tail;
+    self->ctx.kL0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling.kL0;
     if constexpr (Intf::k0 != Intf::k0FmapTail) {
-        self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->convApiTiling .kernelHxkernelW %
-            self->ctx.convTilingData->convApiTiling .kL0;
-        self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->convApiTiling .kL0 : self->ctx.kAL0Tail;
+        self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW %
+            self->ctx.convTilingData->convApiTiling.kL0;
+        self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->convApiTiling.kL0 : self->ctx.kAL0Tail;
     }
-    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->convApiTiling .kL0 : self->ctx.kL0Tail;
-    self->ctx.multiKAL1 = CeilDiv(self->ctx.convTilingData->convApiTiling .kAL1, self->ctx.convTilingData->convApiTiling .kL0);
-    self->ctx.multiKBL1 = CeilDiv(self->ctx.convTilingData->convApiTiling .kBL1, self->ctx.convTilingData->convApiTiling .kL0);
+    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->convApiTiling.kL0 : self->ctx.kL0Tail;
+    self->ctx.multiKAL1 = CeilDiv(self->ctx.convTilingData->convApiTiling.kAL1, self->ctx.convTilingData->convApiTiling.kL0);
+    self->ctx.multiKBL1 = CeilDiv(self->ctx.convTilingData->convApiTiling.kBL1, self->ctx.convTilingData->convApiTiling.kL0);
 
     if constexpr (Intf::kPreLoadFlag || Intf::WEIGHT_NZ_FLAG) {
-        self->ctx.kBL1AlignK0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling .kBL1;
+        self->ctx.kBL1AlignK0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling.kBL1;
         self->ctx.kBL1AlignK0Tail =
-            self->ctx.kBL1AlignK0Tail == 0 ? self->ctx.convTilingData->convApiTiling .kBL1 : self->ctx.kBL1AlignK0Tail;
+            self->ctx.kBL1AlignK0Tail == 0 ? self->ctx.convTilingData->convApiTiling.kBL1 : self->ctx.kBL1AlignK0Tail;
     }
     if constexpr (Intf::kPreLoadFlag) {
-        self->ctx.kAL1AlignK0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling .kAL1;
+        self->ctx.kAL1AlignK0Tail = totalKAlignK0 % self->ctx.convTilingData->convApiTiling.kAL1;
         self->ctx.kAL1AlignK0Tail =
-            self->ctx.kAL1AlignK0Tail == 0 ? self->ctx.convTilingData->convApiTiling .kAL1 : self->ctx.kAL1AlignK0Tail;
+            self->ctx.kAL1AlignK0Tail == 0 ? self->ctx.convTilingData->convApiTiling.kAL1 : self->ctx.kAL1AlignK0Tail;
         self->ctx.lastLoopKAL1StartPos = self->ctx.ddr2l0LoopK - self->ctx.multiKAL1;
         self->ctx.lastLoopKBL1StartPos = self->ctx.ddr2l0LoopK - self->ctx.multiKBL1;
         self->ctx.lastLoopKAL1StartPosTail =
-            self->ctx.ddr2l0LoopK - CeilDiv(self->ctx.kAL1AlignK0Tail, self->ctx.convTilingData->convApiTiling .kL0);
+            self->ctx.ddr2l0LoopK - CeilDiv(self->ctx.kAL1AlignK0Tail, self->ctx.convTilingData->convApiTiling.kL0);
         self->ctx.lastLoopKBL1StartPosTail =
-            self->ctx.ddr2l0LoopK - CeilDiv(self->ctx.kBL1AlignK0Tail, self->ctx.convTilingData->convApiTiling .kL0);
+            self->ctx.ddr2l0LoopK - CeilDiv(self->ctx.kBL1AlignK0Tail, self->ctx.convTilingData->convApiTiling.kL0);
     }
     if constexpr (Intf::isDmaFlag) {
-        self->ctx.cinBL1 = self->ctx.convTilingData->convApiTiling .kBL1 / (self->ctx.convTilingData->convApiTiling .khL1 * self->ctx.convTilingData->convApiTiling .kwL1);
+        self->ctx.cinBL1 = self->ctx.convTilingData->convApiTiling.kBL1 / (self->ctx.convTilingData->convApiTiling.khL1 * self->ctx.convTilingData->convApiTiling.kwL1);
         self->ctx.cinBL1LoopTimes = CeilDiv(self->ctx.singleCoreCi, self->ctx.cinBL1);
         self->ctx.maxCinBL1Iter = self->ctx.cinBL1LoopTimes - 1;
     }
@@ -116,7 +111,7 @@ struct Init {
     static __aicore__ inline void call(Intf *self, const void *__restrict convTiling)
     {
         self->ctx.convTilingData = (Conv2DTilingData *)convTiling;
-        self->ctx.singleCoreBatch = self->ctx.convTilingData->convApiTiling .singleCoreBatch;
+        self->ctx.singleCoreBatch = self->ctx.convTilingData->convApiTiling.singleCoreBatch;
         InitBatchDirectionValue<Intf>(self);
         if ASCEND_IS_AIC_CONV {
             InitBaseValue(self);
@@ -206,42 +201,6 @@ struct Init {
 };
 
 template <class Intf, uint32_t ImplType>
-struct SetOrgBatch {
-    static __aicore__ inline void call(Intf *self, uint64_t orgBatch)
-    {
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetOrgFmapShape {
-    static __aicore__ inline void call(Intf *self, uint64_t orgCi, uint64_t orgHi, uint64_t orgWi)
-    {
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetOrgWeightShape {
-    static __aicore__ inline void call(Intf *self, uint64_t orgCo, uint64_t orgCi, uint64_t orgKh, uint64_t orgKw)
-    {
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetOrgOutputShape {
-    static __aicore__ inline void call(Intf *self, uint64_t orgCo, uint64_t orgHo, uint64_t orgWo)
-    {
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetSingleFmapShape {
-    static __aicore__ inline void call(Intf *self, uint64_t singleCi, uint64_t singleHi, uint64_t singleWi)
-    {
-        self->ctx.singleCoreCi = singleCi;
-    }
-};
-
-template <class Intf, uint32_t ImplType>
 struct SetSingleOutputShape {
     static __aicore__ inline void call(Intf *self, uint64_t singleCo, uint64_t singleHo, uint64_t singleWo,
         uint64_t singleCoreBatch)
@@ -287,7 +246,7 @@ struct SetSingleOutputShape {
             }
         }
     }
- 
+
     static __aicore__ inline void call(Intf *self, uint64_t singleCo, uint64_t singleM, uint64_t singleCoreBatch)
     {
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
