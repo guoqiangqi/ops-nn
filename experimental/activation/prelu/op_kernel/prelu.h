@@ -47,6 +47,8 @@ public:
         GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe);
     __aicore__ inline void InitChannelSplitLParallel(
         GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe);
+    __aicore__ inline void InitChannelNcResidentWeightReuse(
+        GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe);
     __aicore__ inline void InitChannelNcWeightReuse(
         GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe);
     __aicore__ inline void InitChannelNcSplitCWeightReuse(
@@ -55,6 +57,7 @@ public:
     __aicore__ inline void ProcessChannelFullL();
     __aicore__ inline void ProcessChannelSplitL();
     __aicore__ inline void ProcessChannelSplitLParallel();
+    __aicore__ inline void ProcessChannelNcResidentWeightReuse();
     __aicore__ inline void ProcessChannelNcWeightReuse();
     __aicore__ inline void ProcessChannelNcSplitCWeightReuse();
 
@@ -68,10 +71,15 @@ private:
     __aicore__ inline void Compute(uint32_t currentNum);
     __aicore__ inline void ComputeNc(uint32_t computeLen);
     __aicore__ inline void BuildNcWeightVec(int64_t tileRows);
+    __aicore__ inline void BuildNcResidentWeightVec(int64_t tileRows);
     __aicore__ inline void CopyWeightTile(int64_t cOffset, uint32_t realC, uint32_t alignedC);
     __aicore__ inline void LoadChannelWeight(int64_t channelIdx);
     __aicore__ inline void InitBuffers();
     __aicore__ inline void InitNcBuffers();
+    __aicore__ inline void InitNcResidentWeightBuffers();
+    __aicore__ inline void SyncMte2ToV();
+    __aicore__ inline void SyncMte2ToS();
+    __aicore__ inline void SyncVToS();
 
 private:
     TPipe* pipe_ = nullptr;
@@ -90,6 +98,7 @@ private:
     GM_ADDR weightGM = nullptr;
     T weightVal;
     float weightValFp32 = 0.0f;
+    int64_t totalLength = 0;
     int64_t blockLength = 0;
     int64_t ubLength = 0;
     int64_t channelSize = 1;
@@ -107,6 +116,30 @@ private:
     int64_t rowsPerTile = 1;
 };
 
+template <typename T>
+__aicore__ inline void Prelu<T>::SyncMte2ToV()
+{
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventId);
+    WaitFlag<HardEvent::MTE2_V>(eventId);
+}
+
+template <typename T>
+__aicore__ inline void Prelu<T>::SyncMte2ToS()
+{
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(eventId);
+    WaitFlag<HardEvent::MTE2_S>(eventId);
+}
+
+template <typename T>
+__aicore__ inline void Prelu<T>::SyncVToS()
+{
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventId);
+    WaitFlag<HardEvent::V_S>(eventId);
+}
+
 __aicore__ inline float LoadBf16ScalarAsFloat(GM_ADDR weight)
 {
     uint16_t weightBits = *((__gm__ uint16_t*)weight);
@@ -117,6 +150,29 @@ __aicore__ inline float LoadBf16ScalarAsFloat(GM_ADDR weight)
 __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align)
 {
     return ((value + align - 1U) / align) * align;
+}
+
+template <typename T>
+__aicore__ inline void FillWeightSpan(const LocalTensor<T>& weightVec, int64_t offset, int64_t length, T value)
+{
+    uint32_t alignElements = static_cast<uint32_t>(32U / sizeof(T));
+    int64_t current = offset;
+    int64_t end = offset + length;
+    while (current < end && (current % alignElements) != 0) {
+        weightVec.SetValue(current, value);
+        ++current;
+    }
+
+    int64_t duplicateLength = ((end - current) / alignElements) * alignElements;
+    if (duplicateLength > 0) {
+        Duplicate(weightVec[current], value, static_cast<uint32_t>(duplicateLength));
+        current += duplicateLength;
+    }
+
+    while (current < end) {
+        weightVec.SetValue(current, value);
+        ++current;
+    }
 }
 
 template <typename T>
@@ -141,6 +197,25 @@ __aicore__ inline void Prelu<T>::InitNcBuffers()
     pipe_->InitBuffer(outputQueueY, BUFFER_NUM, ubLength * sizeof(T));
     pipe_->InitBuffer(weightBuf, alignedWeightSize * sizeof(T));
     if constexpr (std::is_same_v<T, bfloat16_t>) {
+        pipe_->InitBuffer(tmpXFp32, ubLength * sizeof(float));
+        pipe_->InitBuffer(tmpBufPos, ubLength * sizeof(float));
+        pipe_->InitBuffer(tmpBufNeg, ubLength * sizeof(float));
+        pipe_->InitBuffer(weightVecBuf, ubLength * sizeof(float));
+        pipe_->InitBuffer(weightFp32Buf, alignedWeightSize * sizeof(float));
+    } else {
+        pipe_->InitBuffer(tmpBufPos, ubLength * sizeof(T));
+        pipe_->InitBuffer(tmpBufNeg, ubLength * sizeof(T));
+        pipe_->InitBuffer(weightVecBuf, ubLength * sizeof(T));
+    }
+}
+
+template <typename T>
+__aicore__ inline void Prelu<T>::InitNcResidentWeightBuffers()
+{
+    pipe_->InitBuffer(inputQueueX, BUFFER_NUM, ubLength * sizeof(T));
+    pipe_->InitBuffer(outputQueueY, BUFFER_NUM, ubLength * sizeof(T));
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        pipe_->InitBuffer(weightBuf, alignedWeightSize * sizeof(T));
         pipe_->InitBuffer(tmpXFp32, ubLength * sizeof(float));
         pipe_->InitBuffer(tmpBufPos, ubLength * sizeof(float));
         pipe_->InitBuffer(tmpBufNeg, ubLength * sizeof(float));
@@ -192,6 +267,7 @@ __aicore__ inline void Prelu<T>::InitChannel(
     channelSize = tilingData->channelSize;
     innerSize = tilingData->innerSize;
     innerSizeAligned = tilingData->innerSizeAligned;
+    totalLength = tilingData->totalLength;
     weightGM = weight;
 
     if (blockIdx < tilingData->extraRows) {
@@ -243,6 +319,55 @@ __aicore__ inline void Prelu<T>::InitChannelSplitLParallel(
 }
 
 template <typename T>
+__aicore__ inline void Prelu<T>::InitChannelNcResidentWeightReuse(
+    GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe)
+{
+    pipe_ = pipe;
+    int64_t blockIdx = GetBlockIdx();
+    ubLength = tilingData->tileLength;
+    channelSize = tilingData->channelSize;
+    innerSize = tilingData->innerSize;
+    alignedChannelSize = tilingData->innerSizeAligned;
+    alignedWeightSize = AlignUp(static_cast<uint32_t>(channelSize), static_cast<uint32_t>(32U / sizeof(T)));
+    activeChannelSize = channelSize;
+    rowsPerTile = ubLength / alignedChannelSize;
+    weightGM = weight;
+
+    if (blockIdx < tilingData->extraRows) {
+        blockRowNum = tilingData->baseRows + 1;
+        rowOffset = blockIdx * (tilingData->baseRows + 1);
+    } else if (blockIdx < tilingData->usedCoreNum) {
+        blockRowNum = tilingData->baseRows;
+        rowOffset = tilingData->extraRows * (tilingData->baseRows + 1) +
+                    (blockIdx - tilingData->extraRows) * tilingData->baseRows;
+    } else {
+        blockRowNum = 0;
+        rowOffset = 0;
+    }
+
+    inputGMX.SetGlobalBuffer((__gm__ T*)x, tilingData->totalLength);
+    outputGMY.SetGlobalBuffer((__gm__ T*)y, tilingData->totalLength);
+
+    InitNcResidentWeightBuffers();
+
+    GlobalTensor<T> weightTensor;
+    weightTensor.SetGlobalBuffer((__gm__ T*)weightGM, channelSize);
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        LocalTensor<T> weightLocal = weightBuf.Get<T>();
+        CopyGmToLocalPad(weightLocal, weightTensor, static_cast<uint32_t>(channelSize),
+            static_cast<uint32_t>(alignedWeightSize));
+        SyncMte2ToV();
+        LocalTensor<float> weightFp32 = weightFp32Buf.Get<float>();
+        Cast(weightFp32, weightLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(alignedWeightSize));
+    } else {
+        LocalTensor<T> weightVec = weightVecBuf.Get<T>();
+        CopyGmToLocalPad(weightVec, weightTensor, static_cast<uint32_t>(channelSize),
+            static_cast<uint32_t>(alignedWeightSize));
+    }
+    BuildNcResidentWeightVec(rowsPerTile);
+}
+
+template <typename T>
 __aicore__ inline void Prelu<T>::InitChannelNcWeightReuse(
     GM_ADDR x, GM_ADDR weight, GM_ADDR y, const PreluTilingData* tilingData, TPipe* pipe)
 {
@@ -279,11 +404,10 @@ __aicore__ inline void Prelu<T>::InitChannelNcWeightReuse(
     LocalTensor<T> weightLocal = weightBuf.Get<T>();
     CopyGmToLocalPad(weightLocal, weightTensor, static_cast<uint32_t>(channelSize),
         static_cast<uint32_t>(alignedWeightSize));
-    PipeBarrier<PIPE_ALL>();
     if constexpr (std::is_same_v<T, bfloat16_t>) {
+        SyncMte2ToV();
         LocalTensor<float> weightFp32 = weightFp32Buf.Get<float>();
         Cast(weightFp32, weightLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(alignedWeightSize));
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -295,6 +419,7 @@ __aicore__ inline void Prelu<T>::InitChannelNcSplitCWeightReuse(
     int64_t blockIdx = GetBlockIdx();
     channelSize = tilingData->channelSize;
     innerSize = tilingData->innerSize;
+    totalLength = tilingData->totalLength;
     cTileLength = tilingData->tileLength;
     ubLength = innerSize == 1 ? tilingData->tileLength : tilingData->innerSizeAligned;
     alignedChannelSize = tilingData->innerSizeAligned;
@@ -341,13 +466,20 @@ template <typename T>
 __aicore__ inline void Prelu<T>::CopyInNcByRows(int64_t nOffset, int64_t tileRows)
 {
     LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
-    for (int64_t row = 0; row < tileRows; ++row) {
-        int64_t gmOffset = (nOffset + row) * channelSize * innerSize;
-        int64_t localOffset = row * alignedChannelSize;
-        CopyGmToLocalPad(xLocal[localOffset], inputGMX[gmOffset], static_cast<uint32_t>(channelSize * innerSize),
-            static_cast<uint32_t>(alignedChannelSize));
+    int64_t rowElements = channelSize * innerSize;
+    if (rowElements == alignedChannelSize) {
+        uint32_t copyLen = static_cast<uint32_t>(tileRows * rowElements);
+        CopyGmToLocalPad(xLocal, inputGMX[nOffset * rowElements], copyLen, copyLen);
+        inputQueueX.EnQue(xLocal);
+    } else {
+        for (int64_t row = 0; row < tileRows; ++row) {
+            int64_t gmOffset = (nOffset + row) * rowElements;
+            int64_t localOffset = row * alignedChannelSize;
+            CopyGmToLocalPad(xLocal[localOffset], inputGMX[gmOffset], static_cast<uint32_t>(rowElements),
+                static_cast<uint32_t>(alignedChannelSize));
+        }
+        inputQueueX.EnQue(xLocal);
     }
-    inputQueueX.EnQue(xLocal);
 }
 
 template <typename T>
@@ -370,12 +502,18 @@ template <typename T>
 __aicore__ inline void Prelu<T>::CopyOutNcByRows(int64_t nOffset, int64_t tileRows)
 {
     LocalTensor<T> yLocal = outputQueueY.DeQue<T>();
-    for (int64_t row = 0; row < tileRows; ++row) {
-        int64_t gmOffset = (nOffset + row) * channelSize * innerSize;
-        int64_t localOffset = row * alignedChannelSize;
-        CopyLocalToGmPad(outputGMY[gmOffset], yLocal[localOffset], static_cast<uint32_t>(channelSize * innerSize));
+    int64_t rowElements = channelSize * innerSize;
+    if (rowElements == alignedChannelSize) {
+        CopyLocalToGmPad(outputGMY[nOffset * rowElements], yLocal, static_cast<uint32_t>(tileRows * rowElements));
+        outputQueueY.FreeTensor(yLocal);
+    } else {
+        for (int64_t row = 0; row < tileRows; ++row) {
+            int64_t gmOffset = (nOffset + row) * rowElements;
+            int64_t localOffset = row * alignedChannelSize;
+            CopyLocalToGmPad(outputGMY[gmOffset], yLocal[localOffset], static_cast<uint32_t>(rowElements));
+        }
+        outputQueueY.FreeTensor(yLocal);
     }
-    outputQueueY.FreeTensor(yLocal);
 }
 
 template <typename T>
@@ -414,52 +552,90 @@ __aicore__ inline void Prelu<T>::BuildNcWeightVec(int64_t tileRows)
         LocalTensor<float> weightLocal = weightFp32Buf.Get<float>();
         LocalTensor<float> weightVec = weightVecBuf.Get<float>();
         if (innerSize == 1) {
+            PipeBarrier<PIPE_V>();
             for (int64_t row = 0; row < tileRows; ++row) {
                 int64_t rowOffset = row * alignedChannelSize;
                 DataCopy(weightVec[rowOffset], weightLocal, static_cast<uint32_t>(alignedWeightSize));
             }
+            PipeBarrier<PIPE_V>();
         } else {
+            SyncVToS();
             int64_t localOffset = 0;
             for (int64_t channelIdx = 0; channelIdx < activeChannelSize; ++channelIdx) {
                 float weightValue = weightLocal.GetValue(channelIdx);
-                for (int64_t innerIdx = 0; innerIdx < innerSize; ++innerIdx) {
-                    weightVec.SetValue(localOffset + innerIdx, weightValue);
-                }
+                FillWeightSpan(weightVec, localOffset, innerSize, weightValue);
                 localOffset += innerSize;
             }
-            for (int64_t padIdx = channelSize * innerSize; padIdx < alignedChannelSize; ++padIdx) {
-                weightVec.SetValue(padIdx, 0.0f);
-            }
-            for (int64_t row = 1; row < tileRows; ++row) {
-                DataCopy(weightVec[row * alignedChannelSize], weightVec, static_cast<uint32_t>(alignedChannelSize));
+            PipeBarrier<PIPE_V>();
+            if (tileRows > 1) {
+                for (int64_t row = 1; row < tileRows; ++row) {
+                    DataCopy(weightVec[row * alignedChannelSize], weightVec,
+                        static_cast<uint32_t>(alignedChannelSize));
+                }
+                PipeBarrier<PIPE_V>();
             }
         }
     } else {
         LocalTensor<T> weightLocal = weightBuf.Get<T>();
         LocalTensor<T> weightVec = weightVecBuf.Get<T>();
         if (innerSize == 1) {
+            SyncMte2ToV();
             for (int64_t row = 0; row < tileRows; ++row) {
                 int64_t rowOffset = row * alignedChannelSize;
                 DataCopy(weightVec[rowOffset], weightLocal, static_cast<uint32_t>(alignedWeightSize));
             }
+            PipeBarrier<PIPE_V>();
         } else {
+            SyncMte2ToS();
             int64_t localOffset = 0;
             for (int64_t channelIdx = 0; channelIdx < activeChannelSize; ++channelIdx) {
                 T weightValue = weightLocal.GetValue(channelIdx);
-                for (int64_t innerIdx = 0; innerIdx < innerSize; ++innerIdx) {
-                    weightVec.SetValue(localOffset + innerIdx, weightValue);
-                }
+                FillWeightSpan(weightVec, localOffset, innerSize, weightValue);
                 localOffset += innerSize;
             }
-            for (int64_t padIdx = channelSize * innerSize; padIdx < alignedChannelSize; ++padIdx) {
-                weightVec.SetValue(padIdx, static_cast<T>(0));
-            }
-            for (int64_t row = 1; row < tileRows; ++row) {
-                DataCopy(weightVec[row * alignedChannelSize], weightVec, static_cast<uint32_t>(alignedChannelSize));
+            PipeBarrier<PIPE_V>();
+            if (tileRows > 1) {
+                for (int64_t row = 1; row < tileRows; ++row) {
+                    DataCopy(weightVec[row * alignedChannelSize], weightVec,
+                        static_cast<uint32_t>(alignedChannelSize));
+                }
+                PipeBarrier<PIPE_V>();
             }
         }
     }
-    PipeBarrier<PIPE_ALL>();
+}
+
+template <typename T>
+__aicore__ inline void Prelu<T>::BuildNcResidentWeightVec(int64_t tileRows)
+{
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        LocalTensor<float> weightLocal = weightFp32Buf.Get<float>();
+        LocalTensor<float> weightVec = weightVecBuf.Get<float>();
+        PipeBarrier<PIPE_V>();
+        DataCopy(weightVec, weightLocal, static_cast<uint32_t>(alignedWeightSize));
+        PipeBarrier<PIPE_V>();
+        int64_t copiedRows = 1;
+        while (copiedRows < tileRows) {
+            int64_t rowsToCopy = tileRows - copiedRows;
+            rowsToCopy = rowsToCopy > copiedRows ? copiedRows : rowsToCopy;
+            DataCopy(weightVec[copiedRows * alignedChannelSize], weightVec,
+                static_cast<uint32_t>(rowsToCopy * alignedChannelSize));
+            PipeBarrier<PIPE_V>();
+            copiedRows += rowsToCopy;
+        }
+    } else {
+        LocalTensor<T> weightVec = weightVecBuf.Get<T>();
+        SyncMte2ToV();
+        int64_t copiedRows = 1;
+        while (copiedRows < tileRows) {
+            int64_t rowsToCopy = tileRows - copiedRows;
+            rowsToCopy = rowsToCopy > copiedRows ? copiedRows : rowsToCopy;
+            DataCopy(weightVec[copiedRows * alignedChannelSize], weightVec,
+                static_cast<uint32_t>(rowsToCopy * alignedChannelSize));
+            PipeBarrier<PIPE_V>();
+            copiedRows += rowsToCopy;
+        }
+    }
 }
 
 template <typename T>
@@ -501,11 +677,10 @@ __aicore__ inline void Prelu<T>::CopyWeightTile(int64_t cOffset, uint32_t realC,
     LocalTensor<T> weightLocal = weightBuf.Get<T>();
     CopyGmToLocalPad(weightLocal, weightTensor, realC, alignedC);
     activeChannelSize = realC;
-    PipeBarrier<PIPE_ALL>();
     if constexpr (std::is_same_v<T, bfloat16_t>) {
+        SyncMte2ToV();
         LocalTensor<float> weightFp32 = weightFp32Buf.Get<float>();
         Cast(weightFp32, weightLocal, RoundMode::CAST_NONE, alignedC);
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -596,8 +771,11 @@ __aicore__ inline void Prelu<T>::ProcessChannelSplitLParallel()
 }
 
 template <typename T>
-__aicore__ inline void Prelu<T>::ProcessChannelNcWeightReuse()
+__aicore__ inline void Prelu<T>::ProcessChannelNcResidentWeightReuse()
 {
+    if (blockRowNum <= 0) {
+        return;
+    }
     for (int64_t rowProgress = 0; rowProgress < blockRowNum; rowProgress += rowsPerTile) {
         int64_t tileRows = blockRowNum - rowProgress;
         tileRows = tileRows > rowsPerTile ? rowsPerTile : tileRows;
@@ -605,7 +783,25 @@ __aicore__ inline void Prelu<T>::ProcessChannelNcWeightReuse()
         int64_t nOffset = rowOffset + rowProgress;
 
         CopyInNcByRows(nOffset, tileRows);
-        BuildNcWeightVec(tileRows);
+        ComputeNc(computeLen);
+        CopyOutNcByRows(nOffset, tileRows);
+    }
+}
+
+template <typename T>
+__aicore__ inline void Prelu<T>::ProcessChannelNcWeightReuse()
+{
+    if (blockRowNum <= 0) {
+        return;
+    }
+    BuildNcWeightVec(rowsPerTile);
+    for (int64_t rowProgress = 0; rowProgress < blockRowNum; rowProgress += rowsPerTile) {
+        int64_t tileRows = blockRowNum - rowProgress;
+        tileRows = tileRows > rowsPerTile ? rowsPerTile : tileRows;
+        uint32_t computeLen = static_cast<uint32_t>(tileRows * alignedChannelSize);
+        int64_t nOffset = rowOffset + rowProgress;
+
+        CopyInNcByRows(nOffset, tileRows);
         ComputeNc(computeLen);
         CopyOutNcByRows(nOffset, tileRows);
     }
@@ -615,10 +811,12 @@ template <typename T>
 __aicore__ inline void Prelu<T>::ProcessChannelNcSplitCWeightReuse()
 {
     uint32_t alignElements = static_cast<uint32_t>(32U / sizeof(T));
+    int64_t batchSize = totalLength / (channelSize * innerSize);
+    int64_t lastCTileIdx = -1;
     for (int64_t taskProgress = 0; taskProgress < taskNum; ++taskProgress) {
         int64_t taskIdx = taskOffset + taskProgress;
-        int64_t nIdx = taskIdx / tilesPerRow;
-        int64_t cTileIdx = taskIdx % tilesPerRow;
+        int64_t cTileIdx = taskIdx / batchSize;
+        int64_t nIdx = taskIdx % batchSize;
         int64_t cTileChannels = innerSize == 1 ? alignedChannelSize : cTileLength;
         int64_t cOffset = cTileIdx * cTileChannels;
         int64_t remainC = channelSize - cOffset;
@@ -629,9 +827,12 @@ __aicore__ inline void Prelu<T>::ProcessChannelNcSplitCWeightReuse()
         uint32_t weightLen = innerSize == 1 ? computeLen : AlignUp(realC, alignElements);
         int64_t gmOffset = nIdx * channelSize * innerSize + cOffset * innerSize;
 
-        CopyWeightTile(cOffset, realC, weightLen);
+        if (cTileIdx != lastCTileIdx) {
+            CopyWeightTile(cOffset, realC, weightLen);
+            BuildNcWeightVec(1);
+            lastCTileIdx = cTileIdx;
+        }
         CopyInByOffset(gmOffset, realLen, computeLen);
-        BuildNcWeightVec(1);
         ComputeNc(computeLen);
         CopyOutByOffset(gmOffset, realLen);
     }
