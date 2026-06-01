@@ -56,8 +56,8 @@ private:
         MicroAPI::RegTensor<UB_INDEXT>& wIndexRegUnpack);
     __aicore__ inline void ConvertIndexWithoutPadAlign(
         MicroAPI::RegTensor<CAL_INDEXT>& t1Reg, MicroAPI::RegTensor<CAL_INDEXT>& divResultReg,
-        MicroAPI::RegTensor<CAL_INDEXT>& wIndexRegUnpack, int32_t left, int32_t wInput, int32_t hIndexBase,
-        int32_t hInput, int32_t dIndexBase, MicroAPI::RegTensor<CAL_INDEXT>& dstReg);
+        MicroAPI::RegTensor<CAL_INDEXT>& wIndexRegUnpack, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase,
+        CAL_INDEXT hInput, CAL_INDEXT dIndexBase, MicroAPI::RegTensor<CAL_INDEXT>& dstReg);
 
     __aicore__ inline void ProcessW(
         __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, UB_INDEXT hOffset, uint16_t wStrideOffset,
@@ -67,14 +67,13 @@ private:
 
     __aicore__ inline void ConvertBaseIndexAndWriteArgmax(
         MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t wInputActualAlignedPad, uint16_t hInputActualPad,
-        UB_INDEXT ncInputOffset, int32_t left, int32_t wInput, int32_t hIndexBase, int32_t hInput, int32_t dIndexBase,
-        __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
+        UB_INDEXT ncInputOffset, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
+        CAL_INDEXT dIndexBase, __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
     __aicore__ inline void ConvertNcAndWriteArgmax(
-        MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, MicroAPI::RegTensor<UB_INDEXT>& maxIndexConvertReg,
-        MicroAPI::RegTensor<int32_t>& maxIndexConvertRegTep, MicroAPI::RegTensor<T2>& maxIndexConvertRegT2,
-        MicroAPI::UnalignReg& u1, uint32_t wInputActualAlignedPad, int32_t hInputActualPad, int32_t left,
-        int32_t wInput, int32_t hIndexBase, int32_t hInput, int32_t dIndexBase, int32_t ncInputOffset, int32_t num3D,
-        int32_t rate4D, __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
+        MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, uint32_t wInputActualAlignedPad, CAL_INDEXT hInputActualPad,
+        CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput, CAL_INDEXT dIndexBase,
+        CAL_INDEXT ncInputOffset, CAL_INDEXT num3D, CAL_INDEXT rate4D, __local_mem__ T2*& argmaxAddrLocal,
+        const uint16_t* v2Part, uint16_t totalElem);
 
     __aicore__ inline void ComputeV2Parts(uint16_t* v2Part, uint16_t totalElem);
     __aicore__ inline void SingleRowGather(
@@ -471,8 +470,8 @@ template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, t
 __aicore__ inline void
 MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ConvertIndexWithoutPadAlign(
     MicroAPI::RegTensor<CAL_INDEXT>& t1Reg, MicroAPI::RegTensor<CAL_INDEXT>& divResultReg,
-    MicroAPI::RegTensor<CAL_INDEXT>& wIndexRegUnpack, int32_t left, int32_t wInput, int32_t hIndexBase, int32_t hInput,
-    int32_t dIndexBase, MicroAPI::RegTensor<CAL_INDEXT>& dstReg)
+    MicroAPI::RegTensor<CAL_INDEXT>& wIndexRegUnpack, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase,
+    CAL_INDEXT hInput, CAL_INDEXT dIndexBase, MicroAPI::RegTensor<CAL_INDEXT>& dstReg)
 {
     MicroAPI::RegTensor<CAL_INDEXT> hIndexReg;
     MicroAPI::RegTensor<CAL_INDEXT> dIndexReg;
@@ -505,27 +504,24 @@ template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, t
 __aicore__ inline void
 MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ConvertBaseIndexAndWriteArgmax(
     MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t wInputActualAlignedPad, uint16_t hInputActualPad,
-    UB_INDEXT ncInputOffset, int32_t left, int32_t wInput, int32_t hIndexBase, int32_t hInput, int32_t dIndexBase,
-    __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem)
+    UB_INDEXT ncInputOffset, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
+    CAL_INDEXT dIndexBase, __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem)
 {
-    MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
-    MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
-    MicroAPI::RegTensor<int32_t> t1RegTep, divResultRegTep, wIndexRegUnpackTep;
-    MicroAPI::RegTensor<CAL_INDEXT> maxIndexConvertReg;
-    MicroAPI::RegTensor<int32_t> maxIndexConvertRegTep;
-    MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
-    MicroAPI::UnalignReg u1;
-
-    ComputeBaseIndex(
-        maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, t1Reg, divResultReg, wIndexRegUnpack);
-
     if constexpr (sizeof(UB_INDEXT) == sizeof(CAL_INDEXT)) {
+        // 1x path: UB_INDEXT == CAL_INDEXT (e.g., int32/int32)
+        MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
+        MicroAPI::RegTensor<CAL_INDEXT> maxIndexConvertReg;
+        MicroAPI::UnalignReg u1;
+
+        ComputeBaseIndex(
+            maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, t1Reg, divResultReg, wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(
             t1Reg, divResultReg, wIndexRegUnpack, left, wInput, hIndexBase, hInput, dIndexBase, maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, totalElem);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexConvertReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
@@ -535,6 +531,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         } else {
+            MicroAPI::RegTensor<int32_t> maxIndexConvertRegTep;
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<int32_t, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegTep, maxIndexConvertReg);
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
@@ -557,6 +555,16 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 2 == sizeof(CAL_INDEXT)) {
+        // 2x path: e.g., UB_INDEXT=int16, CAL_INDEXT=int32
+        MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
+        MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
+        MicroAPI::RegTensor<CAL_INDEXT> maxIndexConvertReg;
+        MicroAPI::UnalignReg u1;
+
+        ComputeBaseIndex(
+            maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, t1Reg, divResultReg, wIndexRegUnpack);
+
+        // Process LOWEST half
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1Reg);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
             divResultRegCal, divResultReg);
@@ -568,7 +576,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[0]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        } else {
+        } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexConvertReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
@@ -578,6 +587,7 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
+        // Process HIGHEST half
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1Reg);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             divResultRegCal, divResultReg);
@@ -589,7 +599,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[1]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        } else {
+        } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexConvertReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
@@ -599,12 +610,26 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
-    } else {
+    } else if constexpr (sizeof(UB_INDEXT) * 4 == sizeof(CAL_INDEXT)) {
+        // 4x path: UB_INDEXT=int16, CAL_INDEXT=int64 (bf16/fp16 with very large tensor)
+        MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
+
+        ComputeBaseIndex(
+            maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, t1Reg, divResultReg, wIndexRegUnpack);
+
+        // Quarter 1+2: split from t1Reg LOW half (int16→int32 LOW)
+        MicroAPI::RegTensor<int32_t> t1RegTep, divResultRegTep, wIndexRegUnpackTep;
+        MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
+        MicroAPI::RegTensor<CAL_INDEXT> maxIndexConvertReg;
+        MicroAPI::UnalignReg u1;
+
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
             divResultRegTep, divResultReg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
             wIndexRegUnpackTep, wIndexRegUnpack);
+
+        // Quarter 1: int32→int64(LOW)
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
             divResultRegCal, divResultRegTep);
@@ -613,8 +638,10 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(
             t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
             maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[0]);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+
+        // Quarter 2: int32→int64(HIGH)
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             divResultRegCal, divResultRegTep);
@@ -623,14 +650,17 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(
             t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
             maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[1]);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 
+        // Quarter 3+4: split from t1Reg HIGH half (int16→int32 HIGH)
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             divResultRegTep, divResultReg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             wIndexRegUnpackTep, wIndexRegUnpack);
+
+        // Quarter 3: int32→int64(LOW)
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
             divResultRegCal, divResultRegTep);
@@ -639,8 +669,10 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(
             t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
             maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[2]);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+
+        // Quarter 4: int32→int64(HIGH)
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             divResultRegCal, divResultRegTep);
@@ -649,7 +681,7 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(
             t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
             maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[3]);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
     }
 }
@@ -657,11 +689,10 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void
 MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ConvertNcAndWriteArgmax(
-    MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, MicroAPI::RegTensor<UB_INDEXT>& maxIndexConvertReg,
-    MicroAPI::RegTensor<int32_t>& maxIndexConvertRegTep, MicroAPI::RegTensor<T2>& maxIndexConvertRegT2,
-    MicroAPI::UnalignReg& u1, uint32_t wInputActualAlignedPad, int32_t hInputActualPad, int32_t left, int32_t wInput,
-    int32_t hIndexBase, int32_t hInput, int32_t dIndexBase, int32_t ncInputOffset, int32_t num3D, int32_t rate4D,
-    __local_mem__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem)
+    MicroAPI::RegTensor<UB_INDEXT>& maxIndexReg, uint32_t wInputActualAlignedPad, CAL_INDEXT hInputActualPad,
+    CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput, CAL_INDEXT dIndexBase,
+    CAL_INDEXT ncInputOffset, CAL_INDEXT num3D, CAL_INDEXT rate4D, __local_mem__ T2*& argmaxAddrLocal,
+    const uint16_t* v2Part, uint16_t totalElem)
 {
     // NC decomposition: subtract per-NC offset from gather indices (stays in UB_INDEXT space)
     MicroAPI::RegTensor<UB_INDEXT> ncIndexReg;
@@ -671,7 +702,7 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
     MicroAPI::Arange(ncIndexReg, static_cast<UB_INDEXT>(0));
     MicroAPI::Duplicate(ncConstReg, static_cast<UB_INDEXT>(num3D));
     MicroAPI::Div(ncDivResultReg, ncIndexReg, ncConstReg, allMaskUb);
-    MicroAPI::Muls(ncDivResultReg, ncDivResultReg, rate4D, allMaskUb);
+    MicroAPI::Muls(ncDivResultReg, ncDivResultReg, static_cast<UB_INDEXT>(rate4D), allMaskUb);
     MicroAPI::Sub(maxIndexReg, maxIndexReg, ncDivResultReg, allMaskUb);
 
     // Decompose gather offset into d/h/w tile indices (in UB_INDEXT space)
@@ -679,15 +710,18 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
     ComputeBaseIndex(
         maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, t1Reg, divResultReg, wIndexRegUnpack);
 
-    // Widen to CAL_INDEXT and compute final argmax index (d*H*W + h*W + w) in int32 space
+    // Widen to CAL_INDEXT and compute final argmax index (d*H*W + h*W + w)
     if constexpr (sizeof(UB_INDEXT) == sizeof(CAL_INDEXT)) {
+        // 1x path
         MicroAPI::RegTensor<CAL_INDEXT> maxIndexCalReg;
+        MicroAPI::UnalignReg u1;
         ConvertIndexWithoutPadAlign(
             t1Reg, divResultReg, wIndexRegUnpack, left, wInput, hIndexBase, hInput, dIndexBase, maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, totalElem);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexCalReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
@@ -698,8 +732,10 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 2 == sizeof(CAL_INDEXT)) {
+        // 2x path
         MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
         MicroAPI::RegTensor<CAL_INDEXT> maxIndexCalReg;
+        MicroAPI::UnalignReg u1;
         // Process LOWEST half
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1Reg);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
@@ -712,7 +748,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[0]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        } else {
+        } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexCalReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
@@ -734,7 +771,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[1]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        } else {
+        } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
+            MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegT2, maxIndexCalReg);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
@@ -744,6 +782,74 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
+    } else if constexpr (sizeof(UB_INDEXT) * 4 == sizeof(CAL_INDEXT)) {
+        // 4x path: UB_INDEXT=int16, CAL_INDEXT=int64 (bf16/fp16 with very large tensor)
+        // Quarter 1+2: split from t1Reg LOW half (int16→int32 LOW)
+        MicroAPI::RegTensor<int32_t> t1RegTep, divResultRegTep, wIndexRegUnpackTep;
+        MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
+        MicroAPI::RegTensor<CAL_INDEXT> maxIndexCalReg;
+        MicroAPI::UnalignReg u1;
+
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegTep, t1Reg);
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            divResultRegTep, divResultReg);
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            wIndexRegUnpackTep, wIndexRegUnpack);
+
+        // Quarter 1: int32→int64(LOW)
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            divResultRegCal, divResultRegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            wIndexRegUnpackCal, wIndexRegUnpackTep);
+        ConvertIndexWithoutPadAlign(
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[0]);
+        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+
+        // Quarter 2: int32→int64(HIGH)
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            divResultRegCal, divResultRegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            wIndexRegUnpackCal, wIndexRegUnpackTep);
+        ConvertIndexWithoutPadAlign(
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[1]);
+        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+
+        // Quarter 3+4: split from t1Reg HIGH half (int16→int32 HIGH)
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            divResultRegTep, divResultReg);
+        AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            wIndexRegUnpackTep, wIndexRegUnpack);
+
+        // Quarter 3: int32→int64(LOW)
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            divResultRegCal, divResultRegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+            wIndexRegUnpackCal, wIndexRegUnpackTep);
+        ConvertIndexWithoutPadAlign(
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[2]);
+        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+
+        // Quarter 4: int32→int64(HIGH)
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            divResultRegCal, divResultRegTep);
+        AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
+            wIndexRegUnpackCal, wIndexRegUnpackTep);
+        ConvertIndexWithoutPadAlign(
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
+        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[3]);
+        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
     }
 }
 
@@ -969,16 +1075,17 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         uint32_t ncInputBase = nc * inputPlaneStride;
         uint32_t ncOutBase = nc * outputPlaneStride;
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<UB_INDEXT> indexReg;
-            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-            UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
-            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
-            for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
-                UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
-                UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
+
+        for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
+            UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
+            UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<UB_INDEXT> indexReg;
+                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+                UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+                CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
                 ProcessW(
                     computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
                     hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
@@ -986,6 +1093,14 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                     maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
                     hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
             }
+        }
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<UB_INDEXT> indexReg;
+            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+            UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
             UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
             ProcessW(
@@ -1139,28 +1254,29 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t tailNcInputOffset = static_cast<uint32_t>(ncLoopTimes) * wInputStrideU32;
     uint32_t tailNcOutputOffset = static_cast<uint32_t>(ncLoopTimes) * wOutStrideU32;
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<UB_INDEXT> indexReg;
-        MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-        MicroAPI::RegTensor<int32_t> maxIndexConvertRegTep;
-        MicroAPI::RegTensor<UB_INDEXT> maxIndexConvertReg;
-        MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
-        MicroAPI::UnalignReg u1;
-        __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
-        CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
-
-        for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
-            UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
-            UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncLoop * wOutStrideU32);
+    for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
+        UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
+        UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncLoop * wOutStrideU32);
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<UB_INDEXT> indexReg;
+            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
+            CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
             ProcessW(
                 computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
                 wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
             ConvertNcAndWriteArgmax(
-                maxIndexReg, maxIndexConvertReg, maxIndexConvertRegTep, maxIndexConvertRegT2, u1,
-                wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase, wOffset, num3D,
-                rate4D, argmaxAddrLocal, v2Part, repeatsElem);
+                maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase,
+                wOffset, num3D, rate4D, argmaxAddrLocal, v2Part, repeatsElem);
         }
+    }
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<UB_INDEXT> indexReg;
+        MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+        __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
+        CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
 
         UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(tailNcInputOffset);
         UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(tailNcOutputOffset);
@@ -1168,9 +1284,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
             wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
         ConvertNcAndWriteArgmax(
-            maxIndexReg, maxIndexConvertReg, maxIndexConvertRegTep, maxIndexConvertRegT2, u1, wInputActualAlignedPad,
-            hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase, wOffsetTail, num3D, rate4D, argmaxAddrLocal,
-            v2PartTail, tailRepeatsElem);
+            maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase,
+            wOffsetTail, num3D, rate4D, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
     }
     return;
 }

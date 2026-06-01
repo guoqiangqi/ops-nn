@@ -312,14 +312,17 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     baseData_.oneBlockNumT2 = Ops::Base::GetUbBlockSize(context_) / baseData_.indexBytes;
 
     int64_t gmPlaneSize = baseData_.dInput * baseData_.hInput * baseData_.wInput;
-    // fp32 -> UB_INDEXT=int32, CAL must >= int32
     bool isFloat32 = (baseData_.inputBytes == FLOAT32_SIZE);
-    if (!isFloat32 && gmPlaneSize <= INT16_INDEX_MAX) {
-        calIndexType_ = 1;
-    } else if (gmPlaneSize <= INT32_INDEX_MAX) {
-        calIndexType_ = 0;
-    } else {
+    calIndexType_ = isFloat32 ? 0 : 1; // 0=int32, 1=int16
+
+    if (calIndexType_ == 1 && gmPlaneSize > INT16_INDEX_MAX && gmPlaneSize <= INT32_INDEX_MAX) {
+        calIndexType_ = 0; // int16 insufficient, upgrade to int32
+    } else if (calIndexType_ == 1 && gmPlaneSize > INT32_INDEX_MAX) {
         calIndexType_ = 2;
+    }
+
+    if (calIndexType_ == 0 && gmPlaneSize > INT32_INDEX_MAX) {
+        calIndexType_ = 2; // int32 insufficient, upgrade to int64
     }
 }
 
