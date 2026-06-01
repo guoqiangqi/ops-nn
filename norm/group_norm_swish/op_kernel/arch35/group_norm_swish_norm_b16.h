@@ -290,7 +290,7 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasVf(
 
     uint32_t fullRepeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
     uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
-    maskAll = AscendC::MicroAPI::UpdateMask<float>(oneRepeatSizeB32);
+    maskAll = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
         vGamma, gammaPtr + gammaBetaOffset);
     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
@@ -299,10 +299,12 @@ __simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::ScaleBiasVf(
     AscendC::MicroAPI::Muls(vBias, vScale, -mean, maskAll);
     AscendC::MicroAPI::Add(vBias, vBias, vBeta, maskAll);
     for (uint16_t i = 0; i < pairRepeatTimes; i++) {
-        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
-        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
         uint32_t offset0 = i * 2 * oneRepeatSizeB32;
         uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        uint32_t maskCount0 = calCount > offset0 ? calCount - offset0 : 0;
+        uint32_t maskCount1 = calCount > offset1 ? calCount - offset1 : 0;
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(maskCount0);
+        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(maskCount1);
         AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
         AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
         AscendC::MicroAPI::Mul(vOut0, vX0, vScale, maskFull0);
