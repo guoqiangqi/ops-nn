@@ -17,6 +17,8 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 #include "test_advance_step_tiling_def.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 using namespace std;
 
@@ -25,24 +27,18 @@ extern "C" __global__ __aicore__ void advance_step(
     GM_ADDR block_tables, GM_ADDR spec_token, GM_ADDR accepted_num, GM_ADDR workspace, GM_ADDR tiling);
 class advance_step_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "advance_step SetUp\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "advance_step SetUp\n" << endl; }
     static void TearDownTestCase()
     {
         cout << "advance_step TearDown\n" << endl;
+        kernel_ut::CleanGeneratedBinFiles("./advance_step_data");
     }
 };
 
 TEST_F(advance_step_test, test_advance_step_int_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/advance_step/tests/ut/op_kernel/advance_step_data ./");
-        
-    system("chmod -R 755 ./advance_step_data/");
-    system("cd ./advance_step_data/ && python3 gen_data.py '(16, 1)' '(8, 1)' 'int64'");
+    kernel_ut::SetupTestEnvironment("optim/advance_step/tests/ut/op_kernel/advance_step_data", "advance_step_data");
+    kernel_ut::RunGenData("./advance_step_data", {"'(16, 1)'", "'(8, 1)'", "'int64'"});
     size_t M = 16;
     size_t N = 8;
     size_t D = N / 2;
@@ -93,7 +89,7 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
         advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
-         nullptr, nullptr, workspace, (uint8_t*)tilingDatafromBin);
+        nullptr, nullptr, workspace, (uint8_t*)tilingDatafromBin);
     fileName1 = "./advance_step_data/1_output_advance_step.bin";
     fileName2 = "./advance_step_data/2_output_advance_step.bin";
     fileName3 = "./advance_step_data/3_output_advance_step.bin";
@@ -111,7 +107,7 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     AscendC::GmFree((void*)block_tables);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    system("cd ./advance_step_data/ && python3 compare_data.py 'int64'");
+    kernel_ut::RunCompareData("./advance_step_data", {"'int64'"});
 }
 
 TEST_F(advance_step_test, test_advance_step_int_2)
