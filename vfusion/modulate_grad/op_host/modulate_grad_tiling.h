@@ -16,7 +16,7 @@
 #define MODULATE_GRAD_TILING_H
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-
+#pragma pack(push, 8)
 namespace optiling{
     BEGIN_TILING_DATA_DEF(ModulateGradTiling)
         TILING_DATA_FIELD_DEF(uint32_t,B);
