@@ -31,7 +31,7 @@
 #include "batch_mat_mul_v3_iterbatch_kernel_advanced.h"
 #if IS_BLAZE
 #include "batch_mat_mul_v3_asw_broadcast.h"
-#include "batch_mat_mul_v3_asw.h"
+#include "../../mat_mul_v3/arch35/mat_mul_pingpong_basic.h"
 #endif
 #endif
 
@@ -221,8 +221,7 @@ __global__ __aicore__ void batch_mat_mul_v3(
         BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
 #if IS_BLAZE
-        BatchMatMulV3Advanced::BatchMatMulBasicKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC>(
+        MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData.matMulTilingData, tilingData.batchDimAll);
 #else
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
