@@ -1,0 +1,99 @@
+api: pytorch
+api_type: function_aclnnSwigluGroupQuantGrad
+aclnn_api_type: aclnnfunction_aclnnSwigluGroupQuantGrad
+version: v2.1
+name: aclnnSwigluGroupQuantGrad
+aclnn_name: aclnnSwigluGroupQuantGrad
+dtype_numbers: 700
+generate: gdd_generate_aclnnSwigluGroupQuantGrad_Accu
+standard:
+  acc:
+    single_bm:
+      type: high_performance
+  perf: not_key
+inputs:
+  - name: grad_y #0
+    type: tensor
+    required: true
+    dtypes:
+      values: [ 'fp16', 'bf16', 'fp32' ]
+    ranges:
+      valid:
+        values: [ [ -1, 1 ] ]
+      invalid:
+        values: [ [ -1, 1 ] ]
+    shapes:
+      dim_numbers:
+        values: [ 2, 3 ]
+      dim_values:
+        values: [ [1, 131072] ]
+  - name: x #1
+    type: tensor
+    required: true
+    dtypes:
+      values: [ 'fp16', 'bf16', 'fp32' ]
+    ranges:
+      valid:
+        values: [ [ -1, 1 ] ]
+      invalid:
+        values: [ [ -1, 1 ] ]
+    shapes:
+      dim_numbers:
+        values: [ 2, 3 ]
+      dim_values:
+        values: [ [1, 131072] ]
+  - name: weight #2
+    type: tensor
+    required: false
+    dtypes:
+      values: [ 'fp32' ]
+    ranges:
+      valid:
+        values: [ [ -1, 1 ] ]
+      invalid:
+        values: [ [ -1, 1 ] ]
+    shapes:
+      dim_numbers:
+        values: [ 2, 3 ]
+      dim_values:
+        values: [ [1, 131072] ]
+  - name: y_origin #3
+    type: tensor
+    required: false
+    dtypes:
+      values: [ 'fp16', 'bf16', 'fp32' ]
+    ranges:
+      valid:
+        values: [ [ -1, 1 ] ]
+      invalid:
+        values: [ [ -1, 1 ] ]
+    shapes:
+      dim_numbers:
+        values: [ 2, 3 ]
+      dim_values:
+        values: [ [1, 131072] ]
+  - name: group_index #4
+    type: tensor
+    required: false
+    dtypes:
+      values: [ 'int64' ]
+    ranges:
+      valid:
+        values: [ [ 0, 1024 ] ]
+      invalid:
+        values: [ [ 0, 1024 ] ]
+    shapes:
+      dim_numbers:
+        values: [ 1 ]
+      dim_values:
+        values: [ [1, 384] ]
+  - name: clamp_limit #5
+    type: attr
+    required: false
+    dtypes:
+      values: [ 'float' ]
+    ranges:
+      valid:
+        values: [ [ 0.0, 10.0 ] ]
+      invalid:
+        values: [ [ 0.0, 10.0 ] ]
