@@ -390,6 +390,7 @@ bool CheckShapeIsInWhiteList(const std::string& shapeStr)
 
 bool CheckShapeModeEnum(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo, int coreNum)
 {
+    OPS_LOG_I(kPassName, "jgx_8 CheckShapeModeEnum entry, haveBias=%i", shapeInfo.haveBias); // jgx_del
     TensorDesc inputX1Tensor;
     TensorDesc inputX2Tensor;
     TensorDesc outputTensor;
@@ -446,6 +447,7 @@ bool IsUnknownShape(const Shape& shape)
 
 bool CheckFormatDtypes(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo)
 {
+    OPS_LOG_I(kPassName, "jgx_6 CheckFormatDtypes entry"); // jgx_del
     TensorDesc inputX1Tensor;
     TensorDesc inputX2Tensor;
     TensorDesc outputTensor;
@@ -516,6 +518,7 @@ bool CheckInputDtype(const GNode& nodeMatmul)
 
 bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& platformInfo)
 {
+    OPS_LOG_I(kPassName, "jgx_7 CheckShape entry"); // jgx_del
     BatchMatmulShapeInfo shapeInfo;
     if (CheckFormatDtypes(nodeMatmul, shapeInfo)) {
         return true;
@@ -591,6 +594,7 @@ PatternUniqPtr BuildBatchMatMulV2WithBiasPattern(const char* patternName)
 
 std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 {
+    OPS_LOG_I(kPassName, "jgx_1 Patterns entry"); // jgx_del
     std::vector<PatternUniqPtr> patternGraphs;
     patternGraphs.emplace_back(BuildBatchMatMulPattern("pattern_batchmatmul"));
     patternGraphs.emplace_back(BuildBatchMatMulV2Pattern("pattern_batchmatmulv2"));
@@ -601,6 +605,7 @@ std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
     const std::unique_ptr<MatchResult>& matchResult)
 {
+    OPS_LOG_I(kPassName, "jgx_2 MeetRequirements entry"); // jgx_del
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
@@ -620,10 +625,12 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
     bool supportFixPipeL0c2Ub = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2ub") !=
                                 platformInfo.ai_core_intrinsic_dtype_map.end();
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+    OPS_LOG_I(kPassName, "jgx_3 coreNum=%u supportL12btBf16=%i", coreNum, supportL12btBf16); // jgx_del
 
     bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
 
     if (!supportL12btBf16) {
+        OPS_LOG_I(kPassName, "jgx_4 !supportL12btBf16 branch, haveBias=%i", haveBias); // jgx_del
         if (haveBias) {
             TensorDesc biasDesc;
             matchedNode.GetInputDesc(kBiasInputIdx, biasDesc);
@@ -643,6 +650,7 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
                       OPS_LOG_W(kPassName, "Input data type must be FP16, BF16, FP32 or INT8 when TransferOpTypeV1V2ToV3."),
                       return false);
 
+    OPS_LOG_I(kPassName, "jgx_5 MeetRequirements return true, will do Replacement"); // jgx_del
     return true;
 }
 
@@ -676,6 +684,8 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     }
 
     bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
+    OPS_LOG_I(kPassName, "jgx_9 Replacement entry, transX1=%i transX2=%i haveBias=%i enableHf32=%i",
+              transX1, transX2, haveBias, enableHf32); // jgx_del
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
@@ -715,6 +725,7 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
 
     std::unique_ptr<Graph> replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
 
+    OPS_LOG_I(kPassName, "jgx_10 Replacement done, graph built successfully"); // jgx_del
     return std::move(replaceGraph);
 }
 
