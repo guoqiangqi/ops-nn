@@ -84,9 +84,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
     bool capable =
-        (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
-         inputParams_.bFormat == ge::FORMAT_ND) ||
-        IsWeightNzCubeBasicApiCapable(inputParams_);
+        ((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) 
+        && (inputParams_.bFormat == ge::FORMAT_ND || IsWeightNzCubeBasicApiCapable(inputParams_));
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
