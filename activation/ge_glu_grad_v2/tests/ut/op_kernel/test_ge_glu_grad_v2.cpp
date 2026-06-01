@@ -22,7 +22,7 @@
 extern "C" __global__ __aicore__ void ge_glu_grad_v2(
     GM_ADDR dy, GM_ADDR x, GM_ADDR g_gelu, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling);
 
-namespace{
+namespace {
 std::string GetShapesString(const std::vector<std::vector<int64_t>>& shapeInfo)
 {
     std::string ret = "{";
@@ -36,7 +36,7 @@ std::string GetShapesString(const std::vector<std::vector<int64_t>>& shapeInfo)
     return ret + "}";
 }
 
-std::string GetShapesString(const std::vector<int64_t>& shape)
+static std::string GetShapesString(const std::vector<int64_t>& shape)
 {
     std::string ret = "{";
     for (auto dim : shape) {
@@ -45,7 +45,7 @@ std::string GetShapesString(const std::vector<int64_t>& shape)
     return ret + "}";
 }
 
-int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const size_t& index)
+static int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const size_t& index)
 {
     int64_t shapeSize = 1;
     for (auto shape : shapeInfo[index]) {
@@ -53,7 +53,7 @@ int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const s
     }
     return shapeSize;
 }
-}
+} // namespace
 
 class ge_glu_grad_v2_test : public testing::Test {
 protected:
