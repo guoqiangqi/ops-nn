@@ -28,6 +28,16 @@
 <tbody>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/celu/README.md">celu</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>标准 CeLU 激活函数的昇腾硬件优化实现，用于网络非线性建模，保障训练稳定并提升运行效率。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/celu_v2/README.md">celu_v2</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -55,6 +65,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>融合算子，将mul、sum、sub三个算子进行融合。</td>
+  </tr>
+    <tr>
+    <td>activation</td>
+    <td><a href="../../activation/bnll/README.md">bnll</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算BNLL (Binomial Normal Log Likelihood) 激活函数，即数值稳定版本的softplus：y = ln(1 + exp(x))。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -466,15 +486,35 @@
     <td>AI Core</td>
     <td>激活函数，返回与输入tensor shape相同的tensor，tensor中value大于等于0时，取该value，小于0，取0。</td>
   </tr>
+    <tr>
+    <td>activation</td>
+    <td><a href="../../activation/relu6/README.md">relu6</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>ReLU6 是受限版 ReLU 激活函数，将输出钳位在 [0, 6] 区间，具备数值稳定、抗溢出、适合量化与端侧推理的特点，广泛用于轻量级卷积神经网络。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/relu6_grad/README.md">relu6_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对应 ReLU6 操作的反向传播梯度，对前向输入落在开区间 (0, 6) 的位置透传上游梯度，落在区间外（含端点 0 与 6）的位置输出 0。</td>
+  </tr>
   <tr>
     <td>activation</td>
     <td><a href="../../activation/selu/README.md">selu</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入Tensor逐元素计算SELU（Scaled Exponential Linear Unit）激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1848,6 +1888,26 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter_nd_max/README.md">scatter_nd_max</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最大值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/scatter_nd_min/README.md">scatter_nd_min</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最小值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3009,6 +3069,17 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/multi_add_rms_norm_dynamic_quant/README.md">multi_add_rms_norm_dynamic_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNorm算子是大模型常用的归一化操作。DynamicQuant算子则是为输入张量进行对称动态量化的算子。MultiAddRmsNormDynamicQuant算子将RmsNorm前的n个Add算子和RmsNorm归一化输出给到的DynamicQuant算子融合起来，减少搬入搬出操作（n支持0到4）。
+    </td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/quantize_add_layer_norm/README.md">quantize_add_layer_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3079,6 +3150,16 @@
   </tr>
     <tr>
     <td>norm</td>
+    <td><a href="../../norm/rms_norm_quant_v3/README.md">rms_norm_quant_v3</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuantV3算子将RmsNorm算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。同时在RmsNormQuantV2算子的基础上新增了Rstd的输出。</td>
+  </tr>
+    <tr>
+    <td>norm</td>
     <td><a href="../../norm/rms_norm_dynamic_mx_quant/README.md">rms_norm_dynamic_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3146,6 +3227,36 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PageAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adadelta/README.md">apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行Adadelta优化器的单步参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，原地更新权重参数var以及accum、accum_update。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adamax/README.md">apply_adamax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行AdaMax优化器的单步参数更新，基于无穷范数的Adam变种，根据当前梯度更新一阶矩m和无穷范数v，原地更新权重参数var以及m、v。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_rms_prop/README.md">apply_rms_prop</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行RMSProp优化器（非centered版本）的单步参数更新，根据当前梯度更新梯度平方移动平均ms和动量累积mom，原地更新权重参数var以及ms、mom。对标TensorFlow的tf.raw_ops.ApplyRMSProp接口。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -3449,6 +3560,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/anti_mx_quant/README.md">anti_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将调用DynamicMxQuant量化得到的FLOAT4/FLOAT8的Tensor反量化为FLOAT16/BFLOAT16/FLOAT32格式。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/ascend_anti_quant/README.md">ascend_anti_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3626,6 +3747,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于输入数据self，使用scale和zeroPoint对输入self在指定轴axis上进行伪量化处理，并根据quantMin和quantMax对伪量化输出进行值域更新，最终返回结果out及对应位置掩码mask。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/fake_quant_with_min_max_args/README.md">fake_quant_with_min_max_args</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入x进行per-tensor假量化（Fake Quantization），通过Nudge算法将min/max调整为量化步长的整数倍后，执行量化-反量化操作。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/fake_quant_with_min_max_args_gradient/README.md">fake_quant_with_min_max_args_gradient</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>FakeQuantWithMinMaxArgs的反向梯度算子，通过Nudge后的nudgedMin/nudgedMax构建0/1 mask，对梯度进行乘法门控。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -3896,6 +4037,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现momentum优化器功能。</td>
+  </tr>
+    <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_proximal_gradient_descent/README.md">apply_proximal_gradient_descent</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
   </tr>
   <tr>
     <td>hash</td>
