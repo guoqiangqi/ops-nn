@@ -406,6 +406,12 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x and y1_out", shapeDimMsg.c_str(), "2D to 6D, same dim"),
         return ge::GRAPH_FAILED);
 
+    int64_t lastDim = xShape.GetDim(xDimNum - 1);
+    OP_CHECK_IF(lastDim % SPLIT_BLOCK_H != 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            "input x's last dim (2N) must be a multiple of 64"),
+            return ge::GRAPH_FAILED);
+
     // x and y1_out must have matching shape
     std::string shapeMsg =
         "x shape is " + Ops::Base::ToString(xShape) + " y1_out shape is " + Ops::Base::ToString(y1Shape);
@@ -465,19 +471,19 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     }
     tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ? tilingParams_.blockW :
                                                                               tilingParams_.dimN % tilingParams_.blockW;
-    // UB occupancy check: A/B/yGrad tile = [64, 128], grad_x tile = [64, 256]
-    int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH; // 128 * 64 = 8192
-    int64_t gradXTileSize = inHalfSize * DIGIT_TWO; // grad_x [64, 256] = 16384 elements
-    int64_t xUb = inHalfSize * tilingParams_.dtypeSize * DIGIT_TWO * DB; // A + B, DB=2
-    int64_t yGradUb = inHalfSize * tilingParams_.dtypeSize * DB; // yGrad [64, 128], DB=2
-    int64_t gradXUb = gradXTileSize * tilingParams_.dtypeSize; // grad_x [64, 256] compute buffer
-    int64_t y1Ub = gradXTileSize * DB; // x_grad1 [64, 256] FP8 output, DB=2
+
+    int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH;
+    int64_t gradXTileSize = inHalfSize * DIGIT_TWO;
+    int64_t xUb = inHalfSize * tilingParams_.dtypeSize * DIGIT_TWO * DB;
+    int64_t yGradUb = inHalfSize * tilingParams_.dtypeSize * DB;
+    int64_t gradXUb = gradXTileSize * tilingParams_.dtypeSize;
+    int64_t y1Ub = gradXTileSize * DB;
     int64_t y2Ub = y1Ub;
-    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB * DIGIT_TWO; // axis=-1 scale A+B queues, DB=2
+    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB * DIGIT_TWO;
     int64_t scale2Ub = (tilingParams_.blockW * DIGIT_TWO) *
-        ((tilingParams_.splitBlockH / SPLIT_BLOCK_H) * DIGIT_TWO) * DB; // axis=-2 scale, DB=2
-    int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE; // tmp 1/scale1
-    int64_t tmpScale2Ub = gradXTileSize / BLOCK_SIZE * DIGIT_TWO * tilingParams_.dtypeSize; // tmp 1/scale2
+        ((tilingParams_.splitBlockH / SPLIT_BLOCK_H) * DIGIT_TWO) * DB;
+    int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
+    int64_t tmpScale2Ub = gradXTileSize / BLOCK_SIZE * DIGIT_TWO * tilingParams_.dtypeSize;
     int64_t allNeedUb = xUb + yGradUb + gradXUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
     OP_CHECK_IF((allNeedUb > tilingParams_.ubSize),
         OP_LOGE(context_->GetNodeName(), "The basic split block (64, 128) cannot fit, allNeedUb is %ld, ubSize is %ld",

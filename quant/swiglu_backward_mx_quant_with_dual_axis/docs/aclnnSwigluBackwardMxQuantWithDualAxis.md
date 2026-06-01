@@ -383,7 +383,6 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
   - 当 groupIndexOptional 存在时，mxscale2Out.shape[0] = floor(M/64) + G；当 groupIndexOptional 不存在时，mxscale2Out.shape[0] = ceil(M/64)。
   - 其他维度与 SwiGLU 输出一致。
 - 默认支持饱和模式。
-- 确定性说明：aclnnSwigluBackwardMxQuantWithDualAxis 默认确定性实现。
 
 ## 调用示例
 
