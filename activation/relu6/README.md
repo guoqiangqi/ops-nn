@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -62,6 +63,7 @@ $$
 
 - 输入 x 和输出 y 的 shape 必须相同。
 - 最高支持 8 维张量。
+- Atlas 推理系列产品支持 FLOAT16、FLOAT32、INT32；DT_BF16 仅 Ascend 950PR/Ascend 950DT 支持。
 
 ## 调用说明
 

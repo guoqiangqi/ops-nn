@@ -15,8 +15,8 @@
  * \brief Relu6 算子定义，声明输入输出和算子配置
  *
  * 算子公式: y = min(max(x, 0), 6)
- * 支持数据类型: float16, float, int32, bfloat16
- * 目标芯片: Ascend950 (arch35)
+ * 支持数据类型: Ascend310P 支持 float16, float, int32; Ascend950 支持 float16, float, int32, bfloat16
+ * 目标芯片: Ascend310P (arch22), Ascend950 (arch35)
  */
 
 #include "register/op_def_registry.h"
@@ -39,15 +39,37 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aiCoreConfig310p;
+        aiCoreConfig310p.Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        aiCoreConfig310p.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        aiCoreConfig310p.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "relu6_apt");
+        this->AICore().AddConfig("ascend310p", aiCoreConfig310p);
+
+        OpAICoreConfig aiCoreConfig950;
+        aiCoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "relu6");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig950);
     }
 };
 OP_ADD(Relu6);
