@@ -472,7 +472,7 @@
 
 3. 创建CMakeLists.txt文件。
 
-   在`${test_geir_op_name}.cpp`同级目录下创建CMakeLists.txt文件，需注意的是，调用自定义算子（如experimental目录）和标准项目算子（内置算子）时编译脚本有差异。示例如下，仅供参考，请根据实际情况自行修改。
+   在`${test_geir_op_name}.cpp`同级目录下创建CMakeLists.txt文件，ge图模式会自动加载已安装的自定义算子（如experimental目录）和标准项目算子（内置算子），无需特意区分。示例如下，仅供参考，请根据实际情况自行修改。
 
     ```bash
    cmake_minimum_required(VERSION 3.14)
