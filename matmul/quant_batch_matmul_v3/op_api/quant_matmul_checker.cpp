@@ -1130,7 +1130,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
 
     if (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
         x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) {
-        bool isStaticX2Scale = x1Scale_ == nullptr &&
+        bool isStaticX2Scale = x1Scale_ == nullptr && x2Scale_ != nullptr &&
                                (x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
                                 x2Scale_->GetDataType() == op::DataType::DT_INT64);
         if (!IsMicroScaling(x1Scale_, x2Scale_) && !isStaticX2Scale) {
@@ -1143,7 +1143,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
                     op::ToString(x2Scale_->GetDataType()).GetString())
                     .c_str(),
                 "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale must be "
-                "FLOAT8_E8M0 for mx quantization, or x1Scale must be null and x2Scale must be UINT64/INT64");
+                "FLOAT8_E8M0 for mx quantization, or x1Scale must be null and x2Scale must exist and its dtype must be UINT64/INT64");
             return false;
         }
     }
