@@ -22,7 +22,6 @@
 #include "opdev/op_dfx.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -33,17 +32,10 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
     op::DataType::DT_INT32, op::DataType::DT_INT16,   op::DataType::DT_INT64, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_REGBASE = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
-    op::DataType::DT_INT16, op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_BF16,
-    op::DataType::DT_BOOL,  op::DataType::DT_DOUBLE};
-
 static bool IsAiCoreSupport(const aclTensor* x, const aclTensor* mask)
 {
-    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ?
-        AICORE_DTYPE_SUPPORT_LIST_REGBASE :
-        AICORE_DTYPE_SUPPORT_LIST;
-    bool result = CheckType(x->GetDataType(), supportList);
+    // Ascend910B is not RegBase, only basic dtype support list
+    bool result = CheckType(x->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     result = result && (mask->GetDataType() == op::DataType::DT_BOOL);
     return result;
 }
