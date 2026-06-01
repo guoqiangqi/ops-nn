@@ -229,7 +229,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>x1、x2、x1Scale、x2Scale、yRef、groupSize的数据类型和数据格式不在支持的范围内。</td>
+      <td>x1、x2、x1Scale、x2Scale、yRef的数据类型和数据格式不在支持的范围内，或groupSize的取值不在支持的范围内。</td>
     </tr>
     <tr>
       <td>x1、x2、x1Scale、x2Scale、yRef的shape不满足校验条件。</td>
@@ -395,7 +395,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       int64_t M = 8;
       int64_t K = 16;
       int64_t N = 8;
@@ -487,8 +487,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧
       auto size = GetShapeSize(yInputShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(resultData.data(), size * sizeof(uint32_t), yInputDeviceAddr,
-                      size * sizeof(uint32_t), ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), size * sizeof(resultData[0]), yInputDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t j = 0; j < size; j++) {
           LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);

@@ -413,7 +413,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
     </tr>
     <tr>
-        <td>输入的yScale、x1Offset和yOffset不是nullptr并且不是空tensor。</td>
+        <td>输入的x1Offset不是nullptr并且不是空tensor；或在不支持yScale/yOffset的量化场景下，输入的yScale/yOffset不是nullptr并且不是空tensor。</td>
     </tr>
     <tr>
         <td>传入的groupSize不满足校验条件。</td>
@@ -491,7 +491,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT32 | FLOAT32      | UINT64           | null          | FLOAT32 | null                        | FLOAT16/BFLOAT16  |
     
   - x1的约束：当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为：（m，k），要求k为偶数，并小于29576。
-  - yOffset的约束：shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8\*x2\*x2Scale，并在第1维累加。
+  - yOffset的约束：仅A8W4 MSD量化场景支持，shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8\*x2\*x2Scale，并在第1维累加。其他量化场景不支持，需要传入nullptr或空tensor。
 
 </details>
 
@@ -534,8 +534,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       | INT8            | INT8        | null        | FLOAT32/BFLOAT16  | null         | null   | null/INT32                 |   INT32                 |
       | HIFLOAT8        | HIFLOAT8    | null        | UINT64/INT64      | null         | null   | null/FLOAT32               |   FLOAT16/BFLOAT16/FLOAT32 |
 
-    - T-T量化场景下，x1Scale的shape为nullptr，x2Scale的shape为(1,)。
-    - T-C量化场景下，x1Scale的shape为nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
+    - T-T量化场景下，x1Scale传入nullptr，x2Scale的shape为(1,)。
+    - T-C量化场景下，x1Scale传入nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
     - 不支持动态T-C或动态T-T量化。
 
   - **K-C量化 && K-T量化场景约束：**
@@ -579,8 +579,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   
     |量化类型|x1 dtype       |x2 dtype     | x1Scale dtype  |x2Scale dtype |bias dtype| yScale dtype  | out dtype | x1 shape  | x2 shape| x1Scale shape | x2Scale shape     |bias shape | yScale shape| [groupSizeM, groupSizeN, groupSizeK]|
     |---------------| ------------| -------------- |--------------|-------------|--------- | -------- |--------| ---------- | --------------| ------------      |---------- | ------------| ---------------------------------------|-------|
-    | mx量化 |FLOAT8_E4M3FN  |FLOAT4_E2M1  |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16/FLOAT16| null |BFLOAT16/FLOAT16|(m, k)  |(n, k)  |(m, k/64, 2)    |(n, k/64, 2)        |(1, n)    | null        | [0, 0, 32] / [1, 1, 32]                |
-    | mx量化 |FLOAT8_E4M3FN  |FLOAT32      |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16/FLOAT16| null |BFLOAT16/FLOAT16|(m, k)  |(n, k/8)|(m, k/64, 2)    |(n, k/64, 2)        |(1, n)    | null        | [0, 0, 32] / [1, 1, 32]                |
+    | mx量化 |FLOAT8_E4M3FN  |FLOAT4_E2M1  |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16/FLOAT16| null |BFLOAT16/FLOAT16|(m, k)  |(n, k)  |(m, ceil(k / 64), 2)    |(n, ceil(k / 64), 2)        |(1, n)    | null        | [0, 0, 32] / [1, 1, 32]                |
+    | mx量化 |FLOAT8_E4M3FN  |FLOAT32      |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16/FLOAT16| null |BFLOAT16/FLOAT16|(m, k)  |(n, k/8)|(m, ceil(k / 64), 2)    |(n, ceil(k / 64), 2)        |(1, n)    | null        | [0, 0, 32] / [1, 1, 32]                |
     | T-CG量化 |FLOAT8_E4M3FN  |FLOAT4_E2M1  |null            |BFLOAT16/FLOAT16      |null| uint64/int64 |BFLOAT16/FLOAT16|(m, k)  |(k, n)  |null           |(k/32, n)        |null       |(1, n)      | [0, 0, 32] / [1, 1, 32]                |
     | T-CG量化 |FLOAT8_E4M3FN  |FLOAT32      |null            |BFLOAT16/FLOAT16      |null| uint64/int64 |BFLOAT16/FLOAT16|(m, k)  |(k, n/8)|null           |(k/32, n)        |null       |(1, n)      | [0, 0, 32] / [1, 1, 32]                |
 
@@ -721,7 +721,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {5, 32};
       std::vector<int64_t> x2Shape = {32, 32};
       std::vector<int64_t> biasShape = {32};
@@ -787,7 +787,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor;
       void *workspaceAddr = nullptr;
@@ -848,7 +848,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1002,7 +1002,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {5, 32};
       std::vector<int64_t> x2Shape = {32, 32};
       std::vector<int64_t> x2TransposedShape = {32, 32};
@@ -1079,7 +1079,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       bool transposeX1 = false;
       bool transposeX2 = true;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor;
       void *workspaceAddr = nullptr;
@@ -1159,7 +1159,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1334,7 +1334,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       int64_t m = 5;
       int64_t k = 64;
       int64_t n = 128;
@@ -1396,7 +1396,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor = nullptr;
       // x2转Nz
@@ -1480,7 +1480,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16

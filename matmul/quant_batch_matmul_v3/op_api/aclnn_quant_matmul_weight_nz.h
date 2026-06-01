@@ -28,7 +28,7 @@ extern "C" {
  * @param [in] yScale: 预留参数，当前接口不支持该参数。
  * @param [in] x1Offset: 预留参数，当前接口不支持该参数。
  * @param [in] x2Offset: 量化参数，数据类型支持：float32。
- * @param [in] yOffset: 预留参数，当前接口不支持该参数。
+ * @param [in] yOffset: 量化参数，仅A8W4 MSD量化场景支持，其他场景不支持该参数。
  * @param [in] bias: 偏置，数据类型支持：int32, bfloat16, float16, float32。
  * @param [in] transposeX1: a矩阵是否转置，默认值：false。
  * @param [in] transposeX2: b矩阵是否转置，默认值：false。

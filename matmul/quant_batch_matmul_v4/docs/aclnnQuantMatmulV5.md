@@ -364,7 +364,11 @@ aclnnStatus aclnnQuantMatmulV5(
         </li>
         </ul>
         </td>
-        <td>-</td>
+        <td>
+          <ul>
+            <li>仅A8W4_Int K-G量化场景支持，其他场景需要传入nullptr或空tensor。</li>
+          </ul>
+        </td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -583,7 +587,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **公共约束：**
   <a id="公共约束"></a>
-  - 当前版本不支持yScale、x1Offset、x2Offset、yOffset，需要传入nullptr。
+  - yScale、x1Offset、x2Offset、yOffset为可选量化参数，支持范围以各量化场景约束为准；不支持的场景需要传入nullptr或空tensor。
 
   <details>
 
@@ -757,7 +761,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - 当x2Scale的原始输入类型不满足量化场景约束中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
   - yScale仅当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时支持，其他场景暂不支持。shape是2维(1, n)，其中n与x2的n一致。
   - x2Offset仅当x1，x2数据类型为INT8，且out数据类型为INT8时支持，其他输入类型需要传入nullptr。shape是1维(t, )，t = 1或n，其中n与x2的n一致。
-  - yOffset为预留参数，当前版本不支持，需要传入nullptr或空tensor。
+  - yOffset仅A8W4_Int K-G量化场景支持，其他场景不支持，需要传入nullptr或空tensor。
   - bias相关约束：
     - 可选参数，支持传入nullptr。
     - 当out的shape为2维时，bias的shape支持1维(n,)或2维(1, n)。
@@ -1070,7 +1074,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x2Scale为BFLOAT16，yScale为UINT64。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
   
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {5, 64};
       std::vector<int64_t> x2Shape = {8, 64};
       std::vector<int64_t> x2ScaleShape = {8, 2};
@@ -1130,7 +1134,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x2Scale为BFLOAT16，yScale为UINT64。
       bool transposeX2 = true;
       int64_t groupSize = 32;
   
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor = nullptr;
   
@@ -1173,7 +1177,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x2Scale为BFLOAT16，yScale为UINT64。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1290,7 +1294,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32，bias为INT32。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {5, 16};
       std::vector<int64_t> x2Shape = {16, 8};
       std::vector<int64_t> biasShape = {8};
@@ -1352,7 +1356,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32，bias为INT32。
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // 调用aclnnQuantMatmulV5第一段接口
@@ -1376,7 +1380,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32，bias为INT32。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1493,7 +1497,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {16, 16};
       std::vector<int64_t> x2Shape = {16, 16};
       std::vector<int64_t> biasShape = {16};
@@ -1556,7 +1560,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // 调用aclnnQuantMatmulV5第一段接口
@@ -1580,7 +1584,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1696,7 +1700,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      // 2. 构造本示例使用的输入与输出
       std::vector<int64_t> x1Shape = {1, 8192};     // (m,k)
       std::vector<int64_t> x2Shape = {8192, 128};  // (k,n)
       std::vector<int64_t> yoffsetShape = {1024};
@@ -1761,7 +1765,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       bool transposeX2 = false;
       int64_t groupSize = 256;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
 
@@ -1784,7 +1788,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
