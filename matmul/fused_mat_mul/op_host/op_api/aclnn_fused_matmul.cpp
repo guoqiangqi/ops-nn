@@ -179,10 +179,21 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     return true;
 }
 
+static bool CheckGeluBatchShape(const aclTensor* x)
+{
+    const auto& xShape = x->GetViewShape();
+    if (xShape.GetDimNum() == DIM_LEN_MIN) {
+        return true;
+    }
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gelu op type only supports 2D shape.");
+    return false;
+}
+
 static inline bool CheckShape(
     const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
@@ -212,6 +223,9 @@ static inline bool CheckShape(
 
     if (isReluOrEmpty) {
         CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y), false);
+    }
+    if (isGelu) {
+        CHECK_RET(CheckGeluBatchShape(x), false);
     }
 
     if (x3 != nullptr) {
