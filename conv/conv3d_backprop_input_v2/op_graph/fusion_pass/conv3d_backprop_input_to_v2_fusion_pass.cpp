@@ -91,10 +91,12 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
     conv3dBpInputV2Node->UpdateOutputDesc(OUTPUT_INDEX, outNcdhwDesc);
 
     // 创建输出Transpose节点（NCDHW -> NDHWC）
+    auto config = TransposeNodeConfig::Create(
+        conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "y_transpose", srcOutDesc.GetFormat());
+    
     TensorDesc transOutDesc;
     if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "y_transpose", srcOutDesc.GetFormat(), transOutput,
-            transOutDesc, GetNodeType())) {
+            builder, config, transOutput, transOutDesc, GetNodeType())) {
         OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed");
         return false;
     }
@@ -105,20 +107,24 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
     EsGraphBuilder& builder, EsTensorHolder& conv3dBpInputTrans, EsTensorHolder& inputSize, EsTensorHolder& filter,
     EsTensorHolder& dedy)
 {
+
     EsTensorHolder transFlt;
     TensorDesc transFltDesc;
+    auto fltConfig = TransposeNodeConfig::Create(
+        filter, FILTER_TRANSPOSE_PERM, "filter_transpose", Format::FORMAT_NCDHW);
     if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, filter, FILTER_TRANSPOSE_PERM, "filter_transpose", Format::FORMAT_NCDHW, transFlt, transFltDesc,
-            GetNodeType())) {
+            builder, fltConfig, transFlt, transFltDesc, GetNodeType())) {
         OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed");
         return false;
     }
 
+    auto dedyConfig = TransposeNodeConfig::Create(
+        dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose", Format::FORMAT_NCDHW);
+    
     EsTensorHolder transDedy;
     TensorDesc transDedyDesc;
     if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose", Format::FORMAT_NCDHW, transDedy, transDedyDesc,
-            GetNodeType())) {
+            builder, dedyConfig, transDedy, transDedyDesc, GetNodeType())) {
         OP_LOGE(GetNodeType().GetString(), "Create out_backprop transpose node failed");
         return false;
     }
@@ -142,10 +148,10 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
 
     // 设置实现模式和更新描述
     conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", conv3dBpInputAttr.opImplModeEnum);
-    conv3dBpInputV2Node->UpdateInputDesc(0, srcInSizeDesc);
-    conv3dBpInputV2Node->UpdateInputDesc(1, transFltDesc);
-    conv3dBpInputV2Node->UpdateInputDesc(2, transDedyDesc);
-    conv3dBpInputV2Node->UpdateOutputDesc(0, srcOutDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_INPUT_SIZE_INDEX, srcInSizeDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_FILTER_INDEX, transFltDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_OUT_BACKPROP_INDEX, transDedyDesc);
+    conv3dBpInputV2Node->UpdateOutputDesc(CONV3D_BP_INPUT_V2_OUTPUT_INDEX, srcOutDesc);
 
     // 创建输出transpose
     if (!CreateOutputWithTranspose(builder, conv3dBpInputV2, conv3dBpInputV2Node, conv3dBpInputTrans)) {
@@ -177,7 +183,6 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 
     // 判断是否需要Transpose
     bool needTranspose = CheckTransposeNeeded();
-
     if (needTranspose) {
         // 需要Transpose：调用专门的transpose构图函数
         EsTensorHolder conv3dBpInputTrans;
@@ -199,10 +204,10 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 
     // 设置实现模式和更新描述
     conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", conv3dBpInputAttr.opImplModeEnum);
-    conv3dBpInputV2Node->UpdateInputDesc(0, srcInSizeDesc);
-    conv3dBpInputV2Node->UpdateInputDesc(1, srcFltDesc);
-    conv3dBpInputV2Node->UpdateInputDesc(2, srcDedyDesc);
-    conv3dBpInputV2Node->UpdateOutputDesc(0, srcOutDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_INPUT_SIZE_INDEX, srcInSizeDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_FILTER_INDEX, srcFltDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_INPUT_V2_OUT_BACKPROP_INDEX, srcDedyDesc);
+    conv3dBpInputV2Node->UpdateOutputDesc(CONV3D_BP_INPUT_V2_OUTPUT_INDEX, srcOutDesc);
 
     return builder.BuildAndReset(std::vector<EsTensorHolder>{conv3dBpInputV2});
 }

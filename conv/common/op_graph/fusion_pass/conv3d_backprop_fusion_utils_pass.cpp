@@ -77,60 +77,73 @@ bool Conv3DBackpropFusionUtilsPass::IsSupportedDtype(
 }
 
 bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-    EsGraphBuilder& builder, const EsTensorHolder& input, const std::vector<int32_t>& perm,
-    const std::string& name, Format format, EsTensorHolder& output, TensorDesc& outDesc,
-    const AscendString& opType)
+    EsGraphBuilder& builder, const TransposeNodeConfig& config,
+    EsTensorHolder& output, TensorDesc& outDesc, const AscendString& opType)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     if (graph == nullptr) {
         return false;
     }
-    auto* producer = input.GetProducer();
+    
+    auto* producer = config.input.GetProducer();
     if (producer == nullptr) {
         OP_LOGE(opType.GetString(), "input producer is nullptr in CreateTransposeNode");
         return false;
     }
+    
     TensorDesc inDesc;
-    producer->GetOutputDesc(input.GetProducerOutIndex(), inDesc);
+    producer->GetOutputDesc(config.input.GetProducerOutIndex(), inDesc);
     
     auto transposeNode = ge::es::CompliantNodeBuilder(graph)
                              .OpType("Transpose")
-                             .Name(name.c_str())
+                             .Name(config.name.c_str())
                              .IrDefInputs(
                                  {{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
                                   {"perm", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                              .Build();
     
-    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *producer, 0, transposeNode, 0) != GRAPH_SUCCESS) {
+    // 连接主输入 x（Transpose 的第0个输入）
+    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *producer, 
+                                         TENSOR_DEFAULT_OUTPUT_INDEX, 
+                                         transposeNode, 
+                                         TRANSPOSE_INPUT_X_INDEX) != GRAPH_SUCCESS) {
         OP_LOGE(opType.GetString(), "Add edge for transpose input failed");
         return false;
     }
-    transposeNode.UpdateInputDesc(0, inDesc);
+    transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_X_INDEX, inDesc);
     
-    auto permTensorHolder = builder.CreateVector(perm);
+    // 创建 perm 常量张量并连接（Transpose 的第1个输入）
+    auto permTensorHolder = builder.CreateVector(config.perm);
     auto* permTensorProducer = permTensorHolder.GetProducer();
     if (permTensorProducer == nullptr) {
         OP_LOGE(opType.GetString(), "perm producer is nullptr");
         return false;
     }
-    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *permTensorProducer, 0, transposeNode, 1) != GRAPH_SUCCESS) {
+    
+    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *permTensorProducer, 
+                                         TENSOR_DEFAULT_OUTPUT_INDEX, 
+                                         transposeNode, 
+                                         TRANSPOSE_INPUT_PERM_INDEX) != GRAPH_SUCCESS) {
         OP_LOGE(opType.GetString(), "Add edge for transpose perm failed");
         return false;
     }
+    
     TensorDesc permTensorDesc;
-    permTensorProducer->GetOutputDesc(0, permTensorDesc);
-    transposeNode.UpdateInputDesc(1, permTensorDesc);
+    permTensorProducer->GetOutputDesc(TENSOR_DEFAULT_OUTPUT_INDEX, permTensorDesc);
+    transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_PERM_INDEX, permTensorDesc);
 
+    // 设置输出描述（Transpose 的第0个输出）
     outDesc.SetDataType(inDesc.GetDataType());
-    auto outShape = CalcTransposeShape(inDesc.GetShape().GetDims(), perm);
+    auto outShape = CalcTransposeShape(inDesc.GetShape().GetDims(), config.perm);
     outDesc.SetShape(Shape(outShape));
     outDesc.SetOriginShape(Shape(outShape));
-    outDesc.SetFormat(format);
-    outDesc.SetOriginFormat(format);
-    transposeNode.UpdateOutputDesc(0, outDesc);
+    outDesc.SetFormat(config.format);
+    outDesc.SetOriginFormat(config.format);
+    transposeNode.UpdateOutputDesc(TRANSPOSE_OUTPUT_Y_INDEX, outDesc);
 
-    output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 0));
+    output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 
+                                                                                 TRANSPOSE_OUTPUT_Y_INDEX));
     return true;
 }
 

@@ -126,10 +126,13 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
     if (outputOriginFormat == Format::FORMAT_NDHWC) {
         transposePerm = TRANSPOSE_PERM_NDHWC;  // NCDHW -> NDHWC
     }
+    
+    auto config = TransposeNodeConfig::Create(
+        conv3dBackpropFilterV2, transposePerm, "y_transpose", outputOriginFormat);
+    
     TensorDesc transOutDesc;
     if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, conv3dBackpropFilterV2, transposePerm, "y_transpose", 
-            outputOriginFormat, transOutput, transOutDesc, GetNodeType())) {
+            builder, config, transOutput, transOutDesc, GetNodeType())) {
         OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed");
         return false;
     }
@@ -177,9 +180,9 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
 
     // 设置实现模式和更新描述
     conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", conv3dBpInputAttr.opImplModeEnum);
-    conv3dBackpropFilterV2Node->UpdateInputDesc(0, srcInSizeDesc);
-    conv3dBackpropFilterV2Node->UpdateInputDesc(1, srcFltDesc);
-    conv3dBackpropFilterV2Node->UpdateInputDesc(2, srcDedyDesc);
+    conv3dBackpropFilterV2Node->UpdateInputDesc(CONV3D_BP_FILTER_V2_X_INDEX, srcInSizeDesc);
+    conv3dBackpropFilterV2Node->UpdateInputDesc(CONV3D_BP_FILTER_V2_FILTER_SIZE_INDEX, srcFltDesc);
+    conv3dBackpropFilterV2Node->UpdateInputDesc(CONV3D_BP_FILTER_V2_OUT_BACKPROP_INDEX, srcDedyDesc);
     
     EsTensorHolder finalY = conv3dBackpropFilterV2;
     conv3dBackpropFilterV2Node->UpdateOutputDesc(OUTPUT_INDEX, srcOutDesc);
