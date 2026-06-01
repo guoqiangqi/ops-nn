@@ -32,7 +32,8 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
         opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
     }
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") && batchInfo_ != nullptr && batchInfo_->batchC > 1UL) {
+    if ((opType == "add" || opType == "mul" || opType == "gelu_erf" || opType == "gelu_tanh") &&
+        batchInfo_ != nullptr && batchInfo_->batchC > 1UL) {
         return false;
     }
     return BatchMatMulV3KEqZeroTiling::IsCapable();
