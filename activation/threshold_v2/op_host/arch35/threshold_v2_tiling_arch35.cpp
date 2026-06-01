@@ -172,6 +172,7 @@ ge::graphStatus ThresholdTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
+    tilingContext->GetWorkspaceSizes(1)[0] = 0;
     uint8_t valueMode = hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, valueMode, dType);
     tilingContext->SetTilingKey(tilingKey);
