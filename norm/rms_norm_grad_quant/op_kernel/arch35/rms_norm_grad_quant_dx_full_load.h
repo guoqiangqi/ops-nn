@@ -130,7 +130,8 @@ public:
         LocalTensor<float> reduceTmpLocal = reduceTmpBuf_.Get<float>();
         uint16_t loopRow = calcRowNumSub;
         constexpr uint32_t oneRepeat = V_LENGTH;
-        int64_t cols = colsAlignBlock_;
+        uint32_t cols = static_cast<uint32_t>(colsAlignBlock_);
+        uint32_t colsAlignB32 = static_cast<uint32_t>(colsAlignB32_);
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
         __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
@@ -142,7 +143,7 @@ public:
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + r);
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
@@ -150,7 +151,7 @@ public:
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
                     Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    DataCopy(reduceAddr + (r * colsAlignB32_ + i * oneRepeat), mulReg3, maskReg);
+                    DataCopy(reduceAddr + (r * colsAlignB32 + i * oneRepeat), mulReg3, maskReg);
                 }
             }
         }
@@ -172,14 +173,14 @@ public:
             offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal.GetPhyAddr();
         }
 
+        uint32_t colsAlignHiFP8 = static_cast<uint32_t>(colsAlignB8_);
+
         __VEC_SCOPE__
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
             RegTensor<float> scalesXReg, scalesXResultReg, offsetXReg;
             for (uint16_t r = 0; r < loopRow; r++) {
                 uint32_t sreg = cols_;
-                int64_t cols = colsAlignBlock_;
-                int64_t colsAlignHiFP8 = colsAlignB8_;
                 MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + (r));
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + (r));
@@ -354,9 +355,9 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = (numCol);
+        uint32_t colNum = static_cast<uint32_t>(numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint32_t colNumAlign = (numColAlign);
+        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -378,8 +379,8 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor, uint64_t numCol,
         uint64_t numColAlign)
     {
-        uint32_t colNum = (numCol);
-        uint32_t colNumAlign = (numColAlign);
+        uint32_t colNum = static_cast<uint32_t>(numCol);
+        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         __VEC_SCOPE__
@@ -412,21 +413,21 @@ public:
         __local_mem__ float* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
         uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t colFlodFactor_)
     {
-        uint32_t colNum = (numCol);
-        uint32_t colNumAlign = (numColAlign);
-        uint32_t colFlodNum = (colFlodFactor_);
+        uint32_t colNum = static_cast<uint32_t>(numCol);
+        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colFlodNum = static_cast<uint32_t>(colFlodFactor_);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         // first flod
-        uint32_t firstFlodTial = (colNum - colFlodFactor_);
+        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor_);
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + V_LENGTH - 1) / V_LENGTH);
         uint16_t firstFlodWithOutAddLoops =
             static_cast<uint16_t>((colFlodNum + V_LENGTH - 1) / V_LENGTH) - firstFlodAddLoops;
 
         // first vcadd
-        uint32_t firstVcaddNum = ((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
+        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor_ + V_LENGTH - 1) / V_LENGTH);
         uint32_t firstVcaddNumCeilAlign =
-            ((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
+            static_cast<uint32_t>((firstVcaddNum + BLOCKSIZEB32 - 1) / BLOCKSIZEB32 * BLOCKSIZEB32);
 
         // second flod
         // rstd cal
