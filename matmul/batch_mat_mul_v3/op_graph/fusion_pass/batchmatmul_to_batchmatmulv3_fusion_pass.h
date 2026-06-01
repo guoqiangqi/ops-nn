@@ -15,6 +15,34 @@
 
 namespace ops {
 
+struct BatchMatmulShapeInfo {
+    std::string shapeStr = "";
+    uint64_t l1Size = 512UL * 1024UL;
+    uint64_t l2Size = 192UL * 1024UL * 1024UL;
+    int32_t dtypeFlag = 0;
+    bool haveBias = false;
+    bool transX1 = false;
+    bool transX2 = false;
+    bool notFp16 = false;
+    bool notBf16 = false;
+    bool isDynamic = false;
+    bool notNdFormat = false;
+    bool notFp32 = false;
+    bool nd2nzA = false;
+    bool nd2nzB = false;
+};
+
+struct BatchMatmulShapeDtypeInfo {
+    int64_t mDim = 1;
+    int64_t kDim = 1;
+    int64_t nDim = 1;
+    int64_t dtypeASize = 2;
+    int64_t dtypeBSize = 2;
+    int64_t dtypeCSize = 2;
+    int64_t innerA = 1;
+    int64_t innerB = 1;
+};
+
 class __attribute__((visibility("default"))) BatchMatMulToBatchMatmulV3FusionPass : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
