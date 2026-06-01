@@ -1,0 +1,1543 @@
+{
+  "groups": {
+    "small": {
+      "case_count": 10,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 3,
+          "covered": 2,
+          "missing": [
+            "3"
+          ]
+        },
+        "A": {
+          "expected": 5,
+          "covered": 5,
+          "missing": []
+        },
+        "R": {
+          "expected": 7,
+          "covered": 7,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 4,
+          "covered": 4,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 9,
+          "covered": 5,
+          "coverage_pct": 55.6
+        },
+        "dtype × A": {
+          "expected": 15,
+          "covered": 10,
+          "coverage_pct": 66.7
+        },
+        "dtype × R": {
+          "expected": 21,
+          "covered": 10,
+          "coverage_pct": 47.6
+        },
+        "dtype × data_range": {
+          "expected": 12,
+          "covered": 8,
+          "coverage_pct": 66.7
+        },
+        "ndim × A": {
+          "expected": 15,
+          "covered": 6,
+          "coverage_pct": 40.0
+        },
+        "ndim × R": {
+          "expected": 21,
+          "covered": 7,
+          "coverage_pct": 33.3
+        },
+        "ndim × data_range": {
+          "expected": 12,
+          "covered": 5,
+          "coverage_pct": 41.7
+        },
+        "A × R": {
+          "expected": 35,
+          "covered": 8,
+          "coverage_pct": 22.9
+        },
+        "A × data_range": {
+          "expected": 20,
+          "covered": 8,
+          "coverage_pct": 40.0
+        },
+        "R × data_range": {
+          "expected": 28,
+          "covered": 9,
+          "coverage_pct": 32.1
+        }
+      },
+      "missing_pairs_sample": [
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "ndim",
+          "val2": 3
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "ndim",
+          "val2": 1
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "ndim",
+          "val2": 3
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "ndim",
+          "val2": 3
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 32
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 63
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 64
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 8
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 64
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 100
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 1536
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 192
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 4096
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 768
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 100
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 768
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 1536
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 192
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "small",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "A",
+          "val2": 32
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "A",
+          "val2": 63
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "A",
+          "val2": 64
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "A",
+          "val2": 8
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 1
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 32
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 63
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 64
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 8
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "R",
+          "val2": 100
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "R",
+          "val2": 1536
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "R",
+          "val2": 192
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "R",
+          "val2": 2048
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "R",
+          "val2": 4096
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "R",
+          "val2": 768
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 100
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 1536
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 192
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 2048
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 4096
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 768
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "small",
+          "dim1": "ndim",
+          "val1": 1,
+          "dim2": "data_range",
+          "val2": "zero"
+        }
+      ]
+    },
+    "medium": {
+      "case_count": 70,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 2,
+          "covered": 2,
+          "missing": []
+        },
+        "A": {
+          "expected": 13,
+          "covered": 13,
+          "missing": []
+        },
+        "R": {
+          "expected": 12,
+          "covered": 12,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 6,
+          "covered": 1,
+          "missing": [
+            "all_ones",
+            "extreme",
+            "negative",
+            "tiny_pos",
+            "zero"
+          ]
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 6,
+          "covered": 6,
+          "coverage_pct": 100.0
+        },
+        "dtype × A": {
+          "expected": 39,
+          "covered": 31,
+          "coverage_pct": 79.5
+        },
+        "dtype × R": {
+          "expected": 36,
+          "covered": 26,
+          "coverage_pct": 72.2
+        },
+        "dtype × data_range": {
+          "expected": 18,
+          "covered": 3,
+          "coverage_pct": 16.7
+        },
+        "ndim × A": {
+          "expected": 26,
+          "covered": 21,
+          "coverage_pct": 80.8
+        },
+        "ndim × R": {
+          "expected": 24,
+          "covered": 21,
+          "coverage_pct": 87.5
+        },
+        "ndim × data_range": {
+          "expected": 12,
+          "covered": 2,
+          "coverage_pct": 16.7
+        },
+        "A × R": {
+          "expected": 156,
+          "covered": 33,
+          "coverage_pct": 21.2
+        },
+        "A × data_range": {
+          "expected": 78,
+          "covered": 13,
+          "coverage_pct": 16.7
+        },
+        "R × data_range": {
+          "expected": 72,
+          "covered": 12,
+          "coverage_pct": 16.7
+        }
+      },
+      "missing_pairs_sample": [
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 512
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 65
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 768
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 2048
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 65
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 896
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 768
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 896
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 20480
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 27136
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 6784
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 20480
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 27136
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 6784
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 11008
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 22272
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 5568
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "medium",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 1024
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 512
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 65
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 768
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "A",
+          "val2": 896
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "R",
+          "val2": 6784
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 3072
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "R",
+          "val2": 5568
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "medium",
+          "dim1": "ndim",
+          "val1": 3,
+          "dim2": "data_range",
+          "val2": "tiny_pos"
+        }
+      ]
+    },
+    "large": {
+      "case_count": 20,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "A": {
+          "expected": 11,
+          "covered": 11,
+          "missing": []
+        },
+        "R": {
+          "expected": 11,
+          "covered": 11,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 4,
+          "covered": 1,
+          "missing": [
+            "extreme",
+            "negative",
+            "zero"
+          ]
+        }
+      },
+      "pairwise": {
+        "dtype × ndim": {
+          "expected": 9,
+          "covered": 8,
+          "coverage_pct": 88.9
+        },
+        "dtype × A": {
+          "expected": 33,
+          "covered": 15,
+          "coverage_pct": 45.5
+        },
+        "dtype × R": {
+          "expected": 33,
+          "covered": 15,
+          "coverage_pct": 45.5
+        },
+        "dtype × data_range": {
+          "expected": 12,
+          "covered": 3,
+          "coverage_pct": 25.0
+        },
+        "ndim × A": {
+          "expected": 33,
+          "covered": 13,
+          "coverage_pct": 39.4
+        },
+        "ndim × R": {
+          "expected": 33,
+          "covered": 12,
+          "coverage_pct": 36.4
+        },
+        "ndim × data_range": {
+          "expected": 12,
+          "covered": 3,
+          "coverage_pct": 25.0
+        },
+        "A × R": {
+          "expected": 121,
+          "covered": 15,
+          "coverage_pct": 12.4
+        },
+        "A × data_range": {
+          "expected": 44,
+          "covered": 11,
+          "coverage_pct": 25.0
+        },
+        "R × data_range": {
+          "expected": 44,
+          "covered": 11,
+          "coverage_pct": 25.0
+        }
+      },
+      "missing_pairs_sample": [
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "ndim",
+          "val2": 4
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 2048
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 3200
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 4096
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 448
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 512
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "A",
+          "val2": 640
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 16384
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 256
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 3200
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 448
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 5120
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "A",
+          "val2": 576
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 16384
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 2048
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 5120
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 576
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 640
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "A",
+          "val2": 8192
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 108544
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 11008
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 34816
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 44544
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 54272
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "R",
+          "val2": 8192
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 108544
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 2048
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 2560
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 54272
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "R",
+          "val2": 89088
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 11008
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 2048
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 2560
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 34816
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 44544
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 5120
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "R",
+          "val2": 89088
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "extreme"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "negative"
+        },
+        {
+          "group": "large",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "large",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "A",
+          "val2": 16384
+        },
+        {
+          "group": "large",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "A",
+          "val2": 448
+        },
+        {
+          "group": "large",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "A",
+          "val2": 512
+        },
+        {
+          "group": "large",
+          "dim1": "ndim",
+          "val1": 2,
+          "dim2": "A",
+          "val2": 576
+        }
+      ]
+    },
+    "disputed_main": {
+      "case_count": 20,
+      "single_factor": {
+        "dtype": {
+          "expected": 3,
+          "covered": 3,
+          "missing": []
+        },
+        "disputed_scenario": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "ndim": {
+          "expected": 6,
+          "covered": 6,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 5,
+          "covered": 5,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × disputed_scenario": {
+          "expected": 18,
+          "covered": 16,
+          "coverage_pct": 88.9
+        },
+        "dtype × ndim": {
+          "expected": 18,
+          "covered": 10,
+          "coverage_pct": 55.6
+        },
+        "dtype × data_range": {
+          "expected": 15,
+          "covered": 9,
+          "coverage_pct": 60.0
+        },
+        "disputed_scenario × ndim": {
+          "expected": 36,
+          "covered": 11,
+          "coverage_pct": 30.6
+        },
+        "disputed_scenario × data_range": {
+          "expected": 30,
+          "covered": 9,
+          "coverage_pct": 30.0
+        },
+        "ndim × data_range": {
+          "expected": 30,
+          "covered": 9,
+          "coverage_pct": 30.0
+        }
+      },
+      "missing_pairs_sample": [
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "disputed_scenario",
+          "val2": "empty_A"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "disputed_scenario",
+          "val2": "empty_R"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "ndim",
+          "val2": 1
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "ndim",
+          "val2": 6
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "ndim",
+          "val2": 8
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "ndim",
+          "val2": 1
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "ndim",
+          "val2": 5
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "ndim",
+          "val2": 8
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "ndim",
+          "val2": 5
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "ndim",
+          "val2": 6
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "bfloat16",
+          "dim2": "data_range",
+          "val2": "zero"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float16",
+          "dim2": "data_range",
+          "val2": "with_inf"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "all_ones"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "with_nan"
+        },
+        {
+          "group": "disputed_main",
+          "dim1": "dtype",
+          "val1": "float32",
+          "dim2": "data_range",
+          "val2": "zero"
+        }
+      ]
+    },
+    "error_cases": {
+      "case_count": 5,
+      "single_factor": {
+        "error_scenario": {
+          "expected": 5,
+          "covered": 5,
+          "missing": []
+        }
+      },
+      "pairwise": {},
+      "missing_pairs_sample": []
+    },
+    "epsilon_sweep": {
+      "case_count": 5,
+      "single_factor": {
+        "dtype": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        },
+        "epsilon": {
+          "expected": 5,
+          "covered": 5,
+          "missing": []
+        },
+        "data_range": {
+          "expected": 1,
+          "covered": 1,
+          "missing": []
+        }
+      },
+      "pairwise": {
+        "dtype × epsilon": {
+          "expected": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        },
+        "dtype × data_range": {
+          "expected": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "epsilon × data_range": {
+          "expected": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        }
+      },
+      "missing_pairs_sample": []
+    }
+  },
+  "summary": {
+    "total_cases": 130,
+    "avg_pairwise_coverage_pct": 49.2
+  }
+}

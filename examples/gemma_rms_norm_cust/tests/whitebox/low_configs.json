@@ -1,0 +1,30 @@
+{
+  "_comment": "Realistic real-world network shapes for gemma_rms_norm_cust (GemmaRmsNorm = RMSNorm over last dim, gamma=[hidden]). x = [batch*seq, hidden] or [batch, seq, hidden]; gamma = last dim. Scale buckets: small <200K, medium 1M-20M, large 20M-50M. Sources: LLM-realistic hidden sizes corroborated by lamb_apply_optimizer_assign_cust whitebox report (768/1024/2048/3072/4096/11008) + well-known Gemma/Llama/BERT/GPT dims. No exotic shapes invented.",
+  "low_configs": [
+    {"x_shape": [1, 768], "gamma_shape": [768], "dtype": "fp32", "elem_count": 768, "scale": "small", "source": "BERT-base/GPT-2 hidden=768, single token (prefill step / unit-row)"},
+    {"x_shape": [1, 2048], "gamma_shape": [2048], "dtype": "fp16", "elem_count": 2048, "scale": "small", "source": "Gemma-2B hidden=2048, single token decode step"},
+    {"x_shape": [1, 3072], "gamma_shape": [3072], "dtype": "bf16", "elem_count": 3072, "scale": "small", "source": "Gemma-7B hidden=3072, single token decode step"},
+    {"x_shape": [1, 4096], "gamma_shape": [4096], "dtype": "fp16", "elem_count": 4096, "scale": "small", "source": "Llama-7B hidden=4096, single token decode step"},
+    {"x_shape": [8, 2048], "gamma_shape": [2048], "dtype": "bf16", "elem_count": 16384, "scale": "small", "source": "Gemma-2B hidden=2048, batch=8 decode (8 rows)"},
+    {"x_shape": [32, 4096], "gamma_shape": [4096], "dtype": "fp16", "elem_count": 131072, "scale": "small", "source": "Llama-7B hidden=4096, batch=32 decode (32 rows)"},
+    {"x_shape": [128, 1536], "gamma_shape": [1536], "dtype": "fp16", "elem_count": 196608, "scale": "small", "source": "Gemma-2 small variant hidden=1536, 128 tokens"},
+    {"x_shape": [512, 2048], "gamma_shape": [2048], "dtype": "fp16", "elem_count": 1048576, "scale": "medium", "source": "Gemma-2B hidden=2048, seq=512 prefill (batch*seq=512 rows)"},
+    {"x_shape": [512, 4096], "gamma_shape": [4096], "dtype": "fp32", "elem_count": 2097152, "scale": "medium", "source": "Llama-7B hidden=4096, seq=512 prefill (mirrors report lamb_021)"},
+    {"x_shape": [768, 3072], "gamma_shape": [3072], "dtype": "fp16", "elem_count": 2359296, "scale": "medium", "source": "Gemma-7B hidden=3072, 768 rows (mirrors report lamb_014/028)"},
+    {"x_shape": [1024, 3072], "gamma_shape": [3072], "dtype": "fp32", "elem_count": 3145728, "scale": "medium", "source": "Gemma-7B hidden=3072, 1024 rows (mirrors report lamb_010/029)"},
+    {"x_shape": [1024, 4096], "gamma_shape": [4096], "dtype": "bf16", "elem_count": 4194304, "scale": "medium", "source": "Llama-7B hidden=4096, seq=1024 prefill (mirrors report lamb_019)"},
+    {"x_shape": [2, 1024, 2048], "gamma_shape": [2048], "dtype": "bf16", "elem_count": 4194304, "scale": "medium", "source": "Gemma-2B hidden=2048, [batch=2, seq=1024, hidden] 3D layout"},
+    {"x_shape": [2048, 2048], "gamma_shape": [2048], "dtype": "fp32", "elem_count": 4194304, "scale": "medium", "source": "Gemma-2B hidden=2048, 2048 rows (mirrors report lamb_016)"},
+    {"x_shape": [2, 2048, 2048], "gamma_shape": [2048], "dtype": "fp16", "elem_count": 8388608, "scale": "medium", "source": "Gemma-2B hidden=2048, [batch=2, seq=2048, hidden] 3D layout"},
+    {"x_shape": [1024, 11008], "gamma_shape": [11008], "dtype": "fp16", "elem_count": 11272192, "scale": "medium", "source": "Llama-7B FFN intermediate=11008, 1024 rows (RMSNorm rarely but FFN-dim realistic)"},
+    {"x_shape": [4096, 4096], "gamma_shape": [4096], "dtype": "fp16", "elem_count": 16777216, "scale": "medium", "source": "Llama-7B hidden=4096, seq=4096 prefill (mirrors report lamb_054/065/076)"},
+    {"x_shape": [2048, 8192], "gamma_shape": [8192], "dtype": "fp32", "elem_count": 16777216, "scale": "medium", "source": "Llama-13B/70B hidden=8192, 2048 rows (mirrors report lamb_024/025)"},
+    {"x_shape": [2, 4096, 2560], "gamma_shape": [2560], "dtype": "bf16", "elem_count": 20971520, "scale": "large", "source": "GPT-NeoX/StableLM hidden=2560, [batch=2, seq=4096, hidden] 3D"},
+    {"x_shape": [2048, 11008], "gamma_shape": [11008], "dtype": "fp16", "elem_count": 22544384, "scale": "large", "source": "Llama-7B FFN=11008, seq=2048 (mirrors report lamb_089/099)"},
+    {"x_shape": [4, 4096, 2048], "gamma_shape": [2048], "dtype": "bf16", "elem_count": 33554432, "scale": "large", "source": "Gemma-2B hidden=2048, [batch=4, seq=4096, hidden] 3D large prefill"},
+    {"x_shape": [4096, 8192], "gamma_shape": [8192], "dtype": "fp32", "elem_count": 33554432, "scale": "large", "source": "Llama-13B/70B hidden=8192, seq=4096 (mirrors report lamb_084/096)"},
+    {"x_shape": [8192, 5120], "gamma_shape": [5120], "dtype": "fp16", "elem_count": 41943040, "scale": "large", "source": "Llama-13B hidden=5120, 8192 rows"},
+    {"x_shape": [4096, 11008], "gamma_shape": [11008], "dtype": "fp16", "elem_count": 45088768, "scale": "large", "source": "Llama-7B FFN=11008, seq=4096 (mirrors report lamb_083/097)"},
+    {"x_shape": [2, 4096, 5120], "gamma_shape": [5120], "dtype": "bf16", "elem_count": 41943040, "scale": "large", "source": "Llama-13B hidden=5120, [batch=2, seq=4096, hidden] 3D"}
+  ]
+}

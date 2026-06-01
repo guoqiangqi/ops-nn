@@ -1,0 +1,312 @@
+{
+  "_agent": "D (param-derivation)",
+  "operator": "gemma_rms_norm_cust",
+  "platform": {
+    "soc": "Ascend950PR",
+    "npuarch": "DAV_3510",
+    "arch": "arch35",
+    "coreNum": 64,
+    "ub_available_bytes": 245760,
+    "constants": {
+      "VL_FP32": 64,
+      "BLOCK_ELEM_FP32": 8,
+      "rChunk_fp32": 6784,
+      "rChunk_b16": 5568
+    }
+  },
+
+  "_axis_model": {
+    "view": "merged [aTotal, rTotal]; aTotal=prod(x.shape[:n]), rTotal=prod(x.shape[n:]=gamma.shape), n=x.rank-gamma.rank",
+    "A_axis": "core-split axis. usedCoreNum=min(64,aTotal). thresholds branch_split at 64 (multiples 2,4 -> 128,256) + tail at 65. Source: C15, tiling.cpp:395.",
+    "R_axis": "UB-tile + instruction-align axis = gamma.shape product. rChunk=PerBufElems(dtype). bucket boundaries rChunk / 4*rChunk / 16*rChunk. VL_FP32=64 instruction alignment, BLOCK_ELEM_FP32=8 ReduceSum srcInner. Source: C16-C21.",
+    "_note": "shape-dim min/max derived from source_constraints (rank C1, gamma C4), NOT from low_configs network shapes. low_configs only seed realistic combos and gate element counts to user scale ranges."
+  },
+
+  "_scale_buckets": {
+    "_rule": "element_count = prod(x.shape) = aTotal * rTotal. Buckets gate total elements to user ranges.",
+    "small":  {"elem_min": 1,        "elem_max": 199999,   "desc": "<200K elements"},
+    "medium": {"elem_min": 1000001,  "elem_max": 19999999, "desc": ">1M and <20M elements"},
+    "large":  {"elem_min": 20000001, "elem_max": 49999999, "desc": ">20M and <50M elements"}
+  },
+
+  "groups": [
+    {
+      "id": "small",
+      "_target_cases": 10,
+      "_routes_paths": ["P8", "P12", "P1", "P5", "P6", "P7"],
+      "_kernel_focus": "single-core / single-UB-loop. aTotal small (<=64 -> usedCoreNum<=64 but often <coreNum), rTotal <= rChunk (rLoopCntTotal==1, R_TOTAL_BUCKET=0, cacheCount=1). Exercises P8 single-core + P12 single UB chunk. Instruction align/unalign on small R.",
+      "params": {
+        "dtype": ["float32", "float16", "bfloat16"],
+        "ndim": [1, 2, 3],
+        "A": {"thresholds": [{"type": "branch_split", "value": 64, "multiples": [2]}], "min": 1, "max": 256, "source_max": 64, "_source": "C15 usedCoreNum=min(64,aTotal); tiling.cpp:395"},
+        "R": {"thresholds": [{"type": "alignment", "value": 64}, {"type": "branch_split", "value": 6784}], "min": 1, "max": 5568, "source_max": 6784, "alignment": 64, "_source": "C16 rChunk; C18/C19 VL_FP32=64 floor; tiling.cpp:418"},
+        "data_range": ["normal", "zero", "negative", "tiny_pos"]
+      },
+      "constraints": [
+        {"requires": {"gamma_shape": "x_shape[n:]", "n": "x_rank - gamma_rank"}, "_source": "C4"},
+        {"formula": "rstd_dtype == 'float32'", "_source": "C7"},
+        {"formula": "gamma_dtype == dtype", "_source": "C5"},
+        {"formula": "y_dtype == dtype", "_source": "C6"},
+        {"formula": "A * R < 200000", "_source": "scale_bucket small"},
+        {"formula": "x_rank >= gamma_rank", "_source": "C3"},
+        {"formula": "x_rank >= 1 and x_rank <= 8", "_source": "C1"}
+      ],
+      "low_configs": [
+        {"x_shape": [1, 768], "gamma_shape": [768], "dtype": "float32", "elem_count": 768, "note": "single-row prefill, single core"},
+        {"x_shape": [1, 2048], "gamma_shape": [2048], "dtype": "float16", "elem_count": 2048, "note": "Gemma-2B decode 1 token"},
+        {"x_shape": [1, 3072], "gamma_shape": [3072], "dtype": "bfloat16", "elem_count": 3072, "note": "Gemma-7B decode 1 token"},
+        {"x_shape": [1, 4096], "gamma_shape": [4096], "dtype": "float16", "elem_count": 4096, "note": "Llama-7B decode 1 token"},
+        {"x_shape": [8, 2048], "gamma_shape": [2048], "dtype": "bfloat16", "elem_count": 16384, "note": "batch=8 decode"},
+        {"x_shape": [32, 4096], "gamma_shape": [4096], "dtype": "float16", "elem_count": 131072, "note": "batch=32 decode"},
+        {"x_shape": [128, 1536], "gamma_shape": [1536], "dtype": "float16", "elem_count": 196608, "note": "128 tokens, near small ceiling"}
+      ],
+      "desc_rules": [
+        {"formula": "A < 64", "desc": "未开满核"},
+        {"formula": "A == 64", "desc": "开满核无尾核"},
+        {"formula": "R <= 6784", "desc": "单UBchunk(R_TOTAL_BUCKET=0)"},
+        {"formula": "R % 64 == 0", "desc": "指令对齐"},
+        {"formula": "R % 64 != 0", "desc": "指令非对齐"}
+      ]
+    },
+
+    {
+      "id": "medium",
+      "_target_cases": 70,
+      "_routes_paths": ["P1", "P3", "P5", "P6", "P7", "P9", "P10", "P15", "P21", "P22", "P23"],
+      "_kernel_focus": "multi-core full-load + tail cores; R in bucket 1 (rChunk<rTotal<=4*rChunk, cacheCount 2..3); AR main path; all three dtypes; instruction align/unalign + ReduceSum srcInner pad. Largest group -> param-driven upsampling over A x R x dtype.",
+      "params": {
+        "dtype": ["float32", "float16", "bfloat16"],
+        "ndim": [2, 3],
+        "A": {"thresholds": [{"type": "branch_split", "value": 64, "multiples": [2, 4]}, {"type": "divisor", "value": 64}], "min": 1, "max": 320, "source_max": 64, "_source": "C15; P10 tail when aTotal%usedCoreNum!=0; tiling.cpp:392-401"},
+        "R": {"thresholds": [{"type": "branch_split", "value": 6784, "multiples": [2], "_label": "rChunk_fp32"}, {"type": "branch_split", "value": 5568, "_label": "rChunk_b16"}, {"type": "branch_split", "value": 27136, "_label": "4x_rChunk_fp32"}, {"type": "branch_split", "value": 22272, "_label": "4x_rChunk_b16"}, {"type": "alignment", "value": 64}, {"type": "alignment", "value": 8}], "min": 1, "max": 27136, "source_max": 27136, "alignment": 64, "_source": "C16 rChunk; bucket1 boundary 4*rChunk=27136(fp32)/22272(b16); C20/C21 BLOCK_ELEM_FP32=8", "_warn1_bucket1_drive": "WARN-1 FIX: enumerator MUST drive R into (rChunk, 4*rChunk] i.e. R>6784(fp32)/5568(b16) for >=~25 of the 70 medium cases, so P15/P21/P22/P23 multi-UB-loop (R_TOTAL_BUCKET=1, rLoopCntTotal>=2, cacheCount 2..3) actually fire. Do NOT seed all 70 from R<=rChunk bucket0 low_configs. Sample between the rChunk and 4*rChunk per-dtype thresholds. bucket1 R samples: fp32 {8192,13568,20480,27136}, b16 {8192,11008,13568,22272}. Must keep medium element gate A*R in (1M,20M)."},
+        "data_range": ["normal", "zero", "negative", "extreme", "tiny_pos", "all_ones"]
+      },
+      "constraints": [
+        {"requires": {"gamma_shape": "x_shape[n:]", "n": "x_rank - gamma_rank"}, "_source": "C4"},
+        {"formula": "rstd_dtype == 'float32'", "_source": "C7"},
+        {"formula": "gamma_dtype == dtype", "_source": "C5"},
+        {"formula": "y_dtype == dtype", "_source": "C6"},
+        {"formula": "A * R > 1000000 and A * R < 20000000", "_source": "scale_bucket medium"},
+        {"if": {"dtype": ["float16", "bfloat16"]}, "then": {"R_le_16x_rChunk": 89088}, "_source": "C12 rChunk_b16=5568; cacheCount<=5 gate"},
+        {"if": {"dtype": ["float32"]}, "then": {"R_le_16x_rChunk": 108544}, "_source": "C12 rChunk_fp32=6784; cacheCount<=5 gate"},
+        {"formula": "x_rank >= gamma_rank", "_source": "C3"}
+      ],
+      "low_configs": [
+        {"x_shape": [512, 2048], "gamma_shape": [2048], "dtype": "float16", "elem_count": 1048576, "note": "Gemma-2B seq=512 prefill"},
+        {"x_shape": [512, 4096], "gamma_shape": [4096], "dtype": "float32", "elem_count": 2097152, "note": "Llama-7B seq=512 prefill"},
+        {"x_shape": [768, 3072], "gamma_shape": [3072], "dtype": "float16", "elem_count": 2359296, "note": "Gemma-7B 768 rows"},
+        {"x_shape": [1024, 3072], "gamma_shape": [3072], "dtype": "float32", "elem_count": 3145728, "note": "Gemma-7B 1024 rows"},
+        {"x_shape": [1024, 4096], "gamma_shape": [4096], "dtype": "bfloat16", "elem_count": 4194304, "note": "Llama-7B seq=1024 prefill"},
+        {"x_shape": [2, 1024, 2048], "gamma_shape": [2048], "dtype": "bfloat16", "elem_count": 4194304, "note": "3D layout [B,S,H]"},
+        {"x_shape": [2048, 2048], "gamma_shape": [2048], "dtype": "float32", "elem_count": 4194304, "note": "Gemma-2B 2048 rows"},
+        {"x_shape": [2, 2048, 2048], "gamma_shape": [2048], "dtype": "float16", "elem_count": 8388608, "note": "3D layout [B,S,H]"},
+        {"x_shape": [1024, 11008], "gamma_shape": [11008], "dtype": "float16", "elem_count": 11272192, "note": "FFN=11008, R bucket1 (R>5568)"},
+        {"x_shape": [4096, 4096], "gamma_shape": [4096], "dtype": "float16", "elem_count": 16777216, "note": "Llama-7B seq=4096"},
+        {"x_shape": [2048, 8192], "gamma_shape": [8192], "dtype": "float32", "elem_count": 16777216, "note": "Llama-13B/70B hidden=8192, R bucket1 (R>6784)"},
+        {"x_shape": [1024, 13568], "gamma_shape": [13568], "dtype": "float32", "elem_count": 13893632, "note": "WARN-1 bucket1 seed: R=13568=2*rChunk_fp32, rLoopCnt=2, fp32"},
+        {"x_shape": [1024, 13568], "gamma_shape": [13568], "dtype": "bfloat16", "elem_count": 13893632, "note": "WARN-1 bucket1 seed: R=13568 in (5568,22272] b16 bucket1, rLoopCnt=3, bf16"},
+        {"x_shape": [768, 20480], "gamma_shape": [20480], "dtype": "float32", "elem_count": 15728640, "note": "WARN-1 bucket1 seed: R=20480 in (6784,27136], fp32, R%64==0"},
+        {"x_shape": [896, 11008], "gamma_shape": [11008], "dtype": "bfloat16", "elem_count": 9863168, "note": "WARN-1 bucket1 seed: R=11008 in (5568,22272], bf16"},
+        {"x_shape": [640, 13568], "gamma_shape": [13568], "dtype": "float16", "elem_count": 8683520, "note": "WARN-1 bucket1 seed: R=13568 in (5568,22272], fp16"}
+      ],
+      "desc_rules": [
+        {"formula": "A == 64", "desc": "开满核无尾核(单倍)"},
+        {"formula": "A == 128", "desc": "开满核无尾核(2倍)"},
+        {"formula": "A == 256", "desc": "开满核无尾核(4倍)"},
+        {"formula": "A % 64 != 0", "desc": "开满核有尾核"},
+        {"formula": "R > 6784", "desc": "多UBloop(R_TOTAL_BUCKET=1)"},
+        {"formula": "R % 64 != 0", "desc": "指令非对齐"},
+        {"formula": "R % 8 != 0", "desc": "ReduceSum srcInner非32B对齐"}
+      ]
+    },
+
+    {
+      "id": "large",
+      "_target_cases": 20,
+      "_routes_paths": ["P2", "P11", "P13", "P14", "P16", "P24"],
+      "_kernel_focus": "multi-core full-load no-tail (P11); R bucket 2 (4*rChunk<rTotal<=16*rChunk, cacheCount<=5); multi UB R-loop with/without tail (P13/P14); bisection Phase A pair + Phase B single (P24, rLoopCntTotal>=2). RANK_8 template (P2) via 3D/4D large shapes.",
+      "params": {
+        "dtype": ["float32", "float16", "bfloat16"],
+        "ndim": [2, 3, 4],
+        "A": {"thresholds": [{"type": "branch_split", "value": 64, "multiples": [2, 4]}, {"type": "divisor", "value": 64}], "min": 1, "max": 320, "source_max": 64, "_source": "C15; P11 no-tail when aTotal%usedCoreNum==0"},
+        "R": {"thresholds": [{"type": "branch_split", "value": 27136, "multiples": [2]}, {"type": "divisor", "value": 6784}, {"type": "alignment", "value": 64}], "min": 6785, "max": 108544, "source_max": 108544, "alignment": 64, "_source": "C16; bucket2 boundary 16*rChunk=108544(fp32); C12 cacheCount<=5"},
+        "data_range": ["normal", "zero", "negative", "extreme"]
+      },
+      "constraints": [
+        {"requires": {"gamma_shape": "x_shape[n:]", "n": "x_rank - gamma_rank"}, "_source": "C4"},
+        {"formula": "rstd_dtype == 'float32'", "_source": "C7"},
+        {"formula": "gamma_dtype == dtype", "_source": "C5"},
+        {"formula": "y_dtype == dtype", "_source": "C6"},
+        {"formula": "A * R > 20000000 and A * R < 50000000", "_source": "scale_bucket large"},
+        {"if": {"dtype": ["float16", "bfloat16"]}, "then": {"R_le_16x_rChunk": 89088}, "_source": "C12 rChunk_b16=5568"},
+        {"if": {"dtype": ["float32"]}, "then": {"R_le_16x_rChunk": 108544}, "_source": "C12 rChunk_fp32=6784"},
+        {"formula": "x_rank >= gamma_rank", "_source": "C3"}
+      ],
+      "low_configs": [
+        {"x_shape": [2, 4096, 2560], "gamma_shape": [2560], "dtype": "bfloat16", "elem_count": 20971520, "note": "GPT-NeoX hidden=2560, 3D"},
+        {"x_shape": [2048, 11008], "gamma_shape": [11008], "dtype": "float16", "elem_count": 22544384, "note": "FFN=11008, R bucket2"},
+        {"x_shape": [4, 4096, 2048], "gamma_shape": [2048], "dtype": "bfloat16", "elem_count": 33554432, "note": "3D large prefill [B,S,H]"},
+        {"x_shape": [4096, 8192], "gamma_shape": [8192], "dtype": "float32", "elem_count": 33554432, "note": "hidden=8192 R bucket2, no-tail core split"},
+        {"x_shape": [8192, 5120], "gamma_shape": [5120], "dtype": "float16", "elem_count": 41943040, "note": "Llama-13B hidden=5120"},
+        {"x_shape": [4096, 11008], "gamma_shape": [11008], "dtype": "float16", "elem_count": 45088768, "note": "FFN=11008 seq=4096, R bucket2 near 16x"},
+        {"x_shape": [2, 4096, 5120], "gamma_shape": [5120], "dtype": "bfloat16", "elem_count": 41943040, "note": "Llama-13B hidden=5120, 3D"}
+      ],
+      "desc_rules": [
+        {"formula": "A % 64 == 0", "desc": "开满核无尾核(P11)"},
+        {"formula": "R > 27136", "desc": "R_TOTAL_BUCKET=2(cacheCount<=5)"},
+        {"formula": "R % 6784 == 0", "desc": "UB整除无尾chunk(P13)"},
+        {"formula": "R % 6784 != 0", "desc": "UB有尾chunk->ClearChunkExtension(P14)"}
+      ]
+    },
+
+    {
+      "id": "disputed_main",
+      "_target_cases": 20,
+      "_routes_paths": ["P2", "P19", "P20", "P25", "P26"],
+      "_kernel_focus": "degenerate/boundary scenarios analogous to lamb reference. Encodes scenario taxonomy in disputed_scenario field. Covers empty-tensor (A=0 P19, R=0 P20), partial-axis broadcast (gamma covers fewer dims -> larger n), special rank combos (rank=4/rank=8 extremes, RANK_8 NDDMA fold P26), Inf/NaN boundary (P25).",
+      "params": {
+        "dtype": ["float32", "float16", "bfloat16"],
+        "disputed_scenario": [
+          "all_scalar_degenerate",
+          "partial_axis_bcast",
+          "special_shape_combo",
+          "empty_A",
+          "empty_R",
+          "inf_nan_boundary"
+        ],
+        "ndim": [1, 2, 4, 5, 6, 8],
+        "data_range": ["normal", "zero", "with_inf", "with_nan", "all_ones"]
+      },
+      "constraints": [
+        {"requires": {"gamma_shape": "x_shape[n:]", "n": "x_rank - gamma_rank"}, "_source": "C4"},
+        {"formula": "rstd_dtype == 'float32'", "_source": "C7"},
+        {"formula": "gamma_dtype == dtype", "_source": "C5"},
+        {"formula": "x_rank >= gamma_rank", "_source": "C3"},
+        {"formula": "x_rank >= 1 and x_rank <= 8", "_source": "C1, C2"},
+        {"if": {"disputed_scenario": ["empty_A"]}, "then": {"some_A_dim": 0}, "_source": "P19 aZero -> aTotal=0"},
+        {"if": {"disputed_scenario": ["empty_R"]}, "then": {"some_R_dim": 0}, "_source": "P20 rZero -> rTotal=0, rstd=NaN, y=NaN"},
+        {"if": {"disputed_scenario": ["partial_axis_bcast"]}, "then": {"gamma_rank_lt_x_rank": true}, "_source": "C4 n=x.rank-gamma.rank>0"},
+        {"if": {"disputed_scenario": ["special_shape_combo"]}, "then": {"x_rank_in": [4, 5, 6, 7, 8]}, "_source": "C23 RANK_4/RANK_8 template; C22 NDDMA ND=5 cap on RANK_8"},
+        {"if": {"disputed_scenario": ["inf_nan_boundary"]}, "then": {"data_range": ["with_inf", "with_nan"]}, "_source": "P25 IsInfVF passthrough; boundary_semantics NaN propagation"},
+        {"if": {"disputed_scenario": ["all_scalar_degenerate"]}, "then": {"all_dims_eq_1": true}, "_source": "P8/P12 degenerate single-element"}
+      ],
+      "low_configs": [
+        {"x_shape": [1], "gamma_shape": [1], "dtype": "float32", "disputed_scenario": "all_scalar_degenerate", "note": "rank=1 single element"},
+        {"x_shape": [1, 1], "gamma_shape": [1], "dtype": "float16", "disputed_scenario": "all_scalar_degenerate", "note": "rank=2 degenerate, A=1 R=1"},
+        {"x_shape": [1, 1, 1, 1, 1], "gamma_shape": [1], "dtype": "float32", "disputed_scenario": "all_scalar_degenerate", "note": "rank=5 RANK_8 degenerate"},
+        {"x_shape": [4, 8, 2048], "gamma_shape": [2048], "dtype": "bfloat16", "disputed_scenario": "partial_axis_bcast", "note": "gamma rank=1 < x rank=3, n=2"},
+        {"x_shape": [2, 4, 16, 2048], "gamma_shape": [16, 2048], "dtype": "float16", "disputed_scenario": "partial_axis_bcast", "note": "gamma rank=2 < x rank=4, n=2"},
+        {"x_shape": [2, 2, 2, 2, 2, 2, 2, 64], "gamma_shape": [64], "dtype": "float32", "disputed_scenario": "special_shape_combo", "note": "rank=8 extreme, RANK_8 NDDMA ND=5 fold (P26)"},
+        {"x_shape": [2, 2, 2, 2, 2, 64], "gamma_shape": [64], "dtype": "float16", "disputed_scenario": "special_shape_combo", "note": "rank=6 RANK_8 template padding"},
+        {"x_shape": [64, 4096], "gamma_shape": [4096], "dtype": "float32", "disputed_scenario": "special_shape_combo", "note": "rank=4-template boundary A=64 exact full-core"},
+        {"x_shape": [0, 2048], "gamma_shape": [2048], "dtype": "float16", "disputed_scenario": "empty_A", "note": "A=0 empty -> fast return (P19)"},
+        {"x_shape": [4, 0], "gamma_shape": [0], "dtype": "float32", "disputed_scenario": "empty_R", "note": "R=0 empty -> rstd=NaN y=NaN (P20)"},
+        {"x_shape": [128, 2048], "gamma_shape": [2048], "dtype": "bfloat16", "disputed_scenario": "inf_nan_boundary", "data_range": "with_inf", "note": "Inf passthrough (P25)"},
+        {"x_shape": [128, 2048], "gamma_shape": [2048], "dtype": "float16", "disputed_scenario": "inf_nan_boundary", "data_range": "with_nan", "note": "NaN propagation"}
+      ],
+      "desc_rules": [
+        {"if": {"disputed_scenario": ["empty_A"]}, "desc": "空张量A=0快速返回"},
+        {"if": {"disputed_scenario": ["empty_R"]}, "desc": "空张量R=0->NaN"},
+        {"if": {"disputed_scenario": ["partial_axis_bcast"]}, "desc": "部分轴广播gamma_rank<x_rank"},
+        {"if": {"disputed_scenario": ["special_shape_combo"]}, "desc": "特殊rank组合(RANK_4/RANK_8极端)"},
+        {"if": {"disputed_scenario": ["all_scalar_degenerate"]}, "desc": "全退化单元素"},
+        {"if": {"disputed_scenario": ["inf_nan_boundary"]}, "desc": "Inf/NaN边界"}
+      ]
+    },
+
+    {
+      "id": "error_cases",
+      "_target_cases": 5,
+      "_routes_paths": ["P17"],
+      "_kernel_focus": "host/infershape reject paths. expect_failure=true, skip kernel. Assert GetWorkspaceSize return code. Includes D2 disputed reject probe rtotalbucket3_overflow (P17 host kErrCacheCountOverflow).",
+      "params": {
+        "error_scenario": [
+          "dtype_rejected",
+          "dtype_mismatch",
+          "main_shape_mismatch",
+          "rank_overflow",
+          "rtotalbucket3_overflow"
+        ]
+      },
+      "_warn2_assert_boundary": "WARN-2 FIX: expected_err_code 161002/561002 are an aclnn-layer contract (ASSUMPTION, aclnn_doc:50-52), NOT emitted by op_host source. op_host tiling.cpp:149-154 collapses every non-OK TilingStatus (kErrDtypeMismatch=13/kErrShapeMismatch=12/kErrRankOutOfRange=15) to ge::GRAPH_FAILED, so dtype_mismatch and rank_overflow both surface as the SAME GRAPH_FAILED at the host-tiling layer; the 161002-vs-561002 split is made by the aclnn wrapper/op_api layer. pytest MUST assert the return code at the aclnnGemmaRmsNormCustGetWorkspaceSize boundary (non-ACL_SUCCESS), mirroring the lamb reference note. dtype_rejected (DOUBLE) is rejected at the aclnn/OpDef DataType-check layer before tiling (consistent with 161002 via a different mechanism).",
+      "constraints": [
+        {"if": {"error_scenario": ["dtype_rejected"]}, "then": {"x_dtype": "double", "expected_err_code": 161002}, "_source": "interface not_supported DOUBLE; def.cpp:23", "_layer": "aclnn-layer contract; assert at aclnnGemmaRmsNormCustGetWorkspaceSize (non-ACL_SUCCESS). Rejected at OpDef DataType-check before tiling."},
+        {"if": {"error_scenario": ["dtype_mismatch"]}, "then": {"x_dtype": "float16", "gamma_dtype": "float32", "expected_err_code": 161002}, "_source": "C5 xDtype!=gammaDtype", "_layer": "aclnn-layer contract; op_host collapses to GRAPH_FAILED. Assert at aclnn-API boundary (non-ACL_SUCCESS)."},
+        {"if": {"error_scenario": ["main_shape_mismatch"]}, "then": {"gamma_shape_ne_x_tail": true, "expected_err_code": 561002}, "_source": "C4 kErrShapeMismatch INNER_TILING", "_layer": "aclnn-layer contract; op_host collapses to GRAPH_FAILED. Assert at aclnn-API boundary (non-ACL_SUCCESS)."},
+        {"if": {"error_scenario": ["rank_overflow"]}, "then": {"x_rank": 9, "expected_err_code": 561002}, "_source": "C1/C11 x.rank>8 GRAPH_FAILED", "_layer": "aclnn-layer contract; op_host collapses to GRAPH_FAILED (same code as dtype_mismatch at host layer). Assert at aclnn-API boundary (non-ACL_SUCCESS)."},
+        {"if": {"error_scenario": ["rtotalbucket3_overflow"]}, "then": {"R_gt_16x_rChunk": 108544, "expected_err_code": 561002}, "_source": "D2/P17 rTotalBucket=3 when R>16*rChunk (fp32 16*6784=108544); host CeilLog2(rLoopCnt)+1=cacheCount>5 -> kErrCacheCountOverflow before kernel (C12)", "_layer": "aclnn-layer contract; host returns kErrCacheCountOverflow collapsed to GRAPH_FAILED. Assert at aclnnGemmaRmsNormCustGetWorkspaceSize boundary (non-ACL_SUCCESS). USER-REQUESTED D2 probe."}
+      ],
+      "low_configs": [
+        {"x_shape": [256], "gamma_shape": [256], "dtype": "double", "error_scenario": "dtype_rejected", "expected_err_code": 161002, "note": "DOUBLE not registered"},
+        {"x_shape": [128, 2048], "gamma_shape": [2048], "dtype": "float16", "gamma_dtype": "float32", "error_scenario": "dtype_mismatch", "expected_err_code": 161002, "note": "x fp16 vs gamma fp32"},
+        {"x_shape": [128, 2048], "gamma_shape": [1024], "dtype": "float32", "error_scenario": "main_shape_mismatch", "expected_err_code": 561002, "note": "gamma.shape != x.shape[n:]"},
+        {"x_shape": [2, 2, 2, 2, 2, 2, 2, 2, 2], "gamma_shape": [2], "dtype": "float32", "error_scenario": "rank_overflow", "expected_err_code": 561002, "note": "x.rank=9 > 8"},
+        {"x_shape": [4, 131072], "gamma_shape": [131072], "dtype": "float32", "error_scenario": "rtotalbucket3_overflow", "expected_err_code": 561002, "note": "D2/P17 probe: R=131072 > 16*rChunk_fp32=108544, cacheCount=CeilLog2(rLoopCnt)+1>5 -> host kErrCacheCountOverflow; aTotal=4 small"}
+      ],
+      "desc_rules": [
+        {"if": {"error_scenario": ["dtype_rejected"]}, "desc": "dtype拒绝(DOUBLE)"},
+        {"if": {"error_scenario": ["dtype_mismatch"]}, "desc": "x/gamma dtype不一致"},
+        {"if": {"error_scenario": ["main_shape_mismatch"]}, "desc": "gamma.shape!=x.shape[n:]"},
+        {"if": {"error_scenario": ["rank_overflow"]}, "desc": "x.rank>8"},
+        {"if": {"error_scenario": ["rtotalbucket3_overflow"]}, "desc": "R>16*rChunk->cacheCount溢出host拒绝(D2/P17)"}
+      ]
+    },
+
+    {
+      "id": "epsilon_sweep",
+      "_target_cases": 5,
+      "_routes_paths": ["P3", "P9", "P15"],
+      "_kernel_focus": "epsilon special-value sweep on a fixed representative MEDIUM fp32 shape. epsilon is otherwise fixed at 1e-6 in the other 5 groups; here it is swept over special values. Valid-output cases (not errors); golden must handle 0.0 / negative / inf / nan / tiny-eps per-value semantics.",
+      "params": {
+        "dtype": ["float32"],
+        "epsilon": [0.0, -1.0, "inf", "nan", 1e-7],
+        "data_range": ["normal"]
+      },
+      "constraints": [
+        {"requires": {"gamma_shape": "x_shape[n:]", "n": "x_rank - gamma_rank"}, "_source": "C4"},
+        {"formula": "rstd_dtype == 'float32'", "_source": "C7"},
+        {"formula": "gamma_dtype == dtype", "_source": "C5"},
+        {"formula": "y_dtype == dtype", "_source": "C6"},
+        {"formula": "A * R > 1000000 and A * R < 20000000", "_source": "scale_bucket medium; representative shape x=[1024,1024] elem=1048576"},
+        {"formula": "x_rank >= gamma_rank", "_source": "C3"}
+      ],
+      "low_configs": [
+        {"x_shape": [1024, 1024], "gamma_shape": [1024], "dtype": "float32", "epsilon": 0.0, "elem_count": 1048576, "note": "eps=0.0 -> rstd=1/sqrt(mean(x^2))"},
+        {"x_shape": [1024, 1024], "gamma_shape": [1024], "dtype": "float32", "epsilon": -1.0, "elem_count": 1048576, "note": "eps<0 -> mean(x^2)+eps may be negative -> sqrt(neg)=NaN propagation"},
+        {"x_shape": [1024, 1024], "gamma_shape": [1024], "dtype": "float32", "epsilon": "inf", "elem_count": 1048576, "note": "eps=inf -> rstd->0 -> y->0"},
+        {"x_shape": [1024, 1024], "gamma_shape": [1024], "dtype": "float32", "epsilon": "nan", "elem_count": 1048576, "note": "eps=nan -> NaN propagation"},
+        {"x_shape": [1024, 1024], "gamma_shape": [1024], "dtype": "float32", "epsilon": 1e-7, "elem_count": 1048576, "note": "eps=1e-7 precision-boundary tiny eps"}
+      ],
+      "desc_rules": [
+        {"if": {"epsilon": [0.0]}, "desc": "epsilon=0.0(rstd=1/sqrt(mean(x^2)))"},
+        {"if": {"epsilon": [-1.0]}, "desc": "epsilon负值(sqrt(neg)->NaN传播)"},
+        {"if": {"epsilon": ["inf"]}, "desc": "epsilon=inf(rstd->0,y->0)"},
+        {"if": {"epsilon": ["nan"]}, "desc": "epsilon=nan(NaN传播)"},
+        {"if": {"epsilon": [1e-7]}, "desc": "epsilon=1e-7(精度边界微小eps)"}
+      ]
+    }
+  ],
+
+  "attribute_diff": [
+    {"attr": "x.dtype", "status": "mapped", "param": "dtype"},
+    {"attr": "x.shape (A axis / aTotal)", "status": "mapped", "param": "A"},
+    {"attr": "x.shape (R axis / rTotal=gamma.shape)", "status": "mapped", "param": "R"},
+    {"attr": "x.rank / ndim", "status": "mapped", "param": "ndim"},
+    {"attr": "gamma.dtype", "status": "mapped", "param": "constraint gamma_dtype==dtype (C5)"},
+    {"attr": "gamma.shape", "status": "mapped", "param": "constraint gamma_shape==x_shape[n:] (C4)"},
+    {"attr": "gamma.rank", "status": "mapped", "param": "disputed_main partial_axis_bcast + constraint x_rank>=gamma_rank (C3)"},
+    {"attr": "y.dtype", "status": "excluded", "reason": "C6 hard-bound y.dtype==x.dtype; not an independent input"},
+    {"attr": "rstd.dtype", "status": "excluded", "reason": "C7 hard-bound rstd.dtype==FP32 always; not a free param"},
+    {"attr": "epsilon", "status": "mapped", "param": "epsilon_sweep group epsilon enum [0.0,-1.0,inf,nan,1e-7]", "reason": "OPTIONAL double attr, default 1e-6, no range guard, no tiling/kernel branch keys on epsilon value -> not a path-driving param. Defaulted 1e-6 in the other 5 groups; swept over special values only in epsilon_sweep group (user-requested). Special values inf/nan/strings enumerated as-is by engine."}
+  ],
+
+  "consistency_gaps_filled": [
+    {"gap": "input_variable a_total/r_total of P8-P24 not directly user-facing", "fill": "modeled as A (aTotal=prod x.shape[:n]) and R (rTotal=prod x.shape[n:]=gamma.shape); pytest constructs x.shape from A,R,ndim split"},
+    {"gap": "P4 input_variables empty (isTailR internal)", "fill": "P4 is disputed/unreachable (host hardwires isTailR=1, C24); not assigned a group/param"},
+    {"gap": "P25 input_variable 'x' (data-dependent Inf)", "fill": "modeled via data_range with_inf/with_nan in disputed_main inf_nan_boundary scenario"},
+    {"gap": "x_rank ranks 1-3 and 5-7 have no dedicated binary", "fill": "D3 resolved reachable via template padding; covered in disputed_main special_shape_combo (rank 5,6,8) + small ndim 1,3"},
+    {"gap": "epsilon attr has no path branch", "fill": "default 1e-6 for the 5 base groups; swept over special values [0.0,-1.0,inf,nan,1e-7] in epsilon_sweep group (user-requested, mapped in attribute_diff)"}
+  ],
+
+  "coverage": "high"
+}

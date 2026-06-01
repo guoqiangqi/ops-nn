@@ -1,0 +1,152 @@
+{
+  "operator": "GemmaRmsNormCust",
+  "op_type_note": "Cust suffix avoids symbol conflict with upstream GemmaRmsNorm",
+  "source_files": {
+    "op_def": "/workspace/ops-nn/examples/gemma_rms_norm_cust/op_host/gemma_rms_norm_cust_def.cpp",
+    "infershape": "/workspace/ops-nn/examples/gemma_rms_norm_cust/op_host/gemma_rms_norm_cust_infershape.cpp",
+    "aclnn_doc": "/workspace/ops-nn/examples/gemma_rms_norm_cust/docs/aclnnGemmaRmsNormCust.md",
+    "requirements": "/workspace/ops-nn/examples/gemma_rms_norm_cust/docs/REQUIREMENTS.md"
+  },
+  "platform": {
+    "supported": ["Ascend950PR", "Ascend950DT"],
+    "aicore_config_registered": "ascend950",
+    "dynamic_rank_support": true,
+    "dynamic_shape_support": true,
+    "dynamic_format": false,
+    "precision_reduce": true,
+    "citation": "def.cpp:55-63; aclnn_doc:9-10; REQUIREMENTS.md:7"
+  },
+  "inputs": [
+    {
+      "name": "x",
+      "role": "input",
+      "param_type": "REQUIRED",
+      "allowed_dtypes": ["FLOAT32", "FLOAT16", "BF16"],
+      "rank_range": [1, 8],
+      "shape_relationship": "free/maximum shape; y.shape == x.shape; defines A axes x.shape[:n] and R axes x.shape[n:]",
+      "format": "ND",
+      "supports_empty": true,
+      "supports_non_contiguous": true,
+      "non_contig_note": "AutoContiguous in OpDef; op_api Contiguous() conversion before op_host (ASSUMPTION-3)",
+      "citation": "def.cpp:21-26; aclnn_doc:43; REQUIREMENTS.md:29"
+    },
+    {
+      "name": "gamma",
+      "role": "input",
+      "param_type": "REQUIRED",
+      "allowed_dtypes": ["FLOAT32", "FLOAT16", "BF16"],
+      "dtype_constraint": "must match x.dtype",
+      "rank_range": [1, 8],
+      "shape_relationship": "gamma.shape == x.shape[n:] where n = x.rank - gamma.rank; gamma.rank <= x.rank",
+      "format": "ND",
+      "supports_empty": true,
+      "supports_non_contiguous": true,
+      "citation": "def.cpp:28-33; infershape.cpp:44-48; aclnn_doc:44; REQUIREMENTS.md:30"
+    }
+  ],
+  "attrs": [
+    {
+      "name": "epsilon",
+      "type_opdef": "Float",
+      "type_aclnn": "double",
+      "param_type": "OPTIONAL",
+      "default": 1e-06,
+      "legal_range": "no explicit guard; min meaningful value 1e-6, downbit to fp32 field, no underflow risk per ASSUMPTION-1",
+      "citation": "def.cpp:36; aclnn_doc:44; REQUIREMENTS.md:76"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "role": "output",
+      "param_type": "REQUIRED",
+      "allowed_dtypes": ["FLOAT32", "FLOAT16", "BF16"],
+      "dtype_relationship": "y.dtype == x.dtype",
+      "shape_relationship": "y.shape == x.shape",
+      "format": "ND",
+      "supports_empty": true,
+      "supports_non_contiguous": true,
+      "citation": "def.cpp:39-44; infershape.cpp:37-41,63; aclnn_doc:45"
+    },
+    {
+      "name": "rstd",
+      "role": "output",
+      "param_type": "REQUIRED",
+      "allowed_dtypes": ["FLOAT32"],
+      "dtype_relationship": "rstd.dtype == FP32 always (hard constraint, regardless of x.dtype)",
+      "shape_relationship": "rstd.shape == x.shape[:n] where n = x.rank - gamma.rank (rstd.rank == n)",
+      "format": "ND",
+      "supports_empty": true,
+      "supports_non_contiguous": true,
+      "citation": "def.cpp:46-51; infershape.cpp:48-52,65; aclnn_doc:46"
+    }
+  ],
+  "legal_dtype_combos": [
+    {"x": "FLOAT16", "gamma": "FLOAT16", "y": "FLOAT16", "rstd": "FLOAT32"},
+    {"x": "BF16", "gamma": "BF16", "y": "BF16", "rstd": "FLOAT32"},
+    {"x": "FLOAT32", "gamma": "FLOAT32", "y": "FLOAT32", "rstd": "FLOAT32"}
+  ],
+  "not_supported": {
+    "dtypes": ["DOUBLE", "INT8", "INT16", "INT32", "INT64", "UINT8", "BOOL", "COMPLEX"],
+    "double_reason": "instruction not supported; DOUBLE not registered",
+    "formats": ["any non-ND format (NCHW, NHWC, NZ, etc.) - only ND registered"],
+    "citation": "def.cpp:11,23,30,41; aclnn_doc:58; REQUIREMENTS.md:40"
+  },
+  "return_codes": {
+    "ACLNN_SUCCESS": 0,
+    "ACLNN_ERR_PARAM_NULLPTR": 161001,
+    "ACLNN_ERR_PARAM_INVALID": 161002,
+    "ACLNN_ERR_INNER_TILING_ERROR": 561002,
+    "citation": "aclnn_doc:50-52"
+  },
+  "error_cases": [
+    {
+      "id": "null_ptr",
+      "condition": "required input (x/gamma) or output (yOut/rstdOut) pointer is null",
+      "expected_return_code": 161001,
+      "code_evidence": "OP_CHECK_NULL_WITH_CONTEXT on xShape/gammaShape/yShape/rstdShape",
+      "citation": "infershape.cpp:24-32; aclnn_doc:50"
+    },
+    {
+      "id": "dtype_unsupported",
+      "condition": "x dtype not in {FP32, FP16, BF16}, e.g. DOUBLE / INT32",
+      "expected_return_code": 161002,
+      "citation": "def.cpp:23; aclnn_doc:51,58"
+    },
+    {
+      "id": "dtype_mismatch_x_gamma",
+      "condition": "gamma.dtype != x.dtype",
+      "expected_return_code": 161002,
+      "note": "gamma declared 'same as x'; mismatch is param invalid",
+      "citation": "def.cpp:30; aclnn_doc:44,51; REQUIREMENTS.md:30"
+    },
+    {
+      "id": "shape_mismatch_gamma",
+      "condition": "gamma.shape != x.shape[n:] (gamma tail dims do not match x tail dims)",
+      "expected_return_code": 561002,
+      "citation": "aclnn_doc:52"
+    },
+    {
+      "id": "gamma_rank_overflow",
+      "condition": "gamma.rank > x.rank (n would be negative)",
+      "expected_return_code": 561002,
+      "code_evidence": "InferShape returns GRAPH_FAILED when gammaRank > xRank",
+      "citation": "infershape.cpp:44-47; aclnn_doc:52"
+    },
+    {
+      "id": "rank_overflow",
+      "condition": "x.rank > 8 (exceeds declared rank range 1-8)",
+      "expected_return_code": 561002,
+      "note": "rank>8 outside supported range; tiling/shape constraint violation",
+      "citation": "aclnn_doc:43; REQUIREMENTS.md:29,72"
+    }
+  ],
+  "boundary_semantics": {
+    "x_contains_pos_neg_inf": "Inf position: y=x passthrough; other positions in same R group: y=0, rstd=0",
+    "x_contains_nan": "IEEE 754 propagation -> y=NaN, rstd=NaN",
+    "empty_tensor": "legal input; returns empty y/rstd of matching shape",
+    "empty_R_axis": "R=0 -> mean(empty)=NaN (0/0) -> rstd=NaN -> y=NaN",
+    "empty_A_axis": "A=0 -> empty output returned directly",
+    "citation": "aclnn_doc:59-62; REQUIREMENTS.md:19-24,63"
+  }
+}

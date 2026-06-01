@@ -1,0 +1,2451 @@
+[
+  {
+    "_group": "small",
+    "_desc": "single-row prefill 单核单UBchunk(BUCKET=0)指令对齐；rank-1(scalar rstd)，上板 device==golden 逐位精确(y_max=0,rstd_err=0)。注：旧 test_device 把空 shape 误判 numel=0→null buffer→507035，已修",
+    "dtype": "float32",
+    "ndim": 1,
+    "A": 1,
+    "R": 768,
+    "data_range": "normal",
+    "x_shape": [
+      768
+    ],
+    "gamma_shape": [
+      768
+    ],
+    "elem_count": 768,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "batch=8 fp32 单核单UBchunk(BUCKET=0)指令对齐",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 8,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 16384,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "fp32 A=32未开满核 单UBchunk(BUCKET=0)指令对齐",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 32,
+    "R": 4096,
+    "data_range": "negative",
+    "x_shape": [
+      32,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 131072,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "Gemma-2B decode 1 token fp16 单UBchunk(BUCKET=0)",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 1,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      1,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 2048,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "batch=32 decode fp16 单UBchunk(BUCKET=0)指令对齐",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 32,
+    "R": 4096,
+    "data_range": "zero",
+    "x_shape": [
+      32,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 131072,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "fp16 A=64开满核无尾核 单UBchunk(BUCKET=0)指令对齐",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 64,
+    "R": 1536,
+    "data_range": "tiny_pos",
+    "x_shape": [
+      64,
+      1536
+    ],
+    "gamma_shape": [
+      1536
+    ],
+    "elem_count": 98304,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "Gemma-7B decode 1 token bf16 单UBchunk(BUCKET=0)；rank-1(scalar rstd)，上板 device==golden 逐位精确(y_max=0,rstd_err=0)。注：旧 test_device scalar-rstd bug 致 507035，已修",
+    "dtype": "bfloat16",
+    "ndim": 1,
+    "A": 1,
+    "R": 3072,
+    "data_range": "normal",
+    "x_shape": [
+      3072
+    ],
+    "gamma_shape": [
+      3072
+    ],
+    "elem_count": 3072,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "batch=8 decode bf16 单UBchunk(BUCKET=0)指令对齐",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 8,
+    "R": 2048,
+    "data_range": "negative",
+    "x_shape": [
+      8,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 16384,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "fp16 A=63未开满核 单UBchunk(BUCKET=0) R%64==0指令对齐",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 63,
+    "R": 192,
+    "data_range": "zero",
+    "x_shape": [
+      63,
+      192
+    ],
+    "gamma_shape": [
+      192
+    ],
+    "elem_count": 12096,
+    "scale": "small"
+  },
+  {
+    "_group": "small",
+    "_desc": "fp32 A=63未开满核 单UBchunk(BUCKET=0) R%64!=0指令非对齐",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 63,
+    "R": 100,
+    "data_range": "tiny_pos",
+    "x_shape": [
+      63,
+      100
+    ],
+    "gamma_shape": [
+      100
+    ],
+    "elem_count": 6300,
+    "scale": "small"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Gemma-2B seq=512 prefill",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 512,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      512,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Llama-7B seq=512 prefill",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 512,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      512,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 2097152,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Gemma-7B 768 rows",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 768,
+    "R": 3072,
+    "data_range": "normal",
+    "x_shape": [
+      768,
+      3072
+    ],
+    "gamma_shape": [
+      3072
+    ],
+    "elem_count": 2359296,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Gemma-7B 1024 rows",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 1024,
+    "R": 3072,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      3072
+    ],
+    "gamma_shape": [
+      3072
+    ],
+    "elem_count": 3145728,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Llama-7B seq=1024 prefill",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 1024,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 4194304,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor 3D layout [B,S,H] 2x1024x2048",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "A": 2048,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      1024,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 4194304,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Gemma-2B 2048 rows",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 2048,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      2048,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 4194304,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor FFN=11008 R bucket1(R>5568)",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 1024,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 11272192,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor Llama hidden=8192 R bucket1(R>6784)",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 2048,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      2048,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 16777216,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor bucket1 seed R=13568=2*rChunk_fp32 rLoopCnt=2",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 1024,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 13893632,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-anchor bucket1 seed R=11008 in (5568,22272] bf16",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 896,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      896,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 9863168,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=128 R=8192",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      128,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=128 R=8192",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      16,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=128 R=8192",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=128 R=13568",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      128,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=128 R=11008",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 128,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      16,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1409024,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=128 R=11008",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 128,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1409024,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=64 R=20480",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 64,
+    "R": 20480,
+    "data_range": "normal",
+    "x_shape": [
+      64,
+      20480
+    ],
+    "gamma_shape": [
+      20480
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=128 R=13568",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      16,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=128 R=13568",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=64 R=27136",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 64,
+    "R": 27136,
+    "data_range": "normal",
+    "x_shape": [
+      64,
+      27136
+    ],
+    "gamma_shape": [
+      27136
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=64 R=22272",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 64,
+    "R": 22272,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      8,
+      22272
+    ],
+    "gamma_shape": [
+      22272
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=64 R=22272",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 64,
+    "R": 22272,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      4,
+      22272
+    ],
+    "gamma_shape": [
+      22272
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=129 R=8192",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 129,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      129,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1056768,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=129 R=8192",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 129,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      43,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1056768,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=129 R=8192",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 129,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      1,
+      43,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1056768,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=129 R=13568",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 129,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      129,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1750272,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=129 R=11008",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 129,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      43,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1420032,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=129 R=11008",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 129,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      1,
+      43,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1420032,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=65 R=20480",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 65,
+    "R": 20480,
+    "data_range": "normal",
+    "x_shape": [
+      65,
+      20480
+    ],
+    "gamma_shape": [
+      20480
+    ],
+    "elem_count": 1331200,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim3;float16 A=129 R=13568",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 129,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      43,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1750272,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim4;bfloat16 A=129 R=13568",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 129,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      1,
+      43,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1750272,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim2;float32 A=65 R=27136",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 65,
+    "R": 27136,
+    "data_range": "normal",
+    "x_shape": [
+      65,
+      27136
+    ],
+    "gamma_shape": [
+      27136
+    ],
+    "elem_count": 1763840,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim3;float32 A=256 R=4096",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 256,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      16,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim4;float16 A=256 R=4096",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 256,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      16,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim2;bfloat16 A=256 R=4096",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 256,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      256,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim3;float32 A=256 R=5120",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 256,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      16,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim4;float16 A=256 R=5120",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 256,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      16,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim2;bfloat16 A=256 R=5120",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 256,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      256,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(3倍);ndim3;float32 A=192 R=6784",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 192,
+    "R": 6784,
+    "data_range": "normal",
+    "x_shape": [
+      12,
+      16,
+      6784
+    ],
+    "gamma_shape": [
+      6784
+    ],
+    "elem_count": 1302528,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(3倍);ndim4;float16 A=192 R=5568",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 192,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      6,
+      4,
+      8,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1069056,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(3倍);ndim2;bfloat16 A=192 R=5568",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 192,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      192,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1069056,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim3;float32 A=320 R=4096",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 320,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      20,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim4;float16 A=320 R=4096",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 320,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      5,
+      4,
+      16,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim2;bfloat16 A=320 R=4096",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 320,
+    "R": 4096,
+    "data_range": "normal",
+    "x_shape": [
+      320,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim3;float32 A=320 R=5120",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 320,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      20,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1638400,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim4;float16 A=320 R=5120",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 320,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      5,
+      4,
+      16,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1638400,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim2;bfloat16 A=320 R=5120",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 320,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      320,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 1638400,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;ndim3;float32 A=193 R=6784",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 193,
+    "R": 6784,
+    "data_range": "normal",
+    "x_shape": [
+      1,
+      193,
+      6784
+    ],
+    "gamma_shape": [
+      6784
+    ],
+    "elem_count": 1309312,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;ndim4;float16 A=193 R=5568",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 193,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      1,
+      1,
+      193,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1074624,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;ndim2;bfloat16 A=193 R=5568",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 193,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      193,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1074624,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim3;float32 A=256 R=6784",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 256,
+    "R": 6784,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      16,
+      6784
+    ],
+    "gamma_shape": [
+      6784
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim4;float16 A=256 R=5568",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 256,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      16,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(4倍);ndim2;bfloat16 A=256 R=5568",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 256,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      256,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim3;float32 A=320 R=6784",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 320,
+    "R": 6784,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      20,
+      6784
+    ],
+    "gamma_shape": [
+      6784
+    ],
+    "elem_count": 2170880,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim4;float16 A=320 R=5568",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 320,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      5,
+      4,
+      16,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1781760,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(5倍);ndim2;bfloat16 A=320 R=5568",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 320,
+    "R": 5568,
+    "data_range": "normal",
+    "x_shape": [
+      320,
+      5568
+    ],
+    "gamma_shape": [
+      5568
+    ],
+    "elem_count": 1781760,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float32 A=128 R=8192",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      16,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;float16 A=128 R=8192",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;bfloat16 A=128 R=8192",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 128,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      128,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1048576,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float32 A=128 R=13568",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      16,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;float16 A=128 R=11008",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 128,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1409024,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;bfloat16 A=128 R=11008",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 128,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      128,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 1409024,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float32 A=64 R=20480",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 64,
+    "R": 20480,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      8,
+      20480
+    ],
+    "gamma_shape": [
+      20480
+    ],
+    "elem_count": 1310720,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;float16 A=128 R=13568",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      8,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(2倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;bfloat16 A=128 R=13568",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 128,
+    "R": 13568,
+    "data_range": "normal",
+    "x_shape": [
+      128,
+      13568
+    ],
+    "gamma_shape": [
+      13568
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim3;float32 A=64 R=27136",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 64,
+    "R": 27136,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      8,
+      27136
+    ],
+    "gamma_shape": [
+      27136
+    ],
+    "elem_count": 1736704,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim4;float16 A=64 R=22272",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 64,
+    "R": 22272,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      4,
+      22272
+    ],
+    "gamma_shape": [
+      22272
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核无尾核(单倍);多UBloop(R_TOTAL_BUCKET=1);ndim2;bfloat16 A=64 R=22272",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 64,
+    "R": 22272,
+    "data_range": "normal",
+    "x_shape": [
+      64,
+      22272
+    ],
+    "gamma_shape": [
+      22272
+    ],
+    "elem_count": 1425408,
+    "scale": "medium"
+  },
+  {
+    "_group": "medium",
+    "_desc": "medium-syn 开满核有尾核;多UBloop(R_TOTAL_BUCKET=1);ndim3;float32 A=129 R=8192",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 129,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      3,
+      43,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 1056768,
+    "scale": "medium"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor GPT-NeoX hidden=2560 3D",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "A": 8192,
+    "R": 2560,
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      4096,
+      2560
+    ],
+    "gamma_shape": [
+      2560
+    ],
+    "elem_count": 20971520,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor FFN=11008 R bucket2",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 2048,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      2048,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 22544384,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor 3D large prefill [B,S,H]",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "A": 16384,
+    "R": 2048,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4096,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 33554432,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor hidden=8192 R bucket2 no-tail",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 4096,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      4096,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 33554432,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor Llama-13B hidden=5120",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 8192,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      8192,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 41943040,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor FFN=11008 seq=4096 R bucket2 near16x",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 4096,
+    "R": 11008,
+    "data_range": "normal",
+    "x_shape": [
+      4096,
+      11008
+    ],
+    "gamma_shape": [
+      11008
+    ],
+    "elem_count": 45088768,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-anchor Llama-13B hidden=5120 3D",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "A": 8192,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      4096,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 41943040,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn ndim2 R=108544 fp32；按旧rChunk=6784设计(16x);根因A后rChunk=5632→R>16*5632=90112→host拒绝(561002)，预期改判为拒绝",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 256,
+    "R": 108544,
+    "data_range": "normal",
+    "x_shape": [
+      256,
+      108544
+    ],
+    "gamma_shape": [
+      108544
+    ],
+    "elem_count": 27787264,
+    "scale": "large",
+    "expect_failure": true,
+    "expected_err_code": 561002,
+    "error_scenario": "rtotalbucket3_overflow_postfixA",
+    "note": "根因A将kPerBufElemsFp32(rChunk) 6784→5632，fp32最大R 16*rChunk由108544降至90112；R=108544>90112→host kErrCacheCountOverflow(561002)。上板二分确认:90112 PASS / 96256,108544 拒绝。决策保留现状、改判此用例为拒绝。"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn ndim3 R=108544 fp32；按旧rChunk=6784设计(16x);根因A后rChunk=5632→R>16*5632=90112→host拒绝(561002)，预期改判为拒绝",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 256,
+    "R": 108544,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      16,
+      108544
+    ],
+    "gamma_shape": [
+      108544
+    ],
+    "elem_count": 27787264,
+    "scale": "large",
+    "expect_failure": true,
+    "expected_err_code": 561002,
+    "error_scenario": "rtotalbucket3_overflow_postfixA",
+    "note": "根因A将kPerBufElemsFp32(rChunk) 6784→5632，fp32最大R 16*rChunk由108544降至90112；R=108544>90112→host kErrCacheCountOverflow(561002)。上板二分确认:90112 PASS / 96256,108544 拒绝。决策保留现状、改判此用例为拒绝。"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB整除无尾chunk(P13);ndim3;bucket2 b16 16x P24 bisection",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "A": 256,
+    "R": 89088,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      16,
+      89088
+    ],
+    "gamma_shape": [
+      89088
+    ],
+    "elem_count": 22806528,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);多UBloop(R_TOTAL_BUCKET=1);UB有尾chunk->ClearChunkExtension(P14);ndim2;R bucket1 大A满核P11 bisection rLoopCnt>=2",
+    "dtype": "float16",
+    "ndim": 2,
+    "A": 4096,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      4096,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 33554432,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);多UBloop(R_TOTAL_BUCKET=1);UB有尾chunk->ClearChunkExtension(P14);ndim2;bucket1 R=8192 big-R bisection",
+    "dtype": "float32",
+    "ndim": 2,
+    "A": 3200,
+    "R": 8192,
+    "data_range": "normal",
+    "x_shape": [
+      3200,
+      8192
+    ],
+    "gamma_shape": [
+      8192
+    ],
+    "elem_count": 26214400,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);UB有尾chunk->ClearChunkExtension(P14);ndim2;Llama-13B near-square bucket0 大A",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "A": 5120,
+    "R": 5120,
+    "data_range": "normal",
+    "x_shape": [
+      5120,
+      5120
+    ],
+    "gamma_shape": [
+      5120
+    ],
+    "elem_count": 26214400,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB有尾chunk->ClearChunkExtension(P14);ndim4;bucket2 RANK_4-template 4D big-R",
+    "dtype": "float16",
+    "ndim": 4,
+    "A": 512,
+    "R": 40960,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      8,
+      8,
+      40960
+    ],
+    "gamma_shape": [
+      40960
+    ],
+    "elem_count": 20971520,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB有尾chunk->ClearChunkExtension(P14);ndim5;RANK_8 ndim5 bucket2 NDDMA fold",
+    "dtype": "float32",
+    "ndim": 5,
+    "A": 512,
+    "R": 40960,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      4,
+      8,
+      40960
+    ],
+    "gamma_shape": [
+      40960
+    ],
+    "elem_count": 20971520,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB有尾chunk->ClearChunkExtension(P14);ndim5;RANK_8 ndim5 bucket2",
+    "dtype": "float16",
+    "ndim": 5,
+    "A": 640,
+    "R": 34816,
+    "data_range": "normal",
+    "x_shape": [
+      5,
+      4,
+      4,
+      8,
+      34816
+    ],
+    "gamma_shape": [
+      34816
+    ],
+    "elem_count": 22282240,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB有尾chunk->ClearChunkExtension(P14);ndim6;RANK_8 ndim6 bucket2",
+    "dtype": "bfloat16",
+    "ndim": 6,
+    "A": 576,
+    "R": 40960,
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      4,
+      4,
+      3,
+      3,
+      40960
+    ],
+    "gamma_shape": [
+      40960
+    ],
+    "elem_count": 23592960,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB整除无尾chunk(P13);ndim3;bucket2 R=8*rChunk_fp32 P13 bisection",
+    "dtype": "float32",
+    "ndim": 3,
+    "A": 448,
+    "R": 54272,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      28,
+      54272
+    ],
+    "gamma_shape": [
+      54272
+    ],
+    "elem_count": 24313856,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB整除无尾chunk(P13);ndim3;bucket2 b16 R=8*rChunk_b16 P13",
+    "dtype": "float16",
+    "ndim": 3,
+    "A": 512,
+    "R": 44544,
+    "data_range": "normal",
+    "x_shape": [
+      16,
+      32,
+      44544
+    ],
+    "gamma_shape": [
+      44544
+    ],
+    "elem_count": 22806528,
+    "scale": "large"
+  },
+  {
+    "_group": "large",
+    "_desc": "large-syn 开满核无尾核(P11);R_TOTAL_BUCKET=2(cacheCount<=5);UB有尾chunk->ClearChunkExtension(P14);ndim4;bucket2 4D b16 bisection",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "A": 576,
+    "R": 40960,
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      8,
+      9,
+      40960
+    ],
+    "gamma_shape": [
+      40960
+    ],
+    "elem_count": 23592960,
+    "scale": "large"
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "全退化单元素 rank1 [1]；scalar rstd，上板 device==golden 逐位精确(rstd_dev=rstd_gold=1.9654789)。注：旧 test_device scalar-rstd bug 致 507035，已修",
+    "dtype": "float32",
+    "ndim": 1,
+    "disputed_scenario": "all_scalar_degenerate",
+    "data_range": "normal",
+    "x_shape": [
+      1
+    ],
+    "gamma_shape": [
+      1
+    ],
+    "elem_count": 1,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "全退化单元素 rank2 [1,1] A=1 R=1",
+    "dtype": "float16",
+    "ndim": 2,
+    "disputed_scenario": "all_scalar_degenerate",
+    "data_range": "zero",
+    "x_shape": [
+      1,
+      1
+    ],
+    "gamma_shape": [
+      1
+    ],
+    "elem_count": 1,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "全退化单元素 rank5 RANK_8模板",
+    "dtype": "bfloat16",
+    "ndim": 5,
+    "disputed_scenario": "all_scalar_degenerate",
+    "data_range": "all_ones",
+    "x_shape": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "gamma_shape": [
+      1
+    ],
+    "elem_count": 1,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "全退化单元素 rank4 gamma[1,1]",
+    "dtype": "float32",
+    "ndim": 4,
+    "disputed_scenario": "all_scalar_degenerate",
+    "data_range": "normal",
+    "x_shape": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "gamma_shape": [
+      1,
+      1
+    ],
+    "elem_count": 1,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "部分轴广播 gamma rank1<x rank3 n=2",
+    "dtype": "bfloat16",
+    "ndim": 3,
+    "disputed_scenario": "partial_axis_bcast",
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      8,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 65536,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "部分轴广播 gamma rank2<x rank4 n=2",
+    "dtype": "float16",
+    "ndim": 4,
+    "disputed_scenario": "partial_axis_bcast",
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      4,
+      16,
+      2048
+    ],
+    "gamma_shape": [
+      16,
+      2048
+    ],
+    "elem_count": 262144,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "部分轴广播 gamma rank1<x rank3 n=2 [8,32,512]",
+    "dtype": "float32",
+    "ndim": 3,
+    "disputed_scenario": "partial_axis_bcast",
+    "data_range": "negative",
+    "x_shape": [
+      8,
+      32,
+      512
+    ],
+    "gamma_shape": [
+      512
+    ],
+    "elem_count": 131072,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "部分轴广播 gamma rank2<x rank4 n=2 [2,3,4,1024]",
+    "dtype": "bfloat16",
+    "ndim": 4,
+    "disputed_scenario": "partial_axis_bcast",
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      3,
+      4,
+      1024
+    ],
+    "gamma_shape": [
+      4,
+      1024
+    ],
+    "elem_count": 24576,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "特殊rank组合 rank8极端 RANK_8 NDDMA ND=5 fold(P26)",
+    "dtype": "float32",
+    "ndim": 8,
+    "disputed_scenario": "special_shape_combo",
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      64
+    ],
+    "gamma_shape": [
+      64
+    ],
+    "elem_count": 8192,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "特殊rank组合 rank6 RANK_8模板填充",
+    "dtype": "float16",
+    "ndim": 6,
+    "disputed_scenario": "special_shape_combo",
+    "data_range": "normal",
+    "x_shape": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      64
+    ],
+    "gamma_shape": [
+      64
+    ],
+    "elem_count": 2048,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "特殊rank组合 rank2边界 A=64满核长尾",
+    "dtype": "float32",
+    "ndim": 2,
+    "disputed_scenario": "special_shape_combo",
+    "data_range": "normal",
+    "x_shape": [
+      64,
+      4096
+    ],
+    "gamma_shape": [
+      4096
+    ],
+    "elem_count": 262144,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "特殊rank组合 长尾aspect A=1 R=65536",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "disputed_scenario": "special_shape_combo",
+    "data_range": "normal",
+    "x_shape": [
+      1,
+      65536
+    ],
+    "gamma_shape": [
+      65536
+    ],
+    "elem_count": 65536,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "空张量A=0快速返回(P19)",
+    "dtype": "float16",
+    "ndim": 2,
+    "disputed_scenario": "empty_A",
+    "data_range": "normal",
+    "x_shape": [
+      0,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 0,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "空张量A=0(3D前导0)快速返回(P19)",
+    "dtype": "float32",
+    "ndim": 3,
+    "disputed_scenario": "empty_A",
+    "data_range": "normal",
+    "x_shape": [
+      0,
+      4,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 0,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "空张量R=0->rstd=NaN, y空(numel=0)(P20). 修复后上板独立复核: device rstd=[NaN x4] 位模式0x7fc00000, 与golden逐位一致. 修两个bug: kernel EMPTY_R分支NaN原写错槽OUTBUF_RSTD(10), CopyOutRstd读RSTD_FP32(7)->改为写RSTD_FP32; golden R=0原算1/sqrt(eps)->改为NaN. 四方共识(torch/numpy/reduce知识/kernel意图)R=0->NaN. 详见CRASH_FIX_REPORT §7",
+    "dtype": "float32",
+    "ndim": 2,
+    "disputed_scenario": "empty_R",
+    "data_range": "normal",
+    "x_shape": [
+      4,
+      0
+    ],
+    "gamma_shape": [
+      0
+    ],
+    "elem_count": 0,
+    "scale": "small",
+    "expect_failure": false,
+    "check_mode": "nan_inf_structure"
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "空张量R=0(bf16)->rstd=NaN, y空(numel=0)(P20). EMPTY_R的rstd路径dtype无关(rstd恒fp32, 同一分支写fp32 NaN), 与ci114同一修复; 上板已验证fp32 [8,0] device rstd=[NaN x8] 0x7fc00000 与golden逐位一致, bf16 [8,0] 共享该路径. 详见CRASH_FIX_REPORT §7",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "disputed_scenario": "empty_R",
+    "data_range": "normal",
+    "x_shape": [
+      8,
+      0
+    ],
+    "gamma_shape": [
+      0
+    ],
+    "elem_count": 0,
+    "scale": "small",
+    "expect_failure": false,
+    "check_mode": "nan_inf_structure"
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "Inf边界passthrough(P25)",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "disputed_scenario": "inf_nan_boundary",
+    "data_range": "with_inf",
+    "x_shape": [
+      128,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 262144,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "NaN边界传播",
+    "dtype": "float16",
+    "ndim": 2,
+    "disputed_scenario": "inf_nan_boundary",
+    "data_range": "with_nan",
+    "x_shape": [
+      128,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "elem_count": 262144,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "Inf边界passthrough fp32(P25)",
+    "dtype": "float32",
+    "ndim": 2,
+    "disputed_scenario": "inf_nan_boundary",
+    "data_range": "with_inf",
+    "x_shape": [
+      256,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 262144,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "disputed_main",
+    "_desc": "NaN边界传播 bf16",
+    "dtype": "bfloat16",
+    "ndim": 2,
+    "disputed_scenario": "inf_nan_boundary",
+    "data_range": "with_nan",
+    "x_shape": [
+      64,
+      3072
+    ],
+    "gamma_shape": [
+      3072
+    ],
+    "elem_count": 196608,
+    "scale": "small",
+    "expect_failure": false
+  },
+  {
+    "_group": "error_cases",
+    "_desc": "dtype拒绝(DOUBLE)->161002",
+    "error_scenario": "dtype_rejected",
+    "expected_err_code": 161002,
+    "x_shape": [
+      256
+    ],
+    "gamma_shape": [
+      256
+    ],
+    "dtype": "double",
+    "expect_failure": true,
+    "note": "DOUBLE not registered, aclnn OpDef DataType reject"
+  },
+  {
+    "_group": "error_cases",
+    "_desc": "x/gamma dtype不一致(x fp16 gamma fp32)->161002",
+    "error_scenario": "dtype_mismatch",
+    "expected_err_code": 161002,
+    "x_shape": [
+      128,
+      2048
+    ],
+    "gamma_shape": [
+      2048
+    ],
+    "dtype": "float16",
+    "gamma_dtype": "float32",
+    "expect_failure": true,
+    "note": "x fp16 vs gamma fp32 (C5)"
+  },
+  {
+    "_group": "error_cases",
+    "_desc": "gamma.shape!=x.shape[n:]->561002",
+    "error_scenario": "main_shape_mismatch",
+    "expected_err_code": 561002,
+    "x_shape": [
+      128,
+      2048
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "dtype": "float32",
+    "expect_failure": true,
+    "note": "gamma.shape != x.shape[n:] (C4)"
+  },
+  {
+    "_group": "error_cases",
+    "_desc": "x.rank=9>8 rank_overflow->561002",
+    "error_scenario": "rank_overflow",
+    "expected_err_code": 561002,
+    "x_shape": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "gamma_shape": [
+      2
+    ],
+    "dtype": "float32",
+    "expect_failure": true,
+    "note": "x.rank=9 > 8 (C1/C11)"
+  },
+  {
+    "_group": "error_cases",
+    "_desc": "R>16*rChunk->cacheCount溢出host拒绝(D2/P17)->561002",
+    "error_scenario": "rtotalbucket3_overflow",
+    "expected_err_code": 561002,
+    "x_shape": [
+      4,
+      131072
+    ],
+    "gamma_shape": [
+      131072
+    ],
+    "dtype": "float32",
+    "expect_failure": true,
+    "note": "D2/P17 probe: R=131072 > 16*rChunk_fp32 -> host kErrCacheCountOverflow。根因A后rChunk_fp32=5632，上限16*5632=90112，131072 远超，仍拒绝(561002)。"
+  },
+  {
+    "_group": "epsilon_sweep",
+    "_desc": "epsilon=0.0(rstd=1/sqrt(mean(x^2)))；上板实测 device==golden，y max_abs_err=1.9e-6(<fp32 1e-5)、rstd 1.8e-7",
+    "dtype": "float32",
+    "epsilon": 0.0,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 1048576,
+    "scale": "medium",
+    "expect_failure": false,
+    "check_mode": "numerical"
+  },
+  {
+    "_group": "epsilon_sweep",
+    "_desc": "epsilon负值(sqrt(neg)->NaN传播)；契约外退化域(eps<0)，IEEE-754 直通。上板实测 nan 位置 device==golden==torch(519168，对应 507/1024 行 mean(x^2)<1)，有限值 max_abs_err=4.5e-2 仅出现于 mean(x^2)≈1 奇点行(1/sqrt 条件数放大，mean 误差 2.3e-5)，非 bug",
+    "dtype": "float32",
+    "epsilon": -1.0,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 1048576,
+    "scale": "medium",
+    "expect_failure": false,
+    "check_mode": "nan_inf_structure+relative",
+    "_note": "判定：nan/inf 位置须与 golden 逐位匹配；有限值用相对/ULP 容差，奇点放大不算 FAIL"
+  },
+  {
+    "_group": "epsilon_sweep",
+    "_desc": "epsilon=inf(rstd->0,y->0)；上板实测 device 与 golden 逐位相同(max_abs_err=0，rstd 全 0，y 全 0)。注：旧 test_device istringstream>>double 把 inf 解析成 0 致假发散，已改 strtod 修复",
+    "dtype": "float32",
+    "epsilon": "inf",
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 1048576,
+    "scale": "medium",
+    "expect_failure": false,
+    "check_mode": "numerical"
+  },
+  {
+    "_group": "epsilon_sweep",
+    "_desc": "epsilon=nan(NaN传播)；上板实测 device 全 nan = golden 全 nan，逐位相同。注：旧 test_device 把 nan 解析成 0 致假发散，已改 strtod 修复",
+    "dtype": "float32",
+    "epsilon": "nan",
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 1048576,
+    "scale": "medium",
+    "expect_failure": false,
+    "check_mode": "nan_inf_structure"
+  },
+  {
+    "_group": "epsilon_sweep",
+    "_desc": "epsilon=1e-7(精度边界微小eps)",
+    "dtype": "float32",
+    "epsilon": 1e-07,
+    "data_range": "normal",
+    "x_shape": [
+      1024,
+      1024
+    ],
+    "gamma_shape": [
+      1024
+    ],
+    "elem_count": 1048576,
+    "scale": "medium",
+    "expect_failure": false
+  }
+]

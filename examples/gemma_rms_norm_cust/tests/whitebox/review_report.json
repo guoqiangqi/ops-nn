@@ -1,0 +1,78 @@
+{
+  "reviewer": "Step 6 independent result-checker",
+  "operator": "gemma_rms_norm_cust",
+  "platform": "Ascend950PR / DAV_3510 / arch35",
+  "status": "pass",
+  "verdict": "READY for pytest generation",
+  "summary": {
+    "total_cases": 130,
+    "by_group": {"small": 10, "medium": 70, "large": 20, "disputed_main": 20, "error_cases": 5, "epsilon_sweep": 5},
+    "pass": 9,
+    "warn": 0,
+    "fail": 0,
+    "zero_coverage_paths": [],
+    "most_important_issue": null
+  },
+  "checks": [
+    {
+      "id": "1_constraint_compliance",
+      "status": "pass",
+      "detail": "All 130 cases verified programmatically. gamma.shape == x.shape[n:] holds for every runnable case (n = x.rank - gamma.rank); the only deliberate violations are error_cases main_shape_mismatch (x[2:]=[2048] vs gamma=[1024]) and rank_overflow (rank=9), both expect_failure=true. rstd implied FP32 (C7, attribute_diff excluded as hard-bound). rank in [1,8] for all except rank_overflow (rank=9). dtype in {float32,float16,bfloat16} for all except dtype_rejected (double) and dtype_mismatch (x fp16 / gamma fp32). gamma_dtype==dtype satisfied except the deliberate dtype_mismatch case.",
+      "evidence": "verify script: 0 violations across constraint set (gamma-suffix, rank, dtype)."
+    },
+    {
+      "id": "2_scale_band_integrity",
+      "status": "pass",
+      "detail": "Every small case prod(x_shape) < 200000; every medium 1,000,000 < prod < 20,000,000; every large 20,000,000 < prod < 50,000,000. No leakage across bands. disputed_main cases are tagged scale=small and are exempt from band gating (degenerate/empty/boundary).",
+      "evidence": "verify script: 0 band violations for small/medium/large groups."
+    },
+    {
+      "id": "3_path_scenario_coverage",
+      "status": "pass",
+      "detail": "All 24 reachable+runnable paths have >=1 case. Covered: P1,P2,P3,P5,P6,P7,P8,P9,P10,P11,P12,P13,P14,P15,P16,P17(reject probe),P19,P20,P21,P22,P23,P24,P25,P26. Correctly absent: P4 (disputed/unreachable, host hardwires isTailR=1, C24) and P18 (dead, host TILING_FAIL). Reduce-class: single-UB P12 (small), multi-UB R-loop P13(no-tail,5 large)/P14(tail,10 large)/P24(bisection), ReduceSum align P21/unalign P22/srcInner-pad P23 all present. Bisection P24 Phase-A-pair geometry (rLoopCntTotal not power of 2) IS exercised by medium R=13568 b16/fp16 (rLoop=3) and large R=40960 fp32 / R=34816 fp16 (rLoop=7), not just Phase-B. Broadcast-class: gamma-broadcast-over-R via main AR path (P3 every normal case), partial_axis_bcast (4 cases, all n=2, suffix valid), NDDMA/stride rank>5 P26 (rank 5/6/8 cases). ZERO paths with zero coverage among reachable set.",
+      "evidence": "path-coverage script: MISSING (reachable, expected >=1) = [] ."
+    },
+    {
+      "id": "4_dtype_coverage",
+      "status": "pass",
+      "detail": "All three dtypes {float32, float16, bfloat16} present in each of small, medium, large.",
+      "evidence": "small/medium/large each = ['bfloat16','float16','float32']."
+    },
+    {
+      "id": "5_disputed_taxonomy",
+      "status": "pass",
+      "detail": "All required scenarios present: all_scalar_degenerate(4), partial_axis_bcast(4), special_shape_combo(4), empty_A(2)+empty_R(2) covering both A=0 and R=0, inf_nan_boundary(4). Geometry valid: all_scalar_degenerate all dims==1 with valid gamma suffix; partial_axis_bcast all n>0 with x[n:]==gamma; empty_A x has leading 0 dim, empty_R has trailing 0 (gamma=[0]).",
+      "evidence": "scenario counts {all_scalar_degenerate:4, partial_axis_bcast:4, special_shape_combo:4, empty_A:2, empty_R:2, inf_nan_boundary:4} = 20."
+    },
+    {
+      "id": "6_error_cases",
+      "status": "pass",
+      "detail": "5 scenarios all present with correct expected_err_code and expect_failure=true: dtype_rejected->161002 (double), dtype_mismatch->161002 (x fp16/gamma fp32), main_shape_mismatch->561002 (gamma[1024] != x[2:]=[2048]), rank_overflow->561002 (rank=9>8), rtotalbucket3_overflow->561002 (R=131072 > 16*rChunk_fp32=108544). NOTE (carried from WARN-2, not a defect): these err codes are an aclnn-layer contract; pytest MUST assert non-ACL_SUCCESS at aclnnGemmaRmsNormCustGetWorkspaceSize boundary, since op_host collapses all non-OK TilingStatus to GRAPH_FAILED.",
+      "evidence": "all 5 error_scenario rows verified: codes {161002,161002,561002,561002,561002}, expect_failure all true."
+    },
+    {
+      "id": "7_epsilon_sweep",
+      "status": "pass",
+      "detail": "5 epsilon special values present {0.0, -1.0, 'inf', 'nan', 1e-07}, all dtype float32, all expect_failure=false, fixed representative medium shape x=[1024,1024] (elem 1048576, in 1M-20M band).",
+      "evidence": "epsilon values and expect_failure=false verified for all 5."
+    },
+    {
+      "id": "8_uniqueness",
+      "status": "pass",
+      "detail": "No duplicate _desc (0 collisions). No duplicate full param-cases excluding _desc (0 collisions).",
+      "evidence": "Counter on _desc and on serialized param sets both 0 dups."
+    },
+    {
+      "id": "9_warn1_followthrough",
+      "status": "pass",
+      "detail": "39 medium cases have R > rChunk (fp32 6784 / b16 5568), exceeding the WARN-1 requirement of >=25. Medium bucket distribution: bucket0=31, bucket1=39 (P15 multi-UB-loop fires). No medium case leaks into bucket2/bucket3.",
+      "evidence": "medium R>rChunk count = 39 (>=25 required); bucket dist {bucket0:31, bucket1:39}."
+    }
+  ],
+  "issues": [],
+  "cases_to_fix": [],
+  "soft_observations": [
+    "large group bisection: several cases labeled '...bisection...' have rLoopCntTotal exactly a power of 2 (16/2/8) so their Phase-A pair loop is inactive; however Phase-A IS genuinely exercised elsewhere (medium R=13568 rLoop=3, large R=40960/34816 rLoop=7), so P24 coverage is real. No action required.",
+    "Per-group pairwise % is low by design (curated exact counts), consistent with the prompt's stated expectation; single-factor 'missing' entries in coverage_report (e.g. medium data_range all_ones/extreme/etc) reflect the deliberate 'normal'-dominant medium curation and are not coverage defects since path bands are fully represented."
+  ]
+}

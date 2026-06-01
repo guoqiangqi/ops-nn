@@ -1,0 +1,120 @@
+{
+  "_verifier": "Step 3 independent cross-validation (test-design-checker role)",
+  "operator": "gemma_rms_norm_cust",
+  "platform": {"soc": "Ascend950PR", "arch": "arch35", "coreNum": 64},
+  "status": "pass_with_warnings",
+  "verdict": "READY for case enumeration after addressing the 2 medium-group low_config bucket-mismatch warnings; no fail-level blocker found. All reachability decisions (P4/P17/P18/P26) independently confirmed against source.",
+  "summary_counts": {"pass": 4, "warn": 4, "fail": 0, "total_user_checks": 6},
+
+  "checks": [
+    {
+      "id": "1_param_def_constraints_traceable",
+      "status": "pass",
+      "verdict": "pass",
+      "detail": "Every param_def constraint maps to a real source_constraint and is neither stricter nor looser than source.",
+      "evidence": [
+        "gamma.shape==x.shape[n:] (C4): tiling/gemma_rms_norm_cust_tiling.cpp:345-350 `for(i<gRank){ if(xShape[n+i]!=gammaShape[i]) return kErrShapeMismatch; }` n=xRank-gRank. param_def constraint {requires gamma_shape==x_shape[n:], n=x_rank-gamma_rank} EXACT match.",
+        "rstd always FP32 (C7): tiling.cpp:355 `if(rstdDtype!=DType::kFp32) return kErrRstdDtype;` + infershape.cpp:65 `SetOutputDataType(IDX_RSTD, ge::DT_FLOAT)` + def.cpp:48. param_def {rstd_dtype=='float32'} + attribute_diff excluded(C7) EXACT.",
+        "rank 1-8 (C1/C2): tiling.cpp:340-341 `if(xRank<1||xRank>8) return kErrRankOutOfRange; if(gRank<1||gRank>8)...`. param_def {x_rank>=1 and x_rank<=8} EXACT.",
+        "gamma_rank<=x_rank (C3): tiling.cpp:342 `if(gRank>xRank) return kErrGammaRankExceed`. param_def {x_rank>=gamma_rank} EXACT.",
+        "dtype set {fp32,fp16,bf16}: def.cpp:23,30,41 DataType({DT_FLOAT,DT_FLOAT16,DT_BF16}); DOUBLE absent. param_def dtype list EXACT, not looser/stricter.",
+        "gamma_dtype==dtype (C5) tiling.cpp:353; y_dtype==dtype (C6) tiling.cpp:354 — both EXACT."
+      ]
+    },
+    {
+      "id": "2_path_input_variables_covered",
+      "status": "pass",
+      "verdict": "pass",
+      "detail": "Independently re-ran path_dimension_coverage. Every reachable path's input_variables are present as params (or modeled derived vars) in its assigned group.",
+      "evidence": [
+        "P1/P2 input_var x_rank -> ndim param (small/medium/large/disputed groups all carry ndim).",
+        "P5/P6/P7 input_var x_dtype -> dtype param (all groups).",
+        "P8/P9/P10/P11 input_var a_total -> A param (aTotal=prod(x.shape[:n]) modeled, consistency_gaps_filled documents the mapping).",
+        "P12/P13/P14/P15/P16/P24 input_var r_total -> R param (rTotal=prod(x.shape[n:])=gamma.shape).",
+        "P19 x_shape_pre_n -> disputed_main empty_A some_A_dim=0; P20 x_shape_post_n -> empty_R some_R_dim=0.",
+        "P25 input_var x (data-dependent Inf) -> data_range with_inf/with_nan in disputed_main inf_nan_boundary.",
+        "P26 x_rank -> disputed_main special_shape_combo ndim {5,6,8}.",
+        "P3 (isTailR) and P4 have empty input_variables (internal); P3 covered as always-on main path, P4 correctly NOT assigned to a group (unreachable).",
+        "No input_variable dropped."
+      ]
+    },
+    {
+      "id": "3_reachability_decisions_correct",
+      "status": "pass",
+      "verdict": "pass",
+      "detail": "All four reachability calls independently verified against source lines.",
+      "evidence": [
+        "D1/P4 (ARA isTailR=0) UNREACHABLE: CONFIRMED. tiling/gemma_rms_norm_cust_tiling.cpp:563 `td.isTailR = 1;` is an UNCONDITIONAL assignment inside TilingFuncImpl (line 563, after validation, before any branch). No code path sets isTailR=0. op_host wrapper lines 127 & 139 pass `td->isTailR ? 1 : 0` to GET_TPL_TILING_KEY, so the (RANK,0) binaries registered in struct.h:57-65 are never dispatched. Correctly excluded from groups (param_def consistency_gaps_filled item P4).",
+        "D2/P17 (rTotalBucket=3) HOST-REJECTED: CONFIRMED. tiling.cpp:599-603 `if(td.cacheCount>kCacheCountMax){ td.status=kErrCacheCountOverflow; return kErrCacheCountOverflow; }`. kCacheCountMax=5 (tiling.h:57). cacheCount=CeilLog2(rLoopCntTotal)+1 (tiling.h:249-253); cacheCount>5 <=> rLoopCntTotal>16 <=> rTotal>16*rChunk <=> bucket3 (RTotalBucketOf tiling.h:300-305). Host returns before kernel. Correctly treated as host-reject (path_list reachability=disputed, not enumerated as runnable).",
+        "P18 (cacheBuf second gate) DEAD: CONFIRMED. tiling.cpp:637-642 `if(td.cacheCount>0 && aChunkAlign*td.cacheCount*4>kCacheBufUbSize){ return kTilingFail; }` kCacheBufUbSize=16384. group=null, not enumerated. Correct.",
+        "D3/P26 (RANK template padding) REACHABLE: CONFIRMED. tiling.cpp:116 `if(xRank<=kRankTemplateSmall)` (=4) else <=8 (line 132); kNddmaND=(kRank<=5)?kRank:5 at impl.h:114 engages only on RANK_8 binary. ranks 1-3 pad to RANK_4, 5-7 pad to RANK_8 -- genuine template padding, reachable. Correctly placed in disputed_main special_shape_combo."
+      ]
+    },
+    {
+      "id": "4_scale_buckets_and_combo_feasibility",
+      "status": "warn",
+      "verdict": "warn",
+      "detail": "Scale-bucket element gates are correct and medium=70 IS reachable from the modeled param space without excessive duplication. BUT the medium-group low_configs do not exercise the group's stated R-bucket focus (most have R<=rChunk => bucket0, not bucket1).",
+      "evidence_pass": [
+        "Scale buckets gate prod(x.shape)=aTotal*rTotal: small<200K, medium (1M,20M), large (20M,50M). These are pytest-shape gates, not source thresholds (correctly self-labeled _source=scale_bucket). OK.",
+        "R-bucket source boundaries CONFIRMED: RTotalBucketOf tiling.h:300-305 bucket0:R<=rChunk, bucket1:R<=4*rChunk, bucket2:R<=16*rChunk, bucket3:>16*rChunk. rChunk fp32=6784 b16=5568 (tiling.h:50-51). fp32 boundaries 6784/27136/108544 and b16 5568/22272/89088 in test_design.md section 6 are EXACT.",
+        "cacheCount<=5 gate == bucket2 ceiling: CeilLog2(rLoopCntTotal)<=4 => rLoopCntTotal<=16 => R<=16*rChunk. medium constraint R_le_16x_rChunk (89088 b16 / 108544 fp32) is correct but REDUNDANT for medium (medium R<=4*rChunk=27136 already << 16x); harmless.",
+        "medium=70 FEASIBILITY: reachable. Worked slice dtype=fp32, R=13568(=2*rChunk,bucket1,rLoopCnt=2): A in (1e6/13568, 20e6/13568)=(74,1474) admits ~20 distinct A values (incl multiples 128/192/256/.. and non-multiples for tail cores). x3 dtypes x6 data_range >> 70 distinct combos. No excessive duplication required."
+      ],
+      "issues": [
+        "WARN-1: medium low_configs R values are mostly {2048,3072,4096} which are <=rChunk (6784 fp32 / 5568 b16) => R_TOTAL_BUCKET=0 (single UB chunk, P12), NOT bucket1/P15 as the group _kernel_focus and _routes_paths (P15) claim. Only x_shape[1024,11008](R=11008) and [2048,8192](R=8192,fp32) actually reach bucket1. REQUIRED FIX: when the enumerator upsamples medium to 70, it must DRIVE R into (rChunk, 4*rChunk] for the P15/multi-UB-loop cases rather than seeding from these bucket0 low_configs; or replace >=4 of the bucket0 low_configs with bucket1 shapes (e.g. R in {8192,11008,13568,20480} per dtype). Otherwise P15/P21/P22/P23 (bucket1 + instruction-align focus) get under-covered and the group degenerates toward small-group behaviour."
+      ]
+    },
+    {
+      "id": "5_error_cases_return_codes",
+      "status": "warn",
+      "verdict": "warn",
+      "detail": "error_case scenario->code mapping is internally consistent with interface_space.json, but the mapped aclnn codes (161002/561002) are NOT directly traceable to a source line; host source returns ge::GRAPH_FAILED / TilingStatus enums, and the aclnn-code translation is an interface-doc assumption.",
+      "evidence_pass": [
+        "dtype_rejected (DOUBLE) -> 161002: def.cpp:23 registers only {DT_FLOAT,DT_FLOAT16,DT_BF16}; DOUBLE not registered. interface_space.json dtype_unsupported->161002 consistent.",
+        "dtype_mismatch (x fp16 / gamma fp32) -> 161002: tiling.cpp:353 kErrDtypeMismatch; interface_space dtype_mismatch_x_gamma->161002 consistent.",
+        "main_shape_mismatch (gamma.shape!=x.shape[n:]) -> 561002: tiling.cpp:347-348 kErrShapeMismatch; interface_space shape_mismatch_gamma->561002 consistent.",
+        "rank_overflow (x.rank=9) -> 561002: tiling.cpp:340 kErrRankOutOfRange + op_host wrapper line 144-146 GRAPH_FAILED for rank>8; interface_space rank_overflow->561002 consistent."
+      ],
+      "issues": [
+        "WARN-2: The literal integers 161002 (ACLNN_ERR_PARAM_INVALID) and 561002 (ACLNN_ERR_INNER_TILING_ERROR) appear ONLY in interface_space.json citing aclnn_doc:50-52; they are NOT emitted by the examined host source. tiling.cpp ValidateInputShapes returns TilingStatus enums (kErrDtypeMismatch=13, kErrShapeMismatch=12, kErrRankOutOfRange=15 per tiling.h:89-94) and op_host/...tiling.cpp:149-154 collapses every non-OK status to ge::GRAPH_FAILED -- so at the host-tiling layer dtype_mismatch and rank_overflow BOTH surface as the same GRAPH_FAILED, and the 161002-vs-561002 distinction is made by the aclnn wrapper / op_api layer that was not provided. RECOMMENDED FIX: the pytest error_cases must assert the aclnn return code at the aclnn-API boundary (aclnnGemmaRmsNormCust), not at GetWorkspaceSize/tiling; and the design should note that the 161002/561002 split is an aclnn-layer contract (ASSUMPTION) not verifiable from op_host source. Also note dtype_rejected (DOUBLE) is actually rejected at the aclnn/OpDef DataType-check layer before tiling, not inside ValidateInputShapes -- consistent with 161002 but via a different mechanism than the other dtype check."
+      ]
+    },
+    {
+      "id": "6_composite_reduce_and_broadcast_coverage",
+      "status": "warn",
+      "verdict": "warn",
+      "detail": "Both reduce-class and broadcast-class branches are represented across groups; every reduce/broadcast branch has >=1 case. One coverage softness flagged (see issue).",
+      "evidence_reduce": [
+        "Single UB R-loop (rLoopCntTotal==1): P12 small, impl.h Phase B single loop 512-525 with bisectionPos_=1.",
+        "Multi UB R-loop: Phase A pair impl.h:482-509 + Phase B impl.h:512-525; P13(no-tail)/P14(tail) large.",
+        "Tail chunk: ClearChunkExtensionVf impl.h:671-677 (rLen<rChunk) -> P14 large.",
+        "Bisection Phase A pair + Phase B single: FindNearestPower2 impl.h:375, loops 482/512 -> P24 large (rLoopCntTotal>=2, non-power-of-2).",
+        "ReduceSum AR + srcInner pad: impl.h:698 rAlign=CeilAlign(rValid,8), impl.h:703 ReduceSum<AR,true> srcInnerPad=true -> P23 medium."
+      ],
+      "evidence_broadcast": [
+        "gamma broadcast back over R group: ComputeGammaEff impl.h:573-604 (gamma_eff=gamma+1 over rTotal), BroadcastWriteOut gammaEffChunkPtr=gammaEffBase+rIdx*rChunk impl.h:785-788 -> consumed per-R-chunk across the R loop.",
+        "rstd scalar broadcast over R: BroadcastScalarVF impl.h:779.",
+        "NDDMA / partial-axis bcast: PrecomputeNddmaParams impl.h:279-316, gamma front-n loopSrcStride=0 (impl.h:299-300 via input_strides[1][:n]=0 set in tiling.cpp:461), outer C++ fold impl.h:308-315, kNddmaND cap impl.h:114 -> P26 disputed_main (rank>5).",
+        "partial-axis bcast (gamma_rank<x_rank, n>0): disputed_main partial_axis_bcast low_configs [4,8,2048]/gamma[2048] n=2 and [2,4,16,2048]/gamma[16,2048] n=2."
+      ],
+      "issues": [
+        "WARN-3: NDDMA broadcast branch (P26) is REPRESENTED but the actual kernel data movement in CopyInGamma/CopyInXChunkRaw/BroadcastWriteOut uses DataCopyPad (impl.h:568,624,818), while the NDDMA MultiCopyParams are precomputed (impl.h:279-335) but not the runtime copy path in the examined impl.h. The partial-axis broadcast (n>0) reduce-back-over-A is therefore exercised via the stride precompute + GM offset (XGmOffsetElem aIdxAbs*rTotal impl.h:398), which IS covered by disputed_main partial_axis_bcast. No branch has ZERO coverage, but the design should not over-claim 'NDDMA hardware broadcast path' coverage since the runtime path is DataCopyPad-based; recommend the partial_axis_bcast cases assert correctness of the gamma-broadcast-over-A semantics (n>1, multi-A-dim) rather than NDDMA-specific behaviour. Low severity -- does not block enumeration."
+      ]
+    }
+  ],
+
+  "cross_check_notes": [
+    "X1 (bisectionPos host vs kernel) independently CONFIRMED: host tiling.cpp:604 td.bisectionPos=rLoopCntTotal/2; kernel impl.h:375 bisectionPos_=FindNearestPower2(rLoopCntTotal). Kernel IGNORES td.bisectionPos and recomputes. test_design.md X1 warning is correct -- whitebox expected reduce-tree geometry MUST use the kernel FindNearestPower2 formula. This is important for P24 large-group golden generation.",
+    "X2 (cacheCount host vs kernel) independently CONFIRMED: host ComputeCacheCount=CeilLog2(rLoopCntTotal)+1 (tiling.h:249-253) drives the kCacheCountMax=5 reject gate and rTotalBucket; kernel cacheCount_=CalLog2(FindNearestPower2(rLoopCntTotal))+1 (impl.h:378) sizes the cache tree. For non-power-of-2 rLoopCntTotal they can differ by 1. This does not change reachability/bucketing but DOES affect cache-tree golden -- relevant for large-group P24 cases. Recommend large-group golden uses the kernel formula.",
+    "X3 (coreNum 64 vs header default 24) CONFIRMED: production GetCoreNumAiv()=64 (op_host tiling.cpp:58); tiling.h:47 kCoreNumDefault=24 is host-UT-only (TilingInput default). param_def correctly uses coreNum=64 for the A-axis branch_split threshold. Pytest must NOT inherit the 24 default."
+  ],
+
+  "required_fixes": [
+    "FIX-1 (check 4, medium group): drive R into (rChunk, 4*rChunk] for P15/multi-UB cases when upsampling medium to 70, or swap >=4 bucket0 low_configs for bucket1 shapes; current low_configs mostly sit in bucket0 and under-cover the stated P15/P21/P22/P23 focus.",
+    "FIX-2 (check 5, error_cases): assert error codes at the aclnn-API boundary (aclnnGemmaRmsNormCust), not GetWorkspaceSize; document that the 161002 vs 561002 split is an aclnn-layer contract (op_host source collapses all rejects to GRAPH_FAILED). Non-blocking but must be reflected in the pytest harness.",
+    "FIX-3 (check 6, low severity): do not over-claim NDDMA hardware-broadcast coverage; partial_axis_bcast cases should assert gamma-broadcast-over-A semantics. Runtime copy is DataCopyPad-based."
+  ],
+
+  "most_important_issue": "WARN-1 (FIX-1): the medium group's low_configs predominantly land in R_TOTAL_BUCKET=0 (R<=rChunk) rather than the bucket1 it claims to target, so without deliberate R-range driving during enumeration the largest group (70 cases) risks under-covering the multi-UB-loop / instruction-alignment paths P15/P21/P22/P23. The param R range (max 27136) CAN produce bucket1, so this is a fixable enumeration-strategy issue, not a param-space defect."
+}

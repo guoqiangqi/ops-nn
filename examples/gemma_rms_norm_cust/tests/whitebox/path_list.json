@@ -1,0 +1,663 @@
+{
+  "agent": "A (code path analysis); grouping+reachability backfilled by Agent D (param-derivation)",
+  "operator": "gemma_rms_norm_cust",
+  "groups": ["small", "medium", "large", "disputed_main", "error_cases"],
+  "platform": {
+    "soc": "Ascend950PR",
+    "npuarch": "DAV_3510",
+    "arch": "arch35 / regbase",
+    "cores": 64,
+    "ub_bytes": 245760,
+    "ub_total_bytes": 262144,
+    "note": "kernel cpp gates code only via device macros (__CCE_AICORE__/__DAV_C220__/__DAV_C310__/__DAV_M350__) at code/op_kernel/arch35/gemma_rms_norm_cust_struct.h:23,74 — these are host/device split guards, NOT runtime chip branches. No chip-name runtime if-branch exists in kernel control flow. coreNum used from platform GetCoreNumAiv() (op_host/gemma_rms_norm_cust_tiling.cpp:58); tiling header default kCoreNumDefault=24 is a host-UT fallback only (tiling/gemma_rms_norm_cust_tiling.h:47)."
+  },
+
+  "axis_branch_mapping": {
+    "view": "merged [aTotal, rTotal]; aTotal=prod(x.shape[:n]), rTotal=prod(x.shape[n:]), n = x.rank - gamma.rank",
+    "core_split": {
+      "axis": "A (x.shape[:n])",
+      "rule": "usedCoreNum = min(coreNum, aTotal); per-core aChunk = aTotal/usedCoreNum, coresTail = aTotal%usedCoreNum",
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:392-401 (MultiCoreSplitA) -> tiling/gemma_rms_norm_cust_tiling.cpp:623-631 -> kernel code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:348-367 (GetCoreRange) + :434 (A loop)",
+      "platform_constant": "coreNum=64 (GetCoreNumAiv, op_host/gemma_rms_norm_cust_tiling.cpp:58)"
+    },
+    "ub_tile": {
+      "axis": "R (x.shape[n:])",
+      "rule": "rChunk = PerBufElems(dtype) = 6784(fp32)/5568(fp16,bf16); rLoopCntTotal = CeilDiv(rTotal, rChunk); rChunkTail = rTotal - (rLoopCntTotal-1)*rChunk",
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:416-426 (FindUbSplitR) -> :592-595 -> kernel impl.h:184-190 (RLenOfChunk) + :760 (broadcast R loop)",
+      "constants": "kPerBufElemsFp32=6784 (tiling.h:51), kPerBufElemsFp16Bf16=5568 (tiling.h:50)"
+    },
+    "instruction_align": {
+      "axis": "R innermost (per-VF-repeat)",
+      "rule": "VL_FP32=64 elems per VF repeat (256B); repeatTimes = CeilDiv(rLen,64); ReduceSum srcShape inner = CeilAlign(rValid, BLOCK_F32=8); per_buf_elems forced floor(/64)*64 (trap-021)",
+      "source": "struct.h:105 (kVLF32=64), struct.h:106 (kBlockF32=8=32/sizeof(float)), impl.h:202-207 (RepeatTimes), impl.h:698 (rAlign=CeilAlign(rValid,kBlockF32)), tiling/gemma_rms_norm_cust_tiling.cpp:33-37 (kVfOneRepeatElems=64 floor)",
+      "constants": "VL_FP32=64, BLOCK_ELEM_FP32=8, kVfOneRepeatElems=64"
+    }
+  },
+
+  "branch_tree": "gemma_rms_norm_cust (Ascend950PR / DAV_3510 / arch35 / regbase)\n|-- [host] ValidateInputShapes (tiling.cpp:336-357)\n|   |-- xRank<1||xRank>8 || gRank<1||gRank>8 -> kErrRankOutOfRange (P-ERR-RANK)\n|   |-- gRank>xRank -> kErrGammaRankExceed (P-ERR-GRANK)\n|   |-- x.shape[n+i]!=gamma.shape[i] -> kErrShapeMismatch (P-ERR-SHAPE)\n|   |-- xDtype!=gammaDtype || xDtype!=yDtype -> kErrDtypeMismatch (P-ERR-DTYPE)\n|   |-- rstdDtype!=fp32 -> kErrRstdDtype (P-ERR-RSTD)\n|-- [host] RANK template dispatch (op_host tiling.cpp:116-147)\n|   |-- xRank<=4 -> TilingData4 + GET_TPL_TILING_KEY(4, isTailR) (P-RANK4)\n|   |-- xRank in [5,8] -> TilingData8 + GET_TPL_TILING_KEY(8, isTailR) (P-RANK8)\n|   |-- xRank>8 -> GRAPH_FAILED\n|-- [host] DetectEmpty (tiling.cpp:360-376)\n|   |-- aZero (some x.shape[:n]==0) -> kEmptyA, usedCoreNum=0, blockDim=1 (P-EMPTY-A)\n|   |-- rZero (some x.shape[n:]==0) -> kEmptyR, usedCoreNum=1 (P-EMPTY-R)\n|   |-- else normal\n|-- [host] cacheCount overflow gate (tiling.cpp:598-603)\n|   |-- cacheCount>5 -> kErrCacheCountOverflow (group fallback) (P-CACHE-OVF)\n|-- [host] cacheBuf second gate (tiling.cpp:633-642)\n|   |-- aChunkAlign*cacheCount*4 > 16384 -> kTilingFail (group fallback) (P-TILING-FAIL)\n|-- [host] usedCoreClass (tiling.cpp:660)\n|   |-- usedCoreNum<=1 -> single (0) (P-SINGLECORE)\n|   |-- usedCoreNum>1 -> multi (1) (P-MULTICORE)\n|-- [host] dtypeX dispatch (DataType list + GeDtypeToLocal tiling.cpp:41-49)\n|   |-- fp32 -> P-DT-FP32 (rChunk=6784, no Cast, DataCopy passthrough)\n|   |-- fp16 -> P-DT-FP16 (rChunk=5568, Cast NONE in / RINT out)\n|   |-- bf16 -> P-DT-BF16 (rChunk=5568, Cast NONE in / RINT out)\n|-- [kernel] Process (impl.h:420-447)\n    |-- isEmptyA!=0 -> return (P-EMPTY-A)\n    |-- ProcessOneA (impl.h:452-546)\n    |   |-- isEmptyR!=0 -> rstd=NaN, y=NaN, return (P-EMPTY-R)\n    |   |-- normal:\n    |       |-- S1 ClearCacheTreeVf (vf_functors.h:121)\n    |       |-- Phase A pair loop i<bisectionTail_ (impl.h:482-509)\n    |       |   |-- ProcessOneRChunk slot0 + slot1\n    |       |   |-- MergeTmpBufVf (vf:59) -> [kIsTailR] ClearPadVf (vf:144) -> ReduceSum AR -> DoCachingStep\n    |       |-- Phase B single loop i in [bisectionTail_, bisectionPos_) (impl.h:512-525)\n    |       |   |-- ProcessOneRChunk slot0 -> [kIsTailR] ClearPadVf -> ReduceSum -> DoCachingStep\n    |       |-- RsqrtMulInvVF cache root -> rstd (vf:315) (P-RSQRT)\n    |       |-- CopyOutRstd (impl.h:732)\n    |       |-- BroadcastWriteOut R loop (impl.h:749-824)\n    |           |-- per R chunk: CopyIn x -> Cast -> IsInfVF (vf:364) -> BroadcastScalarVF (vf:229) -> MulMulSelVF (vf:405) -> [b16] Cast RINT out -> CopyOut y\n    |-- ProcessOneRChunk tail vs full (impl.h:648-682)\n        |-- rLen==rChunk (full chunk) -> no ClearChunkExtension (P-RFULL)\n        |-- rLen<rChunk (tail chunk) -> ClearChunkExtensionVf (vf:189) (P-RTAIL)\n    |-- ReduceSum branch (impl.h:687-712)\n        |-- kIsTailR==true -> Pattern::Reduce::AR (P-AR)\n        |-- kIsTailR==false -> Pattern::Reduce::RA (ARA fallback) (P-ARA)\n    |-- VF instruction align (all VF, e.g. SquareVF vf:33)\n        |-- rLen % 64 == 0 -> aligned, last repeat full mask (P-ALIGN)\n        |-- rLen % 64 != 0 -> UpdateMask tail partial mask (P-UNALIGN)",
+
+  "paths": [
+    {
+      "id": "P1",
+      "name": "RANK<=4 template (TilingData4, RANK_4 binary)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_rank", "op": "range", "min": 1, "max": 4}
+      ],
+      "input_variables": ["x_rank"],
+      "internal_variables": ["kRankTemplateSmall"],
+      "key_instructions": ["GET_TPL_TILING_KEY(4, isTailR)", "GemmaRmsNormCustKernel<DTYPE_X,4,IS_TAIL_R>"],
+      "source": "op_host/gemma_rms_norm_cust_tiling.cpp:116-131 -> code/op_kernel/gemma_rms_norm_cust.cpp:42-48"
+    },
+    {
+      "id": "P2",
+      "name": "RANK in [5,8] template (TilingData8, RANK_8 binary)",
+      "group": "disputed_main",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_rank", "op": "range", "min": 5, "max": 8}
+      ],
+      "input_variables": ["x_rank"],
+      "internal_variables": ["kRankTemplateLarge"],
+      "key_instructions": ["GET_TPL_TILING_KEY(8, isTailR)", "GemmaRmsNormCustKernel<DTYPE_X,8,IS_TAIL_R>"],
+      "source": "op_host/gemma_rms_norm_cust_tiling.cpp:132-143 -> code/op_kernel/gemma_rms_norm_cust.cpp:49-54"
+    },
+    {
+      "id": "P3",
+      "name": "AR main path (isTailR=1, Pattern::Reduce::AR)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "isTailR", "op": "==", "value": 1}
+      ],
+      "input_variables": [],
+      "internal_variables": ["isTailR", "pattern"],
+      "key_instructions": ["AscendC::ReduceSum<float, Pattern::Reduce::AR, true>", "ClearPadVfImpl"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:563-564 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:699-704"
+    },
+    {
+      "id": "P4",
+      "name": "ARA fallback path (isTailR=0, Pattern::Reduce::RA)",
+      "group": null,
+      "reachability": "disputed",
+      "reachability_note": "D1: binary exists (TPL_SEL isTailR=0) + kernel implements RA, but host hardwires td.isTailR=1 (C24) -> UNREACHABLE via current interface/tiling. Not assigned to any test group; listed in 未确认项 for user decision.",
+      "conditions": [
+        {"var": "isTailR", "op": "==", "value": 0}
+      ],
+      "input_variables": [],
+      "internal_variables": ["isTailR", "pattern"],
+      "key_instructions": ["AscendC::ReduceSum<float, Pattern::Reduce::RA, true>"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_struct.h:56-68 (TPL_SEL isTailR=0 binary) -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:705-711",
+      "dispute": "DISPUTED: host TilingFuncImpl hardwires td.isTailR=1 always (tiling/gemma_rms_norm_cust_tiling.cpp:563); no code path sets isTailR=0. But ASCENDC_TPL_SEL registers (RANK,isTailR=0) binaries (struct.h:57-65) and kernel implements the RA branch (impl.h:705-711). Interface/host never dispatches isTailR=0 -> binary exists but is unreachable from current host tiling."
+    },
+    {
+      "id": "P5",
+      "name": "dtype fp32 (no Cast, DataCopy passthrough, rChunk=6784)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_dtype", "op": "==", "value": "FP32"}
+      ],
+      "input_variables": ["x_dtype"],
+      "internal_variables": ["perBufElems_", "GemmaDTypeTrait::kNeedCast"],
+      "key_instructions": ["DataCopy(xCast, raw)", "DataCopy(gammaEff, gammaRaw)"],
+      "source": "op_host/gemma_rms_norm_cust_tiling.cpp:43-44 (kFp32) + tiling.h:77-78 (PerBufElems) -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:227-231,592-594,640-642"
+    },
+    {
+      "id": "P6",
+      "name": "dtype fp16 (Cast NONE in / RINT out, rChunk=5568)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_dtype", "op": "==", "value": "FP16"}
+      ],
+      "input_variables": ["x_dtype"],
+      "internal_variables": ["perBufElems_", "GemmaDTypeTrait::kNeedCast"],
+      "key_instructions": ["Cast(xCast, raw, CAST_NONE)", "Cast(outY, outYFp32, CAST_RINT)"],
+      "source": "op_host/gemma_rms_norm_cust_tiling.cpp:45 (kFp16) -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:638-639,803-805"
+    },
+    {
+      "id": "P7",
+      "name": "dtype bf16 (Cast NONE in / RINT out, rChunk=5568)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_dtype", "op": "==", "value": "BF16"}
+      ],
+      "input_variables": ["x_dtype"],
+      "internal_variables": ["perBufElems_", "GemmaDTypeTrait::kNeedCast"],
+      "key_instructions": ["Cast(xCast, raw, CAST_NONE)", "Cast(outY, outYFp32, CAST_RINT)"],
+      "source": "op_host/gemma_rms_norm_cust_tiling.cpp:46 (kBf16) -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:638-639,803-805"
+    },
+    {
+      "id": "P8",
+      "name": "single core (usedCoreClass=0, aTotal<=coreNum effectively usedCoreNum<=1)",
+      "group": "small",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "used_core_num", "op": "<=", "value": 1}
+      ],
+      "input_variables": ["a_total"],
+      "internal_variables": ["usedCoreNum", "usedCoreClass"],
+      "key_instructions": ["MultiCoreSplitA", "GetCoreRange"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:660 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:348-367",
+      "note": "usedCoreNum = min(coreNum, aTotal); usedCoreNum<=1 when aTotal<=1"
+    },
+    {
+      "id": "P9",
+      "name": "multi core (usedCoreClass=1, usedCoreNum>1)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "used_core_num", "op": ">", "value": 1}
+      ],
+      "input_variables": ["a_total"],
+      "internal_variables": ["usedCoreNum", "usedCoreClass"],
+      "key_instructions": ["MultiCoreSplitA", "GetCoreRange"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:660 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:348-367"
+    },
+    {
+      "id": "P10",
+      "name": "multi core with tail cores (coresTail>0, aTotal % usedCoreNum != 0)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "a_total % used_core_num", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["a_total"],
+      "internal_variables": ["coresTail", "aChunk", "aChunkTail", "aLoopMain", "aLoopTail"],
+      "key_instructions": ["aChunkTail = aChunk+1 for first coresTail cores", "GetCoreRange rem branch"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:392-401,623-631 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:356-359"
+    },
+    {
+      "id": "P11",
+      "name": "multi core no tail (coresTail=0, aTotal % usedCoreNum == 0)",
+      "group": "large",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "a_total % used_core_num", "op": "==", "value": 0}
+      ],
+      "input_variables": ["a_total"],
+      "internal_variables": ["coresTail", "aChunk", "aChunkTail"],
+      "key_instructions": ["aChunkTail == aChunk"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:392-401 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:356-359"
+    },
+    {
+      "id": "P12",
+      "name": "single UB R chunk (rTotal<=rChunk, rLoopCntTotal==1, R_TOTAL_BUCKET=0, cacheCount=1)",
+      "group": "small",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "r_total", "op": "<=", "ref": "rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rLoopCntTotal", "cacheCount", "rTotalBucket"],
+      "key_instructions": ["FindUbSplitR", "ComputeCacheCount", "RTotalBucketOf"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:416-426,598,659 + tiling.h:249-253,300-305 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:512-525"
+    },
+    {
+      "id": "P13",
+      "name": "multi UB R chunk no tail (rTotal % rChunk == 0, rLoopCntTotal>1)",
+      "group": "large",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "r_total % rChunk", "op": "==", "value": 0},
+        {"var": "r_total", "op": ">", "ref": "rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rLoopCntTotal", "rChunkTail"],
+      "key_instructions": ["RLenOfChunk returns rChunk for all chunks"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:419-425 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:184-190,671",
+      "note": "rChunkTail == rChunk when divisible -> ClearChunkExtension not triggered"
+    },
+    {
+      "id": "P14",
+      "name": "multi UB R chunk with tail (rTotal % rChunk != 0, rChunkTail<rChunk -> ClearChunkExtensionVf)",
+      "group": "large",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "r_total % rChunk", "op": "!=", "value": 0},
+        {"var": "r_total", "op": ">", "ref": "rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rLoopCntTotal", "rChunkTail"],
+      "key_instructions": ["ClearChunkExtensionVfImpl (vf_functors.h:189)", "RLenOfChunk last chunk = rChunkTail"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:419-425 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:671-677"
+    },
+    {
+      "id": "P15",
+      "name": "R_TOTAL_BUCKET=1 (rChunk < rTotal <= 4*rChunk, cacheCount 2..3)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "r_total", "op": ">", "ref": "rChunk"},
+        {"expr": "r_total", "op": "<=", "ref": "4*rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rTotalBucket", "cacheCount", "bisectionPos", "bisectionTail"],
+      "key_instructions": ["RTotalBucketOf -> 1", "ComputeCacheCount"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.h:300-305 -> tiling/gemma_rms_norm_cust_tiling.cpp:659"
+    },
+    {
+      "id": "P16",
+      "name": "R_TOTAL_BUCKET=2 (4*rChunk < rTotal <= 16*rChunk, cacheCount<=5)",
+      "group": "large",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "r_total", "op": ">", "ref": "4*rChunk"},
+        {"expr": "r_total", "op": "<=", "ref": "16*rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rTotalBucket", "cacheCount"],
+      "key_instructions": ["RTotalBucketOf -> 2"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.h:300-305 -> tiling/gemma_rms_norm_cust_tiling.cpp:659"
+    },
+    {
+      "id": "P17",
+      "name": "R_TOTAL_BUCKET=3 / cacheCount overflow (rTotal>16*rChunk -> kErrCacheCountOverflow, group fallback)",
+      "group": "error_cases",
+      "reachability": "disputed",
+      "reachability_note": "D2: host returns kErrCacheCountOverflow before any kernel runs (C12). TilingKey schema reserves bucket=3 but no kernel binary handles it. Treated as a reject/error path (host-rejected); a probe case can be encoded in error_cases as cache_count_overflow, but per Agent A this is host-rejected, so listed in 未确认项 for user decision on whether to assert a reject code.",
+      "conditions": [
+        {"expr": "r_total", "op": ">", "ref": "16*rChunk"}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["cacheCount", "rTotalBucket"],
+      "key_instructions": ["ComputeCacheCount > kCacheCountMax(5)", "return kErrCacheCountOverflow"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:598-603 + tiling.h:300-305,56-57",
+      "dispute": "host returns kErrCacheCountOverflow (TILING_FAIL group fallback) before kernel runs; no kernel binary handles bucket=3 in main path."
+    },
+    {
+      "id": "P18",
+      "name": "cacheBuf second gate fail (aChunkAlign*cacheCount*4 > 16384 -> kTilingFail)",
+      "group": null,
+      "reachability": "dead",
+      "reachability_note": "Host TILING_FAIL gate (C13). Only single-core (usedCoreNum==1) gives large aChunkAlign; combined with cacheCount it is hard to hit jointly under legal shapes that pass C12 first. No kernel binary handles it; excluded from test groups (reject path, not enumerated). Listed for completeness only.",
+      "conditions": [
+        {"expr": "aChunkAlign * cacheCount * 4", "op": ">", "value": 16384}
+      ],
+      "input_variables": ["a_total", "r_total"],
+      "internal_variables": ["aChunkAlign", "cacheCount", "kCacheBufUbSize"],
+      "key_instructions": ["CeilAlignElems(max(aChunk,aChunkTail),8)", "return kTilingFail"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:633-642"
+    },
+    {
+      "id": "P19",
+      "name": "EMPTY_A (some x.shape[:n]==0 -> aTotal=0, usedCoreNum=0, blockDim=1, kernel fast-return)",
+      "group": "disputed_main",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "a_total", "op": "==", "value": 0}
+      ],
+      "input_variables": ["x_shape_pre_n"],
+      "internal_variables": ["isEmptyA", "isEmptyTensor", "usedCoreNum"],
+      "key_instructions": ["DetectEmpty aZero", "Process(): isEmptyA!=0 return"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:360-376,572-589 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:425"
+    },
+    {
+      "id": "P20",
+      "name": "EMPTY_R (some x.shape[n:]==0 -> rTotal=0, usedCoreNum=1, rstd=NaN, y=NaN)",
+      "group": "disputed_main",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "r_total", "op": "==", "value": 0}
+      ],
+      "input_variables": ["x_shape_post_n"],
+      "internal_variables": ["isEmptyR", "isEmptyTensor"],
+      "key_instructions": ["DetectEmpty rZero", "ProcessOneA(): isEmptyR!=0 -> Duplicate(NaN)"],
+      "source": "tiling/gemma_rms_norm_cust_tiling.cpp:360-376,572-589 -> code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:457-470,555,577"
+    },
+    {
+      "id": "P21",
+      "name": "VF instruction aligned (rLen % 64 == 0, last repeat full mask)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "rLen % 64", "op": "==", "value": 0}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rLen", "kVLF32", "repeatTimes"],
+      "key_instructions": ["RepeatTimes", "UpdateMask<float> full", "SquareVF/MergeTmpBufVf/etc LoadAlign/StoreAlign"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_struct.h:105 (kVLF32=64) -> impl.h:202-207 -> vf_functors.h:44-50"
+    },
+    {
+      "id": "P22",
+      "name": "VF instruction unaligned (rLen % 64 != 0, last repeat partial mask via UpdateMask)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "rLen % 64", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rLen", "kVLF32", "remaining"],
+      "key_instructions": ["UpdateMask<float>(remaining) auto-decrement", "tail partial mask"],
+      "source": "code/op_kernel/arch35/vf_functors.h:43-50 (remaining/UpdateMask) -> impl.h:204-207"
+    },
+    {
+      "id": "P23",
+      "name": "ReduceSum srcInner non-32B-aligned (rValid % 8 != 0 -> rAlign=CeilAlign(rValid,8), srcInnerPad=true)",
+      "group": "medium",
+      "reachability": "reachable",
+      "conditions": [
+        {"expr": "rValid % 8", "op": "!=", "value": 0}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["rAlign", "kBlockF32"],
+      "key_instructions": ["rAlign = CeilAlign(rValid, kBlockF32=8)", "ReduceSum srcInnerPad=true"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:698-704"
+    },
+    {
+      "id": "P24",
+      "name": "bisection Phase A pair + Phase B single (rLoopCntTotal>=2 produces both phases)",
+      "group": "large",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "rLoopCntTotal", "op": ">=", "value": 2}
+      ],
+      "input_variables": ["r_total"],
+      "internal_variables": ["bisectionPos", "bisectionTail", "cacheCount"],
+      "key_instructions": ["FindNearestPower2", "MergeTmpBufVf (Phase A)", "DoCachingStep", "GetCacheID"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:375-378,482-525",
+      "note": "bisectionPos_ = FindNearestPower2(rLoopCntTotal); bisectionTail_ = rLoopCntTotal - bisectionPos_. Phase A active only when bisectionTail_>0 (rLoopCntTotal not a power of 2)."
+    },
+    {
+      "id": "P25",
+      "name": "Inf passthrough (CONFLICT-1): IsInf(x) -> y=x at Inf lanes, else y=x*rstd*gamma_eff",
+      "group": "disputed_main",
+      "reachability": "reachable",
+      "conditions": [
+        {"var": "x_has_inf", "op": "==", "value": true}
+      ],
+      "input_variables": ["x"],
+      "internal_variables": ["inf_mask"],
+      "key_instructions": ["IsInfVF (vf:364 Compare EQ +Inf)", "MulMulSelVF Select (vf:439-444)"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:767-795 -> vf_functors.h:364-393,405-448",
+      "note": "always executed regardless of data; the Inf-lane vs normal-lane select is data-dependent within MulMulSelVF, not a tiling branch."
+    },
+    {
+      "id": "P26",
+      "name": "RANK>5 NDDMA outer C++ fold (kRank>5 -> kNddmaND=5, outer dims folded into nddmaOuterIters_)",
+      "group": "disputed_main",
+      "reachability": "reachable",
+      "reachability_note": "D3: RESOLVED reachable. ranks 1-3 pad to RANK_4 template, ranks 5-7 pad to RANK_8 template (host dispatch C23); NDDMA ND=5 cap engages only on RANK_8 binary (rank 6-8). Not truly disputed -- just template padding. Covered via disputed_main rank=6/7/8 special_shape_combo cases.",
+      "conditions": [
+        {"var": "x_rank", "op": ">", "value": 5}
+      ],
+      "input_variables": ["x_rank"],
+      "internal_variables": ["kNddmaND", "nddmaOuterIters_"],
+      "key_instructions": ["kNddmaND = (kRank<=5)?kRank:5", "PrecomputeNddmaParams outer fold loop"],
+      "source": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:114,279-316",
+      "note": "kRank is the template档 (4 or 8), so this NDDMA ND=5 cap only engages on the RANK_8 binary."
+    }
+  ],
+
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "if (xRank < 1 || xRank > 8) return TilingStatus::kErrRankOutOfRange;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:340",
+      "variables": ["x_rank"],
+      "semantics": "x 张量 rank 必须在 [1,8]"
+    },
+    {
+      "id": "C2",
+      "source_expr": "if (gRank < 1 || gRank > 8) return TilingStatus::kErrRankOutOfRange;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:341",
+      "variables": ["gamma_rank"],
+      "semantics": "gamma 张量 rank 必须在 [1,8]"
+    },
+    {
+      "id": "C3",
+      "source_expr": "if (gRank > xRank) return TilingStatus::kErrGammaRankExceed;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:342",
+      "variables": ["gamma_rank", "x_rank"],
+      "semantics": "gamma.rank 不得超过 x.rank"
+    },
+    {
+      "id": "C4",
+      "source_expr": "if (in.xShape[n + i] != in.gammaShape[i]) { return TilingStatus::kErrShapeMismatch; }",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:347-348",
+      "variables": ["x_shape", "gamma_shape", "n"],
+      "semantics": "gamma.shape 必须等于 x.shape[n:]（n = x.rank - gamma.rank）"
+    },
+    {
+      "id": "C5",
+      "source_expr": "if (in.xDtype != in.gammaDtype) return TilingStatus::kErrDtypeMismatch;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:353",
+      "variables": ["x_dtype", "gamma_dtype"],
+      "semantics": "x 与 gamma dtype 必须一致"
+    },
+    {
+      "id": "C6",
+      "source_expr": "if (in.xDtype != in.yDtype)     return TilingStatus::kErrDtypeMismatch;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:354",
+      "variables": ["x_dtype", "y_dtype"],
+      "semantics": "y dtype 必须与 x 一致"
+    },
+    {
+      "id": "C7",
+      "source_expr": "if (in.rstdDtype != DType::kFp32) return TilingStatus::kErrRstdDtype;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:355",
+      "variables": ["rstd_dtype"],
+      "semantics": "rstd dtype 必须恒为 fp32"
+    },
+    {
+      "id": "C8",
+      "source_expr": "if (gammaRank > xRank) {\n        OP_LOGE(context, \"InferShape: gamma.rank(%zu) > x.rank(%zu)\", gammaRank, xRank);\n        return GRAPH_FAILED;\n    }",
+      "source_location": "op_host/gemma_rms_norm_cust_infershape.cpp:44-47",
+      "variables": ["gamma_rank", "x_rank"],
+      "semantics": "InferShape 阶段同样校验 gamma.rank <= x.rank"
+    },
+    {
+      "id": "C9",
+      "source_expr": "OP_CHECK_IF(coreNum == 0, OP_LOGE(context, \"coreNum is 0\"),\n                return ge::GRAPH_FAILED);",
+      "source_location": "op_host/gemma_rms_norm_cust_tiling.cpp:59-60",
+      "variables": ["coreNum"],
+      "semantics": "平台 AIV 核数不得为 0"
+    },
+    {
+      "id": "C10",
+      "source_expr": "OP_CHECK_IF(tdCap < sizeof(TD8),\n                OP_LOGE(context, \"TilingData buffer too small: %zu < %zu\",\n                        tdCap, sizeof(TD8)),\n                return ge::GRAPH_FAILED);",
+      "source_location": "op_host/gemma_rms_norm_cust_tiling.cpp:110-113",
+      "variables": ["tdCap"],
+      "semantics": "RawTilingData 容量必须 >= sizeof(TilingData8)"
+    },
+    {
+      "id": "C11",
+      "source_expr": "} else {\n        OP_LOGE(context, \"x.rank=%zu out of [1,8]\", xRank);\n        return ge::GRAPH_FAILED;\n    }",
+      "source_location": "op_host/gemma_rms_norm_cust_tiling.cpp:144-146",
+      "variables": ["x_rank"],
+      "semantics": "x.rank 超过 8（模板档上限）时 tiling 失败"
+    },
+    {
+      "id": "C12",
+      "source_expr": "if (td.cacheCount > kCacheCountMax) {\n        // R 超 cacheCount 上限 → TILING_FAIL 落 group 兜底\n        td.status = static_cast<int32_t>(TilingStatus::kErrCacheCountOverflow);\n        return TilingStatus::kErrCacheCountOverflow;\n    }",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:599-603",
+      "variables": ["cacheCount"],
+      "semantics": "cacheCount 超过 5（=> rTotal > 16*rChunk）落 group 兜底"
+    },
+    {
+      "id": "C13",
+      "source_expr": "if (td.cacheCount > 0 &&\n        aChunkAlign * td.cacheCount * 4 > kCacheBufUbSize) {\n        // 单核 aChunk 太大与 cacheCount 同时挤爆 cacheBuf → TILING_FAIL\n        td.status = static_cast<int32_t>(TilingStatus::kTilingFail);\n        return TilingStatus::kTilingFail;\n    }",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:637-642",
+      "variables": ["aChunkAlign", "cacheCount"],
+      "semantics": "aChunkAlign * cacheCount * 4B 不得超过 cacheBuf 16KB"
+    },
+    {
+      "id": "C14",
+      "source_expr": "if (xRank > kRank) {\n        td.status = static_cast<int32_t>(TilingStatus::kErrRankOutOfRange);\n        return TilingStatus::kErrRankOutOfRange;\n    }",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:555-558",
+      "variables": ["x_rank", "kRank"],
+      "semantics": "x.rank 超过当前模板档槽位数保护"
+    },
+    {
+      "id": "C15",
+      "source_expr": "s.usedCoreNum = std::min<int64_t>(coreNum, a_total);",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:395 (MultiCoreSplitA) / :183 (MultiCoreSplit)",
+      "variables": ["coreNum", "a_total"],
+      "semantics": "实际启用核数 = min(coreNum, aTotal)，只切 A 轴"
+    },
+    {
+      "id": "C16",
+      "source_expr": "u.rChunk = PerBufElems(dt);",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:418",
+      "variables": ["dtype"],
+      "semantics": "R 方向 UB chunk = per_buf_elems = 6784(fp32)/5568(fp16,bf16)"
+    },
+    {
+      "id": "C17",
+      "source_expr": "u.rLoopCntTotal = (rTotal <= 0) ? 0 : CeilDiv(rTotal, u.rChunk);",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:419",
+      "variables": ["r_total", "rChunk"],
+      "semantics": "R 方向 UB 循环次数 = ceil(rTotal/rChunk)"
+    },
+    {
+      "id": "C18",
+      "source_expr": "return (per_buf_elems_raw / kVfOneRepeatElems) * kVfOneRepeatElems;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:37 (kVfOneRepeatElems=64, line 33)",
+      "variables": ["per_buf_elems_raw"],
+      "semantics": "per_buf_elems 强制 64 元素对齐 floor（trap-021 VF MicroAPI 256B 安全口径）"
+    },
+    {
+      "id": "C19",
+      "source_expr": "constexpr uint32_t kVLF32 = 64;",
+      "source_location": "code/op_kernel/arch35/gemma_rms_norm_cust_struct.h:105",
+      "variables": [],
+      "semantics": "VF MicroAPI 单 repeat fp32 处理 64 元素（VL_FP32）"
+    },
+    {
+      "id": "C20",
+      "source_expr": "constexpr uint32_t kBlockF32 = 32 / sizeof(float);   // = 8",
+      "source_location": "code/op_kernel/arch35/gemma_rms_norm_cust_struct.h:106",
+      "variables": [],
+      "semantics": "fp32 32B 对齐 = 8 lane（BLOCK_ELEM_FP32），ReduceSum srcInner 对齐用"
+    },
+    {
+      "id": "C21",
+      "source_expr": "uint32_t rAlign = ((rValid + kBlockF32 - 1) / kBlockF32) * kBlockF32;",
+      "source_location": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:698",
+      "variables": ["rValid", "kBlockF32"],
+      "semantics": "ReduceSum srcShape inner = CeilAlign(rValid, 8 fp32 lane)（trap-006）"
+    },
+    {
+      "id": "C22",
+      "source_expr": "static constexpr int64_t kNddmaND   = (kRank <= 5) ? kRank : 5;  // ≤ 5（CANN 硬约束）",
+      "source_location": "code/op_kernel/arch35/gemma_rms_norm_cust_impl.h:114",
+      "variables": ["kRank"],
+      "semantics": "NDDMA 维度 ND <= min(RANK,5)；RANK>5 外层 C++ for 折叠"
+    },
+    {
+      "id": "C23",
+      "source_expr": "if (xRank <= static_cast<size_t>(gemma_rms_norm_cust::kRankTemplateSmall)) {",
+      "source_location": "op_host/gemma_rms_norm_cust_tiling.cpp:116",
+      "variables": ["x_rank", "kRankTemplateSmall"],
+      "semantics": "x.rank<=4 走 TilingData4 模板档；否则 (<=8) 走 TilingData8"
+    },
+    {
+      "id": "C24",
+      "source_expr": "td.isTailR = 1;  // 主路径 Pattern=AR",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:563",
+      "variables": ["isTailR"],
+      "semantics": "host tiling 恒置 isTailR=1（AR 主路径）；isTailR=0 binary 存在但 host 不下发"
+    },
+    {
+      "id": "C25",
+      "source_expr": "constexpr int64_t kCoreNumDefault       = 24;      // Ascend950PR vector core (保守)",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.h:47",
+      "variables": ["coreNum"],
+      "semantics": "host-UT 默认核数 24（保守值）；实际框架用 GetCoreNumAiv()=64"
+    },
+    {
+      "id": "C26",
+      "source_expr": "constexpr int64_t kUbTotalBytes         = 262144;  // 256 KB",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.h:42",
+      "variables": [],
+      "semantics": "单核 UB 总量 256KB；可用 = 256KB - 16KB cacheBuf = 240KB"
+    },
+    {
+      "id": "C27",
+      "source_expr": "td.bisectionPos = u.rLoopCntTotal / 2;",
+      "source_location": "tiling/gemma_rms_norm_cust_tiling.cpp:604",
+      "variables": ["rLoopCntTotal"],
+      "semantics": "host bisection 中点 = rLoopCntTotal/2 (注：kernel impl.h:375 用 FindNearestPower2 重算 bisectionPos_，与 host 定义不同——见 contradictions)"
+    }
+  ],
+
+  "contradictions": [
+    {
+      "id": "X1",
+      "topic": "bisectionPos 定义不一致 (host vs kernel)",
+      "host": "td.bisectionPos = rLoopCntTotal / 2 (tiling/gemma_rms_norm_cust_tiling.cpp:604); td.bisectionTail = min(bisectionPos, rLoopCntTotal - bisectionPos) (tiling.cpp:605-606)",
+      "kernel": "bisectionPos_ = FindNearestPower2(rLoopCntTotal) (impl.h:375); bisectionTail_ = rLoopCntTotal - bisectionPos_ (impl.h:376)",
+      "impact": "kernel ignores td_->bisectionPos/bisectionTail and recomputes from rLoopCntTotal. The two formulas diverge when rLoopCntTotal is not a power of 2 (e.g. rLoopCntTotal=6: host bisectionPos=3, kernel bisectionPos_=4). Whitebox tests must use the KERNEL formula (FindNearestPower2) for expected geometry, not the host td field."
+    },
+    {
+      "id": "X2",
+      "topic": "cacheCount 公式不一致 (host vs kernel)",
+      "host": "ComputeCacheCount = ceil(log2(rLoopCntTotal)) + 1 (tiling.h:249-253)",
+      "kernel": "cacheCount_ = CalLog2(bisectionPos_) + 1 where bisectionPos_=FindNearestPower2(rLoopCntTotal) (impl.h:378)",
+      "impact": "For power-of-2 rLoopCntTotal both agree; for non-power-of-2 they can differ by 1 (host ceil-log2 vs kernel floor-log2-of-nearest-pow2). The host cacheCount drives the kCacheCountMax=5 gate and TilingKey rTotalBucket, while kernel uses its own for ClearCacheTree size. Potential cache-tree sizing mismatch — flag for cross-check (Agent C)."
+    },
+    {
+      "id": "X3",
+      "topic": "coreNum constant mismatch (platform vs tiling header default)",
+      "host_runtime": "coreNum = GetCoreNumAiv() = 64 (op_host tiling.cpp:58; platform spec Ascend950PR=64)",
+      "tiling_header": "kCoreNumDefault = 24 (tiling.h:47)",
+      "impact": "host-UT path (TilingInput default) uses 24, framework path uses 64. Core-split branch boundaries (P8/P9/P10) depend on 64 in production. Use 64 for whitebox core-split thresholds."
+    },
+    {
+      "id": "X4",
+      "topic": "platform UB constant: prompt says 240KB, source kUbAvailableBytes=245760 (240KB) but kUbTotalBytes=262144 (256KB)",
+      "detail": "tiling.h:42-44: kUbTotalBytes=262144 (256KB), kCacheBufUbSize=16384, kUbAvailableBytes=245760 (=240KB available). struct.h:34 kUbTotalBytes=262144. Prompt-stated 240KB UB matches the AVAILABLE budget, not total. No contradiction, but the 64-core/240KB platform constants in the prompt map to available-UB not total-UB."
+    }
+  ],
+
+  "disputed_paths": [
+    {
+      "id": "D1",
+      "path_ref": "P4",
+      "summary": "ARA fallback (isTailR=0) binary is registered (ASCENDC_TPL_SEL struct.h:57-65) and kernel implements Pattern::Reduce::RA (impl.h:705-711), but host TilingFuncImpl hardwires td.isTailR=1 unconditionally (tiling.cpp:563). No host code path ever sets isTailR=0, so the (RANK,0) binaries are present-but-unreachable from current tiling. Reported per 'kernel has implementation' rule; reachability decision deferred (not Agent A's job)."
+    },
+    {
+      "id": "D2",
+      "path_ref": "P17",
+      "summary": "rTotalBucket=3 (rTotal>16*rChunk) is a host TILING_FAIL/group-fallback (tiling.cpp:599-603); no main-path kernel binary handles it. EncodeTilingKey reserves 2 bits for rTotalBucket (values 0..3) but bucket=3 never reaches a kernel. Disputed: TilingKey schema admits bucket=3, host rejects it."
+    },
+    {
+      "id": "D3",
+      "path_ref": "P26 / RANK template",
+      "summary": "OpDef declares DynamicRankSupportFlag(true) and rank 1..8 (def.cpp:57). Kernel RANK template only has {4,8} binaries (TPL_SEL). rank 1..3 map to RANK_4 binary, rank 5..7 map to RANK_8 binary via host dispatch (tiling.cpp:116,132). kNddmaND=5 cap (impl.h:114) only engages on RANK_8 binary, so rank 5 (which has actual rank<ND) still pads via xShape trailing-zero slots. No contradiction with interface, but rank!=4 and rank!=8 run on a padded template — note for param enumeration."
+    }
+  ],
+
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": ["Single kernel entry gemma_rms_norm_cust<RANK,IS_TAIL_R>; no Tensor-vs-Scalar or inplace-vs-outplace API variants. y/rstd are separate outputs (def.cpp:39-51)."]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": ["Only FORMAT_ND declared for all inputs/outputs (def.cpp:24,31,42,49). No NCHW/NHWC/5D paths."]
+    },
+    "mode_variants": {
+      "status": "covered",
+      "evidence": ["P3: AR main path (isTailR=1)", "P4: ARA fallback (isTailR=0) - disputed/unreachable", "P19/P20: EMPTY_A / EMPTY_R short-circuit modes", "P12-P17: R_TOTAL_BUCKET 0..3 cacheCount modes"]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": ["No quantization; not a quant operator."]
+    },
+    "optional_input_combos": {
+      "status": "covered",
+      "evidence": ["epsilon is the only OPTIONAL attr (def.cpp:36, default 1e-6); handled in tiling.cpp:90-96 (present) and falls back to default when attrs null. x and gamma are both REQUIRED (def.cpp:21,28). No optional tensors. dtype combos covered P5/P6/P7."]
+    }
+  },
+
+  "kernel_coverage_strategy_notes": {
+    "core_split_axis": "A (aTotal). thresholds at coreNum=64 with multiples [2,4] => 128, 256 for full-load + multi-load. tail when aTotal % usedCoreNum != 0 (P10).",
+    "ub_tile_axis": "R (rTotal). rChunk=6784(fp32)/5568(b16). Need rTotal max large enough to force rLoopCntTotal>=2 (multi UB loop, bisection Phase A) and small enough (<=rChunk) for single-loop (P12). Bucket boundaries: rChunk, 4*rChunk, 16*rChunk.",
+    "instruction_align_axis": "R innermost. VL_FP32=64 alignment threshold; BLOCK_F32=8 for ReduceSum srcInner. Engine k*64-1 values naturally hit unaligned (P22). 32B (8-elem) sub-alignment for ReduceSum pad (P23).",
+    "key_internal_geometry_warning": "Use KERNEL bisection formula (FindNearestPower2, impl.h:375) NOT host td.bisectionPos for expected reduce tree — see contradiction X1."
+  }
+}
