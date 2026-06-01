@@ -16,10 +16,10 @@
 extern aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
     const aclTensor *gradY,
     const aclTensor *x,
-    const aclTensor *topkWeight,
+    const aclTensor *weight,
     const aclTensor *yOrigin,
     const aclTensor *groupIndex,
-    float clampValue,
+    float clampLimit,
     aclTensor *gradX,
     aclTensor *gradWeight,
     uint64_t *workspaceSize,
@@ -65,7 +65,7 @@ int main() {
     int64_t tokens = 128;
     int64_t dimH = 512;
     int64_t dim2H = 1024;
-    float clampValue = 0.0f;
+    float clampLimit = 0.0f;
 
     std::vector<int64_t> gradYShape = {tokens, dimH};
     std::vector<int64_t> xShape = {tokens, dim2H};
@@ -100,7 +100,7 @@ int main() {
 
     aclnnStatus ret = aclnnSwigluGroupQuantGradGetWorkspaceSize(
         gradYTensor, xTensor, nullptr, nullptr, nullptr,
-        clampValue, gradXTensor, nullptr,
+        clampLimit, gradXTensor, nullptr,
         &workspaceSize, &executor);
 
     if (CheckAclnnCall(ret) != 0) {

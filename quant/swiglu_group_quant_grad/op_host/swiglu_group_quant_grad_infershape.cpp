@@ -21,7 +21,7 @@ using namespace ge;
 namespace {
 constexpr size_t INPUT_GRAD_Y = 0;
 constexpr size_t INPUT_X = 1;
-constexpr size_t INPUT_TOPK_WEIGHT = 2;
+constexpr size_t INPUT_WEIGHT = 2;
 constexpr size_t INPUT_Y_ORIGIN = 3;
 constexpr size_t INPUT_GROUP_INDEX = 4;
 constexpr size_t OUTPUT_GRAD_X = 0;
@@ -83,30 +83,30 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
     
     *gradXShape = *xShape;
     
-    auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT);
-    if (topkWeightShape != nullptr) {
-        int64_t topkWeightDimNum = topkWeightShape->GetDimNum();
-        if (topkWeightDimNum != gradYDimNum) {
-            D_OP_LOGE("SwigluGroupQuantGrad", "topkWeight and gradY shape dimension must be same.");
+    auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT);
+    if (weightShape != nullptr) {
+        int64_t weightDimNum = weightShape->GetDimNum();
+        if (weightDimNum != gradYDimNum) {
+            D_OP_LOGE("SwigluGroupQuantGrad", "weight and gradY shape dimension must be same.");
             return GRAPH_FAILED;
         }
         
         for (int64_t i = 0; i < gradYDimNum; i++) {
             if (i < gradYDimNum - 1) {
-                if (topkWeightShape->GetDim(i) != gradYShape->GetDim(i)) {
-                    D_OP_LOGE("SwigluGroupQuantGrad", "topkWeight and gradY shape must be same except last dim.");
+                if (weightShape->GetDim(i) != gradYShape->GetDim(i)) {
+                    D_OP_LOGE("SwigluGroupQuantGrad", "weight and gradY shape must be same except last dim.");
                     return GRAPH_FAILED;
                 }
             } else {
-                int64_t topkWeightDimLast = topkWeightShape->GetDim(i);
-                if (topkWeightDimLast != 1) {
-                    D_OP_LOGE("SwigluGroupQuantGrad", "topkWeight last dim must be 1.");
+                int64_t weightDimLast = weightShape->GetDim(i);
+                if (weightDimLast != 1) {
+                    D_OP_LOGE("SwigluGroupQuantGrad", "weight last dim must be 1.");
                     return GRAPH_FAILED;
                 }
             }
         }
         
-        *gradWeightShape = *topkWeightShape;
+        *gradWeightShape = *weightShape;
     }
     
     auto yOriginShape = context->GetOptionalInputShape(INPUT_Y_ORIGIN);
@@ -144,8 +144,8 @@ static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeC
     auto xDtype = context->GetInputDataType(INPUT_X);
     context->SetOutputDataType(OUTPUT_GRAD_X, xDtype);
     
-    auto topkWeightDesc = context->GetOptionalInputDesc(INPUT_TOPK_WEIGHT);
-    if (topkWeightDesc != nullptr) {
+    auto weightDesc = context->GetOptionalInputDesc(INPUT_WEIGHT);
+    if (weightDesc != nullptr) {
         context->SetOutputDataType(OUTPUT_GRAD_WEIGHT, ge::DT_FLOAT);
     }
     

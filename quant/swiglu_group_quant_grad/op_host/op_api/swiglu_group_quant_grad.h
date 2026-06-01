@@ -17,9 +17,9 @@
 namespace l0op {
 
 std::tuple<aclTensor*, aclTensor*> SwigluGroupQuantGrad(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* topkWeightOptional,
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
     const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
-    double clampValue, aclOpExecutor* executor);
+    double clampLimit, aclOpExecutor* executor);
 
 } // namespace l0op
 

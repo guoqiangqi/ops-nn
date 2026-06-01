@@ -22,7 +22,7 @@ namespace optiling {
 
 constexpr uint32_t INPUT_GRAD_Y_INDEX = 0;
 constexpr uint32_t INPUT_X_INDEX = 1;
-constexpr uint32_t INPUT_TOPK_WEIGHT_INDEX = 2;
+constexpr uint32_t INPUT_WEIGHT_INDEX = 2;
 constexpr uint32_t INPUT_Y_ORIGIN_INDEX = 3;
 constexpr uint32_t INPUT_GROUP_INDEX_INDEX = 4;
 constexpr uint32_t OUTPUT_GRAD_X_INDEX = 0;
@@ -80,11 +80,11 @@ inline ge::graphStatus CheckInputDtype(const gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
     
-    auto topkWeightDesc = context->GetOptionalInputDesc(INPUT_TOPK_WEIGHT_INDEX);
-    if (topkWeightDesc != nullptr) {
-        auto topkWeightDtype = topkWeightDesc->GetDataType();
-        if (topkWeightDtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "input topk_weight dtype is only support fp32.");
+    auto weightDesc = context->GetOptionalInputDesc(INPUT_WEIGHT_INDEX);
+    if (weightDesc != nullptr) {
+        auto weightDtype = weightDesc->GetDataType();
+        if (weightDtype != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "input weight dtype is only support fp32.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -136,9 +136,9 @@ inline ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwigluGrou
 {
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        auto clampValuePtr = attrs->GetFloat(0);
-        if (clampValuePtr != nullptr) {
-            compileInfo.clampValue = *clampValuePtr;
+        auto clampLimitPtr = attrs->GetFloat(0);
+        if (clampLimitPtr != nullptr) {
+            compileInfo.clampLimit = *clampLimitPtr;
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -184,26 +184,26 @@ inline ge::graphStatus CheckInputShape(const gert::TilingContext *context, Swigl
         }
     }
     
-    auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
-    if (topkWeightShape != nullptr) {
-        compileInfo.hasTopkWeight = 1;
+    auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT_INDEX);
+    if (weightShape != nullptr) {
+        compileInfo.hasWeight = 1;
         
-        size_t topkWeightDimNum = topkWeightShape->GetStorageShape().GetDimNum();
-        if (topkWeightDimNum != gradYDimNum) {
-            OP_LOGE(context->GetNodeName(), "topk_weight and grad_y shape dimension must be same.");
+        size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
+        if (weightDimNum != gradYDimNum) {
+            OP_LOGE(context->GetNodeName(), "weight and grad_y shape dimension must be same.");
             return ge::GRAPH_FAILED;
         }
         
         for (size_t i = 0; i < gradYDimNum; i++) {
             if (i < gradYDimNum - 1) {
-                if (topkWeightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
-                    OP_LOGE(context->GetNodeName(), "topk_weight and grad_y shape must be same except last dim.");
+                if (weightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
+                    OP_LOGE(context->GetNodeName(), "weight and grad_y shape must be same except last dim.");
                     return ge::GRAPH_FAILED;
                 }
             } else {
-                int64_t topkWeightDimLast = topkWeightShape->GetStorageShape().GetDim(i);
-                if (topkWeightDimLast != ONE) {
-                    OP_LOGE(context->GetNodeName(), "topk_weight last dim must be 1.");
+                int64_t weightDimLast = weightShape->GetStorageShape().GetDim(i);
+                if (weightDimLast != ONE) {
+                    OP_LOGE(context->GetNodeName(), "weight last dim must be 1.");
                     return ge::GRAPH_FAILED;
                 }
             }
@@ -228,8 +228,8 @@ inline ge::graphStatus CheckInputShape(const gert::TilingContext *context, Swigl
         }
     }
     
-    if (compileInfo.hasTopkWeight && !compileInfo.hasYOrigin) {
-        OP_LOGE(context->GetNodeName(), "When topk_weight exists, y_origin must also exist.");
+    if (compileInfo.hasWeight && !compileInfo.hasYOrigin) {
+        OP_LOGE(context->GetNodeName(), "When weight exists, y_origin must also exist.");
         return ge::GRAPH_FAILED;
     }
     
@@ -267,21 +267,21 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
         }
     }
     
-    auto topkWeightShape = context->GetOptionalInputShape(INPUT_TOPK_WEIGHT_INDEX);
-    if (topkWeightShape != nullptr) {
+    auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT_INDEX);
+    if (weightShape != nullptr) {
         auto gradWeightShape = context->GetOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
         
         size_t gradWeightDimNum = gradWeightShape->GetStorageShape().GetDimNum();
-        size_t topkWeightDimNum = topkWeightShape->GetStorageShape().GetDimNum();
+        size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
         
-        if (gradWeightDimNum != topkWeightDimNum) {
-            OP_LOGE(context->GetNodeName(), "grad_weight and topk_weight shape dimension must be same.");
+        if (gradWeightDimNum != weightDimNum) {
+            OP_LOGE(context->GetNodeName(), "grad_weight and weight shape dimension must be same.");
             return ge::GRAPH_FAILED;
         }
         
-        for (size_t i = 0; i < topkWeightDimNum; i++) {
-            if (gradWeightShape->GetStorageShape().GetDim(i) != topkWeightShape->GetStorageShape().GetDim(i)) {
-                OP_LOGE(context->GetNodeName(), "grad_weight shape must be same as topk_weight.");
+        for (size_t i = 0; i < weightDimNum; i++) {
+            if (gradWeightShape->GetStorageShape().GetDim(i) != weightShape->GetStorageShape().GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "grad_weight shape must be same as weight.");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -351,21 +351,21 @@ inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
     uint32_t dimH = tilingData.get_dimH();
     uint32_t truncValue = tilingData.get_truncValue();
     
-    uint32_t hasClamp = (compileInfo.clampValue != 0.0f) ? 1 : 0;
-    uint32_t hasTopkWeight = compileInfo.hasTopkWeight;
+    uint32_t hasClampLimit = (compileInfo.clampLimit != 0.0f) ? 1 : 0;
+    uint32_t hasWeight = compileInfo.hasWeight;
     
     uint32_t ubFactor = UB_BASE_FACTOR;
-    if (hasClamp) {
+    if (hasClampLimit) {
         ubFactor += UB_CLAMP_EXTRA_FACTOR;
     }
-    if (hasTopkWeight) {
+    if (hasWeight) {
         ubFactor += UB_TOPK_EXTRA_FACTOR;
     }
     
     uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE;
     uint32_t ubPerTokenFullH = ubFactor * dimH * sizeof(float);
     
-    if (hasTopkWeight) {
+    if (hasWeight) {
         ubPerTokenFullH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
     }
     
@@ -380,7 +380,7 @@ inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
         tileTokens = std::max(tileTokens, ONE);
     } else {
         uint32_t ubPerTokenMinH = ubFactor * sizeof(float);
-        if (hasTopkWeight) {
+        if (hasWeight) {
             ubPerTokenMinH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
         }
         tileH = ubAvailable / ubPerTokenMinH;

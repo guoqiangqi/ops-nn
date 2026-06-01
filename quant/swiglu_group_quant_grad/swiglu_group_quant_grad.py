@@ -5,7 +5,7 @@ import argparse
 
 
 def swiglu_group_quant_backward(
-    grad_y, x, topk_weight=None, y_origin=None, group_index=None, clamp_value=0.0
+    grad_y, x, weight=None, y_origin=None, group_index=None, clamp_limit=0.0
 ):
     """
     SwiGLU Group Quant 反向传播
@@ -13,10 +13,10 @@ def swiglu_group_quant_backward(
     Args:
         grad_y: [tokens, H] 或 [B, S, H], dtype: float16/bfloat16/float32
         x: [tokens, 2H] 或 [B, S, 2H], dtype: float16/bfloat16/float32
-        topk_weight: Optional[[tokens, 1] 或 [B, S, 1]], dtype: float32
+        weight: Optional[[tokens, 1] 或 [B, S, 1]], dtype: float32
         y_origin: Optional[[tokens, H] 或 [B, S, H]], dtype: float32
         group_index: Optional[[G]], dtype: int64
-        clamp_value: float
+        clamp_limit: float
 
     Returns:
         grad_x: [tokens, 2H] 或 [B, S, 2H], dtype: same as x
@@ -31,8 +31,8 @@ def swiglu_group_quant_backward(
     if x.dtype not in supported_dtypes:
         raise ValueError(f"x dtype must be float16/bfloat16/float32, got {x.dtype}")
 
-    if topk_weight is not None and topk_weight.dtype != torch.float32:
-        raise ValueError(f"topk_weight dtype must be float32, got {topk_weight.dtype}")
+    if weight is not None and weight.dtype != torch.float32:
+        raise ValueError(f"weight dtype must be float32, got {weight.dtype}")
     if y_origin is not None and y_origin.dtype not in supported_dtypes:
         raise ValueError(
             f"y_origin dtype must be float16/bfloat16/float32, got {y_origin.dtype}"
@@ -52,7 +52,7 @@ def swiglu_group_quant_backward(
     if group_index is not None:
         trunc = int(torch.sum(group_index).item())
 
-    if topk_weight is not None:
+    if weight is not None:
         grad_weight = torch.sum(grad_y * y_origin, dim=-1, keepdim=True)
 
         if group_index is not None:
@@ -64,7 +64,7 @@ def swiglu_group_quant_backward(
             grad_weight = grad_weight * mask
             grad_weight = grad_weight.reshape(original_gw_shape)
 
-        grad_y0 = grad_y * topk_weight.float()
+        grad_y0 = grad_y * weight.float()
     else:
         grad_y0 = grad_y
 
@@ -77,9 +77,9 @@ def swiglu_group_quant_backward(
     x0_truncated = x0
     x1_truncated = x1
 
-    if clamp_value != 0:
-        x0 = torch.clamp(x0, max=clamp_value)
-        x1 = torch.clamp(x1, -clamp_value, clamp_value)
+    if clamp_limit != 0:
+        x0 = torch.clamp(x0, max=clamp_limit)
+        x1 = torch.clamp(x1, -clamp_limit, clamp_limit)
 
     sigmoid_x0 = torch.sigmoid(x0)
     silu_x0 = x0 * sigmoid_x0
@@ -89,9 +89,9 @@ def swiglu_group_quant_backward(
     grad_x0 = grad_y0_flat * x1 * silu_grad_x0
     grad_x1 = grad_y0_flat * silu_x0
 
-    if clamp_value != 0:
-        mask_x0 = (x0_truncated < clamp_value).float()
-        mask_x1 = ((-clamp_value < x1_truncated) & (x1_truncated < clamp_value)).float()
+    if clamp_limit != 0:
+        mask_x0 = (x0_truncated < clamp_limit).float()
+        mask_x1 = ((-clamp_limit < x1_truncated) & (x1_truncated < clamp_limit)).float()
         grad_x0 = grad_x0 * mask_x0
         grad_x1 = grad_x1 * mask_x1
 
@@ -147,9 +147,9 @@ def generate_test_case(
     S,
     H,
     G,
-    has_topk,
+    has_weight,
     has_group,
-    clamp_value,
+    clamp_limit,
     dtype=torch.float16,
     output_dir="test_data",
     device=None,
@@ -163,9 +163,9 @@ def generate_test_case(
         S: sequence length
         H: hidden size
         G: group数量
-        has_topk: 是否有topk_weight/y_origin
+        has_weight: 是否有weight/y_origin
         has_group: 是否有group_index
-        clamp_value: clamp阈值
+        clamp_limit: clamp阈值
         dtype: 数据类型
         output_dir: 输出目录
         device: NPU设备 (如 "npu:0")
@@ -187,15 +187,15 @@ def generate_test_case(
         grad_y = grad_y.to(torch_npu_device)
         x = x.to(torch_npu_device)
 
-    topk_weight = None
+    weight = None
     y_origin = None
     group_index = None
 
-    if has_topk:
-        topk_weight = torch.rand(B, S, 1, dtype=torch.float32) * 2 - 1
+    if has_weight:
+        weight = torch.rand(B, S, 1, dtype=torch.float32) * 2 - 1
         y_origin = torch.rand(B, S, H, dtype=dtype) * 2 - 1
         if torch_npu_device is not None:
-            topk_weight = topk_weight.to(torch_npu_device)
+            weight = weight.to(torch_npu_device)
             y_origin = y_origin.to(torch_npu_device)
 
     if has_group:
@@ -204,15 +204,15 @@ def generate_test_case(
             group_index = group_index.to(torch_npu_device)
 
     grad_x, grad_weight = swiglu_group_quant_backward(
-        grad_y, x, topk_weight, y_origin, group_index, clamp_value
+        grad_y, x, weight, y_origin, group_index, clamp_limit
     )
 
     if torch_npu_device is not None:
         grad_x = grad_x.cpu()
         grad_y = grad_y.cpu()
         x = x.cpu()
-        if topk_weight is not None:
-            topk_weight = topk_weight.cpu()
+        if weight is not None:
+            weight = weight.cpu()
             y_origin = y_origin.cpu()
         if grad_weight is not None:
             grad_weight = grad_weight.cpu()
@@ -230,10 +230,10 @@ def generate_test_case(
     np_x.tofile(os.path.join(case_dir, "input_x.bin"))
     np_grad_x.tofile(os.path.join(case_dir, "output_grad_x_golden.bin"))
 
-    if topk_weight is not None:
-        np_topk_weight = topk_weight.numpy()
+    if weight is not None:
+        np_weight = weight.numpy()
         np_y_origin = y_origin.numpy()
-        np_topk_weight.tofile(os.path.join(case_dir, "input_topk_weight.bin"))
+        np_weight.tofile(os.path.join(case_dir, "input_weight.bin"))
         np_y_origin.tofile(os.path.join(case_dir, "input_y_origin.bin"))
 
     if grad_weight is not None:
@@ -251,9 +251,9 @@ def generate_test_case(
         "H": H,
         "G": G if has_group else 0,
         "dtype": str(dtype),
-        "has_topk": has_topk,
+        "has_weight": has_weight,
         "has_group": has_group,
-        "clamp_value": clamp_value,
+        "clamp_limit": clamp_limit,
         "tokens": tokens,
         "dim2H": dim2H,
         "trunc": int(torch.sum(group_index).item())
@@ -266,29 +266,29 @@ def generate_test_case(
             f.write(f"{key}: {val}\n")
 
     print(
-        f"Case {case_id} generated: B={B}, S={S}, H={H}, has_topk={has_topk}, has_group={has_group}, clamp={clamp_value}"
+        f"Case {case_id} generated: B={B}, S={S}, H={H}, has_weight={has_weight}, has_group={has_group}, clamp={clamp_limit}"
     )
     print(f"  Input: grad_y[{B},{S},{H}], x[{B},{S},{dim2H}]")
-    if has_topk:
-        print(f"  Optional: topk_weight[{B},{S},1], y_origin[{B},{S},{H}]")
+    if has_weight:
+        print(f"  Optional: weight[{B},{S},1], y_origin[{B},{S},{H}]")
     if has_group:
         trunc = info["trunc"]
         print(f"  Group: G={G}, trunc={trunc}")
     print(f"  Output: grad_x[{B},{S},{dim2H}]")
-    if has_topk:
+    if has_weight:
         print(f"  Optional output: grad_weight[{B},{S},1]")
     print(f"  Saved to: {case_dir}")
 
 
 TEST_CASES = [
-    {"id": 1, "has_topk": False, "has_group": False, "clamp": 0.0},
-    {"id": 2, "has_topk": False, "has_group": True, "clamp": 0.0},
-    {"id": 3, "has_topk": True, "has_group": False, "clamp": 0.0},
-    {"id": 4, "has_topk": True, "has_group": True, "clamp": 0.0},
-    {"id": 5, "has_topk": False, "has_group": False, "clamp": 1.0},
-    {"id": 6, "has_topk": False, "has_group": True, "clamp": 1.0},
-    {"id": 7, "has_topk": True, "has_group": False, "clamp": 1.0},
-    {"id": 8, "has_topk": True, "has_group": True, "clamp": 1.0},
+    {"id": 1, "has_weight": False, "has_group": False, "clamp": 0.0},
+    {"id": 2, "has_weight": False, "has_group": True, "clamp": 0.0},
+    {"id": 3, "has_weight": True, "has_group": False, "clamp": 0.0},
+    {"id": 4, "has_weight": True, "has_group": True, "clamp": 0.0},
+    {"id": 5, "has_weight": False, "has_group": False, "clamp": 1.0},
+    {"id": 6, "has_weight": False, "has_group": True, "clamp": 1.0},
+    {"id": 7, "has_weight": True, "has_group": False, "clamp": 1.0},
+    {"id": 8, "has_weight": True, "has_group": True, "clamp": 1.0},
 ]
 
 
@@ -347,7 +347,7 @@ def main():
                 args.S,
                 args.H,
                 args.G,
-                case["has_topk"],
+                case["has_weight"],
                 case["has_group"],
                 case["clamp"],
                 dtype,
@@ -366,7 +366,7 @@ def main():
             args.S,
             args.H,
             args.G,
-            case["has_topk"],
+            case["has_weight"],
             case["has_group"],
             case["clamp"],
             dtype,

@@ -51,11 +51,11 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     tilingData.set_totalTokens(totalTokens);
     tilingData.set_dim2H(dim2H);
     tilingData.set_dimH(dimH);
-    tilingData.set_hasTopkWeight(compileInfo.hasTopkWeight);
+    tilingData.set_hasWeight(compileInfo.hasWeight);
     tilingData.set_hasYOrigin(compileInfo.hasYOrigin);
     tilingData.set_hasGroupIndex(compileInfo.hasGroupIndex);
-    tilingData.set_hasClamp(compileInfo.clampValue != 0.0f ? 1 : 0);
-    tilingData.set_clampValue(compileInfo.clampValue);
+    tilingData.set_hasClampLimit(compileInfo.clampLimit != 0.0f ? 1 : 0);
+    tilingData.set_clampLimit(compileInfo.clampLimit);
     tilingData.set_truncValue(truncValue);
     
     auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX_INDEX);

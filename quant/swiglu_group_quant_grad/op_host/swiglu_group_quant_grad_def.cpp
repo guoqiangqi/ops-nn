@@ -29,7 +29,7 @@ namespace ops {
                 .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Input("topk_weight")
+            this->Input("weight")
                 .ParamType(OPTIONAL)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
@@ -54,7 +54,7 @@ namespace ops {
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Attr("clamp_value").AttrType(OPTIONAL).Float(0.0);
+            this->Attr("clamp_limit").AttrType(OPTIONAL).Float(0.0);
 
             this->AICore().AddConfig("ascend950");
         }

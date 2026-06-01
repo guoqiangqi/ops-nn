@@ -25,13 +25,13 @@ extern "C" {
  * 数据类型支持float16、bfloat16、float32，数据格式支持ND。
  * @param [in] x: 前向传播原始输入，npu device侧的aclTensor，
  * 数据类型支持float16、bfloat16、float32，数据格式支持ND。
- * @param [in] topkWeightOptional: 可选输入，topk权重，npu device侧的aclTensor，
+ * @param [in] weightOptional: 可选输入，权重，npu device侧的aclTensor，
  * 数据类型支持float32，数据格式支持ND。
  * @param [in] yOriginOptional: 可选输入，前向传播输出（量化前），npu device侧的aclTensor，
  * 数据类型支持float16、bfloat16、float32，数据格式支持ND。
  * @param [in] groupIndexOptional: 可选输入，分组索引，npu device侧的aclTensor，
  * 数据类型支持int64，数据格式支持ND。
- * @param [in] clampValue: clamp值，host侧的aclScalar，数据类型float。
+ * @param [in] clampLimit: clamp值，host侧的aclScalar，数据类型float。
  * @param [in] gradX: 输出梯度，npu device侧的aclTensor，
  * 数据类型与输入x相同，数据格式支持ND。
  * @param [in] gradWeightOptional: 可选输出，权重梯度，npu device侧的aclTensor，
@@ -41,9 +41,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* topkWeightOptional,
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
     const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
-    double clampValue, const aclTensor* gradX, const aclTensor* gradWeightOptional,
+    double clampLimit, const aclTensor* gradX, const aclTensor* gradWeightOptional,
     uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**

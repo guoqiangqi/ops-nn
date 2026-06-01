@@ -106,9 +106,9 @@ static inline bool CheckShapeValid(const aclTensor* gradY, const aclTensor* x, c
 }
 
 aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* topkWeightOptional,
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
     const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
-    double clampValue, const aclTensor* gradX, const aclTensor* gradWeightOptional,
+    double clampLimit, const aclTensor* gradX, const aclTensor* gradWeightOptional,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_NULL(workspaceSize, return ACLNN_ERR_PARAM_NULLPTR);
@@ -133,9 +133,9 @@ aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
     auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     auto gradXContiguous = l0op::Contiguous(gradX, uniqueExecutor.get());
     
-    const aclTensor* topkWeightContiguous = nullptr;
-    if (topkWeightOptional != nullptr) {
-        topkWeightContiguous = l0op::Contiguous(topkWeightOptional, uniqueExecutor.get());
+    const aclTensor* weightContiguous = nullptr;
+    if (weightOptional != nullptr) {
+        weightContiguous = l0op::Contiguous(weightOptional, uniqueExecutor.get());
     }
     
     const aclTensor* yOriginContiguous = nullptr;
@@ -154,8 +154,8 @@ aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
     }
     
     auto [gradXOut, gradWeightOut] = l0op::SwigluGroupQuantGrad(
-        gradYContiguous, xContiguous, topkWeightContiguous, yOriginContiguous,
-        groupIndexContiguous, clampValue, uniqueExecutor.get());
+        gradYContiguous, xContiguous, weightContiguous, yOriginContiguous,
+        groupIndexContiguous, clampLimit, uniqueExecutor.get());
     
     CHECK_RET(gradXOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     

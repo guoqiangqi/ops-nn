@@ -33,13 +33,13 @@ BEGIN_TILING_DATA_DEF(SwigluGroupQuantGradTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, dim2H);
     TILING_DATA_FIELD_DEF(uint32_t, dimH);
     
-    TILING_DATA_FIELD_DEF(uint32_t, hasTopkWeight);
+    TILING_DATA_FIELD_DEF(uint32_t, hasWeight);
     TILING_DATA_FIELD_DEF(uint32_t, hasYOrigin);
     TILING_DATA_FIELD_DEF(uint32_t, hasGroupIndex);
-    TILING_DATA_FIELD_DEF(uint32_t, hasClamp);
+    TILING_DATA_FIELD_DEF(uint32_t, hasClampLimit);
     TILING_DATA_FIELD_DEF(uint32_t, needSplitH);
     
-    TILING_DATA_FIELD_DEF(float, clampValue);
+    TILING_DATA_FIELD_DEF(float, clampLimit);
     
     TILING_DATA_FIELD_DEF(uint32_t, groupNum);
     TILING_DATA_FIELD_DEF(uint32_t, truncValue);
@@ -60,8 +60,8 @@ struct SwigluGroupQuantGradCompileInfo {
     uint32_t totalCore = 1;
     uint32_t ubSize = 0;
     uint32_t inputDataByte = 4;
-    float clampValue = 0.0f;
-    uint32_t hasTopkWeight = 0;
+    float clampLimit = 0.0f;
+    uint32_t hasWeight = 0;
     uint32_t hasYOrigin = 0;
     uint32_t hasGroupIndex = 0;
     

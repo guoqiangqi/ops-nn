@@ -24,27 +24,27 @@ namespace ge {
 * @par Inputs:
 * @li grad_y: Gradient input tensor. Must be one of the following types: float32,float16,bfloat16, has format ND.
 * @li x: Forward pass input tensor. Must be one of the following types: float32,float16,bfloat16, has format ND.
-* @li topk_weight: Optional tensor. topk weight tensor. Type is float32, has format ND.
+* @li weight: Optional tensor. topk weight tensor. Type is float32, has format ND.
 * @li y_origin: Optional tensor. Forward pass output before quantization. 
         Must be one of the following types: float32,float16,bfloat16, has format ND.
 * @li group_index: Optional tensor. Group index tensor for dynamic quantization. Type is int64, has format ND.
 
 * @par Attributes:
-* @li clamp_value: Optional float. Clamp value for gradient mask, default is 0.0.
+* @li clamp_limit: Optional float. Clamp value for gradient mask, default is 0.0.
 
 * @par Outputs:
 * @li grad_x: Gradient of x tensor. Same type as input x, has format ND.
-* @li grad_weight: Optional output. Gradient of topk_weight tensor. Type is float32, has format ND.
+* @li grad_weight: Optional output. Gradient of weight tensor. Type is float32, has format ND.
 */
 REG_OP(SwigluGroupQuantGrad)
     .INPUT(grad_y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(topk_weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(y_origin, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OUTPUT(grad_weight, TensorType({DT_FLOAT}))
-    .ATTR(clamp_value, Float, 0.0)
+    .ATTR(clamp_limit, Float, 0.0)
     .OP_END_FACTORY_REG(SwigluGroupQuantGrad)
 }  // namespace ge
 

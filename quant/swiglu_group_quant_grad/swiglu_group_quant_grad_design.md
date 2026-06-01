@@ -3,7 +3,7 @@
 ## 1. 算子基本信息
 
 - **算子名称 (OpType)**: swigluGroupQuantGrad
-- **功能描述**: SwiGLU Group Dynamic Quant 的反向传播算子。计算量化前 SwiGLU 激活函数对输入 x 和可选权重 topk_weight 的梯度。支持分组模式下对非有效 token 的梯度截断，以及 clamp 操作导致的梯度掩码处理。
+- **功能描述**: SwiGLU Group Dynamic Quant 的反向传播算子。计算量化前 SwiGLU 激活函数对输入 x 和可选权重 weight 的梯度。支持分组模式下对非有效 token 的梯度截断，以及 clamp 操作导致的梯度掩码处理。
 - **计算公式**:
 
 **前向传播回顾**:
@@ -48,7 +48,7 @@ $$
 \text{silu\_grad}(x_0) = \text{sigmoid}(x_0) \times (1 + x_0 \times (1 - \text{sigmoid}(x_0)))
 $$
 
-**梯度计算（无 topk_weight）**:
+**梯度计算（无 weight）**:
 
 $$
 \text{grad\_}x_0 = \text{grad\_}y \times x_1 \times \text{silu\_grad}(x_0)
@@ -62,7 +62,7 @@ $$
 \text{grad\_}x = [\text{grad\_}x_0, \text{grad\_}x_1]
 $$
 
-**梯度计算（有 topk_weight）**:
+**梯度计算（有 weight）**:
 
 $$
 \text{grad\_weight} = \sum_{H} (\text{grad\_}y \times y_{\text{origin}}, \text{dim}=-1)
@@ -119,11 +119,11 @@ $$
 - **支持的数据类型**:
   - grad_y: float16 (half), bfloat16 (bfloat16_t), float32 (float)
   - x: float16, bfloat16, float32
-  - topk_weight: float32 (可选)
+  - weight: float32 (可选)
   - y_origin: float16, bfloat16, float32 (可选)
   - group_index: int64 (可选)
   - grad_x: float16, bfloat16, float32 (与 x 同类型)
-  - grad_weight: float32 (可选，仅当 topk_weight 存在时输出)
+  - grad_weight: float32 (可选，仅当 weight 存在时输出)
 - **支持的格式**: ND
 - **目标芯片**: 昇腾 950 (Ascend 950PR/950DT, A5 架构)
 
@@ -135,12 +135,12 @@ $$
 | --- | --- | --- | --- | --- |
 | grad_y | Input | float16 / bfloat16 / float32 | ND | [tokens, H] 或 [B, S, H]，反向传播的梯度输入 |
 | x | Input | float16 / bfloat16 / float32 | ND | [tokens, 2H] 或 [B, S, 2H]，前向传播的原始输入，最后一维必须为偶数 |
-| topk_weight | Optional Input | float32 | ND | [tokens, 1] 或 [B, S, 1]，与 grad_y 的 token 维度一致，可选的加权权重 |
+| weight | Optional Input | float32 | ND | [tokens, 1] 或 [B, S, 1]，与 grad_y 的 token 维度一致，可选的加权权重 |
 | y_origin | Optional Input | float16 / bfloat16 / float32 | ND | [tokens, H] 或 [B, S, H]，前向传播的原始输出 y（量化前），用于计算 grad_weight |
 | group_index | Optional Input | int64 | ND | [num_groups]，1 维向量，每个元素表示该 group 的 token 数量，用于分组截断 |
-| clamp_value | Attribute | float | - | 标量，默认 0.0；为 0 时不做 clamp 相关的梯度掩码处理 |
+| clamp_limit | Attribute | float | - | 标量，默认 0.0；为 0 时不做 clamp 相关的梯度掩码处理 |
 | grad_x | Output | float16 / bfloat16 / float32 | ND | [tokens, 2H] 或 [B, S, 2H]，x 的梯度，数据类型与 x 一致 |
-| grad_weight | Optional Output | float32 | ND | [tokens, 1] 或 [B, S, 1]，topk_weight 的梯度（仅当 topk_weight 存在时输出） |
+| grad_weight | Optional Output | float32 | ND | [tokens, 1] 或 [B, S, 1]，weight 的梯度（仅当 weight 存在时输出） |
 
 ---
 
@@ -154,7 +154,7 @@ $$
 | --- | --- | --- |
 | gradYGm | GM_ADDR grad_y | 反向梯度输入，shape [tokens, H] |
 | xGm | GM_ADDR x | 前向原始输入，shape [tokens, 2H] |
-| topkWeightGm | GM_ADDR topk_weight | 可选输入，shape [tokens, 1] |
+| weightGm | GM_ADDR weight | 可选输入，shape [tokens, 1] |
 | yOriginGm | GM_ADDR y_origin | 可选输入，shape [tokens, H]，用于计算 grad_weight |
 | groupIndexGm | GM_ADDR group_index | 可选输入，shape [num_groups] |
 | gradXGm | GM_ADDR grad_x | 输出梯度，shape [tokens, 2H] |
@@ -173,25 +173,25 @@ $$
 | sigmoidX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | sigmoid(x0) 结果 |
 | siluX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | silu(x0) 结果 |
 | siluGradX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | silu梯度结果 |
-| gradY0Buf | VECCALC | tileTokens × tileH × sizeof(float) | gradY 或 gradY * topkWeight |
+| gradY0Buf | VECCALC | tileTokens × tileH × sizeof(float) | gradY 或 gradY * weight |
 | gradX0Queue | VECOUT | tileTokens × tileH × sizeof(float) | x0 的梯度 |
 | gradX1Queue | VECOUT | tileTokens × tileH × sizeof(float) | x1 的梯度 |
-| topkQueue | VECIN | tileTokens × 1 × sizeof(float) | topkWeight（可选） |
+| topkQueue | VECIN | tileTokens × 1 × sizeof(float) | weight（可选） |
 | yOriginQueue | VECIN | tileTokens × tileH × sizeof(float) | yOrigin（可选） |
 | gradWeightQueue | VECOUT | tileTokens × 1 × sizeof(float) | gradWeight 输出（可选） |
 | groupQueue | VECIN | numGroups × sizeof(int64) 对齐 32B | groupIndex（可选） |
 | tmpBuf | VECCALC | tileTokens × tileH × sizeof(float) | 中间计算临时空间 |
-| maskX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | x0 clamp掩码（可选，hasClamp时） |
-| maskX1LeftBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1左边界clamp掩码（可选，hasClamp时） |
-| maskX1RightBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1右边界clamp掩码（可选，hasClamp时） |
-| maskX1Buf | VECCALC | tileTokens × tileH × sizeof(float) | x1最终clamp掩码（可选，hasClamp时） |
+| maskX0Buf | VECCALC | tileTokens × tileH × sizeof(float) | x0 clamp掩码（可选，hasClampLimit时） |
+| maskX1LeftBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1左边界clamp掩码（可选，hasClampLimit时） |
+| maskX1RightBuf | VECCALC | tileTokens × tileH × sizeof(float) | x1右边界clamp掩码（可选，hasClampLimit时） |
+| maskX1Buf | VECCALC | tileTokens × tileH × sizeof(float) | x1最终clamp掩码（可选，hasClampLimit时） |
 
 **UB 空间总量估算**（考虑Double Buffer）:
 
 **Double Buffer队列（实际占用 × BUFFER_NUM=2）**:
 - gradYQueue: `2 × tileTokens × tileH × sizeof(float)`
 - xQueue: `2 × tileTokens × 2 × tileH × sizeof(float) = 4 × tileTokens × tileH × sizeof(float)`
-- topkWeightQueue（可选）: `2 × tileTokens × sizeof(float)`
+- weightQueue（可选）: `2 × tileTokens × sizeof(float)`
 - yOriginQueue（可选）: `2 × tileTokens × tileH × sizeof(float)`
 
 **单Buffer队列**:
@@ -199,7 +199,7 @@ $$
 - VECOUT buffer (gradX0Queue, gradX1Queue): `2 × tileTokens × tileH × sizeof(float)`
 - gradWeightQueue（可选）: `1 × tileTokens × sizeof(float)`
 
-- **基础模式**（无clamp、无topkWeight）:
+- **基础模式**（无clamp、无weight）:
 
 $$
 \text{UB\_total} = (2 + 4 + 7 + 2) \times tileTokens \times tileH \times sizeof(float) = 15 \times tileTokens \times tileH \times sizeof(float)
@@ -211,7 +211,7 @@ $$
 \text{UB\_total\_clamp} = 19 \times tileTokens \times tileH \times sizeof(float)
 $$
 
-- **有topkWeight模式**（额外3个buffer，其中yOriginQueue和topkWeightQueue启用DB）:
+- **有weight模式**（额外3个buffer，其中yOriginQueue和weightQueue启用DB）:
 
 $$
 \text{UB\_total\_topk} = 15 + 2 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
@@ -223,7 +223,7 @@ $$
 \text{UB\_total\_topk} = 17 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
 $$
 
-- **完整模式**（clamp + topkWeight）:
+- **完整模式**（clamp + weight）:
 
 $$
 \text{UB\_total\_full} = 19 + 2 \times tileTokens \times tileH \times sizeof(float) + 3 \times tileTokens \times sizeof(float)
@@ -252,18 +252,18 @@ $$
   
   tileH ≤ UB_available / (19 × 4) = 235520 / 76 ≈ **3099**
 
-- **有topkWeight模式**:
+- **有weight模式**:
   
   tileH ≤ (UB_available - 3 × 4) / (17 × 4) = (235520 - 12) / 68 ≈ **3463**
 
-- **完整模式（clamp + topkWeight）**:
+- **完整模式（clamp + weight）**:
   
   tileH ≤ (UB_available - 3 × 4) / (21 × 4) = (235520 - 12) / 84 ≈ **2806**
 
 **结论**:
 - 基础模式最大 H ≈ 3925，超过此值需 H 维度切分
 - clamp 模式最大 H ≈ 3099
-- topkWeight 模式最大 H ≈ 3463
+- weight 模式最大 H ≈ 3463
 - 完整模式最大 H ≈ 2806，最严格场景
 
 **实际tileH切分阈值**:
@@ -276,7 +276,7 @@ $$
 
 ```mermaid
 flowchart TD
-    A[输入: gradY, x, topkWeight?, yOrigin?, groupIndex?] --> A1{groupIndex != None?}
+    A[输入: gradY, x, weight?, yOrigin?, groupIndex?] --> A1{groupIndex != None?}
     A1 -- Yes --> A2[计算trunc = sum groupIndex]
     A2 --> A3[分核: 只处理有效token 0~trunc-1]
     A3 --> A4[初始化: 无效token输出置0]
@@ -285,7 +285,7 @@ flowchart TD
     A5 --> B
     B --> C[Cast to float32]
     C --> D[Split: x拆分为x0和x1]
-    D --> E{clampValue != 0?}
+    D --> E{clampLimit != 0?}
     E -- Yes --> F[保存x0Truncated和x1Truncated]
     F --> G[对x0和x1执行clamp操作]
     E -- No --> H[跳过clamp保存]
@@ -293,16 +293,16 @@ flowchart TD
     H --> I
     I --> J[计算siluX0 = x0 * sigmoidX0]
     J --> K[计算siluGradX0 = sigmoidX0 * 1 + x0 * 1 - sigmoidX0]
-    K --> L{topkWeight != None?}
+    K --> L{weight != None?}
     L -- Yes --> M[计算gradWeight = ReduceSum gradY * yOrigin dim=-1]
-    M --> N[gradY0 = gradY * topkWeight]
+    M --> N[gradY0 = gradY * weight]
     L -- No --> O[gradY0 = gradY]
     N --> P[计算gradX0 = gradY0 * x1 * siluGradX0]
     O --> P
     P --> Q[计算gradX1 = gradY0 * siluX0]
-    Q --> R{clampValue != 0?}
-    R -- Yes --> S[生成掩码: maskX0 = x0Truncated < clampValue]
-    S --> T[生成掩码: maskX1 = -clampValue < x1Truncated < clampValue]
+    Q --> R{clampLimit != 0?}
+    R -- Yes --> S[生成掩码: maskX0 = x0Truncated < clampLimit]
+    S --> T[生成掩码: maskX1 = -clampLimit < x1Truncated < clampLimit]
     T --> U[应用掩码: gradX0 *= maskX0, gradX1 *= maskX1]
     R -- No --> Z[Concat: gradX = cat gradX0, gradX1]
     U --> Z
@@ -318,10 +318,10 @@ flowchart TD
 - 使用 `Cast` 将 fp16/bf16 输入转为 float32
 - 使用偏移地址或 `Copy` 指令将 x 拆分为 x0（前 H 元素）和 x1（后 H 元素）
 
-**Step 4-6: Clamp 处理（若 clampValue != 0）**
+**Step 4-6: Clamp 处理（若 clampLimit != 0）**
 
 - 保存原始 x0Truncated 和 x1Truncated 用于后续掩码计算
-- 使用 `Mins(x0, x0, clampValue)` 和 `Maxs(x1, x1, -clampValue)` + `Mins(x1, x1, clampValue)` 对 x0 和 x1 执行 clamp 操作
+- 使用 `Mins(x0, x0, clampLimit)` 和 `Maxs(x1, x1, -clampLimit)` + `Mins(x1, x1, clampLimit)` 对 x0 和 x1 执行 clamp 操作
 
 **Step 7-9: SiLU 相关计算**
 
@@ -329,20 +329,20 @@ flowchart TD
 - `Mul(siluX0, x0, sigmoidX0)` → silu(x0)
 - `Subs(tmp, 1.0, sigmoidX0)` → `Muls(tmp, tmp, x0)` → `Adds(tmp, tmp, 1.0)` → `Mul(siluGradX0, sigmoidX0, tmp)` 即 siluGrad(x0)
 
-**Step 10-12: topkWeight 相关（若存在）**
+**Step 10-12: weight 相关（若存在）**
 
 - `Mul(tmp, gradY, yOrigin)` → `ReduceSum(gradWeight, tmp, H)` 沿最后一维求和
-- `Mul(gradY0, gradY, topkWeight)` 注意 topkWeight 为 [tokens, 1] 需广播
+- `Mul(gradY0, gradY, weight)` 注意 weight 为 [tokens, 1] 需广播
 
 **Step 13-14: 梯度计算**
 
 - `Mul(gradX0, gradY0, x1)` → `Mul(gradX0, gradX0, siluGradX0)`
 - `Mul(gradX1, gradY0, siluX0)`
 
-**Step 15-16: Clamp 梯度掩码（若 clampValue != 0）**
+**Step 15-16: Clamp 梯度掩码（若 clampLimit != 0）**
 
-- `Compare(maskX0, x0Truncated, clampValue, CMP_LT)` 生成布尔掩码
-- `Compare(maskX1Left, x1Truncated, -clampValue, CMP_GT)` + `Compare(maskX1Right, x1Truncated, clampValue, CMP_LT)` → `And(maskX1, maskX1Left, maskX1Right)`
+- `Compare(maskX0, x0Truncated, clampLimit, CMP_LT)` 生成布尔掩码
+- `Compare(maskX1Left, x1Truncated, -clampLimit, CMP_GT)` + `Compare(maskX1Right, x1Truncated, clampLimit, CMP_LT)` → `And(maskX1, maskX1Left, maskX1Right)`
 - `Mul(gradX0, gradX0, maskX0)` 和 `Mul(gradX1, gradX1, maskX1)` 应用掩码
 
 **Step 17-18: groupIndex 优化处理（若 groupIndex != None）**
@@ -459,14 +459,14 @@ BEGIN_TILING_DATA_DEF(SwigluGroupQuantGradTilingData)
     TILING_DATA_FIELD_DEF(int64_t, dimH);              // 输出最后一维大小 (H)
 
     // 模式标志
-    TILING_DATA_FIELD_DEF(int64_t, hasTopkWeight);     // 1=有 topkWeight, 0=无
+    TILING_DATA_FIELD_DEF(int64_t, hasWeight);     // 1=有 weight, 0=无
     TILING_DATA_FIELD_DEF(int64_t, hasYOrigin);        // 1=有 yOrigin, 0=无
     TILING_DATA_FIELD_DEF(int64_t, hasGroupIndex);     // 1=有 groupIndex, 0=无
-    TILING_DATA_FIELD_DEF(int64_t, hasClamp);          // 1=clampValue!=0, 0=不做 clamp
+    TILING_DATA_FIELD_DEF(int64_t, hasClampLimit);          // 1=clampLimit!=0, 0=不做 clamp
     TILING_DATA_FIELD_DEF(int64_t, needSplitH);        // 1=需要切分H维度, 0=不需要
 
     // 属性参数
-    TILING_DATA_FIELD_DEF(float, clampValue);          // clamp 值
+    TILING_DATA_FIELD_DEF(float, clampLimit);          // clamp 值
 
     // 分组信息
     TILING_DATA_FIELD_DEF(int64_t, groupNum);          // group 数量（可选）
@@ -695,7 +695,7 @@ $$
 ### 5.5 数据类型约束
 
 - **输入数据类型一致性**: gradY 和 x 必须为相同数据类型
-- **topkWeight 类型**: 必须为 float32
+- **weight 类型**: 必须为 float32
 - **yOrigin 类型**: 与 gradY 和 x 可不同，但必须为 float16/bfloat16/float32
 - **groupIndex 类型**: 必须为 int64
 - **输出数据类型**: gradX 与输入 x 同类型，gradWeight 为 float32
@@ -703,9 +703,9 @@ $$
 
 ### 5.6 边界值处理
 
-- **clampValue = 0**: 跳过 clamp 相关的梯度掩码处理
-- **topkWeight 不存在**: gradY0 = gradY，不计算 gradWeight
-- **yOrigin 不存在**: 当 topkWeight 存在时需要 yOrigin 计算 gradWeight，否则报错
+- **clampLimit = 0**: 跳过 clamp 相关的梯度掩码处理
+- **weight 不存在**: gradY0 = gradY，不计算 gradWeight
+- **yOrigin 不存在**: 当 weight 存在时需要 yOrigin 计算 gradWeight，否则报错
 - **groupIndex 不存在**: 处理所有 token，无截断
 - **groupIndex 存在但 trunc = 0**: 所有 token 输出置 0
 - **数值稳定性**: 
@@ -738,25 +738,25 @@ $$
 - **具体实现步骤**:
   1. 将 gradY 转为 float32
   2. 拆分 x 为 x0 和 x1
-  3. 对 x0 和 x1 执行 clamp（若 clampValue != 0）
+  3. 对 x0 和 x1 执行 clamp（若 clampLimit != 0）
   4. 计算 sigmoid(x0) 和 silu(x0) = x0 * sigmoid(x0)
   5. 计算 siluGrad(x0) = sigmoid(x0) * (1 + x0 * (1 - sigmoid(x0)))
-  6. 计算 gradY0（若有 topkWeight 则乘以 topkWeight）
+  6. 计算 gradY0（若有 weight 则乘以 weight）
   7. 计算 gradX0 = gradY0 * x1 * siluGrad(x0)
   8. 计算 gradX1 = gradY0 * silu(x0)
-  9. 应用 clamp 梯度掩码（若 clampValue != 0）
-  10. 计算 gradWeight（若 topkWeight 存在）
+  9. 应用 clamp 梯度掩码（若 clampLimit != 0）
+  10. 计算 gradWeight（若 weight 存在）
   11. 应用 groupIndex 截断（若存在）
   12. 拼接 gradX0 和 gradX1 为 gradX
   13. 转换回原始数据类型
 
 ### 6.4 测试场景矩阵
 
-| 场景 | gradY shape | x shape | clampValue | topkWeight | yOrigin | groupIndex | H |
+| 场景 | gradY shape | x shape | clampLimit | weight | yOrigin | groupIndex | H |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 基本场景 | [128, 1024] | [128, 2048] | 0 | None | None | None | 1024 |
 | 带 clamp | [64, 1024] | [64, 2048] | 7.0 | None | None | None | 1024 |
-| 带 topkWeight | [32, 1024] | [32, 2048] | 0 | [32, 1] | [32, 1024] | None | 1024 |
+| 带 weight | [32, 1024] | [32, 2048] | 0 | [32, 1] | [32, 1024] | None | 1024 |
 | 带 groupIndex | [128, 1024] | [128, 2048] | 0 | None | None | [4] | 1024 |
 | 全功能组合 | [256, 1024] | [256, 2048] | 7.0 | [256, 1] | [256, 1024] | [8] | 1024 |
 | 3D 输入 | [2, 64, 1024] | [2, 64, 2048] | 0 | None | None | None | 1024 |
@@ -767,7 +767,7 @@ $$
 
 ### 6.5 验证脚本
 
-- **gen_data.py**: 生成 gradY、x、topkWeight、yOrigin、groupIndex 的随机输入数据及 CPU golden 输出
+- **gen_data.py**: 生成 gradY、x、weight、yOrigin、groupIndex 的随机输入数据及 CPU golden 输出
 - **gen_tiling.py**: 生成 Tiling 数据二进制文件
 - **compare.py**: 对比 NPU 输出与 CPU golden，计算误差统计（max abs error, mean rel error）
 - **验证流程**:
@@ -789,9 +789,9 @@ $$
 | Pipe 初始化 | `pipe.InitBuffer(queue, BUFFER_NUM, size)` | 初始化队列和buffer | Double Buffer流水线 |
 | Pipe 同步 | `pipe.Barrier()` | 流水线同步点 | 必须在CopyOut前调用 |
 | 输入 Cast | `Cast(dst, src, RoundMode::CAST_NONE, count)` | fp16/bf16 → float32 | VEC向量指令 |
-| Clamp x0 上界 | `Mins(dst, src, clampValue, count)` | x0 = min(x0, clampValue) | 标量向量操作 |
-| Clamp x1 上界 | `Mins(dst, src, clampValue, count)` | x1 = min(x1, clampValue) | 标量向量操作 |
-| Clamp x1 下界 | `Maxs(dst, src, -clampValue, count)` | x1 = max(x1, -clampValue) | 标量向量操作 |
+| Clamp x0 上界 | `Mins(dst, src, clampLimit, count)` | x0 = min(x0, clampLimit) | 标量向量操作 |
+| Clamp x1 上界 | `Mins(dst, src, clampLimit, count)` | x1 = min(x1, clampLimit) | 标量向量操作 |
+| Clamp x1 下界 | `Maxs(dst, src, -clampLimit, count)` | x1 = max(x1, -clampLimit) | 标量向量操作 |
 | SiLU: Exp | `Exp(dst, src, count)` | tmp = exp(-x0) | VEC向量指令 |
 | SiLU: Adds | `Adds(dst, src, 1.0, count)` | tmp = 1 + exp(-x0) | 标量向量操作 |
 | SiLU: Div | `Div(dst, (float)1.0, tmp, count)` | sigmoid(x0) = 1 / tmp | 标量除法 |
@@ -925,12 +925,12 @@ class SwigluGroupQuantGrad {
     TBuf<QuePosition::VECCALC> gradY0Buf;       // gradY0（加权后）
     TBuf<QuePosition::VECCALC> tmpBuf;          // 临时计算buffer
     
-    // 可选队列（topkWeight存在时）
-    TQue<QuePosition::VECIN, 1> topkWeightQueue;
+    // 可选队列（weight存在时）
+    TQue<QuePosition::VECIN, 1> weightQueue;
     TQue<QuePosition::VECIN, 1> yOriginQueue;
     TQue<QuePosition::VECOUT, 1> gradWeightQueue;
     
-    // Clamp专用buffer（hasClamp时）
+    // Clamp专用buffer（hasClampLimit时）
     TBuf<QuePosition::VECCALC> x0TruncatedBuf;
     TBuf<QuePosition::VECCALC> x1TruncatedBuf;
 };
@@ -960,12 +960,12 @@ __aicore__ inline void Process() {
             Copy(x0Buf.Get(), xLocal, computeSize);
             Copy(x1Buf.Get(), xLocal[computeSize], computeSize);
             
-            // Clamp处理（若hasClamp）
-            if (hasClamp) {
+            // Clamp处理（若hasClampLimit）
+            if (hasClampLimit) {
                 Copy(x0TruncatedBuf.Get(), x0Buf.Get(), computeSize);
-                Mins(x0Buf.Get(), x0Buf.Get(), clampValue, computeSize);
-                Maxs(x1Buf.Get(), x1Buf.Get(), -clampValue, computeSize);
-                Mins(x1Buf.Get(), x1Buf.Get(), clampValue, computeSize);
+                Mins(x0Buf.Get(), x0Buf.Get(), clampLimit, computeSize);
+                Maxs(x1Buf.Get(), x1Buf.Get(), -clampLimit, computeSize);
+                Mins(x1Buf.Get(), x1Buf.Get(), clampLimit, computeSize);
             }
             
             // SiLU梯度计算
@@ -973,16 +973,16 @@ __aicore__ inline void Process() {
             
             // gradY0计算（加权）
             Copy(gradY0Buf.Get(), gradYLocal, computeSize);
-            if (hasTopkWeight) {
+            if (hasWeight) {
                 Mul(gradY0Buf.Get(), gradY0Buf.Get(), 
-                    topkWeightQueue.DeQue(), computeSize);
+                    weightQueue.DeQue(), computeSize);
             }
             
             // 梯度计算
             ComputeGradX(computeSize);
             
-            // Clamp掩码（若hasClamp）
-            if (hasClamp) {
+            // Clamp掩码（若hasClampLimit）
+            if (hasClampLimit) {
                 ApplyClampMask(computeSize);
             }
             
@@ -1001,7 +1001,7 @@ __aicore__ inline void Process() {
 
 ```cpp
 extern "C" __global__ __aicore__ void swiglu_group_quant_grad(
-    GM_ADDR gradY, GM_ADDR x, GM_ADDR topkWeight,
+    GM_ADDR gradY, GM_ADDR x, GM_ADDR weight,
     GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
     GM_ADDR gradWeight, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -1052,11 +1052,11 @@ __aicore__ inline void ComputeSiLUGrad(uint32_t computeSize) {
 ```cpp
 __aicore__ inline void ApplyClampMask(uint32_t computeSize) {
     // 生成掩码
-    Compare(maskX0Buf.Get(), x0TruncatedBuf.Get(), clampValue, 
+    Compare(maskX0Buf.Get(), x0TruncatedBuf.Get(), clampLimit, 
             CMPMODE::LT, computeSize);
-    Compare(maskX1LeftBuf.Get(), x1TruncatedBuf.Get(), -clampValue,
+    Compare(maskX1LeftBuf.Get(), x1TruncatedBuf.Get(), -clampLimit,
             CMPMODE::GT, computeSize);
-    Compare(maskX1RightBuf.Get(), x1TruncatedBuf.Get(), clampValue,
+    Compare(maskX1RightBuf.Get(), x1TruncatedBuf.Get(), clampLimit,
             CMPMODE::LT, computeSize);
     And(maskX1Buf.Get(), maskX1LeftBuf.Get(), maskX1RightBuf.Get(), computeSize);
     
@@ -1079,10 +1079,10 @@ __aicore__ inline void ApplyClampMask(uint32_t computeSize) {
 | 1 | SiLU 梯度数值稳定性 | exp(-x0) 对大正值可能溢出 float32 范围 | 使用 sigmoid(x) * (1 + x * (1 - sigmoid(x))) 公式，避免直接计算 exp |
 | 2 | 大 H 模式性能 | 当 H > 2048 时，需要切分 H 维度，可能导致核内循环开销增加 | 优化 H-tile 的循环顺序，优先处理 token-tile 再处理 H-tile |
 | 3 | groupIndex 截断实现 | 无效 token 输出置 0 的实现方式（初始化 vs 单独处理） | 建议在 kernel 启动前使用 memset 初始化输出为 0，性能更好 |
-| 4 | gradWeight 计算 | topkWeight 存在时需要 yOrigin 计算 gradWeight，但 yOrigin 可能为 None | 在 ACL NN 接口层检查：若 topkWeight 存在但 yOrigin 为 None，报错 |
+| 4 | gradWeight 计算 | weight 存在时需要 yOrigin 计算 gradWeight，但 yOrigin 可能为 None | 在 ACL NN 接口层检查：若 weight 存在但 yOrigin 为 None，报错 |
 | 5 | Double Buffer 效率 | 多个 buffer 使用 Double Buffer，可能导致 UB 空间紧张 | 根据实际 UB 容量动态调整 tileTokens 和 tileH，避免 UB 不足 |
 | 6 | 非对齐尾部处理 | H 维度非对齐、token 维度非对齐的尾部处理复杂度 | 使用 DataCopyPad 的 pad 功能简化处理，确保正确性和性能 |
-| 7 | topkWeight 广播 | topkWeight shape 为 [tokens, 1]，需广播到 [tokens, H] | 使用 Muls 逐行乘法，或准备 UB buffer 存储广播后的数据 |
+| 7 | weight 广播 | weight shape 为 [tokens, 1]，需广播到 [tokens, H] | 使用 Muls 逐行乘法，或准备 UB buffer 存储广播后的数据 |
 | 8 | 输入数据类型一致性 | gradY 和 x 必须同类型，但 yOrigin 类型可不同 | 在 ACL NN 接口层检查数据类型一致性，确保正确性 |
 | 9 | 精度验证标准 | 反向传播的精度验证标准可能因应用场景不同而变化 | 建议使用相对误差 ≤ 3% 作为初始标准，后续可根据实际需求调整 |
 | 10 | workspace 需求 | 当前设计无需 workspace，但大 H 模式可能需要临时存储 | 评估大 H 模式是否需要 workspace 存储中间结果，避免 UB 空间不足 |

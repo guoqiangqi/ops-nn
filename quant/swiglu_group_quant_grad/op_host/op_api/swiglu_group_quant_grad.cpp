@@ -20,18 +20,18 @@ namespace l0op {
 OP_TYPE_REGISTER(SwigluGroupQuantGrad);
 
 std::tuple<aclTensor*, aclTensor*> SwigluGroupQuantGrad(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* topkWeightOptional,
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
     const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
-    double clampValue, aclOpExecutor* executor)
+    double clampLimit, aclOpExecutor* executor)
 {
-    L0_DFX(SwigluGroupQuantGrad, gradY, x, topkWeightOptional, yOriginOptional, groupIndexOptional, clampValue);
+    L0_DFX(SwigluGroupQuantGrad, gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimit);
     
     auto gradXOut = executor->AllocTensor(x->GetStorageShape(), x->GetViewShape(),
         x->GetDataType(), x->GetStorageFormat(), x->GetOriginalFormat());
     
     aclTensor* gradWeightOut = nullptr;
-    if (topkWeightOptional != nullptr) {
-        Shape gradWeightShape = topkWeightOptional->GetViewShape();
+    if (weightOptional != nullptr) {
+        Shape gradWeightShape = weightOptional->GetViewShape();
         gradWeightOut = executor->AllocTensor(gradWeightShape, DataType::DT_FLOAT, Format::FORMAT_ND);
     }
     
@@ -44,9 +44,9 @@ std::tuple<aclTensor*, aclTensor*> SwigluGroupQuantGrad(
     
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         SwigluGroupQuantGrad,
-        OP_INPUT(gradY, x, topkWeightOptional, yOriginOptional, groupIndexOptional),
+        OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
         OP_OUTPUT(gradXOut, gradWeightOut),
-        OP_ATTR(clampValue));
+        OP_ATTR(clampLimit));
     
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SwigluGroupQuantGrad launch kernel failed.");
