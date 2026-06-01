@@ -48,7 +48,7 @@ static std::map<ge::Format, std::string> formatToStrTab = {
     {ge::FORMAT_NCDHW, "NCDHW"}, {ge::FORMAT_NC1HWC0, "NC1HWC0"},
     {ge::FORMAT_ND, "ND"}, {ge::FORMAT_FRACTAL_Z_C04, "FRACTAL_Z_C04"},
     {ge::FORMAT_FRACTAL_Z, "FRACTAL_Z"},
-    {ge::FORMAT_FRACTAL_Z, "FRACTAL_Z_3D"}
+    {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}
 };
 
 static std::map<ge::Format, ConvFormat> formatMap = {
