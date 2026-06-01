@@ -49,6 +49,7 @@ protected:
     double GetL2BW() const;
     double GetCoreFreq() const;
     void GetRebalanceStep(uint64_t leftL1Size);
+    bool AnalyseSlidingWinInfo() override; // GetRebalanceBlock发生在AnalyseFullLoadInfo后，仅支持非全载场景
 
 private:
     bool CalL1Tiling3510();
