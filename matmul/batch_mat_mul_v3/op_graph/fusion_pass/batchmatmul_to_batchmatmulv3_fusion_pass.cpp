@@ -15,10 +15,11 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
+#include "common/op_host/math_util.h"
 #include "es_nn_ops.h"
-#include "ge/ge_utils.h"
 
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
@@ -28,8 +29,17 @@ using namespace ge::fusion;
 using namespace fe;
 
 namespace ops {
-
 namespace {
+
+#define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
+    static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
+    do {                                                                                                         \
+        if (condition) {                                                                                         \
+            log_func;                                                                                            \
+            return_expr;                                                                                         \
+        }                                                                                                        \
+    } while (0)
+
 constexpr char kPassName[] = "BatchMatMulToBatchMatmulV3FusionPass";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
@@ -53,19 +63,25 @@ constexpr int kBaseNodeNum = 2;
 const std::vector<uint64_t> kSupportNd2nzGm2l0Without32b = {64, 96, 128, 160, 192, 224, 256, 384};
 
 const std::vector<std::string> kWhitelist = {
+    // fp16 whitelist
     "1_1_1_5120_1024_73_1_1_1_5120_73_8_0_0_0_1_20", "1_1_1_5120_73_1024_1_1_1_5120_1024_8_0_0_0_1_20",
     "1_1_1_256_4096_8_1_1_1_256_8_73_0_0_0_1_20", "1_1_1_256_1024_73_1_1_1_256_73_8_0_0_0_1_20",
     "1_1_1_256_256_73_1_1_1_256_73_8_0_0_0_1_20", "1_1_1_256_73_256_1_1_1_256_256_8_0_0_0_1_20",
     "1_1_1_256_73_8_1_1_1_256_8_64_0_0_0_1_20", "1_1_1_256_64_73_1_1_1_256_73_8_0_0_0_1_20",
-    "1_1_1_256_64_73_1_1_1_256_64_8_1_0_0_27_20", "1_1_1_256_64_73_1_1_1_256_64_8_1_0_0_27_20",
+    // bf16 whitelist
+    "1_1_1_256_64_73_1_1_1_256_73_8_0_0_0_27_20", "1_1_1_256_64_73_1_1_1_256_64_8_1_0_0_27_20",
     "1_1_1_256_256_73_1_1_1_256_73_8_0_0_0_27_20", "1_1_1_256_256_73_1_1_1_256_256_8_1_0_0_27_20",
     "1_1_1_256_1024_73_1_1_1_256_73_8_0_0_0_27_20", "1_1_1_256_1024_73_1_1_1_256_1024_8_1_0_0_27_20",
     "1_1_1_5120_1024_73_1_1_1_5120_73_8_0_0_0_27_20", "1_1_1_5120_1024_73_1_1_1_5120_1_73_0_1_0_27_20",
     "1_1_1_5120_1024_73_1_1_1_5120_1024_8_1_0_0_27_20",
+    // for test(fp32)
     "1_1_1_2400_1024_300_1_1_1_2400_300_128_0_0_0_0_20", "1_1_1_1_1024_300_1_1_1_1_300_128_0_0_1_0_20",
+    // jd百亿补贴，shape过小且左右矩阵差距大，无法泛化放开
     "1_1_1_128_1523_4_1_1_1_128_1_4_0_1_0_0_24", "1_1_1_128_1523_4_1_1_1_128_1_4_0_1_0_0_20",
+    // 生成式网络case，多batch模板，当前不开放
     "1_1_1_1024_211_211_1_1_1_1024_211_32_0_0_0_0_24", "1_1_1_1024_211_211_1_1_1_1024_32_211_0_1_0_0_24",
     "1_1_1_1024_211_211_1_1_1_1024_211_32_0_0_0_0_20", "1_1_1_1024_211_211_1_1_1_1024_32_211_0_1_0_0_20",
+    // for MOE
     "1_1_1_2048_83_6_1_1_1_2048_6_6_0_0_0_1_24", "1_1_1_2048_83_6_1_1_1_2048_83_6_1_0_0_1_24",
     "1_1_1_2048_83_6_1_1_1_2048_6_6_0_1_0_1_24", "1_1_1_1500_1_512_1_1_1_1500_512_128_0_0_0_0_24",
     "1_1_1_1500_1_128_1_1_1_1500_512_128_0_1_0_0_24", "1_1_1_2048_1_16_1_1_1_2048_30_16_0_1_0_1_24",
@@ -73,62 +89,58 @@ const std::vector<std::string> kWhitelist = {
     "1_1_1_2048_1_16_1_1_1_2048_60_16_0_1_0_1_24"
 };
 
-struct BatchMatmulShapeInfo {
-    std::string shapeStr = "";
-    uint64_t l1Size = 512UL * 1024UL;
-    uint64_t l2Size = 192UL * 1024UL * 1024UL;
-    int32_t dtypeFlag = 0;
-    bool haveBias = false;
-    bool transX1 = false;
-    bool transX2 = false;
-    bool notFp16 = false;
-    bool notBf16 = false;
-    bool isDynamic = false;
-    bool notNdFormat = false;
-    bool notFp32 = false;
-    bool nd2nzA = false;
-    bool nd2nzB = false;
-};
-
-struct BatchMatmulShapeDtypeInfo {
-    int64_t mDim = 1;
-    int64_t kDim = 1;
-    int64_t nDim = 1;
-    int64_t dtypeASize = 2;
-    int64_t dtypeBSize = 2;
-    int64_t dtypeCSize = 2;
-    int64_t innerA = 1;
-    int64_t innerB = 1;
-};
-
-int64_t CeilAlign(int64_t value, int64_t align)
-{
-    return ((value + align - 1) / align) * align;
-}
-
-uint64_t CeilAlignU(uint64_t value, uint64_t align)
-{
-    return ((value + align - 1) / align) * align;
-}
-
-int64_t FloorDiv(int64_t a, int64_t b)
-{
-    return a / b;
-}
-
-uint64_t FloorDivU(uint64_t a, uint64_t b)
-{
-    return a / b;
-}
-
-uint64_t FloorAlign(uint64_t value, uint64_t align)
-{
-    return (value / align) * align;
-}
-
 int64_t GetDataTypeSize(DataType dtype)
 {
     return static_cast<int64_t>(ge::GetSizeByDataType(dtype));
+}
+
+bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node)
+{
+    int64_t opImplModeEnum = 0;
+    if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_op_impl_mode_enum", opImplModeEnum) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _op_impl_mode_enum failed."), return false);
+    } else {
+        OPS_LOG_W(kPassName, "Get _op_impl_mode_enum failed.");
+    }
+
+    AscendString userLabel;
+    if (matchedNode.GetAttr("_user_stream_label", userLabel) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_label", userLabel) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _user_stream_label failed."), return false);
+    }
+
+    AscendString streamPriority;
+    if (matchedNode.GetAttr("_user_stream_priority", streamPriority) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_priority", streamPriority) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _user_stream_priority failed."), return false);
+    }
+
+    AscendString scopeId;
+    if (matchedNode.GetAttr("_super_kernel_scope", scopeId) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_scope", scopeId) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _super_kernel_scope failed."), return false);
+    }
+
+    AscendString optionsValue;
+    if (matchedNode.GetAttr("_super_kernel_options", optionsValue) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_options", optionsValue) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _super_kernel_options failed."), return false);
+    }
+
+    AscendString aicoreNum;
+    if (matchedNode.GetAttr("_op_aicore_num", aicoreNum) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_op_aicore_num", aicoreNum) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _op_aicore_num failed."), return false);
+    }
+
+    AscendString vectorCoreNum;
+    if (matchedNode.GetAttr("_op_vectorcore_num", vectorCoreNum) == GRAPH_SUCCESS) {
+        FUSION_PASS_CHECK(v3Node.SetAttr("_op_vectorcore_num", vectorCoreNum) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set _op_vectorcore_num failed."), return false);
+    }
+
+    return true;
 }
 
 int64_t GetBatchAllDim(const Shape& shape)
@@ -151,9 +163,7 @@ bool IsL1FullLoad(const TensorDesc& x1, const TensorDesc& x2,
     const int64_t bBatch = GetBatchAllDim(shapeX2);
     const bool aNoBatch = aBatch <= 1L;
     const bool bNoBatch = bBatch <= 1L;
-    if (aNoBatch == bNoBatch) {
-        return false;
-    }
+    FUSION_PASS_CHECK(aNoBatch == bNoBatch, OPS_LOG_I(kPassName, "aBatch[%ld], bBatch[%ld]", aBatch, bBatch), return false);
     const int64_t c0 = kBlockByteSize / shapeDtypeInfo.dtypeASize;
     auto getMatrixArea = [c0](int64_t batch, const Shape& shape, int64_t dtypeSize) -> uint64_t {
         const size_t dimNum = shape.GetDimNum();
@@ -164,6 +174,7 @@ bool IsL1FullLoad(const TensorDesc& x1, const TensorDesc& x2,
     const uint64_t aSize = getMatrixArea(aBatch, shapeX1, shapeDtypeInfo.dtypeASize);
     const uint64_t bSize = getMatrixArea(bBatch, shapeX2, shapeDtypeInfo.dtypeBSize);
     const uint64_t l1Size = shapeInfo.l1Size;
+    OPS_LOG_I(kPassName, "aSize[%lu], bSize[%lu], l1Size[%lu], coreNum[%i]", aSize, bSize, l1Size, coreNum);
     bool isAL1FullLoad = (shapeDtypeInfo.innerB != c0 && (aNoBatch && (aSize * kNumTwo <= l1Size) &&
         (bSize >= l1Size * static_cast<uint64_t>(coreNum) || bBatch >= 4L * coreNum)));
     bool isBL1FullLoad = (shapeDtypeInfo.innerA != c0 && (bNoBatch && (bSize * kNumTwo <= l1Size) &&
@@ -296,16 +307,15 @@ bool CheckHitMultiBatchUnAligned(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, Batc
 
 bool CheckHitMultiBatch(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, uint64_t batchCNum, int coreNum, uint64_t l1Size)
 {
-    uint64_t shapeM = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.mDim), kBlockCube);
-    uint64_t shapeN = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.nDim), kBlockCube);
-    uint64_t shapeK = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.kDim), kBlockCube);
-    uint64_t iterBatch = FloorDivU(l1Size, ((shapeM * shapeK + shapeK * shapeN) * shapeDtypeInfo.dtypeASize));
-    if (iterBatch > FloorAlign(static_cast<uint64_t>(UINT32_MAX), kBasicAlign16)) {
-        return false;
-    }
-    uint64_t preCoreBatch = FloorDivU(batchCNum, static_cast<uint64_t>(coreNum));
+    uint64_t shapeM = CeilAlign(shapeDtypeInfo.mDim, kBlockCube);
+    uint64_t shapeN = CeilAlign(shapeDtypeInfo.nDim, kBlockCube);
+    uint64_t shapeK = CeilAlign(shapeDtypeInfo.kDim, kBlockCube);
+    uint64_t iterBatch = FloorDiv(l1Size, ((shapeM * shapeK + shapeK * shapeN) * shapeDtypeInfo.dtypeASize));
+    FUSION_PASS_CHECK(iterBatch > FloorAlign(static_cast<uint64_t>(UINT32_MAX), kBasicAlign16),
+                  OPS_LOG_I(kPassName, "iterBatch size is greater than floorAlign(UINT32_MAX, 16) or less than 0"), return false);
+    uint64_t preCoreBatch = FloorDiv(batchCNum, static_cast<uint64_t>(coreNum));
     iterBatch = std::max(std::min(iterBatch, preCoreBatch), 1UL);
-    uint64_t loopIndex = FloorDivU(batchCNum, iterBatch);
+    uint64_t loopIndex = FloorDiv(batchCNum, iterBatch);
     return (iterBatch > 1 && loopIndex > coreNum * kMultiBatchThres);
 }
 
@@ -315,16 +325,16 @@ bool CheckHitMultiBatchAL1FullLoad(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, co
     if ((x1.GetDataType() != DT_FLOAT || x2.GetDataType() != DT_FLOAT) || shapeDtypeInfo.mDim != 1) {
         return false;
     }
-    uint64_t shapeM = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.mDim), kBlockCube);
-    uint64_t shapeN = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.nDim), kBlockCube);
-    uint64_t shapeK = CeilAlignU(static_cast<uint64_t>(shapeDtypeInfo.kDim), kBlockCube);
+    uint64_t shapeM = CeilAlign(shapeDtypeInfo.mDim, kBlockCube);
+    uint64_t shapeN = CeilAlign(shapeDtypeInfo.nDim, kBlockCube);
+    uint64_t shapeK = CeilAlign(shapeDtypeInfo.kDim, kBlockCube);
     uint64_t maxElements = 131008;
     uint64_t bBatch = maxElements / (shapeM * shapeK + shapeK * shapeN);
     if (bBatch != 1UL) {
         return false;
     }
     uint64_t aBatch = (maxElements - (shapeK * shapeN)) / (shapeM * shapeK);
-    uint64_t preCoreBatch = FloorDivU(batchCNum, static_cast<uint64_t>(coreNum));
+    uint64_t preCoreBatch = FloorDiv(batchCNum, static_cast<uint64_t>(coreNum));
     aBatch = std::max(std::min(aBatch, preCoreBatch), 1UL);
     return aBatch >= 2UL;
 }
@@ -332,12 +342,8 @@ bool CheckHitMultiBatchAL1FullLoad(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, co
 bool CheckNotMeetV3Condition(const Shape& aShape, const Shape& bShape, int32_t coreNum,
                              BatchMatmulShapeInfo& shapeInfo, BatchMatmulShapeDtypeInfo& shapeDtypeInfo)
 {
-    if (!IsBatchEqual(aShape, bShape)) {
-        return true;
-    }
-    if (coreNum != 24) {
-        return true;
-    }
+    FUSION_PASS_CHECK(!IsBatchEqual(aShape, bShape), OPS_LOG_I(kPassName, "The batchsizes are different."), return true);
+    FUSION_PASS_CHECK(coreNum != 24, OPS_LOG_I(kPassName, "BMMV3 condition do not support the current SOC."), return true);
     int64_t batch = GetBatchAllDim(aShape);
     bool perfBenefits = false;
     if (!shapeInfo.notBf16) {
@@ -348,9 +354,7 @@ bool CheckNotMeetV3Condition(const Shape& aShape, const Shape& bShape, int32_t c
         perfBenefits = !CheckNotMeetV3ConditionFp32(batch, shapeInfo.transX1,
                                                      shapeDtypeInfo.mDim, shapeDtypeInfo.kDim, shapeDtypeInfo.nDim);
     }
-    if (perfBenefits) {
-        return false;
-    }
+    FUSION_PASS_CHECK(perfBenefits, OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 shape of perf benefit."), return false);
     return true;
 }
 
@@ -409,24 +413,20 @@ bool CheckShapeModeEnum(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo
     shapeDtypeInfo.dtypeASize = GetDataTypeSize(inputX1Tensor.GetDataType());
     shapeDtypeInfo.dtypeBSize = GetDataTypeSize(inputX1Tensor.GetDataType());
 
-    if (IsL1FullLoad(inputX1Tensor, inputX2Tensor, shapeDtypeInfo, coreNum, shapeInfo)) {
-        return false;
-    }
+    FUSION_PASS_CHECK(IsL1FullLoad(inputX1Tensor, inputX2Tensor, shapeDtypeInfo, coreNum, shapeInfo),
+                  OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 l1 full-load"), return false);
 
-    if (shapeInfo.haveBias) {
-        return true;
-    }
+    FUSION_PASS_CHECK(shapeInfo.haveBias, OPS_LOG_I(kPassName, "batch_mat_mul_v3 case does not support bias yet"),
+                      return true);
 
-    if (IsBatchEqual(aShape, bShape) &&
-        CheckHitMultiBatch(shapeDtypeInfo, GetBatchAllDim(aShape), coreNum, shapeInfo.l1Size) &&
-        CheckHitMultiBatchUnAligned(shapeDtypeInfo, shapeInfo)) {
-        return false;
-    }
-    if (IsBatchEqual(aShape, bShape) && (!shapeInfo.transX1 && !shapeInfo.transX2) && coreNum == 24 &&
-        CheckHitMultiBatchAL1FullLoad(shapeDtypeInfo, inputX1Tensor, inputX2Tensor,
-                                      GetBatchAllDim(aShape), coreNum)) {
-        return false;
-    }
+    FUSION_PASS_CHECK(IsBatchEqual(aShape, bShape) &&
+                      CheckHitMultiBatch(shapeDtypeInfo, GetBatchAllDim(aShape), coreNum, shapeInfo.l1Size) &&
+                      CheckHitMultiBatchUnAligned(shapeDtypeInfo, shapeInfo),
+                      OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 multi batch unAligned."), return false);
+    FUSION_PASS_CHECK(IsBatchEqual(aShape, bShape) && (!shapeInfo.transX1 && !shapeInfo.transX2) && coreNum == 24 &&
+                      CheckHitMultiBatchAL1FullLoad(shapeDtypeInfo, inputX1Tensor, inputX2Tensor,
+                                                    GetBatchAllDim(aShape), coreNum),
+                      OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 multi batch AL1 fullLoad."), return false);
     if (!shapeInfo.notBf16 && coreNum == 24) {
         int64_t batch = GetBatchAllDim(aShape);
         if (CheckMeetV3ConditionBf16(batch, shapeInfo, shapeDtypeInfo)) {
@@ -434,6 +434,14 @@ bool CheckShapeModeEnum(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo
         }
     }
     return CheckNotMeetV3Condition(aShape, bShape, coreNum, shapeInfo, shapeDtypeInfo);
+}
+
+bool IsUnknownShape(const Shape& shape)
+{
+    const auto dims = shape.GetDims();
+    return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
+        return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
+    });
 }
 
 bool CheckFormatDtypes(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo)
@@ -449,47 +457,48 @@ bool CheckFormatDtypes(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo)
     Format bFormat = static_cast<Format>(GetPrimaryFormat(inputX2Tensor.GetFormat()));
     Format cFormat = static_cast<Format>(GetPrimaryFormat(outputTensor.GetFormat()));
 
-    shapeInfo.isDynamic = (inputX1Tensor.GetShape().GetShapeSize() == -1 ||
-                           inputX2Tensor.GetShape().GetShapeSize() == -1 ||
-                           outputTensor.GetShape().GetShapeSize() == -1);
+    shapeInfo.isDynamic = (IsUnknownShape(inputX1Tensor.GetShape()) ||
+                           IsUnknownShape(inputX2Tensor.GetShape()) ||
+                           IsUnknownShape(outputTensor.GetShape()));
     shapeInfo.notNdFormat = (aFormat == FORMAT_FRACTAL_NZ) || (aFormat == FORMAT_FRACTAL_Z) ||
                             (bFormat == FORMAT_FRACTAL_NZ) || (bFormat == FORMAT_FRACTAL_Z) ||
                             (cFormat == FORMAT_FRACTAL_NZ) || (cFormat == FORMAT_FRACTAL_Z);
 
     shapeInfo.haveBias = nodeMatmul.GetInputsSize() > kBaseNodeNum;
-    if ((inputX1Tensor.GetDataType() != outputTensor.GetDataType()) ||
-        (inputX2Tensor.GetDataType() != outputTensor.GetDataType())) {
-        return true;
-    }
+    FUSION_PASS_CHECK(inputX1Tensor.GetDataType() != outputTensor.GetDataType() ||
+                      inputX2Tensor.GetDataType() != outputTensor.GetDataType(),
+                      OPS_LOG_I(kPassName, "bmm input dtypes are not the same which can not support batch_mat_mul_v3."),
+                      return true);
 
     int64_t opImplModeEnum = -1;
-    nodeMatmul.GetAttr("_op_impl_mode_enum", opImplModeEnum);
+    if (nodeMatmul.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
+        OPS_LOG_D(kPassName, "can't get opImplModeEnum.");
+    }
     shapeInfo.dtypeFlag = (inputX1Tensor.GetDataType() == DT_FLOAT) ? kFp32Flag : kFp16Flag;
 
     shapeInfo.notFp16 = (inputX1Tensor.GetDataType() != DT_FLOAT16) || (outputTensor.GetDataType() != DT_FLOAT16);
     shapeInfo.notBf16 = (inputX1Tensor.GetDataType() != DT_BF16) || (outputTensor.GetDataType() != DT_BF16);
     shapeInfo.notFp32 = (inputX1Tensor.GetDataType() != DT_FLOAT) || (outputTensor.GetDataType() != DT_FLOAT);
-    if (shapeInfo.isDynamic || shapeInfo.notNdFormat || (shapeInfo.notFp16 && shapeInfo.notBf16 && shapeInfo.notFp32)) {
-        return true;
-    }
+    OPS_LOG_I(kPassName, "bmm input info, isDynamic: %i, haveBias: %i, notNdFormat: %i, notFp32: %i",
+              shapeInfo.isDynamic, shapeInfo.haveBias, shapeInfo.notNdFormat, shapeInfo.notFp32);
+    FUSION_PASS_CHECK(shapeInfo.isDynamic || shapeInfo.notNdFormat ||
+                      (shapeInfo.notFp16 && shapeInfo.notBf16 && shapeInfo.notFp32),
+                      OPS_LOG_I(kPassName, "bmm input info can not support batch_mat_mul_v3."), return true);
     return false;
 }
 
 void GetShapeInfo(const GNode& nodeMatmul, const PlatformInfo& platformInfo, int32_t coreNum,
                   BatchMatmulShapeInfo& shapeInfo)
 {
-    bool transX1 = false;
-    bool transX2 = false;
-    nodeMatmul.GetAttr("adj_x1", transX1);
-    nodeMatmul.GetAttr("adj_x2", transX2);
-    shapeInfo.transX1 = transX1;
-    shapeInfo.transX2 = transX2;
+    nodeMatmul.GetAttr("adj_x1", shapeInfo.transX1);
+    nodeMatmul.GetAttr("adj_x2", shapeInfo.transX2);
     shapeInfo.l1Size = platformInfo.ai_core_spec.l1_size;
     shapeInfo.l2Size = platformInfo.soc_info.l2_size;
 
     std::string shapeStr;
     MakeShapeStr(nodeMatmul, shapeInfo, coreNum, shapeStr);
     shapeInfo.shapeStr = shapeStr;
+    OPS_LOG_I(kPassName, "Shape string is %s.", shapeStr.c_str());
 }
 
 bool CheckInputDtype(const GNode& nodeMatmul)
@@ -512,9 +521,8 @@ bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& pl
         return true;
     }
     GetShapeInfo(nodeMatmul, platformInfo, coreNum, shapeInfo);
-    if (CheckShapeIsInWhiteList(shapeInfo.shapeStr)) {
-        return false;
-    }
+    FUSION_PASS_CHECK(CheckShapeIsInWhiteList(shapeInfo.shapeStr),
+                  OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 case channel."), return false);
     if (!CheckShapeModeEnum(nodeMatmul, shapeInfo, coreNum)) {
         return false;
     }
@@ -534,19 +542,6 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
         inputDtypes.emplace_back(tensorDesc.GetDataType());
         inputFormats.emplace_back(tensorDesc.GetFormat());
     }
-}
-
-Status InferShape(const std::unique_ptr<ge::Graph>& replaceGraph,
-                  const std::vector<ge::fusion::SubgraphInput>& subgraphInputs)
-{
-    std::vector<Shape> inputShapes;
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-    }
-    return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
 PatternUniqPtr BuildBatchMatMulPattern(const char* patternName)
@@ -607,18 +602,14 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
     const std::unique_ptr<MatchResult>& matchResult)
 {
     NodeIo nodeIo;
-    if (matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS) {
-        OPS_LOG_E(kPassName, "Failed to get captured tensor.");
-        return false;
-    }
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
     GNode matchedNode = nodeIo.node;
 
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OPS_LOG_E(kPassName, "Failed to get platform info.");
-        return false;
-    }
+    FUSION_PASS_CHECK(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+                      OPS_LOG_I(kPassName, "Can't get platformInfo."), return false);
     uint32_t coreNum = platformInfo.soc_info.ai_core_cnt;
     bool supportL0c2Out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
                           platformInfo.ai_core_intrinsic_dtype_map.end();
@@ -632,26 +623,25 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
 
     bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
 
-    if (!supportL12btBf16 && haveBias) {
-        OPS_LOG_D(kPassName, "BatchMatMulV3 does not support bias when L12btBf16 is not supported.");
-        return false;
-    }
-
     if (!supportL12btBf16) {
-        if (CheckShape(matchedNode, coreNum, platformInfo)) {
-            OPS_LOG_D(kPassName, "Dyn shape or this shape does not need to change.");
-            return false;
+        if (haveBias) {
+            TensorDesc biasDesc;
+            matchedNode.GetInputDesc(kBiasInputIdx, biasDesc);
+            const Shape& biasShape = biasDesc.GetShape();
+            int64_t biasSize = biasShape.GetDimNum();
+            FUSION_PASS_CHECK(biasSize != 3, OPS_LOG_I(kPassName, "batch_mat_mul_v3 expects bias dimension to be 3."),
+                        return false);
+        } else {
+            FUSION_PASS_CHECK(CheckShape(matchedNode, coreNum, platformInfo),
+                      OPS_LOG_I(kPassName, "dyn shape or this shape do not need to change."), return false);
         }
-        if (!supportL0c2Out || !supportOut2L1Nd2Nz || supportL0c2Ub || supportFixPipeL0c2Ub) {
-            OPS_LOG_D(kPassName, "Bmm to bmmv3 does not support in this platform.");
-            return false;
-        }
+        FUSION_PASS_CHECK(!supportL0c2Out || !supportOut2L1Nd2Nz || supportL0c2Ub || supportFixPipeL0c2Ub,
+                      OPS_LOG_I(kPassName, "bmm to bmmv3 does not support in this platform."), return false);
     }
 
-    if (!CheckInputDtype(matchedNode)) {
-        OPS_LOG_D(kPassName, "Input dtype must be FP16, BF16, FP32 or INT8.");
-        return false;
-    }
+    FUSION_PASS_CHECK(!CheckInputDtype(matchedNode),
+                      OPS_LOG_W(kPassName, "Input data type must be FP16, BF16, FP32 or INT8 when TransferOpTypeV1V2ToV3."),
+                      return false);
 
     return true;
 }
@@ -660,10 +650,8 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     const std::unique_ptr<MatchResult>& matchResult)
 {
     NodeIo nodeIo;
-    if (matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS) {
-        OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
     GNode matchedNode = nodeIo.node;
 
     std::vector<ge::fusion::SubgraphInput> subgraphInputs;
@@ -676,8 +664,10 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
 
     bool transX1 = false;
     bool transX2 = false;
-    matchedNode.GetAttr("adj_x1", transX1);
-    matchedNode.GetAttr("adj_x2", transX2);
+    FUSION_PASS_CHECK(matchedNode.GetAttr("adj_x1", transX1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get adj_x1 from BatchMatMul failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetAttr("adj_x2", transX2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get adj_x2 from BatchMatMul failed."), return nullptr);
 
     bool enableHf32 = false;
     int64_t opImplModeEnum = 0;
@@ -706,27 +696,24 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     }
 
     GNode v3Node = *rY.GetProducer();
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc outputDesc;
-    matchedNode.GetInputDesc(kX1InputIdx, x1Desc);
-    matchedNode.GetInputDesc(kX2InputIdx, x2Desc);
-    matchedNode.GetOutputDesc(0, outputDesc);
-    v3Node.UpdateInputDesc(kX1InputIdx, x1Desc);
-    v3Node.UpdateInputDesc(kX2InputIdx, x2Desc);
-    v3Node.UpdateOutputDesc(0, outputDesc);
-
-    if (haveBias) {
-        TensorDesc biasDesc;
-        matchedNode.GetInputDesc(kBiasInputIdx, biasDesc);
-        v3Node.UpdateInputDesc(kBiasInputIdx, biasDesc);
+    TensorDesc inputDesc;
+    int32_t inputSize = static_cast<int32_t>(matchedNode.GetInputsSize());
+    for (int32_t i = 0; i < inputSize; i++) {
+        if (matchedNode.GetInputDesc(i, inputDesc) == GRAPH_SUCCESS) {
+            v3Node.UpdateInputDesc(i, inputDesc);
+        }
     }
+
+    TensorDesc outputDesc;
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
+    FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
+
+    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node),
+                      OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
 
     std::unique_ptr<Graph> replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
-    if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(kPassName, "InferShape failed.");
-        return nullptr;
-    }
 
     return std::move(replaceGraph);
 }
