@@ -27,23 +27,17 @@ foreach(SUB_DIR ${CURRENT_DIRS})
     endif()
 endforeach()
 
-# 在 --experimental 模式下，add_category_subdirectory 不会处理稳定版算子目录，
-# 因此 ophost_nn_opapi_obj 目标不会被稳定版的 add_modules_sources 创建。
-# 这里手动创建该目标，然后将 op_api 源文件添加进去。
+# 在 aclnn_exclude 模式下，add_opapi_modules() 不创建 ophost_nn_opapi_obj 目标，
+# 因此无法通过 target_sources 添加 hand-written op_api 源码。
+# 改为直接往 opapi_nn 共享库目标添加源文件，绕过 opapi_obj 机制。
 
-# 先确保 opapi_obj 目标存在
-add_opapi_modules()
-
-# 添加源文件
-if(TARGET ${OPHOST_NAME}_opapi_obj)
-    target_sources(${OPHOST_NAME}_opapi_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.cpp
-    )
-    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/op_api
-    )
-endif()
+# 将 op_api 源文件直接加到最终共享库
+file(GLOB __MASKED_SCATTER_OPAPI_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.cpp"
+)
+target_sources(opapi_nn PRIVATE ${__MASKED_SCATTER_OPAPI_SRCS})
+target_include_directories(opapi_nn PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/op_api)
 
 # 安装头文件
 if(DEFINED ACLNN_INC_INSTALL_DIR)
