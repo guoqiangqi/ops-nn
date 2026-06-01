@@ -148,7 +148,7 @@ ge::graphStatus MaxPoolWithArgmaxV3TilingSIMT::PostTiling()
         std::string sizeMsg = "dataSize=" + std::to_string(tiling.GetDataSize()) +
                               ", capacity=" + std::to_string(context_->GetRawTilingData()->GetCapacity());
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_, "tilingData", sizeMsg.c_str(),
+            context_->GetNodeName(), "tilingData", sizeMsg.c_str(),
             "Tiling data size must not exceed the raw tiling data capacity");
         return ge::GRAPH_FAILED;
     }
