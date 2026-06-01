@@ -114,8 +114,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyIn(
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut(
-    LocalTensor<float>& outLocal, const uint64_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
-    const uint32_t count)
+    LocalTensor<float>& outLocal, const uint64_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue, const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
     if constexpr (IsSameType<T, float>::value) {
@@ -154,8 +153,7 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut
 
 template <typename T, bool isDeterministic>
 __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::CustomDataCopyOut(
-    LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint64_t gmOffset,
-    TQue<QuePosition::VECOUT, 1>& outQue,
+    LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint64_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
     const uint32_t count)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};

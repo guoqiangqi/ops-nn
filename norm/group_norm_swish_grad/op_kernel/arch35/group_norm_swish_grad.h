@@ -172,8 +172,7 @@ private:
     __aicore__ inline void ReduceDgammaDbetaWsp2Gm(
         uint64_t startOffset, uint64_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
 
-    __aicore__ inline void ReduceCastDgammaDbetaWsp2Gm(
-        uint64_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
+    __aicore__ inline void ReduceCastDgammaDbetaWsp2Gm(uint64_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
 
 private:
     // Pipe object
@@ -360,18 +359,22 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Process()
         InitBufferForStage2Reduce();
         if (curBlockIdx < stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum, DivCeil(DivCeil(n, splitCount), splitCount));
+                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum,
+                DivCeil(DivCeil(n, splitCount), splitCount));
         } else if (stage2CoreUsed <= curBlockIdx && curBlockIdx < splitCount * stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c, static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum,
-                castEleNum, (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
+                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c,
+                static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum, castEleNum,
+                (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
         } else if (curBlockIdx == stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum, DivCeil(DivCeil(n, splitCount), splitCount));
+                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum,
+                DivCeil(DivCeil(n, splitCount), splitCount));
         } else if (curBlockIdx == splitCount * stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c, static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum,
-                tailCastNum, (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
+                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c,
+                static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum, tailCastNum,
+                (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
         }
     } else if constexpr (isDeterministic && !IsSameType<T, float>::value) {
 #ifndef __CCE_KT_TEST__
@@ -380,9 +383,11 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Process()
 #endif
         InitBufferForStage2ReduceCast();
         if (curBlockIdx < stage2CoreUsed - 1) {
-            ReduceCastDgammaDbetaWsp2Gm(static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum, DivCeil(n, splitCount));
+            ReduceCastDgammaDbetaWsp2Gm(
+                static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum, DivCeil(n, splitCount));
         } else if (curBlockIdx == stage2CoreUsed - 1) {
-            ReduceCastDgammaDbetaWsp2Gm(static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum, DivCeil(n, splitCount));
+            ReduceCastDgammaDbetaWsp2Gm(
+                static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum, DivCeil(n, splitCount));
         }
     }
 }

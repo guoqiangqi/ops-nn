@@ -76,7 +76,7 @@ static bool IsArch3510(gert::TilingContext* tilingContext)
 
 class GroupNormSwishGradTiling {
 public:
-    explicit GroupNormSwishGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GroupNormSwishGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;
@@ -266,8 +266,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalDeterministicFp32Stage2(
 {
     // FP32 deterministic stage2 only needs reduce buffers plus row input space.
     uint64_t preferredCastEleNum = Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed / SPLIT_COUNT), STEP_SIZE);
-    uint64_t maxCastEleNumByUb =
-        Floor(availableSpace / ((stage2ReduceBufferCount + 1) * FLOAT_DTYPE_BYTES), STEP_SIZE);
+    uint64_t maxCastEleNumByUb = Floor(availableSpace / ((stage2ReduceBufferCount + 1) * FLOAT_DTYPE_BYTES), STEP_SIZE);
     OP_CHECK_IF(
         maxCastEleNumByUb == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "UB space is not enough for Stage2"),
