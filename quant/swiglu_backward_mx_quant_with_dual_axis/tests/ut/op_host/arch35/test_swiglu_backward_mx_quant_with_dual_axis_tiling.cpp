@@ -140,7 +140,7 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        false, "rint", 36, 1,
+        true, "rint", 36, 1,
         ge::GRAPH_SUCCESS);
 }
 
@@ -172,7 +172,7 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3
         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        false, "rint", 36, 1,
+        true, "rint", 36, 1,
         ge::GRAPH_SUCCESS);
 }
 
