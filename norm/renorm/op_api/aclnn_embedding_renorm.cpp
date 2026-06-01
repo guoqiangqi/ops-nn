@@ -17,7 +17,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/gather_v2.h"
 #include "level0/mul.h"
-#include "../common/renorm.h"
+#include "../common/op_api/renorm.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
