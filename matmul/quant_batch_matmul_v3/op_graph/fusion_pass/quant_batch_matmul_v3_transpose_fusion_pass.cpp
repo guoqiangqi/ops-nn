@@ -544,8 +544,9 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     }
 //记录融合结果，新接口，为保证兼容性添加编译宏。
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-    if (!GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3},
-            limitPass ? LIMIT_PASS_NAME : PASS_NAME)) {
+    CustomPassContext passContext;
+    passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
     }
 #endif
