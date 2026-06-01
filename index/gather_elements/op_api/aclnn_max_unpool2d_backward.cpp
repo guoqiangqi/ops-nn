@@ -11,7 +11,7 @@
 #include "aclnn_max_unpool2d_backward.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "gather_elements.h"
+#include "op_api/gather_elements.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -121,7 +121,7 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
 
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices,
                                       const aclIntArray* outputSize, const aclTensor* out) {
-  // 1. 检查参数是否为空指针
+  // 1. 检查参数是否为空指�?
   CHECK_COND(CheckNotNull(gradOutput, self, indices, outputSize, out), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
 
   // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
@@ -144,7 +144,7 @@ aclnnStatus aclnnMaxUnpool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput
   OP_CHECK(uniqueExecutor.get() != nullptr, OP_LOGE(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Create executor error."),
            return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 固定写法，参数检查
+  // 固定写法，参数检�?
   auto ret = CheckParams(gradOutput, self, indices, outputSize, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -202,7 +202,7 @@ aclnnStatus aclnnMaxUnpool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput
   auto outReshape = l0op::Reshape(grad, out->GetViewShape(), uniqueExecutor.get());
   CHECK_RET(outReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 固定写法，将计算结果转换成输出out的数据类型
+  // 固定写法，将计算结果转换成输出out的数据类�?
   auto castOut = l0op::Cast(outReshape, out->GetDataType(), uniqueExecutor.get());
   CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
