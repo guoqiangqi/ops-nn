@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 5c5d5b013a21283db9dece9d894e3dadcff40678)
+set(OPTENSOR_TAG_ID d25ba58ec603d7f9bbc1345485b974100b602621)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
@@ -64,7 +64,7 @@ else()
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
+    GIT_REPOSITORY https://gitcode.com/liuyufan0725/ops-tensor.git
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
