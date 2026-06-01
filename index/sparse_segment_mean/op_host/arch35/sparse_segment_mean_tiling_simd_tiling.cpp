@@ -84,7 +84,7 @@ void AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTileNum, int64_t usedCore
     int64_t minColNum = MIN_COL_SIZE / inputBytes;
 
     while (allTiling.size() > 1 && colTotalNum / allTiling[0][1] < std::min(minColNum, colTotalNum)) {
-        allTiling.eraser(allTiling.begin());
+        allTiling.erase(allTiling.begin());
     }
 
     rowTileNum = static_cast<uint16_t>(allTiling[0][0]);
