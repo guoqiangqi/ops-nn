@@ -607,8 +607,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYGradShape(const g
     }
     OP_CHECK_IF(yGradShape.GetDim(yGradDimNum - 2) != xShape.GetDim(xDimNum - 2),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_grad", yGradShapeMsg.c_str(),
-        "The m-dimension (second-to-last) of y_grad must match x"),
-        return ge::GRAPH_FAILED);
+        "The m-dimension (second-to-last) of y_grad must match x"), return ge::GRAPH_FAILED);
 
     std::string yGradDim1Msg = "x shape is " + Ops::Base::ToString(xShape) +
         " y_grad shape is " + Ops::Base::ToString(yGradShape) +
