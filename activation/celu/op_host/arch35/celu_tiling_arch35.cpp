@@ -65,7 +65,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     totalNum = inputShapeX.GetShapeSize();
 
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
@@ -153,7 +153,10 @@ static ge::graphStatus CeluTilingFunc(gert::TilingContext* context)
             static_cast<long long>(typeSize), static_cast<long long>(ubBlockSize));
         return ge::GRAPH_FAILED;
     }
-    tiling->ubFactor = FloorAlign(FloorDiv(FloorDiv(static_cast<int64_t>(ubSize), typeSize), BUFFER_NUM), ubBlockSize);
+    bool needCast = (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16);
+    int64_t computeTypeSize = needCast ? static_cast<int64_t>(sizeof(float)) : typeSize;
+    int64_t bufferNum = needCast ? 6 : BUFFER_NUM;
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / computeTypeSize, bufferNum), ubBlockSize);
     if (tiling->ubFactor <= 0) {
         OP_LOGE(context, "Celu: invalid ubFactor=%lld, ubSize=%u, typeSize=%lld, ubBlockSize=%lld",
             static_cast<long long>(tiling->ubFactor), ubSize,
