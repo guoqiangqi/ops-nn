@@ -537,7 +537,7 @@ aclnnStatus aclnnQuantMatmulV4(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造本示例使用的输入与输出
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> x1Shape = {5, 2};
       std::vector<int64_t> x2Shape = {2, 3};
       std::vector<int64_t> biasShape = {3};
@@ -607,7 +607,7 @@ aclnnStatus aclnnQuantMatmulV4(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // 调用aclnnQuantMatmulV4第一段接口
@@ -631,7 +631,7 @@ aclnnStatus aclnnQuantMatmulV4(
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -785,7 +785,7 @@ x2为NZ格式场景(transposeX2=false)。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造本示例使用的输入与输出
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> x1Shape = {5, 2};
       std::vector<int64_t> x2Shape = {2, 3};
       std::vector<int64_t> biasShape = {3};
@@ -863,7 +863,7 @@ x2为NZ格式场景(transposeX2=false)。
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -923,7 +923,7 @@ x2为NZ格式场景(transposeX2=false)。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1076,7 +1076,7 @@ x2为NZ格式场景(transposeX2=true)。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造本示例使用的输入与输出
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> x1Shape = {5, 2};
       std::vector<int64_t> x2Shape = {2, 3};
       std::vector<int64_t> x2TransposedShape = {3, 2};
@@ -1165,7 +1165,7 @@ x2为NZ格式场景(transposeX2=true)。
       bool transposeX1 = false;
       bool transposeX2 = true;
 
-      // 3. 调用CANN算子库API
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -1244,7 +1244,7 @@ x2为NZ格式场景(transposeX2=true)。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
@@ -1364,7 +1364,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造本示例使用的输入与输出
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
       int64_t m = 16;
       int64_t k = 8;
       int64_t n = 32;
@@ -1441,7 +1441,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
 
@@ -1502,7 +1502,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16

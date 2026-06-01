@@ -395,7 +395,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-      // 2. 构造本示例使用的输入与输出
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
       int64_t M = 8;
       int64_t K = 16;
       int64_t N = 8;
