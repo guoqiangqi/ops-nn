@@ -1269,7 +1269,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t wOutStrideU32 = ncBatchCount * dOutputActual * hOutputActual * wOutputActual;
     uint32_t tailNcInputOffset = static_cast<uint32_t>(ncLoopTimes) * wInputStrideU32;
     uint32_t tailNcOutputOffset = static_cast<uint32_t>(ncLoopTimes) * wOutStrideU32;
-    __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
     for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
         UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
         UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncLoop * wOutStrideU32);
