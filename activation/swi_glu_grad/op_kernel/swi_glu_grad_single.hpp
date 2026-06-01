@@ -34,7 +34,7 @@ public:
         if (singleTiling.is32BAligned == 1) {
             SWIGLU_SINGLE_PROCESS(singleTiling);
         }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         else {
             SWIGLU_SINGLE_PROCESS_NON32BALIGNED(singleTiling);
         }

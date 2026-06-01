@@ -37,6 +37,7 @@ public:
             .AutoContiguous();
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config310p;
         config310p.DynamicCompileStaticFlag(true)
@@ -71,8 +72,8 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
-        this->AICore().AddConfig("ascend950", config_910d);
+            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale");
+        // this->AICore().AddConfig("ascend950", config_910d);
     }
 
 private:

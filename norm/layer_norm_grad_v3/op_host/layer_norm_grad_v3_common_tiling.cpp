@@ -35,7 +35,7 @@ static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 
 bool LayerNormGradV3CommonTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
+    if (false) {
         return false;
     }
     if (commonParams.colSize > COMMON_LNG_MAX_COL) {

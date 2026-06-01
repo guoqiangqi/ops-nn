@@ -31,7 +31,7 @@ static const int64_t LNG_MAX_COL = 12176;
 
 bool LayerNormGradV3SingleReadTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
+    if (false) {
         return false;
     }
     if (LNG_MIN_COL > commonParams.colSize || commonParams.colSize > LNG_MAX_COL) {
