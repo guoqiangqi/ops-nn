@@ -164,21 +164,23 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
 void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling()
 {
     const uint64_t targetBaseM = GetSmallNBaseM(args_);
-    const uint64_t baseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
-    const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(baseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
+    const uint64_t tmpBaseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
+    const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(tmpBaseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
     if (maxBaseM < targetBaseM) {
         return;
     }
 
-    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
-    runInfo_.baseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
-    runInfo_.baseN = baseN;
-    runInfo_.dbL0C = DB_SIZE;
-
-    const uint64_t baseK = GetSmallNBaseK(args_, runInfo_.baseM, runInfo_.baseN);
-    if (baseK > 0UL) {
-        runInfo_.baseK = baseK;
+    const uint64_t tmpBaseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
+    const uint64_t baseK = GetSmallNBaseK(args_, tmpBaseM, tmpBaseN);
+    if (baseK <= 0UL) {
+        return;
     }
+
+    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
+    runInfo_.baseM = tmpBaseM;
+    runInfo_.baseN = tmpBaseN;
+    runInfo_.dbL0C = DB_SIZE;
+    runInfo_.baseK = baseK;
 
     const uint64_t tileCnt = GetSmallNTileCnt(args_, runInfo_.baseM, runInfo_.baseN);
     const uint64_t tailCnt = tileCnt <= compileInfo_.aicNum ? 0UL : tileCnt % compileInfo_.aicNum;
