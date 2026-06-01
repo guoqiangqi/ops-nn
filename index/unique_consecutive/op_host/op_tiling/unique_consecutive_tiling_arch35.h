@@ -28,6 +28,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileLengthTailCore);
 TILING_DATA_FIELD_DEF(int64_t, adjUbTileLength);
 TILING_DATA_FIELD_DEF(int64_t, valueQueueSize);
 TILING_DATA_FIELD_DEF(int64_t, countQueueSize);
+TILING_DATA_FIELD_DEF(int64_t, idxQueueSize);
 TILING_DATA_FIELD_DEF(int64_t, collectingCntBufSize);
 TILING_DATA_FIELD_DEF(int64_t, offsetCntBufSize);
 TILING_DATA_FIELD_DEF(int64_t, prevIdxBufSize);
@@ -90,6 +91,7 @@ private:
     int64_t tileLength_{1};
     int64_t valueQueueSize_{1};
     int64_t countQueueSize_{1};
+    int64_t idxQueueSize_{1};
     int64_t collectingCntBufSize_{1};
     int64_t offsetCntBufSize_{1};
     int64_t prevIdxBufSize_{1};
