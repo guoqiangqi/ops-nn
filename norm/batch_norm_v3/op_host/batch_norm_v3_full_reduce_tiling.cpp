@@ -95,7 +95,7 @@ int64_t BatchNormV3FullReduceTiling::DoUbTiling(const int64_t blockFactor, int64
 
 bool BatchNormV3FullReduceTiling::IsCapable()
 {
-if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+if (false) {
         return false;
     }
     return true;
