@@ -111,144 +111,100 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>x (aclTensor*)</td>
+      <td>x</td>
       <td>输入</td>
       <td>输入张量，公式中的 x。</td>
       <td><ul><li>shape 为 [M, 2N]，最后一维必须为偶数。</li><li>不支持空 Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>yGrad (aclTensor*)</td>
+      <td>yGrad</td>
       <td>输入</td>
       <td>反向梯度输入，shape 为 [M, N]，即正向 SwiGLU 输出的梯度。</td>
       <td><ul><li>shape 为 [M, N]，其中 N = x 最后一维 / 2。</li><li>数据类型必须与 x 一致。</li><li>不支持空 Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>groupIndexOptional (aclTensor*)</td>
-      <td>输入</td>
+      <td>groupIndexOptional</td>
+      <td>可选输入</td>
       <td>分组索引，用于控制分组量化边界。</td>
-      <td><ul><li>shape 为 [G]，采用 cumsum 模式，表示每个 group 的行数累积值。</li><li>当前不支持传入空Tensor</li></ul></td>
+      <td><ul><li>shape 为 [G]，采用 cumsum 模式，表示每个 group 的行数累积值。传入空指针时表示不分组。</li><li>当前不支持传入空Tensor</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
-      <td>1</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>activateLeft (bool)</td>
-      <td>输入</td>
+      <td>activateLeft</td>
+      <td>属性</td>
       <td>SwiGLU 激活侧选择。</td>
       <td><ul><li>True 表示左半部分为 hidden，右半部分为 gate。</li><li>False 表示右半部分为 hidden，左半部分为 gate。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
+      <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>roundModeOptional (char*)</td>
-      <td>输入</td>
+      <td>roundModeOptional</td>
+      <td>属性</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
       <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
-      <td>-</td>
-      <td>-</td>
     </tr>
     <tr>
-      <td>scaleAlg (int64_t)</td>
-      <td>输入</td>
+      <td>scaleAlg</td>
+      <td>属性</td>
       <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
       <td><ul><li>取值范围：{1}，代表 cuBLAS 实现。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
-      <td>-</td>
-      <td>-</td>
     </tr>
     <tr>
-      <td>dstDtype (int64_t)</td>
-      <td>输入</td>
+      <td>dstDtype</td>
+      <td>属性</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
       <td>INT64</td>
       <td>-</td>
-      <td>-</td>
-      <td>-</td>
     </tr>
     <tr>
-      <td>maxDtypeValue (double)</td>
-      <td>输入</td>
+      <td>maxDtypeValue</td>
+      <td>属性</td>
       <td>预留参数。</td>
       <td><ul><li>maxDtypeValue取值仅支持0。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
+      <td>DOUBLE</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>y1Out (aclTensor*)</td>
+      <td>y1Out</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 <i>P<sub>i</sub></i>。</td>
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
-      <td>2</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>mxscale1Out (aclTensor*)</td>
+      <td>mxscale1Out</td>
       <td>输出</td>
       <td>表示 -1 轴每个分组对应的量化尺度，对应公式中的 mxscale1。</td>
       <td><ul><li>shape 为 [M, (ceil(N/32)+2-1)/2, 2]，需进行偶数 pad，pad 填充值为 0。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>3</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>y2Out (aclTensor*)</td>
+      <td>y2Out</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 <i>P<sub>j</sub></i>。</td>
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
-      <td>2</td>
-      <td>√</td>
     </tr>
     <tr>
-      <td>mxscale2Out (aclTensor*)</td>
+      <td>mxscale2Out</td>
       <td>输出</td>
       <td>表示 -2 轴每个分组对应的量化尺度，对应公式中的 mxscale2。</td>
       <td><ul><li>当 groupIndexOptional 存在时，shape 为 [floor(M/64)+G, N, 2]。</li><li>需进行偶数 pad，pad 填充值为 0。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>3</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>workspaceSize (uint64_t*)</td>
-      <td>输出</td>
-      <td>返回需要在 Device 侧申请的 workspace 大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>executor (aclOpExecutor**)</td>
-      <td>输出</td>
-      <td>返回 op 执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
     </tr>
   </tbody></table>
 
@@ -257,18 +213,9 @@
 - 输入 x 的最后一维必须能被 64 整除。
 - FP8 输出类型（FLOAT8_E4M3FN）仅支持 "rint" 舍入模式。
 - groupIndexOptional采用 cumsum 模式，每个值表示对应 group 的行数累积值，groupIndexOptional的每个元素值需要大于0且最后一个元素值要等于M。
-- 关于 mxscale1Out、mxscale2Out 的 shape 约束说明：
-  - mxscale1Out.shape[-2] = (ceil(N/32) + 2 - 1) / 2。
-  - mxscale1Out.shape[-1] = 2。
-  - mxscale2Out.shape[-1] = 2。
-  - 当 groupIndexOptional 存在时，mxscale2Out.shape[0] = floor(M/64) + G；当 groupIndexOptional 不存在时，mxscale2Out.shape[0] = ceil(M/64)。
-  - 其他维度与 SwiGLU 输出一致。
-- 默认支持饱和模式。
-- 确定性说明：aclnnSwigluBackwardMxQuantWithDualAxis 默认确定性实现。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
 | aclnn调用 | [test_aclnn_swiglu_backward_mx_quant_with_dual_axis](./examples/test_aclnn_swiglu_backward_mx_quant_with_dual_axis.cpp) | 通过[aclnnSwigluBackwardMxQuantWithDualAxis](./docs/aclnnSwigluBackwardMxQuantWithDualAxis.md)接口方式调用SwigluBackwardMxQuantWithDualAxis算子。 |
-| 图模式 | - | 通过算子IR构图方式调用SwigluBackwardMxQuantWithDualAxis算子。 |

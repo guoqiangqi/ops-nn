@@ -149,7 +149,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>shape 为 [M, 2N]，最后一维必须为偶数。</li><li>不支持空 Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
@@ -159,14 +159,14 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>shape 为 [M, N]，其中 N = x 最后一维 / 2。</li><li>数据类型必须与 x 一致。</li><li>不支持空 Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional (aclTensor*)</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>分组索引，用于控制分组量化边界。</td>
-      <td><ul><li>shape 为 [G]，采用 cumsum 模式，表示每个 group 的行数累积值。</li><li>当前不支持传入空Tensor</li></ul></td>
+      <td><ul><li>shape 为 [G]，采用 cumsum 模式，表示每个 group 的行数累积值。传入空指针时表示不分组。</li><li>当前不支持传入空Tensor</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -174,17 +174,17 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>activateLeft (bool)</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>SwiGLU 激活侧选择。</td>
       <td><ul><li>True 表示左半部分为 hidden，右半部分为 gate。</li><li>False 表示右半部分为 hidden，左半部分为 gate。</li></ul></td>
-      <td>-</td>
+      <td>BOOL</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>roundModeOptional (char*)</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>表示数据转换的模式，对应公式中的 round_mode。</td>
       <td><ul><li>仅支持dstDtype为36，对应输出 y1Out 和 y2Out 数据类型为 FLOAT8_E4M3FN 时，仅支持 {"rint"}。</li><li>传入空指针时，采用 "rint" 模式。</li></ul></td>
       <td>STRING</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>scaleAlg (int64_t)</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
       <td><ul><li>取值范围：{1}，代表 cuBLAS 实现。</li></ul></td>
       <td>INT64</td>
@@ -204,7 +204,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>dstDtype (int64_t)</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>表示指定数据转换后 y1Out 和 y2Out 的类型。</td>
       <td><ul><li>输入范围为 {36}，分别对应输出 y1Out 和 y2Out 的数据类型为 {36: FLOAT8_E4M3FN}</li></ul></td>
       <td>INT64</td>
@@ -214,10 +214,10 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>maxDtypeValue (double)</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>预留参数。</td>
       <td><ul><li>maxDtypeValue取值仅支持0。</li></ul></td>
-      <td>-</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -229,7 +229,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
@@ -239,7 +239,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>shape 为 [M, (ceil(N/32)+2-1)/2, 2]，需进行偶数 pad，pad 填充值为 0。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~7</td>
       <td>√</td>
     </tr>
     <tr>
@@ -249,7 +249,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
@@ -259,7 +259,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td><ul><li>当 groupIndexOptional 存在时，shape 为 [floor(M/64)+G, N, 2]。</li><li>需进行偶数 pad，pad 填充值为 0。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~7</td>
       <td>√</td>
     </tr>
     <tr>
