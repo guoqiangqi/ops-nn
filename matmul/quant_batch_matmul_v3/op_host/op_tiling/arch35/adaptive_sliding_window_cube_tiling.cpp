@@ -100,16 +100,16 @@ bool AdaptiveSlidingWindowCubeTiling::IsCapable()
 
 bool AdaptiveSlidingWindowCubeTiling::CalcBasicBlock()
 {
-    // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
-    const char* enableQbmmv3BalanceStr = std::getenv("ENABLE_QBMMV3_BALANCE");
-    bool enableQbmmv3Balance = compileInfo_.supportMmadS8S4 && enableQbmmv3BalanceStr != nullptr &&
-                               strcmp(enableQbmmv3BalanceStr, "True") == 0;
+    // // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
+    // const char* enableQbmmv3BalanceStr = std::getenv("ENABLE_QBMMV3_BALANCE");
+    // bool enableQbmmv3Balance = compileInfo_.supportMmadS8S4 && enableQbmmv3BalanceStr != nullptr &&
+    //                            strcmp(enableQbmmv3BalanceStr, "True") == 0;
     
-    // 负载均衡 计算baseM baseN baseK useTailWinLogic默认开启
-    if (enableQbmmv3Balance) {
-        GetRebalanceBlock();
-        return true;
-    }
+    // // 负载均衡 计算baseM baseN baseK useTailWinLogic默认开启
+    // if (enableQbmmv3Balance) {
+    //     GetRebalanceBlock();
+    //     return true;
+    // }
 
     BaseBlockMode mode = compileInfo_.supportMmadS8S4 ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::DEFAULT;
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
@@ -866,12 +866,44 @@ void AdaptiveSlidingWindowCubeTiling::GetRebalanceStep(uint64_t leftL1Size)
             resKL1 = curKL1;
             singleMovSize = std::max(aL1Size, bL1Size);
         }
+        OP_LOGD(
+            inputParams_.opName, "GetRebalanceStep: stepK=%lu, curKL1=%lu, resKL1=%lu, headMovRatio=%f", stepK, curKL1,
+            resKL1, headMovRatio);
     }
     basicTiling_.stepKa = resKL1 / basicTiling_.baseK;
     basicTiling_.stepKb = resKL1 / basicTiling_.baseK;
     basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
     basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
     return;
+}
+
+bool AdaptiveSlidingWindowCubeTiling::AnalyseSlidingWinInfo()
+{
+    if (!CalcBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "Invalid basic block.");
+        return false;
+    }
+    CalcBlockWindowInfo();
+
+    LoadBalanceDataReset();
+    if (!OptimizeEdgeBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock failed.");
+        return false;
+    }
+    AnalyseFullLoadInfo();
+    // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
+    const char* enableQbmmv3BalanceStr = std::getenv("ENABLE_QBMMV3_BALANCE");
+    bool enableQbmmv3Balance = compileInfo_.supportMmadS8S4 && enableQbmmv3BalanceStr != nullptr &&
+                               strcmp(enableQbmmv3BalanceStr, "True") == 0;
+
+    // 负载均衡 计算baseM baseN baseK useTailWinLogic默认开启
+    if (enableQbmmv3Balance && !isABFullLoad_ && !isAFullLoad_ && !isBFullLoad_) {
+        GetRebalanceBlock();
+        adaptiveWin_.useTailWinLogic = true;
+    }
+
+    CalcTailRoundBasicBlockSplit();
+    return true;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
