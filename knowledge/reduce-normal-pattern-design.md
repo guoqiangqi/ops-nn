@@ -665,21 +665,28 @@ if (rUbFactor == axisShape[rSplit] && 没有更外 R 轴):
                 innerAProd      *= axisShape[aSplit];
             aSplit = 上一根 A 轴 idx;
 
-        // ⚠ atmp_new 是 aTotal = aUbFactorAlign × innerAProdAlign 的预算上限。
-        //   要落到合法对齐边界且不超预算，必须用 FloorDiv / FloorAlign（向下取），
-        //   见 §5.0.4 / §5.2c。CeilDiv + CeilAlign 会把 aTotal × bytesPerRElem
-        //   推到 ubAvailable 之上，预算瞬间塌（典型踩坑：aUbFactor=153 → CeilAlign
-        //   到 160，预算多吃 (160-153)×denom 字节直接 UB 溢出）。
-        aUbFactorAlign = FloorAlign(atmp_new / innerAProdAlign,
-                                    blockSize / sizeof(D_T));
-        if (aUbFactorAlign == 0) return TILING_FAIL;     // UB 不够装最小 1 个 block
-        aUbFactor      = min(aUbFactorAlign, axisShape[aSplit]);
+        // ⚠ atmp_new 是 aTotal = aUbFactorAlign × innerAProdAlign 的预算上限，反推
+        //   aUbFactor 时**按 aSplit 位置二选一**：
+        //     burst-tail（tail-A 下 aSplit==LastA / tail-R 下 rSplit==LastR）→ FloorAlign 到 bsElem
+        //     非 burst-tail（中间 / 外层 A）→ 直接用原值，不 FloorAlign
+        //   见下方 line 682 注意事项。
+        aTotalUb = min(atmp_new / innerAProdAlign, axisShape[aSplit])
+        if (aSplit == LastAAxisIdx() && !isTailR):
+            // burst-tail 切分轴：FloorAlign
+            aFloor = FloorAlign(aTotalUb, blockSize / sizeof(D_T))
+            if (aFloor == 0) return TILING_FAIL;     // UB 不够装最小 1 个 block
+            aUbFactor      = aFloor
+            aUbFactorAlign = CeilAlign(aFloor, blockSize / sizeof(D_T))
+        else:
+            // 非 burst-tail 切分轴（中间 / 外层 A）：aUbFactor 是 chunk 计数、不进 blockLen，不 FloorAlign
+            aUbFactor      = aTotalUb
+            aUbFactorAlign = aTotalUb
 ```
 
 注意：
 - 扩 A 时 aSplit 可能外移，`innerAProdAlign` 变大。**（仅 needs_bisection=true 算子）伪码 `★` 那步必须显式钳制 `atmp_new`**：把 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize`（见 [[reduce-ub-partition-rules]] §3.4）当成 `atmp_new` 的第三条上界；R 全载 cacheCount=1 简化为 `atmp_new ≤ cacheBufUbSize / sizeof(float)`（fp32 cacheBuf=16KB 时 = 4096 lane）。**不要依赖"innerAProdAlign 一般是 1"的直觉**——tail-A 深 pattern + 小 innerA 轴（如 ARA + A1=2 → CeilAlign(2, 8)=8）下 `innerAProdAlign` 会被 BS 对齐放大若干倍，aTotal 容易冲过单层上限；不显式钳制就会 cacheBuf 溢出，写到相邻 buffer 上，多核 reduce 结果错乱（典型现象：**每核 cacheBuf 前 4096 lane 对应的输出正确、后续全错**，详见 [[reduce-design-pitfalls]] #12）。
 - rUbFactor 不动，所以 R 的 MTE burst 不受影响。
-- **`FloorAlign` 是硬要求**（§5.0.4）：`atmp_new` 是 aTotal 上限，CeilAlign 任何一步都会突破预算。这跟 §5.2c 反解 `rUbFactor` 时用 FloorAlign 同源——一切"从预算上限反推合法对齐值"的步骤都得向下取。
+- **`FloorAlign` 仅作用于 burst-tail 切分轴**（tail-A 下 `aSplit==LastA` / tail-R 下 `rSplit==LastR`），是性能优化：避免 HW `rightPadding` 慢路径、避免 padded 行多算 `padValue` lane、保持 UB row stride 与 blockLen 一致；HW `DataCopyPad` 本身不强制此约束（支持任意 blockLen + rightPadding）。**非 burst-tail 切分轴**（中间 / 外层 A）`aUbFactor` 是 chunk 计数、不进 `blockLen`，**完全不需要 FloorAlign**——直接用反推的 `aTotalUb` 即可。无条件 FloorAlign 会在 `aTotalUb < bsElem` 时（典型：`atmp_new=460 / innerAProdAlign=64 = 7 < bs=8`，源自 LastA 被吸入 innerAProdAlign 后商落入 (0, bsElem) 区间）误判 TILING_FAIL 或留下 aUbFactor / aUbFactorAlign 不自洽的 part 状态，导致 unit 暴增 → UB 溢出 → MTE 越界。`atmp_new` 预算守护本身仍然按 §5.0.4 的 `FloorDiv` 反推完成，不会被 CeilAlign 冲破。
 
 > **⚠ 扩 A 与多核并行度的紧张关系**：
 >
