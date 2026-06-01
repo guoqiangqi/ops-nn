@@ -85,7 +85,12 @@ auto max(T a, T b) -> T
 
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
-  OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
+  if (json_str == nullptr) {
+      OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "tiling_context",
+          "compiled_json", "nullptr",
+          "Compiled JSON configuration string must not be null");
+      return nullptr;
+  }
   std::unique_ptr<nlohmann::json> parsed_object_cinfo =
       std::make_unique<nlohmann::json>(nlohmann::json(nlohmann::json::parse(json_str)));
   return parsed_object_cinfo;
@@ -227,11 +232,12 @@ ge::graphStatus AvgPool3dGradTiling::InitDHW()
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(2);
     if (kSize->GetSize() != ATTR_SIZE || strides->GetSize() != ATTR_SIZE ||
         (pads->GetSize() != ATTR_SIZE && pads->GetSize() != COMPATIABLE_PAD_DIM)) {
-        OP_LOGE(
-            tilingContext_->GetNodeName(),
-            "kSize shape %lu"
-            "strides shape %lu, pads shape %lu is not same with 3, or pads shape is not same with 6",
-            kSize->GetSize(), strides->GetSize(), pads->GetSize());
+        std::string sizeMsg = "kSize=" + std::to_string(kSize->GetSize()) +
+                              ", strides=" + std::to_string(strides->GetSize()) +
+                              ", pads=" + std::to_string(pads->GetSize());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            tilingContext_->GetNodeName(), "ksize, strides, pads", sizeMsg.c_str(),
+            "The number of elements in ksize and strides must be 3, and in pads must be 3 or 6");
         return ge::GRAPH_FAILED;
     }
     auto kSizeData = static_cast<const int64_t*>(kSize->GetData());
@@ -549,9 +555,12 @@ ge::graphStatus AvgPool3dGradTiling::Init()
 {
     OP_LOGD(tilingContext_->GetNodeName(), "Tiling initing");
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(tilingContext_->GetCompileInfo());
-    OP_CHECK_IF(compileInfo == nullptr,
-                OP_LOGE(tilingContext_->GetNodeName(), "compile info is nullptr"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(tilingContext_->GetNodeName(), "tiling_context",
+            "compile_info", "nullptr",
+            "Compile info obtained from tiling context must not be null");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape gradShape;
     ge::DataType dtype;
@@ -572,9 +581,11 @@ ge::graphStatus AvgPool3dGradTiling::Init()
     SetWorkspace(dtype, ncShape);
     CalcCoreNumAndDetermineFlag(compileInfo, ncShape, ndhwShape, gradShape.GetDim(0));
 
-    OP_CHECK_IF(coreNum_ == 0UL,
-                OP_LOGE(tilingContext_->GetNodeName(), "CoreNum is zero, error."),
-                return ge::GRAPH_FAILED);
+    if (coreNum_ == 0UL) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "coreNum", "0",
+            "coreNum obtained from platform info must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     uint64_t ubSizePlatform = compileInfo->ub_size;
     DispatchTilingStrategy(ubSizePlatform, dtype, cShape, ndhwShape);
     if (dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16) {
@@ -596,12 +607,14 @@ ge::graphStatus AvgPool3dGradTiling::InitBaseParams(gert::Shape& gradShape, ge::
     divisorOverride_ = static_cast<int64_t>(*attrs->GetAttrPointer<int>(DIVISOR_IDX));
     dataFormat_ = attrs->GetStr(FORMAT_IDX);
     if (dataFormat_ != "NDHWC" && dataFormat_ != "NCDHW") {
-        OP_LOGE(tilingContext_->GetNodeName(), "invalid data_format, should be NCDHW or NDHWC");
+        OP_LOGE_FOR_INVALID_FORMAT(
+            tilingContext_->GetNodeName(), "data_format", dataFormat_.c_str(), "NCDHW or NDHWC");
         return ge::GRAPH_FAILED;
     }
 
     if (gradShape.GetDimNum() != GRAD_SHAPE) {
-        OP_LOGE(tilingContext_->GetNodeName(), "gradShape dim num is not 5");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            tilingContext_->GetNodeName(), "grad", std::to_string(gradShape.GetDimNum()).c_str(), "5");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -869,9 +882,12 @@ ge::graphStatus TilingPrepareForAvgPool3dGradVec(gert::TilingParseContext* conte
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
-        return ge::GRAPH_FAILED);
+    if (compileInfo->ub_size <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ub_size",
+            std::to_string(compileInfo->ub_size).c_str(),
+            "ub_size obtained from platform info must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
