@@ -364,9 +364,9 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             }
         } else if constexpr (bTrans == false) {
             if constexpr (weightNz == true) {
-                x2Offset = nIdx * baseN_ * ops::Aligned(kSize_, uint32_t(16));
+                x2Offset = static_cast<uint64_t>(nIdx) * baseN_ * ops::Aligned(kSize_, uint32_t(16));
             } else if constexpr (weightNz == false) {
-                x2Offset = nIdx * baseN_;
+                x2Offset = static_cast<uint64_t>(nIdx) * baseN_;
             }
         }
         uint32_t curSingleN = baseN_;
@@ -397,13 +397,13 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             mmObj_.SetSingleShape(curSingleM, curSingleN, groupSize_);
             GlobalTensor<wType> weightSlice;
             for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
-                mmObj_.SetTensorA(x1Global_[x1Offset + loopK * groupSize_]);
-                auto weightSlice = x2Global_[x2Offset + loopK * groupSize_ * nSize_];
+                mmObj_.SetTensorA(x1Global_[x1Offset + static_cast<uint64_t>(loopK) * groupSize_]);
+                auto weightSlice = x2Global_[x2Offset + static_cast<uint64_t>(loopK) * groupSize_ * nSize_];
                 if (blockDimM_ == 1) {
                     weightSlice.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
                 }
                 mmObj_.SetTensorB(weightSlice);
-                mmObj_.SetQuantVector(x2ScaleGlobal_[loopK * nSize_ + x2Offset]);
+                mmObj_.SetQuantVector(x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + x2Offset]);
                 mmObj_.Iterate();
                 mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], loopK == 0 ? 0 : 1, true);
             }
