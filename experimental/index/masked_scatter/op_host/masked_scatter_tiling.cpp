@@ -8,10 +8,6 @@
  * - Tensor mode (tilingKey=1): updates has N elements, scattered sequentially
  */
 #include "log/log.h"
-#include "util/math_util.h"
-#include "util/platform_util.h"
-#include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "../op_kernel/masked_scatter_tiling_data.h"
@@ -86,9 +82,8 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     }
 
     // ---------- 7. Get dtype length ----------
-    uint32_t typeLength = 0;
     auto dt = context->GetInputDesc(0)->GetDataType();
-    ge::TypeUtils::GetDataTypeLength(dt, typeLength);
+    uint32_t typeLength = ge::GetSizeByDataType(dt);
 
     // ---------- 8. Tile size from UB budget ----------
     constexpr uint64_t RESERVED_UB = 2048;
