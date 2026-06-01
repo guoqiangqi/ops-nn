@@ -302,8 +302,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
     int64_t lastDim = xShape.GetDim(xDimNum - 1);
     OP_CHECK_IF(lastDim % SPLIT_BLOCK_H != 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-            "input x's last dim (2N) must be a multiple of 64"),
-            return ge::GRAPH_FAILED);
+            "input x's last dim (2N) must be a multiple of 64"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && lastDim % DIGIT_FOUR != 0),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
@@ -349,7 +348,6 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
     OP_CHECK_IF(y1Shape != y2Shape,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y1_out and y2_out", dimMsgScale.c_str(),
         "y1_out shape must be same as y2_out shape"), return ge::GRAPH_FAILED);
-
     OP_CHECK_IF(CheckGroupIndexShape() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckGroupIndexShape failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -607,8 +605,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYGradShape(const g
     }
     OP_CHECK_IF(yGradShape.GetDim(yGradDimNum - 2) != xShape.GetDim(xDimNum - 2),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_grad", yGradShapeMsg.c_str(),
-        "The m-dimension (second-to-last) of y_grad must match x"),
-        return ge::GRAPH_FAILED);
+        "The m-dimension (second-to-last) of y_grad must match x"), return ge::GRAPH_FAILED);
 
     std::string yGradDim1Msg = "x shape is " + Ops::Base::ToString(xShape) +
         " y_grad shape is " + Ops::Base::ToString(yGradShape) +
