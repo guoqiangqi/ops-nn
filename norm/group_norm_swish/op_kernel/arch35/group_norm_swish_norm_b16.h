@@ -50,6 +50,9 @@ private:
     static __simd_vf__ inline void ScaleBiasVf(
         __ubuf__ float* xPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, uint32_t gammaBetaOffset,
         const float mean, const float rstd, uint32_t calCount);
+    __aicore__ inline void StoreScalarTemplate(
+        const LocalTensor<float>& dstLocal, const int64_t offset, const float value);
+    static __simd_vf__ inline void StoreScalarVf(__ubuf__ float* dstPtr, uint32_t offset, const float value);
 
 private:
     int32_t loopDNum = 0;
@@ -120,8 +123,8 @@ __aicore__ inline void GroupNormSwishNormB16<T1, T2>::ComputeSmallHW(const int64
         float rstd = this->sum[1];
         mean = mean / this->tiling->numPerGroup;
         rstd = float(1.0) / sqrt(rstd + this->tiling->epsilon);
-        this->meanOut.SetValue(groupId, mean);
-        this->rstdOut.SetValue(groupId, rstd);
+        StoreScalarTemplate(this->meanOut, groupId, mean);
+        StoreScalarTemplate(this->rstdOut, groupId, rstd);
         int64_t xOffset = groupId * this->tiling->numPerGroup;
         for (int64_t i = 0; i < loopDTimes - 1; i++) {
             this->CopyInX(xOffset, loopDNum * this->tiling->hwNum);
@@ -152,8 +155,8 @@ __aicore__ inline void GroupNormSwishNormB16<T1, T2>::ComputeNormHW(const int64_
         float rstd = this->sum[1];
         mean = mean / this->tiling->numPerGroup;
         rstd = float(1.0) / sqrt(rstd + this->tiling->epsilon);
-        this->meanOut.SetValue(groupId, mean);
-        this->rstdOut.SetValue(groupId, rstd);
+        StoreScalarTemplate(this->meanOut, groupId, mean);
+        StoreScalarTemplate(this->rstdOut, groupId, rstd);
         int64_t groupIdGlobal = (this->blockIdx * this->tiling->groupPerCore + groupId) % this->tiling->numGroups;
         int64_t channelIdGlobal = groupIdGlobal * this->tiling->shapeD;
         int64_t xOffset = groupId * this->tiling->numPerGroup;
@@ -259,6 +262,32 @@ __aicore__ inline void GroupNormSwishNormB16<T1, T2>::ComputeNormHWInner(
     Cast(yUb, this->x1Ub32, this->GetRoundMode(), calcNum);
     PipeBarrier<PIPE_V>();
     this->outQueueY.template EnQue(yUb);
+}
+
+template <typename T1, typename T2>
+__aicore__ inline void GroupNormSwishNormB16<T1, T2>::StoreScalarTemplate(
+    const LocalTensor<float>& dstLocal, const int64_t offset, const float value)
+{
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    PipeBarrier<PIPE_V>();
+    StoreScalarVf(dstPtr, static_cast<uint32_t>(offset), value);
+    PipeBarrier<PIPE_V>();
+}
+
+template <typename T1, typename T2>
+__simd_vf__ inline void GroupNormSwishNormB16<T1, T2>::StoreScalarVf(
+    __ubuf__ float* dstPtr, uint32_t offset, const float value)
+{
+    AscendC::MicroAPI::MaskReg maskScalar;
+    AscendC::MicroAPI::UnalignRegForStore uStore;
+    AscendC::MicroAPI::RegTensor<float> vValue;
+    uint32_t storeCount = 1;
+    __ubuf__ float* storePtr = dstPtr + offset;
+
+    maskScalar = AscendC::MicroAPI::UpdateMask<float>(storeCount);
+    AscendC::MicroAPI::Duplicate(vValue, value, maskScalar);
+    AscendC::MicroAPI::StoreUnAlign(storePtr, vValue, uStore, storeCount);
+    AscendC::MicroAPI::StoreUnAlignPost(storePtr, uStore, static_cast<int32_t>(0));
 }
 
 template <typename T1, typename T2>
