@@ -47,31 +47,26 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
     }
 
     auto yShapeVec = srcOutDesc.GetShape().GetDims();
-    if (yShapeVec.size() != CONV3D_DIM_LENGTH) {
-        OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV3D_DIM_LENGTH);
-        return false;
-    }
+    OP_CHECK_IF(yShapeVec.size() != CONV3D_DIM_LENGTH,
+                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV3D_DIM_LENGTH),
+                return false);
 
     int64_t cin = 0, cout = 0, di = 0;
     if (outputOriginFormat == Format::FORMAT_NDHWC) {
         cin = yShapeVec[C_DIM_NDHWC_INDEX];
         cout = yShapeVec[N_DIM_NDHWC_INDEX];
         auto xShapeVec = srcInDesc.GetShape().GetDims();
-        if (xShapeVec.size() != CONV3D_DIM_LENGTH) {
-            OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format", 
-                xShapeVec.size(), CONV3D_DIM_LENGTH);
-            return false;
-        }
+        OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
+                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format",
+                            xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
         di = xShapeVec[D_DIM_NDHWC_INDEX];
     } else {
         cin = yShapeVec[C_DIM_DHWCN_INDEX];
         cout = yShapeVec[N_DIM_DHWCN_INDEX];
         auto xShapeVec = srcInDesc.GetShape().GetDims();
-        if (xShapeVec.size() != CONV3D_DIM_LENGTH) {
-            OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format", 
-                xShapeVec.size(), CONV3D_DIM_LENGTH);
-            return false;
-        }
+        OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
+                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format",
+                            xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
         di = xShapeVec[D_DIM_NCDHW_INDEX];
     } 
     
@@ -122,11 +117,9 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
         conv3dBackpropFilterV2, transposePerm, "y_transpose", outputOriginFormat);
     
     TensorDesc transOutDesc;
-    if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, config, transOutput, transOutDesc, GetNodeType())) {
-        OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed");
-        return false;
-    }
+    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+                builder, config, transOutput, transOutDesc, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed"), return false);
     
     return true;
 }
@@ -135,14 +128,10 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
 
-    if (!GetNodeDesc(convBpFilterNode)) {
-        OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed");
-        return nullptr;
-    }
-    if (!GetNodeAttrs(convBpFilterNode)) {
-        OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(!GetNodeDesc(convBpFilterNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
+    OP_CHECK_IF(!GetNodeAttrs(convBpFilterNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
     auto [x, filterSize, outBackprop] = builder.CreateInputs<3>();
@@ -153,24 +142,19 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
         conv3dBpAttr.dataFormat.c_str(), conv3dBpAttr.hf32);
 
     auto* conv3dBackpropFilterV2Node = conv3dBackpropFilterV2.GetProducer();
-    if (conv3dBackpropFilterV2Node == nullptr) {
-        OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropFilterV2 node failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(conv3dBackpropFilterV2Node == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropFilterV2 node failed"), return nullptr);
 
     conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
-    if(!UpdateNodeInputDescInfo(conv3dBackpropFilterV2Node)){
-        OP_LOGE(GetNodeType().GetString(), "Update conv3dBackpropFilterV2Node DescInfo failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(!UpdateNodeInputDescInfo(conv3dBackpropFilterV2Node),
+                OP_LOGE(GetNodeType().GetString(), "Update conv3dBackpropFilterV2Node DescInfo failed"),
+                return nullptr);
     
     EsTensorHolder finalY = conv3dBackpropFilterV2;
     bool needTranspose = CheckTransposeNeeded();
     if (needTranspose) {
-        if (!CreateOutputWithTranspose(builder, conv3dBackpropFilterV2, conv3dBackpropFilterV2Node, finalY)) {
-            OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed");
-            return nullptr;
-        }
+        OP_CHECK_IF(!CreateOutputWithTranspose(builder, conv3dBackpropFilterV2, conv3dBackpropFilterV2Node, finalY),
+                    OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed"), return nullptr);
     } 
     
     return builder.BuildAndReset(std::vector<EsTensorHolder>{finalY});

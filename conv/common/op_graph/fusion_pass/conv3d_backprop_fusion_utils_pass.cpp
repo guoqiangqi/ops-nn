@@ -67,19 +67,14 @@ bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
     EsTensorHolder& output, TensorDesc& outDesc, const AscendString& opType)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
-    if (graph == nullptr) {
-        return false;
-    }
-    
+    OP_CHECK_IF(graph == nullptr, OP_LOGE(opType.GetString(), "create transpose node failed"), return false);
+
     auto* producer = config.input.GetProducer();
-    if (producer == nullptr) {
-        OP_LOGE(opType.GetString(), "input producer is nullptr in CreateTransposeNode");
-        return false;
-    }
-    
+    OP_CHECK_IF(producer == nullptr, OP_LOGE(opType.GetString(), "input producer is nullptr in CreateTransposeNode"),
+                return false);
+
     TensorDesc inDesc;
     producer->GetOutputDesc(config.input.GetProducerOutIndex(), inDesc);
-    
     auto transposeNode = ge::es::CompliantNodeBuilder(graph)
                              .OpType("Transpose")
                              .Name(config.name.c_str())
@@ -88,38 +83,20 @@ bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
                                   {"perm", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                              .Build();
-    
-    // 连接主输入 x（Transpose 的第0个输入）
-    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *producer, 
-                                         TENSOR_DEFAULT_OUTPUT_INDEX, 
-                                         transposeNode, 
-                                         TRANSPOSE_INPUT_X_INDEX) != GRAPH_SUCCESS) {
-        OP_LOGE(opType.GetString(), "Add edge for transpose input failed");
-        return false;
-    }
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*graph, *producer, TENSOR_DEFAULT_OUTPUT_INDEX, 
+                transposeNode, TRANSPOSE_INPUT_X_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(opType.GetString(), "Add edge for transpose input failed"), return false);
     transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_X_INDEX, inDesc);
-    
-    // 创建 perm 常量张量并连接（Transpose 的第1个输入）
     auto permTensorHolder = builder.CreateVector(config.perm);
     auto* permTensorProducer = permTensorHolder.GetProducer();
-    if (permTensorProducer == nullptr) {
-        OP_LOGE(opType.GetString(), "perm producer is nullptr");
-        return false;
-    }
-    
-    if (ge::es::AddEdgeAndUpdatePeerDesc(*graph, *permTensorProducer, 
-                                         TENSOR_DEFAULT_OUTPUT_INDEX, 
-                                         transposeNode, 
-                                         TRANSPOSE_INPUT_PERM_INDEX) != GRAPH_SUCCESS) {
-        OP_LOGE(opType.GetString(), "Add edge for transpose perm failed");
-        return false;
-    }
-    
+    OP_CHECK_IF(permTensorProducer == nullptr, OP_LOGE(opType.GetString(), "perm producer is nullptr"), return false);
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*graph, *permTensorProducer, TENSOR_DEFAULT_OUTPUT_INDEX, 
+                transposeNode, TRANSPOSE_INPUT_PERM_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(opType.GetString(), "Add edge for transpose perm failed"), return false);
+
     TensorDesc permTensorDesc;
     permTensorProducer->GetOutputDesc(TENSOR_DEFAULT_OUTPUT_INDEX, permTensorDesc);
     transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_PERM_INDEX, permTensorDesc);
-
-    // 设置输出描述（Transpose 的第0个输出）
     outDesc.SetDataType(inDesc.GetDataType());
     auto outShape = CalcTransposeShape(inDesc.GetShape().GetDims(), config.perm);
     outDesc.SetShape(Shape(outShape));
@@ -127,9 +104,8 @@ bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
     outDesc.SetFormat(config.format);
     outDesc.SetOriginFormat(config.format);
     transposeNode.UpdateOutputDesc(TRANSPOSE_OUTPUT_Y_INDEX, outDesc);
+    output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, TRANSPOSE_OUTPUT_Y_INDEX));
 
-    output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 
-                                                                                 TRANSPOSE_OUTPUT_Y_INDEX));
     return true;
 }
 

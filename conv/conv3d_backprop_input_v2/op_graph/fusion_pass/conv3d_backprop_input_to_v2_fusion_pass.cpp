@@ -89,11 +89,9 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
         conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "y_transpose", srcOutDesc.GetFormat());
     
     TensorDesc transOutDesc;
-    if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, config, transOutput, transOutDesc, GetNodeType())) {
-        OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed");
-        return false;
-    }
+    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+                builder, config, transOutput, transOutDesc, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed"), return false);
     return true;
 }
 
@@ -105,22 +103,18 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
     TensorDesc transFltDesc;
     auto fltConfig = TransposeNodeConfig::Create(
         filter, FILTER_TRANSPOSE_PERM, "filter_transpose", Format::FORMAT_NCDHW);
-    if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, fltConfig, transFlt, transFltDesc, GetNodeType())) {
-        OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed");
-        return false;
-    }
+    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+                builder, fltConfig, transFlt, transFltDesc, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
 
     auto dedyConfig = TransposeNodeConfig::Create(
         dedy, DEDY_TRANSPOSE_PERM, "dedy_transpose", Format::FORMAT_NCDHW);
     
     EsTensorHolder transDedy;
     TensorDesc transDedyDesc;
-    if (!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
-            builder, dedyConfig, transDedy, transDedyDesc, GetNodeType())) {
-        OP_LOGE(GetNodeType().GetString(), "Create out_backprop transpose node failed");
-        return false;
-    }
+    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+                builder, dedyConfig, transDedy, transDedyDesc, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Create out_backprop transpose node failed"), return false);
 
     std::vector<int64_t> transStrides = conv3dBpAttr.strides;
     std::vector<int64_t> transDils = conv3dBpAttr.dilations;
@@ -133,10 +127,8 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
         finalFmt.c_str(), conv3dBpAttr.hf32);
 
     auto* conv3dBpInputV2Node = conv3dBpInputV2.GetProducer();
-    if (conv3dBpInputV2Node == nullptr) {
-        OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropInputV2 node failed");
-        return false;
-    }
+    OP_CHECK_IF(conv3dBpInputV2Node == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropInputV2 node failed"), return false);
 
     conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
     conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc);
@@ -144,10 +136,8 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
     conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, transDedyDesc);
     conv3dBpInputV2Node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc);
 
-    if (!CreateOutputWithTranspose(builder, conv3dBpInputV2, conv3dBpInputV2Node, conv3dBpInputTrans)) {
-        OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed");
-        return false;
-    }
+    OP_CHECK_IF(!CreateOutputWithTranspose(builder, conv3dBpInputV2, conv3dBpInputV2Node, conv3dBpInputTrans),
+                OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed"), return false);
 
     return true;
 }
@@ -156,15 +146,11 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
 
-    if (!GetNodeDesc(convBpInputNode)) {
-        OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(!GetNodeDesc(convBpInputNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
 
-    if (!GetNodeAttrs(convBpInputNode)) {
-        OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(!GetNodeAttrs(convBpInputNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
     auto [inputSize, filter, dedy] = builder.CreateInputs<3>();
@@ -187,16 +173,12 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
         conv3dBpAttr.groups, conv3dBpAttr.dataFormat.c_str(), conv3dBpAttr.hf32);
 
     auto* conv3dBpInputV2Node = conv3dBpInputV2.GetProducer();
-    if (conv3dBpInputV2Node == nullptr) {
-        OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropInputV2 node failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(conv3dBpInputV2Node == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropInputV2 node failed"), return nullptr);
 
     conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
-    if(!UpdateNodeInputDescInfo(conv3dBpInputV2Node)){
-        OP_LOGE(GetNodeType().GetString(), "Update conv3dBpInputV2Node DescInfo failed");
-        return nullptr;
-    }
+    OP_CHECK_IF(!UpdateNodeInputDescInfo(conv3dBpInputV2Node),
+                OP_LOGE(GetNodeType().GetString(), "Update conv3dBpInputV2Node DescInfo failed"), return nullptr);
 
     return builder.BuildAndReset(std::vector<EsTensorHolder>{conv3dBpInputV2});
 }

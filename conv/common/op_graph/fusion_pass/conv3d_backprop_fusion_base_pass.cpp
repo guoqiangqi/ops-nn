@@ -48,14 +48,11 @@ bool Conv3DBackpropFusionBasePass::GetNodeDesc(const GNode& node)
     int32_t inputIdx0 = 0;
     int32_t inputIdx1 = 1;
     int32_t outBackpropIdx = 2;
-    // 获取Tensor描述
-    if (node.GetInputDesc(inputIdx0, srcInDesc) != GRAPH_SUCCESS ||
+    OP_CHECK_IF(node.GetInputDesc(inputIdx0, srcInDesc) != GRAPH_SUCCESS ||
         node.GetInputDesc(inputIdx1, srcFltDesc) != GRAPH_SUCCESS ||
         node.GetInputDesc(outBackpropIdx, srcDedyDesc) != GRAPH_SUCCESS ||
-        node.GetOutputDesc(OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS) {
-        OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed");
-        return false;
-    }
+        node.GetOutputDesc(OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed"), return false);
     return true;
 }
 
@@ -65,15 +62,13 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     node.GetName(name);
 
     AscendString format;
-    if (node.GetAttr("strides", conv3dBpAttr.strides) != GRAPH_SUCCESS ||
+    OP_CHECK_IF(node.GetAttr("strides", conv3dBpAttr.strides) != GRAPH_SUCCESS ||
         node.GetAttr("pads", conv3dBpAttr.pads) != GRAPH_SUCCESS ||
         node.GetAttr("dilations", conv3dBpAttr.dilations) != GRAPH_SUCCESS ||
         node.GetAttr("groups", conv3dBpAttr.groups) != GRAPH_SUCCESS ||
         node.GetAttr("data_format", format) != GRAPH_SUCCESS ||
-        node.GetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
-        OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString());
-        return false;
-    }
+        node.GetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
     
     conv3dBpAttr.dataFormat = std::string(format.GetString());
 
@@ -88,13 +83,11 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
 
 bool Conv3DBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode *node)
 {
-    if(node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc) != GRAPH_SUCCESS ||
+    OP_CHECK_IF(node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc) != GRAPH_SUCCESS ||
         node->UpdateInputDesc(CONV3D_BP_V2_FILTER_INDEX, srcFltDesc) != GRAPH_SUCCESS ||
         node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, srcDedyDesc) != GRAPH_SUCCESS ||
-        node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS){
-        OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed");
-        return false;
-    }
+        node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed"), return false);
     return true;
 }
 

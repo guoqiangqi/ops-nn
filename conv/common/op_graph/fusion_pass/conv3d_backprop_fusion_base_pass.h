@@ -47,6 +47,7 @@ public:
     explicit Conv3DBackpropFusionBasePass(const std::vector<ge::AscendString>& opTypes) : DecomposePass(opTypes) {}
 
 protected:
+
     virtual void InitMember();
 
     virtual bool CheckSocAndIntrinsic();
