@@ -43,19 +43,16 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
-                    const std::vector<float>& dyHostData)
+void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::vector<float>& dyHostData)
 {
     auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
     std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
+                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("Notice: Only printing the first 10 elements.\n");
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("dy[%ld] is: %f, dx[%ld] is: %f\n",
-                  i, dyHostData[i], i, resultData[i]);
+        LOG_PRINT("dy[%ld] is: %f, dx[%ld] is: %f\n", i, dyHostData[i], i, resultData[i]);
     }
 }
 
@@ -71,9 +68,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -86,9 +82,8 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -167,8 +162,10 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnLayerNormalizationGradGetWorkspaceSize(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLayerNormalizationGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnLayerNormalizationGradGetWorkspaceSize(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, &workspaceSize,
+                                                      &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLayerNormalizationGradGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 4. 申请 workspace 内存
     void* workspaceAddr = nullptr;

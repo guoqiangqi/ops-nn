@@ -21,40 +21,39 @@
  * \file layer_normalization_grad.cpp
  * \brief LayerNormalizationGrad 算子的 kernel 入口函数
  *
- * 根据 tiling key (数据类型) 分发到对应的模板实现。
+ * NPU 路径：根据 def 的 DataType 编译变体注入的 DTYPE_DY 宏决定数据类型。
+ * UT（CPU 模拟）路径：schMode 模板参数（0=FLOAT/1=FLOAT16/2=BF16）区分数据类型。
  */
 
 #include "layer_normalization_grad.h"
 
-enum class LayerNormalizationGradTilingKey : uint32_t
-{
-    TILING_KEY_FLOAT = 0,
-    TILING_KEY_FLOAT16 = 1,
-    TILING_KEY_BF16 = 2,
-};
-
 template <uint32_t schMode>
-__global__ __aicore__ void layer_normalization_grad(
-    GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR mean, GM_ADDR rstd,
-    GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void layer_normalization_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR mean, GM_ADDR rstd,
+                                                    GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
+                                                    GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(LayerNormalizationGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(LayerNormalizationGradTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(LayerNormalizationGradTilingKey::TILING_KEY_FLOAT)) {
+#ifdef __CCE_KT_TEST__
+    // UT（CPU 模拟）路径：schMode 模板参数区分数据类型，支持一份二进制测多种 dtype
+    if constexpr (schMode == 0) {
         NsLayerNormalizationGrad::KernelLayerNormalizationGrad<float> op;
         op.Init(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, workspace, &tilingData);
         op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(LayerNormalizationGradTilingKey::TILING_KEY_FLOAT16)) {
+    } else if constexpr (schMode == 1) {
         NsLayerNormalizationGrad::KernelLayerNormalizationGrad<half> op;
         op.Init(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, workspace, &tilingData);
         op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(LayerNormalizationGradTilingKey::TILING_KEY_BF16)) {
+    } else if constexpr (schMode == 2) {
         NsLayerNormalizationGrad::KernelLayerNormalizationGrad<bfloat16_t> op;
         op.Init(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, workspace, &tilingData);
         op.Process();
     }
+#else
+    // NPU 路径：编译系统按 def DataType 注入 DTYPE_DY 宏，编译出 3 个 .o
+    NsLayerNormalizationGrad::KernelLayerNormalizationGrad<DTYPE_DY> op;
+    op.Init(dy, x, gamma, mean, rstd, dx, dgamma, dbeta, workspace, &tilingData);
+    op.Process();
+#endif
 }

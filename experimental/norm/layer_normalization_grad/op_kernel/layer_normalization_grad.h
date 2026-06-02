@@ -46,7 +46,7 @@ namespace NsLayerNormalizationGrad {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 1;
+constexpr int32_t BUFFER_NUM = 2;
 
 __aicore__ inline void WaitVectorScalarSync()
 {
@@ -91,7 +91,7 @@ __aicore__ inline void WaitMte3ToMte2Sync()
 }
 
 template <typename T>
-__aicore__ inline float ToFloatValue(const T &value)
+__aicore__ inline float ToFloatValue(const T& value)
 {
     if constexpr (AscendC::IsSameType<T, bfloat16_t>::value) {
         return AscendC::ToFloat(value);
@@ -108,12 +108,9 @@ class KernelLayerNormalizationGrad {
 public:
     __aicore__ inline KernelLayerNormalizationGrad() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR gamma,
-        GM_ADDR mean, GM_ADDR rstd,
-        GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-        GM_ADDR workspace,
-        const LayerNormalizationGradTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR mean, GM_ADDR rstd, GM_ADDR dx,
+                                GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
+                                const LayerNormalizationGradTilingData* tilingData)
     {
         this->N = tilingData->N;
         this->D = tilingData->D;
@@ -143,14 +140,14 @@ public:
                              (coreIdx - tilingData->tailCoreRows) * tilingData->rowsPerCore;
         }
 
-        dyGm    .SetGlobalBuffer((__gm__ T*)dy,     this->N * this->D);
-        xGm     .SetGlobalBuffer((__gm__ T*)x,      this->N * this->D);
-        dxGm    .SetGlobalBuffer((__gm__ T*)dx,     this->N * this->D);
-        gammaGm .SetGlobalBuffer((__gm__ T*)gamma,  this->D);
-        meanGm  .SetGlobalBuffer((__gm__ T*)mean,   this->N);
-        rstdGm  .SetGlobalBuffer((__gm__ T*)rstd,   this->N);
+        dyGm.SetGlobalBuffer((__gm__ T*)dy, this->N * this->D);
+        xGm.SetGlobalBuffer((__gm__ T*)x, this->N * this->D);
+        dxGm.SetGlobalBuffer((__gm__ T*)dx, this->N * this->D);
+        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, this->D);
+        meanGm.SetGlobalBuffer((__gm__ T*)mean, this->N);
+        rstdGm.SetGlobalBuffer((__gm__ T*)rstd, this->N);
         dgammaGm.SetGlobalBuffer((__gm__ T*)dgamma, this->D);
-        dbetaGm .SetGlobalBuffer((__gm__ T*)dbeta,  this->D);
+        dbetaGm.SetGlobalBuffer((__gm__ T*)dbeta, this->D);
 
         const uint64_t alignElems64B = 64u / sizeof(T);
         this->wsOffset = ((this->DPadded + alignElems64B - 1u) / alignElems64B) * alignElems64B;
@@ -160,77 +157,73 @@ public:
             this->usedCoreNum = tilingData->usedCoreNum;
             if (this->colSplitMode) {
                 workspaceGm.SetGlobalBuffer((__gm__ float*)userWorkspace,
-                                            this->usedCoreNum * this->numColTiles *
-                                            2 * this->workspaceTileStride);
+                                            this->usedCoreNum * this->numColTiles * 2 * this->workspaceTileStride);
             } else {
                 workspaceGm.SetGlobalBuffer((__gm__ float*)userWorkspace, 2 * this->usedCoreNum * this->wsOffset);
                 dgammaGmF.SetGlobalBuffer((__gm__ float*)dgamma, this->D);
-                dbetaGmF.SetGlobalBuffer((__gm__ float*)dbeta,   this->D);
+                dbetaGmF.SetGlobalBuffer((__gm__ float*)dbeta, this->D);
             }
         }
 
         if (this->colSplitMode) {
             const uint32_t tileElems = static_cast<uint32_t>(this->tileColsAligned);
-            pipe.InitBuffer(inQueueDy,  BUFFER_NUM, tileElems * sizeof(T));
-            pipe.InitBuffer(inQueueX,   BUFFER_NUM, tileElems * sizeof(T));
-            pipe.InitBuffer(outQueueDxLarge, 2, tileElems * sizeof(T));
+            pipe.InitBuffer(inQueueDy, BUFFER_NUM, tileElems * sizeof(T));
+            pipe.InitBuffer(inQueueX, BUFFER_NUM, tileElems * sizeof(T));
+            pipe.InitBuffer(outQueueDxLarge, BUFFER_NUM, tileElems * sizeof(T));
 
-            pipe.InitBuffer(gammaBuf,  tileElems * sizeof(T));
+            pipe.InitBuffer(gammaBuf, tileElems * sizeof(T));
             pipe.InitBuffer(dgammaBuf, tileElems * sizeof(T));
-            pipe.InitBuffer(dbetaBuf,  tileElems * sizeof(T));
-            pipe.InitBuffer(xhatBuf,   tileElems * sizeof(T));
-            pipe.InitBuffer(dxhatBuf,  tileElems * sizeof(T));
-            pipe.InitBuffer(tmpBuf,    tileElems * sizeof(T));
-            pipe.InitBuffer(rowDsBuf,  static_cast<uint32_t>(this->maxCoreRows * sizeof(float)));
-            pipe.InitBuffer(rowDbBuf,  static_cast<uint32_t>(this->maxCoreRows * sizeof(float)));
+            pipe.InitBuffer(dbetaBuf, tileElems * sizeof(T));
+            pipe.InitBuffer(xhatBuf, tileElems * sizeof(T));
+            pipe.InitBuffer(dxhatBuf, tileElems * sizeof(T));
+            pipe.InitBuffer(tmpBuf, tileElems * sizeof(T));
+            pipe.InitBuffer(rowDsBuf, static_cast<uint32_t>(this->maxCoreRows * sizeof(float)));
+            pipe.InitBuffer(rowDbBuf, static_cast<uint32_t>(this->maxCoreRows * sizeof(float)));
 
             const uint64_t elemPerRepeat = 256u / sizeof(T);
-            const uint64_t elemPerBlock  = 32u  / sizeof(T);
-            const uint64_t firstRepeats  = (this->tileColsAligned + elemPerRepeat - 1u) / elemPerRepeat;
+            const uint64_t elemPerBlock = 32u / sizeof(T);
+            const uint64_t firstRepeats = (this->tileColsAligned + elemPerRepeat - 1u) / elemPerRepeat;
             const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
             const uint64_t reduceElems = alignedRepeats * elemPerBlock;
             pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(reduceElems * sizeof(T)));
             return;
         }
 
-        pipe.InitBuffer(inQueueDy,  BUFFER_NUM, this->DPadded * sizeof(T));
-        pipe.InitBuffer(inQueueX,   BUFFER_NUM, this->DPadded * sizeof(T));
+        pipe.InitBuffer(inQueueDy, BUFFER_NUM, this->DPadded * sizeof(T));
+        pipe.InitBuffer(inQueueX, BUFFER_NUM, this->DPadded * sizeof(T));
         pipe.InitBuffer(outQueueDx, BUFFER_NUM, this->DPadded * sizeof(T));
 
-        pipe.InitBuffer(gammaBuf,  this->DPadded * sizeof(T));
+        pipe.InitBuffer(gammaBuf, this->DPadded * sizeof(T));
         pipe.InitBuffer(dgammaBuf, this->wsOffset * sizeof(T));
-        pipe.InitBuffer(dbetaBuf,  this->wsOffset * sizeof(T));
-        pipe.InitBuffer(xhatBuf,   this->DPadded * sizeof(T));
-        pipe.InitBuffer(dxhatBuf,  this->DPadded * sizeof(T));
-        pipe.InitBuffer(tmpBuf,    this->wsOffset * sizeof(T));
+        pipe.InitBuffer(dbetaBuf, this->wsOffset * sizeof(T));
+        pipe.InitBuffer(xhatBuf, this->DPadded * sizeof(T));
+        pipe.InitBuffer(dxhatBuf, this->DPadded * sizeof(T));
+        pipe.InitBuffer(tmpBuf, this->wsOffset * sizeof(T));
 
         const uint64_t elemPerRepeat = 256u / sizeof(T);
-        const uint64_t elemPerBlock  = 32u  / sizeof(T);
-        const uint64_t firstRepeats  = (this->DPadded + elemPerRepeat - 1u) / elemPerRepeat;
+        const uint64_t elemPerBlock = 32u / sizeof(T);
+        const uint64_t firstRepeats = (this->DPadded + elemPerRepeat - 1u) / elemPerRepeat;
         const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
         const uint64_t reduceElems = alignedRepeats * elemPerBlock;
         pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(reduceElems * sizeof(T)));
 
-        AscendC::LocalTensor<T> gammaLoad = inQueueDy.AllocTensor<T>();
+        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
         {
             uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
-            uint32_t padElems  = static_cast<uint32_t>(this->DPadded - this->D);
             AscendC::DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
-            AscendC::DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
-            AscendC::DataCopyPad(gammaLoad, gammaGm[0], copyParams, padParams);
+            AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
+            AscendC::DataCopyPad(gammaLocal, gammaGm[0], copyParams, padParams);
         }
-        inQueueDy.EnQue(gammaLoad);
-        gammaLoad = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
-        for (uint32_t j = 0; j < static_cast<uint32_t>(this->DPadded); j++) {
-            gammaLocal.SetValue(j, gammaLoad.GetValue(j));
+        AscendC::PipeBarrier<PIPE_MTE2>();
+        WaitMte2ToVectorSync();
+        if (this->DPadded > this->D) {
+            AscendC::Duplicate(gammaLocal[this->D], static_cast<T>(0), static_cast<int32_t>(this->DPadded - this->D));
         }
-        inQueueDy.FreeTensor(gammaLoad);
 
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
         AscendC::Duplicate(dgammaLocal, static_cast<T>(0), this->wsOffset);
-        AscendC::Duplicate(dbetaLocal,  static_cast<T>(0), this->wsOffset);
+        AscendC::Duplicate(dbetaLocal, static_cast<T>(0), this->wsOffset);
     }
 
     __aicore__ inline void Process()
@@ -247,11 +240,11 @@ public:
         }
 
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
 
         if (this->multiCore) {
             AscendC::LocalTensor<float> dgammaFloat = dgammaBuf.Get<float>();
-            AscendC::LocalTensor<float> dbetaFloat  = dbetaBuf.Get<float>();
+            AscendC::LocalTensor<float> dbetaFloat = dbetaBuf.Get<float>();
             AscendC::LocalTensor<float> reduceFloat = tmpBuf.Get<float>();
             uint64_t coreIdx = static_cast<uint64_t>(AscendC::GetBlockIdx());
             AscendC::PipeBarrier<PIPE_V>();
@@ -264,7 +257,7 @@ public:
 
             if (coreIdx == 0) {
                 AscendC::Duplicate(dgammaFloat, 0.0f, this->wsOffset);
-                AscendC::Duplicate(dbetaFloat,  0.0f, this->wsOffset);
+                AscendC::Duplicate(dbetaFloat, 0.0f, this->wsOffset);
                 for (uint64_t c = 0; c < this->usedCoreNum; ++c) {
                     uint64_t sliceBase = c * 2 * this->wsOffset;
                     AscendC::DataCopy(reduceFloat, workspaceGm[sliceBase], this->wsOffset);
@@ -282,7 +275,7 @@ public:
                     uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(float));
                     AscendC::DataCopyExtParams writeParams{1, dataBytes, 0, 0, 0};
                     AscendC::DataCopyPad(dgammaGmF[0], dgammaFloat, writeParams);
-                    AscendC::DataCopyPad(dbetaGmF[0],  dbetaFloat,  writeParams);
+                    AscendC::DataCopyPad(dbetaGmF[0], dbetaFloat, writeParams);
                 }
             }
         } else {
@@ -292,16 +285,13 @@ public:
                 uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
                 AscendC::DataCopyExtParams writeParams{1, dataBytes, 0, 0, 0};
                 AscendC::DataCopyPad(dgammaGm[0], dgammaLocal, writeParams);
-                AscendC::DataCopyPad(dbetaGm[0],  dbetaLocal,  writeParams);
+                AscendC::DataCopyPad(dbetaGm[0], dbetaLocal, writeParams);
             }
         }
     }
 
 private:
-    __aicore__ inline uint64_t GetTileColStart(uint64_t tileIdx)
-    {
-        return tileIdx * this->tileCols;
-    }
+    __aicore__ inline uint64_t GetTileColStart(uint64_t tileIdx) { return tileIdx * this->tileCols; }
 
     __aicore__ inline uint32_t GetTileColCount(uint64_t tileIdx)
     {
@@ -335,9 +325,9 @@ private:
         AscendC::DataCopyPadExtParams<T> padParams{padElems != 0, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
 
         AscendC::LocalTensor<T> dyLocal = inQueueDy.AllocTensor<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.AllocTensor<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         AscendC::DataCopyPad(dyLocal, dyGm[offset], copyParams, padParams);
-        AscendC::DataCopyPad(xLocal,  xGm[offset],  copyParams, padParams);
+        AscendC::DataCopyPad(xLocal, xGm[offset], copyParams, padParams);
         inQueueDy.EnQue(dyLocal);
         inQueueX.EnQue(xLocal);
     }
@@ -367,9 +357,9 @@ private:
             uint32_t colCount = GetTileColCount(tileIdx);
             uint32_t tileAlignedCount = GetTileAlignedColCount(colCount);
             AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-            AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
+            AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
             AscendC::Duplicate(dgammaLocal, static_cast<T>(0), tileAlignedCount);
-            AscendC::Duplicate(dbetaLocal,  static_cast<T>(0), tileAlignedCount);
+            AscendC::Duplicate(dbetaLocal, static_cast<T>(0), tileAlignedCount);
             AscendC::PipeBarrier<PIPE_V>();
             if (tileIdx > 0) {
                 AscendC::PipeBarrier<PIPE_MTE3>();
@@ -403,11 +393,11 @@ private:
     __aicore__ inline void AccumulateRowScalars(uint64_t localRow, uint64_t rowIdx, uint32_t tileAlignedCount)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
-        AscendC::LocalTensor<T> gammaLocal  = gammaBuf.Get<T>();
-        AscendC::LocalTensor<T> xhatLocal   = xhatBuf.Get<T>();
-        AscendC::LocalTensor<T> dxhatLocal  = dxhatBuf.Get<T>();
-        AscendC::LocalTensor<T> tmpLocal    = tmpBuf.Get<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
+        AscendC::LocalTensor<T> xhatLocal = xhatBuf.Get<T>();
+        AscendC::LocalTensor<T> dxhatLocal = dxhatBuf.Get<T>();
+        AscendC::LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
         AscendC::LocalTensor<T> reduceLocal = reduceBuf.Get<T>();
         AscendC::LocalTensor<float> rowDsLocal = rowDsBuf.Get<float>();
         AscendC::LocalTensor<float> rowDbLocal = rowDbBuf.Get<float>();
@@ -436,13 +426,13 @@ private:
     __aicore__ inline void ComputeDxAndTileGrad(uint64_t localRow, uint64_t rowIdx, uint32_t tileAlignedCount)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
-        AscendC::LocalTensor<T> gammaLocal  = gammaBuf.Get<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
-        AscendC::LocalTensor<T> xhatLocal   = xhatBuf.Get<T>();
-        AscendC::LocalTensor<T> dxhatLocal  = dxhatBuf.Get<T>();
-        AscendC::LocalTensor<T> tmpLocal    = tmpBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> xhatLocal = xhatBuf.Get<T>();
+        AscendC::LocalTensor<T> dxhatLocal = dxhatBuf.Get<T>();
+        AscendC::LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
         AscendC::LocalTensor<float> rowDsLocal = rowDsBuf.Get<float>();
         AscendC::LocalTensor<float> rowDbLocal = rowDbBuf.Get<float>();
 
@@ -487,7 +477,7 @@ private:
         uint64_t coreIdx = static_cast<uint64_t>(AscendC::GetBlockIdx());
         uint64_t sliceBase = (coreIdx * this->numColTiles + tileIdx) * 2ULL * this->workspaceTileStride;
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
         AscendC::PipeBarrier<PIPE_V>();
         WaitVectorToMte3Sync();
         AscendC::DataCopy(workspaceGm[sliceBase], dgammaLocal, tileAlignedCount);
@@ -497,12 +487,12 @@ private:
     __aicore__ inline void WriteTileAccumsToOutput(uint64_t colStart, uint32_t colCount)
     {
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
         AscendC::DataCopyExtParams writeParams{1, colCount * static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         AscendC::PipeBarrier<PIPE_V>();
         WaitVectorToMte3Sync();
         AscendC::DataCopyPad(dgammaGm[colStart], dgammaLocal, writeParams);
-        AscendC::DataCopyPad(dbetaGm[colStart],  dbetaLocal,  writeParams);
+        AscendC::DataCopyPad(dbetaGm[colStart], dbetaLocal, writeParams);
     }
 
     __aicore__ inline void ReduceWorkspaceTilesAndWrite()
@@ -513,15 +503,15 @@ private:
         }
 
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
-        AscendC::LocalTensor<T> tmpLocal    = tmpBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
 
         for (uint64_t tileIdx = 0; tileIdx < this->numColTiles; ++tileIdx) {
             uint64_t colStart = GetTileColStart(tileIdx);
             uint32_t colCount = GetTileColCount(tileIdx);
             uint32_t tileAlignedCount = GetTileAlignedColCount(colCount);
             AscendC::Duplicate(dgammaLocal, static_cast<T>(0), tileAlignedCount);
-            AscendC::Duplicate(dbetaLocal,  static_cast<T>(0), tileAlignedCount);
+            AscendC::Duplicate(dbetaLocal, static_cast<T>(0), tileAlignedCount);
 
             for (uint64_t c = 0; c < this->usedCoreNum; ++c) {
                 uint64_t sliceBase = (c * this->numColTiles + tileIdx) * 2ULL * this->workspaceTileStride;
@@ -545,7 +535,7 @@ private:
             AscendC::PipeBarrier<PIPE_V>();
             WaitVectorToMte3Sync();
             AscendC::DataCopyPad(dgammaGm[colStart], dgammaLocal, writeParams);
-            AscendC::DataCopyPad(dbetaGm[colStart],  dbetaLocal,  writeParams);
+            AscendC::DataCopyPad(dbetaGm[colStart], dbetaLocal, writeParams);
             WaitMte3ToVectorSync();
         }
     }
@@ -555,14 +545,14 @@ private:
         uint64_t offset = rowIdx * this->D;
 
         AscendC::LocalTensor<T> dyLocal = inQueueDy.AllocTensor<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.AllocTensor<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         {
             uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
-            uint32_t padElems  = static_cast<uint32_t>(this->DPadded - this->D);
+            uint32_t padElems = static_cast<uint32_t>(this->DPadded - this->D);
             AscendC::DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
             AscendC::DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
             AscendC::DataCopyPad(dyLocal, dyGm[offset], copyParams, padParams);
-            AscendC::DataCopyPad(xLocal,  xGm[offset],  copyParams, padParams);
+            AscendC::DataCopyPad(xLocal, xGm[offset], copyParams, padParams);
         }
         inQueueDy.EnQue(dyLocal);
         inQueueX.EnQue(xLocal);
@@ -571,14 +561,14 @@ private:
     __aicore__ inline void Compute(uint64_t rowIdx)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
 
-        AscendC::LocalTensor<T> gammaLocal  = gammaBuf.Get<T>();
+        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
-        AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
-        AscendC::LocalTensor<T> xhatLocal   = xhatBuf.Get<T>();
-        AscendC::LocalTensor<T> dxhatLocal  = dxhatBuf.Get<T>();
-        AscendC::LocalTensor<T> tmpLocal    = tmpBuf.Get<T>();
+        AscendC::LocalTensor<T> dbetaLocal = dbetaBuf.Get<T>();
+        AscendC::LocalTensor<T> xhatLocal = xhatBuf.Get<T>();
+        AscendC::LocalTensor<T> dxhatLocal = dxhatBuf.Get<T>();
+        AscendC::LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
 
         float meanVal = ToFloatValue(meanGm.GetValue(rowIdx));
         float rstdVal = ToFloatValue(rstdGm.GetValue(rowIdx));
@@ -632,8 +622,8 @@ private:
 private:
     AscendC::TPipe pipe;
 
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueDy;
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueX;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDy;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueX;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueDx;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 2> outQueueDxLarge;
 
@@ -673,8 +663,8 @@ private:
     uint64_t numColTiles;
     uint64_t workspaceTileStride;
     uint64_t maxCoreRows;
-    bool     multiCore;
-    float    invD;
+    bool multiCore;
+    float invD;
 };
 
 // ============================================================================
@@ -685,12 +675,9 @@ class KernelLayerNormalizationGradCast {
 public:
     __aicore__ inline KernelLayerNormalizationGradCast() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR gamma,
-        GM_ADDR mean, GM_ADDR rstd,
-        GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-        GM_ADDR workspace,
-        const LayerNormalizationGradTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR mean, GM_ADDR rstd, GM_ADDR dx,
+                                GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
+                                const LayerNormalizationGradTilingData* tilingData)
     {
         this->N = tilingData->N;
         this->D = tilingData->D;
@@ -734,8 +721,7 @@ public:
         if (this->multiCore) {
             if (this->colSplitMode) {
                 workspaceGm.SetGlobalBuffer((__gm__ float*)userWorkspace,
-                                            this->usedCoreNum * this->numColTiles *
-                                            2 * this->workspaceTileStride);
+                                            this->usedCoreNum * this->numColTiles * 2 * this->workspaceTileStride);
             } else {
                 workspaceGm.SetGlobalBuffer((__gm__ float*)userWorkspace, 2 * this->usedCoreNum * this->wsOffset);
             }
@@ -757,8 +743,8 @@ public:
             pipe.InitBuffer(rowDbBuf, static_cast<uint32_t>(this->maxCoreRows * sizeof(float)));
 
             const uint64_t elemPerRepeat = 256u / sizeof(float);
-            const uint64_t elemPerBlock  = 32u  / sizeof(float);
-            const uint64_t firstRepeats  = (this->tileColsAligned + elemPerRepeat - 1u) / elemPerRepeat;
+            const uint64_t elemPerBlock = 32u / sizeof(float);
+            const uint64_t firstRepeats = (this->tileColsAligned + elemPerRepeat - 1u) / elemPerRepeat;
             const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
             const uint64_t reduceElems = alignedRepeats * elemPerBlock;
             pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(reduceElems * sizeof(float)));
@@ -777,8 +763,8 @@ public:
         pipe.InitBuffer(tmpBuf, this->wsOffset * sizeof(float));
 
         const uint64_t elemPerRepeat = 256u / sizeof(float);
-        const uint64_t elemPerBlock  = 32u  / sizeof(float);
-        const uint64_t firstRepeats  = (this->DPadded + elemPerRepeat - 1u) / elemPerRepeat;
+        const uint64_t elemPerBlock = 32u / sizeof(float);
+        const uint64_t firstRepeats = (this->DPadded + elemPerRepeat - 1u) / elemPerRepeat;
         const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
         const uint64_t reduceElems = alignedRepeats * elemPerBlock;
         pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(reduceElems * sizeof(float)));
@@ -786,7 +772,7 @@ public:
         AscendC::LocalTensor<T> gammaLoad = inQueueDy.AllocTensor<T>();
         {
             uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
-            uint32_t padElems  = static_cast<uint32_t>(this->DPadded - this->D);
+            uint32_t padElems = static_cast<uint32_t>(this->DPadded - this->D);
             AscendC::DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
             AscendC::DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
             AscendC::DataCopyPad(gammaLoad, gammaGm[0], copyParams, padParams);
@@ -815,7 +801,7 @@ public:
         }
 
         AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-        AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
+        AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
 
         if (this->multiCore) {
             AscendC::LocalTensor<float> reduceLocal = tmpBuf.Get<float>();
@@ -830,7 +816,7 @@ public:
 
             if (coreIdx == 0) {
                 AscendC::Duplicate(dgammaLocal, 0.0f, this->wsOffset);
-                AscendC::Duplicate(dbetaLocal,  0.0f, this->wsOffset);
+                AscendC::Duplicate(dbetaLocal, 0.0f, this->wsOffset);
                 for (uint64_t c = 0; c < this->usedCoreNum; ++c) {
                     uint64_t sliceBase = c * 2 * this->wsOffset;
                     AscendC::DataCopy(reduceLocal, workspaceGm[sliceBase], this->wsOffset);
@@ -853,10 +839,7 @@ public:
     }
 
 private:
-    __aicore__ inline uint64_t GetTileColStart(uint64_t tileIdx)
-    {
-        return tileIdx * this->tileCols;
-    }
+    __aicore__ inline uint64_t GetTileColStart(uint64_t tileIdx) { return tileIdx * this->tileCols; }
 
     __aicore__ inline uint32_t GetTileColCount(uint64_t tileIdx)
     {
@@ -895,9 +878,9 @@ private:
         AscendC::DataCopyPadExtParams<T> padParams{padElems != 0, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
 
         AscendC::LocalTensor<T> dyLocal = inQueueDy.AllocTensor<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.AllocTensor<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         AscendC::DataCopyPad(dyLocal, dyGm[offset], copyParams, padParams);
-        AscendC::DataCopyPad(xLocal,  xGm[offset],  copyParams, padParams);
+        AscendC::DataCopyPad(xLocal, xGm[offset], copyParams, padParams);
         inQueueDy.EnQue(dyLocal);
         inQueueX.EnQue(xLocal);
     }
@@ -927,9 +910,9 @@ private:
             uint32_t colCount = GetTileColCount(tileIdx);
             uint32_t tileAlignedCount = GetTileAlignedColCount(colCount);
             AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-            AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
+            AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
             AscendC::Duplicate(dgammaLocal, 0.0f, tileAlignedCount);
-            AscendC::Duplicate(dbetaLocal,  0.0f, tileAlignedCount);
+            AscendC::Duplicate(dbetaLocal, 0.0f, tileAlignedCount);
             AscendC::PipeBarrier<PIPE_V>();
             if (tileIdx > 0) {
                 AscendC::PipeBarrier<PIPE_MTE3>();
@@ -963,11 +946,11 @@ private:
     __aicore__ inline void AccumulateRowScalars(uint64_t localRow, uint64_t rowIdx, uint32_t tileAlignedCount)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
-        AscendC::LocalTensor<float> gammaLocal  = gammaBuf.Get<float>();
-        AscendC::LocalTensor<float> xhatLocal   = xhatBuf.Get<float>();
-        AscendC::LocalTensor<float> dxhatLocal  = dxhatBuf.Get<float>();
-        AscendC::LocalTensor<float> tmpLocal    = tmpBuf.Get<float>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<float> gammaLocal = gammaBuf.Get<float>();
+        AscendC::LocalTensor<float> xhatLocal = xhatBuf.Get<float>();
+        AscendC::LocalTensor<float> dxhatLocal = dxhatBuf.Get<float>();
+        AscendC::LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
         AscendC::LocalTensor<float> reduceLocal = reduceBuf.Get<float>();
         AscendC::LocalTensor<float> rowDsLocal = rowDsBuf.Get<float>();
         AscendC::LocalTensor<float> rowDbLocal = rowDbBuf.Get<float>();
@@ -998,13 +981,13 @@ private:
     __aicore__ inline void ComputeDxAndTileGrad(uint64_t localRow, uint64_t rowIdx, uint32_t tileAlignedCount)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
-        AscendC::LocalTensor<float> gammaLocal  = gammaBuf.Get<float>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<float> gammaLocal = gammaBuf.Get<float>();
         AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-        AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
-        AscendC::LocalTensor<float> xhatLocal   = xhatBuf.Get<float>();
-        AscendC::LocalTensor<float> dxhatLocal  = dxhatBuf.Get<float>();
-        AscendC::LocalTensor<float> tmpLocal    = tmpBuf.Get<float>();
+        AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
+        AscendC::LocalTensor<float> xhatLocal = xhatBuf.Get<float>();
+        AscendC::LocalTensor<float> dxhatLocal = dxhatBuf.Get<float>();
+        AscendC::LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
         AscendC::LocalTensor<float> rowDsLocal = rowDsBuf.Get<float>();
         AscendC::LocalTensor<float> rowDbLocal = rowDbBuf.Get<float>();
 
@@ -1056,7 +1039,7 @@ private:
         uint64_t coreIdx = static_cast<uint64_t>(AscendC::GetBlockIdx());
         uint64_t sliceBase = (coreIdx * this->numColTiles + tileIdx) * 2ULL * this->workspaceTileStride;
         AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-        AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
+        AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
         AscendC::PipeBarrier<PIPE_V>();
         WaitVectorToMte3Sync();
         AscendC::DataCopy(workspaceGm[sliceBase], dgammaLocal, tileAlignedCount);
@@ -1064,8 +1047,7 @@ private:
     }
 
     __aicore__ inline void WriteFloatTileToGm(uint64_t colStart, uint32_t colCount,
-                                              const AscendC::LocalTensor<float> &src,
-                                              AscendC::GlobalTensor<T> &dst)
+                                              const AscendC::LocalTensor<float>& src, AscendC::GlobalTensor<T>& dst)
     {
         uint32_t tileAlignedCount = GetTileAlignedColCount(colCount);
         AscendC::LocalTensor<T> outLocal = outQueueDxLarge.AllocTensor<T>();
@@ -1093,15 +1075,15 @@ private:
         }
 
         AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-        AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
-        AscendC::LocalTensor<float> tmpLocal    = tmpBuf.Get<float>();
+        AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
+        AscendC::LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
 
         for (uint64_t tileIdx = 0; tileIdx < this->numColTiles; ++tileIdx) {
             uint64_t colStart = GetTileColStart(tileIdx);
             uint32_t colCount = GetTileColCount(tileIdx);
             uint32_t tileAlignedCount = GetTileAlignedColCount(colCount);
             AscendC::Duplicate(dgammaLocal, 0.0f, tileAlignedCount);
-            AscendC::Duplicate(dbetaLocal,  0.0f, tileAlignedCount);
+            AscendC::Duplicate(dbetaLocal, 0.0f, tileAlignedCount);
 
             for (uint64_t c = 0; c < this->usedCoreNum; ++c) {
                 uint64_t sliceBase = (c * this->numColTiles + tileIdx) * 2ULL * this->workspaceTileStride;
@@ -1130,14 +1112,14 @@ private:
         uint64_t offset = rowIdx * this->D;
 
         AscendC::LocalTensor<T> dyLocal = inQueueDy.AllocTensor<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.AllocTensor<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         {
             uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
-            uint32_t padElems  = static_cast<uint32_t>(this->DPadded - this->D);
+            uint32_t padElems = static_cast<uint32_t>(this->DPadded - this->D);
             AscendC::DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
             AscendC::DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
             AscendC::DataCopyPad(dyLocal, dyGm[offset], copyParams, padParams);
-            AscendC::DataCopyPad(xLocal,  xGm[offset],  copyParams, padParams);
+            AscendC::DataCopyPad(xLocal, xGm[offset], copyParams, padParams);
         }
         inQueueDy.EnQue(dyLocal);
         inQueueX.EnQue(xLocal);
@@ -1146,14 +1128,14 @@ private:
     __aicore__ inline void Compute(uint64_t rowIdx)
     {
         AscendC::LocalTensor<T> dyLocal = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> xLocal  = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
 
-        AscendC::LocalTensor<float> gammaLocal  = gammaBuf.Get<float>();
+        AscendC::LocalTensor<float> gammaLocal = gammaBuf.Get<float>();
         AscendC::LocalTensor<float> dgammaLocal = dgammaBuf.Get<float>();
-        AscendC::LocalTensor<float> dbetaLocal  = dbetaBuf.Get<float>();
-        AscendC::LocalTensor<float> xhatLocal   = xhatBuf.Get<float>();
-        AscendC::LocalTensor<float> dxhatLocal  = dxhatBuf.Get<float>();
-        AscendC::LocalTensor<float> tmpLocal    = tmpBuf.Get<float>();
+        AscendC::LocalTensor<float> dbetaLocal = dbetaBuf.Get<float>();
+        AscendC::LocalTensor<float> xhatLocal = xhatBuf.Get<float>();
+        AscendC::LocalTensor<float> dxhatLocal = dxhatBuf.Get<float>();
+        AscendC::LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
 
         AscendC::Cast(xhatLocal, xLocal, AscendC::RoundMode::CAST_NONE, this->DPadded);
         AscendC::Cast(dxhatLocal, dyLocal, AscendC::RoundMode::CAST_NONE, this->DPadded);
@@ -1205,7 +1187,7 @@ private:
         outQueueDx.FreeTensor(dxLocal);
     }
 
-    __aicore__ inline void WriteFloatAccumToGm(const AscendC::LocalTensor<float> &src, AscendC::GlobalTensor<T> &dst)
+    __aicore__ inline void WriteFloatAccumToGm(const AscendC::LocalTensor<float>& src, AscendC::GlobalTensor<T>& dst)
     {
         AscendC::LocalTensor<T> outLocal = outQueueDx.AllocTensor<T>();
         AscendC::Cast(outLocal, src, CastOutMode, this->DPadded);
@@ -1223,10 +1205,10 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueDy;
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueX;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDy;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueX;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueDx;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 2> outQueueDxLarge;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueDxLarge;
 
     AscendC::TBuf<AscendC::TPosition::VECCALC> gammaBuf;
     AscendC::TBuf<AscendC::TPosition::VECCALC> dgammaBuf;
@@ -1262,8 +1244,8 @@ private:
     uint64_t numColTiles;
     uint64_t workspaceTileStride;
     uint64_t maxCoreRows;
-    bool     multiCore;
-    float    invD;
+    bool multiCore;
+    float invD;
 };
 
 // Template specializations for half and bfloat16 using float accumulators

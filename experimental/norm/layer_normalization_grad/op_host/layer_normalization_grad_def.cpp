@@ -42,8 +42,7 @@ namespace ops {
  * 支持的数据类型: FLOAT, FLOAT16, BFLOAT16
  * 支持的格式: ND
  */
-class LayerNormalizationGrad : public OpDef
-{
+class LayerNormalizationGrad : public OpDef {
 public:
     explicit LayerNormalizationGrad(const char* name) : OpDef(name)
     {
@@ -100,13 +99,12 @@ public:
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
+            .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "layer_normalization_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend310p", aicoreConfig);
     }
 };
 

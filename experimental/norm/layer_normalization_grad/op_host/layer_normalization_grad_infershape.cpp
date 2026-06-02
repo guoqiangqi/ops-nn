@@ -74,5 +74,7 @@ static ge::graphStatus InferDataTypeLayerNormalizationGrad(gert::InferDataTypeCo
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LayerNormalizationGrad).InferShape(InferShapeLayerNormalizationGrad).InferDataType(InferDataTypeLayerNormalizationGrad);
+IMPL_OP_INFERSHAPE(LayerNormalizationGrad)
+    .InferShape(InferShapeLayerNormalizationGrad)
+    .InferDataType(InferDataTypeLayerNormalizationGrad);
 } // namespace ops
