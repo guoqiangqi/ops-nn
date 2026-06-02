@@ -37,15 +37,22 @@ using namespace std;
 using namespace op;
 using namespace Ops::NN;
 
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_FP8 = {
-    DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_FP8 = {
-    DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> X1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+                                                                        DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+                                                                        DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFP8 = {DataType::DT_HIFLOAT8};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFP8 = {DataType::DT_FLOAT16,
+                                                                                 DataType::DT_BF16,
+                                                                                 DataType::DT_HIFLOAT8};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
 static constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
@@ -100,13 +107,13 @@ inline static bool CheckNotNull(
     return true;
 }
 
-static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
-{
-    if (x1Scale == nullptr || x2Scale == nullptr) {
-        return false;
-    }
+static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+}
+
+static inline bool IsHIFP8(const aclTensor *x1, const aclTensor *x2) {
+    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
 inline static bool CheckDtypeValid(
@@ -114,66 +121,136 @@ inline static bool CheckDtypeValid(
     int32_t dtype)
 {
     if (!IsMicroScaling(x1Scale, x2Scale)) {
-        if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_FP8)) {
+        if (IsHIFP8(x1, x2)) {
+            // HIFP8 场景：INT64 scale 转换为 UINT64
+            if (x1Scale->GetDataType() == op::DataType::DT_INT64 &&
+                x2Scale->GetDataType() == op::DataType::DT_INT64) {
+                (void)const_cast<aclTensor *>(x1Scale)->SetDataType(op::DataType::DT_UINT64);
+                (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
+            }
+            // HIFP8 dtype 检查（使用主线打印格式）
+            if (!CheckType(x1->GetDataType(), X_SUPPORT_LIST_HIFP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x1", op::ToString(X_SUPPORT_LIST_HIFP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x2->GetDataType(), X_SUPPORT_LIST_HIFP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x2", op::ToString(X_SUPPORT_LIST_HIFP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST_HIFP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x1Scale", op::ToString(X1_SCALE_SUPPORT_LIST_HIFP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x2Scale->GetDataType(), X2_SCALE_SUPPORT_LIST_HIFP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x2Scale", op::ToString(X2_SCALE_SUPPORT_LIST_HIFP8).GetString())
+                        .c_str());
+                return false;
+            }
+        } else {
+            // FP8 场景（主线打印格式）
+            if (!CheckType(x1->GetDataType(), X1_SUPPORT_LIST_FP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x1", op::ToString(X1_SUPPORT_LIST_FP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x2->GetDataType(), X2_SUPPORT_LIST_FP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x2", op::ToString(X2_SUPPORT_LIST_FP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST_FP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x1Scale", op::ToString(X1_SCALE_SUPPORT_LIST_FP8).GetString())
+                        .c_str());
+                return false;
+            }
+            if (!CheckType(x2Scale->GetDataType(), X2_SCALE_SUPPORT_LIST_FP8)) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
+                    Ops::NN::FormatString(
+                        "The dtype of %s must be in %s", "x2Scale", op::ToString(X2_SCALE_SUPPORT_LIST_FP8).GetString())
+                        .c_str());
+                return false;
+            }
+        }
+    } else {
+        // MXFP8 场景（主线打印格式）
+        if (!CheckType(x1->GetDataType(), X_SUPPORT_LIST_MXFP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
                 Ops::NN::FormatString(
-                    "The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_FP8).GetString())
+                    "The dtype of %s must be in %s", "x1", op::ToString(X_SUPPORT_LIST_MXFP8).GetString())
                     .c_str());
             return false;
         }
-        if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_FP8)) {
+        if (!CheckType(x2->GetDataType(), X_SUPPORT_LIST_MXFP8)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
                 Ops::NN::FormatString(
-                    "The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_FP8).GetString())
+                    "The dtype of %s must be in %s", "x2", op::ToString(X_SUPPORT_LIST_MXFP8).GetString())
+                    .c_str());
+            return false;
+        }
+        if (!CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST_MXFP8)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x1Scale", op::ToString(X1_SCALE_SUPPORT_LIST_MXFP8).GetString())
+                    .c_str());
+            return false;
+        }
+        if (!CheckType(x2Scale->GetDataType(), X2_SCALE_SUPPORT_LIST_MXFP8)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "x2Scale", op::ToString(X2_SCALE_SUPPORT_LIST_MXFP8).GetString())
+                    .c_str());
+            return false;
+        }
+    }
+    // 输出 dtype 检查（HIFP8 支持 HIFLOAT8 输出）
+    if (IsHIFP8(x1, x2)) {
+        if (!CheckType(out->GetDataType(), OUT_DTYPE_SUPPORT_LIST_HIFP8)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
+                Ops::NN::FormatString(
+                    "The dtype of %s must be in %s", "out", op::ToString(OUT_DTYPE_SUPPORT_LIST_HIFP8).GetString())
                     .c_str());
             return false;
         }
     } else {
-        if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_MXFP8)) {
+        if (!CheckType(out->GetDataType(), OUT_DTYPE_SUPPORT_LIST)) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
+                OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
                 Ops::NN::FormatString(
-                    "The dtype of %s must be in %s", "x1", op::ToString(x1_SUPPORT_LIST_MXFP8).GetString())
-                    .c_str());
-            return false;
-        }
-        if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_MXFP8)) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
-                Ops::NN::FormatString(
-                    "The dtype of %s must be in %s", "x2", op::ToString(x2_SUPPORT_LIST_MXFP8).GetString())
+                    "The dtype of %s must be in %s", "out", op::ToString(OUT_DTYPE_SUPPORT_LIST).GetString())
                     .c_str());
             return false;
         }
     }
-    if (!CheckType(x1Scale->GetDataType(), x1_SCALE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
-            Ops::NN::FormatString(
-                "The dtype of %s must be in %s", "x1Scale", op::ToString(x1_SCALE_SUPPORT_LIST).GetString())
-                .c_str());
-        return false;
-    }
-    if (!CheckType(x2Scale->GetDataType(), x2_SCALE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-            Ops::NN::FormatString(
-                "The dtype of %s must be in %s", "x2Scale", op::ToString(x2_SCALE_SUPPORT_LIST).GetString())
-                .c_str());
-        return false;
-    }
-    // Only support FP16 and BF16
-    if (!CheckType(out->GetDataType(), OUT_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
-            Ops::NN::FormatString(
-                "The dtype of %s must be in %s", "out", op::ToString(OUT_DTYPE_SUPPORT_LIST).GetString())
-                .c_str());
-        return false;
-    }
-    // Dtype shoulde be same with out tensor data type
     if (static_cast<int32_t>(out->GetDataType()) != dtype) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
@@ -183,7 +260,8 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m, int64_t numGroup, bool isMxFp)
+inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m,
+                                     int64_t numGroup, bool isMxFp, bool isHIFP8)
 {
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
@@ -206,6 +284,11 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
                     "In %s scene, the shape of %s must be %s", "MXFp8", "x1Scale",
                     Ops::NN::FormatString("[%ld, %ld, %ld, 2]", m, batch, numGroup).c_str())
                     .c_str());
+            return false;
+        }
+    } else if (isHIFP8) {
+        if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In HIFP8 mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1");
             return false;
         }
     } else {
@@ -276,25 +359,25 @@ inline static bool CheckScalex2Valid(
     return true;
 }
 
-inline static bool CheckScaleValid(
-    const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m, int64_t n, int64_t k,
-    const aclIntArray* permX2, bool isMxFp)
+inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
+                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isHIFP8)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // 对x1Scale的维度和shape信息进行校验
-    if (x1Scale != nullptr && !CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp)) {
+    if (!CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isHIFP8)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
     }
     // 对x2Scale的维度和shape信息进行校验
-    if (x2Scale != nullptr && !CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
+    if (!CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale is invalid");
         return false;
     }
     return true;
 }
 
-static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, bool isMxFp)
+static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
+                           bool isMxFp, bool isHIFP8)
 {
     if (permX1->Size() != EXPECTED_DIM) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
@@ -318,8 +401,8 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
-    std::string permX2ErrorInfo = "[0, 1, 2].";
-    if (isMxFp) {
+    std::string permX2ErrorInfo ="[0, 1, 2].";
+    if (isMxFp || isHIFP8) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
     }
@@ -374,7 +457,8 @@ static bool CheckShapeValid(
             Ops::NN::FormatString("%s of %s must be equal", "K-axis", "x1, x2").c_str());
         return false;
     }
-    if (!isMxFp) {
+    bool isHIFP8 = IsHIFP8(x1, x2);
+    if (!isMxFp && !isHIFP8) {
         // Check shape k n
         if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -384,7 +468,7 @@ static bool CheckShapeValid(
                     .c_str());
             return false;
         }
-    } else {
+    } else if (isMxFp) {
         if (x1KDim % K_ALIGNMENT64 != 0) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1Shape).GetString(),
@@ -393,8 +477,7 @@ static bool CheckShapeValid(
             return false;
         }
     }
-
-    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp);
+    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp, isHIFP8);
 }
 
 static inline bool CheckWeightNz(const aclTensor* x2, bool isMxFp)
@@ -460,8 +543,9 @@ inline static aclnnStatus CheckParams(
     // Check null
     CHECK_RET(CheckNotNull(x1, x2, out, x1Scale, x2Scale, permX1, permX2, permY), ACLNN_ERR_PARAM_NULLPTR);
     bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
-    // check perm
-    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp), ACLNN_ERR_PARAM_INVALID);
+    bool isHIFP8 = IsHIFP8(x1, x2);
+    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp, isHIFP8), ACLNN_ERR_PARAM_INVALID);
+
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
     // check dtype
