@@ -100,10 +100,7 @@ public:
         if (resultCount <= 0) {
             return;
         }
-        // GM offset: SubBlock 1 needs extra offset
         int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
-
-        // Fixpipe writes each UB row with N aligned to C0. Keep x3 in the same row layout.
         int64_t ubTotalElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
         int64_t x3StageElems = ubTotalElems - ubBaseOffset_ - resultCount;
         int64_t stageRows = x3StageElems / blockShapeNAlign;
@@ -113,8 +110,13 @@ public:
         if (stageRows <= 0) {
             return;
         }
-
         stageRows = AscendC::Std::min(stageRows, blockShapeM);
+        ProcessFusionStages(blockShapeM, blockShapeN, blockShapeNAlign, N, offset, resultCount, stageRows);
+    }
+
+    __aicore__ inline void ProcessFusionStages(int64_t blockShapeM, int64_t blockShapeN,
+        int64_t blockShapeNAlign, int64_t N, int64_t offset, int64_t resultCount, int64_t stageRows)
+    {
         AscendC::LocalTensor<DataTypeIn> x3Local = ubLocalTmp_[resultCount];
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
         uint32_t x3DstStride =
@@ -132,8 +134,7 @@ public:
                 static_cast<uint16_t>(curRows),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeIn)),
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeIn)),
-                x3DstStride,
-                0};
+                x3DstStride, 0};
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::DataCopyPad(x3Local, x3Global_[curOffset], x3CopyParams, padParams);
@@ -153,8 +154,7 @@ public:
                 static_cast<uint16_t>(curRows),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
                 outSrcStride,
-                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)),
-                0};
+                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], mmLocal, outCopyParams);
         }
     }
