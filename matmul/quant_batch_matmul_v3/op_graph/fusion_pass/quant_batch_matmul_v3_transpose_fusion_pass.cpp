@@ -50,7 +50,7 @@
 #include "version/ge-compiler_version.h"
 
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "external/ge/fusion/pass/graph_fuse_inspector_utils.h"
 #endif
 
 using namespace ge;
@@ -383,6 +383,10 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
 // 删除节点及其输入边，调用前要求该节点已经没有输出边。
 bool RemoveNode(const GraphPtr& graph, const GNodePtr& dstNode)
 {
+    if (graph == nullptr || !graph->IsValid()) {
+        OP_LOGW(PASS_NAME, "Graph is null or invalid when removing node.");
+        return false;
+    }
     if (dstNode == nullptr || !dstNode->GetOutDataNodesAndPortIndexs(0).empty()) {
         return true;
     }
@@ -414,6 +418,10 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
 {
     if (nodeTrans == nullptr) {
         return true;
+    }
+    if (graph == nullptr || !graph->IsValid()) {
+        OP_LOGW(PASS_NAME, "Graph is null or invalid when relinking node.");
+        return false;
     }
 
     int64_t srcOutputPort = 0;
