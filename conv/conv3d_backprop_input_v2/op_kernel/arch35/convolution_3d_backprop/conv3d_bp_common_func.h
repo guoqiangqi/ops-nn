@@ -325,11 +325,12 @@ static __aicore__ inline bool CalcCurDoutIdx(Intf *self, uint64_t curInnerKdIdx,
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateCurHoSizeCore(Intf *self, uint32_t endHoIdx)
+static __aicore__ inline void UpdateCurHoSizeCore(Intf *self, uint32_t endHoIdx,
+    int32_t hoExpand, int32_t &curHoIdx)
 {
-    if (self->ctx.curHoIdx_ < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
-        uint32_t realStartHo = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
-        uint32_t realEndHoIdx = endHoIdx > self->ctx.hoExpand_ ? self->ctx.hoExpand_ : endHoIdx;
+    if (curHoIdx < hoExpand && endHoIdx > 0) {
+        uint32_t realStartHo = curHoIdx < 0 ? 0 : curHoIdx;
+        uint32_t realEndHoIdx = endHoIdx > static_cast<uint32_t>(hoExpand) ? static_cast<uint32_t>(hoExpand) : endHoIdx;
         self->ctx.curHoSize_ = realEndHoIdx - realStartHo;
     } else {
         self->ctx.needComputeFlag_ = false;

@@ -573,10 +573,11 @@ static __aicore__ inline void Compute(Intf *self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateCurHoSize(Intf *self)
+static __aicore__ inline void UpdateCurHoSize(Intf *self, uint32_t dilationH, uint32_t hk, uint32_t wi,
+    int32_t hoExpand, int32_t &curHoIdx, uint32_t baseUseM)
 {
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
-    uint32_t curWi = self->ctx.tiling_->wi;
+    uint32_t curWi = wi;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         curWi = self->ctx.splitWi_;
     }
@@ -585,24 +586,24 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
     uint32_t curHiIdx = curMIdx / curWi;
     uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
     self->ctx.load3d_.mStartPt = curWiIdx;
-    uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
+    uint32_t hiCal = DivCeil(baseUseM + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
+        curHoIdx = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
+        endHoIdx = curHoIdx + (hiCal + (hk - 1) * dilationH);
     } else {
-        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
-            self->ctx.tiling_->dilationH);
+        curHoIdx = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
+        endHoIdx = curHoIdx + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
+            dilationH);
     }
-    UpdateCurHoSizeCore<Intf>(self, endHoIdx);
+    UpdateCurHoSizeCore<Intf>(self, endHoIdx, hoExpand, curHoIdx);
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateKComputeStatus(Intf *self)
+static __aicore__ inline void UpdateKComputeStatus(Intf *self, uint32_t dilationH, uint32_t hk,
+    uint32_t wi, uint32_t strideW, int32_t hoExpand, int32_t curHoIdx, uint32_t baseUseM)
 {
     if (!self->ctx.needComputeFlag_) {
-        // 其他方向要跳过计算，K可以不判断了
         return;
     }
     const uint32_t strideD = self->ctx.tiling_->strideD;
@@ -611,7 +612,6 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
     const int64_t DkThreshold = self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk;
     bool isKNeedCompute = false;
     for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {
-        // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
         int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curKdIdx * self->ctx.tiling_->dilationD;
         if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDThreshold) {
             continue;
@@ -622,7 +622,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
-        UpdateHkComputeStatus<Intf>(self);
+        UpdateHkComputeStatus<Intf>(self, dilationH, hk, wi, strideW, hoExpand, curHoIdx, baseUseM);
     }
 }
 
@@ -683,26 +683,36 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
 {
-    self->ctx.baseUseM_ =
-        (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+    uint32_t baseM = self->ctx.tiling_->baseM;
+    uint32_t dilationH = self->ctx.tiling_->dilationH;
+    uint32_t hk = self->ctx.tiling_->hk;
+    uint32_t strideW = self->ctx.tiling_->strideW;
+    uint32_t wi = self->ctx.tiling_->wi;
+    int32_t hoExpand = self->ctx.hoExpand_;
+    int32_t curHoIdx = self->ctx.curHoIdx_;
+
+    uint32_t baseUseM =
+        (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
+        uint32_t Hd = (hk - 1) * dilationH + 1;
         uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
+        uint32_t Hp = hoExpand + self->ctx.tiling_->backpropPadUp + backpropPadDown;
+        uint32_t Wp = (self->ctx.tiling_->wo - 1) * strideW + 1 +
                       self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
-        if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
-            self->ctx.baseUseM_ = M;
+        if (unlikely(M < baseUseM) && self->ctx.mIter_ == 1) {
+            baseUseM = M;
         }
     }
+    self->ctx.baseUseM_ = baseUseM;
     self->ctx.baseUseN_ =
         (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
     self->ctx.needComputeFlag_ = true;
-    UpdateCurHoSize<Intf>(self);
-    UpdateKComputeStatus<Intf>(self);
+    UpdateCurHoSize<Intf>(self, dilationH, hk, wi, hoExpand, curHoIdx, baseUseM);
+    self->ctx.curHoIdx_ = curHoIdx;
+    UpdateKComputeStatus<Intf>(self, dilationH, hk, wi, strideW, hoExpand, curHoIdx, baseUseM);
     UpdateFullLoadL1Status<Intf>(self);
 }
 

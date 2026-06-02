@@ -202,7 +202,7 @@ static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf *self)
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.splitWi_);
     uint32_t endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
         self->ctx.tiling_->dilationH);
-    UpdateCurHoSizeCore<Intf>(self, endHoIdx);
+    UpdateCurHoSizeCore<Intf>(self, endHoIdx, self->ctx.hoExpand_, self->ctx.curHoIdx_);
 }
 
 template <class Intf>
