@@ -32,7 +32,7 @@ constexpr int64_t UB_RESVERVED_SIZE = 2048;
 constexpr int64_t UB_TEMP_BUFF_SIZE = 256 * 10;
 constexpr int64_t T3_INT64 = 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
-constexpr int64_t THRESHOLD= 2;
+constexpr int64_t THRESHOLD = 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
@@ -86,9 +86,6 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t transOutQueBufferSize{0};
     int64_t transQueBufferSize{0};
     int64_t totalBufferSize{0};
-    int64_t computeSrcBufferSize{0};
-    int64_t computeAccumBufferSize{0};
-
 };
 
 class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
@@ -97,9 +94,8 @@ public:
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingSmallKernel() override
-    {}
-    
+    ~AdaptiveAvgPool3dGradTilingSmallKernel() override {}
+
     AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35* tilingData =
         context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35>();
 
@@ -117,16 +113,14 @@ protected:
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
     bool TrySplitNC();
-    void SplitAlignDHW();
     void SearchBestTiling();
     void DoUBTiling();
-    void DynamicAdjustmentAlignDWH();
+    void DynamicAdjustmentDHW();
+    void SplitUnalignDHW();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
-    void SplitUnalignDHW();
-    void DynamicAdjustmentDWH();
-    
+
 public:
     int64_t gradInputN;
     int64_t gradInputC;
