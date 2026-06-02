@@ -85,6 +85,15 @@ private:
     __aicore__ inline void MultiNcGather(
         __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
 
+    __aicore__ inline void SingleRowGatherForInt64(
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void MultiRowGatherForInt64(
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void MultiDepGatherForInt64(
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void MultiNcGatherForInt64(
+        __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr);
+
 private:
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData& tilingData_;
@@ -429,13 +438,29 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
     if (wOutputReal_ * RATIO > vlT1_) {
-        SingleRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        if constexpr (std::is_same<CAL_INDEXT, int64_t>::value) {
+            SingleRowGatherForInt64(computeAddr, maxValueAddr, argmaxAddr);
+        } else {
+            SingleRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        }
     } else if (hOutputReal_ * wOutputReal_ * RATIO > vlT1_) {
-        MultiRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        if constexpr (std::is_same<CAL_INDEXT, int64_t>::value) {
+            MultiRowGatherForInt64(computeAddr, maxValueAddr, argmaxAddr);
+        } else {
+            MultiRowGather(computeAddr, maxValueAddr, argmaxAddr);
+        }
     } else if (dOutputReal_ * hOutputReal_ * wOutputReal_ * RATIO > vlT1_) {
-        MultiDepGather(computeAddr, maxValueAddr, argmaxAddr);
+        if constexpr (std::is_same<CAL_INDEXT, int64_t>::value) {
+            MultiDepGatherForInt64(computeAddr, maxValueAddr, argmaxAddr);
+        } else {
+            MultiDepGather(computeAddr, maxValueAddr, argmaxAddr);
+        }
     } else {
-        MultiNcGather(computeAddr, maxValueAddr, argmaxAddr);
+        if constexpr (std::is_same<CAL_INDEXT, int64_t>::value) {
+            MultiNcGatherForInt64(computeAddr, maxValueAddr, argmaxAddr);
+        } else {
+            MultiNcGather(computeAddr, maxValueAddr, argmaxAddr);
+        }
     }
 
     inputQue_.FreeTensor(inputLocal);
@@ -942,11 +967,369 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t dStride = tilingData_.dStride;
     uint32_t hStride = tilingData_.hStride;
     uint32_t wStride = tilingData_.wStride;
-    T2 left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
-    T2 hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
-    T2 dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
-    T2 hInput = tilingData_.hInput;
-    T2 wInput = tilingData_.wInput;
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
+    uint32_t highAxisActual = highAxisActual_;
+    uint32_t dInputActualPad = dInputActualPad_;
+    uint32_t hInputActualPad = hInputActualPad_;
+    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    uint32_t wOutputActualAligned = wOutputActualAligned_;
+    uint32_t dOutputActual = dOutputReal_;
+    uint32_t hOutputActual = hOutputReal_;
+    uint32_t wOutputActual = wOutputReal_;
+    uint32_t dDilation = tilingData_.dDilation;
+    uint32_t hDilation = tilingData_.hDilation;
+    uint32_t wDilation = tilingData_.wDilation;
+
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
+    uint32_t dInputStrideVal = dStride * hInputActualPad * wInputActualAlignedPad;
+    uint32_t dOutputStrideVal = hOutputActual * wOutputActual;
+    uint32_t hInputStrideVal = wInputActualAlignedPad * hStride;
+    uint32_t wInputStep = static_cast<uint32_t>(repeatsElem) * wStride;
+    uint32_t tailInputOffset = static_cast<uint32_t>(loopW) * wInputStep;
+    uint32_t tailOutputOffset = static_cast<uint32_t>(loopW) * repeatsElem;
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        uint32_t ncInputBase = nc * inputPlaneStride;
+        uint32_t ncOutBase = nc * outputPlaneStride;
+        for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dOutputActual); dLoop++) {
+            uint32_t dInBase = dLoop * dInputStrideVal;
+            uint32_t dOutBase = dLoop * dOutputStrideVal;
+            for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
+                uint32_t hInBase = hLoop * hInputStrideVal;
+                uint32_t hOutBase = hLoop * wOutputActual;
+                uint32_t inputBase = ncInputBase + dInBase + hInBase;
+                uint32_t outputBase = ncOutBase + dOutBase + hOutBase;
+                __VEC_SCOPE__
+                {
+                    MicroAPI::RegTensor<UB_INDEXT> indexReg;
+                    MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+                    UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+                    __local_mem__ T2* argmaxAddrLocal = argmaxAddr + outputBase;
+                    MicroAPI::Arange(indexReg, static_cast<UB_INDEXT>(0));
+                    MicroAPI::MaskReg preg = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
+                    MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);
+
+                    for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
+                        UB_INDEXT wOffset = static_cast<UB_INDEXT>(inputBase + wLoop * wInputStep);
+                        UB_INDEXT wOutOffset = static_cast<UB_INDEXT>(outputBase + wLoop * repeatsElem);
+
+                        ProcessW(
+                            computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg,
+                            dKernel, hKernel, wKernel, repeatsElem, wOutOffset, maxIndexReg, dDilation, hDilation,
+                            wDilation);
+
+                        ConvertBaseIndexAndWriteArgmax(
+                            maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput,
+                            hIndexBase, hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
+                    }
+
+                    UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(inputBase + tailInputOffset);
+                    UB_INDEXT wOutOffsetTail = static_cast<UB_INDEXT>(outputBase + tailOutputOffset);
+                    ProcessW(
+                        computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg,
+                        dKernel, hKernel, wKernel, tailRepeatsElem, wOutOffsetTail, maxIndexReg, dDilation, hDilation,
+                        wDilation);
+
+                    ConvertBaseIndexAndWriteArgmax(
+                        maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                        hInput, dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
+                }
+            }
+        }
+    }
+    return;
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiDepGather(
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+{
+    uint16_t wKernel = tilingData_.wKernel;
+    uint16_t hKernel = tilingData_.hKernel;
+    uint16_t dKernel = tilingData_.dKernel;
+    uint32_t wStride = tilingData_.wStride;
+    uint16_t rate3D = tilingData_.dStride * hInputActualPad_ * wInputActualAlignedPad_;
+    uint16_t num2D = hOutputReal_ * wOutputReal_;
+    uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
+    uint16_t wOutputActual = wOutputReal_;
+    uint16_t eachDepCount = hOutputReal_ * wOutputReal_;
+    uint16_t dBatchCount = vlT1_ / eachDepCount;
+    uint16_t dLoopTimes = dOutputReal_ / dBatchCount;
+    uint16_t dTail = dOutputReal_ - dLoopTimes * dBatchCount;
+    if (dTail == 0) {
+        dLoopTimes = dLoopTimes - 1;
+        dTail = dBatchCount;
+    }
+    uint16_t repeatsElem = dBatchCount * eachDepCount;
+    uint16_t tailRepeatsElem = dTail * eachDepCount;
+
+    uint16_t v2Part[4] = {0, 0, 0, 0};
+    uint16_t v2PartTail[4] = {0, 0, 0, 0};
+    ComputeV2Parts(v2Part, repeatsElem);
+    ComputeV2Parts(v2PartTail, tailRepeatsElem);
+
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
+    uint32_t highAxisActual = highAxisActual_;
+    uint32_t dInputActualPad = dInputActualPad_;
+    uint32_t hInputActualPad = hInputActualPad_;
+    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    uint32_t wOutputActualAligned = wOutputActualAligned_;
+    uint32_t dOutputActual = dOutputReal_;
+    uint32_t hOutputActual = hOutputReal_;
+    uint32_t dStride = tilingData_.dStride;
+    uint32_t hStride = tilingData_.hStride;
+    uint32_t dDilation = tilingData_.dDilation;
+    uint32_t hDilation = tilingData_.hDilation;
+    uint32_t wDilation = tilingData_.wDilation;
+
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
+    uint32_t dBatchInputStride =
+        static_cast<uint32_t>(dBatchCount) * dStride * hInputActualPad * wInputActualAlignedPad;
+    uint32_t dBatchOutputStride = static_cast<uint32_t>(dBatchCount) * hOutputActual * wOutputActual;
+    uint32_t tailDInputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchInputStride;
+    uint32_t tailDOutputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchOutputStride;
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        uint32_t ncInputBase = nc * inputPlaneStride;
+        uint32_t ncOutBase = nc * outputPlaneStride;
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<UB_INDEXT> indexReg;
+            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+            UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
+            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+            for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
+                UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
+                UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
+                ProcessW(
+                    computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                    hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
+                ConvertBaseIndexAndWriteArgmax(
+                    maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                    hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
+            }
+            UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
+            UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
+            ProcessW(
+                computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                hKernel, wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
+            ConvertBaseIndexAndWriteArgmax(
+                maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase, hInput,
+                dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
+        }
+    }
+    return;
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiRowGather(
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+{
+    // 000006 000065
+    uint16_t dKernel = tilingData_.dKernel;
+    uint16_t wStride = tilingData_.wStride;
+    uint16_t wOutputActual = wOutputReal_;
+    uint16_t wKernel = tilingData_.wKernel;
+    uint16_t hKernel = tilingData_.hKernel;
+
+    uint16_t hBatchCount = vlT1_ / wOutputReal_;
+    uint16_t rate2D = wInputActualAlignedPad_ * tilingData_.hStride;
+    uint16_t hLoopTimes = hOutputReal_ / hBatchCount;
+    uint16_t hTail = hOutputReal_ - hLoopTimes * hBatchCount;
+    if (hTail == 0) {
+        hLoopTimes = hLoopTimes - 1;
+        hTail = hBatchCount;
+    }
+    uint16_t repeatsElem = hBatchCount * wOutputReal_;
+    uint16_t tailRepeatsElem = hTail * wOutputReal_;
+    uint16_t v2Part[4] = {0, 0, 0, 0};
+    uint16_t v2PartTail[4] = {0, 0, 0, 0};
+    ComputeV2Parts(v2Part, repeatsElem);
+    ComputeV2Parts(v2PartTail, tailRepeatsElem);
+
+    UB_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    UB_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    UB_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
+    uint16_t highAxisActual = highAxisActual_;
+    uint16_t dInputActualPad = dInputActualPad_;
+    uint16_t hInputActualPad = hInputActualPad_;
+    uint16_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    uint16_t wOutputActualAligned = wOutputActualAligned_;
+    uint16_t dOutputActual = dOutputReal_;
+    uint16_t hOutputActual = hOutputReal_;
+    uint16_t dStride = tilingData_.dStride;
+    uint16_t hStride = tilingData_.hStride;
+    uint16_t dDilation = tilingData_.dDilation;
+    uint16_t hDilation = tilingData_.hDilation;
+    uint16_t wDilation = tilingData_.wDilation;
+    uint32_t inputPlaneStride = static_cast<uint32_t>(dInputActualPad) * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = static_cast<uint32_t>(dOutputActual) * hOutputActual * wOutputActual;
+    uint32_t dInputStride = static_cast<uint32_t>(dStride) * hInputActualPad * wInputActualAlignedPad;
+    uint32_t dOutputStride = static_cast<uint32_t>(hOutputActual) * wOutputActual;
+    uint32_t hInputStride = static_cast<uint32_t>(hBatchCount) * hStride * wInputActualAlignedPad;
+    uint32_t hOutputStride = static_cast<uint32_t>(hBatchCount) * wOutputActual;
+    uint32_t tailHInputOffset = static_cast<uint32_t>(hLoopTimes) * hInputStride;
+    uint32_t tailHOutputOffset = static_cast<uint32_t>(hLoopTimes) * hOutputStride;
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        uint32_t ncInputBase = nc * inputPlaneStride;
+        uint32_t ncOutBase = nc * outputPlaneStride;
+        for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dOutputActual); dLoop++) {
+            uint32_t ncDInputBase = ncInputBase + dLoop * dInputStride;
+            uint32_t ncDOutBase = ncOutBase + dLoop * dOutputStride;
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<UB_INDEXT> indexReg;
+                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+                UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + ncDOutBase;
+                CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+                for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
+                    UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncDInputBase + hLoop * hInputStride);
+                    UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncDOutBase + hLoop * hOutputStride);
+                    ProcessW(
+                        computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                        hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
+                    ConvertBaseIndexAndWriteArgmax(
+                        maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                        hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
+                }
+
+                UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncDInputBase + tailHInputOffset);
+                UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncDOutBase + tailHOutputOffset);
+                ProcessW(
+                    computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                    hKernel, wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
+                ConvertBaseIndexAndWriteArgmax(
+                    maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                    hInput, dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
+            }
+        }
+    }
+    return;
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiNcGather(
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+{
+    uint16_t dKernel = tilingData_.dKernel;
+    uint16_t hKernel = tilingData_.hKernel;
+    uint16_t wKernel = tilingData_.wKernel;
+    uint32_t wStride = tilingData_.wStride;
+    uint32_t rate4D = dInputActualPad_ * hInputActualPad_ * wInputActualAlignedPad_;
+    uint32_t num3D = dOutputReal_ * hOutputReal_ * wOutputReal_;
+    uint16_t rate3D = tilingData_.dStride * hInputActualPad_ * wInputActualAlignedPad_;
+    uint16_t num2D = hOutputReal_ * wOutputReal_;
+    uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
+    uint16_t wOutputActual = wOutputReal_;
+    uint16_t eachBatchCount = dOutputReal_ * hOutputReal_ * wOutputReal_;
+    uint16_t ncBatchCount = vlT1_ / eachBatchCount;
+    uint16_t ncLoopTimes = highAxisActual_ / ncBatchCount;
+    uint16_t ncTail = highAxisActual_ - ncLoopTimes * ncBatchCount;
+    if (ncTail == 0) {
+        ncLoopTimes = ncLoopTimes - 1;
+        ncTail = ncBatchCount;
+    }
+    uint16_t repeatsElem = ncBatchCount * eachBatchCount;
+    uint16_t tailRepeatsElem = ncTail * eachBatchCount;
+
+    uint16_t v2Part[4] = {0, 0, 0, 0};
+    uint16_t v2PartTail[4] = {0, 0, 0, 0};
+    ComputeV2Parts(v2Part, repeatsElem);
+    ComputeV2Parts(v2PartTail, tailRepeatsElem);
+
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
+    uint32_t dInputActualPad = dInputActualPad_;
+    uint32_t hInputActualPad = hInputActualPad_;
+    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    uint32_t dOutputActual = dOutputReal_;
+    uint32_t hOutputActual = hOutputReal_;
+    uint32_t dStride = tilingData_.dStride;
+    uint32_t hStride = tilingData_.hStride;
+    uint32_t dDilation = tilingData_.dDilation;
+    uint32_t hDilation = tilingData_.hDilation;
+    uint32_t wDilation = tilingData_.wDilation;
+
+    uint32_t wInputStrideU32 = ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t wOutStrideU32 = ncBatchCount * dOutputActual * hOutputActual * wOutputActual;
+    uint32_t tailNcInputOffset = static_cast<uint32_t>(ncLoopTimes) * wInputStrideU32;
+    uint32_t tailNcOutputOffset = static_cast<uint32_t>(ncLoopTimes) * wOutStrideU32;
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<UB_INDEXT> indexReg;
+        MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+        __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
+        CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
+
+        for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
+            UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
+            UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncLoop * wOutStrideU32);
+            ProcessW(
+                computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
+                wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
+            ConvertNcAndWriteArgmax(
+                maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase,
+                wOffset, num3D, rate4D, argmaxAddrLocal, v2Part, repeatsElem);
+        }
+
+        UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(tailNcInputOffset);
+        UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(tailNcOutputOffset);
+        ProcessW(
+            computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
+            wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
+        ConvertNcAndWriteArgmax(
+            maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase,
+            wOffsetTail, num3D, rate4D, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
+    }
+    return;
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::SingleRowGatherForInt64(
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+{
+    // 000018 这个需要看下tiling侧加个条件不，simt可以过
+    // 000072 需要测试（MicroAPI::Muls(indexReg, indexReg, static_cast<UB_INDEXT>(wStride), preg);用helpbuffer试下）
+    uint16_t loopW = wOutputReal_ / vlT1_;
+    uint16_t repeatsElem = vlT1_;
+    uint16_t tailRepeatsElem = wOutputReal_ - loopW * vlT1_;
+
+    uint16_t dKernel = tilingData_.dKernel;
+    uint16_t hKernel = tilingData_.hKernel;
+    uint16_t wKernel = tilingData_.wKernel;
+    if (tailRepeatsElem == 0) {
+        loopW = loopW - 1;
+        tailRepeatsElem = repeatsElem;
+    }
+
+    uint16_t v2Part[4] = {0, 0, 0, 0};
+    uint16_t v2PartTail[4] = {0, 0, 0, 0};
+    ComputeV2Parts(v2Part, repeatsElem);
+    ComputeV2Parts(v2PartTail, tailRepeatsElem);
+
+    uint32_t dStride = tilingData_.dStride;
+    uint32_t hStride = tilingData_.hStride;
+    uint32_t wStride = tilingData_.wStride;
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
     uint32_t highAxisActual = highAxisActual_;
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
@@ -1028,102 +1411,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiDepGather(
-    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
-{
-    uint16_t wKernel = tilingData_.wKernel;
-    uint16_t hKernel = tilingData_.hKernel;
-    uint16_t dKernel = tilingData_.dKernel;
-    uint32_t wStride = tilingData_.wStride;
-    uint16_t rate3D = tilingData_.dStride * hInputActualPad_ * wInputActualAlignedPad_;
-    uint16_t num2D = hOutputReal_ * wOutputReal_;
-    uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
-    uint16_t wOutputActual = wOutputReal_;
-    uint16_t eachDepCount = hOutputReal_ * wOutputReal_;
-    uint16_t dBatchCount = vlT1_ / eachDepCount;
-    uint16_t dLoopTimes = dOutputReal_ / dBatchCount;
-    uint16_t dTail = dOutputReal_ - dLoopTimes * dBatchCount;
-    if (dTail == 0) {
-        dLoopTimes = dLoopTimes - 1;
-        dTail = dBatchCount;
-    }
-    uint16_t repeatsElem = dBatchCount * eachDepCount;
-    uint16_t tailRepeatsElem = dTail * eachDepCount;
-
-    uint16_t v2Part[4] = {0, 0, 0, 0};
-    uint16_t v2PartTail[4] = {0, 0, 0, 0};
-    ComputeV2Parts(v2Part, repeatsElem);
-    ComputeV2Parts(v2PartTail, tailRepeatsElem);
-
-    T2 left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
-    T2 hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
-    T2 dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
-    T2 hInput = tilingData_.hInput;
-    T2 wInput = tilingData_.wInput;
-    uint32_t highAxisActual = highAxisActual_;
-    uint32_t dInputActualPad = dInputActualPad_;
-    uint32_t hInputActualPad = hInputActualPad_;
-    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
-    uint32_t wOutputActualAligned = wOutputActualAligned_;
-    uint32_t dOutputActual = dOutputReal_;
-    uint32_t hOutputActual = hOutputReal_;
-    uint32_t dStride = tilingData_.dStride;
-    uint32_t hStride = tilingData_.hStride;
-    uint32_t dDilation = tilingData_.dDilation;
-    uint32_t hDilation = tilingData_.hDilation;
-    uint32_t wDilation = tilingData_.wDilation;
-
-    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
-    uint32_t dBatchInputStride =
-        static_cast<uint32_t>(dBatchCount) * dStride * hInputActualPad * wInputActualAlignedPad;
-    uint32_t dBatchOutputStride = static_cast<uint32_t>(dBatchCount) * hOutputActual * wOutputActual;
-    uint32_t tailDInputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchInputStride;
-    uint32_t tailDOutputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchOutputStride;
-    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
-        uint32_t ncInputBase = nc * inputPlaneStride;
-        uint32_t ncOutBase = nc * outputPlaneStride;
-
-        for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
-            UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
-            UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
-            __VEC_SCOPE__
-            {
-                MicroAPI::RegTensor<UB_INDEXT> indexReg;
-                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-                UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoop * dBatchOutputStride);
-                CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
-                ProcessW(
-                    computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
-                    hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
-                ConvertBaseIndexAndWriteArgmax(
-                    maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
-                    hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
-            }
-        }
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<UB_INDEXT> indexReg;
-            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
-            UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
-            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoopTimes * dBatchOutputStride);
-            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
-            UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
-            UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
-            ProcessW(
-                computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
-                hKernel, wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
-            ConvertBaseIndexAndWriteArgmax(
-                maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase, hInput,
-                dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
-        }
-    }
-    return;
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiRowGather(
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiRowGatherForInt64(
     __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     // 000006 000065
@@ -1220,7 +1508,102 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiNcGather(
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiDepGatherForInt64(
+    __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
+{
+    uint16_t wKernel = tilingData_.wKernel;
+    uint16_t hKernel = tilingData_.hKernel;
+    uint16_t dKernel = tilingData_.dKernel;
+    uint32_t wStride = tilingData_.wStride;
+    uint16_t rate3D = tilingData_.dStride * hInputActualPad_ * wInputActualAlignedPad_;
+    uint16_t num2D = hOutputReal_ * wOutputReal_;
+    uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
+    uint16_t wOutputActual = wOutputReal_;
+    uint16_t eachDepCount = hOutputReal_ * wOutputReal_;
+    uint16_t dBatchCount = vlT1_ / eachDepCount;
+    uint16_t dLoopTimes = dOutputReal_ / dBatchCount;
+    uint16_t dTail = dOutputReal_ - dLoopTimes * dBatchCount;
+    if (dTail == 0) {
+        dLoopTimes = dLoopTimes - 1;
+        dTail = dBatchCount;
+    }
+    uint16_t repeatsElem = dBatchCount * eachDepCount;
+    uint16_t tailRepeatsElem = dTail * eachDepCount;
+
+    uint16_t v2Part[4] = {0, 0, 0, 0};
+    uint16_t v2PartTail[4] = {0, 0, 0, 0};
+    ComputeV2Parts(v2Part, repeatsElem);
+    ComputeV2Parts(v2PartTail, tailRepeatsElem);
+
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
+    uint32_t highAxisActual = highAxisActual_;
+    uint32_t dInputActualPad = dInputActualPad_;
+    uint32_t hInputActualPad = hInputActualPad_;
+    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    uint32_t wOutputActualAligned = wOutputActualAligned_;
+    uint32_t dOutputActual = dOutputReal_;
+    uint32_t hOutputActual = hOutputReal_;
+    uint32_t dStride = tilingData_.dStride;
+    uint32_t hStride = tilingData_.hStride;
+    uint32_t dDilation = tilingData_.dDilation;
+    uint32_t hDilation = tilingData_.hDilation;
+    uint32_t wDilation = tilingData_.wDilation;
+
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
+    uint32_t dBatchInputStride =
+        static_cast<uint32_t>(dBatchCount) * dStride * hInputActualPad * wInputActualAlignedPad;
+    uint32_t dBatchOutputStride = static_cast<uint32_t>(dBatchCount) * hOutputActual * wOutputActual;
+    uint32_t tailDInputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchInputStride;
+    uint32_t tailDOutputOffset = static_cast<uint32_t>(dLoopTimes) * dBatchOutputStride;
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        uint32_t ncInputBase = nc * inputPlaneStride;
+        uint32_t ncOutBase = nc * outputPlaneStride;
+
+        for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
+            UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
+            UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<UB_INDEXT> indexReg;
+                MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+                UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+                __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoop * dBatchOutputStride);
+                CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+                ProcessW(
+                    computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                    hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
+                ConvertBaseIndexAndWriteArgmax(
+                    maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                    hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
+            }
+        }
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<UB_INDEXT> indexReg;
+            MicroAPI::RegTensor<UB_INDEXT> maxIndexReg;
+            UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
+            __local_mem__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) + static_cast<T2>(dLoopTimes * dBatchOutputStride);
+            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+            UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
+            UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
+            ProcessW(
+                computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
+                hKernel, wKernel, tailRepeatsElem, wOutputOffsetTail, maxIndexReg, dDilation, hDilation, wDilation);
+            ConvertBaseIndexAndWriteArgmax(
+                maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase, hInput,
+                dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
+        }
+    }
+    return;
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
+__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiNcGatherForInt64(
     __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t dKernel = tilingData_.dKernel;
@@ -1249,11 +1632,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     ComputeV2Parts(v2Part, repeatsElem);
     ComputeV2Parts(v2PartTail, tailRepeatsElem);
 
-    T2 left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
-    T2 hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
-    T2 dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
-    T2 hInput = tilingData_.hInput;
-    T2 wInput = tilingData_.wInput;
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT hInput = tilingData_.hInput;
+    CAL_INDEXT wInput = tilingData_.wInput;
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
     uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
