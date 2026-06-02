@@ -1967,6 +1967,12 @@ static aclnnStatus GenDxInOutByConvBp2MmMode(BatchMatmulInput &batchMmInput,
   batchMmInput.rightData = conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_1x1_KERNEL ? gradOutputND : weightND;
   batchMmInput.isRightTranspose = false;
   batchMmInput.outputData = mmDxOutputND;
+  if(batchMmInput.leftData->GetDataType() == DataType::DT_FLOAT16 && conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL && !Ops::NN::AclnnUtil::IsRegbase()){
+    batchMmInput.leftData = l0op::Cast(batchMmInput.leftData, DataType::DT_FLOAT, executor);
+    batchMmInput.rightData = l0op::Cast(batchMmInput.rightData, DataType::DT_FLOAT, executor);
+    batchMmInput.outputData = l0op::Cast(batchMmInput.outputData, DataType::DT_FLOAT, executor);
+    OP_LOGD("Enter cast cast.");
+  }
   return ACLNN_SUCCESS;
 }
 
