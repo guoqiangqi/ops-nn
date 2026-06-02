@@ -80,21 +80,19 @@ ge::graphStatus HardtanhGradTiling::CalcInputDtype()
     this->inputDtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        OP_LOGE("HardtanhGrad", "input result dtype[%s] not support",
-        ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("HardtanhGrad", "result", ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     auto inputDesc1 = tilingContext->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc1);
     this->inputDtype1 = inputDesc1->GetDataType();
     OP_CHECK_IF(
         this->inputDtype1 != ge::DT_FLOAT16 && this->inputDtype1 != ge::DT_BF16 && this->inputDtype1 != ge::DT_FLOAT,
-        OP_LOGE("HardtanhGrad", "input grad dtype[%s] not support",
-        ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("HardtanhGrad", "grad", ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->inputDtype1 != this->inputDtype,
-               OP_LOGE("HardtanhGrad", "input grad dtype[%s] not same as input result dtype[%s]",
-               ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str(),
-               ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+               OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("HardtanhGrad", "grad, result", 
+                   (ge::TypeUtils::DataTypeToSerialString(this->inputDtype1) + ", " + ge::TypeUtils::DataTypeToSerialString(this->inputDtype)).c_str(), 
+                   "dtypes must be same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -113,10 +111,14 @@ ge::graphStatus HardtanhGradTiling::CheckShape()
     const gert::Shape& outputYShape = Ops::Base::EnsureNotScalar(yStorageShape->GetStorageShape());
 
     OP_CHECK_IF(inputResultShape != inputGradShape,
-               OP_LOGE("HardtanhGrad", "input result and grad shape not same"),
+               OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("HardtanhGrad", "result, grad", 
+                   (Ops::Base::ToString(inputResultShape) + ", " + Ops::Base::ToString(inputGradShape)).c_str(), 
+                   "shapes must be same"),
                return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputResultShape != outputYShape,
-               OP_LOGE("HardtanhGrad", "input result and output y shape not same"),
+               OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("HardtanhGrad", "result, y", 
+                   (Ops::Base::ToString(inputResultShape) + ", " + Ops::Base::ToString(outputYShape)).c_str(), 
+                   "shapes must be same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -128,13 +130,12 @@ ge::graphStatus HardtanhGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != ge::DT_FLOAT16 && this->outputDtype != ge::DT_BF16 && this->outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext, "output y dtype[%s] not support",
-        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext, "y", ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->outputDtype != this->inputDtype,
-               OP_LOGE("HardtanhGrad", "output y dtype[%s] not same as input result dtype[%s]",
-               ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
-               ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+               OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("HardtanhGrad", "y, result", 
+                   (ge::TypeUtils::DataTypeToSerialString(this->outputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->inputDtype)).c_str(), 
+                   "dtypes must be same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -158,7 +159,7 @@ ge::graphStatus HardtanhGradTiling::RunTiling()
     } else if (this->outputDtype == ge::DT_FLOAT) {
         baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<float>::OpDag>(tiling->baseTiling);
     } else {
-        OP_LOGE("HardtanhGrad", "output dtype not support");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("HardtanhGrad", "output", ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
