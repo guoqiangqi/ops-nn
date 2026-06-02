@@ -39,10 +39,16 @@ protected:
     __aicore__ inline int64_t CalcDataLen(
         int64_t curLoopBlockSizeNum, int64_t blockSizeNumHandled, int64_t scaleDataLen);
     __aicore__ inline int64_t BlockCountInCurCompute(int64_t blockSizeIdx);
+
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE = false>
     __aicore__ inline void LoadData(
-        __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<T>& xRegTensor,
-        AscendC::MicroAPI::MaskReg& mask);
+        __ubuf__ T* xAddr, uint64_t offset, Reg::RegTensor<T>& x,
+        Reg::MaskReg& mask);
+
+    template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE = false>
+    __aicore__ inline void LoadDataBf16(
+        __ubuf__ bfloat16_t* xAddr, uint64_t offset, Reg::RegTensor<bfloat16_t>& x,
+        Reg::MaskReg& mask);
 
 protected:
     TPipe pipe_;
@@ -205,11 +211,23 @@ __aicore__ inline int64_t DynamicMxQuantBaseFP8<T, U, isTail>::BlockCountInCurCo
 template <typename T, typename U, const bool isTail>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE>
 __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(
-    __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<T>& xRegTensor, AscendC::MicroAPI::MaskReg& mask)
+    __ubuf__ T* xAddr, uint64_t offset, Reg::RegTensor<T>& x, Reg::MaskReg& mask)
 {
-    AscendC::MicroAPI::UnalignReg uReg;
-    AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
-    AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
+    // 类型透明的 UnalignLoad：T 可以是 half / bfloat16_t / float，按 sizeof(T) 字节加载到对应位宽的寄存器。
+    Reg::UnalignReg uReg;
+    Reg::DataCopyUnAlignPre(uReg, xAddr + offset);
+    Reg::DataCopyUnAlign(x, uReg, xAddr + offset);
+}
+
+template <typename T, typename U, const bool isTail>
+template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE>
+__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadDataBf16(
+    __ubuf__ bfloat16_t* xAddr, uint64_t offset, Reg::RegTensor<bfloat16_t>& x, Reg::MaskReg& mask)
+{
+    // 类型透明的 UnalignLoad：T 可以是 half / bfloat16_t / float，按 sizeof(T) 字节加载到对应位宽的寄存器。
+    Reg::UnalignReg uReg;
+    Reg::DataCopyUnAlignPre(uReg, xAddr + offset);
+    Reg::DataCopyUnAlign(x, uReg, xAddr + offset);
 }
 
 } // namespace DynamicMxQuant
