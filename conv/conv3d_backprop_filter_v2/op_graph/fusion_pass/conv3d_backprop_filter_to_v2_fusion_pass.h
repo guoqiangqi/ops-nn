@@ -21,7 +21,6 @@ public:
         : Conv3DBackpropFusionBasePass(opTypes) {}
 
 protected:
-    std::vector<int32_t> GetDtypeCheckInputIndices() const override;
     ge::AscendString GetNodeType() const override;
     bool CheckTransposeNeeded() override;
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpFilterNode) override;
@@ -32,9 +31,6 @@ private:
         const ge::es::EsTensorHolder& conv3dBackpropFilterV2, 
         ge::GNode* conv3dBackpropFilterV2Node,
         ge::es::EsTensorHolder& transOutput);
-
-    // FilterV2特有的成员变量
-    ge::Format outputOriginFormat = ge::Format::FORMAT_NCDHW;
 };
 
 } // namespace ops

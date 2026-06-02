@@ -16,6 +16,28 @@
 
 namespace ops {
 
+// Conv3DBackprop属性结构体
+struct Conv3DBackpropAttrs {
+    std::vector<int64_t> strides;
+    std::vector<int64_t> pads;
+    std::vector<int64_t> dilations;
+    int64_t groups = 0;
+    std::string dataFormat;
+    int64_t opImplModeEnum = 0;
+    bool hf32 = false;
+
+    void Reset()
+    {
+        strides.clear();
+        pads.clear();
+        dilations.clear();
+        groups = 0;
+        dataFormat = "";
+        opImplModeEnum = 0;
+        hf32 = false;
+    }
+};
+
 /**
  * Conv3DBackprop融合规则基类
  * 用于适配InputV2和FilterV2的公共成员和方法
@@ -25,64 +47,33 @@ public:
     explicit Conv3DBackpropFusionBasePass(const std::vector<ge::AscendString>& opTypes) : DecomposePass(opTypes) {}
 
 protected:
-    /**
-     * 初始化成员变量
-     */
     virtual void InitMember();
 
-    /**
-     * 检查SOC和Intrinsic支持
-     */
     virtual bool CheckSocAndIntrinsic();
 
-    /**
-     * 获取需要检查dtype的输入索引列表
-     * InputV2返回{1}（检查filter），FilterV2返回{0}（检查x）
-     * @return 需要检查dtype的输入索引列表
-     */
-    virtual std::vector<int32_t> GetDtypeCheckInputIndices() const = 0;
-
-    /**
-     * 检查数据类型并保存Tensor描述（统一实现）
-     */
-    bool CheckDtypeAndSaveDescs(const ge::GNode& node);
-
-    /**
-     * 检查是否满足融合要求
-     */
     bool MeetRequirements(const ge::GNode& convBpInputNode) override;
 
-    /**
-     * 获取节点属性
-     */
+    bool GetNodeDesc(const ge::GNode& node);
+
     bool GetNodeAttrs(const ge::GNode& node);
 
-    /**
-     * 获取算子类型
-     */
+    bool UpdateNodeInputDescInfo(ge::GNode *node);
+
     virtual ge::AscendString GetNodeType() const = 0;
 
-    /**
-     * 检查是否需要Transpose
-     */
     virtual bool CheckTransposeNeeded() = 0;
 
-    /**
-     * 替换逻辑
-     */
     virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpInputNode) = 0;
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
 
-    // Tensor描述
-    ge::TensorDesc srcInSizeDesc;  // input_size (InputV2) 或 x (FilterV2)
-    ge::TensorDesc srcFltDesc;     // filter (InputV2) 或 filter_size (FilterV2)
-    ge::TensorDesc srcDedyDesc;    // out_backprop
-    ge::TensorDesc srcOutDesc;     // output
+    ge::TensorDesc srcInDesc;   // input_size (InputV2) 或 x (FilterV2)
+    ge::TensorDesc srcFltDesc;   // filter (InputV2) 或 filter_size (FilterV2)
+    ge::TensorDesc srcDedyDesc;
+    ge::TensorDesc srcOutDesc;
 
-    // Conv3DBackprop属性
-    Conv3DBackpropFusionUtils::Conv3DBackpropAttrs conv3dBpInputAttr;
+    Conv3DBackpropAttrs conv3dBpAttr;
 };
 
 } // namespace ops

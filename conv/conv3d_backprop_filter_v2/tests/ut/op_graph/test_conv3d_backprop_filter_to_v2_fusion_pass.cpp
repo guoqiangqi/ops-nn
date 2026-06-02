@@ -121,26 +121,7 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, patternTest)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
 }
 
-// Test 2: unsupportedDtypeFail - DT_INT8 不支持
-TEST_F(Conv3dBpFilterToV2FusionPassTest, unsupportedDtypeFail)
-{
-    auto builder = es::EsGraphBuilder("unsupportedDtypeFail");
-    auto x = builder.CreateInput(0, "x", DT_INT8, FORMAT_NCDHW, {2, 32, 16, 16, 16});
-    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
-    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_INT8, FORMAT_NDHWC, {2, 1, 8, 8, 64});
-
-    auto y = CreateConv3dBpFilterNode(
-        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
-        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_INT8, {2, 1, 4, 4, 32}, FORMAT_NDHWC);
-
-    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
-    CustomPassContext ctx;
-    ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
-    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
-}
-
-// Test 3: unsupportedPlatformFail - Ascend910_93 不支持
+// Test 2: unsupportedPlatformFail - Ascend910_93 不支持
 TEST_F(Conv3dBpFilterToV2FusionPassTest, unsupportedPlatformFail)
 {
     SetPlatform("Ascend910_93");

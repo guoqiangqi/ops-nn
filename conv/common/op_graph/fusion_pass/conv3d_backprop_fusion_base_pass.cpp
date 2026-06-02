@@ -18,11 +18,11 @@ using namespace Conv3DBackpropFusionUtils;
 void Conv3DBackpropFusionBasePass::InitMember()
 {
     npuArch = NpuArch::DAV_RESV;
-    srcInSizeDesc = TensorDesc();
-    srcFltDesc = TensorDesc();
+    srcInDesc = TensorDesc();
+    srcFltDesc = TensorDesc();   
     srcDedyDesc = TensorDesc();
     srcOutDesc = TensorDesc();
-    conv3dBpInputAttr.Reset();
+    conv3dBpAttr.Reset();
 }
 
 bool Conv3DBackpropFusionBasePass::CheckSocAndIntrinsic()
@@ -30,79 +30,32 @@ bool Conv3DBackpropFusionBasePass::CheckSocAndIntrinsic()
     return Conv3DBackpropFusionUtilsPass::CheckSocAndIntrinsic(SUPPORT_SOC_LIST, npuArch);
 }
 
-bool Conv3DBackpropFusionBasePass::CheckDtypeAndSaveDescs(const GNode& node)
-{
-    // 获取输入索引
-    int32_t inputIdx0 = 0;
-    int32_t inputIdx1 = 1;
-    int32_t outBackpropIdx = 2;
-    
-    // 获取Tensor描述
-    if (node.GetInputDesc(inputIdx0, srcInSizeDesc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(inputIdx1, srcFltDesc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(outBackpropIdx, srcDedyDesc) != GRAPH_SUCCESS ||
-        node.GetOutputDesc(OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get input/output desc failed");
-        return false;
-    }
-    
-    // 获取需要检查dtype的输入索引（由子类决定）
-    auto dtypeCheckIndices = GetDtypeCheckInputIndices();
-    
-    // 统一检查逻辑：
-    // 1. 检查指定的输入dtype
-    // 2. 检查out_backprop的dtype（固定检查索引2）
-    // 3. 检查output的dtype
-    bool dtypeCheckFailed = false;
-    std::string failedDtypes;
-    
-    // 检查指定输入的dtype
-    for (int32_t idx : dtypeCheckIndices) {
-        ge::TensorDesc desc;
-        if (node.GetInputDesc(idx, desc) == GRAPH_SUCCESS) {
-            DataType dtype = desc.GetDataType();
-            if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(dtype, SUPPORTED_DTYPES)) {
-                dtypeCheckFailed = true;
-                failedDtypes += "input" + std::to_string(idx) + "=" + 
-                    Conv3DBackpropFusionUtilsPass::DtypeToShortString(dtype) + ", ";
-            }
-        }
-    }
-    
-    // 检查out_backprop的dtype（固定索引2）
-    DataType dedyDtype = srcDedyDesc.GetDataType();
-    if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(dedyDtype, SUPPORTED_DTYPES)) {
-        dtypeCheckFailed = true;
-        failedDtypes += "out_backprop=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(dedyDtype) + ", ";
-    }
-    
-    // 检查output的dtype
-    DataType outDtype = srcOutDesc.GetDataType();
-    if (!Conv3DBackpropFusionUtilsPass::IsSupportedDtype(outDtype, SUPPORTED_DTYPES)) {
-        dtypeCheckFailed = true;
-        failedDtypes += "y=" + Conv3DBackpropFusionUtilsPass::DtypeToShortString(outDtype);
-    }
-    
-    if (dtypeCheckFailed) {
-        OP_LOGD(GetNodeType().GetString(), "Unsupported dtype: %s", failedDtypes.c_str());
-        return false;
-    }
-    
-    return true;
-}
 
 bool Conv3DBackpropFusionBasePass::MeetRequirements(const GNode& convBpInputNode)
 {
-    InitMember();
     if (!CheckSocAndIntrinsic()) {
         OP_LOGD(GetNodeType().GetString(), "SOC check failed");
         return false;
     }
-    if (!CheckDtypeAndSaveDescs(convBpInputNode)) {
-        OP_LOGD(GetNodeType().GetString(), "Dtype check failed");
+    OP_LOGD(GetNodeType().GetString(), "SOC check passed");
+    return true;
+}
+
+bool Conv3DBackpropFusionBasePass::GetNodeDesc(const GNode& node)
+{
+    InitMember();
+    // 获取输入索引
+    int32_t inputIdx0 = 0;
+    int32_t inputIdx1 = 1;
+    int32_t outBackpropIdx = 2;
+    // 获取Tensor描述
+    if (node.GetInputDesc(inputIdx0, srcInDesc) != GRAPH_SUCCESS ||
+        node.GetInputDesc(inputIdx1, srcFltDesc) != GRAPH_SUCCESS ||
+        node.GetInputDesc(outBackpropIdx, srcDedyDesc) != GRAPH_SUCCESS ||
+        node.GetOutputDesc(OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS) {
+        OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed");
         return false;
     }
-    OP_LOGD(GetNodeType().GetString(), "SOC and dtype check passed");
     return true;
 }
 
@@ -111,27 +64,37 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     AscendString name;
     node.GetName(name);
 
-    // 获取基本属性
     AscendString format;
-    if (node.GetAttr("strides", conv3dBpInputAttr.strides) != GRAPH_SUCCESS ||
-        node.GetAttr("pads", conv3dBpInputAttr.pads) != GRAPH_SUCCESS ||
-        node.GetAttr("dilations", conv3dBpInputAttr.dilations) != GRAPH_SUCCESS ||
-        node.GetAttr("groups", conv3dBpInputAttr.groups) != GRAPH_SUCCESS ||
+    if (node.GetAttr("strides", conv3dBpAttr.strides) != GRAPH_SUCCESS ||
+        node.GetAttr("pads", conv3dBpAttr.pads) != GRAPH_SUCCESS ||
+        node.GetAttr("dilations", conv3dBpAttr.dilations) != GRAPH_SUCCESS ||
+        node.GetAttr("groups", conv3dBpAttr.groups) != GRAPH_SUCCESS ||
         node.GetAttr("data_format", format) != GRAPH_SUCCESS ||
-        node.GetAttr("_op_impl_mode_enum", conv3dBpInputAttr.opImplModeEnum) != GRAPH_SUCCESS) {
+        node.GetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
         OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString());
         return false;
     }
     
-    conv3dBpInputAttr.dataFormat = std::string(format.GetString());
+    conv3dBpAttr.dataFormat = std::string(format.GetString());
 
-    // 计算 hf32 标志
-    conv3dBpInputAttr.hf32 =
+    conv3dBpAttr.hf32 =
         srcDedyDesc.GetDataType() == DataType::DT_FLOAT && 
-        conv3dBpInputAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+        conv3dBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
 
-    conv3dBpInputAttr.opImplModeEnum = conv3dBpInputAttr.hf32 ? conv3dBpInputAttr.opImplModeEnum : 0x1;
+    conv3dBpAttr.opImplModeEnum = conv3dBpAttr.hf32 ? conv3dBpAttr.opImplModeEnum : 0x1;
 
+    return true;
+}
+
+bool Conv3DBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode *node)
+{
+    if(node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc) != GRAPH_SUCCESS ||
+        node->UpdateInputDesc(CONV3D_BP_V2_FILTER_INDEX, srcFltDesc) != GRAPH_SUCCESS ||
+        node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, srcDedyDesc) != GRAPH_SUCCESS ||
+        node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS){
+        OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed");
+        return false;
+    }
     return true;
 }
 

@@ -28,14 +28,6 @@ std::vector<int64_t> Conv3DBackpropFusionUtilsPass::CalcTransposeShape(
     return retShape;
 }
 
-std::vector<int64_t> Conv3DBackpropFusionUtilsPass::NdHwcToNcdhw(const std::vector<int64_t>& ndhwc)
-{
-    return ndhwc.size() == CONV3D_DIM_LENGTH ?
-           std::vector<int64_t>{ndhwc[N_DIM_NDHWC_INDEX], ndhwc[C_DIM_NDHWC_INDEX],
-                                ndhwc[D_DIM_NDHWC_INDEX], ndhwc[H_DIM_NDHWC_INDEX], ndhwc[W_DIM_NDHWC_INDEX]} :
-           ndhwc;
-}
-
 void Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(
     EsTensorHolder& tensorHolder, int64_t idx, const TensorDesc& desc)
 {
@@ -68,12 +60,6 @@ bool Conv3DBackpropFusionUtilsPass::CheckSocAndIntrinsic(
     }
     npuArch = supportSocList.at(soc);
     return true;
-}
-
-bool Conv3DBackpropFusionUtilsPass::IsSupportedDtype(
-    DataType dtype, const std::set<DataType>& supportedDtypes)
-{
-    return supportedDtypes.find(dtype) != supportedDtypes.end();
 }
 
 bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
@@ -145,20 +131,6 @@ bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
     output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 
                                                                                  TRANSPOSE_OUTPUT_Y_INDEX));
     return true;
-}
-
-std::string Conv3DBackpropFusionUtilsPass::DtypeToShortString(DataType dtype)
-{
-    switch (dtype) {
-        case DataType::DT_BF16:
-            return "BF16";
-        case DataType::DT_FLOAT16:
-            return "FP16";
-        case DataType::DT_FLOAT:
-            return "FP32";
-        default:
-            return "UNKNOWN";
-    }
 }
 
 } // namespace ops
