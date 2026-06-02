@@ -18,7 +18,7 @@
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/where_fusion_pass.h"
 #include "register/register_custom_pass.h"
-#include "opdev/platform.h"
+#include "platform/soc_spec.h"
 
 using namespace ut_util;
 using namespace std;
@@ -50,7 +50,7 @@ protected:
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-        npuArchManager_ = new ::op::NpuArchManager(::NpuArch::DAV_3510);
+        npuArchManager_ = new ::op::NpuArchManager(NpuArch::DAV_3510);
     }
 
     void TearDown() override
