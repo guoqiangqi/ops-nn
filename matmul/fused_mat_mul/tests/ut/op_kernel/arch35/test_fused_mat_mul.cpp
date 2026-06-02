@@ -251,38 +251,37 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_tanh_gm_workspace_test) {
 #endif
 }
 
-// TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_k_equal_zero_test) {
-// #ifdef __CCE_KT_TEST__
-//     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_k_equal_zero_test) {
+#ifdef __CCE_KT_TEST__
+    AscendC::SetKernelMode(KernelMode::MIX_MODE);
 
-//     constexpr uint64_t totalDataAmount = 256;
-//     size_t shapeOutput = totalDataAmount * sizeof(DTYPE_Y);
-//     size_t workspaceSize = 20 * 1024 * 1024;
+    constexpr uint64_t totalDataAmount = 256;
+    size_t shapeOutput = totalDataAmount * sizeof(DTYPE_Y);
+    size_t workspaceSize = 20 * 1024 * 1024;
 
-//     uint8_t *workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
-//     uint8_t *tiling = (uint8_t*)AscendC::GmAlloc(sizeof(MatMulV3KEqZeroBasicTilingData));
-//     uint8_t *output = (uint8_t*)AscendC::GmAlloc(shapeOutput);
+    uint8_t *workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t *tiling = (uint8_t*)AscendC::GmAlloc(sizeof(MatMulV3KEqZeroBasicTilingData));
+    uint8_t *output = (uint8_t*)AscendC::GmAlloc(shapeOutput);
 
-//     memset(workspace, 0, workspaceSize);
-//     memset(output, 0xff, shapeOutput);
+    memset(workspace, 0, workspaceSize);
+    memset(output, 0xff, shapeOutput);
 
-//     auto *tilingData = reinterpret_cast<MatMulV3KEqZeroBasicTilingData*>(tiling);
-//     memset(tilingData, 0, sizeof(MatMulV3KEqZeroBasicTilingData));
-//     tilingData->totalDataAmount = totalDataAmount;
-//     tilingData->aivNum = 1;
+    auto *tilingData = reinterpret_cast<MatMulV3KEqZeroBasicTilingData*>(tiling);
+    memset(tilingData, 0, sizeof(MatMulV3KEqZeroBasicTilingData));
+    tilingData->totalDataAmount = totalDataAmount;
+    tilingData->aivNum = 2;
 
-//     auto fusedMatMulWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
-//                                   GM_ADDR tiling) {
-//         AscendC::TPipe pipe;
-//         ::fused_mat_mul<MAT_MUL_HIGH_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_K_EQUAL_ZERO, MAT_MUL_NO_FULL_LOAD,
-//             MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF>(x1, x2, bias, x3, y, workspace, tiling);
-//     };
+    auto fusedMatMulWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
+                                  GM_ADDR tiling) {
+        ::fused_mat_mul<MAT_MUL_HIGH_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_K_EQUAL_ZERO, MAT_MUL_NO_FULL_LOAD,
+            MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF>(x1, x2, bias, x3, y, workspace, tiling);
+    };
 
-//     ICPU_RUN_KF(fusedMatMulWrapper, 1, nullptr, nullptr, nullptr, nullptr, output, workspace, tiling);
-//     ExpectAllZero(output, shapeOutput);
+    ICPU_RUN_KF(fusedMatMulWrapper, 1, nullptr, nullptr, nullptr, nullptr, output, workspace, tiling);
+    ExpectAllZero(output, shapeOutput);
 
-//     AscendC::GmFree((void*)workspace);
-//     AscendC::GmFree((void*)tiling);
-//     AscendC::GmFree((void*)output);
-// #endif
-// }
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)output);
+#endif
+}
