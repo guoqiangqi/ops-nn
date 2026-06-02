@@ -106,14 +106,22 @@ ge::graphStatus ReluV2Tiling::CheckShape()
 
     OP_CHECK_IF(
         (dimNum < 1 || inputGradientsShape.GetDim(dimNum - 1) % 8 != 0),
-        OP_LOGE(tilingContext->GetNodeName(), "The last dimension must be divisible by 8."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(tilingContext->GetNodeName(), "gradients", 
+            std::to_string(inputGradientsShape.GetDim(dimNum - 1)).c_str(),
+            "The last dimension must be divisible by 8"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        inputGradientsShape != outputMaskShape,
-        OP_LOGE(tilingContext->GetNodeName(), "Input gradients and mask shape not same"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        inputGradientsShape != outputShape,
-        OP_LOGE(tilingContext->GetNodeName(), "Input gradients and output backprops shape not same"),
+OP_CHECK_IF(
+        inputGradientsShape != inputMaskShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "gradients, mask", 
+            (Ops::Base::ToString(inputGradientsShape) + ", " + Ops::Base::ToString(inputMaskShape)).c_str(),
+            "Input gradients and mask shape must be same"), return ge::GRAPH_FAILED);
+OP_CHECK_IF(
+        inputMaskShape != outputShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "mask, backprops", 
+            (Ops::Base::ToString(inputMaskShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+            "Input gradients and output backprops shape must be same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -129,7 +137,11 @@ ge::graphStatus ReluV2Tiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(
-        this->inputDtype != this->outputDtype, OP_LOGE(tilingContext, "Input and output dtype is diff, check failed"),
+        this->inputDtype != this->outputDtype, 
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "input, output", 
+            (ge::TypeUtils::DataTypeToSerialString(this->inputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->outputDtype)).c_str(),
+            "Input and output dtype must be same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -174,7 +186,9 @@ ge::graphStatus ReluV2Tiling::RunTiling()
         res = elewiseBaseTiling.DoTiling<ReluV2MaxDAG<int64_t>::OpDag>(tiling->baseTiling);
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT64);
     } else {
-        OP_LOGE(tilingContext, "Data type check failed. Ge type：%d", this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "output", 
+            ge::TypeUtils::DataTypeToSerialString(this->outputDtype),
+            "Data type only support [DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_UINT8, DT_INT32, DT_INT64]");
         return ge::GRAPH_FAILED;
     }
 
