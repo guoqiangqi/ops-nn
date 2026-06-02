@@ -46,7 +46,7 @@ namespace NsLayerNormalizationGrad {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 1;
+constexpr int32_t BUFFER_NUM = 2;
 
 __aicore__ inline void WaitVectorScalarSync()
 {
@@ -173,7 +173,7 @@ public:
             const uint32_t tileElems = static_cast<uint32_t>(this->tileColsAligned);
             pipe.InitBuffer(inQueueDy,  BUFFER_NUM, tileElems * sizeof(T));
             pipe.InitBuffer(inQueueX,   BUFFER_NUM, tileElems * sizeof(T));
-            pipe.InitBuffer(outQueueDxLarge, 2, tileElems * sizeof(T));
+            pipe.InitBuffer(outQueueDxLarge, BUFFER_NUM, tileElems * sizeof(T));
 
             pipe.InitBuffer(gammaBuf,  tileElems * sizeof(T));
             pipe.InitBuffer(dgammaBuf, tileElems * sizeof(T));
@@ -211,21 +211,19 @@ public:
         const uint64_t reduceElems = alignedRepeats * elemPerBlock;
         pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(reduceElems * sizeof(T)));
 
-        AscendC::LocalTensor<T> gammaLoad = inQueueDy.AllocTensor<T>();
+        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
         {
             uint32_t dataBytes = static_cast<uint32_t>(this->D * sizeof(T));
-            uint32_t padElems  = static_cast<uint32_t>(this->DPadded - this->D);
             AscendC::DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
-            AscendC::DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
-            AscendC::DataCopyPad(gammaLoad, gammaGm[0], copyParams, padParams);
+            AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
+            AscendC::DataCopyPad(gammaLocal, gammaGm[0], copyParams, padParams);
         }
-        inQueueDy.EnQue(gammaLoad);
-        gammaLoad = inQueueDy.DeQue<T>();
-        AscendC::LocalTensor<T> gammaLocal = gammaBuf.Get<T>();
-        for (uint32_t j = 0; j < static_cast<uint32_t>(this->DPadded); j++) {
-            gammaLocal.SetValue(j, gammaLoad.GetValue(j));
+        AscendC::PipeBarrier<PIPE_MTE2>();
+        WaitMte2ToVectorSync();
+        if (this->DPadded > this->D) {
+            AscendC::Duplicate(gammaLocal[this->D], static_cast<T>(0),
+                               static_cast<int32_t>(this->DPadded - this->D));
         }
-        inQueueDy.FreeTensor(gammaLoad);
 
         AscendC::LocalTensor<T> dgammaLocal = dgammaBuf.Get<T>();
         AscendC::LocalTensor<T> dbetaLocal  = dbetaBuf.Get<T>();
@@ -1226,7 +1224,7 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueDy;
     AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueX;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueDx;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 2> outQueueDxLarge;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueDxLarge;
 
     AscendC::TBuf<AscendC::TPosition::VECCALC> gammaBuf;
     AscendC::TBuf<AscendC::TPosition::VECCALC> dgammaBuf;

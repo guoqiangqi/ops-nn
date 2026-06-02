@@ -25,7 +25,7 @@
  */
 
 #include <algorithm>
-#include <cmath>
+ #include <cmath>
 #include <cstdio>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -45,6 +45,14 @@ const uint32_t VECTOR_OPS_PER_CYCLE = 256;
 const uint32_t HBM_BW_BYTES_PER_CYCLE = 32;
 const uint32_t GM_TRANSFER_GRANULARITY = 512;
 const uint32_t MIN_TRANSFER_FOR_PEAK_BW = 16384;
+
+// ---- wholeRow UB 估算常量 ----
+const uint32_t REPEAT_BYTES             = 256;  // Vector 每 repeat 处理字节数
+const uint32_t LOW_PRECISION_BYTES      = 2;    // half/bf16 字节数
+const uint32_t FLOAT_BYTES              = 4;    // float 计算精度字节数
+const uint32_t WHOLE_ROW_QUEUE_COUNT    = 3;    // 整行模式 TQue 数（dy/x/dx）
+const uint32_t WHOLE_ROW_CALC_BUF_COUNT = 8;    // 整行模式 calc buffer 上界估计
+const uint32_t WHOLE_ROW_BUFFER_NUM     = 2;    // 整行模式预检双缓冲数
 
 struct RowTilingConfig {
     uint64_t rowsPerCore;
@@ -127,11 +135,11 @@ static RowTilingConfig solve_row_tiling_optimal(uint64_t N, uint64_t D_padded,
             uint64_t max_rows_in_core = rpc + (tail > 0 ? 1 : 0);
             if (max_rows_in_core == 0) max_rows_in_core = 1;
 
-            uint32_t calc_dtype_size = (dtype_size == 2) ? 4 : dtype_size;
-            uint64_t queue_ub = 3ULL * bn * D_padded * dtype_size;
-            uint64_t calc_ub  = 8ULL * D_padded * calc_dtype_size;
-            uint64_t elem_per_repeat = 256u / calc_dtype_size;
-            uint64_t elem_per_block  = 32u / calc_dtype_size;
+            uint32_t calc_dtype_size = (dtype_size == LOW_PRECISION_BYTES) ? FLOAT_BYTES : dtype_size;
+            uint64_t queue_ub = static_cast<uint64_t>(WHOLE_ROW_QUEUE_COUNT) * bn * D_padded * dtype_size;
+            uint64_t calc_ub  = static_cast<uint64_t>(WHOLE_ROW_CALC_BUF_COUNT) * D_padded * calc_dtype_size;
+            uint64_t elem_per_repeat = REPEAT_BYTES / calc_dtype_size;
+            uint64_t elem_per_block  = BLOCK_SIZE / calc_dtype_size;
             uint64_t first_repeats   = (D_padded + elem_per_repeat - 1) / elem_per_repeat;
             uint64_t aligned_repeats = ((first_repeats + elem_per_block - 1) / elem_per_block) * elem_per_block;
             uint64_t reduce_ub = aligned_repeats * elem_per_block * calc_dtype_size;
@@ -176,8 +184,8 @@ static uint64_t CeilAlign(uint64_t value, uint64_t align)
 
 static uint64_t CalcReduceUb(uint64_t elemCount, uint64_t elemBytes)
 {
-    const uint64_t elemPerRepeat = 256u / elemBytes;
-    const uint64_t elemPerBlock = 32u / elemBytes;
+    const uint64_t elemPerRepeat = REPEAT_BYTES / elemBytes;
+    const uint64_t elemPerBlock = BLOCK_SIZE / elemBytes;
     const uint64_t firstRepeats = (elemCount + elemPerRepeat - 1u) / elemPerRepeat;
     const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
     return alignedRepeats * elemPerBlock * elemBytes;
@@ -185,9 +193,9 @@ static uint64_t CalcReduceUb(uint64_t elemCount, uint64_t elemBytes)
 
 static uint64_t CalcWholeRowUb(uint64_t dPadded, uint32_t dtypeSize)
 {
-    const uint32_t calcDtypeSize = (dtypeSize == 2) ? 4 : dtypeSize;
-    const uint64_t queueUb = 3ULL * dPadded * dtypeSize;
-    const uint64_t calcUb = 8ULL * dPadded * calcDtypeSize;
+    const uint32_t calcDtypeSize = (dtypeSize == LOW_PRECISION_BYTES) ? FLOAT_BYTES : dtypeSize;
+    const uint64_t queueUb = static_cast<uint64_t>(WHOLE_ROW_QUEUE_COUNT) * WHOLE_ROW_BUFFER_NUM * dPadded * dtypeSize;
+    const uint64_t calcUb = static_cast<uint64_t>(WHOLE_ROW_CALC_BUF_COUNT) * dPadded * calcDtypeSize;
     const uint64_t reduceUb = CalcReduceUb(dPadded, calcDtypeSize);
     return queueUb + calcUb + reduceUb;
 }
@@ -196,7 +204,7 @@ static uint64_t CalcColSplitUb(uint64_t tileColsAligned, uint32_t dtypeSize,
                                bool needFloatConvert, uint64_t maxCoreRows)
 {
     const uint64_t accumBytes = sizeof(float);
-    const uint64_t queueUb = 4ULL * tileColsAligned * dtypeSize;
+    const uint64_t queueUb = 6ULL * tileColsAligned * dtypeSize;
     const uint64_t gammaUb = tileColsAligned * accumBytes;
     const uint64_t xhatUb = tileColsAligned * accumBytes;
     const uint64_t dxhatUb = tileColsAligned * accumBytes;
@@ -288,6 +296,13 @@ static ge::graphStatus LayerNormalizationGradTilingFunc(gert::TilingContext* con
 
     // 3. 获取数据类型
     ge::DataType inputDataType = context->GetInputDesc(0)->GetDataType();
+    // 设置 tiling key
+    // 数据类型合法性校验，避免非法 dtype 触发后续异常。
+    if (inputDataType != ge::DT_FLOAT && inputDataType != ge::DT_FLOAT16 && inputDataType != ge::DT_BF16) {
+        OP_LOGE(context, "get dtype error");
+        return ge::GRAPH_FAILED;
+    }
+    
     uint32_t dataTypeLength = 0;
     ge::TypeUtils::GetDataTypeLength(inputDataType, dataTypeLength);
 
@@ -298,11 +313,11 @@ static ge::graphStatus LayerNormalizationGradTilingFunc(gert::TilingContext* con
     // 4. 基础 UB 容量预检（整行模式）
     const uint64_t wholeRowRequiredUb = CalcWholeRowUb(DPadded, dataTypeLength);
     {
-        const uint32_t calc_dtype_size = (dataTypeLength == 2) ? 4 : dataTypeLength;
-        const uint64_t min_queue_ub = 3ULL * DPadded * dataTypeLength;
-        const uint64_t min_calc_ub = 8ULL * DPadded * calc_dtype_size;
+        const uint32_t calc_dtype_size = (dataTypeLength == LOW_PRECISION_BYTES) ? FLOAT_BYTES : dataTypeLength;
+        const uint64_t min_queue_ub = static_cast<uint64_t>(WHOLE_ROW_QUEUE_COUNT) * WHOLE_ROW_BUFFER_NUM * DPadded * dataTypeLength;
+        const uint64_t min_calc_ub = static_cast<uint64_t>(WHOLE_ROW_CALC_BUF_COUNT) * DPadded * calc_dtype_size;
         const uint64_t min_reduce_ub = CalcReduceUb(DPadded, calc_dtype_size);
-        printf("[LAYER_NORM_GRAD_TILING] ubLength=%lu wholeRowRequiredUB=%lu (queue=%lu calc=%lu reduce=%lu)\n",
+        OP_LOGD(context, "[LAYER_NORM_GRAD_TILING] ubLength=%lu wholeRowRequiredUB=%lu (queue=%lu calc=%lu reduce=%lu)",
                ubLength, wholeRowRequiredUb, min_queue_ub, min_calc_ub, min_reduce_ub);
     }
 
@@ -346,7 +361,7 @@ static ge::graphStatus LayerNormalizationGradTilingFunc(gert::TilingContext* con
         }
         tileCols = SearchTileCols(D, dataTypeLength, needFloatConvert, ubLength, maxCoreRows);
         if (tileCols == 0) {
-            printf("[LAYER_NORM_GRAD_TILING] no valid tileCols for ubLength=%lu D=%lu dtypeBytes=%u maxCoreRows=%lu\n",
+            OP_LOGE(context, "[LAYER_NORM_GRAD_TILING] no valid tileCols for ubLength=%lu D=%lu dtypeBytes=%u maxCoreRows=%lu",
                    ubLength, D, dataTypeLength, maxCoreRows);
             return ge::GRAPH_FAILED;
         }
@@ -380,24 +395,9 @@ static ge::graphStatus LayerNormalizationGradTilingFunc(gert::TilingContext* con
     tiling->maxCoreRows = maxCoreRows;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
+    context->SetTilingKey(GET_TPL_TILING_KEY(LAYER_NORMALIZATION_GRAD_TPL_SCH_MODE_0));
 
-    // 7. 设置 tiling key
-    uint64_t tilingKey = 0;
-    if (inputDataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(LAYER_NORMALIZATION_GRAD_TPL_SCH_MODE_FLOAT);
-        context->SetTilingKey(tilingKey);
-    } else if (inputDataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(LAYER_NORMALIZATION_GRAD_TPL_SCH_MODE_FLOAT16);
-        context->SetTilingKey(tilingKey);
-    } else if (inputDataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(LAYER_NORMALIZATION_GRAD_TPL_SCH_MODE_BF16);
-        context->SetTilingKey(tilingKey);
-    } else {
-        OP_LOGE(context, "get dtype error");
-        return ge::GRAPH_FAILED;
-    }
-
-    // 8. workspace 分配
+    // 7. workspace 分配
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto sysWsSize = ascendcPlatform.GetLibApiWorkSpaceSize();
