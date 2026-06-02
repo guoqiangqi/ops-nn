@@ -64,6 +64,7 @@ constexpr int32_t PERFORMANC_DIM_THREE = 3;
 constexpr int32_t PERFORMANC_DIM_ONE_MAX = 512;
 constexpr int32_t PERFORMANC_DIM_TWO_MAX = 8;
 constexpr int32_t PERFORMANC_DIM_THREE_MAX = 5120;
+constexpr uint8_t SCHEDULE_MODE = 1;
 
 RMSNormTilingData tilingData;
 
@@ -278,6 +279,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     auto ptrCompileInfo = reinterpret_cast<const Tiling4RmsNormCompileInfo*>(context->GetCompileInfo());
     uint32_t numCore;
     uint64_t ubSize;
+    context->SetScheduleMode(SCHEDULE_MODE);
     platform_ascendc::SocVersion curSocVersion;
     if (nullptr == ptrCompileInfo) {
         auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
