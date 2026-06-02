@@ -153,9 +153,7 @@ void CubeCompileInfo::AnalyzeCompileInfoBlockDim(const json& compile_info)
     if (compile_info.contains("block_dim")) {
         const auto& tmp_block_dim = compile_info["block_dim"].get<map<string, uint32_t>>();
         bool is_digit = true;
-        auto is_digit_func = [&is_digit](char element) {
-            is_digit = is_digit && isdigit(element) != 0;
-        };
+        auto is_digit_func = [&is_digit](char element) { is_digit = is_digit && isdigit(element) != 0; };
         for (auto it = tmp_block_dim.begin(); it != tmp_block_dim.end(); ++it) {
             is_digit = true;
             std::for_each(it->first.begin(), it->first.end(), is_digit_func);
@@ -471,9 +469,8 @@ ge::graphStatus CubeTiling(
     if (tiling_id == kInvalidTilingId) {
         if (compile_info.correct_range_flag) {
             OP_LOGE(
-                op_name,
-                "The original range does not meet requirements,"
-                "new range is generated during op compile, but the shape is not covered by new range");
+                op_name, "The original range does not meet requirements,"
+                         "new range is generated during op compile, but the shape is not covered by new range");
         }
 
         OP_LOGE(op_name, "This shape is not covered by any tiling, please modify range and recompile");
@@ -609,9 +606,14 @@ ge::graphStatus Tiling4AvgPool3DCube(
 
     const auto& fmap_storage_shape = fmap_shape->GetStorageShape();
     const auto& out_storage_shape = out_shape->GetStorageShape();
-    OP_CHECK_IF(
-        (fmap_storage_shape.GetDimNum() < kShapeSize6HD) || (out_storage_shape.GetDimNum() < kShapeSize6HD),
-        OP_LOGE(op_name, "invalid fmap/out dim size"), return ge::GRAPH_FAILED);
+    if ((fmap_storage_shape.GetDimNum() < kShapeSize6HD) || (out_storage_shape.GetDimNum() < kShapeSize6HD)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            op_name, "Dimension count of fmap, out",
+            (std::to_string(fmap_storage_shape.GetDimNum()) + ", " + std::to_string(out_storage_shape.GetDimNum()))
+                .c_str(),
+            "dimension count must be >= 6");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape var_value;
     int64_t shape_for_range_match[4]; // 4: ndhw
