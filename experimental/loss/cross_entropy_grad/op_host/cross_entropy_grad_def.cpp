@@ -35,7 +35,8 @@ namespace ops {
  *
  * 支持2种数据类型组合:
  *   - logits: FLOAT,   target: INT32   (tiling key 0)
- *   - logits: FLOAT16, target: INT16   (tiling key 1)
+ *   - logits: FLOAT16, target: INT32  (tiling key 1)
+ *   - logits: BFLOAT16, target: INT32   (tiling key 2)
  */
 class CrossEntropyGrad : public OpDef
 {
@@ -58,7 +59,7 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         OpAICoreConfig aicoreConfig;
@@ -70,7 +71,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "cross_entropy_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend310p", aicoreConfig);
     }
 };
 

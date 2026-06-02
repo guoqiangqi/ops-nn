@@ -170,14 +170,8 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     // 4. 尝试命中 tiling 缓存
-    uint32_t tilingKeyVal = 0;
-    if (dt == ge::DT_FLOAT && targetDt == ge::DT_INT32) {
-        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_FLOAT_INT32);
-    } else if (dt == ge::DT_FLOAT16 && targetDt == ge::DT_INT32) {
-        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_FLOAT16_INT32);
-    } else if (dt == ge::DT_BF16 && targetDt == ge::DT_INT32) {
-        tilingKeyVal = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_BF16_INT32);
-    } else {
+    // 数据类型合法性校验，避免非法 dtype 触发后续除零等异常。
+    if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16 && dt != ge::DT_BF16) {
         OP_LOGE(context, "unsupported dtype combination");
         return ge::GRAPH_FAILED;
     }
@@ -302,7 +296,7 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     tiling->typeBytes = typeBytes;
 
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(tilingKeyVal);
+    context->SetTilingKey(GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_0));
 
     // 写入缓存
     cache.rowLen = rowLen;
@@ -310,7 +304,7 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     cache.typeBytes = typeBytes;
     cache.targetBytes = targetBytes;
     cache.blockDim = usedCoreNum;
-    cache.tilingKey = tilingKeyVal;
+    cache.tilingKey = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_0);
     cache.data = *tiling;
     cache.valid = true;
 

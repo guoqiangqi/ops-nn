@@ -42,7 +42,7 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t BLOCK_SIZE = 32;
 constexpr uint32_t MAX_ROWS_PER_TILE = 256;
 
-template <typename T, typename TargetT>
+template <typename T, typename TargetT = int32_t>
 class KernelCrossEntropyGrad {
 public:
     __aicore__ inline KernelCrossEntropyGrad() {}
@@ -354,19 +354,17 @@ private:
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
         for (uint32_t row = 0; row < processRowNum; row++) {
-            if (copyLen == tileColsAlign32) {
-                AscendC::DataCopy(logitsLocal[row * tileColsAlign32],
-                                  inputGMLogits[gmBase + row * rowLen + colStart], tileColsAlign32);
-            } else {
-                AscendC::DataCopy(logitsLocal[row * tileColsAlign32],
-                                  inputGMLogits[gmBase + row * rowLen + colStart], copyLen);
-            }
+            AscendC::DataCopyExtParams cpLogits = {1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<T> ppLogits = {false, 0, 0, 0};
+            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32],
+                                  inputGMLogits[gmBase + row * rowLen + colStart], cpLogits, ppLogits);
         }
 
+        // batch copy target indices from GM → UB (avoid GlobalTensor::GetValue)
         uint32_t targetBase = progress * tileRowNum;
-        for (uint32_t row = 0; row < processRowNum; row++) {
-            targetLocal.SetValue(row, inputGMTarget.GetValue(targetBase + row));
-        }
+        AscendC::DataCopyExtParams cpTarget = {1, static_cast<uint32_t>(processRowNum * sizeof(TargetT)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<TargetT> ppTarget = {false, 0, 0, 0};
+        AscendC::DataCopyPad(targetLocal, inputGMTarget[targetBase], cpTarget, ppTarget);
 
         inputQueueLogits.EnQue(logitsLocal);
         inputQueueTarget.EnQue(targetLocal);
@@ -386,13 +384,9 @@ private:
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
         for (uint32_t row = 0; row < processRowNum; row++) {
-            if (copyLen == tileColsAlign32) {
-                AscendC::DataCopy(outputGMGrad[gmBase + row * rowLen + colStart],
-                                  gradLocal[row * tileColsAlign32], tileColsAlign32);
-            } else {
-                AscendC::DataCopy(outputGMGrad[gmBase + row * rowLen + colStart],
-                                  gradLocal[row * tileColsAlign32], copyLen);
-            }
+            AscendC::DataCopyExtParams cpOut = {1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart],
+                                  gradLocal[row * tileColsAlign32], cpOut);
         }
 
         outputQueueGrad.FreeTensor(gradLocal);
@@ -412,7 +406,7 @@ private:
             actualDataLen = rowLen - colStart;
         }
         if (actualDataLen != tileColsAlign32) {
-            constexpr T NEG_LARGE = static_cast<T>(-1e30);
+            T NEG_LARGE = static_cast<T>(-1e30);
             uint32_t padLen = tileColsAlign32 - actualDataLen;
             for (uint32_t row = 0; row < processRowNum; row++) {
                 AscendC::Duplicate(logitsLocal[row * tileColsAlign32 + actualDataLen], NEG_LARGE, padLen);
@@ -444,7 +438,7 @@ private:
             actualDataLen = rowLen - colStart;
         }
         if (actualDataLen != tileColsAlign32) {
-            constexpr T NEG_LARGE = static_cast<T>(-1e30);
+            T NEG_LARGE = static_cast<T>(-1e30);
             uint32_t padLen = tileColsAlign32 - actualDataLen;
             for (uint32_t row = 0; row < processRowNum; row++) {
                 AscendC::Duplicate(logitsLocal[row * tileColsAlign32 + actualDataLen], NEG_LARGE, padLen);
@@ -843,13 +837,18 @@ private:
         uint32_t copyLen = ((actualDataLen * 2 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE / 2;
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
-        for (uint32_t row = 0; row < processRowNum; row++)
-            AscendC::DataCopy(logitsLocal[row * tileColsAlign32],
-                              inputGMLogits[gmBase + row * rowLen + colStart], copyLen);
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            AscendC::DataCopyExtParams cpLogits = {1, static_cast<uint32_t>(copyLen * sizeof(bfloat16_t)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<bfloat16_t> ppLogits = {false, 0, 0, 0};
+            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32],
+                                  inputGMLogits[gmBase + row * rowLen + colStart], cpLogits, ppLogits);
+        }
 
+        // batch copy target indices from GM → UB (avoid GlobalTensor::GetValue)
         uint32_t targetBase = progress * tileRowNum;
-        for (uint32_t row = 0; row < processRowNum; row++)
-            targetLocal.SetValue(row, inputGMTarget.GetValue(targetBase + row));
+        AscendC::DataCopyExtParams cpTarget = {1, static_cast<uint32_t>(processRowNum * sizeof(int32_t)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<int32_t> ppTarget = {false, 0, 0, 0};
+        AscendC::DataCopyPad(targetLocal, inputGMTarget[targetBase], cpTarget, ppTarget);
 
         inputQueueLogits.EnQue(logitsLocal);
         inputQueueTarget.EnQue(targetLocal);
@@ -864,9 +863,11 @@ private:
         uint32_t copyLen = ((actualDataLen * 2 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE / 2;
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
-        for (uint32_t row = 0; row < processRowNum; row++)
-            AscendC::DataCopy(outputGMGrad[gmBase + row * rowLen + colStart],
-                              gradLocal[row * tileColsAlign32], copyLen);
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            AscendC::DataCopyExtParams cpOut = {1, static_cast<uint32_t>(copyLen * sizeof(bfloat16_t)), 0, 0, 0};
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart],
+                                  gradLocal[row * tileColsAlign32], cpOut);
+        }
 
         outputQueueGrad.FreeTensor(gradLocal);
     }

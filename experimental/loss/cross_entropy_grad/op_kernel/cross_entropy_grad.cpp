@@ -20,18 +20,9 @@
 /*!
  * \file cross_entropy_grad.cpp
  * \brief CrossEntropyGrad算子的kernel入口函数
- *
- * 根据tiling key(数据类型组合)分发到对应的模板实现。
  */
 
 #include "cross_entropy_grad.h"
-
-enum class CrossEntropyGradTilingKey : uint32_t
-{
-    TILING_KEY_FLOAT_INT32 = 0,
-    TILING_KEY_FLOAT16_INT32 = 1,
-    TILING_KEY_BF16_INT32 = 2,
-};
 
 template <uint32_t schMode>
 __global__ __aicore__ void cross_entropy_grad(GM_ADDR logits, GM_ADDR target,
@@ -40,19 +31,25 @@ __global__ __aicore__ void cross_entropy_grad(GM_ADDR logits, GM_ADDR target,
     REGISTER_TILING_DEFAULT(CrossEntropyGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(CrossEntropyGradTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_FLOAT_INT32)) {
-        KernelCrossEntropyGrad<float, int32_t> op;
+#ifdef __CCE_KT_TEST__
+    // UT（CPU 模拟）路径：schMode 模板参数区分数据类型，支持一份二进制测多种 dtype
+    if constexpr (schMode == 0) {
+        KernelCrossEntropyGrad<float> op;
+        op.Init(logits, target, grad_input, workspace, &tilingData);
+        op.Process();
+    } else if constexpr (schMode == 1) {
+        KernelCrossEntropyGrad<half> op;
+        op.Init(logits, target, grad_input, workspace, &tilingData);
+        op.Process();
+    } else if constexpr (schMode == 2) {
+        KernelCrossEntropyGrad<bfloat16_t> op;
         op.Init(logits, target, grad_input, workspace, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_FLOAT16_INT32)) {
-        KernelCrossEntropyGrad<half, int32_t> op;
-        op.Init(logits, target, grad_input, workspace, &tilingData);
-        op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(CrossEntropyGradTilingKey::TILING_KEY_BF16_INT32)) {
-        KernelCrossEntropyGrad<bfloat16_t, int32_t> op;
-        op.Init(logits, target, grad_input, workspace, &tilingData);
-        op.Process();
-    }
+#else
+    // NPU 路径：编译系统按 def DataType 注入 DTYPE_LOGITS 宏，编译出 3 个 .o
+    KernelCrossEntropyGrad<DTYPE_LOGITS> op;
+    op.Init(logits, target, grad_input, workspace, &tilingData);
+    op.Process();
+#endif
 }
