@@ -382,7 +382,7 @@ const static std::map<NpuArch, CheckArchIfBatchMatMulToMulFunc> CheckArchIfBatch
 
 const aclTensor* GetBatchMatmulOp(
     const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const MmOpInfo& matmulOpInfo,
-    bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor)
+    bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -392,6 +392,9 @@ const aclTensor* GetBatchMatmulOp(
     bool isNdNd = matmulOpInfo.support_info.self_format == ge::FORMAT_ND &&
                   matmulOpInfo.support_info.mat2_format == ge::FORMAT_ND;
     bool bmm16In32OutRorA2 = npuArch == NpuArch::DAV_2201 && enable16In32Out && isNdNd;
+    bool enable2201Baddbmm16In32Out = (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+                                       matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm &&
+                                       (npuArch == NpuArch::DAV_2201);
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2) || bmm16In32OutRorA2) {
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
@@ -912,7 +915,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     auto mat2Castfp32 = mat2Transdata;
     if (isTransposeMat2Contiguous) {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
+            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     } else if (ifKEqual1) {
         if (enable16In32Out) {
             // 16in32out场景下升精度处理
@@ -924,7 +927,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
         bmmOpOut = l0op::Mul(selfCastfp32, mat2Castfp32, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
+            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
@@ -1236,7 +1239,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         bmmOpOut = l0op::Mul(selfCastfp32, mat2Castfp32, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor);
+            selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
