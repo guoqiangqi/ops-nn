@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file add_rms_norm_dynamic_quant_tiling.h
+ * \file rms_norm_dynamic_quant_tiling.h
  */
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYN_QUANT_TILING_H
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYN_QUANT_TILING_H
+#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_RMS_NORM_DYN_QUANT_TILING_H
+#define OPS_BUILT_IN_OP_TILING_RUNTIME_RMS_NORM_DYN_QUANT_TILING_H
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "exe_graph/runtime/tiling_context.h"
@@ -19,7 +19,7 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "error/ops_error.h"
+#include "log/log.h"
 #include "platform/platform_info.h"
 
 namespace optiling {
@@ -130,4 +130,4 @@ private:
 };
 } // namespace optiling
 
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYN_QUANT_TILING_H
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_RMS_NORM_DYN_QUANT_TILING_H
