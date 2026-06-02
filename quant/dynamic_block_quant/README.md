@@ -127,9 +127,9 @@
     - 参数`x`、`y`、`scale`的shape仅支持2维或3维。
     - 参数`round_mode`的取值与参数`y`的数据类型存在对应关系：
       - 当输出`y`的数据类型是HIFLOAT8时，参数`round_mode`支持设置为round。
-      - 当输出`y`的数据类型是FLOAT8_E4M3FN、FLOAT8_E5M2时，参数`round_mode`支持设置为rint。
-    - 参数`dst_type`支持取值34、35、36，分别代表HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
-    - 参数`y`的数据类型不支持INT8。
+      - 当输出`y`的数据类型是INT8、FLOAT8_E4M3FN、FLOAT8_E5M2时，参数`round_mode`支持设置为rint。
+    - 参数`dst_type`支持取值2、34、35、36，分别代表ACL_INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+    - 参数`y`的数据类型支持INT8、HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2。
 
 ## 约束说明
 
