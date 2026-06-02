@@ -35,9 +35,15 @@ static inline ge::graphStatus TBMMCheckNotNull(const gert::TilingContext* contex
 {
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<gert::ContinuousVector>(0));
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<gert::ContinuousVector>(1));
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO));
+    const gert::ContinuousVector *aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(0);
+    const gert::ContinuousVector *bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(1);
+    const gert::ContinuousVector *yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, aPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, bPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, aPermList->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, bPermList->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yPermList->GetData());
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(0));
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(1));
