@@ -31,6 +31,10 @@
 #define BIG_KERNEL_FORMAT_NCHW 611110
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
+#define GATHER_NO_PADDING_CAL16_KEY 400011
+#define GATHER_PADDING_CAL16_KEY 400012
+#define GATHER_NO_PADDING_CAL64_KEY 400021
+#define GATHER_PADDING_CAL64_KEY 400022
 #define KSIZE_ONE_TILING_KEY 500001
 #else
 #include "max_pool3d_with_argmax_v2_nosplit.h"
@@ -118,6 +122,50 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
         MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<
             DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE, UbIndexType<DTYPE_X>, int32_t>
+            op(pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(GATHER_NO_PADDING_CAL16_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 400011", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<
+            DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE, UbIndexType<DTYPE_X>, int16_t>
+            op(pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(GATHER_PADDING_CAL16_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 400012", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<
+            DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE, UbIndexType<DTYPE_X>, int16_t>
+            op(pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(GATHER_NO_PADDING_CAL64_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 400021", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<
+            DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE, UbIndexType<DTYPE_X>, int64_t>
+            op(pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(GATHER_PADDING_CAL64_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 400022", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<
+            DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE, UbIndexType<DTYPE_X>, int64_t>
             op(pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
