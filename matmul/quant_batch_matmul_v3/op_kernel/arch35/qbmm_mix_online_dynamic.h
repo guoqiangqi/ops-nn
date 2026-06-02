@@ -194,33 +194,37 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
         mm.Init(&tilingData_->matmulTiling, pipe);
     }
     uint32_t mForSingleVec = DequantBmm::CeilDiv(tilingData_->matmulTiling.baseM, CV_RATIO);
+    uint64_t baseN = static_cast<uint64_t>(tilingData_->matmulTiling.baseN);
+    uint64_t mForSingleVecSize = static_cast<uint64_t>(mForSingleVec);
     uint64_t ubOffset = 0;
-    l0cOutUb_ = LocalTensor<l0cDtype>(TPosition::VECIN, 0, mForSingleVec * tilingData_->matmulTiling.baseN);
-    ubOffset += mForSingleVec * tilingData_->matmulTiling.baseN * sizeof(l0cDtype);
+    l0cOutUb_ = LocalTensor<l0cDtype>(TPosition::VECIN, 0, mForSingleVecSize * baseN);
+    ubOffset += mForSingleVecSize * baseN * sizeof(l0cDtype);
     // 仅AIV相关的buffer
     if ASCEND_IS_AIV {
         if (!static_cast<bool>(tilingData_->params.isPerTensor)) {
             scaleUb_ = LocalTensor<scaleType>(TPosition::VECIN, ubOffset, tilingData_->matmulTiling.baseN);
-            ubOffset += tilingData_->matmulTiling.baseN * sizeof(scaleType);
+            ubOffset += baseN * sizeof(scaleType);
         }
         if (static_cast<bool>(tilingData_->params.isPertoken)) {
-            ptScaleUb_ = LocalTensor<ptScaleType>(TPosition::VECIN, ubOffset, DequantBmm::Align(mForSingleVec * sizeof(ptScaleType), 
-                                                                                     static_cast<uint64_t>(DATA_BLOCK)) / sizeof(ptScaleType));
-            ubOffset += DequantBmm::Align(mForSingleVec * sizeof(ptScaleType), static_cast<uint64_t>(DATA_BLOCK));
+            ptScaleUb_ = LocalTensor<ptScaleType>(TPosition::VECIN, ubOffset,
+                DequantBmm::Align(mForSingleVecSize * sizeof(ptScaleType),
+                    static_cast<uint64_t>(DATA_BLOCK)) / sizeof(ptScaleType));
+            ubOffset += DequantBmm::Align(mForSingleVecSize * sizeof(ptScaleType), static_cast<uint64_t>(DATA_BLOCK));
         }
         if (isBiasEpilogue_) {
             if (biasDtype_ == DT_FLOAT) {
                 biasUbFloat_ = LocalTensor<float>(TPosition::VECIN, ubOffset, tilingData_->matmulTiling.baseN);
-                ubOffset += tilingData_->matmulTiling.baseN * sizeof(float);
+                ubOffset += baseN * sizeof(float);
             } else {
                 biasUbB16_ = LocalTensor<bfloat16_t>(TPosition::VECIN, ubOffset, tilingData_->matmulTiling.baseN);
-                ubOffset += tilingData_->matmulTiling.baseN * sizeof(bfloat16_t);
+                ubOffset += baseN * sizeof(bfloat16_t);
             }
         }
         // fp16/bf16分两次输出，fp32分四次输出
-        dequantOutInUBPing_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * tilingData_->matmulTiling.baseN);
-        ubOffset += DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * tilingData_->matmulTiling.baseN * sizeof(cType);
-        dequantOutInUBPong_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * tilingData_->matmulTiling.baseN);
+        uint64_t dequantOutSize = static_cast<uint64_t>(DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES)) * baseN;
+        dequantOutInUBPing_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, dequantOutSize);
+        ubOffset += dequantOutSize * sizeof(cType);
+        dequantOutInUBPong_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, dequantOutSize);
     }
 }
 
@@ -637,7 +641,8 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
                 AscendC::MicroAPI::RegTensor<cType> castResultOutReg;
                 AscendC::MicroAPI::MaskReg maskN = AscendC::MicroAPI::UpdateMask<l0cDtype>(elementNum);
                 // copy input from ub to register, addr of ub should align to 32B
-                uint32_t l0cOutOffset = mIdx * nSrcUbAligned + vfBlockIdx * eleNumPerVf;
+                uint64_t l0cOutOffset = static_cast<uint64_t>(mIdx) * nSrcUbAligned +
+                    static_cast<uint64_t>(vfBlockIdx) * eleNumPerVf;
                 AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
                 // cast l0cOut from int32 to float
                 if constexpr (IsSameType<l0cDtype, int32_t>::value) {
@@ -691,7 +696,8 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
                     castResultOutReg = addBiasOutReg;
                 }
                 // copy out from register to ub
-                uint32_t dstUbOffset = mIdx * nDstUbAligned + vfBlockIdx * eleNumPerVf;
+                uint64_t dstUbOffset = static_cast<uint64_t>(mIdx) * nDstUbAligned +
+                    static_cast<uint64_t>(vfBlockIdx) * eleNumPerVf;
                 if constexpr (IsSameType<cType, float>::value) {
                     AscendC::MicroAPI::DataCopy<cType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
                         dst + dstUbOffset, castResultOutReg, maskN);

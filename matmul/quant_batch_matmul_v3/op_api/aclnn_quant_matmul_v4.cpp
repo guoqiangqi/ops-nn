@@ -10,6 +10,7 @@
 
 #include "aclnn_quant_matmul_v4.h"
 #include <dlfcn.h>
+#include <limits>
 #include "aclnn_quant_matmul_v3.h"
 #include "aclnn_quant_matmul_weight_nz.h"
 #include "securec.h"
@@ -536,6 +537,10 @@ static int64_t InferOutputShape(const aclTensor *x1, const aclTensor *x2, std::v
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
+        if (curBatchValue <= 0 || inferedOutbatchValue > std::numeric_limits<int64_t>::max() / curBatchValue) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The inferred output batch dimension exceeds INT64_MAX.");
+            return OUTPUT_INFER_FAIL;
+        }
         inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }
@@ -1332,6 +1337,7 @@ static inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, b
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
     }
+    CHECK_RET(contiguousTensor != nullptr, false);
     if (isNZTensor) {
         contiguousTensor->SetStorageShape(storageShape); //对NZ的场景需要用原NZshape刷新
     }
@@ -1399,12 +1405,19 @@ static const aclTensor* GetNDFormat(const aclTensor *input) {
 
 static aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* executor)
 {
+    CHECK_RET(input != nullptr && executor != nullptr, nullptr);
     // 将int32的输入dtype修改为int4, 同时ViewShape和ViewStrides也从int32修改为int4所对应的。
     auto viewShape = input->GetViewShape();
     auto storageShape = input->GetStorageShape();
     auto viewShapeDim = viewShape.GetDimNum();
-    viewShape[viewShapeDim - 1] = viewShape[viewShapeDim - 1] * INT4_NUMS_IN_INT32;
+    int64_t lastDim = viewShape[viewShapeDim - 1];
+    if (lastDim < 0 || lastDim > std::numeric_limits<int64_t>::max() / INT4_NUMS_IN_INT32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The int4 view shape last dimension exceeds INT64_MAX.");
+        return nullptr;
+    }
+    viewShape[viewShapeDim - 1] = lastDim * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
+    CHECK_RET(inputTemp != nullptr, nullptr);
     inputTemp->SetDataType(DataType::DT_INT4);
     if (input->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         storageShape[storageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
@@ -1416,17 +1429,21 @@ static aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* exe
     return inputTemp;
 }
 
-static void InputPreProcessA4W4(const aclTensor *&x1, const aclTensor *&x2, bool &isA4W4, aclOpExecutor *executor)
+static aclnnStatus InputPreProcessA4W4(const aclTensor *&x1, const aclTensor *&x2, bool &isA4W4,
+                                       aclOpExecutor *executor)
 {
     if (x1->GetDataType() == DataType::DT_INT32) {
         isA4W4 = true;
         x1 = ConvertTensorToInt4(x1, executor);
+        CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (x2->GetDataType() == DataType::DT_INT32) {
         isA4W4 = true;
         x2 = ConvertTensorToInt4(x2, executor);
+        CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     isA4W4 = isA4W4 || (x1->GetDataType() == DataType::DT_INT4 || x2->GetDataType() == DataType::DT_INT4);
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, aclOpExecutor *executor) {
@@ -1447,7 +1464,8 @@ static aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, 
 }
 
 static aclnnStatus A4W4CaseProcess(const aclTensor *&x1, const aclTensor *&x2, bool &isA4W4, aclOpExecutor *executor) {
-    InputPreProcessA4W4(x1, x2, isA4W4, executor);
+    auto ret = InputPreProcessA4W4(x1, x2, isA4W4, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckSupportSocVersion(isA4W4) != ACLNN_ERR_RUNTIME_ERROR, ACLNN_ERR_RUNTIME_ERROR);
     return ACLNN_SUCCESS;
 }
@@ -1671,7 +1689,8 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor &mandatoryTensors, TupleOpti
     } else {
         CHECK_RET(CheckDimRange(x1, x2, scale, out), ACLNN_ERR_PARAM_INVALID);
     }
-    A4W4CaseProcess(x1, x2, isA4W4, executor);
+    ret = A4W4CaseProcess(x1, x2, isA4W4, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;
 }
 
@@ -1916,6 +1935,8 @@ aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor *x1, const aclTen
                                                aclOpExecutor **executor) {
     DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulV3GetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV3, DFX_IN(x1, x2, scale, offset, bias), DFX_OUT(out));
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempPtr = nullptr;
     const aclTensor *tempYScalePtr = nullptr;
@@ -1938,6 +1959,8 @@ aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor *x1, const aclTen
                                                aclOpExecutor **executor) {
     DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulV4GetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV4, DFX_IN(x1, x2, scale, offset, pertokenScaleOptional, bias), DFX_OUT(out));
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempYScalePtr = nullptr;
     const aclTensor *tempYOffsetPtr = nullptr;
@@ -1985,13 +2008,21 @@ static bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape 
     uint64_t nzDimMultiply = 1;
     uint64_t nzDimNum = nzShape.GetDimNum();
     for (uint64_t i = 0; i < nzDimNum; i++) {
-        nzDimMultiply *= nzShape[i];
+        if (nzShape[i] <= 0 ||
+            nzDimMultiply > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(nzShape[i])) {
+            return false;
+        }
+        nzDimMultiply *= static_cast<uint64_t>(nzShape[i]);
     }
 
     uint64_t storageDimMultiply = 1;
     uint64_t storageDimNum = storageShape.GetDimNum();
     for (uint64_t i = 0; i < storageDimNum; i++) {
-        storageDimMultiply *= storageShape[i];
+        if (storageShape[i] <= 0 ||
+            storageDimMultiply > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(storageShape[i])) {
+            return false;
+        }
+        storageDimMultiply *= static_cast<uint64_t>(storageShape[i]);
     }
 
     return nzDimMultiply == storageDimMultiply;
@@ -2000,6 +2031,7 @@ static bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape 
 static const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, aclOpExecutor *executor)
 {
     auto formatTensor = executor->CreateView(input, shape, input->GetViewOffset());
+    CHECK_RET(formatTensor != nullptr, nullptr);
     formatTensor->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
     formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
     formatTensor->SetViewShape(input->GetViewShape());
@@ -2147,6 +2179,8 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
                    DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2,
                           groupSize),
                    DFX_OUT(out));
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
     if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), x1Scale, yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
@@ -2183,6 +2217,7 @@ affinity format.");
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
         std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias, yScale, yOffset, groupSize),
         std::tie(transposeX1, transposeX2), out, uniqueExecutor.get());

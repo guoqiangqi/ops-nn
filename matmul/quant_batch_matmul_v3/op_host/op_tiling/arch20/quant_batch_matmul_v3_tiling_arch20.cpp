@@ -15,6 +15,7 @@
 
 #include <vector>
 #include <cmath>
+#include <limits>
 #include "log/log.h"
 #include "matmul/common/op_host/math_util.h"
 #include "error_util.h"
@@ -41,7 +42,9 @@ constexpr uint32_t CONST_THREE = 3;
 bool IsSocVersionArch20Pertoken(const gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, OP_LOGE("Arch20Pertoken: ", "platformInfo is nullptr"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2002 && context->GetOptionalInputDesc(INDEX_PERTOKEN) != nullptr) {
         return true;
@@ -53,17 +56,33 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
 {
     OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return ge::GRAPH_FAILED;);
     params_.opName = context_->GetNodeName();
-    params_.formatA = context_->GetInputDesc(INDEX_X1)->GetStorageFormat();
-    params_.formatB = context_->GetInputDesc(INDEX_X2)->GetStorageFormat();
-    params_.transA = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_A));
-    params_.transB = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_B));
-    params_.dtypeA = context_->GetInputDesc(INDEX_X1)->GetDataType();
-    params_.dtypeB = context_->GetInputDesc(INDEX_X2)->GetDataType();
+    auto x1Desc = context_->GetInputDesc(INDEX_X1);
+    auto x2Desc = context_->GetInputDesc(INDEX_X2);
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto transAPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_A);
+    auto transBPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_B);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, transAPtr);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, transBPtr);
+    params_.formatA = x1Desc->GetStorageFormat();
+    params_.formatB = x2Desc->GetStorageFormat();
+    params_.transA = *transAPtr;
+    params_.transB = *transBPtr;
+    params_.dtypeA = x1Desc->GetDataType();
+    params_.dtypeB = x2Desc->GetDataType();
     params_.sizeInDtype = static_cast<float>(ge::GetSizeByDataType(params_.dtypeA));
 
-    auto aShape = context_->GetInputShape(INDEX_X1)->GetOriginShape();
-    auto bShape = context_->GetInputShape(INDEX_X2)->GetOriginShape();
-    auto cShape = context_->GetOutputShape(INDEX_X1)->GetOriginShape();
+    auto x1Shape = context_->GetInputShape(INDEX_X1);
+    auto x2Shape = context_->GetInputShape(INDEX_X2);
+    auto yShape = context_->GetOutputShape(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, yShape);
+    auto aShape = x1Shape->GetOriginShape();
+    auto bShape = x2Shape->GetOriginShape();
+    auto cShape = yShape->GetOriginShape();
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
 
@@ -74,15 +93,19 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     OP_TILING_CHECK((batch_dims_count_x1 != batch_dims_count_x2),
                     OP_LOGE(params_.opName, "x1 and x2 must have same batch."), return ge::GRAPH_FAILED;);
 
-    uint32_t total_batch = 1;
+    uint64_t totalBatch = 1;
     for (size_t i = 0; i < batch_dims_count_x1; ++i) {
-        OP_TILING_CHECK(((aShape[i] != bShape[i]) || (aShape[i] == 0)),
+        OP_TILING_CHECK(((aShape[i] != bShape[i]) || (aShape[i] <= 0)),
                         OP_LOGE(params_.opName, "x1 and x2 must have same batch and batch can't be 0."),
                         return ge::GRAPH_FAILED;);
-        total_batch *= aShape[i];
+        OP_TILING_CHECK(totalBatch > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) /
+                            static_cast<uint64_t>(aShape[i]),
+                        OP_LOGE(params_.opName, "batch size exceeds UINT32_MAX."),
+                        return ge::GRAPH_FAILED;);
+        totalBatch *= static_cast<uint64_t>(aShape[i]);
     }
 
-    params_.batchSize = total_batch;
+    params_.batchSize = static_cast<uint32_t>(totalBatch);
     params_.m = aShape[aDims - CONST_TWO];
     params_.k = aShape[aDims - CONST_ONE];
     params_.n = bShape[bDims - CONST_TWO];
@@ -91,7 +114,9 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr &&
         context_->GetOptionalInputDesc(INDEX_OFFSET) == nullptr) {
         qbmmTilingDataArch20_.withBias = true;
-        auto biasShape = context_->GetOptionalInputShape(INDEX_BIAS)->GetOriginShape();
+        auto optionalBiasShape = context_->GetOptionalInputShape(INDEX_BIAS);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, optionalBiasShape);
+        auto biasShape = optionalBiasShape->GetOriginShape();
         if (biasShape.GetDimNum() == 1) {
             qbmmTilingDataArch20_.biasWithBatch = false;
         } else if (biasShape.GetDimNum() == CONST_THREE) {
@@ -122,6 +147,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     qbmmTilingDataArch20_.swizzleCount = tilingData_.swizzleCount;
     // TilingData Memory Copy
     size_t tilingDataSize = sizeof(QuantMatmulPertokenTilingDataArch20);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
         reinterpret_cast<void*>(&qbmmTilingDataArch20_), tilingDataSize);
@@ -133,9 +160,12 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     context_->SetTilingKey(tilingKey_);
     context_->SetBlockDim(qbmmTilingDataArch20_.blockDim);
     // Workspace
-    auto platformInfo = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto platformInfo = platform_ascendc::PlatformAscendC(platformInfoPtr);
     size_t sysWorkspaceSize = platformInfo.GetLibApiWorkSpaceSize();
     size_t* currentWorkSpace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkSpace);
     currentWorkSpace[0] = sysWorkspaceSize;
 
     return ge::GRAPH_SUCCESS;
@@ -147,7 +177,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
     params_.isPertokenArch20 = true;
     params_.isInt8 = true;
     tiling_.GetHardwareInfo();
-    GetShapeAttrsInfo();
+    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(params_.opName, "GetShapeAttrsInfo failed."), return ge::GRAPH_FAILED);
     if (!tiling_.GetMatMulTilingData()) {
         return ge::GRAPH_FAILED;
     }

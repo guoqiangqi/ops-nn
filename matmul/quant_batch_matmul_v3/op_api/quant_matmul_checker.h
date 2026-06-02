@@ -108,14 +108,14 @@ private:
     bool isA4W4_ = false;
     mutable uint64_t groupSize_ = 0;
     int64_t interfaceType_ = 5;
-    DataType outType_;
-    DataType x2ScaleType_;
+    DataType outType_ = DataType::DT_UNDEFINED;
+    DataType x2ScaleType_ = DataType::DT_UNDEFINED;
     int64_t x1KDim_ = 0;
     int64_t x1MDim_ = 0;
     int64_t x2KDim_ = 0;
     int64_t x2NDim_ = 0;
-    SocVersion socVersion_;
-    NpuArch npuArch_;
+    SocVersion socVersion_ = SocVersion::ASCEND910B;
+    NpuArch npuArch_ = NpuArch::DAV_2201;
 };
 }
 

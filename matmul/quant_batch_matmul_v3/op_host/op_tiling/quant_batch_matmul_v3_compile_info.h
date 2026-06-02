@@ -20,20 +20,20 @@
 namespace optiling {
 
 struct QuantBatchMatmulV3CompileInfo {
-    uint64_t ubSize;
-    uint64_t l1Size;
-    uint64_t l2Size;
-    uint64_t l0cSize;
-    uint64_t l0aSize;
-    uint64_t l0bSize;
-    uint32_t workspaceNum;
-    uint32_t aivNum;
-    uint32_t aicNum;
-    bool supportL0c2Out;
-    bool supportL12BtBf16;
-    bool supportMmadS8S4;
-    platform_ascendc::SocVersion socVersion;
-    NpuArch npuArch;
+    uint64_t ubSize = 0;
+    uint64_t l1Size = 0;
+    uint64_t l2Size = 0;
+    uint64_t l0cSize = 0;
+    uint64_t l0aSize = 0;
+    uint64_t l0bSize = 0;
+    uint32_t workspaceNum = 0;
+    uint32_t aivNum = 0;
+    uint32_t aicNum = 0;
+    bool supportL0c2Out = false;
+    bool supportL12BtBf16 = false;
+    bool supportMmadS8S4 = false;
+    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    NpuArch npuArch = NpuArch::DAV_2201;
     std::string socVersionStr = "";
 };
 

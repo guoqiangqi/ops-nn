@@ -13,6 +13,7 @@
  * \brief
  */
 #include "quant_matmul_checker.h"
+#include <limits>
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -823,6 +824,11 @@ int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) 
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimVal, longDimVal));
+        if (curBatchValue <= 0 ||
+            inferredOutbatchValue > std::numeric_limits<int64_t>::max() / curBatchValue) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The inferred output batch dimension exceeds INT64_MAX.");
+            return OUTPUT_INFER_FAIL;
+        }
         inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }

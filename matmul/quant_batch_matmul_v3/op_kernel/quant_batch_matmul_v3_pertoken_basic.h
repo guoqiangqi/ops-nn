@@ -55,7 +55,7 @@ public:
 
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
         InitLocalBuffers();
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx_ * baseM_ * baseN_;
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -82,7 +82,7 @@ public:
         }
         // 带batch场景只需要在最开始初始化offsetWorkspaceC_和控制同步的loop
         bool pongSwitch = false;
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx_ * baseM_ * baseN_;
         loop_ = 0;
         uint64_t pingOffsetC = offsetWorkspaceC_;
         for (uint64_t batchIndex = 0; batchIndex < batch_; batchIndex++) {
@@ -165,7 +165,8 @@ private:
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
         scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         pertokenScaleGm_.SetGlobalBuffer((__gm__ float *)pertokenScale);
-        mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace, BUFFER_NUM * usedCoreNum_ * baseM_ * baseN_);
+        mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace,
+            static_cast<uint64_t>(BUFFER_NUM) * usedCoreNum_ * baseM_ * baseN_);
     }
 
     __aicore__ inline void InitLocalBuffers()
@@ -194,7 +195,7 @@ private:
                 block_.params_, offset_, mTileIndex, nTileIndex);
 
             UpdateBatchOffset(batchIndex, offset_);
-            offsetWorkspaceC_ = pingOffsetC + pongSwitch * baseM_ * baseN_;
+            offsetWorkspaceC_ = pingOffsetC + static_cast<uint64_t>(pongSwitch) * baseM_ * baseN_;
             BasicMMCVFusionCompute(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                   C2V_PING_FLAG | pongSwitch, V2C_PING_FLAG | pongSwitch);
             pongSwitch = !pongSwitch;

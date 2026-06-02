@@ -83,33 +83,37 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
         mm.Init(&this->block_.tilingData_->matmulTiling, this->pipe_);
     }
     uint32_t mForSingleVec = DequantBmm::CeilDiv(this->tilingData_->matmulTiling.baseM, CV_RATIO);
+    uint64_t baseN = static_cast<uint64_t>(this->tilingData_->matmulTiling.baseN);
+    uint64_t mForSingleVecSize = static_cast<uint64_t>(mForSingleVec);
     uint64_t ubOffset = 0;
-    this->l0cOutUb_ = LocalTensor<l0cDtype>(TPosition::VECIN, 0, mForSingleVec * this->tilingData_->matmulTiling.baseN);
-    ubOffset += mForSingleVec * this->tilingData_->matmulTiling.baseN * sizeof(l0cDtype);
+    this->l0cOutUb_ = LocalTensor<l0cDtype>(TPosition::VECIN, 0, mForSingleVecSize * baseN);
+    ubOffset += mForSingleVecSize * baseN * sizeof(l0cDtype);
     // 仅AIV相关的buffer
     if ASCEND_IS_AIV {
         if (!static_cast<bool>(this->tilingData_->params.isPerTensor)) {
             this->scaleUb_ = LocalTensor<scaleType>(TPosition::VECIN, ubOffset, this->tilingData_->matmulTiling.baseN);
-            ubOffset += this->tilingData_->matmulTiling.baseN * sizeof(scaleType);
+            ubOffset += baseN * sizeof(scaleType);
         }
         if (static_cast<bool>(this->tilingData_->params.isPertoken)) {
-            this->ptScaleUb_ = LocalTensor<ptScaleType>(TPosition::VECIN, ubOffset, DequantBmm::Align(mForSingleVec * sizeof(ptScaleType), 
-                                                                                     static_cast<uint64_t>(DATA_BLOCK)) / sizeof(ptScaleType));
-            ubOffset += DequantBmm::Align(mForSingleVec * sizeof(ptScaleType), static_cast<uint64_t>(DATA_BLOCK));
+            this->ptScaleUb_ = LocalTensor<ptScaleType>(TPosition::VECIN, ubOffset,
+                DequantBmm::Align(mForSingleVecSize * sizeof(ptScaleType),
+                    static_cast<uint64_t>(DATA_BLOCK)) / sizeof(ptScaleType));
+            ubOffset += DequantBmm::Align(mForSingleVecSize * sizeof(ptScaleType), static_cast<uint64_t>(DATA_BLOCK));
         }
         if (this->isBiasEpilogue_) {
             if (this->biasDtype_ == DT_FLOAT) {
                 this->biasUbFloat_ = LocalTensor<float>(TPosition::VECIN, ubOffset, this->tilingData_->matmulTiling.baseN);
-                ubOffset += this->tilingData_->matmulTiling.baseN * sizeof(float);
+                ubOffset += baseN * sizeof(float);
             } else {
                 this->biasUbB16_ = LocalTensor<bfloat16_t>(TPosition::VECIN, ubOffset, this->tilingData_->matmulTiling.baseN);
-                ubOffset += this->tilingData_->matmulTiling.baseN * sizeof(bfloat16_t);
+                ubOffset += baseN * sizeof(bfloat16_t);
             }
         }
         // fp16/bf16分两次输出，fp32分四次输出
-        this->dequantOutInUBPing_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * this->tilingData_->matmulTiling.baseN);
-        ubOffset += DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * this->tilingData_->matmulTiling.baseN * sizeof(cType);
-        this->dequantOutInUBPong_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * this->tilingData_->matmulTiling.baseN);
+        uint64_t dequantOutSize = static_cast<uint64_t>(DequantBmm::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES)) * baseN;
+        this->dequantOutInUBPing_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, dequantOutSize);
+        ubOffset += dequantOutSize * sizeof(cType);
+        this->dequantOutInUBPong_ = LocalTensor<cType>(TPosition::VECOUT, ubOffset, dequantOutSize);
     }
 }
 

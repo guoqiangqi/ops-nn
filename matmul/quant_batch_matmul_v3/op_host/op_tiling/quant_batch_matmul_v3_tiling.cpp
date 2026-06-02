@@ -127,8 +127,13 @@ void QuantBatchMatmulV3Tiling::Reset()
 
     if (!isTilingOut_) {
         tilingData_ = QuantBatchMatmulV3TilingData();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
+        auto rawTilingData = context_ == nullptr ? nullptr : context_->GetRawTilingData();
+        OP_TILING_CHECK(rawTilingData == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Raw tiling data is null"), return);
+        OP_TILING_CHECK(rawTilingData->GetData() == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Raw tiling data buffer is null"), return);
+        OP_TILING_CHECK(memset_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
+                                 0, rawTilingData->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
@@ -1024,13 +1029,15 @@ int32_t QuantBatchMatmulV3Tiling::GetIteratorOrder()
     const int32_t singleCoreN = tilingData_.matmulTiling.singleCoreN;
     const int32_t singleCoreK = tilingData_.matmulTiling.singleCoreK;
     int32_t reduceSize = GetShapeWithDataType(ONE_BLK_SIZE, inputParams_.aDtype);
-    OP_TILING_CHECK(tbeTiling_.kal1_16 * reduceSize == 0 || tbeTiling_.kbl1_16 == 0,
+    int64_t kal1LoadK = static_cast<int64_t>(tbeTiling_.kal1_16) * reduceSize;
+    int64_t kbl1LoadK = static_cast<int64_t>(tbeTiling_.kbl1_16) * reduceSize;
+    OP_TILING_CHECK(kal1LoadK == 0 || kbl1LoadK == 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "Tiling kal1(%ld), kbl1(%ld) or reduceSize(%d) is 0.",
                                               tbeTiling_.kal1_16, tbeTiling_.kbl1_16, reduceSize),
                     return -1);
-    bool fullkAL1Load = (static_cast<float>(singleCoreK) / (tbeTiling_.kal1_16 * reduceSize)) > 1.0 ? false : true;
-    bool fullkBL1Load = (static_cast<float>(singleCoreK) / (tbeTiling_.kbl1_16 * reduceSize)) > 1.0 ? false : true;
+    bool fullkAL1Load = static_cast<int64_t>(singleCoreK) <= kal1LoadK;
+    bool fullkBL1Load = static_cast<int64_t>(singleCoreK) <= kbl1LoadK;
 
     // if KAL1 and KBL1 both can not be full loaded, then select m or n which is no matter
     if (!fullkAL1Load && !fullkBL1Load) {
@@ -1115,7 +1122,11 @@ bool QuantBatchMatmulV3Tiling::SetMatmulTilingFromTbeTiling()
                             inputParams_.mSize, inputParams_.nSize),
                     return false);
 
-    int32_t reduceSize = ONE_BLK_SIZE / ge::GetSizeByDataType(inputParams_.aDtype);
+    auto aDtypeSize = ge::GetSizeByDataType(inputParams_.aDtype);
+    OP_TILING_CHECK(aDtypeSize == 0,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 dtype size is 0."),
+                    return false);
+    int32_t reduceSize = ONE_BLK_SIZE / aDtypeSize;
     mt.baseK = tbeTiling_.k_l0 * reduceSize;
 
     mt.depthA1 = ops::CeilDiv(tbeTiling_.kal1_16, tbeTiling_.k_l0) * tbeTiling_.m_al1 * tbeTiling_.db_al1;
@@ -1350,6 +1361,9 @@ void QuantBatchMatmulV3Tiling::SpiltForWorkSpaceLimit(int32_t singleCoreM, int32
     if (inputParams_.bf16ExtreWorkSpaceSize <= WORKSPACE_LIMIT) {
         return;
     }
+    OP_TILING_CHECK(blockDim <= 0,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "blockDim should be positive, but got %d.", blockDim),
+                    return);
     uint32_t singleCoreLimit = WORKSPACE_LIMIT / blockDim;
     uint64_t singleCoreShapeLimit = static_cast<uint64_t>(singleCoreLimit) / sizeof(int32_t);
     // N after M, minimum is baseM/baseN
@@ -1500,7 +1514,11 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTiling(uint32_t baseN, uint32_t 
 
 bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
     if (!compileInfo_.supportL0c2Out) {
-        uint32_t alignSize = ONE_BLK_SIZE / ge::GetSizeByDataType(inputParams_.cDtype);
+        auto cDtypeSize = ge::GetSizeByDataType(inputParams_.cDtype);
+        OP_TILING_CHECK(cDtypeSize == 0,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Output dtype size is 0."),
+                        return false);
+        uint32_t alignSize = ONE_BLK_SIZE / cDtypeSize;
 
         uint32_t baseN = static_cast<uint32_t>(tilingData_.matmulTiling.baseN);
         uint32_t singleCoreN = static_cast<uint32_t>(tilingData_.matmulTiling.singleCoreN);

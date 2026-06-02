@@ -110,13 +110,15 @@ public:
         uint32_t nCoreIndx = (blockIdx_ % divideBatchcoreNum) / mDim;
         uint32_t batchCoreIndx = blockIdx_ / divideBatchcoreNum;
 
-        uint32_t gmUseBatch = batch_ - batchCoreIndx * singleCoreBatch_;
-        uint32_t singleCoreBatchUpdate = gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_;
-        uint32_t gmUseM = m_ - mCoreIndx * singleCoreM_;
-        uint32_t singleCoreMUpdate = gmUseM < singleCoreM_ ? gmUseM : singleCoreM_;
+        uint64_t gmUseBatch = static_cast<uint64_t>(batch_) -
+            static_cast<uint64_t>(batchCoreIndx) * singleCoreBatch_;
+        uint32_t singleCoreBatchUpdate =
+            static_cast<uint32_t>(gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_);
+        uint64_t gmUseM = static_cast<uint64_t>(m_) - static_cast<uint64_t>(mCoreIndx) * singleCoreM_;
+        uint32_t singleCoreMUpdate = static_cast<uint32_t>(gmUseM < singleCoreM_ ? gmUseM : singleCoreM_);
 
-        uint32_t gmUseN = n_ - nCoreIndx * singleCoreN_;
-        uint32_t singleCoreNUpdate = gmUseN < singleCoreN_ ? gmUseN : singleCoreN_;
+        uint64_t gmUseN = static_cast<uint64_t>(n_) - static_cast<uint64_t>(nCoreIndx) * singleCoreN_;
+        uint32_t singleCoreNUpdate = static_cast<uint32_t>(gmUseN < singleCoreN_ ? gmUseN : singleCoreN_);
 
         mm.SetOrgShape(m_, n_, k_);
         uint32_t mLoops = DequantBmm::CeilDiv(singleCoreMUpdate, singleTimeM_);
@@ -476,7 +478,7 @@ protected:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = (curAicN - curAivN) * sizeof(int32_t);
-            uint32_t curAicAivOffset = mUbLoopIdx * ubCalcM_ * curAicN;
+            uint64_t curAicAivOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -513,7 +515,7 @@ protected:
             ub2GmParams.blockLen = curAivN * sizeof(yType);
             ub2GmParams.blockCount = curAivM;
             ub2GmParams.dstStride = (n_ - curAivN) * sizeof(yType);
-            uint64_t aivOffset = mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t aivOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * n_;
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
             DataCopyPad(yGm_[offsetC_ + baseMOfffset + baseNOfffset + aivOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);
@@ -534,8 +536,8 @@ protected:
                     curAicInner = singleN - baseN_ * (fixpNtimes - 1);
                 }
                 auto mmOutGm = mm.GetTensorC();
-                DequantCompute(mmOutGm, static_cast<uint64_t>(fixpOuterIdx) * baseM_ * n_, fixpInnerIdx * baseN_,
-                               curAicOuter, curAicInner);
+                DequantCompute(mmOutGm, static_cast<uint64_t>(fixpOuterIdx) * baseM_ * n_,
+                               static_cast<uint64_t>(fixpInnerIdx) * baseN_, curAicOuter, curAicInner);
             }
         }
     }
@@ -554,8 +556,8 @@ protected:
                     curAicInner = singleM - baseM_ * (fixpMtimes - 1);
                 }
                 auto mmOutGm = mm.GetTensorC();
-                DequantCompute(mmOutGm, static_cast<uint64_t>(fixpInnerIdx) * baseM_ * n_, fixpOuterIdx * baseN_,
-                               curAicInner, curAicOuter);
+                DequantCompute(mmOutGm, static_cast<uint64_t>(fixpInnerIdx) * baseM_ * n_,
+                               static_cast<uint64_t>(fixpOuterIdx) * baseN_, curAicInner, curAicOuter);
             }
         }
     }

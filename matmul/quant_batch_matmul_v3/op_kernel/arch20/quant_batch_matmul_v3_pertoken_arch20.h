@@ -135,24 +135,28 @@ public:
 
     __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint64_t& m_idx, uint64_t& n_idx)
     {
-        uint32_t in_batch_idx = loop_idx % (m_loop_ * n_loop_);
+        uint64_t loopMN = static_cast<uint64_t>(m_loop_) * n_loop_;
+        if (loopMN == 0) {
+            return;
+        }
+        uint64_t in_batch_idx = loop_idx % loopMN;
         if constexpr (SwizzleDir == 0) { // Zn
-            uint32_t tile_block_loop = (m_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
-            uint32_t tile_block_idx = in_batch_idx / (swizzle_cnt_ * n_loop_);
-            uint32_t in_tile_block_idx = in_batch_idx % (swizzle_cnt_ * n_loop_);
+            uint64_t tile_block_loop = (m_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
+            uint64_t tile_block_idx = in_batch_idx / (static_cast<uint64_t>(swizzle_cnt_) * n_loop_);
+            uint64_t in_tile_block_idx = in_batch_idx % (static_cast<uint64_t>(swizzle_cnt_) * n_loop_);
 
-            uint32_t n_row = swizzle_cnt_;
+            uint64_t n_row = swizzle_cnt_;
             if (tile_block_idx == tile_block_loop - 1) {
                 n_row = m_loop_ - swizzle_cnt_ * tile_block_idx;
             }
             m_idx = tile_block_idx * swizzle_cnt_ + in_tile_block_idx % n_row;
             n_idx = in_tile_block_idx / n_row;
         } else if constexpr (SwizzleDir == 1) { // Nz
-            uint32_t tile_block_loop = (n_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
-            uint32_t tile_block_idx = in_batch_idx / (swizzle_cnt_ * m_loop_);
-            uint32_t in_tile_block_idx = in_batch_idx % (swizzle_cnt_ * m_loop_);
+            uint64_t tile_block_loop = (n_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
+            uint64_t tile_block_idx = in_batch_idx / (static_cast<uint64_t>(swizzle_cnt_) * m_loop_);
+            uint64_t in_tile_block_idx = in_batch_idx % (static_cast<uint64_t>(swizzle_cnt_) * m_loop_);
 
-            uint32_t n_col = swizzle_cnt_;
+            uint64_t n_col = swizzle_cnt_;
             if (tile_block_idx == tile_block_loop - 1) {
                 n_col = n_loop_ - swizzle_cnt_ * tile_block_idx;
             }
@@ -192,8 +196,12 @@ public:
         SET_FLAG(V, MTE2, EVENT_ID1);
         SET_FLAG(V, MTE2, EVENT_ID0);
         uint32_t l1_ping_pong = 1;
+        uint64_t loopMN = static_cast<uint64_t>(m_loop_) * n_loop_;
+        if (loopMN == 0) {
+            return;
+        }
         for (uint32_t loop_idx = block_idx; loop_idx < core_loop_; loop_idx += block_num) {
-            uint64_t b_idx = loop_idx / (m_loop_ * n_loop_);
+            uint64_t b_idx = loop_idx / loopMN;
             uint64_t m_idx = 0, n_idx = 0;
             GetIdx(loop_idx, m_idx, n_idx);
             uint32_t m_actual = (m_idx == (m_loop_ - 1)) ? (m_ - m_idx * m0_) : m0_;
@@ -234,7 +242,8 @@ public:
 
             if constexpr (BiasFlag) {
                 WAIT_FLAG(V, MTE2, EVENT_ID0);
-                uint32_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
+                uint64_t bias_offset =
+                    BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * static_cast<uint64_t>(n0_);
                 gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(
                     ub_bias, gm_bias[bias_offset],
                     0,           // sid
@@ -246,7 +255,7 @@ public:
                 SET_FLAG(MTE2, V, EVENT_ID0);
             }
 
-            uint32_t dst_offset = 0;
+            uint64_t dst_offset = 0;
             uint32_t mn_max = m_round > n_round ? m_round : n_round;
             uint32_t k_part_len = L0AB_PINGPONG_BUFFER_LEN_INT8 / mn_max / BLOCK_SIZE_32 * BLOCK_SIZE_32;
 
@@ -268,14 +277,17 @@ public:
 
                 if (k_idx < last_kloop) {
                     if constexpr (FormatA == CubeFormat::ND) {
-                        offset_a_next = b_idx * m_ * k_ + m_idx * m0_ * k_ + (k_idx + 1) * k0_;
+                        offset_a_next =
+                            b_idx * m_ * k_ + m_idx * m0_ * k_ + static_cast<uint64_t>(k_idx + 1) * k0_;
                     } else {
                         offset_a_next =
-                            b_idx * m_org_up * k_org_up + (k_idx + 1) * k0_ * m_org_up + m_idx * m0_ * BLOCK_SIZE_32;
+                            b_idx * m_org_up * k_org_up + static_cast<uint64_t>(k_idx + 1) * k0_ * m_org_up +
+                            m_idx * m0_ * BLOCK_SIZE_32;
                     }
 
                     offset_b_next =
-                        b_idx * n_org_up * k_org_up + (k_idx + 1) * k0_ * n_org_up + n_idx * n0_ * BLOCK_SIZE_32;
+                        b_idx * n_org_up * k_org_up + static_cast<uint64_t>(k_idx + 1) * k0_ * n_org_up +
+                        n_idx * n0_ * BLOCK_SIZE_32;
                     AscendC::LocalTensor<IN_DTYPE> l1_buf_a_next = (1 - l1_ping_pong) ? l1_a_ping : l1_a_pong;
                     AscendC::LocalTensor<IN_DTYPE> l1_buf_b_next = (1 - l1_ping_pong) ? l1_b_ping : l1_b_pong;
                     event_t l1_a_event_next = (1 - l1_ping_pong) ? EVENT_ID0 : EVENT_ID1;
