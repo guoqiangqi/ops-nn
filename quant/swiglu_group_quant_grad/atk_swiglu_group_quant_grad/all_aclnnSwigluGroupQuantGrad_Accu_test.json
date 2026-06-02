@@ -1,0 +1,554 @@
+[
+    {
+        "id": 0,
+        "default_seed": null,
+        "name": "aclnnSwigluGroupQuantGrad",
+        "aclnn_name": "aclnnSwigluGroupQuantGrad",
+        "triton_name": null,
+        "kernel_name": null,
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnSwigluGroupQuantGrad",
+        "aclnn_api_type": "aclnnfunction_aclnnSwigluGroupQuantGrad",
+        "triton_api_type": "triton_function",
+        "fusion_api_type": "fusion_function",
+        "fusion_mode": null,
+        "dist_api_type": "dist_function",
+        "kernel_api_type": "kernel_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key",
+            "mem": 1.1
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "grad_y",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    15,
+                    14445,
+                    2560
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    15,
+                    14445,
+                    5120
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "weight",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [
+                    15,
+                    14445,
+                    1
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "y_origin",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [
+                    15,
+                    14445,
+                    2560
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "group_index",
+                "type": "tensor",
+                "required": false,
+                "dtype": "int64",
+                "shape": [
+                    192
+                ],
+                "range_values": [
+                    0,
+                    1024
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "clamp_limit",
+                "type": "attr",
+                "required": false,
+                "dtype": "float",
+                "shape": null,
+                "range_values": 5.0,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "compute_times": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 1,
+        "default_seed": null,
+        "name": "aclnnSwigluGroupQuantGrad",
+        "aclnn_name": "aclnnSwigluGroupQuantGrad",
+        "triton_name": null,
+        "kernel_name": null,
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnSwigluGroupQuantGrad",
+        "aclnn_api_type": "aclnnfunction_aclnnSwigluGroupQuantGrad",
+        "triton_api_type": "triton_function",
+        "fusion_api_type": "fusion_function",
+        "fusion_mode": null,
+        "dist_api_type": "dist_function",
+        "kernel_api_type": "kernel_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key",
+            "mem": 1.1
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "grad_y",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    14,
+                    38232,
+                    1792
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    14,
+                    38232,
+                    3584
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "weight",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [
+                    14,
+                    38232,
+                    1
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "y_origin",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": [
+                    14,
+                    38232,
+                    1792
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "group_index",
+                "type": "tensor",
+                "required": false,
+                "dtype": "int64",
+                "shape": [
+                    256
+                ],
+                "range_values": [
+                    0,
+                    1024
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "clamp_limit",
+                "type": "attr",
+                "required": false,
+                "dtype": "float",
+                "shape": null,
+                "range_values": 1.0,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "compute_times": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 2,
+        "default_seed": null,
+        "name": "aclnnSwigluGroupQuantGrad",
+        "aclnn_name": "aclnnSwigluGroupQuantGrad",
+        "triton_name": null,
+        "kernel_name": null,
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnSwigluGroupQuantGrad",
+        "aclnn_api_type": "aclnnfunction_aclnnSwigluGroupQuantGrad",
+        "triton_api_type": "triton_function",
+        "fusion_api_type": "fusion_function",
+        "fusion_mode": null,
+        "dist_api_type": "dist_function",
+        "kernel_api_type": "kernel_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key",
+            "mem": 1.1
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "grad_y",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    1865836,
+                    4096
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    1865836,
+                    8192
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "weight",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [
+                    1865836,
+                    1
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "y_origin",
+                "type": "tensor",
+                "required": false,
+                "dtype": "bf16",
+                "shape": [
+                    1865836,
+                    4096
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "group_index",
+                "type": "tensor",
+                "required": false,
+                "dtype": "int64",
+                "shape": [
+                    256
+                ],
+                "range_values": [
+                    0,
+                    1024
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "clamp_limit",
+                "type": "attr",
+                "required": false,
+                "dtype": "float",
+                "shape": null,
+                "range_values": 1.0,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "compute_times": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 3,
+        "default_seed": null,
+        "name": "aclnnSwigluGroupQuantGrad",
+        "aclnn_name": "aclnnSwigluGroupQuantGrad",
+        "triton_name": null,
+        "kernel_name": null,
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnSwigluGroupQuantGrad",
+        "aclnn_api_type": "aclnnfunction_aclnnSwigluGroupQuantGrad",
+        "triton_api_type": "triton_function",
+        "fusion_api_type": "fusion_function",
+        "fusion_mode": null,
+        "dist_api_type": "dist_function",
+        "kernel_api_type": "kernel_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key",
+            "mem": 1.1
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "grad_y",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    512,
+                    512
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    512,
+                    1024
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "weight",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [
+                    512,
+                    1
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "y_origin",
+                "type": "tensor",
+                "required": false,
+                "dtype": "bf16",
+                "shape": [
+                    512,
+                    512
+                ],
+                "range_values": [
+                    -1,
+                    1
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "group_index",
+                "type": "tensor",
+                "required": false,
+                "dtype": "int64",
+                "shape": [
+                    256
+                ],
+                "range_values": [
+                    0,
+                    1024
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "clamp_limit",
+                "type": "attr",
+                "required": false,
+                "dtype": "float",
+                "shape": null,
+                "range_values": 1.0,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "compute_times": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    }    
+]
