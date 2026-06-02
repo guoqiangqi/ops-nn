@@ -64,10 +64,25 @@ static inline ge::graphStatus TBMMCheckPermAndShapeDim(const gert::TilingContext
     const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
     const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
     const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
-    OP_TILING_CHECK((aShape.GetDimNum() != ALLOW_DIM) || (bShape.GetDimNum() != ALLOW_DIM) ||
-                        (cShape.GetDimNum() != ALLOW_DIM),
-                    CUBE_INNER_ERR_REPORT(opName, "invalid input/output dim num"), return ge::GRAPH_FAILED);
+    if ((aShape.GetDimNum() != ALLOW_DIM) || (bShape.GetDimNum() != ALLOW_DIM) || (cShape.GetDimNum() != ALLOW_DIM)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            args.opName, "x1, x2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", 3).c_str());
+        return ge::GRAPH_FAILED;
+    }
     auto attrs = context.GetAttrs();
+    if ((attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetSize() != ALLOW_DIM) ||
+        (attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetSize() != ALLOW_DIM) ||
+        (attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetSize() != ALLOW_DIM)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            args.opName, "perm_x1, perm_x2, perm_y",
+            Ops::NN::FormatString("%zu, %zu, %zu", attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetSize(),
+                                  attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetSize(),
+                                  attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetSize())
+                .c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %d", "perm_x1, perm_x2, perm_y", 3).c_str());
+        return ge::GRAPH_FAILED;
+    }
     OP_TILING_CHECK(attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetSize() != ALLOW_DIM,
                     CUBE_INNER_ERR_REPORT(opName, "aPermList size is not %zu", ALLOW_DIM), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetSize() != ALLOW_DIM,
@@ -197,59 +212,40 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
 
 ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &args)
 {
-    const gert::Shape &aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape &bShape = context.GetInputShape(1)->GetOriginShape();
-    const gert::Shape &cShape = context.GetOutputShape(0)->GetOriginShape();
-    const size_t aDimNum = aShape.GetDimNum();
-    const size_t bDimNum = bShape.GetDimNum();
-    const size_t cDimNum = cShape.GetDimNum();
-    if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            args.opName, "x1, x2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", 3).c_str());
-        return ge::GRAPH_FAILED;
-    }
-
     auto attrs = context.GetAttrs();
     size_t idx = 0;
     const gert::ContinuousVector *aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector *bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector *yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    if(aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
         const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
-        bool aPermCheck =
-            ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) ||
-            ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2] or [0,1,2]
-        if (!aPermCheck) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "permX1",
-                Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be in %s", "permX1", "{[1,0,2], [0,1,2]}").c_str());
-            return ge::GRAPH_FAILED;
-        }
+    bool aPermCheck =
+        ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) ||
+        ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2] or [0,1,2]
+    if (!aPermCheck) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            args.opName, "permX1",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
+            Ops::NN::FormatString("The value of %s must be in %s", "permX1", "{[1,0,2], [0,1,2]}").c_str());
+        return ge::GRAPH_FAILED;
     }
-    if(bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
-        bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
-                          ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)); // bPerm 021
-        if (!bPermCheck) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "permX2",
-                Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1]}").c_str());
-            return ge::GRAPH_FAILED;
-        }
+    const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
+    bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
+                        ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)); // bPerm 021
+    if (!bPermCheck) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            args.opName, "permX2",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
+            Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1]}").c_str());
+        return ge::GRAPH_FAILED;
     }
-    if(yPermList != nullptr && yPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *yPerm = static_cast<const int64_t *>(yPermList->GetData());
-        bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
-        if (!yPermCheck) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "permY",
-                Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
-                Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
-            return ge::GRAPH_FAILED;
-        }
+    const int64_t *yPerm = static_cast<const int64_t *>(yPermList->GetData());
+    bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
+    if (!yPermCheck) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            args.opName, "permY",
+            Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
+            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
+        return ge::GRAPH_FAILED;
     }
 
     OP_TILING_CHECK((TBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args) != ge::GRAPH_SUCCESS),
@@ -301,19 +297,17 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
             return ge::GRAPH_FAILED;
         }
     }
-    if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-        int64_t n = bShape[bPerm[N_IDX]];
-        int64_t b = bShape[bPerm[BATCH_IDX]];
-        if (shape_scale.GetDim(0) != b * n) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                args_.opName, "scale", Ops::NN::FormatString("%ld", shape_scale.GetDim(0)).c_str(),
-                Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s multiplied by %s of %s (%ld)", "Shape[0]", "scale",
-                    "batch-axis", "x2", "n-axis", "x2", b * n)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
+    const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    int64_t n = bShape[bPerm[N_IDX]];
+    int64_t b = bShape[bPerm[BATCH_IDX]];
+    if (shape_scale.GetDim(0) != b * n) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            args_.opName, "scale", Ops::NN::FormatString("%ld", shape_scale.GetDim(0)).c_str(),
+            Ops::NN::FormatString(
+                "%s of %s must be equal to %s of %s multiplied by %s of %s (%ld)", "Shape[0]", "scale",
+                "batch-axis", "x2", "n-axis", "x2", b * n)
+                .c_str());
+        return ge::GRAPH_FAILED;
     }
     auto tensor_x1 = context_->GetInputDesc(0);
     auto tensor_x2 = context_->GetInputDesc(1);
