@@ -172,7 +172,7 @@ void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling()
 
     const uint64_t tmpBaseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
     const uint64_t baseK = GetSmallNBaseK(args_, tmpBaseM, tmpBaseN);
-    if (baseK <= 0UL) {
+    if (baseK == 0UL) {
         return;
     }
 
