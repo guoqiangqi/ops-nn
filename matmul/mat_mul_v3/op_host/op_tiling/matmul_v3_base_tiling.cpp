@@ -633,9 +633,12 @@ void MatmulV3BaseTiling::CalL1Tiling()
 }
 
 void MatmulV3BaseTiling::DoNzNzNdVectorTiling() {
-    if((args_.aFormat == ge::FORMAT_FRACTAL_NZ) && 
-        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) && 
-        (args_.nValue % BASIC_ALIGN_256 !=0)){
+    bool isDAV2201 = (compileInfo_.npuArch == platform_ascendc::DAV_2201);
+    if (isDAV2201 &&
+        (args_.aFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.outputFormat == ge::FORMAT_ND) &&
+        (args_.nValue % BASIC_ALIGN_256 != 0)) {
         tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
     }
 }
