@@ -143,40 +143,21 @@ MatmulBaseUnalignedNKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG
     GlobalTensor<C_T> cNzGlobal, uint8_t pingPongId)
 {
     if ASCEND_IS_AIV {
-        uint32_t vBlockIndex = GetBlockIdx();
-        if (vBlockIndex >= (this->block_.matmulTilingData_->matmulTiling.usedCoreNum * NUM_TWO)) {
-            return;
-        }
-        CrossCoreWaitFlag(AIV_SYNC_AIC_FLAG + pingPongId);
-        LocalTensor<C_T> ubTensor = this->ubBuf_.template Get<C_T>();
-        uint64_t cDtypeSize = sizeof(C_T);
-        uint64_t ubProcessMNum = min(MMV3CeilAlign(this->block_.params_.singleCoreM / NUM_TWO, this->c0Size_),
-                                     static_cast<uint64_t>(this->block_.params_.singleCoreM));
-        int64_t subIdx = GetSubBlockIdx();
+        LocalTensor<C_T> tensorNZ;
+        LocalTensor<C_T> tensorND;
+        uint64_t ubProcessMNum = 0UL;
         uint64_t srcGmOffset = 0UL;
         uint64_t dstGmOffset = 0UL;
-
-        if (subIdx == 1) {
-            srcGmOffset = ubProcessMNum * ALIGNED_H;
-            dstGmOffset = ubProcessMNum * this->block_.matmulTilingData_->matmulTiling.N;
-            ubProcessMNum = this->block_.params_.singleCoreM - ubProcessMNum;
+        if (!this->PrepareNz2NdConversion(pingPongId, tensorNZ, tensorND, ubProcessMNum, srcGmOffset, dstGmOffset)) {
+            return;
         }
         if (ubProcessMNum == 0UL) {
             return;
         }
-        uint64_t ndOffset = (TOTAL_UB_SIZE >> 2) / cDtypeSize;
-        uint64_t pingpongOffset = (TOTAL_UB_SIZE >> 1) / cDtypeSize;
-
-        LocalTensor<C_T> tensorNZ = ubTensor[pingPongId * pingpongOffset];
-        LocalTensor<C_T> tensorND = ubTensor[pingPongId * pingpongOffset + ndOffset];
 
         WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + pingPongId));
-        Nz2NdCopyInWithNz<C_T>(tensorNZ, cNzGlobal[srcGmOffset], ubProcessMNum, pingPongId,
-            this->alignedN_, this->block_.matmulTilingData_->matmulTiling.baseM);
-        CrossCoreSetFlag<0x2, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + pingPongId);
-        Nz2NdMulsAndGatherMask<C_T>(tensorND, tensorNZ, ubProcessMNum, pingPongId,
-            this->alignedN_, this->c0Size_, this->block_.matmulTilingData_->matmulTiling.N, this->params_);
-        this->UpdateOffsetC(true);
+        this->Nz2NdCopyAndConvert(cNzGlobal, tensorNZ, tensorND, ubProcessMNum, srcGmOffset, pingPongId,
+            this->block_.matmulTilingData_->matmulTiling.N);
 
         DataCopy(this->cGlobal_[this->block_.offset_.offsetC + dstGmOffset], tensorND,
                  AlignUp(ubProcessMNum * this->block_.matmulTilingData_->matmulTiling.N, this->c0Size_));
@@ -190,48 +171,14 @@ __aicore__ inline void
 MatmulBaseUnalignedNKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB, FIXPIPE_OPT>::Process(
     uint64_t index, uint8_t enAtomic)
 {
-    bool reverse = true;
-    int8_t pingPongId = 0;
-    bool aicNeedWaitAiv = false;
     ctx.isFirst = true;
     ctx.inputDtypeSize = sizeof(typename A_TYPE::T);
-    GlobalTensor<C_T> tempCGlobal = this->tempCGlobal_;
-    for (uint64_t mTileIndex = 0; mTileIndex < this->block_.params_.mTileCntL2; mTileIndex++) {
-        reverse = !reverse;
-        for (uint64_t nTileIndexTemp = 0; nTileIndexTemp < this->block_.params_.nTileCntL2; nTileIndexTemp++) {
-            uint64_t nTileIndex = reverse ? (this->block_.params_.nTileCntL2 - nTileIndexTemp - 1) : nTileIndexTemp;
-            this->block_.UpdateBlockCnt(mTileIndex, nTileIndex);
-            this->block_.InitBlockIndex(index);
-            SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG));
-            SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + 1));
-            for (uint64_t j = 0; j < this->block_.params_.realRound; j++) {
-                tempCGlobal = this->tempCGlobal_[this->baseSize_ * (GetCurrentBlockIdx() * 2 + pingPongId)];
-                if (this->block_.params_.rowOrder == 0) {
-                    this->block_.UpdateBasicIndex(j);
-                }
-                if (this->block_.params_.index < this->block_.params_.totalTileCnt) {
-                    this->block_.UpdateBlockParams(mTileIndex, nTileIndex);
-                    this->block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(mTileIndex, nTileIndex);
-                    this->AicProcess(tempCGlobal, enAtomic, aicNeedWaitAiv, pingPongId);
-                    if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
-                        AivNz2NdProcess(tempCGlobal, pingPongId);
-                    } else {
-                        AivProcess(tempCGlobal, pingPongId);
-                    }
-                    aicNeedWaitAiv = aicNeedWaitAiv || bool(pingPongId);
-                    pingPongId = (pingPongId + 1) & 1;
-                }
-                this->block_.UpdateBlockIndex();
-            }
-            WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG));
-            WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + 1));
-        }
-    }
-    if (this->block_.params_.isHf32) {
-        this->mm_.SetHF32(false, 0);
-    }
-    PipeBarrier<PIPE_ALL>();
-    return;
+    MMV3_FIXPIPE_RUN_TILE_LOOP(index, enAtomic,
+        if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
+            this->AivNz2NdProcess(tempCGlobal, pingPongId);
+        } else {
+            this->AivProcess(tempCGlobal, pingPongId);
+        });
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = MatmulBaseBlock,

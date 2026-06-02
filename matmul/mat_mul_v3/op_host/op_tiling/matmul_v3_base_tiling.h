@@ -76,6 +76,7 @@ protected:
     ge::graphStatus SelectNZTiling();
     void DoTilingKey();
     uint64_t GetDeterministicSplitKWorkspaceSize(uint64_t alignedM, uint64_t alignedN);
+    void GetVecNz2ndUnAlignedOutWorkspaceSize();
     void DoBasicTiling();
     void FormulaicBaseBlockTiling();
     void FormulaicTilingNoTrans();

@@ -2770,6 +2770,18 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t aligne
            RPC_WORKSIZE * MB_SIZE;
 }
 
+void MatmulV3BaseTiling::GetVecNz2ndUnAlignedOutWorkspaceSize()
+{
+    if(args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ)
+    {
+        workspaceSize_ += tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.baseM *
+            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+    }else{
+        workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
+            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+    }
+}
+
 ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
 {
     uint64_t align256Byte = 256 / aDtypeSize_;  // 256B 对齐shape
@@ -2794,14 +2806,7 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
-        if(args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ)
-        {
-            workspaceSize_ += tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.baseM *
-                tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
-        }else{
-            workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
-                tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
-        }
+        GetVecNz2ndUnAlignedOutWorkspaceSize();
     }
         
     if (!compileInfo_.supportL0c2out) {
