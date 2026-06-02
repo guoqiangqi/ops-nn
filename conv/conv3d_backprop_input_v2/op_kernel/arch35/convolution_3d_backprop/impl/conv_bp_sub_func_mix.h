@@ -207,12 +207,12 @@ __aicore__ inline uint32_t CalcCurCinSizeB1(Intf *self, uint32_t curCinIdx)
     return curCinSize;
 }
 
-template <class Intf>
+template <class Intf, bool ksCoutFullLoad>
 __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
     uint32_t &curCoutIdx, uint32_t &curCoutSize)
 {
    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if (self->ctx.kSCoutFullLoad_) {    // cout全载场景
+        if (ksCoutFullLoad) {    // cout全载场景
             curCoutSize = self->ctx.tiling_->singleCoreCout;
             return;
         }
@@ -255,9 +255,6 @@ static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBl
         self->ctx.headWi_ = curWiPos;
     }
     int32_t leftBaseUseM = doubleBaseUseM - self->ctx.headWi_;
-    if (leftBaseUseM < 0) {
-        leftBaseUseM = 0;
-    }
     self->ctx.midHi_ = static_cast<uint32_t>(leftBaseUseM) / wiUsed;
     self->ctx.tailWi_ = static_cast<uint32_t>(leftBaseUseM) - self->ctx.midHi_ * wiUsed;
 }
@@ -307,9 +304,10 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     uint64_t hwAlign = static_cast<uint64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     uint32_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
     uint32_t realHeadWi = (self->ctx.headWi_ >> crossBlockNum);
+    uint32_t alignHeadWi = AlignUpByDtype(realHeadWi, align32Byte);
     uint32_t realTailWi = (self->ctx.tailWi_ >> crossBlockNum);
     uint32_t alignMidWi = AlignUpByDtype(srcWi, align32Byte);
-    uint64_t hwSize = AlignUpByDtype(realHeadWi, align32Byte) + static_cast<uint64_t>(self->ctx.midHi_) * alignMidWi +
+    uint64_t hwSize = alignHeadWi + static_cast<uint64_t>(self->ctx.midHi_) * alignMidWi +
         AlignUpByDtype(realTailWi, align32Byte);
     // 将每个kernel拆分的小块L0C的结果暂存在UB上，直到有完整一个W的数据
     uint64_t wsDstOffset = hwSize * self->ctx.baseUseN_ * self->ctx.rearrangeWIndex_ +
@@ -320,7 +318,6 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     fixPipeParams.dstStride = hwSize; // dst N stride, loop2_dst_stride (unit: element)
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
     if (self->ctx.headWi_ != 0) { // 需要首块
-        uint32_t alignHeadWi = AlignUpByDtype(realHeadWi, align32Byte);
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
@@ -1220,7 +1217,7 @@ __aicore__ inline void GroupTransdataWeight(Intf *self, uint32_t kIdx, uint32_t 
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
     uint32_t curCoutIdx = 0;
     uint32_t curCoutSize = 0;
-    CalcCoutIndexAndSizeB1(self, kIdx, curCoutIdx, curCoutSize);
+    CalcCoutIndexAndSizeB1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
 
     uint32_t curCin1Idx = (self->ctx.curCinStartIdx_ + curCinIdx) >> SHIFT_BIT_4;
     uint32_t curCout1Idx = (self->ctx.curCoutStartIdx_ + curCoutIdx) >> self->ctx.tiling_->c0BitsB;
