@@ -10,7 +10,7 @@
 
 
 /* !
- * \file batch_matmul_v3_stream_k_tiling.h
+ * \file batch_matmul_v3_basic_streamk_tiling.h
  * \brief
  */
 #ifndef __OP_HOST_BATCH_MATMUL_V3_STREAM_K_TILING_H__
@@ -39,9 +39,10 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    MatMulV3L0C2Out GetL0C2OutFlag() const;
+
 private:
     bool CheckStreamKSKTiling() const;
-    MatMulV3L0C2Out GetL0C2OutFlag() const;
 
     uint64_t mCnt_{1};
     uint64_t nCnt_{1};
