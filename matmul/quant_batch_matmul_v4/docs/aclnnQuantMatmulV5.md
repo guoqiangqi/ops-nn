@@ -364,11 +364,7 @@ aclnnStatus aclnnQuantMatmulV5(
         </li>
         </ul>
         </td>
-        <td>
-          <ul>
-            <li>仅A8W4_Int K-G量化场景支持，其他场景需要传入nullptr或空tensor。</li>
-          </ul>
-        </td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -587,7 +583,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **公共约束：**
   <a id="公共约束"></a>
-  - yScale、x1Offset、x2Offset、yOffset为可选量化参数，支持范围以各量化场景约束为准；不支持的场景需要传入nullptr或空tensor。
+  - 当前版本不支持yScale、x1Offset、x2Offset、yOffset，需要传入nullptr。
 
   <details>
 
@@ -761,7 +757,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - 当x2Scale的原始输入类型不满足量化场景约束中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
   - yScale仅当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时支持，其他场景暂不支持。shape是2维(1, n)，其中n与x2的n一致。
   - x2Offset仅当x1，x2数据类型为INT8，且out数据类型为INT8时支持，其他输入类型需要传入nullptr。shape是1维(t, )，t = 1或n，其中n与x2的n一致。
-  - yOffset仅A8W4_Int K-G量化场景支持，其他场景不支持，需要传入nullptr或空tensor。
+  - yOffset为预留参数，当前版本不支持，需要传入nullptr或空tensor。
   - bias相关约束：
     - 可选参数，支持传入nullptr。
     - 当out的shape为2维时，bias的shape支持1维(n,)或2维(1, n)。
