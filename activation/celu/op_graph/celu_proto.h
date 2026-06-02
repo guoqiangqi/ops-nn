@@ -24,7 +24,7 @@ namespace ge {
 * @brief Continuously Differentiable Exponential Linear Units activation function.
 *
 * @par Inputs:
-* x: An ND tensor. Must be one of the following types: float16, float32.
+* x: An ND tensor. Must be one of the following types: float16, float32, bfloat16.
 *
 * @par Attributes:
 * @li alpha1: An optional float32. Negative region scale factor. Defaults to "1.0".
@@ -38,8 +38,8 @@ namespace ge {
 * @li Compatible with ONNX's Celu operator
 */
 REG_OP(Celu)
-    .INPUT(x, TensorType({DT_FLOAT,DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT,DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT,DT_FLOAT16,DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT,DT_FLOAT16,DT_BF16}))
     .ATTR(alpha1, Float, 1.0)
     .ATTR(alpha2, Float, 1.0)
     .ATTR(alpha3, Float, 1.0)

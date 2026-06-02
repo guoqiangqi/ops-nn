@@ -40,6 +40,9 @@ __aicore__ inline float GetExpUpperBound<float>()
 template <typename T>
 class Celu {
 public:
+    using ComputeType = float;
+    static constexpr bool NEED_CAST = !std::is_same<T, float>::value;
+
     __aicore__ inline Celu() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const CeluTilingData* tilingData);
     __aicore__ inline void Process();
@@ -93,9 +96,15 @@ __aicore__ inline void Celu<T>::Init(GM_ADDR x, GM_ADDR y, const CeluTilingData*
 
     pipe.InitBuffer(inputQueue, 1, ubLength_ * sizeof(T));
     pipe.InitBuffer(outputQueue, 1, ubLength_ * sizeof(T));
-    int64_t maskAlignedSize = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
-    int64_t maskAreaInT = (maskAlignedSize + sizeof(T) - 1) / sizeof(T);
-    pipe.InitBuffer(calcBuf, (2 * ubLength_ + maskAreaInT) * sizeof(T));
+    if constexpr (NEED_CAST) {
+        int64_t maskAlignedSize = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
+        int64_t maskAreaInC = (maskAlignedSize + sizeof(ComputeType) - 1) / sizeof(ComputeType);
+        pipe.InitBuffer(calcBuf, (4 * ubLength_ + maskAreaInC) * sizeof(ComputeType));
+    } else {
+        int64_t maskAlignedSize = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
+        int64_t maskAreaInT = (maskAlignedSize + sizeof(T) - 1) / sizeof(T);
+        pipe.InitBuffer(calcBuf, (2 * ubLength_ + maskAreaInT) * sizeof(T));
+    }
 }
 
 template <typename T>
@@ -127,28 +136,56 @@ __aicore__ inline void Celu<T>::CopyOut(int64_t progress, int64_t currentNum)
 template <typename T>
 __aicore__ inline void Celu<T>::Compute(int64_t currentNum)
 {
-    AscendC::LocalTensor<T> inputLocal = inputQueue.template DeQue<T>();
-    AscendC::LocalTensor<T> fullBuf = calcBuf.Get<T>();
-    AscendC::LocalTensor<T> negResult = fullBuf[0];
-    AscendC::LocalTensor<T> zerosBuf = fullBuf[ubLength_];
-    AscendC::LocalTensor<uint8_t> maskBuf = fullBuf[2 * ubLength_].template ReinterpretCast<uint8_t>();
-    AscendC::LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
+    if constexpr (NEED_CAST) {
+        AscendC::LocalTensor<T> inputLocal = inputQueue.template DeQue<T>();
+        AscendC::LocalTensor<ComputeType> fullBuf = calcBuf.Get<ComputeType>();
+        AscendC::LocalTensor<ComputeType> castIn = fullBuf[0];
+        AscendC::LocalTensor<ComputeType> negResult = fullBuf[ubLength_];
+        AscendC::LocalTensor<ComputeType> zerosBuf = fullBuf[2 * ubLength_];
+        AscendC::LocalTensor<ComputeType> outputFloat = fullBuf[3 * ubLength_];
+        AscendC::LocalTensor<uint8_t> maskBuf = fullBuf[4 * ubLength_].template ReinterpretCast<uint8_t>();
 
-    AscendC::Divs(negResult, inputLocal, static_cast<T>(alpha2_), currentNum);
-    AscendC::Mins(negResult, negResult, GetExpUpperBound<T>(), currentNum);
-    AscendC::Exp(outputLocal, negResult, currentNum);
-    AscendC::Adds(outputLocal, outputLocal, static_cast<T>(-1), currentNum);
-    AscendC::Muls(negResult, outputLocal, static_cast<T>(alpha1_), currentNum);
-    AscendC::Duplicate(outputLocal, static_cast<T>(alpha3_ * 3.0f), currentNum);
-    // Compare requires 256-byte aligned element count
-    uint32_t alignedCount = ((currentNum * sizeof(T) + 255) / 256) * (256 / sizeof(T));
-    AscendC::Duplicate(zerosBuf, static_cast<T>(0), alignedCount);
-    AscendC::Compare(maskBuf, inputLocal, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
-    AscendC::Select(outputLocal, maskBuf, outputLocal, negResult,
-        AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(currentNum));
+        AscendC::Cast(castIn, inputLocal, AscendC::RoundMode::CAST_NONE, currentNum);
 
-    inputQueue.FreeTensor(inputLocal);
-    outputQueue.EnQue(outputLocal);
+        AscendC::Divs(negResult, castIn, static_cast<ComputeType>(alpha2_), currentNum);
+        AscendC::Mins(negResult, negResult, GetExpUpperBound<ComputeType>(), currentNum);
+        AscendC::Exp(outputFloat, negResult, currentNum);
+        AscendC::Adds(outputFloat, outputFloat, static_cast<ComputeType>(-1), currentNum);
+        AscendC::Muls(negResult, outputFloat, static_cast<ComputeType>(alpha1_), currentNum);
+        AscendC::Duplicate(outputFloat, static_cast<ComputeType>(alpha3_ * 3.0f), currentNum);
+        uint32_t alignedCount = ((currentNum * sizeof(ComputeType) + 255) / 256) * (256 / sizeof(ComputeType));
+        AscendC::Duplicate(zerosBuf, static_cast<ComputeType>(0), alignedCount);
+        AscendC::Compare(maskBuf, castIn, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
+        AscendC::Select(outputFloat, maskBuf, outputFloat, negResult,
+            AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(currentNum));
+
+        AscendC::LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
+        AscendC::Cast(outputLocal, outputFloat, AscendC::RoundMode::CAST_ROUND, currentNum);
+        inputQueue.FreeTensor(inputLocal);
+        outputQueue.EnQue(outputLocal);
+    } else {
+        AscendC::LocalTensor<T> inputLocal = inputQueue.template DeQue<T>();
+        AscendC::LocalTensor<T> fullBuf = calcBuf.Get<T>();
+        AscendC::LocalTensor<T> negResult = fullBuf[0];
+        AscendC::LocalTensor<T> zerosBuf = fullBuf[ubLength_];
+        AscendC::LocalTensor<uint8_t> maskBuf = fullBuf[2 * ubLength_].template ReinterpretCast<uint8_t>();
+        AscendC::LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
+
+        AscendC::Divs(negResult, inputLocal, static_cast<T>(alpha2_), currentNum);
+        AscendC::Mins(negResult, negResult, GetExpUpperBound<T>(), currentNum);
+        AscendC::Exp(outputLocal, negResult, currentNum);
+        AscendC::Adds(outputLocal, outputLocal, static_cast<T>(-1), currentNum);
+        AscendC::Muls(negResult, outputLocal, static_cast<T>(alpha1_), currentNum);
+        AscendC::Duplicate(outputLocal, static_cast<T>(alpha3_ * 3.0f), currentNum);
+        uint32_t alignedCount = ((currentNum * sizeof(T) + 255) / 256) * (256 / sizeof(T));
+        AscendC::Duplicate(zerosBuf, static_cast<T>(0), alignedCount);
+        AscendC::Compare(maskBuf, inputLocal, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
+        AscendC::Select(outputLocal, maskBuf, outputLocal, negResult,
+            AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(currentNum));
+
+        inputQueue.FreeTensor(inputLocal);
+        outputQueue.EnQue(outputLocal);
+    }
 }
 
 template <typename T>
