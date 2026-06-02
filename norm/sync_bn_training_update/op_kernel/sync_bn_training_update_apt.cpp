@@ -33,6 +33,7 @@ extern "C" __global__ __aicore__ void sync_bn_training_update(GM_ADDR mean, GM_A
     if (TILING_KEY_IS(0)) {
         ElementwiseSch<0UL, SyncBNTrainingUpdateDag<DTYPE_MEAN>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(static_cast<float>(tilingData.momentum));
+        sch.template SetVar<float, 1>(static_cast<float>(tilingData.subMomentum));
         sch.Init(mean, running_mean, running_mean_update);
         sch.Process();
     }
