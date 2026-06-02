@@ -19,6 +19,7 @@
 using namespace std;
 using namespace ge;
 using namespace AscendC;
+using namespace DynamicMxQuant;
 
 namespace optiling {
 constexpr int64_t INDEX_ATTR_AXIS = 0;
@@ -38,13 +39,14 @@ constexpr int64_t MODE_ONE = 1;
 constexpr int64_t MODE_TWO = 2;
 constexpr int64_t MODE_THREE = 3;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr int64_t BYTES_OF_INPUT_TYPE_FP32 = 4;
+constexpr int64_t BYTES_OF_BF16_SCRATCH = 2; // fp32 输入需要的 bf16 中转 buffer，每元素 2 字节
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
 constexpr int64_t DIGIT_HUNDRED = 100;
 constexpr int64_t DIGIT_TEN = 10;
 constexpr int64_t N_ALIGN32 = 32;
-constexpr int64_t N_ALIGN64 = 64;
-constexpr int64_t N_ALIGN128 = 128;
+
 constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
@@ -64,8 +66,9 @@ constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
 constexpr int64_t OPTIMISE_MAX_BLOCK_SIZE = 320;
 constexpr int64_t DYNAMIC_MX_QUANT_MAX_BLOCK_SIZE = 1024;
 constexpr int64_t RESERVED_UB_SIZE = 2 * 1024; // 预留空间
-const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
+const std::set<ge::DataType> INPUT_FP32_DTYPE_SET = {ge::DT_FLOAT};
 // FLOATX_EYMZ: Total bit of one float is X, in which first 1 bit for sign, following Y bit for exponent and Z bit for
 // mantissa.
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {
@@ -106,6 +109,8 @@ std::string Shape2String(const T& shape)
     oss << "]";
     return oss.str();
 }
+
+
 
 inline static ge::graphStatus DynamicMxQuantSetTilingData(
     gert::TilingContext* context, DynamicMxQuantTilingData& tilingData)
@@ -212,6 +217,16 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
             tilingParam.blockSize),
         return ge::GRAPH_FAILED);
 
+    auto inputXPtr = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
+    auto xDtype = inputXPtr->GetDataType();
+    OP_CHECK_IF(
+        xDtype == ge::DT_FLOAT && tilingParam.blockSize != ATTR_BLOCK_SIZE,
+        OP_LOGE(
+            context->GetNodeName(), "Float input only supports block_size=32, but got block_size=%ld, please check.",
+            tilingParam.blockSize),
+        return ge::GRAPH_FAILED);
+
     auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
     tilingParam.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
@@ -274,7 +289,7 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
         INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
         OP_LOGE(
             context->GetNodeName(),
-            "Input x's data type[%s] only support FLOAT16 and BFLOAT16 currently, please check.",
+            "Input x's data type[%s] only support FLOAT16, BFLOAT16 and FLOAT currently, please check.",
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype)).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -375,18 +390,20 @@ inline static void CalcTilingKey(DataType inputType, DynamicMxQuantTilingParam& 
 {
     // dtype 不再直接参与 tilingKey 编码，这里只保留输入 dtype 对寄存器容量估算的影响，
     // 用于判断非尾轴场景走 large-tail 还是 small-tail 优化路径。
-    int64_t dtypeSize = inputType == DT_FLOAT16 ? DIGIT_FOUR : DIGIT_TWO; // float16需要转化为float32计算
+    // float16 / float32 都按 4 字节估算（fp16 升 fp32 计算，fp32 原生 4 字节）
+    int64_t dtypeSize = (inputType == DT_FLOAT16 || inputType == DT_FLOAT) ? DIGIT_FOUR : DIGIT_TWO;
     int64_t vRegSize = static_cast<int64_t>(tilingParam.vfLen) / dtypeSize / DIGIT_TWO;
-    int64_t baseKey = TILING_KEY_TAIL_AXIS;
+    uint64_t optiMode = TPL_TAIL_AXIS_QUANT_NORMAL;
     if (!tilingParam.isTailAxis) {
-        baseKey = (tilingParam.postAxisSize > vRegSize || tilingParam.blockSize > OPTIMISE_MAX_BLOCK_SIZE) ?
-                      TILING_KEY_OTHER_AXIS_LARGE :
-                      TILING_KEY_OTHER_AXIS_SMALL;
+        optiMode = (tilingParam.postAxisSize > vRegSize || tilingParam.blockSize > OPTIMISE_MAX_BLOCK_SIZE) ?
+                      TPL_NOT_TAIL_AXIS_QUANT_NORMAL : TPL_NOT_TAIL_AXIS_QUANT_OPTI;
     }
     int64_t isOdd = tilingParam.blockSizeNumInAxis % DIGIT_TWO;
     // 尾轴且 block 数为偶数时可以直接写回 mxScale，其余情况都需要走 scale post。
-    int64_t axisScaleKey = isOdd == 0 && tilingParam.isTailAxis ? 0 : 1;
-    tilingParam.tilingKey = baseKey + axisScaleKey;
+    uint64_t isOddScale = (isOdd == 0 && tilingParam.isTailAxis) ? TPL_EVEN_SCALE : TPL_ODD_SCALE;
+    // 这里RoundMode和ScaleAlg不重要，模板从TilingData中获取。
+    int64_t tilingKey = GET_TPL_TILING_KEY(optiMode, TPL_NOT_CARE_SCALE_ALG, TPL_NOT_CARE_ROUND_MODE, isOddScale);
+    tilingParam.tilingKey = tilingKey;
 }
 
 static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)
@@ -455,7 +472,7 @@ static ge::graphStatus BaseCalc(const gert::TilingContext* context, DynamicMxQua
     if (tilingParam.tailBlockSize == 0) {
         tilingParam.tailBlockSize = tilingParam.blockSize;
     }
-    tilingParam.nAlignNum = tilingParam.postAxisSize == N_ALIGN64 ? N_ALIGN64 : N_ALIGN128;
+    tilingParam.nAlignNum = static_cast<int64_t>(tilingParam.vfLen) / tilingParam.inputDtypeSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -533,6 +550,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto inDtype = inputXPtr->GetDataType();
+    tilingParam.isFp32Input = (inDtype == DT_FLOAT);
+    tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
     CalcTilingKey(inDtype, tilingParam);
     OP_CHECK_IF(
         SetCalcMode(context, tilingParam) != ge::GRAPH_SUCCESS,
@@ -542,7 +561,11 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
 
     CalScaleSize(xShape, tilingParam);
 
-    int64_t maxUbAvailable = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / BYTES_OF_INPUT_TYPE / EXIST_NODE_NUM /
+    // fp32 输入：UB 需要同时存放 fp32 数据（4B）和 bf16 中转 buffer（2B），
+    // 等效 6 字节/元素；其它 dtype（fp16/bf16）保持 2 字节/元素。
+    int64_t bytesPerElem = (inDtype == DT_FLOAT) ? (BYTES_OF_INPUT_TYPE_FP32 + BYTES_OF_BF16_SCRATCH)
+                                                 : BYTES_OF_INPUT_TYPE;
+    int64_t maxUbAvailable = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / bytesPerElem / EXIST_NODE_NUM /
                              tilingParam.blockSize;
     // 计算ubFactor
     SpliteUB(tilingParam, maxUbAvailable);
@@ -579,11 +602,13 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
 static int64_t GetNotAxisGroupPerUb(const DynamicMxQuantTilingParam& tilingParam)
 {
     int64_t groupPerUb = 0;
-    uint64_t xUbSize = tilingParam.nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * BYTES_OF_INPUT_TYPE;
+    // fp32 输入需要在 UB 中额外保留一份 bf16 中转 buffer（每元素 2 字节）。
+    int64_t bytesInputAndScratch = tilingParam.inputDtypeSize + (tilingParam.isFp32Input ? BYTES_OF_BF16_SCRATCH : 0);
+    uint64_t xUbSize = tilingParam.nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * bytesInputAndScratch;
     uint64_t yUbSize = tilingParam.nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t scaleUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // scale is fp8
 
-    if (tilingParam.postAxisSize > N_ALIGN128) {
+    if (tilingParam.postAxisSize > tilingParam.nAlignNum) {
         uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT16_BYTES_SIZE; // for 1 / scale
         uint64_t tmpScaleBufferUbSize =
             BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
@@ -598,14 +623,17 @@ static int64_t GetNotAxisGroupPerUb(const DynamicMxQuantTilingParam& tilingParam
 static bool IsOptForNotLastQuantAxis(const gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
 {
     OP_LOGD(context->GetNodeName(), "Start to check input possible to be optimized.");
-
-    if (tilingParam.postAxisSize <= N_ALIGN128) { // 小尾轴
-        if (tilingParam.blockSize != N_ALIGN32 || tilingParam.postAxisSize < N_ALIGN64) {
+    if (tilingParam.isTailAxis) {
+        OP_LOGD(context->GetNodeName(), "Tail axis quantization is not supported in this optimization branch.");
+        return false;
+    }
+    if (tilingParam.postAxisSize <= tilingParam.nAlignNum) { // 小尾轴
+        // 小尾轴时，not_tail_axis_opti会多个轴一起处理，性能更好
+        if (tilingParam.blockSize != N_ALIGN32) {
             OP_LOGD(
                 context->GetNodeName(),
-                "small tail optimization template blockSize[%ld] should be 32, postAxisSize[%ld] should be no less "
-                "than 64, please check",
-                tilingParam.blockSize, tilingParam.postAxisSize);
+                "small tail optimization template blockSize[%ld] not supported in this optimization branch, only support 32",
+                tilingParam.blockSize);
             return false;
         }
     }
@@ -693,9 +721,24 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     tilingParam.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
+    auto inputXPtrEarly = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtrEarly);
+    auto inDtypeEarly = inputXPtrEarly->GetDataType();
+    tilingParam.isFp32Input = (inDtypeEarly == DT_FLOAT);
+    tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
+
     OP_CHECK_IF(
         BaseCalc(context, tilingParam) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "The base calculation failed."), return ge::GRAPH_FAILED);
+
+    // 尾轴+block32 场景优先判断，避免被 IsOptForNotLastQuantAxis 误拦截
+    // （IsOptForNotLastQuantAxis 不检查 isTailAxis，会导致尾轴 case 路由到 optimize 路径，
+    //  产生 isTailAxisQuant=TAIL_AXIS + optiMode=SMALL_TAIL_AXIS_OPTI 的无效 tilingKey）
+    bool IsTailAnd32 = IsTailAxisAndBlockSize32(tilingParam);
+    if (IsTailAnd32) {
+        DynamicMxQuantTailAxisTiling tailAxisTiling(context, tilingParam);
+        return tailAxisTiling.DoTiling();
+    }
 
     bool isOptimizable = IsOptForNotLastQuantAxis(context, tilingParam);
     // 进入性能优化模板判断
@@ -704,13 +747,6 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
         tilingParam.groupPerUb = x;
         DynamicMxQuantOptimzieTiling regbaseTiling(context, tilingParam);
         return regbaseTiling.DoTiling();
-    }
-
-    bool IsTailAnd32 = IsTailAxisAndBlockSize32(tilingParam);
-    // 当量化轴是尾轴，且BlockSize为32时，进入尾轴负载均衡模板
-    if (IsTailAnd32) {
-        DynamicMxQuantTailAxisTiling tailAxisTiling(context, tilingParam);
-        return tailAxisTiling.DoTiling();
     }
 
     OP_CHECK_IF(

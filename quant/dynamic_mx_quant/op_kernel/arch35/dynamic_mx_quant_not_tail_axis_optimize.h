@@ -22,6 +22,17 @@
 namespace DynamicMxQuant {
 using namespace AscendC;
 
+struct LoopParams {
+    uint16_t rowsSingleLoop;
+    uint16_t dataLenSingleLoop;
+    uint16_t regLoop;
+    uint16_t rowsTailLoop;
+    uint16_t dataLenTailLoop;
+    uint16_t loopSize;
+    uint16_t rows;
+    uint16_t expOffset;
+};
+
 template <typename T, typename U, const bool ISTAIL>
 class DynamicMxQuantNotTailAxisOptimize : public DynamicMxQuantBase<T, U, ISTAIL> {
 public:
@@ -31,6 +42,11 @@ public:
     __aicore__ inline void Process();
 
 private:
+    using calcType = typename std::conditional<
+        IsSame<T, half>::value || IsSame<T, float>::value, float, T>::type;
+    using calcTypeInt = typename std::conditional<
+        IsSame<T, half>::value || IsSame<T, float>::value, uint32_t, uint16_t>::type;
+
     __aicore__ inline void SplitPreAxisCompute(int64_t ubFactor, int64_t blockSizeIdx);
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const int64_t calcMode>
     __aicore__ inline void ComputeOcp(
@@ -38,6 +54,36 @@ private:
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeCuBLAS(
         int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
+
+    // Helper functions for eliminating duplicate code
+    __aicore__ inline void FindMaxAcrossRows(
+        __ubuf__ T* xAddr, Reg::RegTensor<calcType>& xReg,
+        Reg::RegTensor<calcTypeInt>& resultReg,
+        Reg::RegTensor<calcTypeInt>& srcReg,
+        Reg::RegTensor<calcTypeInt>& maskConstReg,
+        Reg::MaskReg& pnumMask, Reg::MaskReg& tailPnumMask,
+        const LoopParams& params);
+    __aicore__ inline void BinarySearchReduce(
+        __ubuf__ calcTypeInt* maxExpAddr,
+        Reg::RegTensor<calcTypeInt>& resultReg,
+        Reg::RegTensor<calcTypeInt>& tempReg,
+        Reg::MaskReg& pnumMask, Reg::UnalignReg& u0,
+        uint16_t loopSize, uint16_t expOffset, uint32_t dataLenSingleLoop);
+    __aicore__ inline void StoreAndReloadScale(
+        __ubuf__ calcTypeInt* maxExpAddr,
+        Reg::RegTensor<calcTypeInt>& scaleReprocal,
+        Reg::UnalignReg& u1,
+        uint16_t rowsSingleLoop, uint32_t dataLen);
+    template <AscendC::RoundMode roundMode>
+    __aicore__ inline void OutputDataLoop(
+        __ubuf__ T* xAddr, __ubuf__ uint8_t* yAddr,
+        Reg::RegTensor<calcType>& xReg,
+        Reg::RegTensor<calcTypeInt>& scaleReprocal,
+        Reg::RegTensor<calcTypeInt>& maxEleReg,
+        Reg::RegTensor<uint8_t>& out,
+        Reg::UnalignReg& u1,
+        const LoopParams& params,
+        Reg::MaskReg& pnumMask, Reg::MaskReg& tailPnumMask);
 
 private:
     TBuf<QuePosition::VECCALC> maxExpBuf_;
@@ -48,9 +94,115 @@ private:
     int64_t calcMode_ = 0;
     uint32_t subNumForFP32Scale_ = 0;
     uint16_t subNumForBF16Scale_ = 0;
-    using calcType = typename std::conditional<IsSame<T, half>::value, float, T>::type;
-    using calcTypeInt = typename std::conditional<IsSame<T, half>::value, uint32_t, uint16_t>::type;
 };
+
+// ==================== Helper implementations ====================
+
+
+template <typename T, typename U, const bool ISTAIL>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::FindMaxAcrossRows(
+    __ubuf__ T* xAddr,
+    Reg::RegTensor<calcType>& xReg,
+    Reg::RegTensor<calcTypeInt>& resultReg,
+    Reg::RegTensor<calcTypeInt>& srcReg,
+    Reg::RegTensor<calcTypeInt>& maskConstReg,
+    Reg::MaskReg& pnumMask,
+    Reg::MaskReg& tailPnumMask,
+    const LoopParams& params)
+{
+    Reg::Duplicate(resultReg, 0);
+    for (uint16_t i = 0; i < static_cast<uint16_t>(params.regLoop - 1); i++) {
+        this->template LoadData<calcType>(xAddr, i * params.dataLenSingleLoop, xReg, pnumMask);
+        Reg::And(srcReg, (Reg::RegTensor<calcTypeInt>&)xReg, maskConstReg, pnumMask);
+        Reg::Max(resultReg, resultReg, srcReg, pnumMask);
+    }
+    this->template LoadData<calcType>(xAddr, (params.regLoop - 1) * params.dataLenSingleLoop, xReg, tailPnumMask);
+    Reg::And(srcReg, (Reg::RegTensor<calcTypeInt>&)xReg, maskConstReg, tailPnumMask);
+    Reg::Max(srcReg, resultReg, srcReg, tailPnumMask);
+    Reg::Copy<calcTypeInt, Reg::MaskMergeMode::MERGING>(resultReg, srcReg, tailPnumMask);
+}
+
+template <typename T, typename U, const bool ISTAIL>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::BinarySearchReduce(
+    __ubuf__ calcTypeInt* maxExpAddr,
+    Reg::RegTensor<calcTypeInt>& resultReg,
+    Reg::RegTensor<calcTypeInt>& tempReg,
+    Reg::MaskReg& pnumMask,
+    Reg::UnalignReg& u0,
+    uint16_t loopSize,
+    uint16_t expOffset,
+    uint32_t dataLenSingleLoop)
+{
+    Reg::DataCopy(maxExpAddr, resultReg, pnumMask);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    uint32_t maskNum = dataLenSingleLoop - expOffset;
+    Reg::MaskReg mask = Reg::UpdateMask<calcTypeInt>(maskNum);
+    Reg::DataCopyUnAlignPre(u0, maxExpAddr);
+    Reg::DataCopyUnAlign(resultReg, u0, maxExpAddr);
+    Reg::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
+    Reg::DataCopyUnAlign(tempReg, u0, maxExpAddr + expOffset);
+    Reg::Max(tempReg, resultReg, tempReg, mask);
+    Reg::Copy<calcTypeInt, Reg::MaskMergeMode::MERGING>(resultReg, tempReg, mask);
+    for (uint16_t i = 0; i < loopSize; i++) {
+        Reg::DataCopy(maxExpAddr, resultReg, pnumMask);
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        expOffset /= DIGIT_TWO;
+        maskNum = expOffset;
+        mask = Reg::UpdateMask<calcTypeInt>(maskNum);
+        Reg::DataCopyUnAlignPre(u0, maxExpAddr);
+        Reg::DataCopyUnAlign(resultReg, u0, maxExpAddr);
+        Reg::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
+        Reg::DataCopyUnAlign(tempReg, u0, maxExpAddr + expOffset);
+        Reg::Max(resultReg, resultReg, tempReg, mask);
+    }
+}
+
+template <typename T, typename U, const bool ISTAIL>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::StoreAndReloadScale(
+    __ubuf__ calcTypeInt* maxExpAddr,
+    Reg::RegTensor<calcTypeInt>& scaleReprocal,
+    Reg::UnalignReg& u1,
+    uint16_t rowsSingleLoop,
+    uint32_t dataLen)
+{
+    auto scaleAddr = maxExpAddr;
+    for (uint16_t i = 0; i < rowsSingleLoop; i++) {
+        Reg::DataCopyUnAlign(scaleAddr, scaleReprocal, u1, dataLen);
+        Reg::DataCopyUnAlignPost(scaleAddr, u1, 0);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    Reg::DataCopy(scaleReprocal, maxExpAddr);
+}
+
+template <typename T, typename U, const bool ISTAIL>
+template <AscendC::RoundMode roundMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::OutputDataLoop(
+    __ubuf__ T* xAddr,
+    __ubuf__ uint8_t* yAddr,
+    Reg::RegTensor<calcType>& xReg,
+    Reg::RegTensor<calcTypeInt>& scaleReprocal,
+    Reg::RegTensor<calcTypeInt>& maxEleReg,
+    Reg::RegTensor<uint8_t>& out,
+    Reg::UnalignReg& u1,
+    const LoopParams& params,
+    Reg::MaskReg& pnumMask,
+    Reg::MaskReg& tailPnumMask)
+{
+    for (uint16_t i = 0; i < static_cast<uint16_t>(params.regLoop - 1); i++) {
+        this->template LoadData<calcType>(xAddr, i * params.dataLenSingleLoop, xReg, pnumMask);
+        CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, maxEleReg, out, pnumMask);
+        auto addr = yAddr + (i * params.dataLenSingleLoop) / DIGIT_TWO;
+        Reg::DataCopyUnAlign(addr, out, u1, params.dataLenSingleLoop / DIGIT_TWO);
+        Reg::DataCopyUnAlignPost(addr, u1, 0);
+    }
+    this->template LoadData<calcType>(xAddr, (params.regLoop - 1) * params.dataLenSingleLoop, xReg, tailPnumMask);
+    CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, maxEleReg, out, tailPnumMask);
+    auto addr = yAddr + ((params.regLoop - 1) * params.dataLenSingleLoop) / DIGIT_TWO;
+    Reg::DataCopyUnAlign(addr, out, u1, params.dataLenTailLoop / DIGIT_TWO);
+    Reg::DataCopyUnAlignPost(addr, u1, 0);
+}
+
+// ==================== Init ====================
 
 template <typename T, typename U, const bool ISTAIL>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Init(
@@ -90,6 +242,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Init(
     this->pipe_.InitBuffer(maxExpBuf_, Ops::Base::GetVRegSize());
 }
 
+// ==================== Process ====================
+
 template <typename T, typename U, const bool ISTAIL>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Process()
 {
@@ -119,6 +273,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Process(
     this->CopyOut(offset, (loopSize - 1) * this->ubFactor_ * this->postAxisSize_, scaleDataLen);
 }
 
+// ==================== SplitPreAxisCompute ====================
+
 template <typename T, typename U, const bool ISTAIL>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPreAxisCompute(
     int64_t ubFactor, int64_t blockSizeIdx)
@@ -134,26 +290,26 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPre
         auto yAddr = (__ubuf__ uint8_t*)y.GetPhyAddr() + offset / DIGIT_TWO;
         int64_t blockCount = this->BlockCountInCurCompute(blockSizeIdx + i + 1);
         offset += blockCount * this->postAxisSize_;
-        if (calcMode_ == ModeZero) {
+        if (calcMode_ == MODE_ZERO) {
             if (this->roundMode_ == MODE_RINT) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, ModeZero>(
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_ZERO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_FLOOR) {
-                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, ModeZero>(
+                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_ZERO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_ROUND) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, ModeZero>(
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_ZERO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             }
-        } else if (calcMode_ == ModeTwo) {
+        } else if (calcMode_ == MODE_TWO) {
             if (this->roundMode_ == MODE_RINT) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, ModeTwo>(
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_TWO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_FLOOR) {
-                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, ModeTwo>(
+                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_TWO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_ROUND) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, ModeTwo>(
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_TWO>(
                     this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             }
         } else {
@@ -173,6 +329,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPre
     this->mxScaleQueue_.template EnQue(mxScale);
     this->outQueue_.template EnQue(y);
 }
+
+// ==================== ComputeCuBLAS ====================
 
 template <typename T, typename U, const bool ISTAIL>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
@@ -201,158 +359,115 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
     uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
+    LoopParams params = {rowsSingleLoop, dataLenSingleLoop, regLoop, rowsTailLoop, dataLenTailLoop, loopSize, rows, expOffset};
 
     LocalTensor<calcTypeInt> maxExpTensor = maxExpBuf_.Get<calcTypeInt>();
     auto maxExpAddr = (__ubuf__ calcTypeInt*)maxExpTensor.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<calcType> xReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> absReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> xMaxReg;
-        AscendC::MicroAPI::RegTensor<uint32_t> xFP32MaxReg;
-        AscendC::MicroAPI::RegTensor<uint32_t> expFP32Reg;    // 指数
-        AscendC::MicroAPI::RegTensor<uint32_t> manFP32Reg;    // 尾数
-        AscendC::MicroAPI::RegTensor<uint32_t> extractExpReg; // 指数 + 1
-        AscendC::MicroAPI::RegTensor<uint16_t> expBF16Reg;
-        AscendC::MicroAPI::RegTensor<uint8_t> mxScale;
-        AscendC::MicroAPI::RegTensor<uint8_t> out;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> scaleReprocal; // 1/scale
+        Reg::RegTensor<calcType> xReg;
+        Reg::RegTensor<calcTypeInt> absReg;
+        Reg::RegTensor<calcTypeInt> xMaxReg;
+        Reg::RegTensor<uint32_t> xFP32MaxReg;
+        Reg::RegTensor<uint32_t> expFP32Reg;    // 指数
+        Reg::RegTensor<uint32_t> manFP32Reg;    // 尾数
+        Reg::RegTensor<uint32_t> extractExpReg; // 指数 + 1
+        Reg::RegTensor<uint16_t> expBF16Reg;
+        Reg::RegTensor<uint8_t> mxScale;
+        Reg::RegTensor<uint8_t> out;
+        Reg::RegTensor<calcTypeInt> scaleReprocal; // 1/scale
 
-        AscendC::MicroAPI::RegTensor<calcTypeInt> absForXReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> zeroReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> biasReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> infForXReg;
-        AscendC::MicroAPI::RegTensor<uint32_t> manForFP32Reg;
-        AscendC::MicroAPI::RegTensor<float> dstTypeMaxReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> nanRegTensor;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> specialExpRegTensor;
+        Reg::RegTensor<calcTypeInt> absForXReg;
+        Reg::RegTensor<calcTypeInt> zeroReg;
+        Reg::RegTensor<calcTypeInt> biasReg;
+        Reg::RegTensor<calcTypeInt> infForXReg;
+        Reg::RegTensor<uint32_t> manForFP32Reg;
+        Reg::RegTensor<float> dstTypeMaxReg;
+        Reg::RegTensor<calcTypeInt> nan;
+        Reg::RegTensor<calcTypeInt> specialExp;
 
-        AscendC::MicroAPI::UnalignReg u0;
-        AscendC::MicroAPI::UnalignReg u1;
-        AscendC::MicroAPI::MaskReg zeroMask;
-        AscendC::MicroAPI::MaskReg infMask;
-        AscendC::MicroAPI::MaskReg specialDataMask;
-        AscendC::MicroAPI::MaskReg p0;
-        AscendC::MicroAPI::MaskReg mask32;
-        AscendC::MicroAPI::MaskReg mask16 =
-            AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        Reg::UnalignReg u0;
+        Reg::UnalignReg u1;
+        Reg::MaskReg zeroMask;
+        Reg::MaskReg infMask;
+        Reg::MaskReg specialDataMask;
+        Reg::MaskReg p0;
+        Reg::MaskReg mask32;
+        Reg::MaskReg mask16 =
+            Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
 
-        AscendC::MicroAPI::Duplicate(dstTypeMaxReg, this->invDstTypeMax_);
-        AscendC::MicroAPI::Duplicate(biasReg, this->maxBias_);
-        AscendC::MicroAPI::Duplicate(absForXReg, this->absForX_);
-        AscendC::MicroAPI::Duplicate(infForXReg, this->maxExp_);
-        AscendC::MicroAPI::Duplicate(manForFP32Reg, MAN_MASK_FLOAT);
-        AscendC::MicroAPI::Duplicate(nanRegTensor, this->nanValue_);
-        AscendC::MicroAPI::Duplicate(specialExpRegTensor, this->specialExp_);
+        Reg::Duplicate(dstTypeMaxReg, this->invDstTypeMax_);
+        Reg::Duplicate(biasReg, this->maxBias_);
+        Reg::Duplicate(absForXReg, this->absForX_);
+        Reg::Duplicate(infForXReg, this->maxExp_);
+        Reg::Duplicate(manForFP32Reg, FP32_MAN_MASK);
+        Reg::Duplicate(nan, this->nanValue_);
+        Reg::Duplicate(specialExp, this->specialExp_);
 
-        uint32_t pnum = dataLenSingleLoop;
-        uint32_t tailPnum = dataLenTailLoop;
-        AscendC::MicroAPI::MaskReg pnumMask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(pnum);
-        AscendC::MicroAPI::MaskReg tailPnumMask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(tailPnum);
-        AscendC::MicroAPI::Duplicate(xMaxReg, 0);
-        for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-            this->template LoadData<calcType>(xAddr, i * dataLenSingleLoop, xReg, pnumMask);
-            AscendC::MicroAPI::And(absReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, absForXReg, pnumMask);
-            AscendC::MicroAPI::Max(xMaxReg, xMaxReg, absReg, pnumMask);
-        }
-        this->template LoadData<calcType>(xAddr, (regLoop - 1) * dataLenSingleLoop, xReg, tailPnumMask);
-        AscendC::MicroAPI::And(absReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, absForXReg, tailPnumMask);
-        AscendC::MicroAPI::Max(absReg, xMaxReg, absReg, tailPnumMask);
-        AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(xMaxReg, absReg, tailPnumMask);
-        // 二分法求rowsSingleLoop行中的最大行
-        AscendC::MicroAPI::DataCopy(maxExpAddr, xMaxReg, pnumMask);
-        AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-        uint32_t maskNum = dataLenSingleLoop - expOffset;
-        AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-        AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-        AscendC::MicroAPI::DataCopyUnAlign(xMaxReg, u0, maxExpAddr);
-        AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-        AscendC::MicroAPI::DataCopyUnAlign(absReg, u0, maxExpAddr + expOffset);
-        AscendC::MicroAPI::Max(absReg, xMaxReg, absReg, mask);
-        AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(xMaxReg, absReg, mask);
-        for (uint16_t i = 0; i < loopSize; i++) {
-            AscendC::MicroAPI::DataCopy(maxExpAddr, xMaxReg, pnumMask);
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-            expOffset /= DIGIT_TWO;
-            maskNum = expOffset;
-            mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlign(xMaxReg, u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::DataCopyUnAlign(absReg, u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::Max(xMaxReg, xMaxReg, absReg, mask);
-        }
-        // 求scale
-        maskNum = static_cast<uint32_t>(dataLen);
-        mask32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskNum);
+        uint32_t pnum = params.dataLenSingleLoop;
+        uint32_t tailPnum = params.dataLenTailLoop;
+        Reg::MaskReg pnumMask = Reg::UpdateMask<calcTypeInt>(pnum);
+        Reg::MaskReg tailPnumMask = Reg::UpdateMask<calcTypeInt>(tailPnum);
+
+        FindMaxAcrossRows(xAddr, xReg, xMaxReg, absReg, absForXReg, pnumMask, tailPnumMask, params);
+        BinarySearchReduce(maxExpAddr, xMaxReg, absReg, pnumMask, u0, params.loopSize, params.expOffset,
+            params.dataLenSingleLoop);
+
+        // 求scale (CuBLAS-specific)
+        uint32_t maskNum = static_cast<uint32_t>(dataLen);
+        mask32 = Reg::UpdateMask<uint32_t>(maskNum);
         if constexpr (IsSame<T, bfloat16_t>::value) {
-            AscendC::MicroAPI::Interleave(xMaxReg, zeroReg, xMaxReg, zeroReg);
-            AscendC::MicroAPI::Cast<float, T, castTraitZero>(
-                (AscendC::MicroAPI::RegTensor<float>&)xFP32MaxReg, (AscendC::MicroAPI::RegTensor<T>&)xMaxReg, mask16);
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)xFP32MaxReg, (AscendC::MicroAPI::RegTensor<float>&)xFP32MaxReg,
+            Reg::Interleave(xMaxReg, zeroReg, xMaxReg, zeroReg);
+            Reg::Cast<float, T, castTraitZero>(
+                (Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<T>&)xMaxReg, mask16);
+            Reg::Mul(
+                (Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)xFP32MaxReg,
                 dstTypeMaxReg, mask32);
         } else {
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)xFP32MaxReg, (AscendC::MicroAPI::RegTensor<float>&)xMaxReg,
+            Reg::Mul(
+                (Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)xMaxReg,
                 dstTypeMaxReg, mask32);
         }
         // 右移获取指数位
-        AscendC::MicroAPI::ShiftRights(expFP32Reg, xFP32MaxReg, SHR_NUM_FOR_FP32, mask32);
+        Reg::ShiftRights(expFP32Reg, xFP32MaxReg, FP32_SHR_NUM, mask32);
         // And获取尾数位
-        AscendC::MicroAPI::And(manFP32Reg, xFP32MaxReg, manForFP32Reg, mask32);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32Reg, NUMBER_ZERO, mask32);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32Reg, NUMBER_TWO_FIVE_FOUR, p0);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32Reg, NUMBER_ZERO, p0);
-        AscendC::MicroAPI::Adds(extractExpReg, expFP32Reg, 1, mask32);
+        Reg::And(manFP32Reg, xFP32MaxReg, manForFP32Reg, mask32);
+        Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32Reg, FP32_NUMBER_ZERO, mask32);
+        Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32Reg, FP32_NUMBER_254, p0);
+        Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32Reg, FP32_NUMBER_ZERO, p0);
+        Reg::Adds(extractExpReg, expFP32Reg, 1, mask32);
         // 根据情况选择指数位是否加一
-        AscendC::MicroAPI::Select<uint32_t>(expFP32Reg, extractExpReg, expFP32Reg, p0);
+        Reg::Select<uint32_t>(expFP32Reg, extractExpReg, expFP32Reg, p0);
 
-        AscendC::MicroAPI::Pack(expBF16Reg, expFP32Reg);
-        AscendC::MicroAPI::Pack(mxScale, expBF16Reg);
-        AscendC::MicroAPI::DataCopyUnAlign(mxScaleAddr, mxScale, u1, dataLen);
-        AscendC::MicroAPI::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+        Reg::Pack(expBF16Reg, expFP32Reg);
+        Reg::Pack(mxScale, expBF16Reg);
+        Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, dataLen);
+        Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
 
-        AscendC::MicroAPI::ShiftLefts(expBF16Reg, expBF16Reg, SHR_NUM_FOR_BF16, mask16);
-        AscendC::MicroAPI::ShiftLefts(expFP32Reg, expFP32Reg, SHR_NUM_FOR_FP32, mask16);
+        Reg::ShiftLefts(expBF16Reg, expBF16Reg, BF16_SHR_NUM, mask16);
+        Reg::ShiftLefts(expFP32Reg, expFP32Reg, FP32_SHR_NUM, mask16);
 
-        // 求1/scale
-        if constexpr (IsSame<T, half>::value) {
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expFP32Reg, infForXReg, mask32);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expFP32Reg, biasReg, mask32);
-            AscendC::MicroAPI::Sub(scaleReprocal, biasReg, expFP32Reg, mask32);
+        // 求1/scale (CuBLAS-specific)
+        if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
+            Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expFP32Reg, infForXReg, mask32);
+            Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expFP32Reg, biasReg, mask32);
+            Reg::Sub(scaleReprocal, biasReg, expFP32Reg, mask32);
         } else {
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expBF16Reg, infForXReg, mask16);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expBF16Reg, biasReg, mask16);
-            AscendC::MicroAPI::Sub(scaleReprocal, biasReg, expBF16Reg, mask16);
+            Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expBF16Reg, infForXReg, mask16);
+            Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expBF16Reg, biasReg, mask16);
+            Reg::Sub(scaleReprocal, biasReg, expBF16Reg, mask16);
         }
-        AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-        AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+        Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
+        Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
 
-        auto scaleAddr = maxExpAddr;
-        for (uint16_t i = 0; i < rowsSingleLoop; i++) {
-            AscendC::MicroAPI::DataCopyUnAlign(scaleAddr, scaleReprocal, u1, dataLen);
-            AscendC::MicroAPI::DataCopyUnAlignPost(scaleAddr, u1, 0);
-        }
-        AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-        AscendC::MicroAPI::DataCopy(scaleReprocal, maxExpAddr);
-
-        // 求data value
-        for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-            this->template LoadData<calcType>(xAddr, i * dataLenSingleLoop, xReg, pnumMask);
-            CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, infForXReg, out, pnumMask);
-            auto addr = yAddr + (i * dataLenSingleLoop) / DIGIT_TWO;
-            AscendC::MicroAPI::DataCopyUnAlign(addr, out, u1, dataLenSingleLoop / DIGIT_TWO);
-            AscendC::MicroAPI::DataCopyUnAlignPost(addr, u1, 0);
-        }
-        this->template LoadData<calcType>(xAddr, (regLoop - 1) * dataLenSingleLoop, xReg, tailPnumMask);
-        CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, infForXReg, out, tailPnumMask);
-        auto addr = yAddr + ((regLoop - 1) * dataLenSingleLoop) / DIGIT_TWO;
-        AscendC::MicroAPI::DataCopyUnAlign(addr, out, u1, dataLenTailLoop / DIGIT_TWO);
-        AscendC::MicroAPI::DataCopyUnAlignPost(addr, u1, 0);
+        StoreAndReloadScale(maxExpAddr, scaleReprocal, u1, params.rowsSingleLoop, dataLen);
+        OutputDataLoop<roundMode>(xAddr, yAddr, xReg, scaleReprocal, infForXReg, out, u1, params, pnumMask,
+            tailPnumMask);
     }
 }
+
+// ==================== ComputeOcp ====================
+
 template <typename T, typename U, const bool ISTAIL>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeOcp(
@@ -377,191 +492,115 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
     uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
+    LoopParams params = {rowsSingleLoop, dataLenSingleLoop, regLoop, rowsTailLoop, dataLenTailLoop, loopSize, rows, expOffset};
 
     LocalTensor<calcTypeInt> maxExpTensor = maxExpBuf_.Get<calcTypeInt>();
     auto maxExpAddr = (__ubuf__ calcTypeInt*)maxExpTensor.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<calcType> xReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> absReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> xMaxReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> expMaxReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> expReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> mxScaleReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> fp8NanRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> fp16MxScale;
-        AscendC::MicroAPI::RegTensor<uint8_t> mxScale;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> specialExpRegTensor;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> scaleReprocal;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> biasRegTensor;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> nanRegTensor;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> subNumForScale;
-        AscendC::MicroAPI::RegTensor<uint8_t> out;
+        Reg::RegTensor<calcType> xReg;
+        Reg::RegTensor<calcTypeInt> absReg;
+        Reg::RegTensor<calcTypeInt> xMaxReg;
+        Reg::RegTensor<calcTypeInt> expMaxReg;
+        Reg::RegTensor<calcTypeInt> expReg;
+        Reg::RegTensor<calcTypeInt> mxScaleReg;
+        Reg::RegTensor<calcTypeInt> fp8Nan;
+        Reg::RegTensor<uint16_t> fp16MxScale;
+        Reg::RegTensor<uint8_t> mxScale;
+        Reg::RegTensor<calcTypeInt> specialExp;
+        Reg::RegTensor<calcTypeInt> scaleReprocal;
+        Reg::RegTensor<calcTypeInt> bias;
+        Reg::RegTensor<calcTypeInt> nan;
+        Reg::RegTensor<calcTypeInt> subNumForScale;
+        Reg::RegTensor<uint8_t> out;
 
-        AscendC::MicroAPI::RegTensor<calcTypeInt> absForXReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> infForXReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> fp4MaxExpReg;
-        AscendC::MicroAPI::RegTensor<calcTypeInt> zeroReg;
+        Reg::RegTensor<calcTypeInt> absForXReg;
+        Reg::RegTensor<calcTypeInt> infForXReg;
+        Reg::RegTensor<calcTypeInt> fp4MaxExpReg;
+        Reg::RegTensor<calcTypeInt> zeroReg;
 
-        AscendC::MicroAPI::UnalignReg u0;
-        AscendC::MicroAPI::UnalignReg u1;
-        AscendC::MicroAPI::MaskReg zeroMask;
-        AscendC::MicroAPI::MaskReg infMask;
-        AscendC::MicroAPI::MaskReg invalidDataMask;
-        AscendC::MicroAPI::MaskReg specialDataMask;
+        Reg::UnalignReg u0;
+        Reg::UnalignReg u1;
+        Reg::MaskReg zeroMask;
+        Reg::MaskReg infMask;
+        Reg::MaskReg invalidDataMask;
+        Reg::MaskReg specialDataMask;
 
-        AscendC::MicroAPI::Duplicate(infForXReg, this->maxExp_);
-        AscendC::MicroAPI::Duplicate(zeroReg, 0);
-        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, this->f8Emax_);
-        AscendC::MicroAPI::Duplicate(fp4MaxExpReg, this->f4Emax_);
-        AscendC::MicroAPI::Duplicate(nanRegTensor, this->nanValue_);
-        AscendC::MicroAPI::Duplicate(biasRegTensor, this->maxBias_);
-        AscendC::MicroAPI::Duplicate(specialExpRegTensor, this->specialExp_);
+        Reg::Duplicate(infForXReg, this->maxExp_);
+        Reg::Duplicate(zeroReg, 0);
+        Reg::Duplicate(fp8Nan, this->f8Emax_);
+        Reg::Duplicate(fp4MaxExpReg, this->f4Emax_);
+        Reg::Duplicate(nan, this->nanValue_);
+        Reg::Duplicate(bias, this->maxBias_);
+        Reg::Duplicate(specialExp, this->specialExp_);
 
-        uint32_t pnum = dataLenSingleLoop;
-        uint32_t tailPnum = dataLenTailLoop;
-        uint32_t maskNum = dataLenSingleLoop - expOffset;
-        AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-        AscendC::MicroAPI::MaskReg pnumMask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(pnum);
-        AscendC::MicroAPI::MaskReg tailPnumMask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(tailPnum);
-        if constexpr (calcMode == ModeTwo) {
-            AscendC::MicroAPI::Duplicate(absForXReg, this->absForX_);
-            AscendC::MicroAPI::Duplicate(xMaxReg, 0);
-            if constexpr (IsSame<T, half>::value) {
-                AscendC::MicroAPI::Duplicate(subNumForScale, subNumForFP32Scale_);
+        uint32_t pnum = params.dataLenSingleLoop;
+        uint32_t tailPnum = params.dataLenTailLoop;
+        Reg::MaskReg pnumMask = Reg::UpdateMask<calcTypeInt>(pnum);
+        Reg::MaskReg tailPnumMask = Reg::UpdateMask<calcTypeInt>(tailPnum);
+
+        uint32_t maskNum = static_cast<uint32_t>(dataLen);
+        Reg::MaskReg mask = Reg::UpdateMask<calcTypeInt>(maskNum);
+
+        if constexpr (calcMode == MODE_TWO) {
+            Reg::Duplicate(absForXReg, this->absForX_);
+            if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
+                Reg::Duplicate(subNumForScale, subNumForFP32Scale_);
             } else {
-                AscendC::MicroAPI::Duplicate(subNumForScale, subNumForBF16Scale_);
+                Reg::Duplicate(subNumForScale, subNumForBF16Scale_);
             }
 
-            for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-                this->template LoadData<calcType>(xAddr, i * dataLenSingleLoop, xReg, pnumMask);
-                AscendC::MicroAPI::And(absReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, absForXReg, pnumMask);
-                AscendC::MicroAPI::Max(xMaxReg, xMaxReg, absReg, pnumMask);
-            }
-            this->template LoadData<calcType>(xAddr, (regLoop - 1) * dataLenSingleLoop, xReg, tailPnumMask);
-            AscendC::MicroAPI::And(absReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, absForXReg, tailPnumMask);
-            AscendC::MicroAPI::Max(absReg, xMaxReg, absReg, tailPnumMask);
-            AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                xMaxReg, absReg, tailPnumMask);
-            // 二分法求rowsSingleLoop行中的最大行
-            AscendC::MicroAPI::DataCopy(maxExpAddr, xMaxReg, pnumMask);
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlign(xMaxReg, u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::DataCopyUnAlign(absReg, u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::Max(absReg, xMaxReg, absReg, mask);
-            AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(xMaxReg, absReg, mask);
-            for (uint16_t i = 0; i < loopSize; i++) {
-                AscendC::MicroAPI::DataCopy(maxExpAddr, xMaxReg, pnumMask);
-                AscendC::MicroAPI::LocalMemBar<
-                    AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-                expOffset /= DIGIT_TWO;
-                maskNum = expOffset;
-                mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-                AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-                AscendC::MicroAPI::DataCopyUnAlign(xMaxReg, u0, maxExpAddr);
-                AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-                AscendC::MicroAPI::DataCopyUnAlign(absReg, u0, maxExpAddr + expOffset);
-                AscendC::MicroAPI::Max(xMaxReg, xMaxReg, absReg, mask);
-            }
-            maskNum = static_cast<uint32_t>(dataLen);
-            mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-            // calcMode=1时，前面求 数的最大值，现提取指数
-            AscendC::MicroAPI::And(expMaxReg, xMaxReg, infForXReg, mask);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
-           
+            FindMaxAcrossRows(xAddr, xReg, xMaxReg, absReg, absForXReg, pnumMask, tailPnumMask, params);
+            BinarySearchReduce(maxExpAddr, xMaxReg, absReg, pnumMask, u0, params.loopSize, params.expOffset,
+                params.dataLenSingleLoop);
+
+            // Extract exponent from abs-max (MODE_TWO-specific)
+            Reg::And(expMaxReg, xMaxReg, infForXReg, mask);
+            Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
             if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
-                AscendC::MicroAPI::Sub(expMaxReg, xMaxReg, subNumForScale, mask);
-                AscendC::MicroAPI::Select<calcTypeInt>(expMaxReg, zeroReg, expMaxReg, invalidDataMask);
-                AscendC::MicroAPI::And(expMaxReg, expMaxReg, infForXReg, mask);
+                Reg::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
+                Reg::Sub(expMaxReg, xMaxReg, subNumForScale, mask);
+                Reg::Select<calcTypeInt>(expMaxReg, zeroReg, expMaxReg, invalidDataMask);
+                Reg::And(expMaxReg, expMaxReg, infForXReg, mask);
             }
         } else {
-            AscendC::MicroAPI::Duplicate(expMaxReg, 0);
-            for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-                this->template LoadData<calcType>(xAddr, i * dataLenSingleLoop, xReg, pnumMask);
-                AscendC::MicroAPI::And(expReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, infForXReg, pnumMask);
-                AscendC::MicroAPI::Max(expMaxReg, expMaxReg, expReg, pnumMask);
-            }
-            this->template LoadData<calcType>(xAddr, (regLoop - 1) * dataLenSingleLoop, xReg, tailPnumMask);
-            AscendC::MicroAPI::And(expReg, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xReg, infForXReg, tailPnumMask);
-            AscendC::MicroAPI::Max(expReg, expMaxReg, expReg, tailPnumMask);
-            AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                expMaxReg, expReg, tailPnumMask);
-            // 二分法求rowsSingleLoop行中的最大行
-            AscendC::MicroAPI::DataCopy(maxExpAddr, expMaxReg, pnumMask);
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlign(expMaxReg, u0, maxExpAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::DataCopyUnAlign(expReg, u0, maxExpAddr + expOffset);
-            AscendC::MicroAPI::Max(expReg, expMaxReg, expReg, mask);
-            AscendC::MicroAPI::Copy<calcTypeInt, AscendC::MicroAPI::MaskMergeMode::MERGING>(expMaxReg, expReg, mask);
-            for (uint16_t i = 0; i < loopSize; i++) {
-                AscendC::MicroAPI::DataCopy(maxExpAddr, expMaxReg, pnumMask);
-                AscendC::MicroAPI::LocalMemBar<
-                    AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-                expOffset /= DIGIT_TWO;
-                maskNum = expOffset;
-                mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-                AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr);
-                AscendC::MicroAPI::DataCopyUnAlign(expMaxReg, u0, maxExpAddr);
-                AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
-                AscendC::MicroAPI::DataCopyUnAlign(expReg, u0, maxExpAddr + expOffset);
-                AscendC::MicroAPI::Max(expMaxReg, expMaxReg, expReg, mask);
-            }
-            maskNum = static_cast<uint32_t>(dataLen);
-            mask = AscendC::MicroAPI::UpdateMask<calcTypeInt>(maskNum);
-            AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
+            FindMaxAcrossRows(xAddr, xReg, expMaxReg, expReg, infForXReg, pnumMask, tailPnumMask, params);
+            BinarySearchReduce(maxExpAddr, expMaxReg, expReg, pnumMask, u0, params.loopSize, params.expOffset,
+                params.dataLenSingleLoop);
+
+            // Extract exponent (MODE_ZERO-specific)
+            Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
             if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
-                AscendC::MicroAPI::Select<calcTypeInt>(expMaxReg, fp4MaxExpReg, expMaxReg, invalidDataMask);
-                AscendC::MicroAPI::Sub(expMaxReg, expMaxReg, fp4MaxExpReg, mask);
+                Reg::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
+                Reg::Select<calcTypeInt>(expMaxReg, fp4MaxExpReg, expMaxReg, invalidDataMask);
+                Reg::Sub(expMaxReg, expMaxReg, fp4MaxExpReg, mask);
             }
         }
-        AscendC::MicroAPI::ShiftRights(mxScaleReg, expMaxReg, this->shrNum_, mask);
-        AscendC::MicroAPI::Select<calcTypeInt>(mxScaleReg, mxScaleReg, fp8NanRegTensor, infMask);
-        if constexpr (IsSame<T, half>::value) {
-            AscendC::MicroAPI::Pack(fp16MxScale, mxScaleReg);
-            AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
+
+        // Common: Compute mxScale from expMaxReg
+        Reg::ShiftRights(mxScaleReg, expMaxReg, this->shrNum_, mask);
+        Reg::Select<calcTypeInt>(mxScaleReg, mxScaleReg, fp8Nan, infMask);
+        Reg::Select<calcTypeInt>(mxScaleReg, mxScaleReg, zeroReg, zeroMask);
+        if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
+            Reg::Pack(fp16MxScale, mxScaleReg);
+            Reg::Pack(mxScale, fp16MxScale);
         } else {
-            AscendC::MicroAPI::Pack(mxScale, mxScaleReg);
+            Reg::Pack(mxScale, mxScaleReg);
         }
-        AscendC::MicroAPI::DataCopyUnAlign(mxScaleAddr, mxScale, u1, dataLen);
-        AscendC::MicroAPI::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+        Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, dataLen);
+        Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
 
-        // 求1/scale
-        AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMaxReg, zeroReg, mask);
-        AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMaxReg, biasRegTensor, mask);
-        AscendC::MicroAPI::Sub(scaleReprocal, biasRegTensor, expMaxReg, mask);
-        AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-        AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, scaleReprocal, zeroReg, zeroMask);
-        AscendC::MicroAPI::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+        // Common: Compute 1/scale
+        Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMaxReg, zeroReg, mask);
+        Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMaxReg, bias, mask);
+        Reg::Sub(scaleReprocal, bias, expMaxReg, mask);
+        Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
+        Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, zeroReg, zeroMask);
+        Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
 
-        auto scaleAddr = maxExpAddr;
-        for (uint16_t i = 0; i < rowsSingleLoop; i++) {
-            AscendC::MicroAPI::DataCopyUnAlign(scaleAddr, scaleReprocal, u1, dataLen);
-            AscendC::MicroAPI::DataCopyUnAlignPost(scaleAddr, u1, 0);
-        }
-        AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-        AscendC::MicroAPI::DataCopy(scaleReprocal, maxExpAddr);
-
-        // 求data value
-        for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-            this->template LoadData<calcType>(xAddr, i * dataLenSingleLoop, xReg, pnumMask);
-            CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, infForXReg, out, pnumMask);
-            auto addr = yAddr + (i * dataLenSingleLoop) / DIGIT_TWO;
-            AscendC::MicroAPI::DataCopyUnAlign(addr, out, u1, dataLenSingleLoop / DIGIT_TWO);
-            AscendC::MicroAPI::DataCopyUnAlignPost(addr, u1, 0);
-        }
-        this->template LoadData<calcType>(xAddr, (regLoop - 1) * dataLenSingleLoop, xReg, tailPnumMask);
-        CalcElement<roundMode, U, calcType, calcTypeInt>(xReg, scaleReprocal, infForXReg, out, tailPnumMask);
-        auto addr = yAddr + ((regLoop - 1) * dataLenSingleLoop) / DIGIT_TWO;
-        AscendC::MicroAPI::DataCopyUnAlign(addr, out, u1, dataLenTailLoop / DIGIT_TWO);
-        AscendC::MicroAPI::DataCopyUnAlignPost(addr, u1, 0);
+        StoreAndReloadScale(maxExpAddr, scaleReprocal, u1, params.rowsSingleLoop, dataLen);
+        OutputDataLoop<roundMode>(xAddr, yAddr, xReg, scaleReprocal, infForXReg, out, u1, params, pnumMask,
+            tailPnumMask);
     }
 }
 
