@@ -84,9 +84,13 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::Init(GM_ADD
     {
         pipe->InitBuffer(maskBuf, this->tileDataNum * sizeof(uint8_t));
     }
-    if constexpr ( IsSameType<TYPE_X, int8_t>::value || IsSameType<TYPE_X, uint8_t>::value || IsSameType<TYPE_X, int16_t>::value)
+    if constexpr ( IsSameType<TYPE_X, int8_t>::value || IsSameType<TYPE_X, uint8_t>::value)
     {
         pipe->InitBuffer(castBuf, this->tileDataNum * sizeof(half));
+    }
+    if constexpr ( IsSameType<TYPE_X, int16_t>::value)
+    {
+        pipe->InitBuffer(castBuf, this->tileDataNum * sizeof(float));
     }
     if constexpr ( IsSameType<TYPE_X, double>::value)
     {
@@ -133,7 +137,7 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         Mul(xLocal, xLocal, assist1Local, this->processDataNum);
         Add(yLocal, xLocal, assist2Local, this->processDataNum);
     }
-    else if constexpr ( IsSameType<TYPE_X, int8_t>::value || IsSameType<TYPE_X, uint8_t>::value || IsSameType<TYPE_X, int16_t>::value)
+    else if constexpr ( IsSameType<TYPE_X, int8_t>::value || IsSameType<TYPE_X, uint8_t>::value)
     {
         auto castLocal = castBuf.Get<half>();
         auto yLocalHalf = xLocal.template ReinterpretCast<half>();
@@ -143,6 +147,17 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         Cast(castLocal, assist2Local, RoundMode::CAST_NONE, this->processDataNum);
         Add(yLocalHalf, yLocalHalf, castLocal, this->processDataNum);
         Cast(yLocal, yLocalHalf, RoundMode::CAST_RINT, this->processDataNum);
+    }
+    else if constexpr ( IsSameType<TYPE_X, int16_t>::value)
+    {
+        auto castLocal = castBuf.Get<float>();
+        auto yLocalFp = xLocal.template ReinterpretCast<float>();
+        Cast(castLocal, xLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Cast(yLocalFp, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
+        Mul(yLocalFp, yLocalFp, castLocal, this->processDataNum);
+        Cast(castLocal, assist2Local, RoundMode::CAST_NONE, this->processDataNum);
+        Add(yLocalFp, yLocalFp, castLocal, this->processDataNum);
+        Cast(yLocal, yLocalFp, RoundMode::CAST_RINT, this->processDataNum);
     }
     else if constexpr ( IsSameType<TYPE_X, double>::value)
     {
