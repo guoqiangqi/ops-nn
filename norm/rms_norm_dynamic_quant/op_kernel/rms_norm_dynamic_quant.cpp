@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_quant.cpp
+ * \file rms_norm_dynamic_quant.cpp
  * \brief
  */
 #include "rms_norm_dynamic_quant_normal_kernel.h"
