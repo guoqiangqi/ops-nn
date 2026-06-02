@@ -53,7 +53,7 @@ aclnnStatus aclnnEluV2(
 | ------------- | ----- | ------------------------------------------------------------------ |
 | workspace     | 输入    | 在Device侧申请的workspace内存地址                                           |
 | workspaceSize | 输入    | 在Device侧申请的workspace大小，由第一段接口aclnnEluV2GetWorkspaceSize获取 |
-| executor      | 输入    | op执行器，包含了算子计算流程，由第一段接口 aclnnEluV2WorkspaceSize 获取  |
+| executor      | 输入    | op执行器，包含了算子计算流程，由第一段接口 aclnnEluV2GetWorkspaceSize 获取  |
 | stream        | 输入    | 指定执行任务的Stream流                                                     |
 
 ## 返回值
