@@ -32,6 +32,51 @@ using namespace optiling::matmul_v3_advanced;
 
 constexpr uint64_t ONE_BATCH_DIM = 1UL;
 
+static inline ge::graphStatus TBMMCheckNotNull(const gert::TilingContext* context)
+{
+    auto attrs = context->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const gert::ContinuousVector *aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(0);
+    const gert::ContinuousVector *bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(1);
+    const gert::ContinuousVector *yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, aPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, bPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yPermList);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, aPermList->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, bPermList->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yPermList->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(0));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(1));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(1));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
+    if (attrs->GetAttrNum() >= HF32_ATTR_NUM) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
+    }
+    if (attrs->GetAttrNum() >= ATTR_NUM) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static inline ge::graphStatus TBMMCheckPermAndShapeDim(const gert::TilingContext& context, const char* opName)
+{
+    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
+    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
+    const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
+    OP_TILING_CHECK((aShape.GetDimNum() != ALLOW_DIM) || (bShape.GetDimNum() != ALLOW_DIM) ||
+                        (cShape.GetDimNum() != ALLOW_DIM),
+                    CUBE_INNER_ERR_REPORT(opName, "invalid input/output dim num"), return ge::GRAPH_FAILED);
+    auto attrs = context.GetAttrs();
+    OP_TILING_CHECK(attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetSize() != ALLOW_DIM,
+                    CUBE_INNER_ERR_REPORT(opName, "aPermList size is not %zu", ALLOW_DIM), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetSize() != ALLOW_DIM,
+                    CUBE_INNER_ERR_REPORT(opName, "bPermList size is not %zu", ALLOW_DIM), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetSize() != ALLOW_DIM,
+                    CUBE_INNER_ERR_REPORT(opName, "yPermList size is not %zu", ALLOW_DIM), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static inline void TBMMGetFormat(const gert::TilingContext &context, MatMulV3Args &args)
 {
     ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
@@ -49,7 +94,7 @@ static inline void TBMMGetDtype(const gert::TilingContext &context, MatMulV3Args
     args.cType = context.GetOutputDesc(0)->GetDataType();
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
-    if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
+    if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) { 
         args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(HF32_ATTR_INDEX);
     }
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
@@ -115,23 +160,16 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
                                 const gert::ContinuousVector *aPermList, const gert::ContinuousVector *bPermList,
                                 MatMulV3Args &args)
 {
-    int64_t m = aShape[M_IDX];
-    int64_t kA = aShape[KA_IDX];
-    int64_t kB = bShape[KB_IDX];
-    int64_t n = bShape[N_IDX];
+    const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
+    int64_t m = aShape[aPerm[M_IDX]];
+    int64_t kA = aShape[aPerm[KA_IDX]];
+    args.isATrans = aPerm[M_IDX] > aPerm[KA_IDX];
 
-    if(aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
-        m = aShape[aPerm[M_IDX]];
-        kA = aShape[aPerm[KA_IDX]];
-        args.isATrans = aPerm[M_IDX] > aPerm[KA_IDX];
-    }
-    if(bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
-        kB = bShape[bPerm[KB_IDX]];
-        n = bShape[bPerm[N_IDX]];
-        args.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
-    }
+    const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    int64_t kB = bShape[bPerm[KB_IDX]];
+    int64_t n = bShape[bPerm[N_IDX]];
+    args.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
+
     if (kA != kB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
@@ -217,7 +255,7 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     OP_TILING_CHECK((TBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
-    if (aPermList != nullptr && attrs->GetAttrNum() >= ATTR_NUM) {
+    if (attrs->GetAttrNum() >= ATTR_NUM) {
         uint32_t batchSplitFactor = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         bool batchSplitFactorPermCheck =
             aShape[static_cast<const int64_t*>(aPermList->GetData())[0]] % batchSplitFactor == 0;
@@ -234,7 +272,6 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     return ge::GRAPH_SUCCESS;
 }
 }
-
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 
@@ -298,15 +335,12 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
 
 ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
 {
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    size_t idx = 0;
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(idx));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(idx));
-    idx++;
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(idx));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(idx));
-    idx++;
+    if (TBMMCheckNotNull(context_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (TBMMCheckPermAndShapeDim(*context_, args_.opName) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args_.opName, "bias", "", Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str());
@@ -318,13 +352,6 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
         OP_TILING_CHECK((CheckScale(shape_scale) != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "scale condition not satisfied"), return ge::GRAPH_FAILED);
     }
-    if (attrs->GetAttrNum() >= HF32_ATTR_NUM) {
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
-    }
-    if (attrs->GetAttrNum() >= ATTR_NUM) {
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
-    }
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -372,16 +399,10 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
     const gert::ContinuousVector *aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector *bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
 
-    uint64_t batchA = static_cast<uint64_t>(aShape[BATCH_IDX]);
-    uint64_t batchB = static_cast<uint64_t>(bShape[BATCH_IDX]);
-    if (aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
-        batchA = aShape[aPerm[BATCH_IDX]];
-    }
-    if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
-        batchB = bShape[bPerm[BATCH_IDX]];
-    }
+    const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
+    uint64_t batchA = aShape[aPerm[BATCH_IDX]];
+    const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    uint64_t batchB = bShape[bPerm[BATCH_IDX]];
     if (batchA != batchB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
