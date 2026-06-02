@@ -78,7 +78,8 @@ struct MaxPool3DWithArgmaxV2NcTransposeSplitInfo {
     int64_t maxValueBufferSize = 0;
     int64_t argmaxBufferSize = 0;
     int64_t totalBufferSize = 0;
-    int64_t transIndexBufferSize = 0;
+    int64_t deltaIndexBufferSize = 0;
+    int64_t castBufferSize = 0;
 };
 
 class MaxPool3DWithArgmaxV2NcTransposeTiling : public MaxPool3DWithArgmaxV2BaseTiling
@@ -113,6 +114,9 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus ParseKernelStrideAttrs(const gert::RuntimeAttrs* runtimeAttrs);
+    ge::graphStatus ParsePadDilationAttrs(const gert::RuntimeAttrs* runtimeAttrs);
+    ge::graphStatus ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs);
 
     MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* tilingData_ =
         context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData>();
