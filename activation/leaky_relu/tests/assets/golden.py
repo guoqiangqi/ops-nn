@@ -32,7 +32,7 @@ def leaky_relu_golden(x, *, negative_slope=0, **kwargs):
     x_dtype = x.dtype
     if "float16" in x_dtype.name:
         x = x.astype("float32")
-    x0_r = np.where(x >= 0, 1, 0).astype(x.dtype)
+    x0_r = np.where(x > 0, 1, 0).astype(x.dtype)
     return (
         x * (np.abs(x0_r - 1) * np.array([negative_slope], dtype=x.dtype) + x0_r)
     ).astype(x_dtype, copy=False)
