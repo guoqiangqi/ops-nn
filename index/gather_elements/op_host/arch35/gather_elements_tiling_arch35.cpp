@@ -14,6 +14,7 @@
  */
 
 #include "gather_elements_tiling_arch35.h"
+#include "log/log.h"
 #include "platform/platform_info.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"

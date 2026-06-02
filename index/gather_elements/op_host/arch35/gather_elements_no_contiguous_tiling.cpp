@@ -14,6 +14,7 @@
  */
 
 #include "gather_elements_no_contiguous_tiling.h"
+#include "log/log.h"
 #include "platform/platform_info.h"
 #include "gather_elements_tiling.h"
 #include "util/math_util.h"

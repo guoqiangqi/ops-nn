@@ -146,14 +146,14 @@ ge::graphStatus UnsortedSegmentSumBaseTiling::CheckInputDtype()
         dataTypeIter == dataTypeMap.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context_->GetNodeName(), "data", 
-            ge::TypeUtils::DataTypeToString(dataDtypePtr->GetDataType()).GetString(),
+            ge::TypeUtils::DataTypeToString(dataDtypePtr->GetDataType()).GetString().c_str(),
             "supported dtype list is [DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT64, DT_UINT32, DT_UINT64]"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         indexTypeIter == indexTypeMap.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context_->GetNodeName(), "segment_ids",
-            ge::TypeUtils::DataTypeToString(segmentIdsDtypePtr->GetDataType()).GetString(),
+            ge::TypeUtils::DataTypeToString(segmentIdsDtypePtr->GetDataType()).GetString().c_str(),
             "supported dtype list is [DT_INT32, DT_INT64]"),
         return ge::GRAPH_FAILED);
 
@@ -201,7 +201,7 @@ ge::graphStatus UnsortedSegmentSumBaseTiling::GetShapeAttrsInfo()
         numSegmentsShape.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
             context_->GetNodeName(), "num_segments",
-            numSegmentsShape.GetDimNum(), 1),
+            std::to_string(numSegmentsShape.GetDimNum()).c_str(), "1"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(

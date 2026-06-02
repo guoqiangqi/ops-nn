@@ -13,6 +13,7 @@
  * \brief
  */
 #include "gather_elements_tiling.h"
+#include "log/log.h"
 #include "gather_elements_tiling_arch35.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"

@@ -13,6 +13,7 @@
  */
 
 #include "util/platform_util.h"
+#include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
 #include "index/index_put_with_sort_v2/op_kernel/arch35/index_put_with_sort_v2_struct.h"
@@ -51,7 +52,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapeAllPositive(gert::Shape& sha
         OP_CHECK_IF(
             shape.GetDim(i) <= 0,
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "input",
-                                            shape.GetDim(i), "dimension value must be greater than 0"),
+                                            std::to_string(shape.GetDim(i)).c_str(), "dimension value must be greater than 0"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -62,14 +63,14 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
     OP_CHECK_IF(
         shape0.GetDimNum() != shape1.GetDimNum(),
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
-                                        shape0.GetDimNum(), "dimNum of both parameters must be equal"),
+                                        std::to_string(shape0.GetDimNum()).c_str(), "dimNum of both parameters must be equal"),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < shape0.GetDimNum(); i++) {
         OP_CHECK_IF(
             shape0.GetDim(i) != shape1.GetDim(i),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
-                                            shape0.GetDim(i), "dimension values must be equal"),
+                                            std::to_string(shape0.GetDim(i)).c_str(), "dimension values must be equal"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -406,7 +407,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
     CalcThreadNum();
     if (indexedThreadNum_ <= 0 || nonIndexedThreadNum_ <= 0) {
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "ThreadNum",
-                                  std::to_string(indexedThreadNum_) + ", " + std::to_string(nonIndexedThreadNum_),
+                                  (std::to_string(indexedThreadNum_) + ", " + std::to_string(nonIndexedThreadNum_)).c_str(),
                                   "> 0");
         return ge::GRAPH_FAILED;
     }

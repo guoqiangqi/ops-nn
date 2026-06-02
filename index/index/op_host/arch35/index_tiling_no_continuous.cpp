@@ -144,7 +144,7 @@ ge::graphStatus IndexNonContinuousTiling::GetTensorInfo(gert::Shape &shape, gert
     }
     std::string info = isOut ? "output" : "input";
     OP_CHECK_IF(shape.GetDimNum() != stride.GetDimNum(),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), info.c_str(), shape.GetDimNum(), 
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), info.c_str(), std::to_string(shape.GetDimNum()).c_str(), 
             ("should be equal to stride's dimNum " + std::to_string(stride.GetDimNum())).c_str()),
         return ge::GRAPH_FAILED); 
     return ge::GRAPH_SUCCESS;

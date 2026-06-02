@@ -55,7 +55,7 @@ static graphStatus InferShape4UnsortedSegment(gert::InferShapeContext* context) 
 OP_CHECK_IF(num_segments_tensor->GetShapeSize() > 1,
             OP_LOGE_FOR_INVALID_LISTSIZE(
                 context->GetNodeName(), "num_segments",
-                num_segments_tensor->GetShapeSize(), 1),
+                std::to_string(num_segments_tensor->GetShapeSize()).c_str(), "1"),
             return ge::GRAPH_FAILED);
 
   // dynamic shape is -2
