@@ -39,21 +39,14 @@ static const char* REDUCTION_MEAN = "mean";
 static const char* REDUCTION_SUM = "sum";
 static const char* REDUCTION_BATCHMEAN = "batchmean";
 
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const inline std::initializer_list<DataType>& GetSupportDtypeList(SocVersion socVersion)
+static const inline std::initializer_list<DataType>& GetSupportDtypeList()
 {
     static const std::initializer_list<DataType> emptyDtypes = {};
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    if (socVersion == SocVersion::ASCEND910 || socVersion == SocVersion::ASCEND310P) {
-        return ASCEND910_DTYPE_SUPPORT_LIST;
     }
     return emptyDtypes;
 }
@@ -61,8 +54,7 @@ static const inline std::initializer_list<DataType>& GetSupportDtypeList(SocVers
 static bool CheckDtypeValid(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* out)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    const auto& supportList = GetSupportDtypeList(socVersion);
+    const auto& supportList = GetSupportDtypeList();
 
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     // 检查gradOutput的数据类型是否在支持列表内
@@ -111,7 +103,7 @@ static aclnnStatus CheckParams(
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输出输出shape
+    // 3. 检查输入输出shape
     CHECK_RET(CheckShape(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;

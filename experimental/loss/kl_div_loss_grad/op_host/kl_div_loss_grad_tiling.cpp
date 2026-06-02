@@ -26,8 +26,6 @@ namespace optiling {
 
 struct KlDivLossGradCompileInfo {};
 
-constexpr uint32_t BLOCK_SIZE = 32;
-
 enum Reduction {
     NONE,
     MEAN,
@@ -154,8 +152,9 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     // 4、计算Tiling切分信息
+    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     int64_t inputTypeLength = (inputType == ge::DT_FLOAT) ? 4 : 2;
-    int64_t blockElemNum = BLOCK_SIZE / inputTypeLength;
+    int64_t blockElemNum = ubBlockSize / inputTypeLength;
 
     int64_t ubTileNum;
     if (gradNum != 1) {
@@ -163,7 +162,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     } else {
         ubTileNum = (inputTypeLength == 2) ? 8 : 4;
     }
-    int64_t ubBlockNum = Ops::Base::FloorDiv(ubSize, static_cast<uint64_t>(BLOCK_SIZE));
+    int64_t ubBlockNum = Ops::Base::FloorDiv(ubSize, static_cast<uint64_t>(ubBlockSize));
     int64_t tileBlockNum = Ops::Base::FloorDiv(ubBlockNum, ubTileNum);
     OP_CHECK_IF(tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
 

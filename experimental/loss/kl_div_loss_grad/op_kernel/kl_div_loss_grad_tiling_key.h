@@ -19,17 +19,9 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 /* 模板参数 */
-ASCENDC_TPL_ARGS_DECL(klDivLossGrad,
-ASCENDC_TPL_BOOL_DECL(logTarget, 0, 1),
-ASCENDC_TPL_BOOL_DECL(broadcast, 0, 1),
-);
+ASCENDC_TPL_ARGS_DECL(klDivLossGrad, ASCENDC_TPL_BOOL_DECL(logTarget, 0, 1), ASCENDC_TPL_BOOL_DECL(broadcast, 0, 1), );
 
 /* 模板参数组合 */
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-    ASCENDC_TPL_BOOL_SEL(logTarget, 0, 1),
-    ASCENDC_TPL_BOOL_SEL(broadcast, 0, 1)
-    ),
-);
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_BOOL_SEL(logTarget, 0, 1), ASCENDC_TPL_BOOL_SEL(broadcast, 0, 1)), );
 
 #endif

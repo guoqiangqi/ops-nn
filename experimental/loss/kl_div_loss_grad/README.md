@@ -30,6 +30,7 @@
 | aclnn接口  | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
 
 ## 贡献说明
+
 | 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
 | ---- | ---- | ---- | ---- | ---- |
 | 韩智惟 | 北京交通大学-赵宏智老师团队 | KlDivLossGrad | 2026/05/28 | KlDivLossGrad算子适配开源仓 |

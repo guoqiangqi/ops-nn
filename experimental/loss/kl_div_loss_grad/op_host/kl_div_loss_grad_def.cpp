@@ -28,12 +28,7 @@ public:
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
         this->Attr("log_target").AttrType(OPTIONAL).Bool(false);
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "kl_div_loss_grad");
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 OP_ADD(KlDivLossGrad);
