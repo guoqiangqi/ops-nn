@@ -38,4 +38,4 @@ $$
 
 | 调用方式    | 样例代码                                                                                 | 说明                                                                             |
 | ------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| aclnn调用 | <a href="./examples/test_aclnn_elu_v2.cpp">test_aclnn_elu_v2.cpp</a> | 参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。 |
+| aclnn调用 | <a href="./examples/test_aclnn_elu_v2.cpp">test_aclnn_elu_v2.cpp</a> | 通过[aclnnEluV2](docs/aclnnEluV2.md)接口方式调用EluV2算子。 |
