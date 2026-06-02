@@ -231,7 +231,7 @@ static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMNK &gr
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "groupSizeK", std::to_string(groupSizeMnk.k).c_str(),
-            "when the quantization mode is A4W4 pertoken-pergroup non-symmetric, groupSizeK must be 256");
+            "in A4W4 pertoken-pergroup non-symmetric scenario, groupSizeK must be 256");
         return false;
     }
     return true;
@@ -362,7 +362,7 @@ bool QuantMatmulChecker::IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) c
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors_);
     if (bias != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias", "not null",
-            "when the quantization mode is A4W4 pergroup non-symmetric, bias must be null");
+            "in A4W4 pergroup non-symmetric scenario, bias must be null");
         return false;
     }
 
@@ -936,39 +936,39 @@ bool QuantMatmulChecker::CheckShapeInt4() const
     if (!IsAligned<int64_t>(x1KDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim_).c_str(),
-            "when the quantization mode is A4W4, the K dimension of x1 must be positive and even");
+            "in A4W4 scenario, the K dimension of x1 must be positive and even");
         return false;
     }
     if (transposeX2_ && !IsAligned<int64_t>(x2KDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2KDim_).c_str(),
-            "when the quantization mode is A4W4 and transposeX2 is true, the K dimension of x2 must be positive and even");
+            "in A4W4 scenario and transposeX2 is true, the K dimension of x2 must be positive and even");
         return false;
     }
     if (!transposeX2_ && !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim_).c_str(),
-            "when the quantization mode is A4W4 and transposeX2 is false, the N dimension of x2 must be positive and even");
+            "in A4W4 scenario and transposeX2 is false, the N dimension of x2 must be positive and even");
         return false;
     }
     if (transposeX1_) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1", transposeX1_ ? "true" : "false",
-            "when the quantization mode is A4W4, transposeX1 must be false");
+            "in A4W4 scenario, transposeX1 must be false");
         return false;
     }
     if (x2_->GetViewShape().GetDimNum() != X2_FIXED_DIM_NUM_A4W4) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2",
             FormatString("%zuD", x2_->GetViewShape().GetDimNum()).c_str(),
-            "when the quantization mode is A4W4, the shape dim of x2 must be 2D");
+            "in A4W4 scenario, the shape dim of x2 must be 2D");
         return false;
     }
     if (bias_ != nullptr && bias_->GetViewShape().GetDimNum() != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
             FormatString("%zuD", bias_->GetViewShape().GetDimNum()).c_str(),
-            "when the quantization mode is A4W4, the shape dim of bias must be 1D");
+            "in A4W4 scenario, the shape dim of bias must be 1D");
         return false;
     }
     return true;
@@ -1109,18 +1109,18 @@ bool QuantMatmulChecker::CheckFormatInt4() const
     if (x1_->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", op::ToString(x1_->GetStorageFormat()).GetString(),
-            "when the quantization mode is A4W4, the format of x1 must be ND");
+            "in A4W4 scenario, the format of x1 must be ND");
         return false;
     }
     if (isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
-            "when the quantization mode is A4W4 and weight_nz_flag is true, the format of x2 must be FRACTAL_NZ");
+            "in A4W4 scenario and weight_nz_flag is true, the format of x2 must be FRACTAL_NZ");
         return false;
     } else if (!isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
-            "when the quantization mode is A4W4, the format of x2 must be ND");
+            "in A4W4 scenario, the format of x2 must be ND");
         return false;
     }
     return true;
@@ -1329,13 +1329,13 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
                 op::ToString(x2_->GetDataType()).GetString()).c_str(),
-            "when the quantization mode is A4W4, the dtypes of x1 and x2 must be INT4");
+            "in A4W4 scenario, the dtypes of x1 and x2 must be INT4");
         return false;
     }
     if (x2Scale_->GetDataType() != op::DataType::DT_UINT64 && x2Scale_->GetDataType() != op::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            FormatString("when the quantization mode is A4W4 and %s is null, the dtype of %s must be UINT64 or INT64",
+            FormatString("in A4W4 scenario and %s is null, the dtype of %s must be UINT64 or INT64",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
@@ -1343,7 +1343,7 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(BIAS_NAME, interfaceType_).c_str(),
             op::ToString(bias_->GetDataType()).GetString(),
-            FormatString("when the quantization mode is A4W4 and %s is null, the dtype of bias must be INT32",
+            FormatString("in A4W4 scenario and %s is null, the dtype of bias must be INT32",
                 GetX1ScaleName().c_str()).c_str());
         return false;
     }
@@ -1351,7 +1351,7 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetInputName(OUT_NAME, interfaceType_).c_str(),
             op::ToString(out_->GetDataType()).GetString(),
-            "when the quantization mode is A4W4, the dtype of out must be FLOAT16 or BFLOAT16");
+            "in A4W4 scenario, the dtype of out must be FLOAT16 or BFLOAT16");
         return false;
     }
     return true;
@@ -1564,7 +1564,7 @@ bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "transposeX1, transposeX2",
             FormatString("%s, %s", transposeX1_ ? "true" : "false", transposeX2_ ? "true" : "false").c_str(),
-            "when the quantization mode is A4W4, transposeX1 must be false and transposeX2 must be true");
+            "in A4W4 scenario, transposeX1 must be false and transposeX2 must be true");
         return false;
     }
     return true;
