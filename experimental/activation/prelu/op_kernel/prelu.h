@@ -697,11 +697,13 @@ __aicore__ inline void Prelu<T>::LoadChannelWeight(int64_t channelIdx)
 template <typename T>
 __aicore__ inline void Prelu<T>::ProcessScalar()
 {
+    uint32_t alignElements = static_cast<uint32_t>(32U / sizeof(T));
     int64_t tileNum = (blockLength + ubLength - 1) / ubLength;
     for (int64_t i = 0; i < tileNum; ++i) {
         uint32_t currentNum = static_cast<uint32_t>((i == tileNum - 1) ? (blockLength - i * ubLength) : ubLength);
-        CopyIn(i, currentNum);
-        Compute(currentNum);
+        uint32_t computeLen = AlignUp(currentNum, alignElements);
+        CopyInByOffset(i * ubLength, currentNum, computeLen);
+        Compute(computeLen);
         CopyOut(i, currentNum);
     }
 }
