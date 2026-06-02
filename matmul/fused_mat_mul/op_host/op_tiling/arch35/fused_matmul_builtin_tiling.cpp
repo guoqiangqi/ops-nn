@@ -169,64 +169,77 @@ ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatM
     return ge::GRAPH_FAILED;
 }
 
+ge::graphStatus CheckX3Shape(const gert::TilingContext& context, MatMulV3Args& args)
+{
+    if (!args.hasX3Input) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
+    const size_t x3DimNum = x3Shape.GetDimNum();
+    if (x3DimNum < NUM_TWO || x3DimNum > NUM_THREE) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            args.opName, "x3", Ops::NN::FormatString("%zu", x3DimNum).c_str(),
+            Ops::NN::FormatString("The shape dim of %s must be within the range %s", "x3", "{2, 3}").c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (x3Shape[x3DimNum - NUM_TWO] != static_cast<int64_t>(args.mValue) ||
+        x3Shape[x3DimNum - 1] != static_cast<int64_t>(args.nValue)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
+            Ops::NN::FormatString(
+                "%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)", "Shape[-2]",
+                 "x3", "Shape[-2]", "y", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "y", args.nValue)
+                .c_str());
+        return ge::GRAPH_FAILED;
+    }
+    // 仅支持x3的batch 1D
+    if (x3DimNum == NUM_THREE) {
+        if (x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
+                Ops::NN::FormatString(
+                    "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, y")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+        args.batchX3 = x3Shape[0];
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV3Args& args)
+{
+    if (!args.hasBias) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const gert::Shape& biasShape = context.GetInputShape(INPUT_BIAS_IDX)->GetOriginShape();
+    const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
+    const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
+    const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
+    if (biasValue != nOriValue) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
+            Ops::NN::FormatString(
+                "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y", nOriValue)
+                .c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus OpSpecificCheck(
     const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-
-    // check x3 shape
-    if (args.hasX3Input) {
-        const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
-        const size_t x3DimNum = x3Shape.GetDimNum();
-        if (x3DimNum < NUM_TWO || x3DimNum > NUM_THREE) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                args.opName, "x3", Ops::NN::FormatString("%zu", x3DimNum).c_str(),
-                Ops::NN::FormatString("The shape dim of %s must be within the range %s", "x3", "{2, 3}").c_str());
-            return ge::GRAPH_FAILED;
-        }
-        if (x3Shape[x3DimNum - NUM_TWO] != static_cast<int64_t>(args.mValue) ||
-            x3Shape[x3DimNum - 1] != static_cast<int64_t>(args.nValue)) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
-                Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)", "Shape[-2]",
-                    "x3", "Shape[-2]", "y", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "y", args.nValue)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-        // 仅支持x3的batch 1D
-        if (x3DimNum == NUM_THREE) {
-            if (x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC)) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
-                    Ops::NN::FormatString(
-                        "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, y")
-                        .c_str());
-                return ge::GRAPH_FAILED;
-            }
-            args.batchX3 = x3Shape[0];
-        }
+    if (CheckX3Shape(context, args) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckBiasShape(context, args) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
-    // check bias
-    if (args.hasBias) {
-        const gert::Shape& biasShape = context.GetInputShape(INPUT_BIAS_IDX)->GetOriginShape();
-        const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
-        const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
-        const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
-        if (biasValue != nOriValue) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-                Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y", nOriValue)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    // dtype check
     return IsValidDtype(context, args, npuArch);
 }
 } // namespace
