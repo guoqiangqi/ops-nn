@@ -131,8 +131,7 @@ public:
     {
         UpdateAivBasicIndex();
         UpdateAivBasicBlock();
-
-        for (uint64_t index = 0; index < aivMte2Num_; ++index) {
+        for (uint64_t index = 0; index < aivMte2Num_; index++) {
             UpdateAivParams(index);
             LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
             DataCopyExtParams dataCopyExtParams{static_cast<uint16_t>(copyGm2UbParams_.kCnt),
@@ -185,8 +184,7 @@ public:
                         uint64_t srcOffset = row * aivParams_.curAlignedNInAiv;
                         uint64_t dstOffset = copyUb2GmParams_.offsetCGm + row * n_;
                         DataCopyExtParams singleRowParams{1,
-                            static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
-                            0, 0, 0};
+                            static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)), 0, 0, 0};
                         DataCopyPad<OutType>(cGlobal_[dstOffset], ubCastDst[srcOffset], singleRowParams);
                     }
                 } else {
@@ -246,34 +244,6 @@ public:
         }
     }
 
-    __aicore__ inline void UpdateAivBasicIndex()
-    {
-        uint64_t newBlockIdx = AscendC::GetBlockIdx() / (AscendC::GetTaskRation() * kCnt_);
-
-        aivParams_.kCntIndex = AscendC::GetBlockIdx() % (AscendC::GetTaskRation() * kCnt_);
-        aivParams_.bCntIndex = newBlockIdx / (mCnt_ * nCnt_);
-        aivParams_.indexParams = newBlockIdx;
-        uint64_t mnIndex =
-            (aivParams_.indexParams + (bCnt_ * mCnt_ * nCnt_ - bCnt_ * mCnt_ * nCnt_ % usedCoreNum_)) % (mCnt_ * nCnt_);
-        uint64_t mainWindow = AscendC::Std::min(MAIN_WINDOW, mCnt_);
-        uint64_t mainRow = mCnt_ / mainWindow - 1UL;
-        uint64_t tailWindow = mCnt_ - mainRow * mainWindow;
-        uint64_t rowIdx = mnIndex / nCnt_ / mainWindow;
-
-        if (rowIdx < mainRow) {
-            aivParams_.mCntIndex = rowIdx * mainWindow + mnIndex % mainWindow;
-            aivParams_.nCntIndex = (mnIndex / mainWindow) % nCnt_;
-        } else {
-            rowIdx = mainRow;
-            uint64_t tailIndex = mnIndex - mainRow * mainWindow * nCnt_;
-            aivParams_.mCntIndex = mainRow * mainWindow + tailIndex % tailWindow;
-            aivParams_.nCntIndex = (tailIndex / tailWindow) % nCnt_;
-        }
-        if (rowIdx % NUM_TWO != 0UL) {
-            aivParams_.nCntIndex = nCnt_ - aivParams_.nCntIndex - 1UL;
-        }
-    }
-
     __aicore__ inline void UpdateAivBasicBlock()
     {
         if (round_ < NUM_TWO) {
@@ -288,6 +258,32 @@ public:
         }
     }
 
+    __aicore__ inline void UpdateAivBasicIndex()
+    {
+        uint64_t newBlockIdx = AscendC::GetBlockIdx() / (AscendC::GetTaskRation() * kCnt_);
+        aivParams_.kCntIndex = AscendC::GetBlockIdx() % (AscendC::GetTaskRation() * kCnt_);
+        aivParams_.indexParams = newBlockIdx;
+        aivParams_.bCntIndex = newBlockIdx / (mCnt_ * nCnt_);
+        uint64_t mnIndex =
+            (aivParams_.indexParams + (bCnt_ * mCnt_ * nCnt_ - bCnt_ * mCnt_ * nCnt_ % usedCoreNum_)) % (mCnt_ * nCnt_);
+        uint64_t mainWindow = AscendC::Std::min(MAIN_WINDOW, mCnt_);
+        uint64_t mainRow = mainWindow == 0 ? 0 : mCnt_ / mainWindow - 1UL;
+        uint64_t rowIdx = mainWindow == 0 ? 0 : mnIndex / nCnt_ / mainWindow;
+        uint64_t tailWindow = mCnt_ - mainRow * mainWindow;
+        if (rowIdx < mainRow) {
+            aivParams_.nCntIndex = mainWindow == 0 ? 0 : (mnIndex / mainWindow) % nCnt_;
+            aivParams_.mCntIndex = mainWindow == 0 ? 0 : rowIdx * mainWindow + mnIndex % mainWindow;
+        } else {
+            rowIdx = mainRow;
+            uint64_t tailIndex = mnIndex - mainRow * mainWindow * nCnt_;
+            aivParams_.nCntIndex = (tailIndex / tailWindow) % nCnt_;
+            aivParams_.mCntIndex = mainRow * mainWindow + tailIndex % tailWindow;
+        }
+        if (rowIdx % NUM_TWO != 0UL) {
+            aivParams_.nCntIndex = nCnt_ - aivParams_.nCntIndex - 1UL;
+        }
+    }
+
     __aicore__ inline void UpdateAivParams(uint64_t index)
     {
         mBurstBase_ = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
@@ -295,22 +291,22 @@ public:
         uint64_t mBurstCnt = CeilDiv(aivParams_.curML1InAiv, mBurstBase_);
         uint64_t mBurstTail = aivParams_.curML1InAiv - (mBurstCnt - 1) * mBurstBase_;
 
-        if (aivParams_.kCntIndex >= mBurstCnt) {
-            copyGm2UbParams_.mBurstOri = 0;
-        } else {
+        if (aivParams_.kCntIndex < mBurstCnt) {
             copyGm2UbParams_.mBurstOri = (aivParams_.kCntIndex == mBurstCnt - 1) ? mBurstTail : mBurstBase_;
+        } else {
+            copyGm2UbParams_.mBurstOri = 0;
         }
 
         copyGm2UbParams_.kCnt = kCnt_;
         copyGm2UbParams_.mBurst = CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_);
-        //moving into UB.
-        copyGm2UbParams_.offsetWorkspaceGM =
-            aivParams_.indexParams * kCnt_ * BLOCK_BASE_M * BLOCK_BASE_N +
-            (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * aivParams_.curAlignedNInAiv;
         //moving out to GM.
         copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ +
                                      (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * n_ +
                                      aivParams_.bCntIndex * m_ * n_;
+        //moving into UB.
+        copyGm2UbParams_.offsetWorkspaceGM =
+            aivParams_.indexParams * kCnt_ * BLOCK_BASE_M * BLOCK_BASE_N +
+            (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * aivParams_.curAlignedNInAiv;
         uint64_t singleCnt = 1;
         if (index == singleCnt - 1) {
             copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;

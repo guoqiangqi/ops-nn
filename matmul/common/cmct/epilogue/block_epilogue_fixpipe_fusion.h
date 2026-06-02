@@ -165,14 +165,6 @@ public:
         return;
     }
 
-    __host_aicore__ static Status CanImplement(Arguments const &args)
-    {
-        if (l0M * l0N * sizeof(DataTypeIn_) > TOTAL_UB_SIZE) {
-            return Status::l1L0ErrorExceedsLimit;
-        }
-        return Status::success;
-    }
-
     __aicore__ inline auto GetTensor(uint64_t uBPingPong)
     {
         // GetTensor from ub — same layout as BlockEpilogueFixpipe
@@ -180,6 +172,14 @@ public:
         ubBaseOffset_ = ubOffset;
         ubLocalTmp_ = ubLocal_[ubOffset];
         return ubLocalTmp_;
+    }
+
+    __host_aicore__ static Status CanImplement(Arguments const &args)
+    {
+        if (l0M * l0N * sizeof(DataTypeIn_) > TOTAL_UB_SIZE) {
+            return Status::l1L0ErrorExceedsLimit;
+        }
+        return Status::success;
     }
 };
 } // namespace Block
