@@ -34,6 +34,7 @@ struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
 struct KernelMatMulToMul {};
 struct KernelFlatQuant {};
+struct KernelMatmulToVector {}; 
 
 enum class MatMulL0C2Out : std::uint8_t
 {
@@ -198,11 +199,12 @@ struct MatmulIterBatch {
     constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
 };
 
-template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FUSED_OPTYPE_ = OP_TYPE_EMPTY>
 struct MatmulMergeBatch {
     using ScheduleType = KernelMergeBatch;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
@@ -339,6 +341,17 @@ struct MmadAPrefetchBAntiquantScmc {
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulToMul {
     using ScheduleType = KernelMatMulToMul;
+    using SingleShape = SingleCoreShape;
+};
+
+/**
+ * @struct MatmulToVector
+ * @brief Matrix multiplication policy for converting a matmul operation to vector (when BTrans)
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulToVector {
+    using ScheduleType = KernelMatmulToVector;
     using SingleShape = SingleCoreShape;
 };
 

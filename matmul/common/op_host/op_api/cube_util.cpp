@@ -134,30 +134,6 @@ bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathT
     }
 }
 
-bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self)
-{
-    uint64_t dimNum = mat1->GetViewShape().GetDimNum();
-    uint64_t selfDimNum = self->GetViewShape().GetDimNum();
-    if (dimNum != selfDimNum) {
-        OP_LOGI("self's dimnum != matmul out's dimnum.");
-        return true;
-    }
-    const op::Shape selfShape = self->GetViewShape();
-    const op::Shape mat1Shape = mat1->GetViewShape();
-    const op::Shape mat2Shape = mat2->GetViewShape();
-    if (dimNum == 3UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat1Shape[1] && selfShape[2] == mat2Shape[2],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    } else if (dimNum == 2UL) {
-        OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat2Shape[1],
-            OP_LOGI("self shape not equal to matmul out shape."),
-            return true);
-    }
-    return false;
-}
-
-
 bool CheckCubeMathTypeForAddMm(
     const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, const aclTensor* out, int8_t cubeMathType)
 {
@@ -170,26 +146,43 @@ bool CheckCubeMathTypeForAddMm(
             cubeMathType);
         return false;
     }
-
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (cubeMathType != USE_FP32_ADD) {
         return true;
     }
     // 平台校验
-    if (npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "current platform not support cubeMathType = 4: USE_FP32_ADD.");
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 &&
+        GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "current platform not support cubeMathType = 4: USE_FP32_ADD.");
         return false;
     }
     // A2平台上，当cubeMathType=USE_FP32_ADD时，当前不支持self与mmout broadcast
-    if (npuArch == NpuArch::DAV_2201) {
-        bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
-        OP_CHECK(!needBroadcast,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "when cubeMathType = 4:USE_FP32_ADD, do not support broadcast between self and mmout."),
+    uint64_t dimNum = mat1->GetViewShape().GetDimNum();
+    uint64_t selfDimNum = self->GetViewShape().GetDimNum();
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        if (dimNum != selfDimNum) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when cubeMathType = 4:USE_FP32_ADD, do not support self's dimnum != matmul out's dimnum.");
             return false;
-        );
+        }
+        const op::Shape selfShape = self->GetViewShape();
+        const op::Shape mat1Shape = mat1->GetViewShape();
+        const op::Shape mat2Shape = mat2->GetViewShape();
+        if (dimNum == 3UL) {
+            OP_CHECK(
+                selfShape[0] == mat1Shape[0] && selfShape[1] == mat1Shape[1] && selfShape[2] == mat2Shape[2],
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID,
+                    "when cubeMathType = 4:USE_FP32_ADD, self shape should equal to matmul out shape."),
+                return false);
+        } else if (dimNum == 2UL) {
+            OP_CHECK(
+                selfShape[0] == mat1Shape[0] && selfShape[1] == mat2Shape[1],
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID,
+                    "when cubeMathType = 4:USE_FP32_ADD, self shape should equal to matmul out shape."),
+                return false);
+        }
     }
     return true;
 }
@@ -201,7 +194,7 @@ DataType CalcPromoteTypeCubemathtype(const DataType cubeTensorPromoteType, int8_
     // USE_FP16场景，如果promote type为bf16，提示不支持该选项
     if (cubeMathType == USE_FP16) {
         if (cubeTensorPromoteType == DataType::DT_BF16) {
-            OP_LOGW("The cubeMathType cann't be set to USE_FP16 when the dtype is BF16.");
+            OP_LOGW("The cubeMathType can't be set to USE_FP16 when the dtype is BF16.");
         }
         return DataType::DT_FLOAT16;
     }
@@ -339,7 +332,7 @@ DataType CalcPromoteTypeCubeMathTypeNew(const DataType cubeTensorPromoteType, in
     } else if (cubeMathType == USE_FP32_ADD) {
         return CalcForceGrpAccForFp32PromoteType(cubeTensorPromoteType);
     }
-    OP_LOGW("The cubeMathType: %d cann't be matched.", static_cast<int32_t>(cubeMathType));
+    OP_LOGW("The cubeMathType: %d can't be matched.", static_cast<int32_t>(cubeMathType));
     return cubeTensorPromoteType;
 }
 
@@ -349,10 +342,10 @@ bool NeedCubeGoHF32(const DataType cubeTensorPromoteType, int8_t cubeMathType)
     // USE_HF32场景，如果promoteType为BF16或FP16时，提示不支持该选项
     if (cubeMathType == USE_HF32) {
         if (cubeTensorPromoteType == DataType::DT_BF16) {
-            OP_LOGW("The cubeMathType cann't be set to USE_HF32 when the dtype is BF16.");
+            OP_LOGW("The cubeMathType can't be set to USE_HF32 when the dtype is BF16.");
         }
         if (cubeTensorPromoteType == DataType::DT_FLOAT16) {
-            OP_LOGW("The cubeMathType cann't be set to USE_HF32 when the dtype is FP16.");
+            OP_LOGW("The cubeMathType can't be set to USE_HF32 when the dtype is FP16.");
         }
     }
 
