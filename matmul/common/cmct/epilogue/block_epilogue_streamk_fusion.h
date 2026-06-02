@@ -288,10 +288,10 @@ public:
             aivParams_.indexParams * kCnt_ * BLOCK_BASE_M * BLOCK_BASE_N +
             (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * aivParams_.curAlignedNInAiv;
         uint64_t singleCnt = 1;
-        if (index == singleCnt - 1) {
-            copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
-        } else if (index >= singleCnt) {
+        if (index >= singleCnt) {
             copyGm2UbParams_.mBurst = 0;
+        } else if (index == singleCnt - 1) {
+            copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
         }
         // gap of src between cur burst and next burst
         copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
