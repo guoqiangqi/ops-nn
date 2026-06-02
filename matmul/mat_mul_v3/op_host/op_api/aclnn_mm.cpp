@@ -119,7 +119,8 @@ aclnnStatus aclnnMmGetWorkspaceSize(
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnMm, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
-
+    std::cout<<"wmg."<<std::endl;
+    return ACLNN_ERR_PARAM_INVALID;
     // 入参检查
     auto ret = CheckMmInputParams(self, mat2, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
