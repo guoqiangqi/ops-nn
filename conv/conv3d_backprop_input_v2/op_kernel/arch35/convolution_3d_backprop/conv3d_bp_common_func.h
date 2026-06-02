@@ -179,9 +179,6 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx
         (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
         self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
-        if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
-            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-        }
     }
 }
 
