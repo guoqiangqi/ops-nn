@@ -26,7 +26,7 @@ namespace ge {
 * Supports various 4-bit and 8-bit floating point output formats.
 
 * @par Inputs:
-* @li x: An input tensor of type float16 or bfloat16.
+* @li x: An input tensor of type float16, bfloat16 or float.
 * The shape supports at least 1 dimensions, and at most 7 dimensions.
 
 * @par Attributes:
@@ -66,7 +66,7 @@ namespace ge {
 * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
 */
 REG_OP(DynamicMxQuant)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(axis, Int, -1)
