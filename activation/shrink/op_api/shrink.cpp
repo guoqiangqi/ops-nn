@@ -14,18 +14,43 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 
 using namespace op;
 namespace l0op{
 OP_TYPE_REGISTER(Shrink);
 
-static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+// Ascend910 / Ascend310P: FP16/FP32
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_910 = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16
+};
+
+// Ascend910B (arch32): FP16/FP32 only (BF16 Kernel仅arch35实例化)
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_910B = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16
+};
+
+// Ascend950 (arch35): FP16/FP32 + BF16
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_950 = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16
+};
+
+static inline const std::initializer_list<DataType>& GetDtypeSupportList()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_3510) {
+        return DTYPE_SUPPORT_LIST_950;
+    }
+    if (curArch == NpuArch::DAV_2201) {
+        return DTYPE_SUPPORT_LIST_910B;
+    }
+    return DTYPE_SUPPORT_LIST_910;
+}
 
 //根据芯片类型、dtype判断算子是否支持走aicore
 static inline bool IsAiCoreSupport(DataType inputDtype) {
-    //只需要判断dtype
-    return CheckType(inputDtype, AICORE_DTYPE_SUPPORT_LIST);
+    return CheckType(inputDtype, GetDtypeSupportList());
 }
 
 //AICORE算子kernel
