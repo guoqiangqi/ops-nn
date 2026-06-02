@@ -1552,7 +1552,7 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     OP_CHECK_IF(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "filter_desc is null"),
         return false);
     ge::Format filterFormat = filter_desc->GetStorageFormat();
-    OP_LOGD(context, "*** filter format is %s, bMatrixIndex is %d", ge::FormatToString(filterFormat).c_str(), bMatrixIndex);
+    OP_LOGD(context, "*** filter format is %s, bMatrixIndex is %d", ge::FormatToSerialString(filterFormat).c_str(), bMatrixIndex);
 
     const auto y_desc = context->GetOutputDesc(Y_INDEX);
     OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "y_desc is null"),
