@@ -531,7 +531,6 @@ __global__ __aicore__ void fused_mat_mul(
         } else if constexpr (OPTYPE == F_OPTYPE_ADD) { // Add
             if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
                           L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-                TPipe pipe;
                 GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
                 // K=0时，MatMul结果为0，Add分支直接返回x3
                 MatmulV3Advanced::MatMulInputKEqZeroCopyX3ToOutput<DTYPE_Y>(x3GM, yGM, tilingData);
