@@ -71,7 +71,7 @@ aclnnStatus aclnnNonzero(
       <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16、UINT16、UINT32、UINT64</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>out</td>
@@ -81,7 +81,7 @@ aclnnStatus aclnnNonzero(
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
