@@ -26,4 +26,3 @@ struct FusedMatMulTilingData {
     uint32_t hasBias = 0;
 };
 #pragma pack(pop)
-
