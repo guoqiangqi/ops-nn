@@ -43,11 +43,13 @@ static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
 static constexpr int64_t INT16_INDEX_MAX = 32767;
+constexpr int64_t INT32_INDEX_MAX = 2147483647;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP16 = 2;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP32 = 3;
 static constexpr int64_t NUM_TWO_THRESHOLD = 2;
 static constexpr int64_t PADDING_THRESHOLD = 2;
 static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
+static constexpr uint64_t NUM_TEN = 10;
 
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t NUM_64 = 64;
@@ -175,6 +177,18 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
     inputData.outShape = array<uint64_t, DHW_DIMS>{
         uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+
+    auto outputIndicesDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
+    auto indicesDtype = outputIndicesDesc->GetDataType();
+    OP_CHECK_IF(
+        inputShape.GetDim(d_dim) * inputShape.GetDim(h_dim) * inputShape.GetDim(w_dim) >
+                static_cast<int64_t>(std::numeric_limits<int32_t>::max()) &&
+            indicesDtype != ge::DT_INT64,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"),
+        return ge::GRAPH_FAILED);
     int32_t dValue = 0;
     int32_t hValue = 0;
     int32_t wValue = 0;
@@ -308,6 +322,20 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
     baseData_.oneBlockNumT1 = Ops::Base::GetUbBlockSize(context_) / baseData_.inputBytes;
     baseData_.oneBlockNumT2 = Ops::Base::GetUbBlockSize(context_) / baseData_.indexBytes;
+
+    int64_t gmPlaneSize = baseData_.dInput * baseData_.hInput * baseData_.wInput;
+    bool isFloat32 = (baseData_.inputBytes == FLOAT32_SIZE);
+    calIndexType_ = isFloat32 ? 0 : 1; // 0=int32, 1=int16
+
+    if (calIndexType_ == 1 && gmPlaneSize > INT16_INDEX_MAX && gmPlaneSize <= INT32_INDEX_MAX) {
+        calIndexType_ = 0; // int16 insufficient, upgrade to int32
+    } else if (calIndexType_ == 1 && gmPlaneSize > INT32_INDEX_MAX) {
+        calIndexType_ = 2;
+    }
+
+    if (calIndexType_ == 0 && gmPlaneSize > INT32_INDEX_MAX) {
+        calIndexType_ = 2; // int32 insufficient, upgrade to int64
+    }
 }
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
@@ -401,7 +429,8 @@ uint64_t MaxPool3DWithArgmaxV2GatherTiling::GetTilingKey() const
     if (baseData_.isPad == 1) {
         tilingKey = PADDING_TILING_KEY;
     }
-    return tilingKey;
+    uint64_t calTypeKey = static_cast<uint64_t>(calIndexType_) * NUM_TEN;
+    return tilingKey + calTypeKey;
 }
 
 void MaxPool3DWithArgmaxV2GatherTiling::DoBufferCalculate()
@@ -451,6 +480,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
+        // V121
         if (inputElementCount > INT16_INDEX_MAX) {
             return false;
         }
