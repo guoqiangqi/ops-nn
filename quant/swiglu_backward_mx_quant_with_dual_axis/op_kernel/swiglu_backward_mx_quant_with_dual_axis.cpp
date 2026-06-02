@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_backward_mx_quant_with_dual_axis_apt.cpp
+ * \file swiglu_backward_mx_quant_with_dual_axis.cpp
  * \brief SwigluBackwardMxQuantWithDualAxis kernel entry (regbase mode)
  */
 
