@@ -19,9 +19,9 @@ namespace ops {
 class IndexFillD : public OpDef {
 public:
 const std::vector<ge::DataType> xDataType = {
-    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, ge::DT_BOOL, ge::DT_INT16, ge::DT_INT8, ge::DT_UINT8, ge::DT_DOUBLE};
+    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, ge::DT_BOOL, ge::DT_INT64, ge::DT_INT16, ge::DT_INT8, ge::DT_UINT8, ge::DT_DOUBLE};
 const std::vector<ge::Format> xFormat = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 explicit IndexFillD(const char* name) : OpDef(name) {
    this->Input("x")
        .ParamType(REQUIRED)

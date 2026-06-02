@@ -92,7 +92,7 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::Init(GM_ADD
     {
         pipe->InitBuffer(castBuf, this->tileDataNum * sizeof(float));
     }
-    if constexpr ( IsSameType<TYPE_X, double>::value)
+    if constexpr ( IsSameType<TYPE_X, double>::value || IsSameType<TYPE_X, int64_t>::value)
     {
         pipe->InitBuffer(castBuf, this->tileDataNum * sizeof(int32_t));
         pipe->InitBuffer(offsetBuf, this->tileDataNum * sizeof(int32_t) * 2);
@@ -171,6 +171,29 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         auto gatherLocal = assist1Local.template ReinterpretCast<int32_t>();
 
         Cast(assist1LocalI32, assist1LocalI64, RoundMode::CAST_NONE, this->processDataNum);
+        Mins(assist1LocalI32, assist1LocalI32, 1, this->processDataNum);
+
+        CreateVecIndex(offsetLocal, 0, bigProcessDataNum);
+        ShiftRight(offsetLocal, offsetLocal, 1, bigProcessDataNum);
+        
+        Muls(offsetLocal, offsetLocal, 4, bigProcessDataNum);
+        
+        Gather(gatherLocal, assist1LocalI32, offsetLocalU32, 0, bigProcessDataNum);
+        
+        Mul(xLocalI32, xLocalI32, gatherLocal, bigProcessDataNum);
+        Add(assist2LocalI32, xLocalI32, assist2LocalI32, bigProcessDataNum);
+    }
+    else if constexpr ( IsSameType<TYPE_X, int64_t>::value)
+    {
+        auto bigProcessDataNum = this->processDataNum << 1;
+        auto xLocalI32 = xLocal.template ReinterpretCast<int32_t>();
+        auto assist2LocalI32 = assist2Local.template ReinterpretCast<int32_t>();
+        auto assist1LocalI32 = castBuf.Get<int32_t>();
+        auto offsetLocal = offsetBuf.Get<int32_t>();
+        auto offsetLocalU32 = offsetLocal.template ReinterpretCast<uint32_t>();
+        auto gatherLocal = assist1Local.template ReinterpretCast<int32_t>();
+
+        Cast(assist1LocalI32, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
         Mins(assist1LocalI32, assist1LocalI32, 1, this->processDataNum);
 
         CreateVecIndex(offsetLocal, 0, bigProcessDataNum);

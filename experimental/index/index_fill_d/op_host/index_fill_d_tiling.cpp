@@ -33,6 +33,7 @@ namespace optiling {
     const uint32_t DATA_NUM_BF16 = 11;
     const uint32_t DATA_NUM_I8 = 5;
     const uint32_t DATA_NUM_I16 = 10;
+    const uint32_t DATA_NUM_I64 = 36;
     const uint32_t DATA_NUM_FP64 = 36;
     const uint32_t TILE_SPLIT_NUM = 1024;
     const uint32_t SINGLE_BUFFER_NUM = 1;
