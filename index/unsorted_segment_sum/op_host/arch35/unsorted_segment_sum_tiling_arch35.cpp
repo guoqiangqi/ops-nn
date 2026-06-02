@@ -2278,9 +2278,10 @@ OP_CHECK_IF(segment_ids_dec_ptr == nullptr,
 
    // get input dtype
    EleByte input_ele_byte = FP32_BYTE;
-   OP_CHECK_IF(!GetEleDtype(input_dtype, input_ele_byte),
-                   OP_LOGE(context->GetNodeName(), "get input_ele_byte failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(!GetEleDtype(input_dtype, input_ele_byte),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                        Ops::Base::ToString(input_dtype).c_str(), "failed to get dtype size, dtype may be unsupported"),
+                    return ge::GRAPH_FAILED);
 
    EleByte output_ele_byte = input_ele_byte;
    int32_t output_ub_ele_num_one_row = BYTE_BLOCK / output_ele_byte;
@@ -2288,9 +2289,10 @@ OP_CHECK_IF(segment_ids_dec_ptr == nullptr,
 
    // get ids dtype
    EleByte ids_ele_byte = FP32_BYTE;
-   OP_CHECK_IF(!GetEleDtype(ids_dtype, ids_ele_byte),
-                   OP_LOGE(context->GetNodeName(), "get ids_ele_byte failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(!GetEleDtype(ids_dtype, ids_ele_byte),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "segment_ids",
+                        Ops::Base::ToString(ids_dtype).c_str(), "failed to get dtype size, dtype may be unsupported"),
+                    return ge::GRAPH_FAILED);
 
    if (input_dtype == ge::DT_FLOAT) {
      if (CalcTiling4Float(context, e_size, num_segments, input_size, ids_size, output_ub_ele_num_one_row, input_ele_byte,
