@@ -45,7 +45,10 @@ bool GluBaseTiling4RegBase::CalcShapeTo2D(const gert::Shape& inShape, const int6
 
     // 如果shape 不是2的倍数，则报错
     if (shapeAfter % DOUBLE != 0) {
-        OP_LOGE(opName_, "CalcShapeTo2D Unsupported splitDim %ld, shapeAfter %ld %% 2 != 0", splitDim, shapeAfter);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            opName_, "x[dim]",
+            std::to_string(shapeAfter).c_str(),
+            "shapeAfter must be multiple of 2");
         return false;
     }
 
@@ -59,12 +62,18 @@ bool GluBaseTiling4RegBase::CheckShapeValid(const gert::Shape& gradYShape, const
     int64_t dimGradYNum = gradYShape.GetDimNum();
     int64_t dimXNum = xShape.GetDimNum();
     if (dimGradYNum != dimXNum) {
-        OP_LOGE(opName_, "y_grad dim number(%ld) is not equal x(%ld).", dimGradYNum, dimXNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName_, "y_grad, x",
+            (std::to_string(dimGradYNum) + ", " + std::to_string(dimXNum)).c_str(),
+            "y_grad dim number is not equal x");
         return false;
     }
 
     if (dim < -dimXNum || dim >= dimXNum) {
-        OP_LOGE(opName_, "CheckShapeValid Unsupported dim %ld", dim);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            opName_, "dim",
+            std::to_string(dim).c_str(),
+            "dim out of range [-dimXNum, dimXNum-1]");
         return false;
     }
 
@@ -74,16 +83,18 @@ bool GluBaseTiling4RegBase::CheckShapeValid(const gert::Shape& gradYShape, const
         int64_t yDim = gradYShape.GetDim(i);
         if (i != splitDim) {
             if (xDim != yDim) {
-                OP_LOGE(
-                    opName_, "[cur_dim(%ld) split_dim(%ld)]: y_grad number(%ld) is not equal to x(%ld).", i, splitDim,
-                    yDim, xDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    opName_, "y_grad, x",
+                    (std::to_string(yDim) + ", " + std::to_string(xDim)).c_str(),
+                    "y_grad shape is not equal to x at non-split dimension");
                 return false;
             }
         } else {
             if (xDim != yDim * DOUBLE) {
-                OP_LOGE(
-                    opName_, "[cur_dim(%ld) split_dim(%ld)]: y_grad number(%ld) is not equal to x(%ld) / 2.", i,
-                    splitDim, yDim, xDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    opName_, "y_grad, x",
+                    (std::to_string(yDim) + ", " + std::to_string(xDim)).c_str(),
+                    "y_grad shape is not equal to x/2 at split dimension");
                 return false;
             }
         }
