@@ -112,7 +112,12 @@ ge::graphStatus SigmoidGradTiling::GetShapeAttrsInfo()
 
     opKey = GetOpKey(yDtype, dyDtype, zDtype);
     OP_CHECK_IF((opKey == OP_KEY_INVALID),
-                    OP_LOGE(context_->GetNodeName(), "can not get opKey"),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(),
+                                    "y, dy, z",
+                                    (ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " +
+                                     ge::TypeUtils::DataTypeToSerialString(dyDtype) + ", " +
+                                     ge::TypeUtils::DataTypeToSerialString(zDtype)).c_str(),
+                                    "dtype combination not supported, cannot get valid opKey"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -129,7 +134,11 @@ ge::graphStatus SigmoidGradTiling::DoOpTiling()
     auto dyShape = context_->GetInputShape(INDEX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyShape);
     if (!Ops::Base::IsSameElewiseShape(yShape->GetStorageShape(), dyShape->GetStorageShape())) {
-        OP_LOGE(context_->GetNodeName(), "yShape and dyShape not equal");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(),
+                        "y, dy",
+                        (Ops::Base::ToString(yShape->GetStorageShape()) + ", " +
+                         Ops::Base::ToString(dyShape->GetStorageShape())).c_str(),
+                        "y and dy shapes must be equal");
         return ge::GRAPH_FAILED;
     }
     Ops::Base::ElewiseTilingParams elewiseTilingParams;
