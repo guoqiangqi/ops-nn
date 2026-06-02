@@ -43,7 +43,10 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DequantBias, DequantBiasTilingData)
 
-struct DequantBiasCompileInfo {};
+struct DequantBiasCompileInfo {
+    int32_t vectorCoreNum = 0;
+    uint64_t ubSize = 0;
+};
 }  // namespace optiling
 
 #endif  // DEQUANT_BIAS_TILING_H
