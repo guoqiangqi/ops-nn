@@ -15,12 +15,11 @@
 
 #include "log/log.h"
 #include "util/math_util.h"
+#include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/kl_div_loss_grad_tiling_data.h"
 #include "../op_kernel/kl_div_loss_grad_tiling_key.h"
-
-#include <iostream>
 
 namespace optiling {
 
