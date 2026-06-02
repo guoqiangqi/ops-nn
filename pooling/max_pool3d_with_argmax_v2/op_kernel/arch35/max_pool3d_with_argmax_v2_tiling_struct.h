@@ -150,7 +150,8 @@ public:
     int64_t maxValueBufferSize = 0;
     int64_t argmaxBufferSize = 0;
     int64_t isPad = 0;
-    int64_t transIndexBufferSize = 0;
+    int64_t deltaIndexBufferSize = 0;
+    int64_t castBufferSize = 0;
 };
 }
 
