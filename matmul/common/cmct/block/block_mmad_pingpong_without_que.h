@@ -584,7 +584,7 @@ public:
     __aicore__ inline void DoubleCopyOut(
         const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
     {
-        if (AscendC::IsSameType<C_T, float>::value) {
+        if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
             DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
         } else {
