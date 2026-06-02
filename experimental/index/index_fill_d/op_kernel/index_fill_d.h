@@ -194,7 +194,6 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         auto gatherLocal = assist1Local.template ReinterpretCast<int32_t>();
 
         Cast(assist1LocalI32, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
-        Mins(assist1LocalI32, assist1LocalI32, 1, this->processDataNum);
 
         CreateVecIndex(offsetLocal, 0, bigProcessDataNum);
         ShiftRight(offsetLocal, offsetLocal, 1, bigProcessDataNum);

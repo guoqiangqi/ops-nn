@@ -112,6 +112,9 @@ namespace optiling {
             case ge::DT_DOUBLE:
                 ubDataNumber = DATA_NUM_FP64;  // 可能需要更多中间缓冲区
                 break;
+            case ge::DT_INT64:
+                ubDataNumber = DATA_NUM_I64;  // 可能需要更多中间缓冲区
+                break;
             default:
                 break;
         }
