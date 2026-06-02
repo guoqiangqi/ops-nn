@@ -80,7 +80,7 @@ aclnnStatus aclnnShrink(
       <td>输入</td>
       <td>表示待转换的目标张量，公式中的self。</td>
       <td>支持空Tensor。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16(Ascend950)</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnShrink(
       <td>输出</td>
       <td>输出目标张量，公式中的out。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li></ul></td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16(Ascend950)</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>

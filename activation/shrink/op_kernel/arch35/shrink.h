@@ -13,24 +13,17 @@
  * @brief Shrink Kernel class (arch35)
  *
  * Template parameters:
- *   - T: data type (half / float)
+ *   - T: data type (half / float / bfloat16_t)
  *   - BUFFER_MODE: buffer mode (0=single, 1=double)
  *
- * Computation:
- *   out = self - bias,  if self > lambd
- *   out = self + bias,  if self < -lambd
- *   out = 0,            if -lambd <= self <= lambd
- *
- * Strategy (2 queues + 1 compute buffer: input, output, midBuf):
+ * BF16 strategy: Cast BF16→FP32 → shared FP32 Compute → Cast FP32→BF16
+ * FP16/FP32 use native type directly. All paths share the same compute logic:
  *   1. Compares(self < -lambd) -> maskNeg
  *   2. Compares(self > lambd) -> maskPos
  *   3. outLocal = self + (-bias) using Adds
  *   4. Select using maskPos: where maskPos=1 keep self-bias, else pick 0
  *   5. midLocal = self + bias using Adds
  *   6. Select using maskNeg: where maskNeg=1 pick self+bias, else keep current
- *
- * Uses Compares for scalar comparison (outputs bitmask),
- * Select with VSEL_TENSOR_TENSOR_MODE, And for mask combination.
  */
 #ifndef SHRINK_H
 #define SHRINK_H
@@ -73,6 +66,10 @@ private:
     TBuf<TPosition::VECCALC> maskBuf1_;
     TBuf<TPosition::VECCALC> maskBuf2_;
 
+    // BF16专用: FP32计算缓冲 (仅bfloat16_t实例化时分配)
+    TBuf<TPosition::VECCALC> inBufFP32_;
+    TBuf<TPosition::VECCALC> midBufFP32_;
+
     GlobalTensor<T> gmIn_;
     GlobalTensor<T> gmOut_;
 
@@ -100,13 +97,18 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::Init(
     // 2 data queues + 1 compute buffer
     pipe_.InitBuffer(inputQueue_, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe_.InitBuffer(outputQueue_, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe_.InitBuffer(midBuf_, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(midBuf_, ubLength_ * (std::is_same_v<T, bfloat16_t> ? sizeof(float) : sizeof(T)));
 
     // Mask buffers: ubLength/8 bytes, 32-byte aligned, minimum 32 bytes
     int64_t maskBytes = (ubLength_ / 8 + 31) & ~31;
     if (maskBytes < 32) maskBytes = 32;
     pipe_.InitBuffer(maskBuf1_, maskBytes);
     pipe_.InitBuffer(maskBuf2_, maskBytes);
+
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        pipe_.InitBuffer(inBufFP32_,  ubLength_ * sizeof(float));
+        pipe_.InitBuffer(midBufFP32_, ubLength_ * sizeof(float));
+    }
 }
 
 template <typename T, int BUFFER_MODE>
@@ -137,42 +139,54 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void Shrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
 {
-    LocalTensor<T> inLocal = inputQueue_.template DeQue<T>();
-    LocalTensor<T> midLocal = midBuf_.template Get<T>();
-    LocalTensor<T> outLocal = outputQueue_.template AllocTensor<T>();
+    // ComputeT: BF16 uses float32, FP16/FP32 use native type
+    // All paths share the same compute logic below
+    using ComputeT = typename std::conditional<std::is_same_v<T, bfloat16_t>, float, T>::type;
+
+    LocalTensor<T>  inLocal  = inputQueue_.template DeQue<T>();
+    LocalTensor<T>  outLocal = outputQueue_.template AllocTensor<T>();
     LocalTensor<uint8_t> maskNeg = maskBuf1_.template Get<uint8_t>();
     LocalTensor<uint8_t> maskPos = maskBuf2_.template Get<uint8_t>();
 
-    // computeNum: 256B-aligned count for Compares (Level 2 API requires count*sizeof(T) % 256 == 0)
-    // Adds/Duplicate/Select use currentNum (actual valid element count) to avoid processing
-    // invalid padding data in the last chunk.
-    int64_t typeSize = sizeof(T);
-    int64_t computeAlignment = 256 / typeSize;
-    int64_t computeNum = ((currentNum + computeAlignment - 1) / computeAlignment) * computeAlignment;
+    int64_t computeAlign = 256 / sizeof(ComputeT);
+    int64_t computeNum = ((currentNum + computeAlign - 1) / computeAlign) * computeAlign;
 
-    // Phase 1: Compute masks from original self
-    Compares(maskNeg, inLocal, static_cast<T>(-lambd_), CMPMODE::LT, computeNum);
-    Compares(maskPos, inLocal, static_cast<T>(lambd_), CMPMODE::GT, computeNum);
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        // ==================== BF16: 升精度到FP32, 复用FP32计算, 降精度回BF16 ====================
+        LocalTensor<float>      ctIn  = inBufFP32_.template Get<float>();
+        LocalTensor<float>      ctMid = midBufFP32_.template Get<float>();
+        LocalTensor<float>      ctOut = midBuf_.template Get<float>();
 
-    // Phase 2: Compute result incrementally
-    // Step 1: outLocal = self - bias (using Adds with negated bias)
-    T negBias = static_cast<T>(-bias_);
-    Adds(outLocal, inLocal, negBias, currentNum);
+        Cast(ctIn, inLocal, RoundMode::CAST_NONE, currentNum);
 
-    // Step 2: Duplicate midLocal as zero buffer for dead zone
-    Duplicate(midLocal, static_cast<T>(0.0f), currentNum);
+        // === 共享 FP32 Compute 逻辑 (与 FP32 路径一致) ===
+        Compares(maskNeg, ctIn, static_cast<float>(-lambd_), CMPMODE::LT, computeNum);
+        Compares(maskPos, ctIn, static_cast<float>(lambd_),  CMPMODE::GT, computeNum);
+        float negBias = static_cast<float>(-bias_);
+        Adds(ctOut, ctIn, negBias, currentNum);
+        Duplicate(ctMid, 0.0f, currentNum);
+        Select(ctOut, maskPos, ctOut, ctMid, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        float posBias = static_cast<float>(bias_);
+        Adds(ctMid, ctIn, posBias, currentNum);
+        Select(ctOut, maskNeg, ctMid, ctOut, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        // === 共享逻辑结束 ===
 
-    // Step 3: Where maskPos=0 (not positive region), pick 0; maskPos=1 keep self-bias
-    Select(outLocal, maskPos, outLocal, midLocal,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        Cast(outLocal, ctOut, RoundMode::CAST_RINT, currentNum);
 
-    // Step 4: midLocal = self + bias (negative region value, inLocal still has original self)
-    T posBias = static_cast<T>(bias_);
-    Adds(midLocal, inLocal, posBias, currentNum);
+    } else {
+        // ==================== FP16 / FP32: 原生类型直接计算 ====================
+        LocalTensor<T> ctMid = midBuf_.template Get<T>();
 
-    // Step 5: Where maskNeg=1 (negative region), pick self+bias; else keep current
-    Select(outLocal, maskNeg, midLocal, outLocal,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        Compares(maskNeg, inLocal, static_cast<T>(-lambd_), CMPMODE::LT, computeNum);
+        Compares(maskPos, inLocal, static_cast<T>(lambd_),  CMPMODE::GT, computeNum);
+        T negBias = static_cast<T>(-bias_);
+        Adds(outLocal, inLocal, negBias, currentNum);
+        Duplicate(ctMid, static_cast<T>(0.0f), currentNum);
+        Select(outLocal, maskPos, outLocal, ctMid, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        T posBias = static_cast<T>(bias_);
+        Adds(ctMid, inLocal, posBias, currentNum);
+        Select(outLocal, maskNeg, ctMid, outLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+    }
 
     outputQueue_.template EnQue<T>(outLocal);
     inputQueue_.FreeTensor(inLocal);
