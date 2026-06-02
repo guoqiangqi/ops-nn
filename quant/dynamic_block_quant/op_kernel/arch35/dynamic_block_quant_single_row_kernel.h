@@ -175,6 +175,8 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         else {
             fp8MaxValue_ = HIFP8_MAX_VALUE;
         }
+    } else if constexpr (IsSameType<OUT_TYPE, int8_t>::value) {
+        fp8MaxValue_ = INT8_MAX_VALUE;
     }
     uint64_t rowBaseOffset = 0;
     uint64_t rowScaleBaseOffset = 0;
@@ -314,6 +316,8 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         AscendC::MicroAPI::RegTensor<float> vReg14;
         AscendC::MicroAPI::RegTensor<float> vReg17;
         AscendC::MicroAPI::RegTensor<float> vReg18;
+        AscendC::MicroAPI::RegTensor<int16_t> vReg19;
+        AscendC::MicroAPI::RegTensor<half> vReg20;
         AscendC::MicroAPI::RegTensor<OUT_TYPE> vReg15;
         AscendC::MicroAPI::RegTensor<OUT_TYPE> vReg16;
         AscendC::MicroAPI::MaskReg maskReg1;
@@ -389,6 +393,13 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                     if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
                         AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13, defaultMaskReg);
                         AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg16, vReg14, defaultMaskReg);
+                    } else if constexpr (IsSameType<OUT_TYPE, int8_t>::value) {
+                        AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg13, defaultMaskReg);
+                        AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
+                        AscendC::MicroAPI::Cast<OUT_TYPE, half, castTraitF16ToI8>(vReg15, vReg20, defaultMaskReg);
+                        AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg14, defaultMaskReg);
+                        AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
+                        AscendC::MicroAPI::Cast<OUT_TYPE, half, castTraitF16ToI8>(vReg16, vReg20, defaultMaskReg);
                     } else {
                         AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32tofp8>(vReg15, vReg13, defaultMaskReg);
                         AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32tofp8>(vReg16, vReg14, defaultMaskReg);
@@ -448,6 +459,13 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
                     AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13, defaultMaskReg);
                     AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg16, vReg14, defaultMaskReg);
+                } else if constexpr (IsSameType<OUT_TYPE, int8_t>::value) {
+                    AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg13, defaultMaskReg);
+                    AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
+                    AscendC::MicroAPI::Cast<OUT_TYPE, half, castTraitF16ToI8>(vReg15, vReg20, defaultMaskReg);
+                    AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg14, defaultMaskReg);
+                    AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
+                    AscendC::MicroAPI::Cast<OUT_TYPE, half, castTraitF16ToI8>(vReg16, vReg20, defaultMaskReg);
                 } else {
                     AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32tofp8>(vReg15, vReg13, defaultMaskReg);
                     AscendC::MicroAPI::Cast<OUT_TYPE, float, castTrait32tofp8>(vReg16, vReg14, defaultMaskReg);

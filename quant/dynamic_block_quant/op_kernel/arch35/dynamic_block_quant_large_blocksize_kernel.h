@@ -232,6 +232,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitBuffer(
         else {
             fp8MaxValue_ = HIFP8_MAX_VALUE;
         }
+    } else if constexpr (IsSameType<U, int8_t>::value) {
+        fp8MaxValue_ = INT8_MAX_VALUE;
     }
 
     infValue_ = FP32_INF_VALUE;
@@ -486,6 +488,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutV
         AscendC::MicroAPI::RegTensor<float> vreg2;
         AscendC::MicroAPI::RegTensor<float> vreg4;
         AscendC::MicroAPI::RegTensor<float> vreg5;
+        AscendC::MicroAPI::RegTensor<int16_t> int16Reg;
+        AscendC::MicroAPI::RegTensor<half> halfReg;
         AscendC::MicroAPI::RegTensor<U> outReg;
 
         AscendC::MicroAPI::MaskReg preg0;
@@ -503,6 +507,10 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutV
 
             if constexpr (IsSameType<U, hifloat8_t>::value) {
                 AscendC::MicroAPI::Cast<U, float, castTrait32toh8>(outReg, vreg5, preg0);
+            } else if constexpr (IsSameType<U, int8_t>::value) {
+                AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(int16Reg, vreg5, preg0);
+                AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(halfReg, int16Reg, preg0);
+                AscendC::MicroAPI::Cast<U, half, castTraitF16ToI8>(outReg, halfReg, preg0);
             } else {
                 AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, vreg5, preg0);
             }

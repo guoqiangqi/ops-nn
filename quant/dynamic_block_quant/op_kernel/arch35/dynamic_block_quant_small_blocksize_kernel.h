@@ -167,6 +167,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::Init(
         else {
             fp8MaxValue_ = HIFP8_MAX_VALUE;
         }
+    } else if constexpr (IsSameType<U, int8_t>::value) {
+        fp8MaxValue_ = INT8_MAX_VALUE;
     }
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
@@ -356,6 +358,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
         AscendC::MicroAPI::RegTensor<float> yReg3;
         AscendC::MicroAPI::RegTensor<float> yReg4;
         AscendC::MicroAPI::RegTensor<float> yReg5;
+        AscendC::MicroAPI::RegTensor<int16_t> int16Reg;
+        AscendC::MicroAPI::RegTensor<half> halfReg;
         AscendC::MicroAPI::RegTensor<U> outReg;
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, maxValue_);
         AscendC::MicroAPI::Duplicate(expMaxRegTensor, 0);
@@ -400,6 +404,10 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
 
             if constexpr (IsSameType<U, hifloat8_t>::value) {
                 AscendC::MicroAPI::Cast<U, float, castTrait32toh8>(outReg, yReg3, yMaskReg0);
+            } else if constexpr (IsSameType<U, int8_t>::value) {
+                AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(int16Reg, yReg3, yMaskReg0);
+                AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(halfReg, int16Reg, yMaskReg0);
+                AscendC::MicroAPI::Cast<U, half, castTraitF16ToI8>(outReg, halfReg, yMaskReg0);
             } else {
                 AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, yReg3, yMaskReg0);
             }
