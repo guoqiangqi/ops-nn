@@ -563,28 +563,31 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
 Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass)
 {
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
-    // 先备份原图，后续任意节点融合失败时回滚，避免图处于部分修改状态。
-    Graph originGraph;
-    if (originGraph.CopyFrom(*graph) != GRAPH_SUCCESS) {
-        OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Failed to copy origin graph.");
-        return FAILED;
+    if (graph == nullptr || !graph->IsValid()) {
+        OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Graph is null or invalid, skip fusion pass.");
+        return SUCCESS;
     }
     // 每次pass运行前重置全局状态，随后根据平台和当前节点shape更新。
     enableReshapeEqualTrans = true;
     isDynamic = false;
-    auto platformSupport = GetPlatformSupport();
 
+    // 只缓存QuantBatchMatmulV3节点，避免融合删除Transpose节点后继续访问失效GNode。
+    std::vector<GNode> nodeQuantBmmv3List;
+    for (auto& node : graph->GetDirectNode()) {
+        if (CheckQuantBatchMatmulV3(node)) {
+            nodeQuantBmmv3List.emplace_back(node);
+        }
+    }
+    if (nodeQuantBmmv3List.empty()) {
+        OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "No QuantBatchMatmulV3 node, skip fusion pass.");
+        return SUCCESS;
+    }
+
+    auto platformSupport = GetPlatformSupport();
     bool changed = false;
-    // 取当前图中的直接节点逐个尝试融合，非QuantBatchMatmulV3节点会在Fusion中直接跳过。
-    std::vector<GNode> nodes = graph->GetDirectNode();
-    for (auto& nodeQuantBmmv3 : nodes) {
+    for (auto& nodeQuantBmmv3 : nodeQuantBmmv3List) {
         auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass, changed);
         if (status != SUCCESS) {
-            // 融合失败时恢复到pass运行前的图，并将错误状态返回给框架。
-            if (graph->CopyFrom(originGraph) != GRAPH_SUCCESS) {
-                OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Failed to recover origin graph.");
-                return FAILED;
-            }
             return status;
         }
     }
