@@ -41,10 +41,9 @@ ge::graphStatus MishGradTiling::CalcInputDtype()
     this->inputDtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        OP_LOGE(
-            tilingContext->GetNodeName(),
-            "input grad dtype [%s] not support, only support [DT_BFLOAT16, DT_FLOAT16, DT_FLOAT32]",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "grad", 
+            ge::TypeUtils::DataTypeToSerialString(this->inputDtype), 
+            "input grad dtype only support [DT_BFLOAT16, DT_FLOAT16, DT_FLOAT32]"),
         return ge::GRAPH_FAILED);
     auto inputDesc1 = tilingContext->GetInputDesc(1);
 
@@ -52,10 +51,10 @@ ge::graphStatus MishGradTiling::CalcInputDtype()
     this->inputDtype1 = inputDesc1->GetDataType();
     OP_CHECK_IF(
         this->inputDtype1 != this->inputDtype,
-        OP_LOGE(
-            tilingContext->GetNodeName(),
-            "input x dtype [%s] not support, only support [DT_BFLOAT16, DT_FLOAT16, DT_FLOAT32]",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "x, grad", 
+            (Ops::Base::ToString(this->inputDtype1) + ", " + Ops::Base::ToString(this->inputDtype)).c_str(), 
+            "input x dtype not same as input grad"),
         return ge::GRAPH_FAILED);
     if (!unfullCompute) {
         auto inputDesc2 = tilingContext->GetInputDesc(THIRD);
@@ -63,10 +62,10 @@ ge::graphStatus MishGradTiling::CalcInputDtype()
         this->inputDtype2 = inputDesc2->GetDataType();
         OP_CHECK_IF(
             this->inputDtype2 != this->inputDtype,
-            OP_LOGE(
-                tilingContext->GetNodeName(),
-                "input tanh dtype [%s] not support, only support [DT_BFLOAT16, DT_FLOAT16, DT_FLOAT32]",
-                ge::TypeUtils::DataTypeToSerialString(this->inputDtype2).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), 
+                "tanh, grad", 
+                (Ops::Base::ToString(this->inputDtype2) + ", " + Ops::Base::ToString(this->inputDtype)).c_str(), 
+                "input tanh dtype not same as input grad"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -85,7 +84,10 @@ ge::graphStatus MishGradTiling::CheckShape()
 
     OP_CHECK_IF(
         inputYShape != outputZShape,
-        OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "x, y", 
+            (Ops::Base::ToString(inputYShape) + ", " + Ops::Base::ToString(outputZShape)).c_str(), 
+            "input x and output y shape not same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -98,10 +100,10 @@ ge::graphStatus MishGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != this->inputDtype,
-        OP_LOGE(
-            tilingContext->GetNodeName(),
-            "output y dtype [%s] not support, only support [DT_BFLOAT16, DT_FLOAT16, DT_FLOAT32]",
-            ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), 
+            "y, grad", 
+            (Ops::Base::ToString(this->outputDtype) + ", " + Ops::Base::ToString(this->inputDtype)).c_str(), 
+            "output y dtype not same as input grad"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -145,7 +147,9 @@ ge::graphStatus MishGradTiling::RunTiling()
         dType = TPL_FP32_FULL;
         baseTilingResult = elewiseBaseTiling.DoTiling<MishGradOp::MishGradFullDAG<float>::OpDag>(*tiling);
     } else {
-        OP_LOGE(tilingContext->GetNodeName(), "output dtype not support");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y", 
+            ge::TypeUtils::DataTypeToSerialString(this->outputDtype), 
+            "output dtype not support");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
