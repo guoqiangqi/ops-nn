@@ -50,9 +50,11 @@ const int64_t MAX_AICORE_CALC_DIM = 8;
 const int64_t CONCAT_MAX = 512; // Concat能处理的最大Tensor
 const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈值
 const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
-const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // 走先排序后取前K个值k/n的比值的阈值
-const float MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // 走先排序后取前K个值k/n的比值的阈值
-const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900; // bf16数据类型能走到singleBlock模板的最大尾轴的值
+const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // float16或者bf16类型走sortAndTopk分支的k和尾轴的占比
+const float MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // int32/int64类型走sortAndTopk的尾轴上限值
+// bf16/float16数据类型能走到singleBlock模板的最大尾轴的值，同时也是走SortAndTopk的最小值
+const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900; 
+// bf16/float16走SortAndTopk的最大值
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
@@ -243,7 +245,6 @@ static bool CanDealWith(const aclTensor *self, int64_t k)
 
 static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, bool sorted)
 {
-  OP_LOGI("is topk copy k = %d, sortDimValue = %d, sorted = %d.", k, sortDimValue, sorted);
   // 如果不是950,不copy
   if (!Ops::NN::AclnnUtil::IsRegbase()) {
     return false;
@@ -510,7 +511,6 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto xDType = self->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
-    OP_LOGD("topk copy positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
     TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
     // 获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
