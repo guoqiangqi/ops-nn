@@ -12,7 +12,7 @@
 #include "ge/ge_utils.h"
 
 #include "common/inc/error_util.h"
-#include "common/graph/fusion_pass_utils.h"
+#include "common/graph_fusion/fusion_pass_utils.h"
 #include "where_fusion_pass.h"
 #include <set>
 
