@@ -16,11 +16,12 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_small_shape_tiling.h"
 
 namespace Ops {
@@ -103,7 +104,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
             Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(
                 coreParams, l0Params); // 重新设置核间切分数据，只允许调小baseMN
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }

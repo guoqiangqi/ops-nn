@@ -17,12 +17,13 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
@@ -254,7 +255,8 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                       (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
 
     // A B矩阵都全载时，才会在cout全载模板, A B全载时，若cin较小，则转为NDHWC性能较差，仍走cout全载模板
-    if (aBFullLoad && !bestBlockEnable && runInfo_.groups == 1) {
+    if (aBFullLoad && !bestBlockEnable && runInfo_.groups == 1
+        && static_cast<uint32_t>(runInfo_.dedy_cout_g) <= BASIC_BLOCK_SIZE_256) {
         kSCoutFullLoad_ = true;
     }
 
@@ -352,9 +354,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
         return false;
     }
 
-    if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW ||
-        (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC)) {
-        return false; // kernelsplit only support fmap_format and output_format NCDHW
+    if (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC) {
+        return false;
     }
 
     bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
@@ -383,6 +384,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSizeStrideMatch(
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
 {
+    // 因为ub重排后搬出GM（NCDHW->NDHWC），数据必须32B对齐，无法实现
+    if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW) {
+        return false;
+    }
     constexpr int32_t kernelSplitStrideVal = 2; // 2:当前仅stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize1 = 1;    // 1:当前支持kernel等于1, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
@@ -525,7 +530,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
             // 重新设置核间切分数据，只允许调小baseMN
             SetSingleCoreInfo(coreParams, l0Params);
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -598,6 +603,17 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
     }
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
+}
+
+void Conv3DDXV2KernelSplitTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
+{
+    // 在baseM*baseN*DB_ON等于L0c大小时，切H场景有偶现的aic问题，经测试关掉db性能无影响
+    l0Params.cl0Pbuffer = DB_OFF;
+    uint32_t usedL0cSize = l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON;
+    if (usedL0cSize < platformInfo_.l0_c_size ||
+        (kernelSplitMode_ == KERNEL_SPLIT_HW && usedL0cSize == platformInfo_.l0_c_size)) {
+        l0Params.cl0Pbuffer = DB_ON;
+    }
 }
 
 void Conv3DDXV2KernelSplitTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)

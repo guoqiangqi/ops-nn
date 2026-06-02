@@ -26,6 +26,10 @@ bool RunGenData(const std::string& dataDir, const std::vector<std::string>& args
 
 bool RunCompareData(const std::string& dataDir, const std::vector<std::string>& args);
 
+bool RunGenTiling(const std::string& dataDir, const std::string& caseName);
+
+bool RunScript(const std::string& dataDir, const std::string& scriptName, const std::vector<std::string>& args);
+
 } // namespace kernel_ut
 
 #endif
