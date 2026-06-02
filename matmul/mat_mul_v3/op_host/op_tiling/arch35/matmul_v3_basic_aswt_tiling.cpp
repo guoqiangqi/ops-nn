@@ -300,7 +300,7 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     apiLevel_ = (isMatmul && !isSlice_) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 1952当前只支持基础API, 不支持单核切K
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-        kernelModel_ = MatMulV3Model::MAT_MUL_BASIC;
+        kernelModel_ = MatMulV3Model::BASIC;
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
     }
 }
