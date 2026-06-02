@@ -20,19 +20,9 @@
 /*!
  * \file batch_normalization_grad.cpp
  * \brief BatchNormalizationGrad算子的kernel入口函数
- *
- * 根据tiling key(数据类型)分发到对应的模板实现。
  */
 
 #include "batch_normalization_grad.h"
-#include "batch_normalization_grad_bf16.h"
-
-enum class BatchNormalizationGradTilingKey : uint32_t
-{
-    TILING_KEY_FLOAT = 0,
-    TILING_KEY_FLOAT16 = 1,
-    TILING_KEY_BF16 = 2,
-};
 
 template <uint32_t schMode>
 __global__ __aicore__ void batch_normalization_grad(
@@ -51,22 +41,29 @@ __global__ __aicore__ void batch_normalization_grad(
     REGISTER_TILING_DEFAULT(BatchNormalizationGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(BatchNormalizationGradTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(BatchNormalizationGradTilingKey::TILING_KEY_FLOAT)) {
+#ifdef __CCE_KT_TEST__
+    // UT（CPU 模拟）路径：schMode 模板参数区分数据类型，支持一份二进制测多种 dtype
+    if constexpr (schMode == 0) {
         NsBatchNormalizationGrad::KernelBatchNormalizationGrad<float> op;
         op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
                 grad_input, grad_weight, grad_bias, workspace, &tilingData);
         op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(BatchNormalizationGradTilingKey::TILING_KEY_FLOAT16)) {
+    } else if constexpr (schMode == 1) {
         NsBatchNormalizationGrad::KernelBatchNormalizationGrad<half> op;
         op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
                 grad_input, grad_weight, grad_bias, workspace, &tilingData);
         op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(BatchNormalizationGradTilingKey::TILING_KEY_BF16)) {
+    } else if constexpr (schMode == 2) {
         NsBatchNormalizationGrad::KernelBatchNormalizationGrad<bfloat16_t> op;
         op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
                 grad_input, grad_weight, grad_bias, workspace, &tilingData);
         op.Process();
     }
+#else
+    // NPU 路径：编译系统按 def DataType 注入 DTYPE_GRAD_OUTPUT 宏，编译出 3 个 .o
+    NsBatchNormalizationGrad::KernelBatchNormalizationGrad<DTYPE_GRAD_OUTPUT> op;
+    op.Init(grad_output, input, weight, bias, save_mean, save_invstd,
+            grad_input, grad_weight, grad_bias, workspace, &tilingData);
+    op.Process();
+#endif
 }

@@ -85,6 +85,7 @@ private:
         if constexpr (Std::is_same<T, float>::value) {
             Adds(dst, src, 0.0f, n);
         } else {
+            // half -> float（拓宽，2B->4B）：无需舍入，必须用 CAST_NONE
             Cast(dst, src, RoundMode::CAST_NONE, n);
         }
     }
@@ -94,7 +95,8 @@ private:
         if constexpr (Std::is_same<T, float>::value) {
             Adds(dst, src, 0.0f, n);
         } else {
-            Cast(dst, src, RoundMode::CAST_NONE, n);
+            // float -> half（收窄，4B->2B）：必须舍入，用 CAST_RINT
+            Cast(dst, src, RoundMode::CAST_RINT, n);
         }
     }
 

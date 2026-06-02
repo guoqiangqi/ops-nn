@@ -276,21 +276,12 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
 
     context->SetBlockDim(coreNum);
 
-    // 11. 设置 tiling key
-    uint64_t tilingKey = 0;
-    if (dt == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(BN_GRAD_TPL_SCH_MODE_FLOAT);
-        context->SetTilingKey(tilingKey);
-    } else if (dt == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(BN_GRAD_TPL_SCH_MODE_FLOAT16);
-        context->SetTilingKey(tilingKey);
-    } else if (dt == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(BN_GRAD_TPL_SCH_MODE_BF16);
-        context->SetTilingKey(tilingKey);
-    } else {
+    // 11. 数据类型合法性校验，避免非法 dtype 触发后续除零等异常。
+    if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16 && dt != ge::DT_BF16) {
         OP_LOGE(context, "get dtype error");
         return ge::GRAPH_FAILED;
     }
+    context->SetTilingKey(GET_TPL_TILING_KEY(BN_GRAD_TPL_SCH_MODE_0));
 
     // 12. workspace：多核模式下各核通道不重叠，无需 workspace
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);

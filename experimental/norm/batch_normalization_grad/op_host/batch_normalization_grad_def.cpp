@@ -36,7 +36,7 @@ namespace ops {
  * grad_bias = sum(grad_output)
  * 其中 xhat = (input - save_mean) * save_invstd
  *
- * 支持的数据类型: FLOAT, FLOAT16
+ * 支持的数据类型: FLOAT, FLOAT16, BFLOAT16
  * 支持的格式: ND (n维格式)
  */
 class BatchNormalizationGrad : public OpDef
@@ -99,7 +99,7 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         OpAICoreConfig aicoreConfig;
@@ -111,7 +111,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "batch_normalization_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend310p", aicoreConfig);
     }
 };
 
