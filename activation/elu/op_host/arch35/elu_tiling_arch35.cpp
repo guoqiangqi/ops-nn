@@ -79,7 +79,7 @@ ge::graphStatus EluTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(
-        inputDtype != this->outputDtype, OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
+        inputDtype != this->outputDtype, OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "x, y", ge::TypeUtils::DataTypeToSerialString(inputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "output y dtype must be same as input x dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -96,7 +96,7 @@ ge::graphStatus EluTiling::CheckShape()
     const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputShape != outputShape, OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        inputShape != outputShape, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "x, y", (Ops::Base::ToString(inputShape) + ", " + Ops::Base::ToString(outputShape)).c_str(), "input shape must equal output shape"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -105,14 +105,14 @@ ge::graphStatus EluTiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(
-        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext->GetNodeName(), "get output dtype failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext->GetNodeName(), "check shape failed"), return ge::GRAPH_FAILED);
 
     tiling = tilingContext->GetTilingData<EluTilingData>();
     OP_CHECK_IF(
-        (tiling == nullptr), OP_LOGE(tilingContext, "Get EleBaseTilingData from context failed"),
+        (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get EleBaseTilingData from context failed"),
         return ge::GRAPH_FAILED);
 
     ge::graphStatus res = ge::GRAPH_FAILED;
@@ -123,11 +123,11 @@ ge::graphStatus EluTiling::RunTiling()
     } else if (this->outputDtype == ge::DT_BF16) {
         res = elewiseBaseTiling.DoTiling<EluOp::EluDag<bfloat16_t, float>::OpDag>(tiling->baseTiling);
     } else {
-        OP_LOGE(tilingContext, "data type check failed. dtype：%d", this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]");
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(res != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext, "DoTiling failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "DoTiling failed"), return ge::GRAPH_FAILED);
 
     auto runtimeAttrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, runtimeAttrs);
@@ -154,7 +154,7 @@ ge::graphStatus EluTiling::RunTiling()
 static ge::graphStatus TilingForElu(gert::TilingContext* context)
 {
     OP_LOGD("EluTiling", "Enter TilingForElu");
-    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "Tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("EluTiling", "Tiling context is null"), return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<EluCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);

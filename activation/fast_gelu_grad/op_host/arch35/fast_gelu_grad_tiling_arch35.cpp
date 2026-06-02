@@ -32,17 +32,17 @@ ge::graphStatus FastGeluGradTiling::CalcInputDtype()
     this->inputDtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "self dtype not support"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "self", DataTypeToSerialString(this->inputDtype).c_str(), "[DT_FLOAT16, DT_BF16, DT_FLOAT]"), return ge::GRAPH_FAILED);
 
     auto inputDesc1 = tilingContext->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc1);
     this->inputDtype1 = inputDesc1->GetDataType();
     OP_CHECK_IF(
         this->inputDtype1 != ge::DT_FLOAT16 && this->inputDtype1 != ge::DT_BF16 && this->inputDtype1 != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "input dy dtype not support"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "dy", DataTypeToSerialString(this->inputDtype1).c_str(), "[DT_FLOAT16, DT_BF16, DT_FLOAT]"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        this->inputDtype1 != this->inputDtype, OP_LOGE(tilingContext->GetNodeName(), "input dy dtype not support"),
+        this->inputDtype1 != this->inputDtype, OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "dy", DataTypeToSerialString(this->inputDtype1).c_str(), "must be same as self dtype"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -55,9 +55,9 @@ ge::graphStatus FastGeluGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != ge::DT_FLOAT16 && this->outputDtype != ge::DT_BF16 && this->outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "self dtype not support"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "output", DataTypeToSerialString(this->outputDtype).c_str(), "[DT_FLOAT16, DT_BF16, DT_FLOAT]"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        this->outputDtype != this->inputDtype, OP_LOGE(tilingContext->GetNodeName(), "out dtype not same as self"),
+        this->outputDtype != this->inputDtype, OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "output", DataTypeToSerialString(this->outputDtype).c_str(), "must be same as self dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -77,10 +77,12 @@ ge::graphStatus FastGeluGradTiling::CheckShape()
     const gert::Shape& outputShape = Ops::Base::EnsureNotScalar(outStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputXShape != inputDyShape, OP_LOGE(tilingContext->GetNodeName(), "input x and input dy shape not same"),
+        inputXShape != inputDyShape, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "self, dy", 
+            (Ops::Base::ToString(inputXShape) + ", " + Ops::Base::ToString(inputDyShape)).c_str(), "shapes must be same"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        inputXShape != outputShape, OP_LOGE(tilingContext->GetNodeName(), "input x and output z shape not same"),
+        inputXShape != outputShape, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "self, output", 
+            (Ops::Base::ToString(inputXShape) + ", " + Ops::Base::ToString(outputShape)).c_str(), "shapes must be same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

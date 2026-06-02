@@ -13,6 +13,7 @@
 * \brief
 */
 
+#include <graph/utils/type_utils.h>
 #include "map_index_tiling_arch35.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
@@ -52,18 +53,18 @@ static ge::graphStatus CheckDtype(const gert::TilingContext *context, MapIndexTi
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-        OP_LOGE(context->GetNodeName(), 
-            "Input x's data type is [%s], only supports INT32.",
-            Ops::Base::ToString(static_cast<ge::DataType>(xDtype)).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", 
+            ge::TypeUtils::DataTypeToSerialString(xDtype), 
+            "Input x's data type only supports INT32"),
         return ge::GRAPH_FAILED);
 
     auto inputDataSeqPtr = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDataSeqPtr);
     auto dataSeqDtype = inputDataSeqPtr->GetDataType();
     OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(dataSeqDtype) == 0,
-        OP_LOGE(context->GetNodeName(), 
-            "Input dataSeq's data type is [%s], only supports INT32.",
-            Ops::Base::ToString(static_cast<ge::DataType>(dataSeqDtype)).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "dataSeq", 
+            ge::TypeUtils::DataTypeToSerialString(dataSeqDtype), 
+            "Input dataSeq's data type only supports INT32"),
         return ge::GRAPH_FAILED);
 
     auto levelIndexInput = context->GetOptionalInputDesc(LEVEL_INDEX_INDEX);
@@ -72,9 +73,9 @@ static ge::graphStatus CheckDtype(const gert::TilingContext *context, MapIndexTi
     } else {
         auto levelIndexDtype = levelIndexInput->GetDataType();
         OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(levelIndexDtype) == 0,
-        OP_LOGE(context->GetNodeName(), 
-            "Input levelIndex's data type is [%s], only supports INT32.",
-            Ops::Base::ToString(static_cast<ge::DataType>(levelIndexDtype)).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "levelIndex", 
+            ge::TypeUtils::DataTypeToSerialString(levelIndexDtype), 
+            "Input levelIndex's data type only supports INT32"),
         return ge::GRAPH_FAILED);
     }
 
@@ -82,9 +83,9 @@ static ge::graphStatus CheckDtype(const gert::TilingContext *context, MapIndexTi
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
     OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(yDtype) == 0,
-        OP_LOGE(context->GetNodeName(),
-            "Output y's data type is [%s], only supports INT32.",
-            Ops::Base::ToString(static_cast<ge::DataType>(yDtype)).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y", 
+            ge::TypeUtils::DataTypeToSerialString(yDtype), 
+            "Output y's data type only supports INT32"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -105,32 +106,39 @@ static ge::graphStatus CheckShape(const gert::TilingContext *context, MapIndexTi
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = Ops::NN::OpTiling::EnsureNotScalar(yShapePtr->GetStorageShape());
     OP_CHECK_IF(yShape.GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of output y must be 1D."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y", 
+            std::to_string(yShape.GetDimNum()).c_str(),
+            "The shape of output y must be 1D"),
         return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(yShape.GetDim(0) != 1, 
-        OP_LOGE(context->GetNodeName(),
-        "The shape of output y must be [1]."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "yShapeSize",
+	    std::to_string(yShape.GetDim(0)).c_str(),	
+            "The shape of output y must be [1]"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(xShape.GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of input x must be 1D."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", 
+            std::to_string(xShape.GetDimNum()).c_str(),
+            "The shape of input x must be 1D"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(xShape.GetDim(0) > X_MAX_DIM0,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of input x must be less than 24000."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "xShapeSize", 
+	    std::to_string(xShape.GetDim(0)).c_str(),
+            "The shape of input x must be less than 24000"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(dataSeqShape.GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of input data_seq must be 1D."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "dataSeq", 
+            std::to_string(dataSeqShape.GetDimNum()).c_str(),
+            "The shape of input dataSeq must be 1D"),
         return ge::GRAPH_FAILED);
 
     tilingParam.Dim1Size = xShape.GetDim(0);
     OP_CHECK_IF(dataSeqShape.GetDim(0) % xShape.GetDim(0) != 0,
-        OP_LOGE(context->GetNodeName(),
-        "the length of data_seq must be multiple of the length of x"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), 
+            "dataSeq, x", 
+            (Ops::Base::ToString(dataSeqShape) + ", " + Ops::Base::ToString(xShape)).c_str(), 
+            "the length of data_seq must be multiple of the length of x"),
         return ge::GRAPH_FAILED);
 
     tilingParam.Dim0Size = dataSeqShape.GetDim(0) / xShape.GetDim(0);
@@ -145,12 +153,15 @@ static ge::graphStatus CheckShape(const gert::TilingContext *context, MapIndexTi
         OP_CHECK_NULL_WITH_CONTEXT(context, levelIndexShapePtr);
         auto levelIndexShape = levelIndexShapePtr->GetStorageShape();
         OP_CHECK_IF(levelIndexShape.GetDimNum() != 1,
-            OP_LOGE(context->GetNodeName(),
-            "The shape of input level_index must be 1D."),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "levelIndexShape",
+		std::to_string(levelIndexShape.GetDimNum()).c_str(), 
+                "The shape of input level_index must be 1D"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(tilingParam.Dim0Size != levelIndexShape.GetDim(0),
-            OP_LOGE(context->GetNodeName(),
-            "The input levelindex shape should be a multiple of dataseq, which should be a multiple of x."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), 
+                "levelIndex, dataSeq", 
+                (Ops::Base::ToString(levelIndexShape) + ", " + Ops::Base::ToString(dataSeqShape)).c_str(), 
+                "The input levelindex shape should be a multiple of dataseq, which should be a multiple of x"),
             return ge::GRAPH_FAILED);
     }
 
@@ -167,8 +178,8 @@ static ge::graphStatus CheckAttr(const gert::TilingContext *context)
     auto* attrTransPose = attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrTransPose);
     OP_CHECK_IF((*attrTransPose),
-        OP_LOGE(
-            context->GetNodeName(), "The attr transpose should be false on A5, please check"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "transpose", 
+            std::to_string(*attrTransPose).c_str(), "The attr transpose should be false on A5, please check"),
         return ge::GRAPH_FAILED);
     
     return ge::GRAPH_SUCCESS;
