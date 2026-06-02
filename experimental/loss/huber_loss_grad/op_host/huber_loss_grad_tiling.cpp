@@ -30,6 +30,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "tiling/tiling_api.h"  // GetSignMaxMinTmpSize: host侧获取Sign高阶接口所需临时空间范围
 #include "../op_kernel/huber_loss_grad_tiling_data.h"
 #include "../op_kernel/huber_loss_grad_tiling_key.h"
 
@@ -41,15 +42,29 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 
 // Kernel侧缓冲区布局:
 //   TQue (VECIN/VECOUT, 双缓冲): predictionsQueue, targetsQueue, gradOutputQueue -> 3个queue * BUFFER_NUM
-//   TBuf (VECCALC, sizeof(T)): diffBuf, absBuf, signBuf, gradLargeBuf, signTmpBuf -> 5个
+//   TBuf (VECCALC, sizeof(T)): diffBuf, absBuf, signBuf, gradLargeBuf -> 4个
 //   TBuf (VECCALC, sizeof(uint8_t)): maskBuf -> 1个
+//   TBuf (VECCALC, GetSignMaxMinTmpSize): signTmpBuf -> 1个（大小由Sign高阶接口确定）
 constexpr uint32_t NUM_QUEUES = 3;
-constexpr uint32_t NUM_TMP_T = 5;
+constexpr uint32_t NUM_TMP_T = 4;
 constexpr uint32_t NUM_TMP_U8 = 1;
 
 // bf16特化 UB 布局: Queue用bf16(2B), 临时缓冲用float(4B)+uint8_t
+//   signTmpBuf在bf16特化下作用于float，大小由GetSignMaxMinTmpSize确定（已并入float估算）
 constexpr uint32_t NUM_TMP_FLOAT_BF16 = 7;
-constexpr uint32_t NUM_TMP_U8_BF16 = 2;
+constexpr uint32_t NUM_TMP_U8_BF16 = 1;
+
+// 通过Sign高阶接口获取sharedTmpBuffer所需临时空间。
+// 在[minValue, maxValue]范围内取maxValue，以获得更优的Sign计算性能（符合检视意见的优化意图）；
+// 该值会参与CalcUbUsage的UB约束求解，自动保证总占用不超UB（tileDataNum相应自适应）。
+static uint32_t CalcSignTmpBufSize(uint32_t tileLen, uint32_t typeBytes) {
+    uint32_t signMaxValue = 0;
+    uint32_t signMinValue = 0;
+    ge::Shape signShape(std::vector<int64_t>{static_cast<int64_t>(tileLen)});
+    AscendC::GetSignMaxMinTmpSize(signShape, typeBytes, false, signMaxValue, signMinValue);
+    // 取maxValue并对齐到BLOCK_SIZE(32B)，满足UB分配粒度
+    return ((signMaxValue + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+}
 
 static uint32_t CalcUbUsage(uint32_t tileLen, uint32_t typeBytes) {
     uint32_t alignT = ((tileLen * typeBytes + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
@@ -58,6 +73,7 @@ static uint32_t CalcUbUsage(uint32_t tileLen, uint32_t typeBytes) {
     uint32_t total = 0;
     total += NUM_QUEUES * BUFFER_NUM * alignT;
     total += NUM_TMP_T * alignT;
+    total += CalcSignTmpBufSize(tileLen, typeBytes);  // signTmpBuf精确占用
     total += NUM_TMP_U8 * alignU8;
     return total;
 }
@@ -66,7 +82,8 @@ static uint32_t FindOptimalTileLength(uint64_t ubSize, uint32_t typeBytes) {
     constexpr uint32_t alignUnit = 32;
 
     uint32_t lo = alignUnit;
-    uint32_t hi = ubSize / ((NUM_QUEUES * BUFFER_NUM + NUM_TMP_T) * typeBytes + NUM_TMP_U8);
+    // hi上界：signTmpBuf近似为1个alignT参与估算
+    uint32_t hi = ubSize / ((NUM_QUEUES * BUFFER_NUM + NUM_TMP_T + 1) * typeBytes + NUM_TMP_U8);
     hi = (hi / alignUnit) * alignUnit;
     if (hi < lo) hi = lo;
 
@@ -94,6 +111,7 @@ static uint32_t CalcUbUsageBf16(uint32_t tileLen) {
     uint32_t total = 0;
     total += NUM_QUEUES * BUFFER_NUM * alignBf16;
     total += NUM_TMP_FLOAT_BF16 * alignFloat;
+    total += CalcSignTmpBufSize(tileLen, sizeof(float));  // bf16特化Sign在float上
     total += NUM_TMP_U8_BF16 * alignU8;
     return total;
 }
@@ -102,7 +120,8 @@ static uint32_t FindOptimalTileLengthBf16(uint64_t ubSize) {
     constexpr uint32_t alignUnit = 32;
 
     uint32_t lo = alignUnit;
-    uint32_t hi = ubSize / (NUM_QUEUES * BUFFER_NUM * 2 + NUM_TMP_FLOAT_BF16 * 4 + NUM_TMP_U8_BF16);
+    // hi上界：signTmpBuf近似为1个alignFloat(4B)参与估算
+    uint32_t hi = ubSize / (NUM_QUEUES * BUFFER_NUM * 2 + (NUM_TMP_FLOAT_BF16 + 1) * 4 + NUM_TMP_U8_BF16);
     hi = (hi / alignUnit) * alignUnit;
     if (hi < lo) hi = lo;
 
@@ -236,23 +255,18 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     tiling->dataTypeId = dt;
     tiling->delta = delta;
 
+    // Sign高阶接口临时空间：bf16特化下Sign在float上计算，其余按输入typeLength
+    uint32_t signTypeBytes = (dt == ge::DT_BF16) ? sizeof(float) : typeLength;
+    tiling->signTmpSize = CalcSignTmpBufSize(tileDataNum, signTypeBytes);
+
     context->SetBlockDim(coreNum);
 
-    // 8. 设置tiling key
-    uint64_t tilingKey = 0;
-    if (dt == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_FLOAT);
-        context->SetTilingKey(tilingKey);
-    } else if (dt == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_FLOAT16);
-        context->SetTilingKey(tilingKey);
-    } else if (dt == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_BF16);
-        context->SetTilingKey(tilingKey);
-    } else {
+    // 数据类型合法性校验，避免非法 dtype 触发后续除零等异常。
+    if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16 && dt != ge::DT_BF16) {
         OP_LOGE(context, "get dtype error");
         return ge::GRAPH_FAILED;
     }
+    context->SetTilingKey(GET_TPL_TILING_KEY(HUBER_LOSS_GRAD_TPL_SCH_MODE_0));
 
     return ge::GRAPH_SUCCESS;
 }

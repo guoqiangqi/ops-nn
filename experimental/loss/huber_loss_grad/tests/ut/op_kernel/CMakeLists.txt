@@ -9,5 +9,10 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(huber_loss_grad "ascend910B1" "")
+    set(huber_loss_grad_tiling_files
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/huber_loss_grad_tiling.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/huber_loss_grad_infershape.cpp
+    )
+    AddOpTestCase(huber_loss_grad "ascend910B1" "" "${huber_loss_grad_tiling_files}")
+    # AddOpTestCase(huber_loss_grad "ascend910B1" "-DDTYPE_PREDICTIONS=float" "${huber_loss_grad_tiling_files}") 
 endif()
