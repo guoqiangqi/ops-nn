@@ -111,8 +111,8 @@ static __aicore__ inline void ComputeL1APreLoad(Intf *self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
-    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
-        curDoutIdx, l0aKIdx == 0, false);
+    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad, false>(self, self->ctx.curStepKa_ + kIdx,
+        curDoutIdx, l0aKIdx == 0);
 }
 
 template <class Intf, bool ksCoutFullLoad>
