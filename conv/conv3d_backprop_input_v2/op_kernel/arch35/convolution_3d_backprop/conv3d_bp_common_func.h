@@ -112,7 +112,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf *self, uint64_t kIdx, int64
         return;
     }
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
-        curDoutIdx, l0aKIdx == 0);
+        curDoutIdx, l0aKIdx == 0, false);
 }
 
 template <class Intf, bool ksCoutFullLoad>
