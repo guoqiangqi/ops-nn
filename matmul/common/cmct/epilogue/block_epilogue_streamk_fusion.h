@@ -68,7 +68,7 @@ public:
     uint64_t aivMte2Num_ = 0;
     uint64_t usedCoreNum_ = 0;
 
-    constexpr static uint16_t ZERO_FLAG = 0;
+    constexpr static uint16_t FLAG_0 = 0;
 
     struct AivParams {
         uint64_t indexParams = 0;
@@ -95,9 +95,9 @@ public:
     CopyGm2UbParams copyGm2UbParams_;
 
     struct CopyUb2GmParams {
-        uint64_t offsetCGm = 0;
         uint64_t mLength = 0;
         uint64_t burstLen = 0;
+        uint64_t offsetCGm = 0;
         uint64_t srcGap = 0;
         uint64_t dstGap = 0;
     };
@@ -122,8 +122,8 @@ public:
         x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ OutType*>(params.x3GmAddr));
         ICachePreLoad(NUM_TWO);
         if (!checkIsSkScene) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(FLAG_0);
         }
     }
 
@@ -140,8 +140,8 @@ public:
             if (copyGm2UbParams_.mBurst == 0) {return;}
             DataCopyPad<float>(ubAddTensor, workspaceGlobal_[copyGm2UbParams_.offsetWorkspaceGM], dataCopyExtParams,
                                {false, 0, 0, 0});
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
 
             for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
                 Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen],
@@ -187,8 +187,8 @@ public:
             static_cast<uint16_t>(copyGm2UbParams_.mBurst), x3BytesPerRow,
             static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType)), 0, 0};
         AscendC::DataCopyPad(ubX3, x3Global_[x3GmOffset], x3CopyParams, {false, 0, 0, 0});
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
         for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
             int64_t mmOffset = static_cast<int64_t>(row * aivParams_.curAlignedNInAiv);
             int64_t x3Offset = static_cast<int64_t>(row * x3ElemsPerRow);
@@ -199,8 +199,8 @@ public:
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
     }
 
     template <typename SrcTensor>
@@ -227,8 +227,8 @@ public:
     __aicore__ inline void UpdateAivBasicBlock()
     {
         if (round_ < NUM_TWO) {
-            aivParams_.curML1InAiv = aivParams_.mCntIndex != (mCnt_ - 1) ? mL1_ : (m_ - (mCnt_ - 1) * mL1_);
             aivParams_.curNL1InAiv = aivParams_.nCntIndex != (nCnt_ - 1) ? nL1_ : (n_ - (nCnt_ - 1) * nL1_);
+            aivParams_.curML1InAiv = aivParams_.mCntIndex != (mCnt_ - 1) ? mL1_ : (m_ - (mCnt_ - 1) * mL1_);
 
             if constexpr(DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2) {
                 aivParams_.curAlignedNInAiv = CeilAlign(aivParams_.curNL1InAiv, AscendC::ONE_BLK_SIZE);
@@ -293,8 +293,8 @@ public:
         } else if (index >= singleCnt) {
             copyGm2UbParams_.mBurst = 0;
         }
-        copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
         // gap of src between cur burst and next burst
+        copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
         copyGm2UbParams_.srcGap = BLOCK_BASE_M * BLOCK_BASE_N - copyGm2UbParams_.burstLen;
         // args for ub2gm
         copyUb2GmParams_.mLength = copyGm2UbParams_.mBurst;

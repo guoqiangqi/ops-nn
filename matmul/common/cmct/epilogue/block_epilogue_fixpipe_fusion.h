@@ -159,12 +159,6 @@ public:
         }
     }
 
-    __aicore__ inline void operator()(BlockShape const &blockShape, int64_t dstOffset = 0, bool splitM = false)
-    {
-        Run(blockShape, dstOffset, splitM);
-        return;
-    }
-
     __aicore__ inline auto GetTensor(uint64_t uBPingPong)
     {
         // GetTensor from ub — same layout as BlockEpilogueFixpipe
@@ -180,6 +174,12 @@ public:
             return Status::l1L0ErrorExceedsLimit;
         }
         return Status::success;
+    }
+
+    __aicore__ inline void operator()(BlockShape const &blockShape, int64_t dstOffset = 0, bool splitM = false)
+    {
+        Run(blockShape, dstOffset, splitM);
+        return;
     }
 };
 } // namespace Block
