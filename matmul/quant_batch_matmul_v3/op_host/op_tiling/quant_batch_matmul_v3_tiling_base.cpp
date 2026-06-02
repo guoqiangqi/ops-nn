@@ -18,6 +18,7 @@
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include <limits>
 
 using Ops::NN::TilingPrepareForOpCache;
 
@@ -168,6 +169,9 @@ const char *QuantBatchMatmulV3TilingBase::GetDefaultOpName() const
 
 ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
 {
+    OP_TILING_CHECK(context_ == nullptr,
+                    CUBE_INNER_ERR_REPORT(DEFAULT_OP_NAME, "context is null"),
+                    return ge::GRAPH_FAILED);
     auto x1Shape = context_->GetInputShape(GetX1Idx());
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     auto x2Shape = context_->GetInputShape(GetX2Idx());
@@ -203,7 +207,8 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
 {
-    const bool isQuantBatchMatmulV4 = (strcmp(context_->GetNodeType(), "QuantBatchMatmulV4") == 0);
+    const char *nodeType = context_->GetNodeType();
+    const bool isQuantBatchMatmulV4 = (nodeType != nullptr && strcmp(nodeType, "QuantBatchMatmulV4") == 0);
     auto attrs = context_->GetAttrs();
     // if op calls QuantBatchMatmulV3 with attrs, it could rewrite as GetXXXAttr()
     if (attrs) {
@@ -250,10 +255,21 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
 {
-    inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
+    auto x1Desc = context_->GetInputDesc(GetX1Idx());
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    OP_TILING_CHECK(x1Desc == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetInputDesc(x1) failed!"),
+                    return false);
+    OP_TILING_CHECK(x2Desc == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetInputDesc(x2) failed!"),
+                    return false);
+    OP_TILING_CHECK(scaleDesc == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetInputDesc(scale) failed!"),
+                    return false);
+    inputParams_.aDtype = x1Desc->GetDataType();
     inputParams_.bDtype = x2Desc->GetDataType();
-    inputParams_.scaleDtype = context_->GetInputDesc(GetScaleIdx())->GetDataType();
+    inputParams_.scaleDtype = scaleDesc->GetDataType();
     auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
     inputParams_.perTokenScaleDtype =
         pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() : inputParams_.perTokenScaleDtype;
@@ -633,6 +649,10 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "Multiple of output shape dims should be in boundary of INT64_MAX"),
                                           return false);
+    OP_TILING_CHECK(inputParams_.batchA != 0UL &&
+                    inputParams_.mSize > std::numeric_limits<uint64_t>::max() / inputParams_.batchA,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "mSize * batchA exceeds UINT64_MAX."),
+                    return false);
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
     int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape, fusedDimValue);
     OP_TILING_CHECK(resultCheckFusionBatchA == OUTPUT_INFER_FAIL,
@@ -651,15 +671,21 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 
 bool QuantBatchMatmulV3TilingBase::CheckOutputShapeAvailable() const
 {
-    int64_t m = static_cast<int64_t>(inputParams_.mSize);
-    int64_t n = static_cast<int64_t>(inputParams_.nSize);
-    int64_t b = static_cast<int64_t>(inputParams_.batchC);
-    int64_t mul = m * n;
-    if (mul / m != n) {
+    uint64_t m = inputParams_.mSize;
+    uint64_t n = inputParams_.nSize;
+    uint64_t b = inputParams_.batchC;
+    if (m == 0UL || n == 0UL || b == 0UL) {
         return false;
     }
-    mul *= b;
-    return mul / b == m * n;
+    if (m > static_cast<uint64_t>(INT64_MAX) || n > static_cast<uint64_t>(INT64_MAX) ||
+        b > static_cast<uint64_t>(INT64_MAX)) {
+        return false;
+    }
+    if (m > static_cast<uint64_t>(INT64_MAX) / n) {
+        return false;
+    }
+    uint64_t mn = m * n;
+    return b <= static_cast<uint64_t>(INT64_MAX) / mn;
 }
 
 void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB)
@@ -844,6 +870,9 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
     }
     OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
     auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfoPtr == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "platformInfoPtr is null"),
+                    return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     aicoreParams_.aicNum = compileInfo_.aicNum;
     if (ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRINX90 &&

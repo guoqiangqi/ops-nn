@@ -75,8 +75,8 @@ __aicore__ inline void QbmmCmctPertileKernel(
         dataParams.batchC3,
         dataParams.batchC4,
 
-        matmulTiling.stepKa * matmulTiling.baseK,
-        matmulTiling.stepKb * matmulTiling.baseK,
+        static_cast<uint32_t>(static_cast<uint64_t>(matmulTiling.stepKa) * matmulTiling.baseK),
+        static_cast<uint32_t>(static_cast<uint64_t>(matmulTiling.stepKb) * matmulTiling.baseK),
         matmulTiling.nBufferNum,
         dataParams.biasThreeDim,
         matmulTiling.isBias

@@ -39,7 +39,7 @@ public:
         InitTilingData(tilingData);
         InitGlobalBuffers(x1, x2, scale, bias, y, workSpace);
         InitLocalBuffers();
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx * baseM_ * baseN_;
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -128,7 +128,8 @@ private:
         }
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
         scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
-        mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace, BUFFER_NUM * usedCoreNum_ * baseM_ * baseN_);
+        mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace,
+            static_cast<uint64_t>(BUFFER_NUM) * usedCoreNum_ * baseM_ * baseN_);
     }
 
     __aicore__ inline void InitLocalBuffers()
@@ -154,7 +155,7 @@ private:
             update_.template UpdateBlockParamsAndCalcGmOffset<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(
                 block_.params_, offset_, mTileIndex, nTileIndex);
 
-            offsetWorkspaceC_ = pingOffsetC + pongSwitch * baseM_ * baseN_;
+            offsetWorkspaceC_ = pingOffsetC + static_cast<uint64_t>(pongSwitch) * baseM_ * baseN_;
             BasicMMDequantCompute(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                     C2V_PING_FLAG | pongSwitch, V2C_PING_FLAG | pongSwitch);
             pongSwitch = !pongSwitch;
@@ -222,7 +223,7 @@ private:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = 0;
-            uint32_t curAicAivOffset = offsetWorkspaceC_ + mUbLoopIdx * ubCalcM_ * curAivN;
+            uint64_t curAicAivOffset = offsetWorkspaceC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAivN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -259,7 +260,7 @@ private:
             ub2GmParams.blockLen = curAivN * sizeof(yType);
             ub2GmParams.blockCount = curAivM;
             ub2GmParams.dstStride = (n_ - curAivN) * sizeof(yType);
-            uint64_t aivOffset = mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t aivOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * n_;
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
             DataCopyPad(yGm_[offset_.offsetC + aivOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);

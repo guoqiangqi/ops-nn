@@ -93,10 +93,13 @@ __aicore__ inline void QbmmMultiBatchBaseBlock::Init(const DequantBmm::QuantBatc
 
     params_.useCoreNum = tilingData_->matmulTiling.usedCoreNum;
     params_.mainLoopPreCoreBatchNum = tilingData_->matmulTiling.BatchNum;
-    params_.nBatchOutNum =
-        DequantBmm::Min(L0C_SIZE_256K / (tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN *
-                                         tilingData_->matmulTiling.dbL0C * sizeof(int32_t)),
-                        static_cast<uint64_t>(tilingData_->matmulTiling.BatchNum));
+    uint64_t l0cBatchSize = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
+        tilingData_->matmulTiling.baseN * tilingData_->matmulTiling.dbL0C * sizeof(int32_t);
+    if (l0cBatchSize == 0) {
+        return;
+    }
+    params_.nBatchOutNum = DequantBmm::Min(L0C_SIZE_256K / l0cBatchSize,
+                                           static_cast<uint64_t>(tilingData_->matmulTiling.BatchNum));
     UpdateBatchInfo();
     params_.loopTimes = DequantBmm::CeilDiv(params_.calcBatchNum, params_.mainLoopPreCoreBatchNum * params_.useCoreNum);
 
@@ -137,22 +140,24 @@ __aicore__ inline void QbmmMultiBatchBaseBlock::UpdateBatchInfo()
         params_.iterBatch2 = tilingData_->params.batchC2;
         params_.iterBatch1 = tilingData_->params.batchC1;
         params_.innerBatchNum = tilingData_->params.batchC4;
-        params_.calcBatchNum = tilingData_->params.batchC4 * tilingData_->params.batchC3;
+        params_.calcBatchNum = static_cast<uint64_t>(tilingData_->params.batchC4) * tilingData_->params.batchC3;
         params_.broadcastFlag = (tilingData_->params.batchA3 == 1) ? A_NEED_BROADCAST : B_NEED_BROADCAST;
     } else if (tilingData_->params.batchA2 != tilingData_->params.batchB2) {
         // batch2 need broadcast
         params_.iterBatch3 = 1;
         params_.iterBatch2 = 1;
         params_.iterBatch1 = tilingData_->params.batchC1;
-        params_.innerBatchNum = tilingData_->params.batchC4 * tilingData_->params.batchC3;
-        params_.calcBatchNum = tilingData_->params.batchC4 * tilingData_->params.batchC3 * tilingData_->params.batchC2;
+        params_.innerBatchNum = static_cast<uint64_t>(tilingData_->params.batchC4) * tilingData_->params.batchC3;
+        params_.calcBatchNum =
+            static_cast<uint64_t>(tilingData_->params.batchC4) * tilingData_->params.batchC3 * tilingData_->params.batchC2;
         params_.broadcastFlag = (tilingData_->params.batchA2 == 1) ? A_NEED_BROADCAST : B_NEED_BROADCAST;
     } else {
         // batch1 need broadcast
         params_.iterBatch3 = 1;
         params_.iterBatch2 = 1;
         params_.iterBatch1 = 1;
-        params_.innerBatchNum = tilingData_->params.batchC4 * tilingData_->params.batchC3 * tilingData_->params.batchC2;
+        params_.innerBatchNum =
+            static_cast<uint64_t>(tilingData_->params.batchC4) * tilingData_->params.batchC3 * tilingData_->params.batchC2;
         params_.calcBatchNum = tilingData_->params.batchC;
         params_.broadcastFlag = (tilingData_->params.batchA1 == 1) ? A_NEED_BROADCAST : B_NEED_BROADCAST;
     }

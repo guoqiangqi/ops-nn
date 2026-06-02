@@ -138,7 +138,7 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::Init(
 
     // init global tensor
     // in core
-    uint64_t baseL0c = matmulTiling_->baseM * matmulTiling_->baseN;
+    uint64_t baseL0c = static_cast<uint64_t>(matmulTiling_->baseM) * matmulTiling_->baseN;
     InitAic(aGM, bGM, bias, cGM, baseL0c);
     pipe_->InitBuffer(vecQueMMRes_, BUFFER_NUM, baseL0c * sizeof(l0cDtype) / BUFFER_NUM);
     mmResPing_ = vecQueMMRes_.template AllocTensor<l0cDtype>();
@@ -183,17 +183,23 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::InitAic(
             biasGlobal_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
         orderAL1BL1_ = matmulTiling_->stepKa >= matmulTiling_->stepKb;
-        maxStepK_ = (orderAL1BL1_ ? matmulTiling_->stepKa : matmulTiling_->stepKb) * matmulTiling_->baseK;
-        minStepK_ = (orderAL1BL1_ ? matmulTiling_->stepKb : matmulTiling_->stepKa) * matmulTiling_->baseK;
+        maxStepK_ = static_cast<uint64_t>(orderAL1BL1_ ? matmulTiling_->stepKa : matmulTiling_->stepKb) *
+            matmulTiling_->baseK;
+        minStepK_ = static_cast<uint64_t>(orderAL1BL1_ ? matmulTiling_->stepKb : matmulTiling_->stepKa) *
+            matmulTiling_->baseK;
         // L1 默认开乒乓
-        auto aL1ElementNum = matmulTiling_->baseM * matmulTiling_->baseK * matmulTiling_->stepKa;
+        auto aL1ElementNum = static_cast<uint64_t>(matmulTiling_->baseM) * matmulTiling_->baseK *
+            matmulTiling_->stepKa;
         aL1BlockNum_ = static_cast<uint16_t>(aL1ElementNum * sizeof(aType) / static_cast<uint64_t>(DATA_BLOCK));
         pipe_->InitBuffer(inQueueTensorAL1, BUFFER_NUM, aL1ElementNum);
         pipe_->InitBuffer(inQueueTensorBL1, BUFFER_NUM,
-                            matmulTiling_->baseN * matmulTiling_->baseK * matmulTiling_->stepKb);
+                            static_cast<uint64_t>(matmulTiling_->baseN) * matmulTiling_->baseK *
+                            matmulTiling_->stepKb);
         // L0 默认开乒乓
-        pipe_->InitBuffer(inQueueTensorAL0, BUFFER_NUM, matmulTiling_->baseM * matmulTiling_->baseK);
-        pipe_->InitBuffer(inQueueTensorBL0, BUFFER_NUM, matmulTiling_->baseN * matmulTiling_->baseK);
+        pipe_->InitBuffer(inQueueTensorAL0, BUFFER_NUM,
+                          static_cast<uint64_t>(matmulTiling_->baseM) * matmulTiling_->baseK);
+        pipe_->InitBuffer(inQueueTensorBL0, BUFFER_NUM,
+                          static_cast<uint64_t>(matmulTiling_->baseN) * matmulTiling_->baseK);
         pipe_->InitBuffer(inQueueTensorCL0, BUFFER_NUM, baseL0c * sizeof(l0cDtype));
     }
 }
@@ -307,11 +313,12 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::AivPerTensor
                 AscendC::MicroAPI::RegTensor<l0cDtype> addReg;
                 AscendC::MicroAPI::RegTensor<l0cDtype> ResReg, mulScaleOutReg;
                 // copy input from ub to register, addr of ub should align to 32B
-                uint32_t l0cOutOffset = mIdx * nSrcUbAligned + vfBlockIdx * eleNumPerVf;
+                uint64_t l0cOutOffset = static_cast<uint64_t>(mIdx) * nSrcUbAligned +
+                    static_cast<uint64_t>(vfBlockIdx) * eleNumPerVf;
                 AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
                 // l0c_out * scale
                 AscendC::MicroAPI::Muls(mulScaleOutReg, l0cOutReg, scaleScalar, maskN);
-                uint32_t dstUbOffset = l0cOutOffset;
+                uint64_t dstUbOffset = l0cOutOffset;
                 if constexpr (isFirstKLoop) {
                     AscendC::MicroAPI::DataCopy<l0cDtype, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
                         dst + dstUbOffset, mulScaleOutReg, maskN);
@@ -349,11 +356,12 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::AivPerTensor
                 AscendC::MicroAPI::RegTensor<l0cDtype> addReg;
                 AscendC::MicroAPI::RegTensor<l0cDtype> ResReg, mulScaleOutReg;
                 // copy input from ub to register, addr of ub should align to 32B
-                uint32_t l0cOutOffset = mIdx * nSrcUbAligned + vfBlockIdx * eleNumPerVf;
+                uint64_t l0cOutOffset = static_cast<uint64_t>(mIdx) * nSrcUbAligned +
+                    static_cast<uint64_t>(vfBlockIdx) * eleNumPerVf;
                 AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
                 // l0c_out * scale
                 AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutReg, muledScaleReg, maskN);
-                uint32_t dstUbOffset = l0cOutOffset;
+                uint64_t dstUbOffset = l0cOutOffset;
                 if constexpr (isFirstKLoop) {
                     AscendC::MicroAPI::DataCopy<l0cDtype, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
                         dst + dstUbOffset, mulScaleOutReg, maskN);

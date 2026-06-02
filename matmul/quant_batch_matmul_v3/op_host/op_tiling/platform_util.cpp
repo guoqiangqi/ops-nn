@@ -14,7 +14,10 @@
  */
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdlib>
 #include <cmath>
+#include <limits>
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "platform_util.h"
@@ -26,11 +29,16 @@ void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos &platform_info, const strin
   size = 0;
   if (platform_info.GetPlatformRes(lable, mem_type, temp_str)) {
     OP_LOGD("NO_OP_NAME", "PLATFORM INFO %s: %s", mem_type.c_str(), temp_str.c_str());
-    try {
-      size = atol(temp_str.c_str());
-    } catch (const std::exception &e) {
-      OP_LOGE_WITHOUT_REPORT("NO_OP_NAME", "illegal PLATFORM INFO %s: %s", mem_type.c_str(), e.what());
+    const char *value = temp_str.c_str();
+    char *endPtr = nullptr;
+    errno = 0;
+    unsigned long long parsedSize = std::strtoull(value, &endPtr, 10);
+    if (value[0] == '-' || value == endPtr || *endPtr != '\0' || errno == ERANGE ||
+        parsedSize > std::numeric_limits<uint64_t>::max()) {
+      OP_LOGE_WITHOUT_REPORT("NO_OP_NAME", "illegal PLATFORM INFO %s: %s", mem_type.c_str(), temp_str.c_str());
+      return;
     }
+    size = static_cast<uint64_t>(parsedSize);
   } else {
     OP_LOGW("NO_OP_NAME", "NO PLATFORM INFO for %s", mem_type.c_str());
   }

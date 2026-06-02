@@ -58,7 +58,7 @@ struct AswPlatformInfoCache {
     uint32_t libApiWorkSpaceSize = 0U;
 };
 
-thread_local AswPlatformInfoCache g_aswPlatformInfoCache;
+AswPlatformInfoCache g_aswPlatformInfoCache;
 } // namespace
 
 namespace optiling {

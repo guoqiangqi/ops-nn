@@ -109,16 +109,18 @@ public:
             uint32_t nCoreIndx = ((logicBlockIdx % divideBatchcoreNum) / kDim) / mDim;
             uint32_t batchCoreIndx = logicBlockIdx / divideBatchcoreNum;
 
-            uint32_t gmUseBatch = batch_ - batchCoreIndx * singleCoreBatch_;
-            uint32_t singleCoreBatchUpdate = gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_;
-            uint32_t gmUseM = m_ - mCoreIndx * singleCoreM_;
-            uint32_t singleCoreMUpdate = gmUseM < singleCoreM_ ? gmUseM : singleCoreM_;
+            uint64_t gmUseBatch = static_cast<uint64_t>(batch_) -
+                static_cast<uint64_t>(batchCoreIndx) * singleCoreBatch_;
+            uint32_t singleCoreBatchUpdate =
+                static_cast<uint32_t>(gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_);
+            uint64_t gmUseM = static_cast<uint64_t>(m_) - static_cast<uint64_t>(mCoreIndx) * singleCoreM_;
+            uint32_t singleCoreMUpdate = static_cast<uint32_t>(gmUseM < singleCoreM_ ? gmUseM : singleCoreM_);
 
-            uint32_t gmUseN = n_ - nCoreIndx * singleCoreN_;
-            uint32_t singleCoreNUpdate = gmUseN < singleCoreN_ ? gmUseN : singleCoreN_;
+            uint64_t gmUseN = static_cast<uint64_t>(n_) - static_cast<uint64_t>(nCoreIndx) * singleCoreN_;
+            uint32_t singleCoreNUpdate = static_cast<uint32_t>(gmUseN < singleCoreN_ ? gmUseN : singleCoreN_);
 
-            uint32_t gmUseK = k_ - kCoreIndx * singleCoreK_;
-            uint32_t singleCoreKUpdate = gmUseK < singleCoreK_ ? gmUseK : singleCoreK_;
+            uint64_t gmUseK = static_cast<uint64_t>(k_) - static_cast<uint64_t>(kCoreIndx) * singleCoreK_;
+            uint32_t singleCoreKUpdate = static_cast<uint32_t>(gmUseK < singleCoreK_ ? gmUseK : singleCoreK_);
 
             mm_.SetSingleShape(singleCoreMUpdate, singleCoreNUpdate, singleCoreKUpdate);
             for (uint32_t i = 0; i < singleCoreBatchUpdate; ++i) {

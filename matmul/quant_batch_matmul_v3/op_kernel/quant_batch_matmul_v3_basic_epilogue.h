@@ -110,7 +110,8 @@ class EpilogueDequantCommon {
 
         DataCopyParams scale2UbParams{1, 0, 0, 0};
         scale2UbParams.blockLen = curAivM * sizeof(float);
-        uint64_t offsetPertoken = offset_.offsetPertoken + mUbLoopIdx * ubCalcM_ + subBlockoffset;
+        uint64_t offsetPertoken = offset_.offsetPertoken + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ +
+            subBlockoffset;
         uint32_t computedAivN = DequantBmm::Align(curAivN, 8U);  // 8: 32B aligned for float
 
         const uint32_t broadCastDst[M_N_TWO_DIMS] = {curAivM, computedAivN};
@@ -212,8 +213,9 @@ class EpilogueDequantCommon {
         // datacopypad 32B aligned
         DataCopyParams gm2UbParams{1, 0, 0, 0};
         DequantBmm::SetGm2UbParams(gm2UbParams, curAivM, curAivN);
-        DequantBmm::CopyMmOutToLocal(srcLocal, curMmOutGm_, gm2UbParams, padParams,
-                                    offsetWorkspaceC_ + mUbLoopIdx * ubCalcM_ * curAicN_ + subBlockoffset * curAicN_); 
+        uint64_t mmOutOffset = offsetWorkspaceC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN_ +
+            static_cast<uint64_t>(subBlockoffset) * curAicN_;
+        DequantBmm::CopyMmOutToLocal(srcLocal, curMmOutGm_, gm2UbParams, padParams, mmOutOffset);
         if (biasDtype_ != DT_INT32) {
             BiasTensorInit(dstLocalFp32, biasFp32, oriBiasBf16, oriBiasFp16, oriBiasFp32);
             BiasGm2Ub(oriBiasBf16, oriBiasFp16, oriBiasFp32, padParams, curAicN_); // 当bias不是int32时，在vector做+bias，将bias从gm搬到ub

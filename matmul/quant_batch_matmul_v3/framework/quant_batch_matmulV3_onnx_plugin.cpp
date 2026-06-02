@@ -24,7 +24,8 @@ static Status ParseParamsQuantBatchMatMulV3(const Message *opSrc, ge::Operator &
     return FAILED;
   }
 
-  int a_dtype = 1;
+  int a_dtype = 2;
+  int64_t group_size = 0;
   bool trans_x1 = false;
   bool trans_x2 = false;
   for (const auto &attr : node->attribute()) {
@@ -44,10 +45,15 @@ static Status ParseParamsQuantBatchMatMulV3(const Message *opSrc, ge::Operator &
       }
       continue;
     }
+    if (attr.name() == "group_size" && attr.type() == ge::onnx::AttributeProto::INT) {
+      group_size = attr.i();
+      continue;
+    }
   }
   opDst.SetAttr("dtype", a_dtype);
   opDst.SetAttr("transpose_x1", trans_x1);
   opDst.SetAttr("transpose_x2", trans_x2);
+  opDst.SetAttr("group_size", group_size);
   return SUCCESS;
 }
 

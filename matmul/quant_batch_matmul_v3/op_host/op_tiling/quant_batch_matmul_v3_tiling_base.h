@@ -219,7 +219,11 @@ protected:
         if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
             return size + size;
         } else {
-            return size / static_cast<T>(ge::GetSizeByDataType(dtype));
+            T dtypeSize = static_cast<T>(ge::GetSizeByDataType(dtype));
+            if (dtypeSize == static_cast<T>(0)) {
+                return static_cast<T>(0);
+            }
+            return size / dtypeSize;
         }
     }
 

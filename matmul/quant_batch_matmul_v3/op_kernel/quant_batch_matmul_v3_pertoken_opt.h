@@ -117,12 +117,14 @@ public:
         uint32_t nCoreIndx = (blockIdx_ % divideBatchcoreNum) / mDim;
         uint32_t batchCoreIndx = blockIdx_ / divideBatchcoreNum;
 
-        uint32_t gmUseBatch = batch_ - batchCoreIndx * singleCoreBatch_;
-        uint32_t singleCoreBatchUpdate = gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_;
-        uint32_t gmUseM = m_ - mCoreIndx * singleCoreM_;
-        uint32_t singleCoreMUpdate = gmUseM < singleCoreM_ ? gmUseM : singleCoreM_;
-        uint32_t gmUseN = n_ - nCoreIndx * singleCoreN_;
-        uint32_t singleCoreNUpdate = gmUseN < singleCoreN_ ? gmUseN : singleCoreN_;
+        uint64_t gmUseBatch = static_cast<uint64_t>(batch_) -
+            static_cast<uint64_t>(batchCoreIndx) * singleCoreBatch_;
+        uint32_t singleCoreBatchUpdate =
+            static_cast<uint32_t>(gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_);
+        uint64_t gmUseM = static_cast<uint64_t>(m_) - static_cast<uint64_t>(mCoreIndx) * singleCoreM_;
+        uint32_t singleCoreMUpdate = static_cast<uint32_t>(gmUseM < singleCoreM_ ? gmUseM : singleCoreM_);
+        uint64_t gmUseN = static_cast<uint64_t>(n_) - static_cast<uint64_t>(nCoreIndx) * singleCoreN_;
+        uint32_t singleCoreNUpdate = static_cast<uint32_t>(gmUseN < singleCoreN_ ? gmUseN : singleCoreN_);
 
         uint32_t mLoops = DequantBmm::CeilDiv(singleCoreMUpdate, baseM_);
         uint32_t nLoops = DequantBmm::CeilDiv(singleCoreNUpdate, baseN_);
@@ -130,7 +132,8 @@ public:
             // 不同batch复用相同workspace，需设置c等v的搬运同步，避免workspace的读写冲突
             CalcOffset(i, batchCoreIndx, mCoreIndx, nCoreIndx);
             for(uint32_t j = 0; j < mLoops; ++j) {
-                uint32_t singleM = j == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * baseM_ : baseM_;
+                uint32_t singleM = j == mLoops - 1 ?
+                    static_cast<uint32_t>(singleCoreMUpdate - static_cast<uint64_t>(mLoops - 1) * baseM_) : baseM_;
                 CalcMAxisOffset(j, nLoops);
                 if ASCEND_IS_AIV {
                     if (GetSubBlockIdx() == 0) {
@@ -304,7 +307,7 @@ protected:
         }
 
         // mm out按照base块连续写到workspace中，每个核上可能多个base块
-        offsetC_ = blockIdx_ * baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
+        offsetC_ = static_cast<uint64_t>(blockIdx_) * baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
         // the output of mm only support ND/ND_ALIGN for vector
         offsetY_ = batchCOffset * (m_ * n_) + mOffset * n_ + nOffset;
 
@@ -343,7 +346,7 @@ protected:
         // |m + 1|     |   |
         // -----------------
         uint64_t nOffset = baseN_ * (nLoops - 1);
-        offsetY_ = offsetY_ - nOffset + baseM_ * n_;
+        offsetY_ = offsetY_ - nOffset + static_cast<uint64_t>(baseM_) * n_;
         if (nLoops > 1) {
             if constexpr (BMatmulType::format == CubeFormat::ND) {
                 if constexpr (bTrans > 0) {
@@ -379,7 +382,7 @@ protected:
             }
         }
 
-        offsetC_ += baseM_ * baseN_;
+        offsetC_ += static_cast<uint64_t>(baseM_) * baseN_;
         offsetY_ += baseN_;
         offsetBias_ += baseN_;
         offsetScale_ += baseN_;
@@ -550,7 +553,7 @@ protected:
             LocalTensor<float> srcFp32 = vecFp32Src_.AllocTensor<float>();
             LocalTensor<yType> dstLocal = vecQueOut_.AllocTensor<yType>();
 
-            uint64_t curAicAivOffset = offsetC_ + mUbLoopIdx * ubCalcM_ * curAivN;
+            uint64_t curAicAivOffset = offsetC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAivN;
             DataCopyPad(srcLocal, mmOutGm_[curAicAivOffset], gm2UbParams, padParams);
             vecQueSrc_.EnQue<int32_t>(srcLocal);
             srcLocal = vecQueSrc_.DeQue<int32_t>();
@@ -558,7 +561,7 @@ protected:
             Cast(srcFp32, srcLocal, RoundMode::CAST_RINT, curAivM * computedAivN);
             AscendC::PipeBarrier<PIPE_V>();
             // 只能取部分相乘好的scale
-            uint32_t curScaleOffset = mUbLoopIdx * ubCalcM_ * computedAivN;
+            uint64_t curScaleOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * computedAivN;
             LocalTensor curResFp32 = resFp32[curScaleOffset];
             Mul(curResFp32, curResFp32, srcFp32, curAivM * computedAivN);
             AscendC::PipeBarrier<PIPE_V>();
@@ -570,7 +573,7 @@ protected:
             vecQueOut_.EnQue<yType>(dstLocal);
             vecQueSrc_.FreeTensor(srcLocal);
             // dst from ub -> gm
-            uint64_t yOffset = offsetY_ + mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t yOffset = offsetY_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * n_;
             dstLocal = vecQueOut_.DeQue<yType>();
             DataCopyPad(yGm_[yOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);

@@ -41,8 +41,13 @@ void PpMatmulInt8Tiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = PpMatmulTilingData();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
+        auto rawTilingData = context_ == nullptr ? nullptr : context_->GetRawTilingData();
+        OP_TILING_CHECK(rawTilingData == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Raw tiling data is null"), return);
+        OP_TILING_CHECK(rawTilingData->GetData() == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Raw tiling data buffer is null"), return);
+        OP_TILING_CHECK(memset_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
+                                 0, rawTilingData->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return );
     }
 }
@@ -60,9 +65,18 @@ ge::graphStatus PpMatmulInt8Tiling::GetShapeAttrsInfo()
 
 bool PpMatmulInt8Tiling::IsCapable()
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    OP_TILING_CHECK(context_ == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "context is null"), return false);
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "platformInfo is null"), return false);
+    auto inputAShapePtr = context_->GetInputShape(0);
+    OP_TILING_CHECK(inputAShapePtr == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetInputShape(x1) failed!"),
+                    return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    auto inputAShape = context_->GetInputShape(0)->GetOriginShape();
+    auto inputAShape = inputAShapePtr->GetOriginShape();
     uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
     auto biasShape = GetBiasShape(GetBiasIdx());
     auto attrs = context_->GetAttrs();
