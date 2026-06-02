@@ -225,7 +225,7 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
     maxCount_ = Ops::Base::FloorAlign(maxCount_, vRegSize);
     int64_t dtypeSize = ge::GetSizeByDataType(dtype);
     if (dtypeSize <= 0) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_, "x",
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "non zero");
         return false;
     }
