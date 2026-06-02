@@ -179,11 +179,11 @@ ge::graphStatus GatherElementsNoContiguousTiling::GetInAndOutInfo()
     ySize_ = indexShape_.GetShapeSize();
     xDtypeSize_ = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((xDtypeSize_ == -1),
-        OP_LOGE(opName_, "get xDtypeSize fail"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "x", Ops::Base::ToString(xDtype_).c_str(), "failed to get dtype size, dtype may be unsupported"),
         return ge::GRAPH_FAILED);
         indexDtypeSize_ = ge::GetSizeByDataType(indexDtype_);
     OP_CHECK_IF((indexDtypeSize_ == -1),
-        OP_LOGE(opName_, "get indexDtypeSize fail"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "index", Ops::Base::ToString(indexDtype_).c_str(), "failed to get dtype size, dtype may be unsupported"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

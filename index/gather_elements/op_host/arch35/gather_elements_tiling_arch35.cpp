@@ -480,11 +480,11 @@ ge::graphStatus GatherElementsSimtTiling::DoOpTiling()
 {
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((xDtypeSize == -1),
-        OP_LOGE(opName_, "get xDtypeSize fail"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "x", Ops::Base::ToString(xDtype_).c_str(), "failed to get dtype size, dtype may be unsupported"),
         return ge::GRAPH_FAILED);
     int64_t indexDtypeSize = ge::GetSizeByDataType(indexDtype_);
     OP_CHECK_IF((indexDtypeSize == -1),
-        OP_LOGE(opName_, "get indexDtypeSize fail"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "index", Ops::Base::ToString(indexDtype_).c_str(), "failed to get dtype size, dtype may be unsupported"),
         return ge::GRAPH_FAILED);
     CalculateFullLoadCondition(xDtypeSize, indexDtypeSize);
     if (isFullLoad_ > 0) {
