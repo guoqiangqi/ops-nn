@@ -32,11 +32,3 @@ struct FusedMatMulTilingData {
     uint32_t hasBias = 0;
 };
 #pragma pack(pop)
-
-#pragma pack(push, 8)
-struct FusedMatMulBasicTilingData {
-    MatMulV3BasicTilingData matMulTilingData;
-    uint32_t useGmWorkspace = 0;
-    uint32_t reserved = 0;
-};
-#pragma pack(pop)

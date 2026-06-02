@@ -22,8 +22,10 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "log/log.h"
 
 #include "aclnn_kernels/reshape.h"
+#include "matmul/common/op_host/log_format_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 
@@ -185,7 +187,9 @@ static bool CheckGeluBatchShape(const aclTensor* x)
     if (xShape.GetDimNum() == DIM_LEN_MIN) {
         return true;
     }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gelu op type only supports 2D shape.");
+    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+        "aclnnFusedMatmul", "x1", FormatString("%zuD", xShape.GetDimNum()).c_str(),
+        FormatString("The shape dim of %s must be %zuD for gelu op type", "x1", DIM_LEN_MIN).c_str());
     return false;
 }
 

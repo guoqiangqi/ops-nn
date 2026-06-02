@@ -93,7 +93,9 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
     if (isGeluOp && args.hasBias) {
-        OP_LOGE(args.opName, "gelu opType does not support bias");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            args.opName, "fusedOpType, bias", Ops::NN::FormatString("%s, not null", opType.c_str()).c_str(),
+            Ops::NN::FormatString("The input %s is not supported for gelu op type", "bias").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -145,9 +147,35 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 }
 
+ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatMulV3Args& args)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType != "gelu_erf" && opType != "gelu_tanh") {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const size_t aDimNum = context.GetInputShape(0)->GetOriginShape().GetDimNum();
+    const size_t bDimNum = context.GetInputShape(1)->GetOriginShape().GetDimNum();
+    const size_t cDimNum = context.GetOutputShape(0)->GetOriginShape().GetDimNum();
+    if (aDimNum == NUM_TWO && bDimNum == NUM_TWO && cDimNum == NUM_TWO) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+        args.opName, "x1, x2, y", Ops::NN::FormatString("%zuD, %zuD, %zuD", aDimNum, bDimNum, cDimNum).c_str(),
+        Ops::NN::FormatString("The shape dims of %s must be %zu for gelu op type", "x1, x2, y", NUM_TWO).c_str());
+    return ge::GRAPH_FAILED;
+}
+
 ge::graphStatus OpSpecificCheck(
     const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
+    if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     // check x3 shape
     if (args.hasX3Input) {
         const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();

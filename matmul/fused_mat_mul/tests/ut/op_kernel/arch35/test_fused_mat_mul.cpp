@@ -172,7 +172,7 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_erf_basic_test) {
     size_t workspaceSize = 20 * 1024 * 1024;
 
     uint8_t *workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
-    uint8_t *tiling = (uint8_t*)AscendC::GmAlloc(sizeof(FusedMatMulBasicTilingData));
+    uint8_t *tiling = (uint8_t*)AscendC::GmAlloc(sizeof(MatMulV3BasicTilingData));
     uint8_t *aGM = (uint8_t*)AscendC::GmAlloc(shapeA);
     uint8_t *bGM = (uint8_t*)AscendC::GmAlloc(shapeB);
     uint8_t *output = (uint8_t*)AscendC::GmAlloc(shapeOutput);
@@ -182,10 +182,9 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_erf_basic_test) {
     memset(bGM, 0, shapeB);
     memset(output, 0xff, shapeOutput);
 
-    auto *tilingData = reinterpret_cast<FusedMatMulBasicTilingData*>(tiling);
-    memset(tilingData, 0, sizeof(FusedMatMulBasicTilingData));
-    InitBasicTiling(&tilingData->matMulTilingData, m, n, k, 1);
-    tilingData->useGmWorkspace = 0;
+    auto *tilingData = reinterpret_cast<MatMulV3BasicTilingData*>(tiling);
+    memset(tilingData, 0, sizeof(MatMulV3BasicTilingData));
+    InitBasicTiling(tilingData, m, n, k, 1);
 
     auto fusedMatMulWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
                                   GM_ADDR tiling) {
