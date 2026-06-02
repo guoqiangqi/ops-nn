@@ -188,7 +188,6 @@ static void TestOneParamCase(const TilingTestParam &param) {
   cout<<"===== "<<tiling_key<<" === "<<tiling_data_result<<std::endl;
   EXPECT_EQ(tiling_key, param.tiling_key);
   EXPECT_EQ(block_dim, param.block_dim);
-  param.tiling_data = "64 64 ";
   EXPECT_EQ(tiling_data_result, param.tiling_data);
 }
 

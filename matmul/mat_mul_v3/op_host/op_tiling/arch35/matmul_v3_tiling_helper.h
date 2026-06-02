@@ -22,6 +22,7 @@
 
 namespace optiling {
 namespace matmul_v3_advanced {
+using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 class MatMulV3TilingHelper {
 public:
     static void ResetBase(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo);
@@ -44,6 +45,8 @@ public:
     static double GetHbmBW(fe::PlatFormInfos* platformInfo);
     static double GetL2BW(fe::PlatFormInfos* platformInfo);
     static double GetCoreFreq(fe::PlatFormInfos* platformInfo);
+    static bool IsTransposeNonContiguous(const gert::TilingContext *context, uint64_t idx);
+    static bool IsContiguousStride(StrideIndexPairs& strideIndexPairs);
 };
 }
 }
