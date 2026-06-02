@@ -125,12 +125,6 @@ static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf *self)
     self->ctx.subPadUpList_[2] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 1);
     self->ctx.subPadUpList_[3] = self->ctx.subPadUpList_[2];
-    self->ctx.subPadDownList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 0);
-    self->ctx.subPadDownList_[1] = self->ctx.subPadDownList_[0];
-    self->ctx.subPadDownList_[2] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 1);
-    self->ctx.subPadDownList_[3] = self->ctx.subPadDownList_[2];
 }
 
 template <class Intf>

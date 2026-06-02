@@ -319,7 +319,6 @@ __aicore__ inline void InitParams(Intf *self)
     InitParamsForSplitDkSplit<Intf>(self);
     self->ctx.kSegment_ = self->ctx.tiling_->kSegment;
     self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
-    self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
