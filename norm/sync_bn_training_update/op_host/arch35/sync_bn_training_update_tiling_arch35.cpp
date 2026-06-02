@@ -126,6 +126,7 @@ void SyncBNTrainingUpdateTiling::SetAttr()
     const float* momenum = attrs->GetFloat(0);
     momentum_ = (momenum == nullptr) ? DEFAULT_MOMENTUM : *momenum;
     tiling->momentum = momentum_;
+    tiling->subMomentum = 1 - momentum_;
 }
 
 ge::graphStatus SyncBNTrainingUpdateTiling::RunTiling()

@@ -21,5 +21,6 @@ using namespace Ops::Base;
 struct SyncBNTrainingUpdateTilingData {
     EleBaseTilingData baseTiling;
     float momentum;
+    float subMomentum;
 };
 #endif // SYNC_BN_TRAINING_UPDATE_TILINGDATA_H
