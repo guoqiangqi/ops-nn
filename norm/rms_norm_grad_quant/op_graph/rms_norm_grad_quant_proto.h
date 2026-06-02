@@ -40,7 +40,7 @@ namespace ge {
 * @li quant_mode: Required string parameter. Which formula used for quantized computation
         Type is String. The value must be static.
 * @li dst_type: An optional int32. Output y data type enum value. Support DT_HIFLOAT8, DT_INT8.
-        Defaults to DT_HIFLOAT8.
+        Defaults to DT_INT8.
 * @par Outputs
 * @li dx: The gradient of input "x", Has the same type and shape as "x".
 *     A Tensor. Support dtype: [float32, float16, bfloat16, hifloat8, int8], support format: [ND].
@@ -50,12 +50,12 @@ namespace ge {
 REG_OP(RmsNormGradQuant)
     .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(rstd, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
+    .INPUT(rstd, TensorType({DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OPTIONAL_INPUT(offset_x, TensorType({DT_INT32}))
-    .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_INT8}))
-    .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
+    .OUTPUT(dx, TensorType({DT_HIFLOAT8, DT_INT8}))
+    .OUTPUT(dgamma, TensorType({DT_FLOAT}))
     .ATTR(quant_mode, String, "static")
     .ATTR(div_mode, Bool, true)
     .ATTR(dst_type, Int, DT_INT8)
