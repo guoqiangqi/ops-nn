@@ -26,20 +26,20 @@
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
-    const aclTensor*   x1, 
-    const aclTensor*   x2, 
-    const aclTensor*   bias, 
-    const aclTensor*   x1Scale, 
-    const aclTensor*   x2Scale,
+    const aclTensor   *x1, 
+    const aclTensor   *x2, 
+    const aclTensor   *bias, 
+    const aclTensor   *x1Scale, 
+    const aclTensor   *x2Scale,
     const int32_t      dtype, 
     const int64_t      groupSize, 
-    const aclIntArray* permX1, 
-    const aclIntArray* permX2,
-    const aclIntArray* permY, 
+    const aclIntArray *permX1, 
+    const aclIntArray *permX2,
+    const aclIntArray *permY, 
     const int32_t      batchSplitFactor, 
-    aclTensor*         out, 
-    uint64_t*          workspaceSize,
-    aclOpExecutor**    executor)
+    aclTensor         *out, 
+    uint64_t          *workspaceSize,
+    aclOpExecutor    **executor)
 ```
 
 ```cpp
@@ -130,7 +130,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>FLOAT32、FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
+        <td>-</td>
         <td>√</td>
       </tr>
       <tr>
@@ -145,7 +145,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>FLOAT32、FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
+        <td>-</td>
         <td>√</td>
       </tr>
       <tr>
@@ -230,6 +230,26 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>3</td>
+        <td>√</td>
+      </tr>
+            <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td style="white-space: nowrap">executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
         <td>-</td>
       </tr>
       </tbody>

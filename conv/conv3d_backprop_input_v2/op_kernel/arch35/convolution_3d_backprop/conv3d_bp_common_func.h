@@ -22,7 +22,7 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-#include "impl/conv_bp_sub_func.h"
+#include "impl/conv_bp_input_sub_func.h"
 #endif
 namespace Convolution3DBackpropFunc {
 
@@ -223,7 +223,7 @@ static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if (IsL1bUseTQue<Intf>(self)) {
+    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
