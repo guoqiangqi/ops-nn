@@ -2225,15 +2225,15 @@ OP_CHECK_IF(
    OP_LOGI(context->GetNodeName(), "Tiling4SegmentSumComm running.");
 
    auto input_data_shape = context->GetInputShape(INPUT_DATA_IDX);
-   OP_CHECK_IF(input_data_shape == nullptr,
-                   OP_LOGE(context->GetNodeName(), "get input_data_shape failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(input_data_shape == nullptr,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "data", "null", "input shape cannot be null"),
+                    return ge::GRAPH_FAILED);
    const gert::Shape& input_data_shape_sizes = Ops::Base::EnsureNotScalar(input_data_shape->GetStorageShape());
 
    auto input_segment_ids_shape = context->GetInputShape(INPUT_SEGMENT_IDS_IDX);
-   OP_CHECK_IF(input_segment_ids_shape == nullptr,
-                   OP_LOGE(context->GetNodeName(), "get input_segment_ids_shape failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(input_segment_ids_shape == nullptr,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "segment_ids", "null", "input shape cannot be null"),
+                    return ge::GRAPH_FAILED);
    const gert::Shape& input_segment_ids_shape_sizes = Ops::Base::EnsureNotScalar(input_segment_ids_shape->GetStorageShape());
 
    const int32_t input_size = input_data_shape_sizes.GetShapeSize();
@@ -2265,15 +2265,15 @@ OP_CHECK_IF(input_data_shape_sizes.GetDim(i) != input_segment_ids_shape_sizes.Ge
    OP_LOGD(context->GetNodeName(), " e_size is %d", e_size);
 
    auto input_data_dec_ptr = context->GetInputDesc(INPUT_DATA_IDX);
-   OP_CHECK_IF(input_data_dec_ptr == nullptr,
-                   OP_LOGE(context->GetNodeName(), "get input_data_dec_ptr failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(input_data_dec_ptr == nullptr,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "data", "null", "input desc cannot be null"),
+                    return ge::GRAPH_FAILED);
    const ge::DataType input_dtype = input_data_dec_ptr->GetDataType();
 
    auto segment_ids_dec_ptr = context->GetInputDesc(INPUT_SEGMENT_IDS_IDX);
-   OP_CHECK_IF(segment_ids_dec_ptr == nullptr,
-                   OP_LOGE(context->GetNodeName(), "get segment_ids_dec_ptr failed."),
-                   return ge::GRAPH_FAILED);
+OP_CHECK_IF(segment_ids_dec_ptr == nullptr,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "segment_ids", "null", "input desc cannot be null"),
+                    return ge::GRAPH_FAILED);
    const ge::DataType ids_dtype = segment_ids_dec_ptr->GetDataType();
 
    // get input dtype

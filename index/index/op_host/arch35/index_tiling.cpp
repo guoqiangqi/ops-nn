@@ -54,7 +54,7 @@ ge::graphStatus TilingPrepareIndexForAscendC(gert::TilingParseContext* context)
 static ge::graphStatus TilingPrepare4Index(gert::TilingParseContext* context)
 {
     auto compile_info = context->GetCompiledInfo<IndexCompileInfo>();
-    OP_CHECK_IF(compile_info == nullptr, OP_LOGE("Index", "compile_info is nullptr!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compile_info == nullptr, OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "compile_info", "null", "compile info cannot be null"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4Index Simt Mode success!");
     auto ret = TilingPrepareIndexForAscendC(context);
     if (ret != ge::GRAPH_SUCCESS) {
