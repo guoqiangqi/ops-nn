@@ -15,7 +15,7 @@
 #ifndef MAT_MUL_PINGPONG_BASIC_SPLIT_K_TENSOR_H
 #define MAT_MUL_PINGPONG_BASIC_SPLIT_K_TENSOR_H
 
-#include "blaze/gemm/kernel/kernel_matmul_basic_split_k.h"
+#include "blaze/gemm/kernel/kernel_matmul_basic.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_basic_split_k.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
@@ -48,7 +48,7 @@ __aicore__ inline void MatMulBasicSplitKKernel(
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, NONE_FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasicSplitK<IS_SPLIT_SINGLE_CORE_K, FUSED_OP_TYPE>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<NONE_FULL_LOAD_MODE, FUSED_OP_TYPE, IS_SPLIT_SINGLE_CORE_K>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
