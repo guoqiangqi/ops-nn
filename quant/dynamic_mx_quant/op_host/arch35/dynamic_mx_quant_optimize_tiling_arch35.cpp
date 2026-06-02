@@ -28,6 +28,15 @@ constexpr int64_t NUM_TWO = 2;
 constexpr float DST_TYPE_DEFAULT = 0.0;
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
+// E1M2 的 dstTypeMax 优化点：真实最大值 1.75，过最大值 round-up 阈值点 1.875（对标 E2M1 的 6/7）
+constexpr float NUM_ONE_SEVEN_FIVE_FLOAT = 1.75;
+constexpr float NUM_ONE_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
+// MODE_TWO 共享指数计算的位级魔数（bf16 路径，详见设计文档）：
+// E2M1: dstTypeMax 0/6 -> 0xc1, 7 -> 0xe1; E1M2: 0/1.75 -> 0xffe1, 1.875 -> 0xfff1
+constexpr uint32_t SUB_NUM_E2M1_MAX6 = 0x000000c1;
+constexpr uint32_t SUB_NUM_E2M1_MAX7 = 0x000000e1;
+constexpr uint32_t SUB_NUM_E1M2_MAX175 = 0x0000ffe1;
+constexpr uint32_t SUB_NUM_E1M2_MAX1875 = 0x0000fff1;
 constexpr int64_t NUM_TEN = 10;
 constexpr int64_t MODE_ZERO = 0;
 constexpr int64_t MODE_ONE = 1;
@@ -134,14 +143,21 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
 {
+    auto outputYPtr = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
+    bool isE1M2 = (outputYPtr->GetDataType() == ge::DT_FLOAT4_E1M2);
+    // MODE_TWO 优化点：E2M1 为 {0,6,7}，E1M2 为 {0,1.75,1.875}
+    float optMaxReal = isE1M2 ? NUM_ONE_SEVEN_FIVE_FLOAT : NUM_SIX_FLOAT;
+    float optMaxRound = isE1M2 ? NUM_ONE_EIGHT_SEVEN_FIVE_FLOAT : NUM_SEVEN_FLOAT;
+
     if (tilingParam_.scaleAlg == NUM_ZERO) {
         tilingParam_.calcMode = MODE_ZERO;
     } else if (tilingParam_.scaleAlg == NUM_ONE) {
         tilingParam_.calcMode = MODE_ONE;
     } else if (tilingParam_.scaleAlg == NUM_TWO) {
         if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SEVEN_FLOAT)) {
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, optMaxReal) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, optMaxRound)) {
             tilingParam_.calcMode = MODE_TWO;
         } else {
             tilingParam_.calcMode = MODE_THREE;
@@ -153,10 +169,10 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
 
     if (tilingParam_.calcMode == MODE_TWO) {
         if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT)) {
-            tilingParam_.subNumForScale = 0x000000c1;
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, optMaxReal)) {
+            tilingParam_.subNumForScale = isE1M2 ? SUB_NUM_E1M2_MAX175 : SUB_NUM_E2M1_MAX6;
         } else {
-            tilingParam_.subNumForScale = 0x000000e1;
+            tilingParam_.subNumForScale = isE1M2 ? SUB_NUM_E1M2_MAX1875 : SUB_NUM_E2M1_MAX7;
         }
     }
     return ge::GRAPH_SUCCESS;

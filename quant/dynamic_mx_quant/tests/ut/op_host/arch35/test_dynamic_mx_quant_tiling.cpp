@@ -152,6 +152,180 @@ static void ExecuteTestCase(
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
+// 参数化版本：可指定 scale_alg / dst_type_max，并按需断言 tilingKey（用于校验 scaleAlg==2 的 calcMode 路由）。
+// expectTilingKey < 0 表示不校验 tilingKey，仅校验执行状态。
+static void ExecuteTestCaseScaleAlg(
+    ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape, gert::StorageShape scaleShape, int64_t axis,
+    int64_t blockSize, int64_t scaleAlg, float dstTypeMax, ge::graphStatus status = ge::GRAPH_SUCCESS,
+    int64_t expectTilingKey = -1)
+{
+    string compile_info_string = R"({
+         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                           "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                           "CORE_NUM": 64}
+                           })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_versions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::DynamicMxQuantCompileInfo compile_info;
+
+    std::string op_type("DynamicMxQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&shape})
+                      .OutputShapes({&shape, &scaleShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"axis", Ops::NN::AnyValue::CreateFrom(axis)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
+                           {"blocksize", Ops::NN::AnyValue::CreateFrom(blockSize)},
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlg)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tiling_func(tiling_context), status);
+    if (status == ge::GRAPH_FAILED) {
+        return;
+    }
+    if (expectTilingKey >= 0) {
+        EXPECT_EQ(tiling_context->GetTilingKey(), static_cast<uint64_t>(expectTilingKey));
+    }
+}
+
+// === E1M2 + scaleAlg==2 新增用例（与 E2M1 对称：MODE_TWO 优化点 {0,1.75,1.875}，MODE_THREE 区间 (1.75,3.5]）===
+
+// 尾轴 + blockSize32：scaleAlg==2 走 tail-axis 模板，tilingKey 固定为 12
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_tail_axis_default)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 2, 0.0f, ge::GRAPH_SUCCESS, 12);
+}
+
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_tail_axis_175)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 2, 1.75f, ge::GRAPH_SUCCESS, 12);
+}
+
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_tail_axis_1875)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 2, 1.875f, ge::GRAPH_SUCCESS, 12);
+}
+
+// 非尾轴模板：验证 host 对 E1M2 + scaleAlg==2 在 MODE_TWO/MODE_THREE 两类 dstTypeMax 下均能成功出 tiling。
+// dstTypeMax ∈ {0,1.75,1.875} -> MODE_TWO；dstTypeMax ∈ (1.75,3.5] 其它值 -> MODE_THREE。
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_not_tail_mode_two)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, 2, 32, 2, 1.875f, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_not_tail_mode_three)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, 2, 32, 2, 2.0f, ge::GRAPH_SUCCESS);
+}
+
+// E2M1 回归：scaleAlg==2 在非尾轴模板下 MODE_TWO/MODE_THREE 行为不变（仍接受 7.0 / 8.0）
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e2m1_scale_alg_two_not_tail_mode_two_regress)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, 2, 32, 2, 7.0f, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e2m1_scale_alg_two_not_tail_mode_three_regress)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, 2, 32, 2, 8.0f, ge::GRAPH_SUCCESS);
+}
+
+// 非法：E1M2 + scaleAlg==2 但 dstTypeMax 超出 [1.75,3.5]
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_dsttypemax_too_large)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 2, 5.0f, ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_two_dsttypemax_too_small)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 2, 1.0f, ge::GRAPH_FAILED);
+}
+
+// 非法：E1M2 + scaleAlg==1 仍被禁止
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_e1m2_scale_alg_one_forbidden)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    ExecuteTestCaseScaleAlg(
+        ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, -1, 32, 1, 0.0f, ge::GRAPH_FAILED);
+}
+
 TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e2m1_tail_axis)
 {
     gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};

@@ -45,6 +45,9 @@ constexpr int64_t DIGIT_SIXTY_THREE = 63;
 constexpr float DIGIT_ZERO_FLOAT = 0.0;
 constexpr float DIGIT_SIX_FLOAT = 6.0;
 constexpr float DIGIT_SEVEN_FLOAT = 7.0;
+// E1M2 的 dstTypeMax 优化点：真实最大值 1.75，过最大值 round-up 阈值点 1.875（对标 E2M1 的 6/7）
+constexpr float DIGIT_ONE_SEVEN_FIVE_FLOAT = 1.75;
+constexpr float DIGIT_ONE_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
 constexpr int64_t ModeZero = 0;
 constexpr int64_t ModeOne = 1;
 constexpr int64_t ModeTwo = 2;
@@ -58,6 +61,8 @@ constexpr uint16_t elementAfterReduce_ = platform::GetVRegSize() / UBBlockSize_;
 
 constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;
 constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;
+// E1M2 dstTypeMax=1.875 时的 round-up 阈值（significand 1.875，对应尾数高位 0x70）
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN3 = 0x000f;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK_FP8 = 32;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;

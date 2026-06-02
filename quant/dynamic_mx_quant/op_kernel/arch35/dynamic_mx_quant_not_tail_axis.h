@@ -320,7 +320,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
         AscendC::MicroAPI::MaskReg specialDataMask;
 
         AscendC::MicroAPI::Duplicate(maxEleRegTensor, this->maxExp_);
-        AscendC::MicroAPI::Duplicate(fp4MaxExpRegTensor, this->f4Emax_);
+        // FP4 目标 emax 阈值：E2M1 为 f4Emax_(0x0100)，E1M2 emax=0（其 round-up 用加法回绕实现，无需 clamp）
+        if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+            AscendC::MicroAPI::Duplicate(fp4MaxExpRegTensor, this->f4Emax_);
+        } else {
+            AscendC::MicroAPI::Duplicate(fp4MaxExpRegTensor, static_cast<calcTypeInt>(0));
+        }
         AscendC::MicroAPI::Duplicate(fp8NanRegTensor, this->f8Emax_);
         AscendC::MicroAPI::Duplicate(biasRegTensor, this->maxBias_);
         AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
@@ -352,7 +357,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 AscendC::MicroAPI::And(expMaxRegTensor, xMaxReg, maxEleRegTensor, p0);
 
                 AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, p0);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+                if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
                     AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(
                         invalidDataMask, expMaxRegTensor, fp4MaxExpRegTensor, p0);
                     AscendC::MicroAPI::Sub(expMaxRegTensor, xMaxReg, subNumForScale, p0);
@@ -405,7 +410,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 AscendC::MicroAPI::And(expMaxRegTensor, xMaxReg, maxEleRegTensor, p1);
 
                 AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, p1);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+                if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
                     AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LE>(
                         invalidDataMask, expMaxRegTensor, fp4MaxExpRegTensor, p1);
                     AscendC::MicroAPI::Sub(expMaxRegTensor, xMaxReg, subNumForScale, p1);
