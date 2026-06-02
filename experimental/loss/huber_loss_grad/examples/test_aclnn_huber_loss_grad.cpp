@@ -43,19 +43,18 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
-                    const std::vector<float>& predictionsHostData, const std::vector<float>& targetsHostData)
+void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::vector<float>& predictionsHostData,
+                    const std::vector<float>& targetsHostData)
 {
     auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
     std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
+                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("Notice: Only printing the first 10 elements.\n");
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("predictions[%ld] is: %f, targets[%ld] is: %f, grad_output[%ld] is: %f\n",
-                  i, predictionsHostData[i], i, targetsHostData[i], i, resultData[i]);
+        LOG_PRINT("predictions[%ld] is: %f, targets[%ld] is: %f, grad_output[%ld] is: %f\n", i, predictionsHostData[i],
+                  i, targetsHostData[i], i, resultData[i]);
     }
 }
 
@@ -71,9 +70,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -86,9 +84,8 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -103,23 +100,25 @@ int main()
     // 2. 构造输入和输出
     aclTensor* predictions = nullptr;
     void* predictionsDeviceAddr = nullptr;
-    std::vector<int64_t> predictionsShape = {8,512};
+    std::vector<int64_t> predictionsShape = {8, 512};
     std::vector<float> predictionsHostData(4096, 1);
-    ret = CreateAclTensor(predictionsHostData, predictionsShape, &predictionsDeviceAddr, aclDataType::ACL_FLOAT, &predictions);
+    ret = CreateAclTensor(predictionsHostData, predictionsShape, &predictionsDeviceAddr, aclDataType::ACL_FLOAT,
+                          &predictions);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* targets = nullptr;
     void* targetsDeviceAddr = nullptr;
-    std::vector<int64_t> targetsShape = {8,512};
+    std::vector<int64_t> targetsShape = {8, 512};
     std::vector<float> targetsHostData(4096, 1);
     ret = CreateAclTensor(targetsHostData, targetsShape, &targetsDeviceAddr, aclDataType::ACL_FLOAT, &targets);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* gradOutput = nullptr;
     void* gradOutputDeviceAddr = nullptr;
-    std::vector<int64_t> gradOutputShape = {8,512};
+    std::vector<int64_t> gradOutputShape = {8, 512};
     std::vector<float> gradOutputHostData(4096, 0);
-    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // HuberLoss delta 属性

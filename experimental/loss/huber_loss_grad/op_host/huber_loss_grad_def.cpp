@@ -35,11 +35,10 @@ namespace ops {
  * 当 |e| <= delta 时：grad = e
  * 当 |e| > delta 时：grad = delta * sign(e)
  *
- * 支持的数据类型: FLOAT, FLOAT16
+ * 支持的数据类型: FLOAT, FLOAT16, BFLOAT16
  * 支持的格式: ND (n维格式)
  */
-class HuberLossGrad : public OpDef
-{
+class HuberLossGrad : public OpDef {
 public:
     explicit HuberLossGrad(const char* name) : OpDef(name)
     {
@@ -55,14 +54,12 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("delta")
-            .AttrType(OPTIONAL)
-            .Float(1.0);
+        this->Attr("delta").AttrType(OPTIONAL).Float(1.0);
         this->Output("grad_output")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         OpAICoreConfig aicoreConfig;
@@ -74,7 +71,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "huber_loss_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend310p", aicoreConfig);
     }
 };
 

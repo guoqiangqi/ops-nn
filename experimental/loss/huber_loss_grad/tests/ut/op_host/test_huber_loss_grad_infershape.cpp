@@ -25,18 +25,11 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class HuberLossGradInfershape : public testing::Test
-{
+class HuberLossGradInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "HuberLossGradInfershape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "HuberLossGradInfershape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "HuberLossGradInfershape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "HuberLossGradInfershape TearDown" << std::endl; }
 };
 
 TEST_F(HuberLossGradInfershape, huber_loss_grad_infershape_test1)
@@ -48,13 +41,12 @@ TEST_F(HuberLossGradInfershape, huber_loss_grad_infershape_test1)
     gert::StorageShape targetsShape = {{1, -1, -1, 64}, {1, -1, -1, 64}};
     gert::StorageShape outputShape;
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(2, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&predictionsShape, &targetsShape})
-            .OutputShapes({&outputShape})
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&predictionsShape, &targetsShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);

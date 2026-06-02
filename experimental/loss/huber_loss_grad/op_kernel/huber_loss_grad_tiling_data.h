@@ -36,6 +36,7 @@ struct HuberLossGradTilingData {
     uint32_t tailBlockNum = 0;
     uint32_t dataTypeId = 0;
     uint32_t inputNum = 0;
+    uint32_t signTmpSize = 0;
     float delta = 1.0f;
 };
 
