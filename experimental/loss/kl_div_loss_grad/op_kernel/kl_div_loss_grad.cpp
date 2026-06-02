@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -45,16 +45,15 @@ struct PolicySelector<true, true> {
 };
 
 template <bool logTarget, bool broadcast>
-__global__ __aicore__ void kl_div_loss_grad(GM_ADDR grad, GM_ADDR input, GM_ADDR target,  
-        GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+__global__ __aicore__ void kl_div_loss_grad(
+    GM_ADDR grad, GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
     REGISTER_TILING_DEFAULT(KlDivLossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(KlDivLossGradTilingData, tilingData, tiling);
-    KernelKlDivLossGrad<DTYPE_GRAD,
-        PolicySelector<logTarget, broadcast>::template type
-    > op;
+    KernelKlDivLossGrad<DTYPE_GRAD, PolicySelector<logTarget, broadcast>::template type> op;
     AscendC::TPipe pipe;
-    op.Init(grad, input, target, y,
-            tilingData.bigCoreDataNum, tilingData.smallCoreDataNum,
-            tilingData.tileDataNum, tilingData.bigCoreNum, tilingData.coff, &pipe);
+    op.Init(
+        grad, input, target, y, tilingData.bigCoreDataNum, tilingData.smallCoreDataNum, tilingData.tileDataNum,
+        tilingData.bigCoreNum, tilingData.coff, &pipe);
     op.Process();
 }

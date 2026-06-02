@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -55,8 +55,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNum, int64_t& gradNum,
-                                  ge::DataType& inputType, Reduction& reduction, bool& logTarget, int64_t& batchSize)
+ge::graphStatus GetShapeAttrsInfo(
+    gert::TilingContext* context, int64_t& inputNum, int64_t& gradNum, ge::DataType& inputType, Reduction& reduction,
+    bool& logTarget, int64_t& batchSize)
 {
     // 获取输入grad的shape信息
     auto inputGrad = context->GetInputShape(0);
@@ -87,8 +88,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNu
 
     OP_CHECK_IF(
         supportedDtype.count(inputType) == 0,
-        OP_LOGE(context, "KlDivLossGrad: invalid dtype, only support float, fp16 and bf16"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "KlDivLossGrad: invalid dtype, only support float, fp16 and bf16"), return ge::GRAPH_FAILED);
 
     // 获取属性信息
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
@@ -133,8 +133,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, 
-        OP_LOGE(context, "GetPlatformInfo error"),
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
 
     // 2、获取shape、属性信息
@@ -147,13 +146,11 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(
         GetShapeAttrsInfo(context, inputNum, gradNum, inputType, reduction, logTarget, batchSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), 
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
 
     // 4、计算Tiling切分信息
@@ -201,8 +198,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     // 初始化tiling数据为0
     OP_CHECK_IF(
         memset_s(tiling, sizeof(KlDivLossGradTilingData), 0, sizeof(KlDivLossGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), 
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->bigCoreDataNum = bigCoreDataNum;
     tiling->smallCoreDataNum = smallCoreDataNum;
@@ -226,5 +222,7 @@ static ge::graphStatus TilingParseForKlDivLossGrad([[maybe_unused]] gert::Tiling
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(KlDivLossGrad).Tiling(KlDivLossGradTilingFunc).TilingParse<KlDivLossGradCompileInfo>(TilingParseForKlDivLossGrad);
+IMPL_OP_OPTILING(KlDivLossGrad)
+    .Tiling(KlDivLossGradTilingFunc)
+    .TilingParse<KlDivLossGradCompileInfo>(TilingParseForKlDivLossGrad);
 } // namespace optiling

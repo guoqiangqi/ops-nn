@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -32,14 +32,7 @@ using namespace op;
 extern "C" {
 #endif
 
-enum Reduction
-{
-    None = 0,
-    Mean = 1,
-    Sum = 2,
-    Batchmean = 3,
-    End
-};
+enum Reduction { None = 0, Mean = 1, Sum = 2, Batchmean = 3, End };
 
 static const char* REDUCTION_NONE = "none";
 static const char* REDUCTION_MEAN = "mean";
@@ -215,7 +208,8 @@ aclnnStatus aclnnKlDivBackwardGetWorkspaceSize(
     auto gradOutputCasted = gradOutputContiguous;
     auto selfCasted = selfContiguous;
     auto targetCasted = targetContiguous;
-    if (!(gradOutput->GetDataType() == op::DataType::DT_FLOAT16 && self->GetDataType() == op::DataType::DT_FLOAT16 && target->GetDataType() == op::DataType::DT_FLOAT16)) {
+    if (!(gradOutput->GetDataType() == op::DataType::DT_FLOAT16 && self->GetDataType() == op::DataType::DT_FLOAT16 &&
+          target->GetDataType() == op::DataType::DT_FLOAT16)) {
         auto promoteType = op::DataType::DT_FLOAT;
 
         // 将输入gradoutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用
