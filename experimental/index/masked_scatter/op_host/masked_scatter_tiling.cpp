@@ -134,7 +134,7 @@ static ge::graphStatus TilingParseForMaskedScatter([[maybe_unused]] gert::Tiling
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MaskedScatter)
+IMPL_OP_OPTILING(CustomMaskedScatter)
     .Tiling(MaskedScatterTilingFunc)
     .TilingParse<MaskedScatterCompileInfo>(TilingParseForMaskedScatter);
 } // namespace optiling

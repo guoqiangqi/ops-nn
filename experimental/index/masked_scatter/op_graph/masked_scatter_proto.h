@@ -34,7 +34,7 @@ namespace ge {
 * @par Outputs:
 *  @li y: A tensor with the same type as x. \n
 */
-REG_OP(MaskedScatter)
+REG_OP(CustomMaskedScatter)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT8,
                           DT_INT16, DT_INT32, DT_BOOL, DT_BF16}))
     .INPUT(mask, TensorType({DT_BOOL}))
@@ -42,7 +42,7 @@ REG_OP(MaskedScatter)
                                 DT_INT8, DT_INT16, DT_INT32, DT_BOOL, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT8,
                            DT_INT16, DT_INT32, DT_BOOL, DT_BF16}))
-    .OP_END_FACTORY_REG(MaskedScatter)
+    .OP_END_FACTORY_REG(CustomMaskedScatter)
 
 } // namespace ge
 

@@ -17,7 +17,7 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* MaskedScatter(
+const aclTensor* CustomMaskedScatter(
     const aclTensor* self, const aclTensor* mask, const aclTensor* source, aclOpExecutor* executor);
 }
 

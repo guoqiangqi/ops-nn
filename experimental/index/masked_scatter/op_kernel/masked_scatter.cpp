@@ -15,12 +15,12 @@
 #include "masked_scatter.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void masked_scatter(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
+__global__ __aicore__ void custom_masked_scatter(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(MaskedScatterTilingData);
     GET_TILING_DATA_WITH_STRUCT(MaskedScatterTilingData, tilingData, tiling);
-    NsMaskedScatter::MaskedScatter<DTYPE_X> op;
+    NsMaskedScatter::CustomMaskedScatter<DTYPE_X> op;
     op.Init(x, mask, updates, y, &tilingData);
     op.Process();
 }

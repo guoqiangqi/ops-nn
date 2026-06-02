@@ -17,7 +17,6 @@
 #include <tuple>
 #include <map>
 #include "graph/ascend_string.h"
-#include "MaskedScatter_op_resource.h"
 using OP_HOST_FUNC_HANDLE = std::vector<void *>;
 using OP_RES = std::tuple<const uint8_t *, const uint8_t *>;
 using OP_BINARY_RES = std::vector<OP_RES>;
@@ -26,6 +25,8 @@ using OP_RESOURCES = std::map<ge::AscendString,
     std::tuple<OP_HOST_FUNC_HANDLE, OP_BINARY_RES, OP_RUNTIME_KB_RES>>;
 using OP_SOC_RESOURCES = std::map<ge::AscendString, std::tuple<OP_HOST_FUNC_HANDLE,
     std::map<ge::AscendString, OP_BINARY_RES>, OP_RUNTIME_KB_RES>>;
+#include "op_resource.h"
+EXTERN_OP_RESOURCE(CustomMaskedScatter);
 namespace op {
 extern uint32_t GenOpTypeId(const char *op_name, const OP_RESOURCES &op_resources);
 extern uint32_t GenOpTypeId(const char *op_name, const OP_SOC_RESOURCES &op_resources);
@@ -145,7 +146,7 @@ OpSocSupportInfo socSupportInfo0= {supportInfo0, 8};
 OpSocSupportInfo opSocSupportList[1] = {socSupportInfo0};
 OpSupportList supportList = {opSocSupportList, 1};
 
-[[maybe_unused]] uint32_t NNOPBASE_MaskedScatter = 0U;
+[[maybe_unused]] uint32_t NNOPBASE_CustomMaskedScatter = 0U;
 } // namespace
 
 extern void NnopbaseOpLogE(const aclnnStatus code, const char *const expr);
@@ -228,13 +229,14 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
 {
     uint64_t timeStamp = NnopbaseMsprofSysTime();
 #ifdef ACLNN_WITH_BINARY
-    static uint32_t MaskedScatterOpTypeId = op::GenOpTypeId("MaskedScatter", MaskedScatter_RESOURCES);
+    static uint32_t CustomMaskedScatterOpTypeId =
+        op::GenOpTypeId("CustomMaskedScatter", AUTO_GEN_OP_RESOURCE(CustomMaskedScatter));
 #endif
     static NnopbaseDfxId dfxId = {0x60000, __func__, false};
     static NnopbaseDfxId tilingId = {0x60000, "aclnnMaskedScatterTiling", false};
     void *nnopExecutor;
     static void *executorSpace = NULL;
-    const char *opType = "MaskedScatter";
+    const char *opType = "CustomMaskedScatter";
     char inputDesc[] = {1, 1, 1};
     char outputDesc[] = {1};
     char attrDesc[] = {};
@@ -257,7 +259,7 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
         NnopbaseSetMatchArgsFlag(*executor);
     }
 #ifdef ACLNN_WITH_BINARY
-    NnopbaseAddOpTypeId(*executor, MaskedScatterOpTypeId);
+    NnopbaseAddOpTypeId(*executor, CustomMaskedScatterOpTypeId);
 #endif
     NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, x, 0));
     NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, mask, 1));
@@ -282,7 +284,8 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
     aclOpExecutor *aclInExecutor = nullptr;
     uint64_t inContWorkspaceSize = 0U;
     if (inUnContTensors != nullptr) {
-        static AclnnContiguousGetWorkspaceSizeFunc aclnnContiguousGetWorkspaceSize = (AclnnContiguousGetWorkspaceSizeFunc)NnopbaseGetApiFunc("aclnnContiguousGetWorkspaceSize");
+        static AclnnContiguousGetWorkspaceSizeFunc aclnnContiguousGetWorkspaceSize =
+            (AclnnContiguousGetWorkspaceSizeFunc)NnopbaseGetApiFunc("aclnnContiguousGetWorkspaceSize");
         NNOPBASE_ASSERT_NOTNULL_RETVAL(aclnnContiguousGetWorkspaceSize);
         NNOPBASE_ASSERT_OK_RETVAL(aclnnContiguousGetWorkspaceSize(inUnContTensors, &inContWorkspaceSize, &aclInExecutor));
     }

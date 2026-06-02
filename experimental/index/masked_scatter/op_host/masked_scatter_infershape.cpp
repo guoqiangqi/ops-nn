@@ -31,5 +31,5 @@ static ge::graphStatus InferShapeMaskedScatter(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaskedScatter).InferShape(InferShapeMaskedScatter);
+IMPL_OP_INFERSHAPE(CustomMaskedScatter).InferShape(InferShapeMaskedScatter);
 } // namespace ops

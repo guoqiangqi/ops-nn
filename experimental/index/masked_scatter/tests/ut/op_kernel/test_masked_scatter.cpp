@@ -85,7 +85,7 @@ TEST_F(MaskedScatterKernelTest, masked_scatter_float32_smoke)
     tilingData->tilingCoreNum = blockDim;
 
     auto kernel = [](GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::masked_scatter<0>(x, mask, updates, y, workspace, tiling);
+        ::custom_masked_scatter<0>(x, mask, updates, y, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
