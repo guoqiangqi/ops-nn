@@ -241,7 +241,7 @@ static TilingTestParam ascend950_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {1280, 8192}, {4096, 1280}, {4096, 8192}, {1280, 8192}, {4096, 1280}, false, 0, 0, 32, 50331681UL,
-    "32 4096 1280 8192 256 256 256 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 0 0 0 "
+    "32 4096 1280 8192 256 256 256 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 0 "
   },
   // GELU TANH should use the new basic tiling data path.
   {
@@ -251,7 +251,7 @@ static TilingTestParam ascend950_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{4096, 8192}, {128, 8192}, {4096, 128}, {4096, 8192}, {128, 8192}, {4096, 128}, false, 0, 0, 32, 67108897UL,
-    "32 4096 128 8192 128 128 512 128 128 128 8192 1 1 1 1 0 0 16908800 0 128 1 0 0 0 "
+    "32 4096 128 8192 128 128 512 128 128 128 8192 1 1 1 1 0 0 16908800 0 128 1 0 "
   },
   // Small-N GELU with K below the workspace threshold should reserve GM workspace.
   {
@@ -263,7 +263,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{2048, 64}, {8, 64}, {2048, 8}, {2048, 64}, {8, 64}, {2048, 8}, false, 0, 0, 2, 50331681UL,
     "",
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS,
-    MATMUL_V3_BASE_WORKSPACE_SIZE + SMALL_N_GELU_GM_WORKSPACE_SIZE, 1
+    MATMUL_V3_BASE_WORKSPACE_SIZE + SMALL_N_GELU_GM_WORKSPACE_SIZE
   },
   // Small-N GELU at the K threshold should keep the default workspace.
   {
@@ -275,7 +275,7 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, false,{2048, 1024}, {8, 1024}, {2048, 8}, {2048, 1024}, {8, 1024}, {2048, 8}, false, 0, 0, 4, 50331681UL,
     "",
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS,
-    MATMUL_V3_BASE_WORKSPACE_SIZE, 0
+    MATMUL_V3_BASE_WORKSPACE_SIZE + SMALL_N_GELU_GM_WORKSPACE_SIZE
   },
   // GELU ERF should use the new basic tiling data path.
   {
