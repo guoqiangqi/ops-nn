@@ -137,12 +137,7 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute()
         Adds(computeTensor, computeTensor, 1.0f, processDataNum);
         Div(computeTensor, oneLocal, computeTensor, processDataNum);
         
-        // if constexpr (std::is_same_v<TYPE_X, bfloat16_t> || std::is_same_v<TYPE_X, half>) {
-            Cast(yLocal, computeTensor, RoundMode::CAST_ROUND, processDataNum);
-        // }
-        // if constexpr (std::is_same_v<TYPE_X, int16_t>) {
-        //     Cast(yLocal, computeTensor, RoundMode::CAST_TRUNC, processDataNum);
-        // }
+        Cast(yLocal, computeTensor, RoundMode::CAST_RINT, processDataNum);
 
     } else if constexpr (std::is_same_v<TYPE_X, float>){
         LocalTensor<float> oneLocal = tmpCommon.Get<float>();
@@ -161,8 +156,7 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute()
         Adds(computeTensor, computeTensor, static_cast<half>(1.0f), processDataNum);
         Div(computeTensor, oneLocal, computeTensor, processDataNum);
         
-        // Cast(yLocal, computeTensor, RoundMode::CAST_TRUNC, processDataNum);
-        Cast(yLocal, computeTensor, RoundMode::CAST_ROUND, processDataNum);
+        Cast(yLocal, computeTensor, RoundMode::CAST_RINT, processDataNum);
     }
 
     outQueueY.template EnQue<TYPE_X>(yLocal);
