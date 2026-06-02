@@ -224,7 +224,6 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     }
     if ((opType == "add" || opType == "mul") && IsSmallNShape(args_, opType) && fullLoad_ == MatMulV3FullLoad::B_FULL_LOAD) {
         AdjustSmallNTiling(opType);
-        UpdateBFullLoadDepth();
     }
     return status;
 }
