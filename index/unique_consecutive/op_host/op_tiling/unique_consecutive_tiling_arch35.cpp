@@ -226,7 +226,7 @@ void UniqueConsecutiveTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(Unique
     tiling->set_adjUbTileLength(this->adjUbTileLength_);
     tiling->set_valueQueueSize(this->valueQueueSize_);
     tiling->set_countQueueSize(this->countQueueSize_);
-    tiling->set_countQueueSize(this->idxQueueSize_);
+    tiling->set_idxQueueSize(this->idxQueueSize_);
     tiling->set_collectingCntBufSize(this->collectingCntBufSize_);
     tiling->set_offsetCntBufSize(this->offsetCntBufSize_);
     tiling->set_prevIdxBufSize(this->prevIdxBufSize_);

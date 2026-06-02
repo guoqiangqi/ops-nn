@@ -136,7 +136,7 @@ public:
                     }
                     LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
                     CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
-
+                    SimpleNativePipeSync<HardEvent::V_S>();
                     int64_t firstValue = 0;
                     if (gatherCnt > 0) {
                         firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
@@ -158,7 +158,7 @@ public:
                         CollectPostUniqueIdx<T, T1, false>(
                             idxLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubMainLength, reduceCntIdx, START_POSITION);
                     }
-
+                    SimpleNativePipeSync<HardEvent::V_S>();
                     int32_t firstValue = 0;
                     int32_t prevTailIdx = static_cast<int32_t>(prevTailCount);
                     if (gatherCnt > 0) {
@@ -208,7 +208,7 @@ public:
                 }
                 LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
                 CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
-
+                SimpleNativePipeSync<HardEvent::V_S>();
                 int64_t firstValue = 0;
                 if (gatherCnt > 0) {
                     firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
@@ -230,7 +230,7 @@ public:
                     CollectPostUniqueIdx<T, T1, false>(
                         idxLocal, xLocal, baseCount_ + offsetXGm, totalSize_, ubTailLength, reduceCntIdx, START_POSITION);
                 }
-
+                SimpleNativePipeSync<HardEvent::V_S>();
                 int32_t firstValue = 0;
                 int32_t prevTailIdx = static_cast<int32_t>(prevTailCount);
                 if (gatherCnt > 0) {
