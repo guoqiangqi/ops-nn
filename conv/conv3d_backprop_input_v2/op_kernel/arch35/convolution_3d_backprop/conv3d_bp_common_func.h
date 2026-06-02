@@ -248,9 +248,6 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        if (hasBias) {
-            ComputeBTBias<Intf>(self);
-        }
 
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
@@ -288,7 +285,6 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
     bool isFirstDk, uint8_t &l0PingPongFlag)
 {
-    ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
         WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
