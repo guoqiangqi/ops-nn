@@ -12,8 +12,8 @@
 #include "ge/ge_utils.h"
 
 #include "common/inc/error_util.h"
+#include "common/graph/fusion_pass_utils.h"
 #include "where_fusion_pass.h"
-#include "opdev/platform.h"
 #include <set>
 
 using namespace ge;
@@ -38,16 +38,6 @@ static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {DT_FL
 const std::string FUSION_PASS_NAME = "WhereFusionPass";
 const int64_t CAPTURE_TENSOR_IDX_INPUT = 0l;
 static constexpr size_t INPUT_NUM_COUNT = 2;
-
-/**
- * 检查当前芯片架构是否为RegBase
- */
-inline static bool IsRegBase()
-{
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102};
-    return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
-}
 
 std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
 {
