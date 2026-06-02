@@ -75,7 +75,7 @@ int64_t UnsortedSegmentSumDetermTiling::FindMaxRowsInUb()
     uint32_t alignNum = ubBlockSize_ / sizeof(float);
     row32BAlign_ = (innerDim_ + alignNum - 1) / alignNum * alignNum;
     ubSize_ -= NUMBER_THREE * ubBlockSize_;   
-    ubSize_ = 3000;
+    //ubSize_ = 3000;
     uint64_t oneRowOccupyBytes = valueTypeBytes_ * row32BAlign_         //x输入
                                 + idTypeBytes_ * DOUBLE             //segmentId输入、sortedId
                                 + sizeof(uint32_t);                  //sortedIdx
@@ -116,7 +116,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb(); 
-    if (rowsNumInUB <= 0) {
+    if (rowsNumInUB <= 8) {
         OP_LOGW(
             context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
