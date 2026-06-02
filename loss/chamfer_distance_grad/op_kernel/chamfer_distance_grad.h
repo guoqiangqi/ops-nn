@@ -195,7 +195,7 @@ private:
 
         for (uint64_t ind = 0; ind < num; ind++) {
             uint64_t cur_batch = (cur_task_idx + ind) / this->num;
-            uint64_t cur_ind = id_local.GetValue(ind);
+            int32_t cur_ind = id_local.GetValue(ind);
             PipeSync<AscendC::HardEvent::V_MTE2>();
             DataCopyPad(
                 block_local, xyz1_gm[cur_batch * this->num * doub + cur_ind * doub],
@@ -342,7 +342,7 @@ private:
 
         for (uint64_t ind = 0; ind < num; ind++) {
             uint64_t cur_batch = (cur_task_idx + ind) / this->num;
-            uint64_t cur_ind = id_local.GetValue(ind);
+            int32_t cur_ind = id_local.GetValue(ind);
             PipeSync<AscendC::HardEvent::V_MTE2>();
             PipeSync<AscendC::HardEvent::MTE3_MTE2>();
             DataCopyPad(
