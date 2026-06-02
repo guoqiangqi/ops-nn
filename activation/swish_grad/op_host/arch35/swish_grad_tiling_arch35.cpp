@@ -52,29 +52,32 @@ ge::graphStatus SwishGradTiling::CalcInputDtype()
     this->inputDtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "input grad dtype[%s] not support",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            tilingContext->GetNodeName(), "grad",
+            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(),
+            "input grad dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     auto inputDesc1 = tilingContext->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc1);
     this->inputDtype1 = inputDesc1->GetDataType();
     OP_CHECK_IF(
         this->inputDtype1 != this->inputDtype,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "input x dtype[%s] not same as input grad[%s]",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            tilingContext->GetNodeName(), "x, grad",
+            (ge::TypeUtils::DataTypeToSerialString(this->inputDtype1) + ", " +
+             ge::TypeUtils::DataTypeToSerialString(this->inputDtype)).c_str(),
+            "input x dtype not same as input grad"),
         return ge::GRAPH_FAILED);
     auto inputDesc2 = tilingContext->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc2);
     this->inputDtype2 = inputDesc2->GetDataType();
     OP_CHECK_IF(
         this->inputDtype2 != this->inputDtype,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "input y dtype[%s] not same as input grad[%s]",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype2).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            tilingContext->GetNodeName(), "y, grad",
+            (ge::TypeUtils::DataTypeToSerialString(this->inputDtype2) + ", " +
+             ge::TypeUtils::DataTypeToSerialString(this->inputDtype)).c_str(),
+            "input y dtype not same as input grad"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -96,14 +99,26 @@ ge::graphStatus SwishGradTiling::CheckShape()
     const gert::Shape& outputGradXShape = Ops::Base::EnsureNotScalar(gradXStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputGradShape != inputXShape, OP_LOGE(tilingContext->GetNodeName(), "input grad and x shape not same"),
+        inputGradShape != inputXShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "grad, x",
+            (Ops::Base::ToString(inputGradShape) + ", " + Ops::Base::ToString(inputXShape)).c_str(),
+            "input grad and x shape not same"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        inputGradShape != inputYShape, OP_LOGE(tilingContext->GetNodeName(), "input grad and y shape not same"),
+        inputGradShape != inputYShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "grad, y",
+            (Ops::Base::ToString(inputGradShape) + ", " + Ops::Base::ToString(inputYShape)).c_str(),
+            "input grad and y shape not same"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         inputGradShape != outputGradXShape,
-        OP_LOGE(tilingContext->GetNodeName(), "input grad and output grad_x shape not same"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "grad, grad_x",
+            (Ops::Base::ToString(inputGradShape) + ", " + Ops::Base::ToString(outputGradXShape)).c_str(),
+            "input grad and output grad_x shape not same"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -114,10 +129,11 @@ ge::graphStatus SwishGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != this->inputDtype,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "output grad_x dtype[%s] not same as input y[%s]",
-            ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            tilingContext->GetNodeName(), "grad_x, grad",
+            (ge::TypeUtils::DataTypeToSerialString(this->outputDtype) + ", " +
+             ge::TypeUtils::DataTypeToSerialString(this->inputDtype)).c_str(),
+            "output grad_x dtype not same as input grad"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -165,9 +181,10 @@ ge::graphStatus SwishGradTiling::RunTiling()
         dType = TPL_FP32;
         baseTilingResult = elewiseBaseTiling.DoTiling<SwishGradOp::SwishGradDAG<float>::OpDag>(tiling->baseTiling);
     } else {
-        OP_LOGE(
-            tilingContext->GetNodeName(), "output dtype[%s] not support",
-            ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            tilingContext->GetNodeName(), "grad_x",
+            ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
+            "output dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(

@@ -49,42 +49,37 @@ ge::graphStatus GeluGradTiling::DoOpTiling()
     ge::DataType dyInputDtype = dyInputDesc->GetDataType();
     OP_CHECK_IF(
         dyInputDtype != ge::DT_FLOAT16 && dyInputDtype != ge::DT_BF16 && dyInputDtype != ge::DT_FLOAT,
-        OP_LOGE(
-            context_->GetNodeName(), "input dy dtype %s not supported, only support [float16, bfloat16, float32].",
-            ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "dy", ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
 
     auto xInputDesc = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
     ge::DataType xInputDtype = xInputDesc->GetDataType();
-    OP_CHECK_IF(
+OP_CHECK_IF(
         xInputDtype != dyInputDtype,
-        OP_LOGE(
-            context_->GetNodeName(), "input x dtype %s not equal dy dtype %s.",
-            ge::TypeUtils::DataTypeToSerialString(xInputDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x, dy", 
+            (ge::TypeUtils::DataTypeToSerialString(xInputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(dyInputDtype)).c_str(), 
+            "dtypes must be same"),
         return ge::GRAPH_FAILED);
 
     auto yInputDesc = context_->GetInputDesc(INPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yInputDesc);
     ge::DataType yInputDtype = yInputDesc->GetDataType();
-    OP_CHECK_IF(
+OP_CHECK_IF(
         yInputDtype != dyInputDtype,
-        OP_LOGE(
-            context_->GetNodeName(), "input y dtype %s not equal dy dtype %s.",
-            ge::TypeUtils::DataTypeToSerialString(yInputDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y, dy", 
+            (ge::TypeUtils::DataTypeToSerialString(yInputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(dyInputDtype)).c_str(), 
+            "dtypes must be same"),
         return ge::GRAPH_FAILED);
 
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     ge::DataType outputDtype = outputDesc->GetDataType();
-    OP_CHECK_IF(
+OP_CHECK_IF(
         outputDtype != dyInputDtype,
-        OP_LOGE(
-            context_->GetNodeName(), "output z dtype %s not same as input dy %s.",
-            ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "z, dy", 
+            (ge::TypeUtils::DataTypeToSerialString(outputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(dyInputDtype)).c_str(), 
+            "dtypes must be same"),
         return ge::GRAPH_FAILED);
 
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
@@ -113,9 +108,7 @@ ge::graphStatus GeluGradTiling::DoOpTiling()
             return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
-        OP_LOGE(
-            context_->GetNodeName(), "input dtype %s not supported, only support [float16, bfloat16, float32].",
-            ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "input", ge::TypeUtils::DataTypeToSerialString(dyInputDtype).c_str(), "must be in [DT_FLOAT16, DT_BF16, DT_FLOAT]");
         return ge::GRAPH_FAILED;
     }
 
