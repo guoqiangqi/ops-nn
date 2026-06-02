@@ -49,9 +49,9 @@
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-#include "external/ge/fusion/pass/graph_fuse_inspector_utils.h"
-#endif
+// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
+// #include "external/ge/fusion/pass/graph_fuse_inspector_utils.h"
+// #endif
 
 using namespace ge;
 using namespace ge::fusion;
@@ -538,6 +538,15 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     addNodeToRemove(nodeTransX1Scale);
     addNodeToRemove(nodeTransX2Scale);
 
+// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
+//     AscendString failedReason;
+//     if (!GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason)) {
+//         OP_LOGW(PASS_NAME, "Cannot fuse QuantBatchMatmulV3 transpose pattern, reason: %s",
+//             failedReason.GetString() == nullptr ? "" : failedReason.GetString());
+//         return SUCCESS;
+//     }
+// #endif
+
     if (nodeTransX1 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
         return FAILED;
     }
@@ -551,13 +560,13 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         return FAILED;
     }
 //记录融合结果，新接口，为保证兼容性添加编译宏。
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-    CustomPassContext passContext;
-    passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
-    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
-        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
-    }
-#endif
+// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
+//     CustomPassContext passContext;
+//     passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
+//     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
+//         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+//     }
+// #endif
     for (const auto& nodeToRemove : nodesToRemove) {
         if (!RemoveNode(graph, nodeToRemove)) {
             return FAILED;
