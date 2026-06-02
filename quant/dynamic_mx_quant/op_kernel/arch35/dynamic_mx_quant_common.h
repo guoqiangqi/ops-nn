@@ -53,6 +53,7 @@ constexpr int64_t ModeThree = 3;
 constexpr uint32_t vfLen16 = platform::GetVRegSize() / sizeof(uint16_t);
 constexpr uint32_t vfLen16Double = vfLen16 * 2;
 constexpr uint32_t vfLen32 = platform::GetVRegSize() / sizeof(uint32_t);
+constexpr uint32_t vfLen32Double = vfLen32 * 2;
 constexpr int64_t UBBlockSize_ = platform::GetUbBlockSize();
 constexpr uint16_t elementAfterReduce_ = platform::GetVRegSize() / UBBlockSize_;
 
@@ -114,7 +115,6 @@ constexpr uint16_t INVALID_FLOAT16 = 0x7c00;
 constexpr uint16_t HALF_NEG_INF = 0xfc00;
 constexpr uint16_t BF16_INF = 0x7f80;
 constexpr uint16_t BF16_NEG_INF = 0xff80;
-constexpr uint16_t ABS_FOR_UINT16 = 0x7fff;
 constexpr uint32_t MAN_FOR_FP32 = 0x007fffff;
 constexpr float INV_DTYPE_MAX = 0;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;

@@ -464,19 +464,19 @@ __aicore__ inline void DynamicMxQuantPost::ComputeInterleaveVF(
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<uint8_t, MicroAPI::RegTraitNumOne> vreg0;
-        AscendC::MicroAPI::RegTensor<uint8_t, MicroAPI::RegTraitNumOne> vreg1;
-        AscendC::MicroAPI::RegTensor<uint8_t, MicroAPI::RegTraitNumOne> vreg3;
-        AscendC::MicroAPI::RegTensor<uint8_t, MicroAPI::RegTraitNumOne> vreg4;
+        Reg::RegTensor<uint8_t, Reg::RegTraitNumOne> vreg0;
+        Reg::RegTensor<uint8_t, Reg::RegTraitNumOne> vreg1;
+        Reg::RegTensor<uint8_t, Reg::RegTraitNumOne> vreg3;
+        Reg::RegTensor<uint8_t, Reg::RegTraitNumOne> vreg4;
 
-        AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        Reg::MaskReg mask = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
-            AscendC::MicroAPI::DataCopy(vreg0, LocalAddr1 + i * VL);
-            AscendC::MicroAPI::DataCopy(vreg1, LocalAddr2 + i * VL);
-            AscendC::MicroAPI::Interleave(vreg3, vreg4, vreg0, vreg1);
-            AscendC::MicroAPI::DataCopy(ScaleAddr + DIGIT_TWO * i * VL, vreg3, mask);
-            AscendC::MicroAPI::DataCopy(ScaleAddr + (DIGIT_TWO * i + 1) * VL, vreg4, mask);
+            Reg::DataCopy(vreg0, LocalAddr1 + i * VL);
+            Reg::DataCopy(vreg1, LocalAddr2 + i * VL);
+            Reg::Interleave(vreg3, vreg4, vreg0, vreg1);
+            Reg::DataCopy(ScaleAddr + DIGIT_TWO * i * VL, vreg3, mask);
+            Reg::DataCopy(ScaleAddr + (DIGIT_TWO * i + 1) * VL, vreg4, mask);
         }
     }
 }
