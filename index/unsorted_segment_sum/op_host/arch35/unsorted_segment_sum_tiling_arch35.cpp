@@ -356,7 +356,7 @@
                                           const int32_t& ids_size, const int32_t& core_num, int32_t& need_core_num) {
 OP_CHECK_IF(
         core_num == 0,
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "core_num", "0", ">0"),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "core_num", "0", "> 0"),
         return ge::GRAPH_FAILED);
    int32_t ele_num = ids_size / core_num;
 
@@ -387,7 +387,7 @@ OP_CHECK_IF(
                                                     const CommParas4UbSizeNoAtomic comm_ub_size_params,
                                                     const int32_t& core_num, int32_t& need_core_num) {
 OP_CHECK_IF(core_num == 0,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "core_num", "0", ">0"),
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "core_num", "0", "> 0"),
                     return ge::GRAPH_FAILED);
    int32_t ele_num = comm_ub_size_params.num_segments / core_num;
 
@@ -2322,7 +2322,7 @@ OP_CHECK_IF(!GetEleDtype(ids_dtype, ids_ele_byte),
                    OP_LOGE(context->GetNodeName(), "num_segments not exists."),
                    return ge::GRAPH_FAILED);
 OP_CHECK_IF(num_segments <= 0,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "num_segments", std::to_string(num_segments).c_str(), ">0"),
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "num_segments", std::to_string(num_segments).c_str(), "> 0"),
                     return ge::GRAPH_FAILED);
    OP_LOGD(context->GetNodeName(), "num_segments=%d", num_segments);
 
