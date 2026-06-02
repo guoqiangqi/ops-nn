@@ -116,7 +116,8 @@ __aicore__ inline void KernelHuberLossGrad<T>::Init(
     pipe.InitBuffer(signBuf, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(gradLargeBuf, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(maskBuf, this->tileDataNum * sizeof(uint8_t));
-    pipe.InitBuffer(signTmpBuf, this->tileDataNum * sizeof(T));
+    // signTmpBuf大小由host侧GetSignMaxMinTmpSize计算并通过tiling下发，不再硬编码sizeof(T)
+    pipe.InitBuffer(signTmpBuf, tilingData->signTmpSize);
 }
 
 template <typename T>
@@ -170,15 +171,12 @@ __aicore__ inline void KernelHuberLossGrad<T>::Compute(int32_t progress)
 
     // e = predictions - targets
     Sub(diff, predictionsLocal, targetsLocal, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     // |e|
     Abs(absDiff, diff, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     // sign(e)
     Sign(signVal, diff, signTmp, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     // mask = |e| <= delta
     constexpr uint64_t maxMaskFloat32 = 64;
@@ -188,18 +186,15 @@ __aicore__ inline void KernelHuberLossGrad<T>::Compute(int32_t progress)
     int32_t repeat0 = (this->processDataNum + mask0 - 1) / mask0;
     UnaryRepeatParams repeatParams0 = { 1, 1, 8, 8 };
     CompareScalar(mask, absDiff, static_cast<T>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
-    PipeBarrier<PIPE_V>();
 
     // gradLarge = delta * sign(e)
     Muls(gradLarge, signVal, static_cast<T>(this->delta), this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     // Select: mask非零时选diff，否则选gradLarge
     uint64_t mask1 = (this->processDataNum >= maxMask) ? maxMask : this->processDataNum;
     int32_t repeat1 = (this->processDataNum + mask1 - 1) / mask1;
     BinaryRepeatParams repeatParams1 = { 1, 1, 1, 8, 8, 8 };
     Select(gradOutputLocal, mask, diff, gradLarge, SELMODE::VSEL_TENSOR_TENSOR_MODE, mask1, repeat1, repeatParams1);
-    PipeBarrier<PIPE_V>();
 
     gradOutputQueue.EnQue(gradOutputLocal);
     predictionsQueue.FreeTensor(predictionsLocal);
@@ -289,7 +284,8 @@ __aicore__ inline void NsHuberLossGrad::KernelHuberLossGrad<bfloat16_t>::Init(
     pipe.InitBuffer(gradLargeBuf, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(gradOutputFloatBuf, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(maskBuf, this->tileDataNum * sizeof(uint8_t));
-    pipe.InitBuffer(signTmpBuf, this->tileDataNum * sizeof(uint8_t));
+    // signTmpBuf大小由host侧GetSignMaxMinTmpSize计算并通过tiling下发，不再硬编码sizeof(uint8_t)
+    pipe.InitBuffer(signTmpBuf, tilingData->signTmpSize);
 }
 
 __aicore__ inline void NsHuberLossGrad::KernelHuberLossGrad<bfloat16_t>::Process()
@@ -344,29 +340,23 @@ __aicore__ inline void NsHuberLossGrad::KernelHuberLossGrad<bfloat16_t>::Compute
     Cast(targetsFloat, targetsLocal, RoundMode::CAST_NONE, this->processDataNum);
 
     Sub(diff, predFloat, targetsFloat, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     Abs(absDiff, diff, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     Sign(signVal, diff, signTmp, this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     constexpr uint64_t maxMaskFloat32 = 64;
     uint64_t mask0 = (this->processDataNum >= maxMaskFloat32) ? maxMaskFloat32 : this->processDataNum;
     int32_t repeat0 = (this->processDataNum + mask0 - 1) / mask0;
     UnaryRepeatParams repeatParams0 = { 1, 1, 8, 8 };
     CompareScalar(mask, absDiff, static_cast<float>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
-    PipeBarrier<PIPE_V>();
 
     Muls(gradLarge, signVal, static_cast<float>(this->delta), this->processDataNum);
-    PipeBarrier<PIPE_V>();
 
     uint64_t mask1 = (this->processDataNum >= maxMaskFloat32) ? maxMaskFloat32 : this->processDataNum;
     int32_t repeat1 = (this->processDataNum + mask1 - 1) / mask1;
     BinaryRepeatParams repeatParams1 = { 1, 1, 1, 8, 8, 8 };
     Select(gradOutputFloat, mask, diff, gradLarge, SELMODE::VSEL_TENSOR_TENSOR_MODE, mask1, repeat1, repeatParams1);
-    PipeBarrier<PIPE_V>();
 
     Cast(gradOutputLocal, gradOutputFloat, RoundMode::CAST_RINT, this->processDataNum);
 
