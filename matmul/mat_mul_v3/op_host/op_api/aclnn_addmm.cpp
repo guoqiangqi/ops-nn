@@ -674,7 +674,9 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
     }
     // 以下全部是 alpha != 0 && beta != 0
 
-    if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
+    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) &&
+        !(self->GetDataType() == op::DataType::DT_BF16 && mat1->GetDataType() == op::DataType::DT_BF16 &&
+          mat2->GetDataType() == op::DataType::DT_BF16 && out->GetDataType() == op::DataType::DT_FLOAT)) {
         OP_LOGI("run in NeedToConvertBias branch");
         matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
