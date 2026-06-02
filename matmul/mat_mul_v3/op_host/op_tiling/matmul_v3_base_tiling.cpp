@@ -631,11 +631,19 @@ void MatmulV3BaseTiling::CalL1Tiling()
     runInfo_.singleCoreN = runInfo_.baseN;
     return;
 }
-
+bool MatmulV3BaseTiling::CheckNzNzNdSupport() {
+    bool isDAV2201 = (compileInfo_.npuArch == NpuArch::DAV_2201);
+    if (isDAV2201 &&
+        (args_.aFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.outFormat == ge::FORMAT_ND) &&
+        (args_.nValue % BASIC_ALIGN_256 != 0)) {
+        return true;
+    }
+    return false;
+}
 void MatmulV3BaseTiling::DoNzNzNdVectorTiling() {
-    if((args_.aFormat == ge::FORMAT_FRACTAL_NZ) && 
-        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) && 
-        (args_.nValue % BASIC_ALIGN_256 !=0)){
+    if (CheckNzNzNdSupport()) {
         tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
     }
 }
@@ -2772,7 +2780,7 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t aligne
 
 void MatmulV3BaseTiling::GetVecNz2ndUnAlignedOutWorkspaceSize()
 {
-    if(args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ)
+    if(CheckNzNzNdSupport())
     {
         workspaceSize_ += tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.baseM *
             tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
