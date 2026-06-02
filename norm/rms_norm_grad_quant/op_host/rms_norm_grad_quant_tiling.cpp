@@ -22,6 +22,17 @@ using namespace Ops::Base;
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
+constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
+static constexpr uint64_t DY_INDEX = 0;
+static constexpr uint64_t X_INDEX = 1;
+static constexpr uint64_t RSTD_INDEX = 2;
+static constexpr uint64_t GAMMA_INDEX = 3;
+static constexpr uint64_t SCALES1_INDEX = 4;
+static constexpr uint64_t ZERO_POINTS1_INDEX = 5;
+static constexpr uint64_t DX_INDEX = 0;
+static constexpr uint64_t DGAMMA_INDEX = 1;
+constexpr size_t DEST_MAX = 100;
+
 struct RmsNormGradQuantCompileInfo {
     uint32_t totalCoreNum;
     uint64_t totalUbSize;
