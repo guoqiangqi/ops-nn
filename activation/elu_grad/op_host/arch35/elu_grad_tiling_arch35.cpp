@@ -45,12 +45,12 @@ ge::graphStatus EluGradTiling::CalcInputDtype()
     this->gradsDtype = gradsDesc->GetDataType();
     OP_CHECK_IF(
         this->gradsDtype != ge::DT_FLOAT16 && this->gradsDtype != ge::DT_BF16 && this->gradsDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradoutput dtype not support"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "grads", ge::TypeUtils::DataTypeToSerialString(this->gradsDtype), "dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     this->activationsDtype = activationsDesc->GetDataType();
     OP_CHECK_IF(
         this->activationsDtype != this->gradsDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "Activations dtype not equal gradoutput"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "grads, activations", ge::TypeUtils::DataTypeToSerialString(this->gradsDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->activationsDtype), "activations dtype must be same as grads dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -63,10 +63,10 @@ ge::graphStatus EluGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != ge::DT_FLOAT16 && this->outputDtype != ge::DT_BF16 && this->outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradinput dtype not support"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->outputDtype != this->gradsDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "Gradinput dtype not the same as gradoutput"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "grads, y", ge::TypeUtils::DataTypeToSerialString(this->gradsDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "output y dtype must be same as grads dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -87,7 +87,7 @@ ge::graphStatus EluGradTiling::CheckShape()
     const gert::Shape& outputShape = EnsureNotScalar(outStorageShape->GetStorageShape());
 
     OP_CHECK_IF(gradsShape != outputShape && gradsShape != activationsShape,
-               OP_LOGE(tilingContext->GetNodeName(), "Input grads, activations and output y shape not same"),
+               OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "grads, activations, y", (Ops::Base::ToString(gradsShape) + ", " + Ops::Base::ToString(activationsShape) + ", " + Ops::Base::ToString(outputShape)).c_str(), "input grads, activations and output y shape must be same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -99,13 +99,13 @@ ge::graphStatus EluGradTiling::RunTiling()
     // 获取tiling计算所需的参数
     ge::graphStatus status = ge::GRAPH_FAILED;
     status = CalcInputDtype();
-    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get input dtype failed"),
+    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext->GetNodeName(), "Get input dtype failed"),
                return ge::GRAPH_FAILED);
     status = CalcOutputDtype();
-    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get output dtype failed"),
+    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext->GetNodeName(), "Get output dtype failed"),
                return ge::GRAPH_FAILED);
     status = CheckShape();
-    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Check shape failed"),
+    OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext->GetNodeName(), "Check shape failed"),
                return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
@@ -123,11 +123,11 @@ ge::graphStatus EluGradTiling::RunTiling()
         dType = static_cast<uint64_t>(TPL_FP32);
         status = elewiseBaseTiling.DoTiling<EluGradDag<float>::OpDag>(*tiling);
     } else {
-        OP_LOGE(tilingContext->GetNodeName(), "ElewiseBaseTiling DoTiling failed.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "dtype not in [DT_FLOAT16, DT_BF16, DT_FLOAT]");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(status == ge::GRAPH_FAILED,
-               OP_LOGE(tilingContext, "ElewiseBaseTiling failed"), return ge::GRAPH_FAILED);
+               OP_LOGE(tilingContext->GetNodeName(), "ElewiseBaseTiling failed"), return ge::GRAPH_FAILED);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, dType);
     OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tilingKey=%ld.", tilingKey);
