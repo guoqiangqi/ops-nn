@@ -413,7 +413,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         AscendC::MicroAPI::Duplicate(infForXReg, this->maxExp_);
         AscendC::MicroAPI::Duplicate(zeroReg, 0);
         AscendC::MicroAPI::Duplicate(fp8NanRegTensor, this->f8Emax_);
-        AscendC::MicroAPI::Duplicate(fp4MaxExpReg, this->f4Emax_);
+        // FP4 目标 emax 阈值：E2M1 为 f4Emax_(0x0100)，E1M2 emax=0（round-up 用加法回绕实现，无需 clamp）
+        if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+            AscendC::MicroAPI::Duplicate(fp4MaxExpReg, this->f4Emax_);
+        } else {
+            AscendC::MicroAPI::Duplicate(fp4MaxExpReg, static_cast<calcTypeInt>(0));
+        }
         AscendC::MicroAPI::Duplicate(nanRegTensor, this->nanValue_);
         AscendC::MicroAPI::Duplicate(biasRegTensor, this->maxBias_);
         AscendC::MicroAPI::Duplicate(specialExpRegTensor, this->specialExp_);
@@ -472,7 +477,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             AscendC::MicroAPI::And(expMaxReg, xMaxReg, infForXReg, mask);
             AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMaxReg, infForXReg, mask);
            
-            if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+            if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
                 AscendC::MicroAPI::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMaxReg, fp4MaxExpReg, mask);
                 AscendC::MicroAPI::Sub(expMaxReg, xMaxReg, subNumForScale, mask);
                 AscendC::MicroAPI::Select<calcTypeInt>(expMaxReg, zeroReg, expMaxReg, invalidDataMask);
