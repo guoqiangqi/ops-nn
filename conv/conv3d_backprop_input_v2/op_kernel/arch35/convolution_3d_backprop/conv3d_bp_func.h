@@ -397,9 +397,7 @@ template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
     // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
-    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
-                            ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
-                            : (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+    uint32_t biasSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6;
     self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
     self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
 }
@@ -1068,7 +1066,7 @@ struct IterateAll {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
         bool hasBias = self->ctx.hasBias_;
-        if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
+        if (unlikely(hasBias)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
