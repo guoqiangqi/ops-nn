@@ -25,6 +25,7 @@
 namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
+constexpr uint64_t GELU_WORKSPACE_SMALL_N_LIMIT = 16UL;
 
 template <uint64_t OpType, class OutType>
 struct GeluFusionOpSelector;
@@ -43,7 +44,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
           uint64_t GELU_OP_TYPE>
 __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const FusedMatMulBasicTilingData& tilingData, int64_t batch = 0)
+    const MatMulV3BasicTilingData& matMulTilingData, int64_t batch = 0)
 {
     static_assert(
         GELU_OP_TYPE == OP_TYPE_GELU_ERF || GELU_OP_TYPE == OP_TYPE_GELU_TANH, "unsupported gelu op type");
@@ -68,14 +69,13 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
     using ProblemShape = MatmulShape;
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    const MatMulV3BasicTilingData& matMulTilingData = tilingData.matMulTilingData;
     Params params = {
         {matMulTilingData.m, matMulTilingData.n, matMulTilingData.k, batch},
         {aGM, bGM, yGM, biasGM},
         {yGM, {nullptr}},
         {&matMulTilingData},
         workspaceGM,
-        tilingData.useGmWorkspace != 0U};
+        matMulTilingData.n < GELU_WORKSPACE_SMALL_N_LIMIT};
     MatmulKernel mm;
     mm(params);
 }

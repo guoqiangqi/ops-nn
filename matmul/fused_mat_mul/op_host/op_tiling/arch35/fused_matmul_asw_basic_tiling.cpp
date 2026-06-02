@@ -18,13 +18,12 @@
 #include "../../../op_kernel/arch35/fused_mat_mul_tiling_data.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 constexpr uint64_t SMALL_N_LIMIT = 16UL;
-constexpr uint64_t SMALL_N_MIN_M = 1024UL;
-constexpr uint64_t SMALL_N_WORKSPACE_K_LIMIT = 1024UL;
 constexpr uint64_t SMALL_N_BASE_M_MEDIUM_K_MIN = 128UL;
 constexpr uint64_t SMALL_N_BASE_M_SMALL_K_MIN = 2048UL;
 constexpr uint64_t SMALL_N_BASE_M_LARGE = 1024UL;
@@ -37,14 +36,9 @@ constexpr uint64_t ADD_MUL_BASE_M_SMALL = 512UL;
 inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
     if(opType == "add" || opType == "mul"){
-        return args.mValue >= SMALL_N_MIN_M && args.nValue <= ADD_MUL_SMALL_N_LIMIT;
+        return args.nValue <= ADD_MUL_SMALL_N_LIMIT;
     }
-    return args.mValue >= SMALL_N_MIN_M && args.nValue < SMALL_N_LIMIT;
-}
-
-inline bool NeedWorkspaceForSmallN(const MatMulV3Args& args, const string& opType)
-{
-    return IsSmallNShape(args, opType) && args.kValue < SMALL_N_WORKSPACE_K_LIMIT;
+    return args.nValue < SMALL_N_LIMIT;
 }
 
 inline uint64_t GetSmallNBaseM(const MatMulV3Args& args, string opType)
@@ -64,26 +58,16 @@ inline uint64_t GetSmallNBaseM(const MatMulV3Args& args, string opType)
     return SMALL_N_BASE_M_LARGE;
 }
 
-inline uint64_t GetSmallNBaseKAlignValue(const MatMulV3Args& args)
-{
-    if (!args.isATrans && args.isBTrans && args.aType == ge::DT_FLOAT) {
-        return BLOCK_BYTE_SIZE / args.aDtypeSize;
-    }
-    return BASIC_BLOCK_SIZE_16;
-}
-
 inline uint64_t GetSmallNBaseK(const MatMulV3Args& args, uint64_t baseM, uint64_t baseN)
 {
-    uint64_t baseKAlignValue = GetSmallNBaseKAlignValue(args);
+    uint64_t baseKAlignValue = BASIC_BLOCK_SIZE_16;
+    if (!args.isATrans && args.isBTrans && args.aType == ge::DT_FLOAT) {
+        baseKAlignValue = BLOCK_BYTE_SIZE / args.aDtypeSize;
+    }
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
         L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);
     return std::min(kValueAlign, kValueMax);
-}
-
-inline uint64_t GetSmallNTileCnt(const MatMulV3Args& args, uint64_t baseM, uint64_t baseN)
-{
-    return ops::CeilDiv(args.mValue, baseM) * ops::CeilDiv(args.nValue, baseN);
 }
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
@@ -98,7 +82,9 @@ bool CheckBatchDefault(const MatMulV3Args& args)
 bool CheckBatchDav3510(const MatMulV3Args& args)
 {
     if (args.batchInfo->batchC > 1) {
-        OP_LOGE(args.opName, "bmm only support IterBatch shape");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "y", "",
+            Ops::NN::FormatString("Batch-axis of y cannot be greater than 1").c_str());
         return false;
     }
     return true;
@@ -164,9 +150,7 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
     // Spread tail tiles across M and N until the remaining work can occupy available AICs.
     while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum) {
         runInfo_.tailInfo.mCnt += 1UL;
-        uint64_t nSubTileSize = runInfo_.baseN / (runInfo_.tailInfo.nCnt + 1UL);
-        if (nSubTileSize >= BASIC_BLOCK_SIZE_16 &&
-            runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
+        if (runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
             runInfo_.tailInfo.nCnt += 1UL;
         }
     }
@@ -175,26 +159,28 @@ void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
 void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
 {
     const uint64_t targetBaseM = GetSmallNBaseM(args_, opType);
-    const uint64_t baseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
-    const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(baseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
+    const uint64_t tmpBaseN = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
+    const uint64_t maxBaseM = compileInfo_.l0CSize / DB_SIZE / std::max(tmpBaseN, BASIC_BLOCK_SIZE_16) / DATA_SIZE_FP32;
     if (maxBaseM < targetBaseM) {
         return;
     }
 
-    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
-    runInfo_.baseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
-    runInfo_.baseN = baseN;
-    runInfo_.dbL0C = DB_SIZE;
-
-    const uint64_t baseK = GetSmallNBaseK(args_, runInfo_.baseM, runInfo_.baseN);
-    if (baseK > 0UL) {
-        runInfo_.baseK = baseK;
+    const uint64_t tmpBaseM = std::min(ops::CeilAlign(static_cast<uint64_t>(args_.mValue), BASIC_BLOCK_SIZE_16), targetBaseM);
+    const uint64_t baseK = GetSmallNBaseK(args_, tmpBaseM, tmpBaseN);
+    if (baseK == 0UL) {
+        return;
     }
 
-    const uint64_t tileCnt = GetSmallNTileCnt(args_, runInfo_.baseM, runInfo_.baseN);
+    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
+    runInfo_.baseM = tmpBaseM;
+    runInfo_.baseN = tmpBaseN;
+    runInfo_.dbL0C = DB_SIZE;
+    runInfo_.baseK = baseK;
+
+    const uint64_t tileCnt = ops::CeilDiv(args_.mValue, runInfo_.baseM) * ops::CeilDiv(args_.nValue, runInfo_.baseN);
     const uint64_t tailCnt = tileCnt <= compileInfo_.aicNum ? 0UL : tileCnt % compileInfo_.aicNum;
     UpdateSmallNTailInfo(tailCnt);
-    runInfo_.usedCoreNum = std::min(tileCnt, static_cast<uint64_t>(compileInfo_.aicNum));
+    runInfo_.usedCoreNum = std::min(tileCnt, compileInfo_.aicNum);
 }
 
 void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
@@ -209,43 +195,6 @@ void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
-void FusedMatMulAswBasicApiTiling::UpdateBFullLoadDepth()
-{
-    uint64_t kAligned = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_16);
-    uint64_t nAligned = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
-    uint64_t bL1Size = kAligned * nAligned * args_.bDtypeSize;
-    uint64_t baseBiasSize = args_.hasBias ?
-        nAligned * GetSizeByDataType(args_.biasType) : 0;
-
-    runInfo_.stepKb = ops::CeilDiv(static_cast<uint64_t>(args_.kValue), runInfo_.baseK);
-    uint64_t stepN = ops::CeilDiv(static_cast<uint64_t>(args_.nValue), runInfo_.baseN);
-    runInfo_.depthB1 = stepN * runInfo_.stepKb;
-
-    if (compileInfo_.l1Size <= bL1Size + baseBiasSize) {
-        return;
-    }
-    uint64_t remainL1 = compileInfo_.l1Size - bL1Size - baseBiasSize;
-    uint64_t aPerStep = runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
-    if (aPerStep == 0) {
-        return;
-    }
-    runInfo_.stepKa = remainL1 / DB_SIZE / aPerStep;
-    runInfo_.stepKa = std::max(runInfo_.stepKa, 1UL);
-    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
-    uint64_t aL14Buffer = runInfo_.baseK * runInfo_.stepKa * runInfo_.baseM *
-                          args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ?
-                           DB_SIZE : BASIC_L1_BUFFER_NUM;
-
-    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <=
-                     compileInfo_.l0CSize ? DB_SIZE : 1UL;
-    runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <=
-                            compileInfo_.ubSize ? DB_SIZE : 1UL;
-
-    runInfo_.singleCoreM = runInfo_.baseM;
-    runInfo_.singleCoreN = args_.nValue;
-}
-
 ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -258,7 +207,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
         if (isGeluOp) {
             if (IsSmallNShape(args_, opType)) {
-                // 对GeluOpType，M大N小时，增大baseM以缓解搬运bound
+                // For small-N GELU, increase baseM to reduce data movement bound.
                 AdjustSmallNTiling(opType);
             }
             // gelu 暂时只支持Basic模板
@@ -303,30 +252,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling) const
-{
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "gelu_erf" && opType != "gelu_tanh") {
-        return MatMulV3BasicAswtTiling::GetTilingData(tiling);
-    }
-
-    std::shared_ptr<FusedMatMulBasicTilingData> tilingDataPtr;
-    try {
-        tilingDataPtr = std::make_shared<FusedMatMulBasicTilingData>();
-    } catch (const std::bad_alloc& e) {
-        OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for fused tilingData");
-        return ge::GRAPH_FAILED;
-    }
-    ge::graphStatus ret = GetTilingDataProcess(tilingDataPtr->matMulTilingData);
-    // M大N小时，使用workspaceGM做中转消除Padding数据，以缓解Gelu的计算Bound
-    tilingDataPtr->useGmWorkspace = NeedWorkspaceForSmallN(args_, opType) ? 1U : 0U;
-    tiling.tilingData = tilingDataPtr;
-    tiling.tilingDataSize = sizeof(FusedMatMulBasicTilingData);
-    return ret;
-}
-
 ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
 {
     ge::graphStatus ret = MatMulV3BasicAswtTiling::PostTiling();
@@ -338,7 +263,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
         return ge::GRAPH_SUCCESS;
     }
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") && NeedWorkspaceForSmallN(args_, opType)) {
+    if ((opType == "gelu_erf" || opType == "gelu_tanh") && IsSmallNShape(args_, opType)) {
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_TILING_CHECK(workspaces == nullptr,
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
