@@ -28,7 +28,7 @@ using namespace AscendC;
 constexpr int64_t BYTES_PER_BLOCK = 32;
 constexpr int64_t MAX_VEC_PROCESS_NUM = 64;
 constexpr int64_t TASK_ALIGN = 4096;
-constexpr int64_t COUNT_REDUCE_LEN = MAX_VEC_PROCESS_NUM;
+constexpr int64_t COUNT_REDUCE_LEN = TASK_ALIGN;
 
 constexpr int64_t DTYPE_BYTES_FLOAT16 = 2;
 constexpr int64_t DTYPE_BYTES_FLOAT32 = 4;
@@ -160,29 +160,34 @@ template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
     AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen, int64_t alignedLen)
 {
-    if (alignedLen > dataLen) {
-        for (int64_t i = dataLen; i < alignedLen; i++) {
+    int64_t reduceAlignedLen = AlignDiv(dataLen, MAX_VEC_PROCESS_NUM);
+    if (reduceAlignedLen > dataLen) {
+        for (int64_t i = dataLen; i < reduceAlignedLen; i++) {
             maskUb.SetValue(i, 0);
         }
     }
 
     AscendC::LocalTensor<half> fp16Ub = fp16Buf_.Get<half>();
-    AscendC::Cast(fp16Ub, maskUb, RoundMode::CAST_NONE, static_cast<uint32_t>(alignedLen));
+    AscendC::Cast(fp16Ub, maskUb, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceAlignedLen));
     PipeBarrier<PIPE_V>();
 
     AscendC::LocalTensor<float> fp32Ub = fp32Buf_.Get<float>();
-    AscendC::Duplicate(fp32Ub, 0.0f, static_cast<uint32_t>(TASK_ALIGN));
+    AscendC::Duplicate(fp32Ub, 0.0f, static_cast<uint32_t>(reduceAlignedLen));
     PipeBarrier<PIPE_V>();
-    AscendC::Cast(fp32Ub, fp16Ub, RoundMode::CAST_NONE, static_cast<uint32_t>(alignedLen));
+    AscendC::Cast(fp32Ub, fp16Ub, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceAlignedLen));
     PipeBarrier<PIPE_V>();
 
-    AscendC::Abs(fp32Ub, fp32Ub, static_cast<int32_t>(alignedLen));
+    AscendC::Abs(fp32Ub, fp32Ub, static_cast<int32_t>(reduceAlignedLen));
     PipeBarrier<PIPE_V>();
-    AscendC::Mins(fp32Ub, fp32Ub, 1.0f, static_cast<uint32_t>(alignedLen));
+    AscendC::Mins(fp32Ub, fp32Ub, 1.0f, static_cast<uint32_t>(reduceAlignedLen));
     PipeBarrier<PIPE_V>();
 
     AscendC::LocalTensor<float> sumUb = sumBuf_.Get<float>();
-    AscendC::WholeReduceSum<float>(sumUb, fp32Ub, static_cast<int32_t>(alignedLen), 1, 1, 1,
+    int64_t repeatTimes = CeilDiv(reduceAlignedLen, MAX_VEC_PROCESS_NUM);
+    AscendC::WholeReduceSum<float>(sumUb, fp32Ub, MAX_VEC_PROCESS_NUM, static_cast<int32_t>(repeatTimes), 1, 1,
+        AscendC::DEFAULT_REPEAT_STRIDE);
+    PipeBarrier<PIPE_V>();
+    AscendC::WholeReduceSum<float>(sumUb, sumUb, static_cast<int32_t>(repeatTimes), 1, 1, 1,
         AscendC::DEFAULT_REPEAT_STRIDE);
     PipeBarrier<PIPE_V>();
     event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

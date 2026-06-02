@@ -6,4 +6,5 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE masked_scatter ACLNNTYPE aclnn)
+get_filename_component(MASKED_SCATTER_OP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${MASKED_SCATTER_OP_DIR} OPTYPE masked_scatter ACLNNTYPE aclnn_exclude)
