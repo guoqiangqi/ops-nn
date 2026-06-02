@@ -18,25 +18,63 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace LeakyReluOp {
+using namespace Ops::Base;
+template <class T>
+struct LeakyReluCustom : public Vec::ElemwiseBinaryOP<T, T, float> {
+    __aicore__ inline LeakyReluCustom(LocalTensor<T>& dst, LocalTensor<T>& src, float negativeSlope, uint32_t count)
+    {
+#ifdef __CCE_AICORE__
+        uint32_t dtypeSize = sizeof(T);
+        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
+        uint16_t loopNum = (count + vl - 1) / vl;
+        uint32_t vlSize = vl;
+        __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
+        __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
+
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInput;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregNegPart;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregZero;
+        MicroAPI::MaskReg mask, cmpMask;
+
+        __VEC_SCOPE__
+        {
+            MicroAPI::Duplicate(vregZero, (T)0.0);
+            for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
+                mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
+                MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+
+                MicroAPI::Muls(vregNegPart, vregInput, negativeSlope, mask);
+                MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, vregInput, vregZero, mask);
+                MicroAPI::Select<T>(vregOutput, vregInput, vregNegPart, cmpMask);
+
+                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+            }
+        }
+#endif
+    }
+};
+
 template <typename U, typename T = float>
 struct LeakyReluDag {
-    using OpCopyInX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpLeakRelu = Ops::Base::Bind<Ops::Base::Vec::LeakyRelu<U>, OpCopyInX, Ops::Base::Placeholder::Var<T, 0>>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpLeakRelu>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using OpDag = Ops::Base::DAGSch<Outputs>;
+    using OpCopyInX = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
+    using OpLeakyRelu = Bind<LeakyReluCustom<U>, OpCopyInX, Placeholder::Var<T, 0>>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpLeakyRelu>;
+    using Outputs = Elems<OpCopyOut>;
+    using OpDag = DAGSch<Outputs>;
 };
 
 template <typename U, typename T = float>
 struct LeakyReluCastDag {
-    using OpCopyInX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyInXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyInX>;
-    using OpLeakRelu = Ops::Base::Bind<Ops::Base::Vec::LeakyRelu<T>, OpCopyInXCast, Ops::Base::Placeholder::Var<T, 0>>;
+    using OpCopyInX = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
+    using OpCopyInXCast = Bind<Vec::Cast<T, U, 0>, OpCopyInX>;
+    using OpLeakyRelu = Bind<LeakyReluCustom<T>, OpCopyInXCast, Placeholder::Var<T, 0>>;
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyOutCast = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, OpLeakRelu>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpCopyOutCast>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using OpDag = Ops::Base::DAGSch<Outputs>;
+    using OpCopyOutCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpLeakyRelu>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpCopyOutCast>;
+    using Outputs = Elems<OpCopyOut>;
+    using OpDag = DAGSch<Outputs>;
 };
-
+} // namespace LeakyReluOp
 #endif // OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_DAG_H
