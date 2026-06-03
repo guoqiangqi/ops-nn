@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -33,6 +33,12 @@ public:
         uint8_t pingPongId);
     __aicore__ inline void UpdateOffsetC(bool isNd);
 
+    // AicProcess 的两段公共实现，拆分点即派生类可注入差异（如切换 orgM）的位置：
+    //   - AicLoadAndIterate: 设置 single shape、A/B/bias，执行 Iterate，并按需等待 AIV；
+    //   - AicStoreC: 将结果写出（GetTensorC）并发起 AIC->AIV 同步。
+    __aicore__ inline void AicLoadAndIterate(bool aicNeedWaitAiv, uint8_t pingPongId);
+    __aicore__ inline void AicStoreC(GlobalTensor<C_T>& cTensor, uint8_t enAtomic, uint8_t pingPongId);
+
     // 计算 AIV 侧 NZ2ND 转换所需的公共块参数，返回 false 表示本核无需处理。
     __aicore__ inline bool PrepareNz2NdConversion(uint8_t pingPongId, LocalTensor<C_T>& tensorNZ,
         LocalTensor<C_T>& tensorND, uint64_t& ubProcessMNum, uint64_t& srcGmOffset, uint64_t& dstGmOffset);
@@ -52,37 +58,41 @@ protected:
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG,
     class MM_CB>
+__aicore__ inline void MatmulBaseFixPipeKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::AicLoadAndIterate(
+    bool aicNeedWaitAiv, uint8_t pingPongId)
+{
+    this->mm_.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
+                             this->block_.matmulTilingData_->matmulTiling.singleCoreK);
+    this->mm_.SetTensorA(this->aGlobal_[this->block_.offset_.offsetA], A_TYPE::isTrans);
+    this->mm_.SetTensorB(this->bGlobal_[this->block_.offset_.offsetB], B_TYPE::isTrans);
+    if (this->block_.matmulTilingData_->matmulTiling.isBias) {
+        this->mm_.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);
+    }
+    this->mm_.Iterate();
+    if (aicNeedWaitAiv) {
+        CrossCoreWaitFlag(AIC_SYNC_AIV_FLAG + pingPongId);
+    }
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG,
+    class MM_CB>
+__aicore__ inline void MatmulBaseFixPipeKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::AicStoreC(
+    GlobalTensor<C_T>& cTensor, uint8_t enAtomic, uint8_t pingPongId)
+{
+    this->mm_.GetTensorC(cTensor, enAtomic);
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+    CrossCoreSetFlag<0x2, PIPE_FIX>(AIV_SYNC_AIC_FLAG + pingPongId);
+#endif
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG,
+    class MM_CB>
 __aicore__ inline void MatmulBaseFixPipeKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::AicProcess(
     GlobalTensor<typename C_TYPE::T>& cTensor, uint8_t enAtomic, bool aicNeedWaitAiv, uint8_t pingPongId)
 {
     if ASCEND_IS_AIC {
-#if defined(NZ_NZ_ND_KERNEL)
-        // 读 A 阶段：A 为整块 FRACTAL_NZ，沿 K 方向跨步使用 orgM，需用 alignedOriM
-        this->mm_.SetOrgShape(this->block_.params_.alignedOriM, this->block_.params_.alignedOriN,
-            this->block_.params_.alignedKaSize, this->block_.params_.alignedKbSize,
-            AlignUp(this->block_.matmulTilingData_->matmulTiling.N, BLOCK_SIZE));
-#endif
-        this->mm_.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
-                                 this->block_.matmulTilingData_->matmulTiling.singleCoreK);
-        this->mm_.SetTensorA(this->aGlobal_[this->block_.offset_.offsetA], A_TYPE::isTrans);
-        this->mm_.SetTensorB(this->bGlobal_[this->block_.offset_.offsetB], B_TYPE::isTrans);
-        if (this->block_.matmulTilingData_->matmulTiling.isBias) {
-            this->mm_.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);
-        }
-        this->mm_.Iterate();
-        if (aicNeedWaitAiv) {
-            CrossCoreWaitFlag(AIC_SYNC_AIV_FLAG + pingPongId);
-        }
-#if defined(NZ_NZ_ND_KERNEL)
-        // 写 C 阶段：C 写入每个 base 块独立的 NZ workspace，N 分形跨步使用 orgM，需用 baseM
-        this->mm_.SetOrgShape(this->block_.matmulTilingData_->matmulTiling.baseM, this->block_.params_.alignedOriN,
-            this->block_.params_.alignedKaSize, this->block_.params_.alignedKbSize,
-            AlignUp(this->block_.params_.singleCoreN, BLOCK_SIZE));   
-#endif
-        this->mm_.GetTensorC(cTensor, enAtomic);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
-        CrossCoreSetFlag<0x2, PIPE_FIX>(AIV_SYNC_AIC_FLAG + pingPongId);
-#endif
+        this->AicLoadAndIterate(aicNeedWaitAiv, pingPongId);
+        this->AicStoreC(cTensor, enAtomic, pingPongId);
     }
 }
 

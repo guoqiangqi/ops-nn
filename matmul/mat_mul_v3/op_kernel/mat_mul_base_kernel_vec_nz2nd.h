@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,8 +14,6 @@
  */
 #ifndef __OP_KERNEL_MATMUL_V3_BASE_VECTOR_NZ2ND_KERNEL_H__
 #define __OP_KERNEL_MATMUL_V3_BASE_VECTOR_NZ2ND_KERNEL_H__
-
-#define NZ_NZ_ND_KERNEL
 
 #include "mat_mul_base_fixpipe_kernel.h"
 
@@ -34,6 +32,11 @@ public:
         GM_ADDR workspaceGM, const void *tilingData, TPipe *pipe);
 
     __aicore__ inline void AivNz2NdProcess(GlobalTensor<C_T> cNzGlobal, uint8_t pingPongId);
+
+    // 覆盖基类的通用 AicProcess：本 kernel 的 A 为整块 FRACTAL_NZ、C 写入每块独立 NZ workspace，
+    // 读 A 与写 C 的 orgM 取值不同，需在 Iterate 与 GetTensorC 之间切换 orgM。
+    __aicore__ inline void AicProcess(GlobalTensor<C_T>& cTensor, uint8_t enAtomic, bool aicNeedWaitAiv,
+        uint8_t pingPongId);
 
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
         GM_ADDR workspaceGM);
@@ -73,6 +76,26 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
         this->mm_.SetHF32(true, 1);
     } else {
         this->mm_.SetHF32(false, 0);
+    }
+}
+
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG,
+    class MM_CB>
+__aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::AicProcess(
+    GlobalTensor<C_T>& cTensor, uint8_t enAtomic, bool aicNeedWaitAiv, uint8_t pingPongId)
+{
+    if ASCEND_IS_AIC {
+        // 读 A 阶段：A 为整块 FRACTAL_NZ，沿 K 方向跨步使用 orgM，需用 alignedOriM
+        this->mm_.SetOrgShape(this->block_.params_.alignedOriM, this->block_.params_.alignedOriN,
+            this->block_.params_.alignedKaSize, this->block_.params_.alignedKbSize,
+            AlignUp(this->block_.matmulTilingData_->matmulTiling.N, BLOCK_SIZE));
+        this->AicLoadAndIterate(aicNeedWaitAiv, pingPongId);
+        // 写 C 阶段：C 写入每个 base 块独立的 NZ workspace，N 分形跨步使用 orgM，需用 baseM
+        this->mm_.SetOrgShape(this->block_.matmulTilingData_->matmulTiling.baseM, this->block_.params_.alignedOriN,
+            this->block_.params_.alignedKaSize, this->block_.params_.alignedKbSize,
+            AlignUp(this->block_.params_.singleCoreN, BLOCK_SIZE));
+        this->AicStoreC(cTensor, enAtomic, pingPongId);
     }
 }
 
