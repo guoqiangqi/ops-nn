@@ -160,7 +160,7 @@ __aicore__ inline void CalcKernelSizeCore(const PoolParamsForDim& paramsInfo, in
 }
 
 template <typename T>
-__aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     MicroAPI::RegTensor<T> v0;
@@ -174,7 +174,7 @@ __aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                   uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
                                   uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch,
                                   uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
@@ -199,7 +199,7 @@ __aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     uint16_t srcBatchStride, uint16_t srcRowStride,
                                                     uint16_t dstBatchStride, uint16_t dstRowStride,
                                                     uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
@@ -228,7 +228,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     MicroAPI::RegTensor<U> index, uint32_t srcBatchStride,
                                                     uint32_t srcRowStride, uint32_t dstBatchStride,
                                                     uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
@@ -265,7 +265,7 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAd
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1)
 {
     RegDstT vd1;
@@ -289,7 +289,7 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -333,7 +333,7 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                             uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                             uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -360,7 +360,7 @@ __aicore__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                             uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                             uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -409,7 +409,7 @@ __aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                            uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                            uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -423,7 +423,7 @@ __aicore__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __loc
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1) {
     if constexpr(sizeof(T) == TWO) {
         AvgPoolB16Impl<T, U, NO_DIV>(res, srcAddr, index, kH, kW, rowStrideInub, divisor, pMask, channels);
@@ -433,7 +433,7 @@ __aicore__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, Micro
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                      MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopH,
                                      uint16_t loopW, U oneLoopStrideH, U oneLoopStrideW, U rowStrideInub,
                                      uint16_t oneLoopElements, uint16_t tailLoopElements, U halfLoopOut0,
@@ -478,7 +478,7 @@ __aicore__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem_
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                      MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
                                      uint16_t loopH, U oneChannelElements, U rowStrideInub, U oneLoopStride,
                                      uint16_t oneLoopElements, uint16_t tailLoopElements,  U halfLoopOut0,
@@ -522,7 +522,7 @@ __aicore__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem_
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitBatch(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitBatch(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                          MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
                                          U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
                                          uint16_t tailLoopElements,  U halfLoopOut0, U halfLoopOut1,
@@ -561,252 +561,258 @@ __aicore__ inline void AvgPoolSplitBatch(__local_mem__ Z* dstLocalAddr, __local_
 
 
 template <typename U, bool SingleRow>
+__simd_vf__ inline void GenScatterIndexVf(uint32_t wIn, uint32_t wInDst, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    if constexpr (SingleRow) {
+        MicroAPI::DataCopy(dstAddr, v0, p0);
+    } else {
+        MicroAPI::Duplicate(v1, (U)wIn, p0);
+        MicroAPI::Duplicate(v2, (U)wInDst, p0);
+        MicroAPI::Div(vd1, v0, v1, p0);
+        MicroAPI::Mul(vd2, vd1, v2, p0);
+        MicroAPI::Mul(vd3, vd1, v1, p0);
+        MicroAPI::Sub(vd4, v0, vd3, p0);
+        MicroAPI::Add(vd5, vd2, vd4, p0);
+        MicroAPI::DataCopy(dstAddr, vd5, p0);
+    }
+}
+
+template <typename U, bool SingleRow>
 __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
+    GenScatterIndexVf<U, SingleRow>(wIn, wInDst, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
+template <typename U, bool SingleRow>
+__simd_vf__ inline void NHWCGenScatterIndexVf(uint32_t wIn, uint32_t wInDstElms, uint32_t channels, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> v3;
 
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        if constexpr (SingleRow) {
-            MicroAPI::DataCopy(dstAddr, v0, p0);
-        } else {
-            MicroAPI::Duplicate(v1, (U)wIn, p0);
-            MicroAPI::Duplicate(v2, (U)wInDst, p0);
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::RegTensor<U> vd6;
+    MicroAPI::RegTensor<U> vd7;
+    MicroAPI::RegTensor<U> vd8;
+    MicroAPI::RegTensor<U> vd9;
+    MicroAPI::RegTensor<U> vd10;
 
-            MicroAPI::Div(vd1, v0, v1, p0);
-            MicroAPI::Mul(vd2, vd1, v2, p0);
-            MicroAPI::Mul(vd3, vd1, v1, p0);
-            MicroAPI::Sub(vd4, v0, vd3, p0);
-            MicroAPI::Add(vd5, vd2, vd4, p0);
-            MicroAPI::DataCopy(dstAddr, vd5, p0);
-        }
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    if constexpr (SingleRow) {
+        MicroAPI::DataCopy(dstAddr, v0, p0);
+    } else {
+        MicroAPI::Duplicate(v1, (U)wIn, p0);
+        MicroAPI::Duplicate(v2, (U)wInDstElms, p0);
+        MicroAPI::Duplicate(v3, (U)channels, p0);
+
+        MicroAPI::Div(vd1, v0, v3, p0);
+        MicroAPI::Div(vd2, vd1, v1, p0);
+        MicroAPI::Mul(vd3, vd2, v2, p0);
+
+        MicroAPI::Mul(vd4, vd2, v1, p0);
+        MicroAPI::Sub(vd5, vd1, vd4, p0);
+        MicroAPI::Mul(vd6, vd5, v3, p0);
+        MicroAPI::Add(vd7, vd3, vd6, p0);
+
+        MicroAPI::Mul(vd8, vd1, v3, p0);
+        MicroAPI::Sub(vd9, v0, vd8, p0);
+
+        MicroAPI::Add(vd10, vd9, vd7, p0);
+        MicroAPI::DataCopy(dstAddr, vd10, p0);
     }
 }
 
 template <typename U, bool SingleRow>
 __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
+    NHWCGenScatterIndexVf<U, SingleRow>(wIn, wInDstElms, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::RegTensor<U> vd6;
-        MicroAPI::RegTensor<U> vd7;
-        MicroAPI::RegTensor<U> vd8;
-        MicroAPI::RegTensor<U> vd9;
-        MicroAPI::RegTensor<U> vd10;
+template <typename U>
+__simd_vf__ inline void NHWCGenGatherIndexSingleRowVf(uint32_t wStride, uint32_t channels, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<regType> tmp;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
 
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        if constexpr (SingleRow) {
-            MicroAPI::DataCopy(dstAddr, v0, p0);
-        } else {
-            MicroAPI::Duplicate(v1, (U)wIn, p0);
-            MicroAPI::Duplicate(v2, (U)wInDstElms, p0);
-            MicroAPI::Duplicate(v3, (U)channels, p0);
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
 
-            MicroAPI::Div(vd1, v0, v3, p0);     // i / channels
-            MicroAPI::Div(vd2, vd1, v1, p0);     // i / channels / win
-            MicroAPI::Mul(vd3, vd2, v2, p0);    // i / channels / win * winDst
-
-            MicroAPI::Mul(vd4, vd2, v1, p0);     // i / channels / win * win
-            MicroAPI::Sub(vd5, vd1, vd4, p0);    // i / channels mod win
-            MicroAPI::Mul(vd6, vd5, v3, p0);    // ( i / channels mod win) * channels
-            MicroAPI::Add(vd7, vd3, vd6, p0);   // i / channels / win * winDst + i / channels mod win * channels
-
-            MicroAPI::Mul(vd8, vd1, v3, p0);
-            MicroAPI::Sub(vd9, v0, vd8, p0);    // i mod channels
-
-            MicroAPI::Add(vd10, vd9, vd7, p0);  // (i / channels / win * winDst + i / channels mod win) * channels + i mod channels
-            MicroAPI::DataCopy(dstAddr, vd10, p0);
-        }
-    }
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wStride, p0);
+    MicroAPI::Duplicate(v2, (U)channels, p0);
+    MicroAPI::Div(vd0, v0, v2, p0);
+    MicroAPI::Mul(vd1, vd0, v2, p0);
+    MicroAPI::Sub(vd5, v0, vd1, p0);
+    MicroAPI::Mul(vd2, vd0, v1, p0);
+    MicroAPI::Mul(vd3, vd2, v2, p0);
+    MicroAPI::Add(vd4, vd3, vd5, p0);
+    MicroAPI::DataCopy(dstAddr, vd4, p0);
 }
 
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    // i * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<regType> tmp;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
+    NHWCGenGatherIndexSingleRowVf<U>(wStride, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
+template <typename U>
+__simd_vf__ inline void NHWCGenGatherIndexMultiRowVf(uint32_t wFactorOut, uint32_t wInElms, uint32_t hStride, uint32_t wStride,
+                                              uint32_t channels, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> v3;
+    MicroAPI::RegTensor<U> v4;
+    MicroAPI::RegTensor<U> v5;
 
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wStride, p0);
-        MicroAPI::Duplicate(v2, (U)channels, p0); // channels
-        MicroAPI::Div(vd0, v0, v2, p0);   // i / channels
-        MicroAPI::Mul(vd1, vd0, v2, p0);
-        MicroAPI::Sub(vd5, v0, vd1, p0);   // i % channel
-        MicroAPI::Mul(vd2, vd0, v1, p0);  // (i / channel * wstride)
-        MicroAPI::Mul(vd3, vd2, v2, p0);  // (i / channel * wstride * channels)
-        MicroAPI::Add(vd4, vd3, vd5, p0);   // (i / channel * wstride * channels) + i % channel
-        MicroAPI::DataCopy(dstAddr, vd4, p0);
-    }
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::RegTensor<U> vd6;
+    MicroAPI::RegTensor<U> vd7;
+    MicroAPI::RegTensor<U> vd8;
+    MicroAPI::RegTensor<U> vd9;
+    MicroAPI::RegTensor<U> vd10;
+    MicroAPI::RegTensor<U> vd11;
+    MicroAPI::RegTensor<U> vd12;
+    MicroAPI::RegTensor<U> vd13;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
+    MicroAPI::Duplicate(v2, (U)wInElms, p0);
+    MicroAPI::Duplicate(v3, (U)hStride, p0);
+    MicroAPI::Duplicate(v4, (U)wStride, p0);
+    MicroAPI::Duplicate(v5, (U)channels, p0);
+
+    MicroAPI::Div(vd1, v0, v5, p0);
+    MicroAPI::Div(vd2, vd1, v1, p0);
+    MicroAPI::Mul(vd3, vd2, v2, p0);
+    MicroAPI::Mul(vd4, vd3, v3, p0);
+
+    MicroAPI::Mul(vd5, vd2, v1, p0);
+    MicroAPI::Sub(vd6, vd1, vd5, p0);
+    MicroAPI::Mul(vd7, vd6, v4, p0);
+    MicroAPI::Mul(vd8, vd7, v5, p0);
+
+    MicroAPI::Add(vd9, vd8, vd4, p0);
+    MicroAPI::Mul(vd11, vd1, v5, p0);
+    MicroAPI::Sub(vd12, v0, vd11, p0);
+    MicroAPI::Add(vd13, vd9, vd12, p0);
+    MicroAPI::DataCopy(dstAddr, vd13, p0);
 }
 
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wInElms, uint32_t hStride, uint32_t wStride,
                                               uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    NHWCGenGatherIndexMultiRowVf<U>(wFactorOut, wInElms, hStride, wStride, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-    // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
-        MicroAPI::RegTensor<U> v4;
-        MicroAPI::RegTensor<U> v5;
+template <typename U>
+__simd_vf__ inline void NHWCGenGatherIndexMultiBatchVf(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t hIn, uint32_t wInElms,
+                                                uint32_t hStride, uint32_t wStride, uint32_t channels, __ubuf__ U* dstAddr)
+{
+    U batchElemtsIn = hIn * wInElms;
+    U batchElemtsOut = hFactorOut * wFactorOut * channels;
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::RegTensor<U> vd6;
-        MicroAPI::RegTensor<U> vd7;
-        MicroAPI::RegTensor<U> vd8;
-        MicroAPI::RegTensor<U> vd9;
-        MicroAPI::RegTensor<U> vd10;
-        MicroAPI::RegTensor<U> vd11;
-        MicroAPI::RegTensor<U> vd12;
-        MicroAPI::RegTensor<U> vd13;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> v3;
+    MicroAPI::RegTensor<U> v4;
+    MicroAPI::RegTensor<U> v5;
+    MicroAPI::RegTensor<U> v6;
+    MicroAPI::RegTensor<U> v7;
 
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
-        MicroAPI::Duplicate(v2, (U)wInElms, p0);
-        MicroAPI::Duplicate(v3, (U)hStride, p0);
-        MicroAPI::Duplicate(v4, (U)wStride, p0);
-        MicroAPI::Duplicate(v5, (U)channels, p0);
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::RegTensor<U> vd6;
+    MicroAPI::RegTensor<U> vd8;
+    MicroAPI::RegTensor<U> vd12;
+    MicroAPI::RegTensor<U> vd14;
+    MicroAPI::RegTensor<U> vd17;
+    MicroAPI::RegTensor<U> vd18;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
 
-        MicroAPI::Div(vd1, v0, v5, p0);    // i / channels
-        MicroAPI::Div(vd2, vd1, v1, p0);    // i / channels / wFactorOut
-        MicroAPI::Mul(vd3, vd2, v2, p0);   // (i  / channels / wFactorOut * wIn)
-        MicroAPI::Mul(vd4, vd3, v3, p0);   // (i / channels / wFactorOut * wIn * hStride
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
+    MicroAPI::Duplicate(v2, (U)wInElms, p0);
+    MicroAPI::Duplicate(v3, (U)hStride, p0);
+    MicroAPI::Duplicate(v4, (U)wStride, p0);
+    MicroAPI::Duplicate(v5, (U)channels, p0);
+    MicroAPI::Duplicate(v6, (U)batchElemtsIn, p0);
+    MicroAPI::Duplicate(v7, (U)batchElemtsOut, p0);
 
-        MicroAPI::Mul(vd5, vd2, v1, p0);   // (i / channels / wFactorOut * wFactorOut)
-        MicroAPI::Sub(vd6, vd1, vd5, p0);   // (i  / channels) % wFactor
-        MicroAPI::Mul(vd7, vd6, v4, p0);   // (i  / channels) % wFactorOut * wStride
-        MicroAPI::Mul(vd8, vd7, v5, p0);     // ( i  / channels) % wFactorOut * wStride) * channels
+    MicroAPI::Div(vd1, v0, v7, p0);
+    MicroAPI::Mul(vd2, vd1, v6, p0);
 
-        MicroAPI::Add(vd9, vd8, vd4, p0);  // (i  / channels) / wFactorOut * wIn * hStride + (i  / channels) % wFactorOut * wStride* channels)
-        MicroAPI::Mul(vd11, vd1, v5, p0);    // i / channels * channels
-        MicroAPI::Sub(vd12, v0, vd11, p0);  // i mod channel
-        MicroAPI::Add(vd13, vd9, vd12, p0);
-        MicroAPI::DataCopy(dstAddr, vd13, p0);
-    }
+    MicroAPI::Mul(vd4, vd1, v7, p0);
+    MicroAPI::Sub(vd4, v0, vd4, p0);
+
+    MicroAPI::Div(vd5, vd4, v5, p0);
+    MicroAPI::Div(vd6, vd5, v1, p0);
+    MicroAPI::Mul(vd8, vd6, v2, p0);
+    MicroAPI::Mul(vd8, vd8, v3, p0);
+
+    MicroAPI::Mul(vd12, vd6, v1, p0);
+    MicroAPI::Sub(vd12, vd5, vd12, p0);
+    MicroAPI::Mul(vd12, vd12, v4, p0);
+    MicroAPI::Mul(vd12, vd12, v5, p0);
+
+    MicroAPI::Add(vd14, vd12, vd8, p0);
+    MicroAPI::Add(vd14, vd14, vd2, p0);
+
+    MicroAPI::Div(vd17, v0, v5, p0);
+    MicroAPI::Mul(vd17, vd17, v5, p0);
+    MicroAPI::Sub(vd17, v0, vd17, p0);
+
+    MicroAPI::Add(vd18, vd14, vd17, p0);
+    MicroAPI::DataCopy(dstAddr, vd18, p0);
 }
 
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t hIn, uint32_t wInElms,
                                                 uint32_t hStride, uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-
-    U batchElemtsIn = hIn * wInElms;
-    U batchElemtsOut = hFactorOut * wFactorOut * channels;
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
-        MicroAPI::RegTensor<U> v4;
-        MicroAPI::RegTensor<U> v5;
-        MicroAPI::RegTensor<U> v6;
-        MicroAPI::RegTensor<U> v7;
-
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::RegTensor<U> vd6;
-        MicroAPI::RegTensor<U> vd8;
-        MicroAPI::RegTensor<U> vd12;
-        MicroAPI::RegTensor<U> vd14;
-        MicroAPI::RegTensor<U> vd17;
-        MicroAPI::RegTensor<U> vd18;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
-        MicroAPI::Duplicate(v2, (U)wInElms, p0);
-        MicroAPI::Duplicate(v3, (U)hStride, p0);
-        MicroAPI::Duplicate(v4, (U)wStride, p0);
-        MicroAPI::Duplicate(v5, (U)channels, p0);
-        MicroAPI::Duplicate(v6, (U)batchElemtsIn, p0);
-        MicroAPI::Duplicate(v7, (U)batchElemtsOut, p0);
-
-        MicroAPI::Div(vd1, v0, v7, p0);   // i / (rows * cols * channels)
-        MicroAPI::Mul(vd2, vd1, v6, p0);  // i / (rows * cols * channels) * batchElemtsIn       n
-
-        MicroAPI::Mul(vd4, vd1, v7, p0);  // (i / (rows * cols * channels) * (rows * cols * channels) 
-        MicroAPI::Sub(vd4, v0, vd4, p0);  // i % (rows * cols *channels) 
-
-        MicroAPI::Div(vd5, vd4, v5, p0);     // hwoffset / channels
-        MicroAPI::Div(vd6, vd5, v1, p0);     // hwoffset / channels / wfout
-        MicroAPI::Mul(vd8, vd6, v2, p0);    // hwoffset / channels / wfout * win
-        MicroAPI::Mul(vd8, vd8, v3, p0);    // hwoffset / channels / wfout * hstride  h
-
-        MicroAPI::Mul(vd12, vd6, v1, p0);    // hwoffset / channels / wfout * wfout
-        MicroAPI::Sub(vd12, vd5, vd12, p0);  // hwoffset / channels % wfout 
-        MicroAPI::Mul(vd12, vd12, v4, p0);    // hwoffset / channels % wfout * wstride
-        MicroAPI::Mul(vd12, vd12, v5, p0);    // (hwoffset / channels % wfout * wstride) * channels
-
-        MicroAPI::Add(vd14, vd12, vd8, p0);    // hwoffset / channels / wfout * hstride + hwoffset / channels % wfout * wstride
-        MicroAPI::Add(vd14, vd14, vd2, p0);    // (hwoffset / channels / wfout * hstride + hwoffset / channels / wfout * wstride) * channels + i / (rows * cols * channels) * batchElemtsIn
-
-        MicroAPI::Div(vd17, v0, v5, p0);   // i / channels
-        MicroAPI::Mul(vd17, vd17, v5, p0);   // i / channels * channels
-        MicroAPI::Sub(vd17, v0, vd17, p0);   // i % channels
-
-        MicroAPI::Add(vd18, vd14, vd17, p0);
-        MicroAPI::DataCopy(dstAddr, vd18, p0);
-    }
+    NHWCGenGatherIndexMultiBatchVf<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
 }
 
 __aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src, MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg &mask) 
@@ -1033,7 +1039,7 @@ __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const
 }
 
 template <typename T>
-__aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t num, uint32_t channel=1)
+__simd_callee__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t num, uint32_t channel=1)
 {
     uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
     uint16_t oneRegNum = oneRegChannel * channel;
@@ -1044,228 +1050,212 @@ __aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_m
         loopNum -= 1;
         tailNum = oneRegNum;
     }
-    __VEC_SCOPE__
-    {   
-        MicroAPI::RegTensor<float32_t> src;
-        MicroAPI::RegTensor<float32_t> div;
-        MicroAPI::RegTensor<float32_t> tmp;
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
-        auto curDstAddr = dstAddr;
-        auto curSrcAddr = srcAddr;
-        uint32_t mainSreg = oneRegNum;
-        uint32_t tailSreg = tailNum;
-        MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
-        MicroAPI::MaskReg pMaskTail = MicroAPI::UpdateMask<float32_t>(tailSreg);
-        MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
-        MicroAPI::RegTensor<uint32_t> channelDiv;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate(channelDiv, channel, p0);
-        MicroAPI::Div(index, index, channelDiv, p0); 
-        MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
-        for (uint16_t i = 0; i < loopNum; i++) {
-            MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, oneRegNum); 
-            MicroAPI::DataCopyGather(div, divAddr + i * oneRegChannel, index, pMask);  
-            if constexpr(std::is_same<T, float32_t>::value) {
-                MicroAPI::Div(res, src, div, pMask); 
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum); 
-            } else {
-                MicroAPI::Div(tmp, src, div, pMask); 
-                MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum); 
-            }
-        }
-        MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailNum); 
-        MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail); 
+    MicroAPI::RegTensor<float32_t> src;
+    MicroAPI::RegTensor<float32_t> div;
+    MicroAPI::RegTensor<float32_t> tmp;
+    MicroAPI::RegTensor<T> res;
+    MicroAPI::RegTensor<uint32_t> index;
+    MicroAPI::UnalignReg u0, u1;
+    auto curDstAddr = dstAddr;
+    auto curSrcAddr = srcAddr;
+    uint32_t mainSreg = oneRegNum;
+    uint32_t tailSreg = tailNum;
+    MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
+    MicroAPI::MaskReg pMaskTail = MicroAPI::UpdateMask<float32_t>(tailSreg);
+    MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
+    MicroAPI::RegTensor<uint32_t> channelDiv;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Duplicate(channelDiv, channel, p0);
+    MicroAPI::Div(index, index, channelDiv, p0); 
+    MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, oneRegNum); 
+        MicroAPI::DataCopyGather(div, divAddr + i * oneRegChannel, index, pMask);  
         if constexpr(std::is_same<T, float32_t>::value) {
             MicroAPI::Div(res, src, div, pMask); 
-            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum); 
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum); 
         } else {
             MicroAPI::Div(tmp, src, div, pMask); 
             MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum); 
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum); 
         }
-        MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);   
-    } 
+    }
+    MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailNum); 
+    MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail); 
+    if constexpr(std::is_same<T, float32_t>::value) {
+        MicroAPI::Div(res, src, div, pMask); 
+        MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum); 
+    } else {
+        MicroAPI::Div(tmp, src, div, pMask); 
+        MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+        MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
+        MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum); 
+    }
+    MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);   
 }
 
 template <typename T, bool CHANNEL_BROADACAST=false>
-__aicore__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t num, uint32_t channel=1)
+__simd_callee__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t num, uint32_t channel=1)
 {
     if constexpr (CHANNEL_BROADACAST) {
        return AvgPoolDivNormChannel(dstAddr, srcAddr, divAddr, num, channel);
     }
     uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
     uint16_t loopNum = (num + oneRegNum - 1) / oneRegNum;
-    __VEC_SCOPE__
-    {   
-        MicroAPI::RegTensor<float32_t> src;
-        MicroAPI::RegTensor<float32_t> div;
-        MicroAPI::RegTensor<float32_t> tmp;
-        MicroAPI::RegTensor<T> res;
-
-        MicroAPI::UnalignReg u0;
-        MicroAPI::DataCopyUnAlignPre(u0, divAddr);
-        uint32_t sreg = num;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            MicroAPI::AddrReg srcOffset = MicroAPI::CreateAddrReg<float32_t>(i, oneRegNum);
-            MicroAPI::AddrReg dstOffset = MicroAPI::CreateAddrReg<T>(i, oneRegNum);
-            MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(sreg);
-
-            MicroAPI::DataCopy(src, srcAddr, srcOffset);  
-            MicroAPI::DataCopyUnAlign(div, u0, divAddr, oneRegNum);
-
-            if constexpr(std::is_same<T, float32_t>::value) {
-                MicroAPI::Div(res, src, div, pMask); 
-                MicroAPI::DataCopy(dstAddr, res, dstOffset, pMask);
-            } else {
-                MicroAPI::Div(tmp, src, div, pMask); 
-                MicroAPI::MaskReg newMask;
-                MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(newMask, pMask);
-                MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-                MicroAPI::DataCopy(dstAddr, res, dstOffset, newMask);
-            }
+    MicroAPI::RegTensor<float32_t> src;
+    MicroAPI::RegTensor<float32_t> div;
+    MicroAPI::RegTensor<float32_t> tmp;
+    MicroAPI::RegTensor<T> res;
+    MicroAPI::UnalignReg u0;
+    MicroAPI::DataCopyUnAlignPre(u0, divAddr);
+    uint32_t sreg = num;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        MicroAPI::AddrReg srcOffset = MicroAPI::CreateAddrReg<float32_t>(i, oneRegNum);
+        MicroAPI::AddrReg dstOffset = MicroAPI::CreateAddrReg<T>(i, oneRegNum);
+        MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(sreg);
+        MicroAPI::DataCopy(src, srcAddr, srcOffset);  
+        MicroAPI::DataCopyUnAlign(div, u0, divAddr, oneRegNum);
+        if constexpr(std::is_same<T, float32_t>::value) {
+            MicroAPI::Div(res, src, div, pMask); 
+            MicroAPI::DataCopy(dstAddr, res, dstOffset, pMask);
+        } else {
+            MicroAPI::Div(tmp, src, div, pMask); 
+            MicroAPI::MaskReg newMask;
+            MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(newMask, pMask);
+            MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
+            MicroAPI::DataCopy(dstAddr, res, dstOffset, newMask);
         }
-    } 
+    }
 }
 
 template <typename T, bool CHANNEL_BROADACAST=false>
-__aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
+__simd_callee__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
 {
     uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
     uint16_t oneRegNum = oneRegChannel * channel;
     uint16_t loopNum = batchElement / oneRegChannel;
     uint16_t tailNum = (batchElement - loopNum * oneRegChannel) * channel;
     uint16_t loopBatch = batchNum;
-    __VEC_SCOPE__
-    {   
-        MicroAPI::RegTensor<float32_t> src;
-        MicroAPI::RegTensor<float32_t> div;
-        MicroAPI::RegTensor<float32_t> tmp;
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
-        auto curSrcAddr = srcAddr;
-        auto curDstAddr = dstAddr;
-
-        uint32_t mainSreg = oneRegNum;
-        uint32_t tailSreg = tailNum;
-        MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
-        MicroAPI::MaskReg pMaskTail = MicroAPI::UpdateMask<float32_t>(tailSreg);        
-        MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
-        if constexpr(CHANNEL_BROADACAST) {
-            MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
-            MicroAPI::RegTensor<uint32_t> channelDiv;
-            MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::Duplicate(channelDiv, channel, p0);
-            MicroAPI::Div(index, index, channelDiv, p0); 
-        }
-        for (uint16_t i = 0; i < loopBatch; i++)
-        {
-            uint32_t sreg = batchElement;
-            for (uint16_t j = 0; j < loopNum; j++) {
-                MicroAPI::AddrReg divOffset = MicroAPI::CreateAddrReg<float32_t>(j, oneRegNum);
-                MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, oneRegNum); 
-                if constexpr(CHANNEL_BROADACAST) { 
-                   MicroAPI::DataCopyGather(div, divAddr + j * oneRegChannel, index, pMask); 
-                } else {
-                    MicroAPI::DataCopy(div, divAddr, divOffset); 
-                } 
-                if constexpr(std::is_same<T, float32_t>::value) {
-                    MicroAPI::Div(res, src, div, pMask); 
-                    MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);  
-                } else {
-                    MicroAPI::Div(tmp, src, div, pMask); 
-                    MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                    MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-                    MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);  
-                }
-            }
-            MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailNum); 
+    MicroAPI::RegTensor<float32_t> src;
+    MicroAPI::RegTensor<float32_t> div;
+    MicroAPI::RegTensor<float32_t> tmp;
+    MicroAPI::RegTensor<T> res;
+    MicroAPI::RegTensor<uint32_t> index;
+    MicroAPI::UnalignReg u0, u1;
+    auto curSrcAddr = srcAddr;
+    auto curDstAddr = dstAddr;
+    uint32_t mainSreg = oneRegNum;
+    uint32_t tailSreg = tailNum;
+    MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
+    MicroAPI::MaskReg pMaskTail = MicroAPI::UpdateMask<float32_t>(tailSreg);        
+    MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
+    if constexpr(CHANNEL_BROADACAST) {
+        MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
+        MicroAPI::RegTensor<uint32_t> channelDiv;
+        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::Duplicate(channelDiv, channel, p0);
+        MicroAPI::Div(index, index, channelDiv, p0); 
+    }
+    for (uint16_t i = 0; i < loopBatch; i++)
+    {
+        uint32_t sreg = batchElement;
+        for (uint16_t j = 0; j < loopNum; j++) {
+            MicroAPI::AddrReg divOffset = MicroAPI::CreateAddrReg<float32_t>(j, oneRegNum);
+            MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, oneRegNum); 
             if constexpr(CHANNEL_BROADACAST) { 
-                MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail); 
+               MicroAPI::DataCopyGather(div, divAddr + j * oneRegChannel, index, pMask); 
             } else {
-                MicroAPI::DataCopy(div, divAddr + loopNum * oneRegNum);  
-            }        
+                MicroAPI::DataCopy(div, divAddr, divOffset); 
+            } 
             if constexpr(std::is_same<T, float32_t>::value) {
                 MicroAPI::Div(res, src, div, pMask); 
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);  
+                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);  
             } else {
                 MicroAPI::Div(tmp, src, div, pMask); 
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);  
+                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);  
             }
         }
-        MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);
-    } 
+        MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailNum); 
+        if constexpr(CHANNEL_BROADACAST) { 
+            MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail); 
+        } else {
+            MicroAPI::DataCopy(div, divAddr + loopNum * oneRegNum);  
+        }        
+        if constexpr(std::is_same<T, float32_t>::value) {
+            MicroAPI::Div(res, src, div, pMask); 
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);  
+        } else {
+            MicroAPI::Div(tmp, src, div, pMask); 
+            MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);  
+        }
+    }
+    MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);
 }
 
 template <typename T, bool CHANNEL_BROADACAST=false>
-__aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
+__simd_callee__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
 {
     constexpr uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
     uint16_t onceRepeatBatch = oneRegNum / (batchElement * channel);
     uint16_t loopNum = batchNum / onceRepeatBatch;
     uint16_t onceRepeatNum = onceRepeatBatch * batchElement * channel;
     uint16_t tailRepeatNum = (batchNum - loopNum * onceRepeatBatch) * batchElement * channel;
-    __VEC_SCOPE__
-    {   
-        MicroAPI::RegTensor<float32_t> src;
-        MicroAPI::RegTensor<float32_t> div;
-        MicroAPI::RegTensor<float32_t> tmp;
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
-        auto curSrcAddr = srcAddr;
-        auto curDstAddr = dstAddr;
-        uint32_t mainSreg = onceRepeatNum;
-        MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
-        if constexpr(CHANNEL_BROADACAST) {
-            MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
-            MicroAPI::RegTensor<uint32_t> channelDiv;
-            MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::Duplicate(channelDiv, channel, p0);
-            MicroAPI::Div(index, index, channelDiv, p0); 
-        }
-        MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
-        if constexpr(CHANNEL_BROADACAST) { 
-            MicroAPI::DataCopyGather(div, divAddr, index, pMask); 
-        } else {
-            MicroAPI::DataCopy(div, divAddr); 
-        } 
-        for (uint16_t i = 0; i < loopNum; i++) { 
-            MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, onceRepeatNum); 
-            if constexpr(std::is_same<T, float32_t>::value) {
-                MicroAPI::Div(res, src, div, pMask); 
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);  
-            } else {
-                MicroAPI::Div(tmp, src, div, pMask); 
-                MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-                MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);  
-            }
-        }
-        MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailRepeatNum); 
+    MicroAPI::RegTensor<float32_t> src;
+    MicroAPI::RegTensor<float32_t> div;
+    MicroAPI::RegTensor<float32_t> tmp;
+    MicroAPI::RegTensor<T> res;
+    MicroAPI::RegTensor<uint32_t> index;
+    MicroAPI::UnalignReg u0, u1;
+    auto curSrcAddr = srcAddr;
+    auto curDstAddr = dstAddr;
+    uint32_t mainSreg = onceRepeatNum;
+    MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
+    if constexpr(CHANNEL_BROADACAST) {
+        MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
+        MicroAPI::RegTensor<uint32_t> channelDiv;
+        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::Duplicate(channelDiv, channel, p0);
+        MicroAPI::Div(index, index, channelDiv, p0); 
+    }
+    MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
+    if constexpr(CHANNEL_BROADACAST) { 
+        MicroAPI::DataCopyGather(div, divAddr, index, pMask); 
+    } else {
+        MicroAPI::DataCopy(div, divAddr); 
+    } 
+    for (uint16_t i = 0; i < loopNum; i++) { 
+        MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, onceRepeatNum); 
         if constexpr(std::is_same<T, float32_t>::value) {
             MicroAPI::Div(res, src, div, pMask); 
-            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);  
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);  
         } else {
             MicroAPI::Div(tmp, src, div, pMask); 
             MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
-            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);  
-        }    
-        MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);    
-    } 
+            MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);  
+        }
+    }
+    MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailRepeatNum); 
+    if constexpr(std::is_same<T, float32_t>::value) {
+        MicroAPI::Div(res, src, div, pMask); 
+        MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);  
+    } else {
+        MicroAPI::Div(tmp, src, div, pMask); 
+        MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+        MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
+        MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);  
+    }    
+    MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);    
 }
 
 template <typename T, bool CHANNEL_BROADACAST=false>
-__aicore__ inline void AvgPoolDivMultiBatch(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1) {
+__simd_callee__ inline void AvgPoolDivMultiBatch(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1) {
     uint32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
     if (batchElement * channel > oneVL) {
         AvgPoolDivBatchV1<T, CHANNEL_BROADACAST>(dstAddr, srcAddr, divAddr, batchNum, batchElement, channel);
@@ -1304,13 +1294,13 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __local_mem__ f
 }
 
 template <typename T>
-__aicore__ inline void DuplicateReg(MicroAPI::RegTensor<T>& reg, MicroAPI::MaskReg mask)
+__simd_callee__ inline void DuplicateReg(MicroAPI::RegTensor<T>& reg, MicroAPI::MaskReg mask)
 {
     MicroAPI::Duplicate(reg, 0, mask);
 }
 
 template <typename T>
-__aicore__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     MicroAPI::RegTensor<T> v0;
@@ -1324,7 +1314,7 @@ __aicore__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_
 }
 
 template <typename T>
-__aicore__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
@@ -1339,7 +1329,7 @@ __aicore__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem_
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
     MicroAPI::UnalignReg u0;
     auto srcAddr = (__local_mem__ T*)(input) + offset;
@@ -1348,7 +1338,7 @@ __aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& 
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
+__simd_callee__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::VL1>();
@@ -1360,7 +1350,7 @@ __aicore__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocal
 }
 
 template <bool MaskMergeMode, typename T, typename U>
-__aicore__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __local_mem__ T* srcAddr,
+__simd_callee__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __local_mem__ T* srcAddr,
     MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -1375,123 +1365,158 @@ __aicore__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __local_mem__ 
 }
 
 template <typename U>
+__simd_vf__ inline void GenGatherIndexMultiBatchVf(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t batchElemtsIn, uint32_t wIn,
+                                                uint32_t hStride, uint32_t wStride, __ubuf__ U* dstAddr)
+{
+    U batchElemtsOut = hFactorOut * wFactorOut;
+
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> v3;
+    MicroAPI::RegTensor<U> v4;
+    MicroAPI::RegTensor<U> v5;
+    MicroAPI::RegTensor<U> v6;
+
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::RegTensor<U> vd6;
+    MicroAPI::RegTensor<U> vd7;
+    MicroAPI::RegTensor<U> vd8;
+    MicroAPI::RegTensor<U> vd9;
+    MicroAPI::RegTensor<U> vd10;
+    MicroAPI::RegTensor<U> vd11;
+    MicroAPI::RegTensor<U> vd12;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
+    MicroAPI::Duplicate(v2, (U)wIn, p0);
+    MicroAPI::Duplicate(v3, (U)hStride, p0);
+    MicroAPI::Duplicate(v4, (U)wStride, p0);
+    MicroAPI::Duplicate(v5, (U)batchElemtsIn, p0);
+    MicroAPI::Duplicate(v6, (U)batchElemtsOut, p0);
+
+    MicroAPI::Div(vd1, v0, v6, p0);
+    MicroAPI::Mul(vd2, vd1, v5, p0);
+    MicroAPI::Mul(vd3, vd1, v6, p0);
+    MicroAPI::Sub(vd4, v0, vd3, p0);
+
+    MicroAPI::Div(vd5, vd4, v1, p0);
+    MicroAPI::Mul(vd6, vd5, v2, p0);
+    MicroAPI::Mul(vd7, vd6, v3, p0);
+    MicroAPI::Mul(vd8, vd5, v1, p0);
+    MicroAPI::Sub(vd9, vd4, vd8, p0);
+    MicroAPI::Mul(vd10, vd9, v4, p0);
+    MicroAPI::Add(vd11, vd7, vd10, p0);
+    MicroAPI::Add(vd12, vd2, vd11, p0);
+    MicroAPI::DataCopy(dstAddr, vd12, p0);
+}
+
+template <typename U>
 __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t batchElemtsIn, uint32_t wIn,
                                                 uint32_t hStride, uint32_t wStride, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    GenGatherIndexMultiBatchVf<U>(hFactorOut, wFactorOut, batchElemtsIn, wIn, hStride, wStride, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-    U batchElemtsOut = hFactorOut * wFactorOut;
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
-        MicroAPI::RegTensor<U> v4;
-        MicroAPI::RegTensor<U> v5;
-        MicroAPI::RegTensor<U> v6;
+template <typename U>
+__simd_vf__ inline void GenGatherIndexMultiRowVf(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> v3;
+    MicroAPI::RegTensor<U> v4;
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::RegTensor<U> vd6;
-        MicroAPI::RegTensor<U> vd7;
-        MicroAPI::RegTensor<U> vd8;
-        MicroAPI::RegTensor<U> vd9;
-        MicroAPI::RegTensor<U> vd10;
-        MicroAPI::RegTensor<U> vd11;
-        MicroAPI::RegTensor<U> vd12;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::RegTensor<U> vd6;
+    MicroAPI::RegTensor<U> vd7;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
 
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
-        MicroAPI::Duplicate(v2, (U)wIn, p0);
-        MicroAPI::Duplicate(v3, (U)hStride, p0);
-        MicroAPI::Duplicate(v4, (U)wStride, p0);
-        MicroAPI::Duplicate(v5, (U)batchElemtsIn, p0);
-        MicroAPI::Duplicate(v6, (U)batchElemtsOut, p0);
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
+    MicroAPI::Duplicate(v2, (U)wIn, p0);
+    MicroAPI::Duplicate(v3, (U)hStride, p0);
+    MicroAPI::Duplicate(v4, (U)wStride, p0);
 
-        MicroAPI::Div(vd1, v0, v6, p0);   // i / (rows * cols)
-        MicroAPI::Mul(vd2, vd1, v5, p0);  // i / (rows * cols) * batchElemtsIn
-        MicroAPI::Mul(vd3, vd1, v6, p0);  // (i / wFactorOut * wIn * hStride)
-        MicroAPI::Sub(vd4, v0, vd3, p0);  // i % (rows * cols)
-
-        MicroAPI::Div(vd5, vd4, v1, p0);     // hwoffset / cols
-        MicroAPI::Mul(vd6, vd5, v2, p0);     // hwoffset / cols * wIn
-        MicroAPI::Mul(vd7, vd6, v3, p0);     // hwoffset / cols * wIn * hStride
-        MicroAPI::Mul(vd8, vd5, v1, p0);     // hwoffset / cols * cols
-        MicroAPI::Sub(vd9, vd4, vd8, p0);    // hwoffset % cols
-        MicroAPI::Mul(vd10, vd9, v4, p0);    // hwoffset % cols * wStride
-        MicroAPI::Add(vd11, vd7, vd10, p0);  // hwoffset / cols * wIn * hStride + hwoffset % cols * wStride
-        MicroAPI::Add(vd12, vd2, vd11, p0);
-        MicroAPI::DataCopy(dstAddr, vd12, p0);
-    }
+    MicroAPI::Div(vd1, v0, v1, p0);
+    MicroAPI::Mul(vd2, vd1, v2, p0);
+    MicroAPI::Mul(vd3, vd2, v3, p0);
+    MicroAPI::Mul(vd4, vd1, v1, p0);
+    MicroAPI::Sub(vd5, v0, vd4, p0);
+    MicroAPI::Mul(vd6, vd5, v4, p0);
+    MicroAPI::Add(vd7, vd3, vd6, p0);
+    MicroAPI::DataCopy(dstAddr, vd7, p0);
 }
 
 template <typename U>
 __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                               LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    GenGatherIndexMultiRowVf<U>(wFactorOut, wIn, hStride, wStride, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-    // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
-        MicroAPI::RegTensor<U> v4;
+template <typename U>
+__simd_vf__ inline void GenGatherIndexSingleRowVf(uint32_t wStride, __ubuf__ U* dstAddr)
+{
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::RegTensor<U> vd6;
-        MicroAPI::RegTensor<U> vd7;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wFactorOut, p0);
-        MicroAPI::Duplicate(v2, (U)wIn, p0);
-        MicroAPI::Duplicate(v3, (U)hStride, p0);
-        MicroAPI::Duplicate(v4, (U)wStride, p0);
-
-        MicroAPI::Div(vd1, v0, v1, p0);    // i / wFactorOut
-        MicroAPI::Mul(vd2, vd1, v2, p0);   // (i / wFactorOut * wIn)
-        MicroAPI::Mul(vd3, vd2, v3, p0);   // (i / wFactorOut * wIn * hStride)
-        MicroAPI::Mul(vd4, vd1, v1, p0);   // (i / wFactorOut * wFactorOut)
-        MicroAPI::Sub(vd5, v0, vd4, p0);   // i % wFactor
-        MicroAPI::Mul(vd6, vd5, v4, p0);   // i % wFactorOut * wStride
-        MicroAPI::Add(vd7, vd3, vd6, p0);  // (i / wFactorOut * wIn * hStride + i % wFactorOut * wStride)
-        MicroAPI::DataCopy(dstAddr, vd7, p0);
-    }
+    MicroAPI::RegTensor<U> vd0;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    MicroAPI::Duplicate(v1, (U)wStride, p0);
+    MicroAPI::Mul(vd0, v0, v1, p0);
+    MicroAPI::DataCopy(dstAddr, vd0, p0);
 }
 
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    // i * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
+    GenGatherIndexSingleRowVf<U>(wStride, (__ubuf__ U*)indexLocal.GetPhyAddr());
+}
 
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        MicroAPI::Duplicate(v1, (U)wStride, p0);
-        MicroAPI::Mul(vd0, v0, v1, p0);  // (i / wFactorOut * wIn)
-        MicroAPI::DataCopy(dstAddr, vd0, p0);
+template <typename U>
+__simd_vf__ inline void GenGatherIndexSingleKernelVf(uint32_t wIn, uint32_t kW, uint32_t kH, __ubuf__ U* dstAddr)
+{
+    uint16_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
+    uint16_t loopNum = (kW * kH + repeatNum - 1) / repeatNum;
+
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::RegTensor<U> v1;
+    MicroAPI::RegTensor<U> v2;
+    MicroAPI::RegTensor<U> vd1;
+    MicroAPI::RegTensor<U> vd2;
+    MicroAPI::RegTensor<U> vd3;
+    MicroAPI::RegTensor<U> vd4;
+    MicroAPI::RegTensor<U> vd5;
+    MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    for (uint16_t i = 0; i < loopNum; i++)
+    {
+        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, i * repeatNum);
+        MicroAPI::Duplicate(v1, (U)kW, p0);
+        MicroAPI::Duplicate(v2, (U)wIn, p0);
+
+        MicroAPI::Div(vd1, v0, v1, p0);
+        MicroAPI::Mul(vd2, vd1, v2, p0);
+        MicroAPI::Mul(vd3, vd1, v1, p0);
+        MicroAPI::Sub(vd4, v0, vd3, p0);
+        MicroAPI::Add(vd5, vd2, vd4, p0);
+        MicroAPI::DataCopy(dstAddr  + i * repeatNum, vd5, p0);
     }
 }
 
@@ -1499,39 +1524,11 @@ template <typename U>
 __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uint32_t kH,
                                               LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    uint16_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
-    uint16_t loopNum = (kW * kH + repeatNum - 1) / repeatNum;
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> vd2;
-        MicroAPI::RegTensor<U> vd3;
-        MicroAPI::RegTensor<U> vd4;
-        MicroAPI::RegTensor<U> vd5;
-        MicroAPI::MaskReg p0 = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-        for (uint16_t i = 0; i < loopNum; i++)
-        {
-            MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, i * repeatNum);
-            MicroAPI::Duplicate(v1, (U)kW, p0);
-            MicroAPI::Duplicate(v2, (U)wIn, p0);
-
-            MicroAPI::Div(vd1, v0, v1, p0);
-            MicroAPI::Mul(vd2, vd1, v2, p0);
-            MicroAPI::Mul(vd3, vd1, v1, p0);
-            MicroAPI::Sub(vd4, v0, vd3, p0);
-            MicroAPI::Add(vd5, vd2, vd4, p0);
-            MicroAPI::DataCopy(dstAddr  + i * repeatNum, vd5, p0);
-        }
-    }
+    GenGatherIndexSingleKernelVf<U>(wIn, kW, kH, (__ubuf__ U*)indexLocal.GetPhyAddr());
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
-__aicore__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor<U>& index)
+__simd_callee__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor<U>& index)
 {
     constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     if constexpr (REG_NUM > IDX) {
@@ -1540,7 +1537,7 @@ __aicore__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor
 }
 
 template <typename T, typename Z>
-__aicore__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTensor<Z>& sum, float32_t divisor)
+__simd_callee__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTensor<Z>& sum, float32_t divisor)
 {
     MicroAPI::RegTensor<Z> divisorReg;
     uint32_t scalar = 1;
@@ -1565,7 +1562,7 @@ __aicore__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTens
 }
 
 template <typename T, typename U, typename Z>
-__aicore__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __local_mem__ T* srcAddr,
+__simd_callee__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __local_mem__ T* srcAddr,
     MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -1598,7 +1595,7 @@ __aicore__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __loc
 }
 
 template <typename T, typename U, typename Z>
-__aicore__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __local_mem__ T* srcAddr,
+__simd_callee__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __local_mem__ T* srcAddr,
     MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -1631,7 +1628,7 @@ __aicore__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __local_
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U, typename T, typename Z>
-__aicore__ inline void ComputeReduceSumWithGather(MicroAPI::RegTensor<Z>&res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__simd_callee__ inline void ComputeReduceSumWithGather(MicroAPI::RegTensor<Z>&res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
     MicroAPI::MaskReg& mask)
 {
     if constexpr (REG_NUM > IDX) {
@@ -1640,127 +1637,116 @@ __aicore__ inline void ComputeReduceSumWithGather(MicroAPI::RegTensor<Z>&res, __
 }
 
 template <typename T, typename U, uint16_t REG_NUM>
-__aicore__ inline void AvgPoolSingleKernelCommon(__local_mem__ T* dstLocalAddr, __local_mem__ T* xLocalAddr,
+__simd_callee__ inline void AvgPoolSingleKernelCommon(__local_mem__ T* dstLocalAddr, __local_mem__ T* xLocalAddr,
                                      __local_mem__ U* indexAddr, uint16_t loopN,
                                      uint16_t loopH, uint16_t loopW, U oneChannelElements, U oneLoopStrideH,
                                      U oneLoopStrideW,
                                      uint16_t tailLoopElements, float32_t divisor)
 {
     if constexpr (sizeof(T) == sizeof(int64_t) && REG_NUM > INT64_MAXREGNUM) {
-        return;
+    return;
     }
 
     using Z = typename std::conditional<sizeof(T) == B16, float32_t, T>::type;
-    __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<U> index[SIXTEEN];
-            MicroAPI::UnalignReg u0;
-            uint32_t tailNum = tailLoopElements;
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
-
-            MicroAPI::DataCopy(index[0], indexAddr);
-            LoadIndex<REG_NUM, ONE>(indexAddr, index[ONE]);
-            LoadIndex<REG_NUM, TWO>(indexAddr, index[TWO]);
-            LoadIndex<REG_NUM, THREE>(indexAddr, index[THREE]);
-            LoadIndex<REG_NUM, FOUR>(indexAddr, index[FOUR]);
-            LoadIndex<REG_NUM, FIVE>(indexAddr, index[FIVE]);
-            LoadIndex<REG_NUM, SIX>(indexAddr, index[SIX]);
-            LoadIndex<REG_NUM, SEVEN>(indexAddr, index[SEVEN]);
-            LoadIndex<REG_NUM, EIGHT>(indexAddr, index[EIGHT]);
-            LoadIndex<REG_NUM, NINE>(indexAddr, index[NINE]);
-            LoadIndex<REG_NUM, TEN>(indexAddr, index[TEN]);
-            LoadIndex<REG_NUM, ELEVEN>(indexAddr, index[ELEVEN]);
-            LoadIndex<REG_NUM, TWELVE>(indexAddr, index[TWELVE]);
-            LoadIndex<REG_NUM, THIRTEEN>(indexAddr, index[THIRTEEN]);
-            LoadIndex<REG_NUM, FOURTEEN>(indexAddr, index[FOURTEEN]);
-            LoadIndex<REG_NUM, FIFTEEN>(indexAddr, index[FIFTEEN]);
-            __local_mem__ T* dstAddr = dstLocalAddr;
-            for (uint16_t i = 0; i < loopN; i++) {
-                __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
-                for (uint16_t j = 0; j < loopH; j++) {
-                    __local_mem__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
-                    for (uint16_t k = 0; k < loopW; k++) {
-                        __local_mem__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
-                        MicroAPI::RegTensor<T> res;
-                        MicroAPI::RegTensor<Z> reduceSumRes;
-                        MicroAPI::RegTensor<Z> sum;
-                        MicroAPI::Duplicate(sum, (Z)0);
-
-                        if constexpr (REG_NUM == 1) {
-                            ReduceSumWithGatherOne<T, U, Z>(sum, srcAddrW, index[0], pTail);
-                        } else {
-                            ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[0], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, TWO>(sum, srcAddrW, index[ONE], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, THREE>(sum, srcAddrW, index[TWO], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, FOUR>(sum, srcAddrW, index[THREE], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, FIVE>(sum, srcAddrW, index[FOUR], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, SIX>(sum, srcAddrW, index[FIVE], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, SEVEN>(sum, srcAddrW, index[SIX], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, EIGHT>(sum, srcAddrW, index[SEVEN], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, NINE>(sum, srcAddrW, index[EIGHT], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, TEN>(sum, srcAddrW, index[NINE], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, ELEVEN>(sum, srcAddrW, index[TEN], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, TWELVE>(sum, srcAddrW, index[ELEVEN], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, THIRTEEN>(sum, srcAddrW, index[TWELVE], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, FOURTEEN>(sum, srcAddrW, index[THIRTEEN], maskAll);
-                            ComputeReduceSumWithGather<REG_NUM, FIFTEEN>(sum, srcAddrW, index[FOURTEEN], maskAll);
-                            ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[REG_NUM-1], pTail);
-                            MicroAPI::ReduceSum(sum, sum, maskAll);
-                        }
-                        DivCompute(res, sum, divisor);
-
-                        uint32_t elementCount = 1;
-                        MicroAPI::DataCopyUnAlign(dstAddr, res, u0, elementCount);
-                    }
+    MicroAPI::RegTensor<U> index[SIXTEEN];
+    MicroAPI::UnalignReg u0;
+    uint32_t tailNum = tailLoopElements;
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
+    MicroAPI::DataCopy(index[0], indexAddr);
+    LoadIndex<REG_NUM, ONE>(indexAddr, index[ONE]);
+    LoadIndex<REG_NUM, TWO>(indexAddr, index[TWO]);
+    LoadIndex<REG_NUM, THREE>(indexAddr, index[THREE]);
+    LoadIndex<REG_NUM, FOUR>(indexAddr, index[FOUR]);
+    LoadIndex<REG_NUM, FIVE>(indexAddr, index[FIVE]);
+    LoadIndex<REG_NUM, SIX>(indexAddr, index[SIX]);
+    LoadIndex<REG_NUM, SEVEN>(indexAddr, index[SEVEN]);
+    LoadIndex<REG_NUM, EIGHT>(indexAddr, index[EIGHT]);
+    LoadIndex<REG_NUM, NINE>(indexAddr, index[NINE]);
+    LoadIndex<REG_NUM, TEN>(indexAddr, index[TEN]);
+    LoadIndex<REG_NUM, ELEVEN>(indexAddr, index[ELEVEN]);
+    LoadIndex<REG_NUM, TWELVE>(indexAddr, index[TWELVE]);
+    LoadIndex<REG_NUM, THIRTEEN>(indexAddr, index[THIRTEEN]);
+    LoadIndex<REG_NUM, FOURTEEN>(indexAddr, index[FOURTEEN]);
+    LoadIndex<REG_NUM, FIFTEEN>(indexAddr, index[FIFTEEN]);
+    __local_mem__ T* dstAddr = dstLocalAddr;
+    for (uint16_t i = 0; i < loopN; i++) {
+        __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
+        for (uint16_t j = 0; j < loopH; j++) {
+            __local_mem__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
+            for (uint16_t k = 0; k < loopW; k++) {
+                __local_mem__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
+                MicroAPI::RegTensor<T> res;
+                MicroAPI::RegTensor<Z> reduceSumRes;
+                MicroAPI::RegTensor<Z> sum;
+                MicroAPI::Duplicate(sum, (Z)0);
+                if constexpr (REG_NUM == 1) {
+                    ReduceSumWithGatherOne<T, U, Z>(sum, srcAddrW, index[0], pTail);
+                } else {
+                    ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[0], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, TWO>(sum, srcAddrW, index[ONE], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, THREE>(sum, srcAddrW, index[TWO], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, FOUR>(sum, srcAddrW, index[THREE], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, FIVE>(sum, srcAddrW, index[FOUR], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, SIX>(sum, srcAddrW, index[FIVE], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, SEVEN>(sum, srcAddrW, index[SIX], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, EIGHT>(sum, srcAddrW, index[SEVEN], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, NINE>(sum, srcAddrW, index[EIGHT], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, TEN>(sum, srcAddrW, index[NINE], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, ELEVEN>(sum, srcAddrW, index[TEN], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, TWELVE>(sum, srcAddrW, index[ELEVEN], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, THIRTEEN>(sum, srcAddrW, index[TWELVE], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, FOURTEEN>(sum, srcAddrW, index[THIRTEEN], maskAll);
+                    ComputeReduceSumWithGather<REG_NUM, FIFTEEN>(sum, srcAddrW, index[FOURTEEN], maskAll);
+                    ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[REG_NUM-1], pTail);
+                    MicroAPI::ReduceSum(sum, sum, maskAll);
                 }
+                DivCompute(res, sum, divisor);
+                uint32_t elementCount = 1;
+                MicroAPI::DataCopyUnAlign(dstAddr, res, u0, elementCount);
             }
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
         }
+    }
+    MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
 }
 
 template <typename T, typename U>
-__aicore__ inline void AvgPoolSingleKernelDefault(__local_mem__ T* dstLocalAddr, __local_mem__ T* xLocalAddr,
+__simd_callee__ inline void AvgPoolSingleKernelDefault(__local_mem__ T* dstLocalAddr, __local_mem__ T* xLocalAddr,
                                      __local_mem__ U* indexAddr, uint16_t loopN,
                                      uint16_t loopH, uint16_t loopW, U oneChannelElements, U oneLoopStrideH,
                                      U oneLoopStrideW,
                                      float32_t divisor, uint16_t regNum, uint16_t kernelSize)
 {
     using Z = typename std::conditional<sizeof(T) == B16, float32_t, T>::type;
-    __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<U> index;
-            MicroAPI::UnalignReg u0;
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-            
-            __local_mem__ T* dstAddr = dstLocalAddr;
-            for (uint16_t i = 0; i < loopN; i++) {
-                __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
-                for (uint16_t j = 0; j < loopH; j++) {
-                    __local_mem__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
-                    for (uint16_t k = 0; k < loopW; k++) {
-                        __local_mem__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
-                        MicroAPI::RegTensor<T> res;
-                        MicroAPI::RegTensor<Z> sum;
-                        MicroAPI::Duplicate(sum, (Z)0);
-
-                        uint32_t tailNum = kernelSize;
-                        for (uint16_t m = 0; m < regNum; m++) {
-                            constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
-                            MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
-                            MicroAPI::DataCopy(index, indexAddr + m * repeatNum);
-                            ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
-                        }
-                        MicroAPI::ReduceSum(sum, sum, maskAll);
-                        DivCompute(res, sum, divisor);
-
-                        uint32_t elementCount = 1;
-                        MicroAPI::DataCopyUnAlign(dstAddr, res, u0, elementCount);
-                    }
+    MicroAPI::RegTensor<U> index;
+    MicroAPI::UnalignReg u0;
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    
+    __local_mem__ T* dstAddr = dstLocalAddr;
+    for (uint16_t i = 0; i < loopN; i++) {
+        __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
+        for (uint16_t j = 0; j < loopH; j++) {
+            __local_mem__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
+            for (uint16_t k = 0; k < loopW; k++) {
+                __local_mem__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
+                MicroAPI::RegTensor<T> res;
+                MicroAPI::RegTensor<Z> sum;
+                MicroAPI::Duplicate(sum, (Z)0);
+                uint32_t tailNum = kernelSize;
+                for (uint16_t m = 0; m < regNum; m++) {
+                    constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
+                    MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
+                    MicroAPI::DataCopy(index, indexAddr + m * repeatNum);
+                    ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
                 }
+                MicroAPI::ReduceSum(sum, sum, maskAll);
+                DivCompute(res, sum, divisor);
+                uint32_t elementCount = 1;
+                MicroAPI::DataCopyUnAlign(dstAddr, res, u0, elementCount);
             }
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
         }
+    }
+    MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
 }
 
 } // AvgPool

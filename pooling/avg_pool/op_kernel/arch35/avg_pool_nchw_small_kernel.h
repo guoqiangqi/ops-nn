@@ -37,6 +37,42 @@ struct ComputeParam {
 
 constexpr int32_t SPARSE_THRESHOLD = 64;
 
+template <typename T, typename U>
+__simd_vf__ inline void ComputeBatchVf(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, __ubuf__ U* indexAddr,
+                                       uint16_t kH, uint16_t kW, uint16_t loopN, uint32_t inCols,
+                                       U oneLoopStride, U oneLoopElements, U tailLoopElements,
+                                       float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitBatch<T, U>(dstAddr, srcAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements,
+                            tailLoopElements, 0, 0, 0, 0, divisor);
+}
+
+template <typename T, typename U>
+__simd_vf__ inline void ComputeMultiRowVf(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, __ubuf__ U* indexAddr,
+                                           uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+                                           U oneChannelElements, uint32_t inCols, U oneLoopStrideH,
+                                           U oneLoopElements, U tailLoopElements, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitH<T, U>(dstAddr, srcAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols,
+                        oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor);
+}
+
+template <typename M, typename U>
+__simd_vf__ inline void ComputeSingleRowVf(__ubuf__ M* dstAddr, __ubuf__ M* srcAddr, __ubuf__ U* indexAddr,
+                                            uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
+                                            U oneLoopStrideH, U oneLoopStrideW, uint32_t inCols,
+                                            U num, U tailW, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
+                        inCols, num, tailW, 0, 0, 0, 0, divisor);
+}
+
 template <typename T>
 class AvgPoolSmallKernel
 {
@@ -334,13 +370,9 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiBatch(const ComputePar
     U tailLoopElements = static_cast<U>(tailN * outUbFactorW * outUbFactorH);
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        AvgPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, param.inCols, oneLoopStride, oneLoopElements,
-                                tailLoopElements, 0, 0, 0, 0, divisor);
-    }
+    ComputeBatchVf<T, U>((__ubuf__ T*)dstLocalAddr, (__ubuf__ T*)xLocalAddr, (__ubuf__ U*)indexAddr,
+                         kH, kW, loopN, static_cast<uint32_t>(param.inCols), oneLoopStride, oneLoopElements,
+                         tailLoopElements, divisor);
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
@@ -378,13 +410,9 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiRow(const ComputeParam
     uint32_t tailNum = static_cast<uint32_t>(tailH * outUbFactorW);
     uint32_t tailLoopElements = static_cast<uint32_t>(tailH * outUbFactorW);
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        AvgPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, param.inCols,
-                            oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor);
-    }
+    ComputeMultiRowVf<T, U>((__ubuf__ T*)dstLocalAddr, (__ubuf__ T*)xLocalAddr, (__ubuf__ U*)indexAddr,
+                           kH, kW, loopN, loopH, oneChannelElements, static_cast<uint32_t>(param.inCols),
+                           oneLoopStrideH, oneLoopElements, tailLoopElements, divisor);
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
@@ -427,24 +455,16 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleRow(const ComputePara
     uint32_t tailLoopElements = tailW;
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
     if (ubFactorN == 1U) {
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
-            AvgPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
-                                param.inCols, num, tailW, 0, 0, 0, 0, divisor);
-        }
+        ComputeSingleRowVf<M, U>((__ubuf__ M*)dstLocalAddr, (__ubuf__ M*)xLocalAddr, (__ubuf__ U*)indexAddr,
+                                  kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
+                                  static_cast<uint32_t>(param.inCols), static_cast<U>(num), static_cast<U>(tailW), divisor);
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
             __local_mem__ M* srcAddr = xLocalAddr + i * oneChannelElements;
             __local_mem__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
-            __VEC_SCOPE__
-            {
-                MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
-                AvgPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, param.inCols,
-                                    num, tailW, 0, 0, 0, 0, divisor);
-            }
+            ComputeSingleRowVf<M, U>((__ubuf__ M*)dstAddr, (__ubuf__ M*)srcAddr, (__ubuf__ U*)indexAddr,
+                                      kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
+                                      static_cast<uint32_t>(param.inCols), static_cast<U>(num), static_cast<U>(tailW), divisor);
         }
     }
     inputQue_.FreeTensor<M>(xLocal);

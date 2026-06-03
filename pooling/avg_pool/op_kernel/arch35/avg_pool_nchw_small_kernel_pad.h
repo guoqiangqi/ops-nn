@@ -24,6 +24,100 @@ namespace AvgPool
 {
 using namespace AscendC;
 
+template <typename M>
+__simd_vf__ inline void CopyAndPadSingleRowVf(__ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop,
+                                               __ubuf__ M* inLocalAddr, uint32_t srcBatchStride, uint32_t srcColStride,
+                                               uint32_t oneChannelElements, uint32_t dstColStride,
+                                               uint32_t rowOffsetInUb, uint32_t colOffsetInUb,
+                                               uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
+                                               uint32_t tailPreCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements, dstColStride,
+               rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
+}
+
+template <typename M, typename U>
+__simd_vf__ inline void CopyAndPadMultiRowVf(__ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop,
+                                              __ubuf__ M* inLocalAddr, __ubuf__ U* indexAddr,
+                                              uint32_t srcBatchStride, uint32_t srcRowStride,
+                                              uint32_t dstBatchStride, uint32_t dstRowStride,
+                                              uint32_t dstOffset, uint32_t loopN, uint32_t loopRows,
+                                              uint32_t repeatElm, uint32_t tailRepeatElm)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopyByScatterMultiRows<M, U>(xLocalAddr, inLocalAddr, v0, srcBatchStride, srcRowStride,
+                                       dstBatchStride, dstRowStride, dstOffset, loopN, loopRows, repeatElm,
+                                       tailRepeatElm);
+}
+
+template <typename M, typename U>
+__simd_vf__ inline void CopyAndPadScatterSingleRowVf(__ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop,
+                                                      __ubuf__ M* inLocalAddr,
+                                                      uint32_t srcBatchStride, uint32_t srcColStride,
+                                                      uint32_t oneChannelElements, uint32_t dstColStride,
+                                                      uint32_t rowOffsetInUb, uint32_t colOffsetInUb,
+                                                      uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
+                                                      uint32_t totalCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements,
+                                       dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
+                                       totalCols, repeatElm);
+}
+
+template <typename T, typename M, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeSingleRowPadVf(__ubuf__ Z* dstAddr, __ubuf__ M* srcAddr, __ubuf__ U* indexAddr,
+                                               uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
+                                               U oneLoopStrideH, U oneLoopStrideW, uint32_t inCols,
+                                               U oneLoopElements, U tailLoopElements,
+                                               U halfLoopOut0, U halfLoopOut1,
+                                               U tailHalfLoopOut0, U tailHalfLoopOut1,
+                                               float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitW<T, U, Z, OUT_DIV>(
+        dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
+}
+
+template <typename T, typename M, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeMultiRowPadVf(__ubuf__ Z* dstAddr, __ubuf__ M* srcAddr, __ubuf__ U* indexAddr,
+                                              uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+                                              U oneChannelElements, uint32_t inCols, U oneLoopStrideH,
+                                              U oneLoopElements, U tailLoopElements,
+                                              U halfLoopOut0, U halfLoopOut1,
+                                              U tailHalfLoopOut0, U tailHalfLoopOut1,
+                                              float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitH<T, U, Z, OUT_DIV>(
+        dstAddr, srcAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols, oneLoopStrideH,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
+}
+
+template <typename T, typename M, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeBatchPadVf(__ubuf__ Z* dstAddr, __ubuf__ M* srcAddr, __ubuf__ U* indexAddr,
+                                           uint16_t kH, uint16_t kW, uint16_t loopN, uint32_t inCols,
+                                           U oneLoopStride, U oneLoopElements, U tailLoopElements,
+                                           U halfLoopOut0, U halfLoopOut1,
+                                           U tailHalfLoopOut0, U tailHalfLoopOut1,
+                                           float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitBatch<T, U, Z, OUT_DIV>(
+        dstAddr, srcAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements, tailLoopElements,
+        halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
+}
+
 template <typename T, bool OUT_DIV=false>
 class AvgPoolNCHWSmallPadKernel
 {
@@ -264,13 +358,10 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart;
         uint32_t hInUb = realRows;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-            CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements, dstColStride, rowOffsetInUb,
-                       colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
-        }
+        CopyAndPadSingleRowVf<M>((__ubuf__ M*)xLocalAddr, totalDupNum, dupLoop,
+                                  (__ubuf__ M*)inLocalAddr, srcBatchStride, srcColStride,
+                                  oneChannelElements, dstColStride, rowOffsetInUb, colOffsetInUb,
+                                  ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
     } else if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
         uint32_t srcBatchStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realRows * realCols), elemNum);
         uint32_t onceCopyRow = min(realRows, static_cast<uint32_t>(tilingData_->onceCopyRow));
@@ -286,16 +377,10 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
             loopRows -= 1;
             tailRepeatElm = onceCopyRow * realCols;
         }
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
-            CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-            CustomCopyByScatterMultiRows<M, U>(xLocalAddr, inLocalAddr, v0, srcBatchStride, srcRowStride,
-                                               dstBatchStride, dstRowStride, dstOffset, loopN, loopRows, repeatElm,
-                                               tailRepeatElm);
-        }
+        CopyAndPadMultiRowVf<M, U>((__ubuf__ M*)xLocalAddr, totalDupNum, dupLoop,
+                                    (__ubuf__ M*)inLocalAddr, (__ubuf__ U*)indexAddr,
+                                    srcBatchStride, srcRowStride, dstBatchStride, dstRowStride,
+                                    dstOffset, loopN, loopRows, repeatElm, tailRepeatElm);
     } else {
         constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
         uint16_t preColsLoop = (realCols + repeatElm - 1) / repeatElm;
@@ -306,14 +391,10 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart;
         uint32_t hInUb = realRows;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-            CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements,
-                                               dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
-                                               totalCols, repeatElm);
-        }
+        CopyAndPadScatterSingleRowVf<M, U>((__ubuf__ M*)xLocalAddr, totalDupNum, dupLoop,
+                                            (__ubuf__ M*)inLocalAddr, srcBatchStride, srcColStride,
+                                            oneChannelElements, dstColStride, rowOffsetInUb, colOffsetInUb,
+                                            ubFactorN, hInUb, preColsLoop, totalCols, repeatElm);
     }
 }
 
@@ -392,28 +473,20 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeSingleRow(i
 
     CopyAndPad<M, U>(inLocal, n, inRows, inCols, expectRowStart, expectColStart, realRows, realCols);
     if (ubFactorN == 1U) {
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
-            AvgPoolSplitW<T, U, Z, OUT_DIV>(
-                dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
-                oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
-                divisor);
-        }
+        ComputeSingleRowPadVf<T, M, U, Z, OUT_DIV>(
+            (__ubuf__ Z*)dstLocalAddr, (__ubuf__ M*)xLocalAddr, (__ubuf__ U*)indexAddr,
+            kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, static_cast<uint32_t>(inCols),
+            oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
+            tailHalfLoopOut0, tailHalfLoopOut1, divisor);
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
             __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
             __local_mem__ Z* dstAddr = dstLocalAddr + i * oneChannelOutElements;
-            __VEC_SCOPE__
-            {
-                MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
-                AvgPoolSplitW<T, U, Z, OUT_DIV>(
-                    dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
-                    oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
-                    divisor);
-            }
+            ComputeSingleRowPadVf<T, M, U, Z, OUT_DIV>(
+                (__ubuf__ Z*)dstAddr, (__ubuf__ M*)srcAddr, (__ubuf__ U*)indexAddr,
+                kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, static_cast<uint32_t>(inCols),
+                oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
+                tailHalfLoopOut0, tailHalfLoopOut1, divisor);
         }
     }
     if constexpr (OUT_DIV) {
@@ -473,14 +546,11 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiRow(in
     U tailHalfLoopOut1 = tailLoopElements > oneRegNumFp32 ? tailLoopElements - oneRegNumFp32 : 0;
 
     CopyAndPad<M, U>(inLocal, n, inRows, inCols, expectRowStart, expectColStart, realRows, realCols);
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        AvgPoolSplitH<T, U, Z, OUT_DIV>(
-            dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols, oneLoopStrideH,
-            oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
-    }
+    ComputeMultiRowPadVf<T, M, U, Z, OUT_DIV>(
+        (__ubuf__ Z*)dstLocalAddr, (__ubuf__ M*)xLocalAddr, (__ubuf__ U*)indexAddr,
+        kH, kW, loopN, loopH, oneChannelElements, static_cast<uint32_t>(inCols), oneLoopStrideH,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
+        tailHalfLoopOut0, tailHalfLoopOut1, divisor);
     if constexpr (OUT_DIV) {
         __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = n * outUbFactorH * outUbFactorW;
@@ -535,14 +605,10 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiBatch(
     U tailHalfLoopOut1 = tailLoopElements > oneRegNumFp32 ? tailLoopElements - oneRegNumFp32 : 0;
 
     CopyAndPad<M, U>(inLocal, n, inRows, inCols, expectRowStart, expectColStart, realRows, realCols);
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        AvgPoolSplitBatch<T, U, Z, OUT_DIV>(
-            dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements, tailLoopElements,
-            halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
-    }
+    ComputeBatchPadVf<T, M, U, Z, OUT_DIV>(
+        (__ubuf__ Z*)dstLocalAddr, (__ubuf__ M*)xLocalAddr, (__ubuf__ U*)indexAddr,
+        kH, kW, loopN, static_cast<uint32_t>(inCols), oneLoopStride, oneLoopElements,
+        tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
     if constexpr (OUT_DIV) {
         __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = n * outUbFactorH * outUbFactorW;
