@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 
 
-KEYS = ['OP_CATEGORY', 'OP_NAME', 'HOSTNAME', 'MODE', 'DIR', 'OPTYPE', 'ACLNNTYPE', 'DEPENDENCIES']
+KEYS = ['OP_CATEGORY', 'OP_NAME', 'HOSTNAME', 'MODE', 'DIR', 'OPTYPE', 'ACLNNTYPE', 'DEPENDENCIES', 'COMPUTE_UNIT', 'TILING_DIR']
 OP_CATEGORY_SET = {''}
 logger = logging.getLogger()
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
