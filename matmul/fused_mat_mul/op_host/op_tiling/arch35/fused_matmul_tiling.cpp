@@ -426,7 +426,7 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     int64_t m = 0L;
     int64_t n = 0L;
     int64_t k = 0L;
-    if (!GetShape(*context, m, n, k)) {
+    if (!GetShape(*context_, m, n, k)) {
         return false;
     }
 
