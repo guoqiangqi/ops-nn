@@ -26,13 +26,13 @@
 #include "register/op_def_registry.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_util.h"
-#include <iostream>
+
 namespace optiling {
 static constexpr int64_t FLOAT16_OR_BF16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 0;
+static constexpr int64_t UB_RESERVED_SIZE = 0;
 static constexpr int64_t HELPER_BUFFER_SIZE = 1024;
 static constexpr int64_t NO_PADDING_TILING_KEY = 400001;
 static constexpr int64_t PADDING_TILING_KEY = 400002;
@@ -283,7 +283,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 {
     baseData_.inputBytes = dtype == ge::DataType::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_OR_BF16_SIZE;
     baseData_.indexBytes = inputData.indexDtype == ge::DataType::DT_INT32 ? INT32_SIZE : INT64_SIZE;
-    baseData_.availableUb = ubSize - UB_RESVERVED_SIZE;
+    baseData_.availableUb = ubSize - UB_RESERVED_SIZE;
     baseData_.totalCoreNum = coreNum;
     baseData_.coreUsedForBestPerformance = baseData_.inputBytes == FLOAT32_SIZE ?
                                                baseData_.totalCoreNum / MAX_BANDWIDTH_COEFFICIENTS :
