@@ -54,11 +54,11 @@ protected:
 
     bool MeetRequirements(const ge::GNode& convBpInputNode) override;
 
-    bool GetNodeDesc(const ge::GNode& node);
+    virtual bool GetNodeDesc(const ge::GNode& node);
 
-    bool GetNodeAttrs(const ge::GNode& node);
+    virtual bool GetNodeAttrs(const ge::GNode& node);
 
-    bool UpdateNodeInputDescInfo(ge::GNode *node);
+    virtual bool UpdateNodeInputDescInfo(ge::GNode *node);
 
     virtual ge::AscendString GetNodeType() const = 0;
 
@@ -69,10 +69,10 @@ protected:
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
 
-    ge::TensorDesc srcInDesc;   // input_size (InputV2) 或 x (FilterV2)
-    ge::TensorDesc srcFltDesc;   // filter (InputV2) 或 filter_size (FilterV2)
-    ge::TensorDesc srcDedyDesc;
-    ge::TensorDesc srcOutDesc;
+    ge::TensorDesc input0Desc;
+    ge::TensorDesc input1Desc;
+    ge::TensorDesc input2Desc;
+    ge::TensorDesc outputDesc;
 
     Conv3DBackpropAttrs conv3dBpAttr;
 };

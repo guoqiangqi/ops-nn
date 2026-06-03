@@ -24,25 +24,25 @@ AscendString Conv3DBackpropInputToV2FusionPass::GetNodeType() const { return CON
 
 bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded()
 {
-    if (srcFltDesc.GetOriginFormat() != FORMAT_DHWCN) {
+    if (input1Desc.GetOriginFormat() != FORMAT_DHWCN) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: filter format is not DHWCN");
         return false;
     }
 
-    if (srcDedyDesc.GetOriginFormat() != FORMAT_NDHWC) {
+    if (input2Desc.GetOriginFormat() != FORMAT_NDHWC) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: out_backprop format is not NDHWC");
         return false;
     }
 
-    bool isDynamic = srcFltDesc.GetShape().GetShapeSize() == -1 || srcDedyDesc.GetShape().GetShapeSize() == -1 ||
-                srcOutDesc.GetShape().GetShapeSize() == -1;
+    bool isDynamic = input1Desc.GetShape().GetShapeSize() == -1 || input2Desc.GetShape().GetShapeSize() == -1 ||
+                outputDesc.GetShape().GetShapeSize() == -1;
     if (isDynamic) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: dynamic shape detected");
         return false;
     }
 
-    auto outShape = srcOutDesc.GetShape().GetDims();
-    auto fltShape = srcFltDesc.GetShape().GetDims();
+    auto outShape = outputDesc.GetShape().GetDims();
+    auto fltShape = input1Desc.GetShape().GetDims();
     if (outShape.size() != CONV3D_DIM_LENGTH || fltShape.size() != CONV3D_DIM_LENGTH) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: filter or y shape dim != 5");
         return false;
@@ -50,7 +50,7 @@ bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded()
 
     if (!Conv3DBackpropFusionUtilsPass::InWhitelist(outShape, outputShapeWhitelist) ||
         !Conv3DBackpropFusionUtilsPass::InWhitelist(fltShape, filterShapeWhitelist) ||
-        !Conv3DBackpropFusionUtilsPass::InWhitelist(srcDedyDesc.GetShape().GetDims(), dedyShapeWhitelist)) {
+        !Conv3DBackpropFusionUtilsPass::InWhitelist(input2Desc.GetShape().GetDims(), dedyShapeWhitelist)) {
         OP_LOGD(GetNodeType().GetString(), "Transpose not needed: shape not in whitelist");
         return false;
     }
@@ -76,8 +76,8 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
     EsTensorHolder& transOutput)
 {
     TensorDesc outNcdhwDesc;
-    outNcdhwDesc.SetDataType(srcOutDesc.GetDataType());
-    auto ndhwc = srcOutDesc.GetShape().GetDims();
+    outNcdhwDesc.SetDataType(outputDesc.GetDataType());
+    auto ndhwc = outputDesc.GetShape().GetDims();
     auto ncdhw ={ndhwc[N_DIM_NDHWC_INDEX], ndhwc[C_DIM_NDHWC_INDEX],ndhwc[D_DIM_NDHWC_INDEX], ndhwc[H_DIM_NDHWC_INDEX], ndhwc[W_DIM_NDHWC_INDEX]};
     outNcdhwDesc.SetShape(Shape(ncdhw));
     outNcdhwDesc.SetOriginShape(Shape(ncdhw));
@@ -86,7 +86,7 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
     conv3dBpInputV2Node->UpdateOutputDesc(OUTPUT_INDEX, outNcdhwDesc);
 
     auto config = TransposeNodeConfig::Create(
-        conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "y_transpose", srcOutDesc.GetFormat());
+        conv3dBpInputV2, OUTPUT_TRANSPOSE_PERM, "y_transpose", outputDesc.GetFormat());
     
     TensorDesc transOutDesc;
     OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
@@ -131,10 +131,10 @@ bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
                 OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropInputV2 node failed"), return false);
 
     conv3dBpInputV2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
-    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc);
+    conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, input0Desc);
     conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_FILTER_INDEX, transFltDesc);
     conv3dBpInputV2Node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, transDedyDesc);
-    conv3dBpInputV2Node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc);
+    conv3dBpInputV2Node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, outputDesc);
 
     OP_CHECK_IF(!CreateOutputWithTranspose(builder, conv3dBpInputV2, conv3dBpInputV2Node, conv3dBpInputTrans),
                 OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed"), return false);
@@ -155,9 +155,9 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
     auto builder = EsGraphBuilder("replacement");
     auto [inputSize, filter, dedy] = builder.CreateInputs<3>();
 
-    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(inputSize, 0, srcInDesc);
-    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, srcFltDesc);
-    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(dedy, 0, srcDedyDesc);
+    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(inputSize, 0, input0Desc);
+    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, input1Desc);
+    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(dedy, 0, input2Desc);
 
     bool needTranspose = CheckTransposeNeeded();
     if (needTranspose) {

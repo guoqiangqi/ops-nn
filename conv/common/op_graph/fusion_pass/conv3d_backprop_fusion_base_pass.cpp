@@ -18,10 +18,10 @@ using namespace Conv3DBackpropFusionUtils;
 void Conv3DBackpropFusionBasePass::InitMember()
 {
     npuArch = NpuArch::DAV_RESV;
-    srcInDesc = TensorDesc();
-    srcFltDesc = TensorDesc();   
-    srcDedyDesc = TensorDesc();
-    srcOutDesc = TensorDesc();
+    input0Desc = TensorDesc();
+    input1Desc = TensorDesc();
+    input2Desc = TensorDesc();
+    outputDesc = TensorDesc();
     conv3dBpAttr.Reset();
 }
 
@@ -48,10 +48,10 @@ bool Conv3DBackpropFusionBasePass::GetNodeDesc(const GNode& node)
     int32_t inputIdx0 = 0;
     int32_t inputIdx1 = 1;
     int32_t outBackpropIdx = 2;
-    OP_CHECK_IF(node.GetInputDesc(inputIdx0, srcInDesc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(inputIdx1, srcFltDesc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(outBackpropIdx, srcDedyDesc) != GRAPH_SUCCESS ||
-        node.GetOutputDesc(OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS,
+    OP_CHECK_IF(node.GetInputDesc(inputIdx0, input0Desc) != GRAPH_SUCCESS ||
+        node.GetInputDesc(inputIdx1, input1Desc) != GRAPH_SUCCESS ||
+        node.GetInputDesc(outBackpropIdx, input2Desc) != GRAPH_SUCCESS ||
+        node.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed"), return false);
     return true;
 }
@@ -73,7 +73,7 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     conv3dBpAttr.dataFormat = std::string(format.GetString());
 
     conv3dBpAttr.hf32 =
-        srcDedyDesc.GetDataType() == DataType::DT_FLOAT && 
+        input2Desc.GetDataType() == DataType::DT_FLOAT && 
         conv3dBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
 
     conv3dBpAttr.opImplModeEnum = conv3dBpAttr.hf32 ? conv3dBpAttr.opImplModeEnum : 0x1;
@@ -83,10 +83,10 @@ bool Conv3DBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
 
 bool Conv3DBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode *node)
 {
-    OP_CHECK_IF(node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, srcInDesc) != GRAPH_SUCCESS ||
-        node->UpdateInputDesc(CONV3D_BP_V2_FILTER_INDEX, srcFltDesc) != GRAPH_SUCCESS ||
-        node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, srcDedyDesc) != GRAPH_SUCCESS ||
-        node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, srcOutDesc) != GRAPH_SUCCESS,
+    OP_CHECK_IF(node->UpdateInputDesc(CONV3D_BP_V2_INPUT_INDEX, input0Desc) != GRAPH_SUCCESS ||
+        node->UpdateInputDesc(CONV3D_BP_V2_FILTER_INDEX, input1Desc) != GRAPH_SUCCESS ||
+        node->UpdateInputDesc(CONV3D_BP_V2_OUT_BACKPROP_INDEX, input2Desc) != GRAPH_SUCCESS ||
+        node->UpdateOutputDesc(CONV3D_BP_V2_OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed"), return false);
     return true;
 }

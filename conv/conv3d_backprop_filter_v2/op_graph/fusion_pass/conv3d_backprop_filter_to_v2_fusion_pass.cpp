@@ -32,21 +32,21 @@ AscendString Conv3DBackpropFilterToV2FusionPass::GetNodeType() const
 
 bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
 {
-    auto outputOriginFormat = srcOutDesc.GetOriginFormat();
+    auto outputOriginFormat = outputDesc.GetOriginFormat();
     if (outputOriginFormat == Format::FORMAT_NCDHW) {
         OP_LOGD(GetNodeType().GetString(), "y format is NCDHW, need not insert transpose node.");
         return false;
     }
 
-    bool isDynamic = srcInDesc.GetShape().GetShapeSize() == -1 || 
-                srcDedyDesc.GetShape().GetShapeSize() == -1 ||
-                srcOutDesc.GetShape().GetShapeSize() == -1;
+    bool isDynamic = input0Desc.GetShape().GetShapeSize() == -1 || 
+                input2Desc.GetShape().GetShapeSize() == -1 ||
+                outputDesc.GetShape().GetShapeSize() == -1;
     if (isDynamic) {
         OP_LOGD(GetNodeType().GetString(), "all shape must be specify.");
         return false;
     }
 
-    auto yShapeVec = srcOutDesc.GetShape().GetDims();
+    auto yShapeVec = outputDesc.GetShape().GetDims();
     OP_CHECK_IF(yShapeVec.size() != CONV3D_DIM_LENGTH,
                 OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV3D_DIM_LENGTH),
                 return false);
@@ -55,7 +55,7 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
     if (outputOriginFormat == Format::FORMAT_NDHWC) {
         cin = yShapeVec[C_DIM_NDHWC_INDEX];
         cout = yShapeVec[N_DIM_NDHWC_INDEX];
-        auto xShapeVec = srcInDesc.GetShape().GetDims();
+        auto xShapeVec = input0Desc.GetShape().GetDims();
         OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
                     OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format",
                             xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
@@ -63,7 +63,7 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
     } else {
         cin = yShapeVec[C_DIM_DHWCN_INDEX];
         cout = yShapeVec[N_DIM_DHWCN_INDEX];
-        auto xShapeVec = srcInDesc.GetShape().GetDims();
+        auto xShapeVec = input0Desc.GetShape().GetDims();
         OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
                     OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format",
                             xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
@@ -86,10 +86,10 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
     EsTensorHolder& transOutput)
 {
     TensorDesc ncdhwDesc;
-    ncdhwDesc.SetDataType(srcOutDesc.GetDataType());
-    auto yShapeVec = srcOutDesc.GetShape().GetDims();
+    ncdhwDesc.SetDataType(outputDesc.GetDataType());
+    auto yShapeVec = outputDesc.GetShape().GetDims();
     std::vector<int64_t> yShapeNcdhw;
-    auto outputOriginFormat = srcOutDesc.GetOriginFormat();
+    auto outputOriginFormat = outputDesc.GetOriginFormat();
     if (outputOriginFormat == Format::FORMAT_NDHWC) {
         yShapeNcdhw = {
             yShapeVec[N_DIM_NDHWC_INDEX], yShapeVec[C_DIM_NDHWC_INDEX], 
