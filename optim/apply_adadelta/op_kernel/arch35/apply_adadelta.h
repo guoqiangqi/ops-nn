@@ -33,7 +33,7 @@
  *   updates var in place.
  *
  * Template parameters:
- *   - T:           Data type (float / half)
+ *   - T:           Data type (float / half / bfloat16_t)
  *   - BUFFER_MODE: Buffer mode (0=single buffer, 1=double buffer)
  *
  * Adadelta update formula (4 steps):
@@ -57,7 +57,10 @@ using namespace AscendC;
 template <typename T, int BUFFER_MODE>
 class ApplyAdadelta {
     static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
-    static constexpr bool IS_FP16 = std::is_same_v<T, half>;
+    // True when the kernel must Cast inputs up to fp32 before computing
+    // and Cast outputs back down to T. Holds for fp16 and bf16 (both 2-byte
+    // half-precision dtypes that lack stable Sqrt/Div precision on-platform).
+    static constexpr bool IS_NEED_CAST = std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>;
     // Number of float elements per 32B UB block (8 elements for fp32).
     // Used for the 1-element scalar Tensor DataCopyPad alignment.
     static constexpr int32_t SCALAR_ALIGN_ELEMS = 8;
@@ -153,8 +156,8 @@ __aicore__ inline void ApplyAdadelta<T, BUFFER_MODE>::load_scalars_from_gm(
     cpScalar.dstStride = 0;
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
 
-    if constexpr (IS_FP16) {
-        // For fp16: read into a typed scratch (reuse scalar_buf via cast),
+    if constexpr (IS_NEED_CAST) {
+        // For fp16/bf16: read into a typed scratch (reuse scalar_buf via cast),
         // then Cast up to fp32 in-place using disjoint slots.
         //
         // scalar_buf is fp32-typed, but its underlying UB bytes are the
@@ -228,7 +231,7 @@ __aicore__ inline void ApplyAdadelta<T, BUFFER_MODE>::Init(
     pipe.InitBuffer(out_que_accum_update, BUFFER_NUM, ub_length_ * sizeof(T));
 
     // Initialize temporary buffers based on dtype path
-    if constexpr (IS_FP16) {
+    if constexpr (IS_NEED_CAST) {
         pipe.InitBuffer(fp32_var_buf,          ub_length_ * sizeof(float));
         pipe.InitBuffer(fp32_accum_buf,        ub_length_ * sizeof(float));
         pipe.InitBuffer(fp32_accum_update_buf, ub_length_ * sizeof(float));
@@ -291,8 +294,8 @@ __aicore__ inline void ApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t current_nu
     LocalTensor<float> tmp1 = tmp_buf1.Get<float>();
     LocalTensor<float> tmp2 = tmp_buf2.Get<float>();
 
-    if constexpr (IS_FP16) {
-        // FP16 path: Cast up to fp32 -> compute -> Cast down to fp16
+    if constexpr (IS_NEED_CAST) {
+        // FP16 / BF16 path: Cast up to fp32 -> compute -> Cast down to T
         LocalTensor<float> vF  = fp32_var_buf.Get<float>();
         LocalTensor<float> aF  = fp32_accum_buf.Get<float>();
         LocalTensor<float> auF = fp32_accum_update_buf.Get<float>();

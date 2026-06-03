@@ -81,7 +81,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
 
     totalIdx = inputShape.GetShapeSize();
 
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
@@ -114,17 +114,31 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static int64_t CalcUbFactor(int64_t totalIdx, ge::DataType dataType, uint64_t ubSize,
                             int64_t ubBlockSize, uint64_t useDoubleBuffer)
 {
-    int64_t typeSize = (dataType == ge::DT_FLOAT16) ? 2 : 4;
-    int64_t computeAlignment = 256 / typeSize;
+    int64_t typeSize;
+    int64_t computeAlignment;
+    int64_t bufferBytes;
+
+    if (dataType == ge::DT_FLOAT16) {
+        typeSize = 2;
+        computeAlignment = 256 / typeSize;
+        bufferBytes = (2 * (useDoubleBuffer ? 2 : 1) + 1) * typeSize;
+    } else if (dataType == ge::DT_BF16) {
+        // BF16: VECIN(2B×N) + VECOUT(2B×N) + midBuf(4B, float复用) + inFP32(4B) + midFP32(4B)
+        typeSize = 2;  // CopyIn/CopyOut 搬运单位按2B算
+        computeAlignment = 256 / 4;  // FP32计算, 256B对齐64个float
+        int64_t numBufs = useDoubleBuffer ? 2 : 1;
+        bufferBytes = 2 * numBufs * 2 + 4 + 2 * 4;  // 4N + 12
+    } else { // FP32
+        typeSize = 4;
+        computeAlignment = 256 / typeSize;
+        bufferBytes = (2 * (useDoubleBuffer ? 2 : 1) + 1) * typeSize;
+    }
 
     constexpr int64_t UB_RESERVED_BYTES = 48 * 1024;
     int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
     if (availableUb <= 0) {
         availableUb = static_cast<int64_t>(ubSize) / 2;
     }
-
-    int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
-    int64_t bufferBytes = (2 * numTQueBuffers + 1) * typeSize;
 
     int64_t rawUbFactor = FloorDiv(availableUb, bufferBytes);
     int64_t alignFactor = (ubBlockSize > computeAlignment) ? ubBlockSize : computeAlignment;

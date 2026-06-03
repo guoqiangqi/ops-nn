@@ -32,13 +32,13 @@ extern "C"{
  * $$
  * 参数描述：
  * @param [in]   self
- * 输入Tensor，数据类型支持FLOAT，FLOAT16。支持非连续Tensor，数据格式支持ND。
+ * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16(Ascend950)。支持非连续Tensor，数据格式支持ND。
  * @param [in]   lambd
  * 输入Scalar，数据类型支持FLOAT。
  * @param [in]   bias
  * 输入Scalar，数据类型支持FLOAT。
  * @param [in]   out
- * 输出Tensor，数据类型支持FLOAT，FLOAT16。支持非连续Tensor，数据格式支持ND。
+ * 输出Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16(Ascend950)。支持非连续Tensor，数据格式支持ND。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码

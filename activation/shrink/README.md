@@ -49,7 +49,7 @@
     <td>input_x</td>
     <td>输入</td>
     <td>输入张量，对应公式中的 self。元素值与 lambd 比较决定归属区域。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16(Ascend950)</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -70,7 +70,7 @@
     <td>output_y</td>
     <td>输出</td>
     <td>输出张量，对应公式中的 out。与 input_x 的 dtype 和 shape 完全相同。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16(Ascend950)</td>
     <td>ND</td>
   </tr>
 </tbody></table>

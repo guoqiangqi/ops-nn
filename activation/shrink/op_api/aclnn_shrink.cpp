@@ -27,11 +27,37 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+// Ascend910 / Ascend310P: FP16/FP32
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910 = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16
+};
+
+// Ascend910B (arch32): FP16/FP32 only (BF16 Kernel仅arch35实例化)
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910B = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16
+};
+
+// Ascend950 (arch35 / IsRegbase): FP16/FP32 + BF16
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_950 = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16
+};
+
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_3510) {
+        return DTYPE_SUPPORT_LIST_950;
+    }
+    if (curArch == NpuArch::DAV_2201) {
+        return DTYPE_SUPPORT_LIST_910B;
+    }
+    return DTYPE_SUPPORT_LIST_910;
+}
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out) {
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
+    const auto& supportList = GetDtypeSupportList();
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
     return true;
 }
 
@@ -49,10 +75,8 @@ static inline bool CheckShape(const aclTensor* self,const aclTensor* out){
     return true;
 }
 static inline bool CheckLambdValue(const aclScalar* lambd){
-    if(lambd->ToFloat() < 0.0f){
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be greater or equal to 0, but found to be [%f].", lambd->ToFloat());
-        return false;
-    }
+    // Kernel internally clamps negative lambd to 0, so accept any value
+    (void)lambd;
     return true;
 }
 

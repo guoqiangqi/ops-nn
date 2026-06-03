@@ -23,6 +23,8 @@
  *   TilingKey_1: D_T_X=C_DT_FLOAT,   BUFFER_MODE=1  (FP32, double buffer)
  *   TilingKey_2: D_T_X=C_DT_FLOAT16, BUFFER_MODE=0  (FP16, single buffer)
  *   TilingKey_3: D_T_X=C_DT_FLOAT16, BUFFER_MODE=1  (FP16, double buffer)
+ *   TilingKey_4: D_T_X=C_DT_BF16,    BUFFER_MODE=0  (BF16, single buffer)
+ *   TilingKey_5: D_T_X=C_DT_BF16,    BUFFER_MODE=1  (BF16, double buffer)
  *
  * Scalar parameters (lr, rho, epsilon) are 1-element Tensor inputs
  * (index 3/4/5). They are read by Kernel from GM at runtime, NOT passed
@@ -68,9 +70,10 @@ static int64_t GetTensorSlots(ge::DataType dataType, uint64_t bufferMode)
 {
     if (dataType == ge::DT_FLOAT) {
         return bufferMode ? 16 : 9;
-    } else {
-        return bufferMode ? 13 : 10;
     }
+    // FP16 and BF16 share the same UB layout: 2-byte main Tensor + 6 fp32 TBuf
+    // for the Cast-up workspace and intermediate computation.
+    return bufferMode ? 13 : 10;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)

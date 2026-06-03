@@ -26,6 +26,8 @@
  *   D_T_X = C_DT_FLOAT   (=0) + BUFFER_MODE=1  -> key 256
  *   D_T_X = C_DT_FLOAT16 (=1) + BUFFER_MODE=0  -> key 1
  *   D_T_X = C_DT_FLOAT16 (=1) + BUFFER_MODE=1  -> key 257
+ *   D_T_X = C_DT_BF16    (=27) + BUFFER_MODE=0  -> key 27
+ *   D_T_X = C_DT_BF16    (=27) + BUFFER_MODE=1  -> key 283
  *
  * Threshold:
  *   MIN_SPLIT_THRESHOLD = 1024:
@@ -86,6 +88,8 @@ static constexpr uint64_t TILING_KEY_FP32_SINGLE = 0;
 static constexpr uint64_t TILING_KEY_FP32_DOUBLE = 256;
 static constexpr uint64_t TILING_KEY_FP16_SINGLE = 1;
 static constexpr uint64_t TILING_KEY_FP16_DOUBLE = 257;
+static constexpr uint64_t TILING_KEY_BF16_SINGLE = 27;
+static constexpr uint64_t TILING_KEY_BF16_DOUBLE = 283;
 
 static void InitPlatForm(
     fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
@@ -429,4 +433,31 @@ TEST_F(TestApplyAdadeltaTiling, apply_adadelta_rank_0_invalid)
         ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     // var rank == 0 must be rejected (rank must be in [1, 8])
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// T17 BF16 single buffer (small shape, totalNum <= 1024)
+//
+// Closes the new C_DT_BF16 branch in apply_adadelta_tiling_key.h: under the
+// BF16-typed TPL_ARGS_SEL, BUFFER_MODE=0 must be selected for small shapes.
+// =====================================================================
+TEST_F(TestApplyAdadeltaTiling, apply_adadelta_bf16_single_buffer)
+{
+    auto result = DoApplyAdadeltaValidCase({256}, ge::DT_BF16, /*useLocking=*/false);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_BF16_SINGLE);
+    EXPECT_EQ(result.totalNum, 256);
+}
+
+// =====================================================================
+// T18 BF16 double buffer (large shape, totalNum > 1024)
+//
+// Closes the BUFFER_MODE=1 branch for the new BF16 TPL_ARGS_SEL.
+// =====================================================================
+TEST_F(TestApplyAdadeltaTiling, apply_adadelta_bf16_double_buffer)
+{
+    auto result = DoApplyAdadeltaValidCase({64, 10, 10, 32}, ge::DT_BF16, /*useLocking=*/false);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_BF16_DOUBLE);
+    EXPECT_EQ(result.totalNum, 64L * 10 * 10 * 32);
 }

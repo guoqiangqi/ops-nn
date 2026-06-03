@@ -19,7 +19,7 @@
  * \brief ApplyAdadelta TilingKey template parameter declaration
  *
  * Template parameters:
- *   - D_T_X:        Data type (C_DT_FLOAT, C_DT_FLOAT16)
+ *   - D_T_X:        Data type (C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16)
  *   - BUFFER_MODE:  Buffer mode (0=single buffer, 1=double buffer)
  */
 
@@ -29,7 +29,7 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 ASCENDC_TPL_ARGS_DECL(ApplyAdadelta,
-    ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, ASCENDC_TPL_INPUT(0)),
+    ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
     ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1)
 );
 
@@ -40,6 +40,10 @@ ASCENDC_TPL_SEL(
     ),
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
         ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
     )
 );
