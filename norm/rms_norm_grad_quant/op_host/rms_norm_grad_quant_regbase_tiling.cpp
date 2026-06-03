@@ -23,7 +23,6 @@ using namespace Ops::Base;
 using namespace rms_norm_grad_quant;
 constexpr int64_t MIN_DATANUM_PER_CORE = 1024;
 constexpr int64_t UB_RESERVED_SIZE = 256;
-constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t INPUT_NUM = 4;
 constexpr int64_t OUTPUT_NUM = 2;
 constexpr int64_t BUFFER_NUM = 2;
@@ -387,7 +386,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::DoLibApiTiling()
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 

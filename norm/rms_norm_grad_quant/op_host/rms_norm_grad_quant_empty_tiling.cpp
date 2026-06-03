@@ -353,7 +353,10 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::DoLibApiTiling()
 
 ge::graphStatus RmsNormGradQuantEmptyTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 

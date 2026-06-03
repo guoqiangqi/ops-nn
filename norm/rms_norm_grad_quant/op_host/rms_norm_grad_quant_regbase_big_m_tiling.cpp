@@ -228,9 +228,10 @@ ge::graphStatus RmsNormGradQuantBigMTiling::GetWorkspaceSize()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-    int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    
+    int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + workspaceSize_;
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = static_cast<size_t>(wsSize);
