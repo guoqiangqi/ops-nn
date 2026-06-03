@@ -257,7 +257,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInGradY(uint32_t tokenIdx, u
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInX(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t actualTokens, uint32_t currentTileH)
 {
-    uint32_t copySize = actualTokens * tileH;
+    uint32_t copySize = actualTokens * currentTileH;
     
     DataCopyParams copyParams;
     copyParams.blockCount = actualTokens;
@@ -279,20 +279,23 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInX(uint32_t tokenIdx, uint3
         
         xQueue.EnQue(xLocal);
     } else {
-        LocalTensor<T> xTmpLocal = xQueue.AllocTensor<T>();
+        LocalTensor<T> x0TmpLocal = x0Buf.Get<T>();
+        LocalTensor<T> x1TmpLocal = x1Buf.Get<T>();
+        LocalTensor<float> xLocal = xQueue.AllocTensor<float>();
         
         uint32_t x0GmOffset = tokenIdx * dim2H + hTileIdx * tileH;
-        DataCopyPad(xTmpLocal, xGm[x0GmOffset], copyParams, padParams);
+        DataCopyPad(x0TmpLocal, xGm[x0GmOffset], copyParams, padParams);
         PipeBarrier<PIPE_V>();
         
         uint32_t x1GmOffset = tokenIdx * dim2H + dimH + hTileIdx * tileH;
-        uint32_t x1TmpOffset = copySize * (sizeof(float) / sizeof(T));
-        DataCopyPad(xTmpLocal[x1TmpOffset], xGm[x1GmOffset], copyParams, padParams);
+        DataCopyPad(x1TmpLocal, xGm[x1GmOffset], copyParams, padParams);
         PipeBarrier<PIPE_V>();
         
-        LocalTensor<float> xLocal = xTmpLocal.template ReinterpretCast<float>();
-        Cast(xLocal, xTmpLocal, RoundMode::CAST_NONE, copySize * SPLIT_NUM);
+        Cast(xLocal, x0TmpLocal, RoundMode::CAST_NONE, copySize);
         PipeBarrier<PIPE_V>();
+        Cast(xLocal[copySize], x1TmpLocal, RoundMode::CAST_NONE, copySize);
+        PipeBarrier<PIPE_V>();
+        
         xQueue.EnQue<float>(xLocal);
     }
 }
