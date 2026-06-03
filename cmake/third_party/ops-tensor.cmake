@@ -7,14 +7,40 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 9c4e4a6155cfb6c414b0ca22190a8906053e9277)
+set(OPTENSOR_TAG_ID 47cef86ba364ecd2607b8de933dcb004c4612c63)
+set(OPTENSOR_GIT_URL https://gitcode.com/guiruoyu/ops-tensor.git)
 
-if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
+if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor/.git")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
   execute_process(
-    COMMAND git checkout ${OPTENSOR_TAG_ID}
+    COMMAND git remote set-url origin ${OPTENSOR_GIT_URL}
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE SET_URL_RESULT
+    ERROR_VARIABLE SET_URL_ERROR
+    OUTPUT_QUIET
+  )
+  if(NOT SET_URL_RESULT EQUAL 0)
+    message(WARNING "Set ops-tensor origin failed: ${SET_URL_ERROR}")
+  endif()
+  execute_process(
+    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    TIMEOUT 60
+    RESULT_VARIABLE FETCH_RESULT
+    ERROR_VARIABLE FETCH_ERROR
+    OUTPUT_QUIET
+  )
+  if(FETCH_RESULT EQUAL 0)
+    set(CHECKOUT_REF FETCH_HEAD)
+    message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID} from ${OPTENSOR_GIT_URL}")
+  else()
+    set(CHECKOUT_REF ${OPTENSOR_TAG_ID})
+    message(WARNING "Git fetch failed, checkout cached ${OPTENSOR_TAG_ID}: ${FETCH_ERROR}")
+  endif()
+  execute_process(
+    COMMAND git checkout ${CHECKOUT_REF}
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     RESULT_VARIABLE EXEC_RESULT
     OUTPUT_VARIABLE EXEC_INFO
@@ -24,11 +50,14 @@ if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
     message(FATAL_ERROR "Git checkout failed! error: ${EXEC_ERROR}")
   endif()
 else()
+  if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
+    file(REMOVE_RECURSE ${CANN_3RD_LIB_PATH}/ops-tensor)
+  endif()
   include(FetchContent)
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY https://gitcode.com/guiruoyu/ops-tensor.git
+    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)

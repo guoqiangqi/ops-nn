@@ -14,17 +14,18 @@
  */
 #pragma once
 
-#include "blaze/kernel/kernel_qbmm_streamk.h"
+#include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
 #include "blaze/epilogue/block_epilogue_qbmm_streamk.h"
-#include "blaze/block/block_scheduler_qbmm_streamk.h"
-#include "blaze/block/block_mmad_mx_streamk.h"
+#include "blaze/gemm/block/block_scheduler_qbmm_streamk.h"
+#include "blaze/gemm/block/block_mmad_mx_streamk.h"
 
 using namespace Blaze::Gemm;
 
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxBasicApiKernel(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM,
+    GM_ADDR workspaceGm, const void* tilingData)
 {
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -32,7 +33,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using OutType = C_TYPE;
     using WorkspaceType = float;
 
-    using ProblemShape = MatmulShape;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     using DispatchPolicy = MatmulMultiBlockWithStreamK<>;
 
@@ -64,19 +65,17 @@ __aicore__ inline void QbmmMxBasicApiKernel(
         quantBmmTilingData_->params.batchC3,
         quantBmmTilingData_->params.batchC4,
         quantBmmTilingData_->params.biasThreeDim,
-        // matmulTiling.baseM,
-        // matmulTiling.baseN,
-        // matmulTiling.baseK, 暂时打桩tiling
-        128,
-        128,
-        256,
+        matmulTiling.baseM,
+        matmulTiling.baseN,
+        matmulTiling.baseK,
         static_cast<uint32_t>(matmulTiling.isBias),
         static_cast<uint32_t>(matmulTiling.dbL0C)};
 
     Params params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale, workspaceGm},
-        {32, 128, 128, 256, 512, 512}, // 打桩tiling， corenum， basem, basen, basek, sksinglecorek, kl1
+        {matmulTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
+         matmulTiling.singleCoreK, matmulTiling.kL1},
         {cGM, workspaceGm},
         qbmmParams};
 
