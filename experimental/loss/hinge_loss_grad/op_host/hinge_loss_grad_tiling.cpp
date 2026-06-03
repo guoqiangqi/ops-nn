@@ -201,7 +201,13 @@ static ge::graphStatus HingeLossGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(static_cast<int32_t>(usedCoreNum));
 
     uint64_t tilingKey = 0;
-    tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
+    if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(HINGE_LOSS_GRAD_TPL_SCH_MODE_FLOAT);
+    } else if (dataType == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(HINGE_LOSS_GRAD_TPL_SCH_MODE_FLOAT16);
+    } else {
+        tilingKey = GET_TPL_TILING_KEY(HINGE_LOSS_GRAD_TPL_SCH_MODE_BF16);
+    }
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
