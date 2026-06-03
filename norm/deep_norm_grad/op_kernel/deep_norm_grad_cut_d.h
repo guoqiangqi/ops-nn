@@ -310,7 +310,7 @@ private:
     __aicore__ inline void CopyInGamma(const uint32_t cutDIndex, const uint32_t processElem)
     {
         LocalTensor<T> gammaLocal = gammaQue.AllocTensor<T>();
-        uint64_t offsetD = static_cast<uint64_t>(cutDIndex) * cutDPerTime;
+        uint32_t offsetD = cutDIndex * cutDPerTime;
         // gamma
 #if __CCE_AICORE__ == 220
         DataCopyParams dataCopyParamsD{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};
@@ -326,7 +326,7 @@ private:
 
     __aicore__ inline void CopyOutDbetaDgamma(const uint32_t cutDIndex, const uint32_t processElem)
     {
-        uint64_t offsetD = static_cast<uint64_t>(cutDIndex) * cutDPerTime;
+        uint32_t offsetD = cutDIndex * cutDPerTime;
         LocalTensor<float> outputPdGammaLocal = outputPdGammaQue.DeQue<float>();
         LocalTensor<float> outputPdBetaLocal = outputPdBetaQue.DeQue<float>();
 
@@ -348,7 +348,7 @@ private:
             }
         }
 
-        uint64_t offsetD = static_cast<uint64_t>(cutDIndex) * cutDPerTime;
+        uint32_t offsetD = cutDIndex * cutDPerTime;
         LocalTensor<float> outputPdGammaLocal = outputPdGammaQue.DeQue<float>();
         LocalTensor<float> outputPdBetaLocal = outputPdBetaQue.DeQue<float>();
 
@@ -371,7 +371,7 @@ private:
         LocalTensor<T> outputPdXLocal = outputPdXQue.DeQue<T>();
         LocalTensor<T> outputPdGxLocal = outputPdGxQue.DeQue<T>();
 
-        uint64_t offsetND = static_cast<uint64_t>(processID) * dDimNum + static_cast<uint64_t>(cutDIndex) * cutDPerTime;
+        uint32_t offsetND = processID * dDimNum + cutDIndex * cutDPerTime;
 
         DataCopyCustom<T>(outputPdXGm, outputPdXLocal, processElem, offsetND, false, (uint16_t)1);
         DataCopyCustom<T>(outputPdGxGm, outputPdGxLocal, processElem, offsetND, false, (uint16_t)1);

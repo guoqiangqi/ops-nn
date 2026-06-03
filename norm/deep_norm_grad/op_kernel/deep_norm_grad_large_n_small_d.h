@@ -266,7 +266,7 @@ private:
         LocalTensor<float> meanLocal = meanQue.AllocTensor<float>();
         LocalTensor<float> rstdLocal = rstdQue.AllocTensor<float>();
 
-        uint64_t offsetND = static_cast<uint64_t>(processID) * mergeNCountUpdatePer * dDimNum;
+        uint32_t offsetND = processID * mergeNCountUpdatePer * dDimNum;
         uint32_t offsetN = processID * mergeNCountUpdatePer;
 #if __CCE_AICORE__ == 220
         // dy&x&gx
@@ -314,7 +314,7 @@ private:
         LocalTensor<T> outputPdXLocal = outputPdXQue.DeQue<T>();
         LocalTensor<T> outputPdGxLocal = outputPdGxQue.DeQue<T>();
 
-        uint64_t offsetND = static_cast<uint64_t>(processID) * mergeNCountUpdatePer * dDimNum;
+        uint32_t offsetND = processID * mergeNCountUpdatePer * dDimNum;
 
         DataCopyCustom<T>(outputDxGm, outputPdXLocal, processElem, offsetND, false, (uint16_t)processNCount);
         DataCopyCustom<T>(outputDgxGm, outputPdGxLocal, processElem, offsetND, false, (uint16_t)processNCount);
