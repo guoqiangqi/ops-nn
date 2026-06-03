@@ -1,14 +1,12 @@
-// Generalized Conv2D kernel for Atlas A5 (DAV-3510).
-// Merged feature set:
-//   - INT8->FP16 (with per-channel scale) and FP16->FP16 (no scale)
-//     selected via Conv2dMode template parameter.
-//   - Batch/N/M multi-core splitting; fullload L1; L0 ping-pong.
-//   - L0 M-tiling via hoL0 for large M x N combos (Fixpipe scalar quant limit).
-//   - M-tail (per-core actualM < singleCoreM, or per-chunk curM < hoL0).
-//   - N-tail (last N-partition core: actual cout < singleCoreCo).
-//   - Explicit M_FIX/FIX_M sync between Cube and Fixpipe across M-chunks.
-//   - DataCopyPad-based bias/scale loading (real cout in GM, padded in L1).
-//   - Tiling is compile-time constant (constexpr array), case index via workspace.
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #ifndef CONV2D_KERNEL_H
 #define CONV2D_KERNEL_H
