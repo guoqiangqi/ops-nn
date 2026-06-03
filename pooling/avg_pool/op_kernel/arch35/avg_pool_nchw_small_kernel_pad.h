@@ -24,6 +24,103 @@ namespace AvgPool
 {
 using namespace AscendC;
 
+template <typename M>
+__simd_vf__ inline void CopyAndPadVf1(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
+    uint32_t totalDupNum, uint16_t dupLoop, uint32_t srcBatchStride, uint32_t srcColStride,
+    uint32_t oneChannelElements, uint32_t dstColStride, uint32_t rowOffsetInUb,
+    uint32_t colOffsetInUb, uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
+    uint32_t tailPreCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements, dstColStride, rowOffsetInUb,
+               colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
+}
+
+template <typename M, typename U>
+__simd_vf__ inline void CopyAndPadVf2(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
+    __ubuf__ U* indexAddr, uint32_t totalDupNum, uint16_t dupLoop,
+    uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
+    uint32_t dstOffset, uint32_t loopN, uint32_t loopRows, uint32_t repeatElm, uint32_t tailRepeatElm)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopyByScatterMultiRows<M, U>(xLocalAddr, inLocalAddr, v0, srcBatchStride, srcRowStride,
+                                       dstBatchStride, dstRowStride, dstOffset, loopN, loopRows, repeatElm,
+                                       tailRepeatElm);
+}
+
+template <typename M, typename U>
+__simd_vf__ inline void CopyAndPadVf3(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
+    uint32_t totalDupNum, uint16_t dupLoop, uint32_t srcBatchStride, uint32_t srcColStride,
+    U oneChannelElements, uint32_t dstColStride, uint32_t rowOffsetInUb,
+    uint32_t colOffsetInUb, uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
+    uint32_t totalCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+    CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements,
+                                       dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
+                                       totalCols, repeatElm);
+}
+
+template <typename T, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeSingleRowVfp1(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
+    U oneLoopStrideH, U oneLoopStrideW, int64_t inCols, U oneLoopElements, U tailLoopElements,
+    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitW<T, U, Z, OUT_DIV>(
+        dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
+        divisor);
+}
+
+template <typename T, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeSingleRowVfp2(__ubuf__ Z* dstAddr, __ubuf__ T* srcAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
+    U oneLoopStrideH, U oneLoopStrideW, int64_t inCols, U oneLoopElements, U tailLoopElements,
+    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitW<T, U, Z, OUT_DIV>(
+        dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
+        divisor);
+}
+
+template <typename T, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeMultiRowVfp(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+    U oneChannelElements, int64_t inCols, U oneLoopStrideH, U oneLoopElements, uint32_t tailLoopElements,
+    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitH<T, U, Z, OUT_DIV>(
+        dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols, oneLoopStrideH,
+        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
+}
+
+template <typename T, typename U, typename Z, bool OUT_DIV>
+__simd_vf__ inline void ComputeMultiBatchVfp(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, int64_t inCols,
+    U oneLoopStride, U oneLoopElements, U tailLoopElements,
+    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitBatch<T, U, Z, OUT_DIV>(
+        dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements, tailLoopElements,
+        halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
+}
+
+
 template <typename T, bool OUT_DIV=false>
 class AvgPoolNCHWSmallPadKernel
 {
@@ -713,102 +810,6 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::Process()
     } else {
         BaseCompute<computType, indiceType, GATHER_SINGLE_KERNEL>();
     }
-}
-
-template <typename M>
-__simd_vf__ inline void CopyAndPadVf1(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
-    uint32_t totalDupNum, uint16_t dupLoop, uint32_t srcBatchStride, uint32_t srcColStride,
-    uint32_t oneChannelElements, uint32_t dstColStride, uint32_t rowOffsetInUb,
-    uint32_t colOffsetInUb, uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
-    uint32_t tailPreCols, uint32_t repeatElm)
-{
-    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-    CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements, dstColStride, rowOffsetInUb,
-               colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
-}
-
-template <typename M, typename U>
-__simd_vf__ inline void CopyAndPadVf2(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
-    __ubuf__ U* indexAddr, uint32_t totalDupNum, uint16_t dupLoop,
-    uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
-    uint32_t dstOffset, uint32_t loopN, uint32_t loopRows, uint32_t repeatElm, uint32_t tailRepeatElm)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-    CustomCopyByScatterMultiRows<M, U>(xLocalAddr, inLocalAddr, v0, srcBatchStride, srcRowStride,
-                                       dstBatchStride, dstRowStride, dstOffset, loopN, loopRows, repeatElm,
-                                       tailRepeatElm);
-}
-
-template <typename M, typename U>
-__simd_vf__ inline void CopyAndPadVf3(__ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
-    uint32_t totalDupNum, uint16_t dupLoop, uint32_t srcBatchStride, uint32_t srcColStride,
-    U oneChannelElements, uint32_t dstColStride, uint32_t rowOffsetInUb,
-    uint32_t colOffsetInUb, uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
-    uint32_t totalCols, uint32_t repeatElm)
-{
-    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-    CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements,
-                                       dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
-                                       totalCols, repeatElm);
-}
-
-template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeSingleRowVfp1(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
-    U oneLoopStrideH, U oneLoopStrideW, int64_t inCols, U oneLoopElements, U tailLoopElements,
-    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitW<T, U, Z, OUT_DIV>(
-        dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
-        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
-        divisor);
-}
-
-template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeSingleRowVfp2(__ubuf__ Z* dstAddr, __ubuf__ T* srcAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
-    U oneLoopStrideH, U oneLoopStrideW, int64_t inCols, U oneLoopElements, U tailLoopElements,
-    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitW<T, U, Z, OUT_DIV>(
-        dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
-        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
-        divisor);
-}
-
-template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeMultiRowVfp(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
-    U oneChannelElements, int64_t inCols, U oneLoopStrideH, U oneLoopElements, uint32_t tailLoopElements,
-    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitH<T, U, Z, OUT_DIV>(
-        dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols, oneLoopStrideH,
-        oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
-}
-
-template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeMultiBatchVfp(__ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, int64_t inCols,
-    U oneLoopStride, U oneLoopElements, U tailLoopElements,
-    U halfLoopOut0, U halfLoopOut1, U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitBatch<T, U, Z, OUT_DIV>(
-        dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements, tailLoopElements,
-        halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1, divisor);
 }
 
 } // namespace AvgPool

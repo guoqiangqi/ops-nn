@@ -283,6 +283,17 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::GenGatherIndex(uint32_t hFacto
 }
 
 template <typename T>
+template <typename T, typename U>
+__simd_vf__ inline void ComputeMultiBatchVfNh(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, U inColsElms,
+    U oneLoopStride, U oneLoopElements, U tailLoopElements, float32_t divisor, uint16_t channels)
+{
+    MicroAPI::RegTensor<U> v0;
+    MicroAPI::DataCopy(v0, indexAddr);
+    AvgPoolSplitBatch<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
+                            tailLoopElements, 0, 0, 0, 0, divisor, channels);
+}
+
 template <typename M, typename U>
 __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiBatch(int64_t n, int64_t inRows, int64_t inColsElms,
                                                                   int64_t outRows, int64_t outCols)
@@ -316,18 +327,19 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiBatch(int64_t n, i
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 
+template <typename T>
 template <typename T, typename U>
-__simd_vf__ inline void ComputeMultiBatchVfNh(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, U inColsElms,
-    U oneLoopStride, U oneLoopElements, U tailLoopElements, float32_t divisor, uint16_t channels)
+__simd_vf__ inline void ComputeMultiRowVfNh(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
+    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+    U oneChannelElements, U inColsElms, U oneLoopStrideH, U oneLoopElements,
+    uint32_t tailLoopElements, float32_t divisor, uint16_t channels)
 {
     MicroAPI::RegTensor<U> v0;
     MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitBatch<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
-                            tailLoopElements, 0, 0, 0, 0, divisor, channels);
+    AvgPoolSplitH<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
+                        oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor, channels);
 }
 
-template <typename T>
 template <typename M, typename U>
 __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiRow(int64_t n, int64_t inRows, int64_t inColsElms,
                                                                 int64_t outRows, int64_t outCols)
@@ -361,18 +373,6 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiRow(int64_t n, int
                              divisor, channels);
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
-}
-
-template <typename T, typename U>
-__simd_vf__ inline void ComputeMultiRowVfNh(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
-    __ubuf__ U* indexAddr, uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
-    U oneChannelElements, U inColsElms, U oneLoopStrideH, U oneLoopElements,
-    uint32_t tailLoopElements, float32_t divisor, uint16_t channels)
-{
-    MicroAPI::RegTensor<U> v0;
-    MicroAPI::DataCopy(v0, indexAddr);
-    AvgPoolSplitH<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
-                        oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor, channels);
 }
 
 template <typename T, typename U>
@@ -452,6 +452,29 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleRow(int64_t n, in
 
 template <typename T>
 template <typename M, typename U>
+__simd_vf__ inline void ComputeSingleChannelsVf(__ubuf__ M* xLocalAddr, __ubuf__ M* dstLocalAddr,
+    uint16_t i, uint16_t j, U batchStride, U oneLoopStrideH, U oneLoopStrideW, uint32_t repeatElm,
+    U oneChannelOutElements, U outLoopStrideH, uint32_t alignChannels,
+    uint16_t kH, uint16_t kW, U colStride, uint16_t loopW, uint16_t cLoop, uint16_t tailNum, float32_t divisor)
+{
+    for (uint16_t k = 0; k < loopW; k++) {
+        for (uint16_t m = 0; m < cLoop; m++) {
+            auto curSrcAddr =
+                xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + m * repeatElm;
+            auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
+                              k * alignChannels + m * repeatElm;
+            AvgPoolSingleChannel(
+                curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, repeatElm, divisor);
+        }
+        auto curSrcAddr =
+            xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + cLoop * repeatElm;
+        auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
+                          k * alignChannels + cLoop * repeatElm;
+        AvgPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, tailNum, divisor);
+    }
+}
+
+template <typename M, typename U>
 __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleChannels(int64_t inRows, int64_t inCols, int64_t outRows,
                                                                         int64_t outCols, int64_t alignChannels)
 {
@@ -492,29 +515,6 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleChannels(int64_t 
     }
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
-}
-
-template <typename M, typename U>
-__simd_vf__ inline void ComputeSingleChannelsVf(__ubuf__ M* xLocalAddr, __ubuf__ M* dstLocalAddr,
-    uint16_t i, uint16_t j, U batchStride, U oneLoopStrideH, U oneLoopStrideW, uint32_t repeatElm,
-    U oneChannelOutElements, U outLoopStrideH, uint32_t alignChannels,
-    uint16_t kH, uint16_t kW, U colStride, uint16_t loopW, uint16_t cLoop, uint16_t tailNum, float32_t divisor)
-{
-    for (uint16_t k = 0; k < loopW; k++) {
-        for (uint16_t m = 0; m < cLoop; m++) {
-            auto curSrcAddr =
-                xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + m * repeatElm;
-            auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
-                              k * alignChannels + m * repeatElm;
-            AvgPoolSingleChannel(
-                curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, repeatElm, divisor);
-        }
-        auto curSrcAddr =
-            xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + cLoop * repeatElm;
-        auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
-                          k * alignChannels + cLoop * repeatElm;
-        AvgPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, tailNum, divisor);
-    }
 }
 
 }  // namespace AvgPool

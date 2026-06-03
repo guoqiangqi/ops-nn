@@ -378,6 +378,17 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::SplitKernelWProcess(int32_t loca
 }
 
 template <typename T>
+__simd_vf__ inline void InitOutLocalClearVf(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<T>(addr, num, repeatTimes);
+}
+
+__simd_vf__ inline void InitOutLocalClearFp32Vf(__ubuf__ float* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<float>(addr, num, repeatTimes);
+}
+
+template <typename T>
 __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSum(LocalTensor<T>& xLocal, int64_t dataCount)
 {
     LocalTensor<float> sumLocal = sumBuf_.Get<float>();
@@ -488,17 +499,6 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
         __local_mem__ float* addr = (__local_mem__ float*)dstAddr;
         InitOutLocalClearFp32Vf((__ubuf__ float*)addr, num, repeatTimes);
     }
-}
-
-template <typename T>
-__simd_vf__ inline void InitOutLocalClearVf(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
-{
-    CustomDuplicate<T>(addr, num, repeatTimes);
-}
-
-__simd_vf__ inline void InitOutLocalClearFp32Vf(__ubuf__ float* addr, uint32_t num, uint16_t repeatTimes)
-{
-    CustomDuplicate<float>(addr, num, repeatTimes);
 }
 
 template <typename T>
