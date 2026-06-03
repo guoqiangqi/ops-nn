@@ -143,6 +143,37 @@ REGISTER_TILING_DATA_CLASS(LayerNorm_511, LayerNormV3TilingDataRegBaseTwoPassPer
 REGISTER_TILING_DATA_CLASS(LayerNorm_520, LayerNormV3TilingDataRegBaseTwoPassPerf)
 REGISTER_TILING_DATA_CLASS(LayerNorm_522, LayerNormV3TilingDataRegBaseTwoPassPerf)
 
+BEGIN_TILING_DATA_DEF(LayerNormV3TilingDataRegBaseNormNotEqualParams)
+TILING_DATA_FIELD_DEF(int64_t, a);
+TILING_DATA_FIELD_DEF(int64_t, b);
+TILING_DATA_FIELD_DEF(int64_t, r1);
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);
+TILING_DATA_FIELD_DEF(int64_t, ubFactor);
+TILING_DATA_FIELD_DEF(int64_t, ubFactorAlignB32);
+TILING_DATA_FIELD_DEF(int64_t, r);
+TILING_DATA_FIELD_DEF(int64_t, rAlign);
+TILING_DATA_FIELD_DEF(int64_t, rAxisCount);
+TILING_DATA_FIELD_DEF(int64_t, formerBlockUbLoops);
+TILING_DATA_FIELD_DEF(int64_t, tailBlockUbLoops);
+TILING_DATA_FIELD_DEF(int64_t, powerOfTwoForR);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int8_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(int8_t, nullptrBeta);
+TILING_DATA_FIELD_DEF(bool, isFullB);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV3_700, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_710, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_711, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_720, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_722, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+
+REGISTER_TILING_DATA_CLASS(LayerNorm_700, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_710, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_711, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_720, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_722, LayerNormV3TilingDataRegBaseNormNotEqualParams)
+
 struct ParamsLayerNomrV3 {
     uint64_t coreNum;
     uint64_t ubSizePlatForm;
@@ -162,6 +193,8 @@ struct ParamsLayerNomrV3 {
     bool isRegBase = false;
     int64_t vlFp32 = 0;
     bool isV1 = false;
+    uint64_t normToParamsSize = 1;
+    uint64_t paramsToNormSize = 1;
 };
 
 enum class LayerNormV3TilingKey : int64_t
@@ -185,6 +218,12 @@ enum class LayerNormV3TilingKey : int64_t
     LAYER_NORM_REGBASE_TWO_PASS_PERF_FLOAT16_FLOAT16 = 511,
     LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_FLOAT32 = 520,
     LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_BFLOAT16 = 522,
+    // Regbase norm not equal params
+    LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT32_FLOAT32 = 700,
+    LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT16_FLOAT32 = 710,
+    LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT16_FLOAT16 = 711,
+    LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_BFLOAT16_FLOAT32 = 720,
+    LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_BFLOAT16_BFLOAT16 = 722,
 };
 
 enum class LNTemplateKey : int
@@ -307,6 +346,39 @@ protected:
     ge::graphStatus PostTiling() override;
 
     int64_t blockNum_;
+};
+
+class LayerNormV3RegBaseNormNotEqualParamsTiling : public LayerNormV3TilingBase {
+public:
+    explicit LayerNormV3RegBaseNormNotEqualParamsTiling(gert::TilingContext* context_) : LayerNormV3TilingBase(context_)
+    {}
+    ~LayerNormV3RegBaseNormNotEqualParamsTiling() override = default;
+    LayerNormV3TilingDataRegBaseNormNotEqualParams td_;
+
+protected:
+    int64_t GetUBCanUseSize();
+    int64_t GetRowWeight(bool isFullB);
+    bool CanFitInBuffer(int64_t curAxisNum, bool isFullB);
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    void SetBasicTilingParams();
+    void ComputeTiling();
+    void WriteTiling();
+    bool UpdataTiling();
+
+    int64_t blockNum_;
+    int64_t blockFactor = 0;
+    int64_t ubFactor = 0;
+    int64_t ubFactorAlignB32 = 0;
+    int64_t formerBlockUbLoops = 0;
+    int64_t tailBlockUbLoops = 0;
+    int64_t rAxisCount = 1;
+    bool isFullB = true;
 };
 
 ge::graphStatus Tiling4LayerNormV3ForAscendC(gert::TilingContext* context);
