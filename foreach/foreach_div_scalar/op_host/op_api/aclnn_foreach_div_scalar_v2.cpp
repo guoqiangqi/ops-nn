@@ -17,12 +17,15 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "log/log.h"
 
 using namespace op;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+static constexpr const char* ACLNN_FOREACH_DIV_SCALAR_V2_NAME = "aclnnForeachDivScalarV2";
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                                     DataType::DT_FLOAT16,
@@ -46,8 +49,16 @@ static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scal
 static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* out) {
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
-        if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW.");
+        if (IsPrivateFormat((*self)[i]->GetStorageFormat())) {
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_FOREACH_DIV_SCALAR_V2_NAME, "self",
+                op::ToString((*self)[i]->GetStorageFormat()).GetString(),
+                "ND, NCHW, NHWC, HWCN, NDHWC, NCDHW");
+            return false;
+        }
+        if (IsPrivateFormat((*out)[i]->GetStorageFormat())) {
+            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_FOREACH_DIV_SCALAR_V2_NAME, "out",
+                op::ToString((*out)[i]->GetStorageFormat()).GetString(),
+                "ND, NCHW, NHWC, HWCN, NDHWC, NCDHW");
             return false;
         }
     }
@@ -59,19 +70,12 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
   if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
   } else {
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
     return EMPTY_LIST;
   }
 }
 
 static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
     const auto& dtypeSupportList = GetDtypeSupportList();
-    if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
-        return false;
-    }
 
     if (self->Size() == 0) {
         return true;
