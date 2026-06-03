@@ -479,11 +479,6 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
     // indices init
     indicesGm_.SetGlobalBuffer((__gm__ TINDEX*)indices);
     this->pipe_.InitBuffer(indicesUB_, BATCH_COPYOUT_COUNT * sizeof(TINDEX));
-
-    // set half overflow
-    if constexpr (IsSameType<T, half>::value) {
-        SetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>(1);
-    }
 }
 
 template <typename T, typename TINDEX>
