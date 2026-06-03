@@ -40,7 +40,7 @@ public:
         uint64_t xDimPerPre = this->xGatherDim_ * this->xPostDim_;
         uint64_t idxDimPerPre = this->idxGatherDim_ * this->idxPostDim_;
 
-        uint64_t groupId;
+        uint64_t groupId = 0;
         uint64_t curGroupPreDim = 1;
         uint64_t curGroupPostDim = 1;
         uint64_t xGroupOffset = 0;
