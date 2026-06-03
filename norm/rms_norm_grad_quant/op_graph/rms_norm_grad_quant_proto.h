@@ -39,11 +39,13 @@ namespace ge {
 * @par Attributes
 * @li quant_mode: Required string parameter. Which formula used for quantized computation
         Type is String. The value must be static.
+* @li div_mode: An optional attribute control static quant algorithm, the type is bool.
+        Defaults to true, which means scales while be divided by normlization output.
 * @li dst_type: An optional int32. Output y data type enum value. Support DT_HIFLOAT8, DT_INT8.
         Defaults to DT_INT8.
 * @par Outputs
 * @li dx: The gradient of input "x", Has the same type and shape as "x".
-*     A Tensor. Support dtype: [float32, float16, bfloat16, hifloat8, int8], support format: [ND].
+*     A Tensor. Support dtype: [hifloat8, int8], support format: [ND].
 * @li dgamma: The gradient of input "gamma". Has the same type and shape as "gamma".
 *     A Tensor. Support dtype: [float32], support format: [ND].
 */
