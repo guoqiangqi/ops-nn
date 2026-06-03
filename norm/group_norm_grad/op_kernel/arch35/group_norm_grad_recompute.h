@@ -464,8 +464,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(
             LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * sregvl);
             LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * sregvl);
             Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, dyMulScalar, preg);
-            Add(vregX, vregX, vregDy, preg);
+            Axpy(vregX, vregDy, dyMulScalar, preg);
             Adds(vregX, vregX, C3, preg);
             StoreOneTensorForDtypeT<T>(ubDst, vregX, preg, i * sregvl);
         }

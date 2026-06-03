@@ -563,7 +563,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
-    auto meanScalar = mean;
+    auto negMeanScalar = -mean;
     LocalTensor<float> dgammaTensor = outQueDgamma_.AllocTensor<float>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -582,8 +582,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
             preg = UpdateMask<float>(sreg);
             DataCopy(vregDs, ubDs + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
+            Axpy(vregDs, vregDbeta, negMeanScalar, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
             DataCopy(ubDgamma + i * sregvl, vregDs, preg);
         }
@@ -607,7 +606,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
-    auto meanScalar = mean;
+    auto negMeanScalar = -mean;
     LocalTensor<U> dgammaTensor = outQueDgamma_.AllocTensor<U>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -626,8 +625,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
             preg = UpdateMask<float>(sreg);
             DataCopy(vregDs, ubDs + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
+            Axpy(vregDs, vregDbeta, negMeanScalar, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
             StoreOneTensorForDtypeT<U>(ubDgamma, vregDs, preg, i * sregvl);
         }
@@ -1661,6 +1659,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> vregGamma;
+ 	    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
             MaskReg preg;
             uint32_t ubOffSet = idx * eleNumPerC;
@@ -1671,14 +1670,13 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
             DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + gammaOffset + idx);
             DataCopyUnAlignPre(uSrcX, curUbX);
             DataCopyUnAlignPre(uSrcDy, curUbDy);
+            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 preg = UpdateMask<float>(dataLen);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
                 Muls(vregX, vregX, C2, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Add(vregX, vregX, vregDy, preg);
+ 	            MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
             }
@@ -1690,9 +1688,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
                 Muls(vregX, vregX, C2, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Add(vregX, vregX, vregDy, preg);
+ 	            MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
             }
