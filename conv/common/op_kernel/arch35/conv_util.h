@@ -81,6 +81,10 @@ const static uint32_t BLOCK_L0_M = 16;
 const static uint32_t BT_BLOCK_SIZE = 32;
 const static uint32_t L0_SYBC_DB_CLOSE = 0x0;
 const static uint32_t L0_SYNC_DB_OPEN = 0x1;
+
+// Bias sync event IDs (manual TBuf management)
+constexpr event_t BIAS_L1_EVENT = static_cast<event_t>(2);
+constexpr event_t BIAS_BT_EVENT = static_cast<event_t>(3);
 const static uint32_t UB_MAX_REPEAT_TIMES = 255;
 const static uint32_t UB_CALC_ONE_REPEAT = 64;
 const static uint32_t COUNT_ONE_BLK_B32 = 8;
