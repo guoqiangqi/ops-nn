@@ -151,12 +151,21 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
                                  !(inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64);
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
+    bool isMxfp8 = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+                   (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isMxfp4 = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    bool useMxL0CToUb = inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 &&
+                        inputParams.cDtype == ge::DT_FLOAT && (isMxfp8 || isMxfp4);
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
         } else {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT);
         }
+    } else if (!isVecPostProcess && useMxL0CToUb && !isAFullLoad && !isBFullLoad) {
+        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_L0C_TO_UB_WITH_MMAPI);
+    } else if (!isVecPostProcess && useMxL0CToUb && isAFullLoad) {
+        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_L0C_TO_UB_CUSTOM_GMTOAL1_WITH_MMAPI);
     } else if (!isVecPostProcess && isABFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
     } else if (!isVecPostProcess && !isAFullLoad && !isBFullLoad) {
