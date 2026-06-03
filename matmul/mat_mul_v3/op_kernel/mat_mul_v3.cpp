@@ -24,10 +24,13 @@
 #include "mat_mul_unaligned_deterministic_splitk_kernel.h"
 #include "mat_mul_unaligned_sc_splitk_kernel.h"
 #include "mat_mul_unaligned_sc_splitk_kernel_gm_to_l1.h"
-#include "mat_mul_optimized_fixpipe_algorithm.h"
 #include "mat_mul_l1_full_load.h"
 #include "mat_mul_v3_tiling_key.h"
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ >= 220
 #include "mat_mul_base_kernel_vec_nz2nd.h"
+#include "mat_mul_optimized_fixpipe_algorithm.h"
+#endif
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 #include "mat_mul_multi_core_splitk_kernel.h"
