@@ -64,7 +64,7 @@ ge::graphStatus RunMaskedScatterTiling(ge::DataType xDtype, ge::DataType maskDty
     ge::DataType yDtype, gert::StorageShape& xShape, gert::StorageShape& maskShape,
     gert::StorageShape& updatesShape, gert::StorageShape& yShape, MaskedScatterTilingData* outTilingData)
 {
-    std::string opType("CustomMaskedScatter");
+    std::string opType("MaskedScatter");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
         return ge::GRAPH_FAILED;
@@ -96,7 +96,7 @@ ge::graphStatus RunMaskedScatterTiling(ge::DataType xDtype, ge::DataType maskDty
     }
 
     auto holder = gert::TilingContextFaker()
-                      .SetOpType("CustomMaskedScatter")
+                      .SetOpType("MaskedScatter")
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&xShape, &maskShape, &updatesShape})

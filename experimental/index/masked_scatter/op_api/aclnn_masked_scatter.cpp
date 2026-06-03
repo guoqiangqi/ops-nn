@@ -26,7 +26,7 @@ using OP_RESOURCES = std::map<ge::AscendString,
 using OP_SOC_RESOURCES = std::map<ge::AscendString, std::tuple<OP_HOST_FUNC_HANDLE,
     std::map<ge::AscendString, OP_BINARY_RES>, OP_RUNTIME_KB_RES>>;
 #include "op_resource.h"
-EXTERN_OP_RESOURCE(CustomMaskedScatter);
+EXTERN_OP_RESOURCE(MaskedScatter);
 namespace op {
 extern uint32_t GenOpTypeId(const char *op_name, const OP_RESOURCES &op_resources);
 extern uint32_t GenOpTypeId(const char *op_name, const OP_SOC_RESOURCES &op_resources);
@@ -146,7 +146,7 @@ OpSocSupportInfo socSupportInfo0= {supportInfo0, 8};
 OpSocSupportInfo opSocSupportList[1] = {socSupportInfo0};
 OpSupportList supportList = {opSocSupportList, 1};
 
-[[maybe_unused]] uint32_t NNOPBASE_CustomMaskedScatter = 0U;
+[[maybe_unused]] uint32_t NNOPBASE_MaskedScatter = 0U;
 } // namespace
 
 extern void NnopbaseOpLogE(const aclnnStatus code, const char *const expr);
@@ -229,14 +229,14 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
 {
     uint64_t timeStamp = NnopbaseMsprofSysTime();
 #ifdef ACLNN_WITH_BINARY
-    static uint32_t CustomMaskedScatterOpTypeId =
-        op::GenOpTypeId("CustomMaskedScatter", AUTO_GEN_OP_RESOURCE(CustomMaskedScatter));
+    static uint32_t MaskedScatterOpTypeId =
+        op::GenOpTypeId("MaskedScatter", AUTO_GEN_OP_RESOURCE(MaskedScatter));
 #endif
     static NnopbaseDfxId dfxId = {0x60000, __func__, false};
     static NnopbaseDfxId tilingId = {0x60000, "aclnnMaskedScatterTiling", false};
     void *nnopExecutor;
     static void *executorSpace = NULL;
-    const char *opType = "CustomMaskedScatter";
+    const char *opType = "MaskedScatter";
     char inputDesc[] = {1, 1, 1};
     char outputDesc[] = {1};
     char attrDesc[] = {};
@@ -259,7 +259,7 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
         NnopbaseSetMatchArgsFlag(*executor);
     }
 #ifdef ACLNN_WITH_BINARY
-    NnopbaseAddOpTypeId(*executor, CustomMaskedScatterOpTypeId);
+    NnopbaseAddOpTypeId(*executor, MaskedScatterOpTypeId);
 #endif
     NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, x, 0));
     NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, mask, 1));

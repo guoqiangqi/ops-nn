@@ -10,14 +10,14 @@
 
 /*!
  * \file masked_scatter_def.cpp
- * \brief CustomMaskedScatter ophost
+ * \brief MaskedScatter ophost
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class CustomMaskedScatter : public OpDef {
+class MaskedScatter : public OpDef {
  public:
-  explicit CustomMaskedScatter(const char* name) : OpDef(name) {
+  explicit MaskedScatter(const char* name) : OpDef(name) {
     this->Input("x")
         .ParamType(REQUIRED)
         .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UINT8, ge::DT_INT8,
@@ -63,5 +63,5 @@ class CustomMaskedScatter : public OpDef {
   }
 };
 
-OP_ADD(CustomMaskedScatter);
+OP_ADD(MaskedScatter);
 }  // namespace ops

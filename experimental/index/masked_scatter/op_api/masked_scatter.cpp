@@ -27,7 +27,7 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(CustomMaskedScatter);
+OP_TYPE_REGISTER(MaskedScatter);
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
     op::DataType::DT_INT32, op::DataType::DT_INT16,   op::DataType::DT_INT64, op::DataType::DT_BF16};
@@ -90,8 +90,8 @@ static const aclTensor* MaskedScatterAiCore(
 {
     L0_DFX(MaskedScatterAiCore, self, mask, source, output);
 
-    op::BinConfigJsonDict::UpdateConfigJsonPath(CustomMaskedScatterOpTypeId(), "masked_scatter");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(CustomMaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
+    op::BinConfigJsonDict::UpdateConfigJsonPath(MaskedScatterOpTypeId(), "masked_scatter");
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
@@ -105,19 +105,19 @@ static const aclTensor* MaskedScatterAiCpu(
 {
     L0_DFX(MaskedScatterAiCpu, self, mask, source, maskedScatterOut);
 
-    static internal::AicpuTaskSpace space("CustomMaskedScatter");
+    static internal::AicpuTaskSpace space("MaskedScatter");
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
-        CustomMaskedScatter, OP_ATTR_NAMES(), OP_INPUT(self, mask, source), OP_OUTPUT(maskedScatterOut));
+        MaskedScatter, OP_ATTR_NAMES(), OP_INPUT(self, mask, source), OP_OUTPUT(maskedScatterOut));
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
         return nullptr);
     return maskedScatterOut;
 }
 
-const aclTensor* CustomMaskedScatter(
+const aclTensor* MaskedScatter(
     const aclTensor* self, const aclTensor* mask, const aclTensor* source, aclOpExecutor* executor)
 {
-    L0_DFX(CustomMaskedScatter, self, mask, source);
+    L0_DFX(MaskedScatter, self, mask, source);
     auto maskedScatterOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
     if (IsAiCoreSupport(self, mask, source)) {
         return MaskedScatterAiCore(self, mask, source, maskedScatterOut, executor);

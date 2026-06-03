@@ -24,7 +24,7 @@
 
 /* 模板参数 */
 ASCENDC_TPL_ARGS_DECL(
-    CustomMaskedScatter,
+    MaskedScatter,
     ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, MASKED_SCATTER_SCH_MODE_0, MASKED_SCATTER_SCH_MODE_1));
 
 /* 模板参数组合 */

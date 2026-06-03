@@ -87,7 +87,7 @@
     {"name":"OneHot", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"HansEncode", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"HansDecode", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
-    {"name":"CustomMaskedScatter", "compute_units": ["ascend910b", "ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"MaskedScatter", "compute_units": ["ascend910b", "ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"MaskedScatterWithPosition", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Concat", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ConcatD", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},

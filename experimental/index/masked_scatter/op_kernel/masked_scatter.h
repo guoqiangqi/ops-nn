@@ -40,9 +40,9 @@ constexpr int64_t DTYPE_BYTES_BOOL = 1;
 constexpr int64_t DTYPE_BYTES_BF16 = 2;
 
 template <typename DTYPE>
-class CustomMaskedScatter {
+class MaskedScatter {
 public:
-    __aicore__ inline CustomMaskedScatter() {}
+    __aicore__ inline MaskedScatter() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
         const MaskedScatterTilingData* t);
     __aicore__ inline void Process();
@@ -88,13 +88,13 @@ private:
 };
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::GetDtypeBytesSize()
+__aicore__ inline int64_t MaskedScatter<DTYPE>::GetDtypeBytesSize()
 {
     return sizeof(DTYPE);
 }
 
 template <typename DTYPE>
-__aicore__ inline void CustomMaskedScatter<DTYPE>::WaitMte2ToS()
+__aicore__ inline void MaskedScatter<DTYPE>::WaitMte2ToS()
 {
     event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(event);
@@ -102,7 +102,7 @@ __aicore__ inline void CustomMaskedScatter<DTYPE>::WaitMte2ToS()
 }
 
 template <typename DTYPE>
-__aicore__ inline void CustomMaskedScatter<DTYPE>::WaitSToMte3()
+__aicore__ inline void MaskedScatter<DTYPE>::WaitSToMte3()
 {
     event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
     SetFlag<HardEvent::S_MTE3>(event);
@@ -110,13 +110,13 @@ __aicore__ inline void CustomMaskedScatter<DTYPE>::WaitSToMte3()
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::CeilDiv(int64_t a, int64_t b)
+__aicore__ inline int64_t MaskedScatter<DTYPE>::CeilDiv(int64_t a, int64_t b)
 {
     return ((a + b - 1) / b);
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::AlignDiv(int64_t a, int64_t b)
+__aicore__ inline int64_t MaskedScatter<DTYPE>::AlignDiv(int64_t a, int64_t b)
 {
     if (b != 0) {
         return ((a + b - 1) / b) * b;
@@ -125,7 +125,7 @@ __aicore__ inline int64_t CustomMaskedScatter<DTYPE>::AlignDiv(int64_t a, int64_
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::GetTaskBlockSize()
+__aicore__ inline int64_t MaskedScatter<DTYPE>::GetTaskBlockSize()
 {
     int64_t blockSizeAligned = MAX_VEC_PROCESS_NUM;
     if (tilingCoreNum_ != 0) {
@@ -142,7 +142,7 @@ __aicore__ inline int64_t CustomMaskedScatter<DTYPE>::GetTaskBlockSize()
 }
 
 template <typename DTYPE>
-__aicore__ inline void CustomMaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
+__aicore__ inline void MaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
     const MaskedScatterTilingData* t)
 {
     xGm_.SetGlobalBuffer((__gm__ DTYPE*)x);
@@ -175,7 +175,7 @@ __aicore__ inline void CustomMaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask,
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::CountMaskNonZero(
+__aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
     AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen, int64_t alignedLen)
 {
     int64_t reduceAlignedLen = AlignDiv(dataLen, MAX_VEC_PROCESS_NUM);
@@ -217,7 +217,7 @@ __aicore__ inline int64_t CustomMaskedScatter<DTYPE>::CountMaskNonZero(
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElemMask)
+__aicore__ inline int64_t MaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElemMask)
 {
     int64_t sumCount = 0;
 
@@ -256,7 +256,7 @@ __aicore__ inline int64_t CustomMaskedScatter<DTYPE>::CalcUpdatesStart(int64_t n
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t CustomMaskedScatter<DTYPE>::Compute(int64_t inputOffset, int64_t updatesStart)
+__aicore__ inline int64_t MaskedScatter<DTYPE>::Compute(int64_t inputOffset, int64_t updatesStart)
 {
     int64_t numElemPerInput = alignedElemPerCore_;
     int64_t burstMask = alignedElemPerCore_ / BYTES_PER_BLOCK;
@@ -334,7 +334,7 @@ __aicore__ inline int64_t CustomMaskedScatter<DTYPE>::Compute(int64_t inputOffse
 }
 
 template <typename DTYPE>
-__aicore__ inline void CustomMaskedScatter<DTYPE>::Process()
+__aicore__ inline void MaskedScatter<DTYPE>::Process()
 {
     int64_t aicoreIdx = GetBlockIdx();
 
