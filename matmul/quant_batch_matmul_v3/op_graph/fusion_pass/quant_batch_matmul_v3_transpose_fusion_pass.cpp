@@ -47,11 +47,11 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 
-// #if defined(__has_include)
-// #if __has_include("ge/fusion/pass/graph_fuse_inspector_utils.h")
+#if defined(__has_include)
+#if __has_include("ge/fusion/pass/graph_fuse_inspector_utils.h")
 #include "ge/fusion/graph_fuse_inspector_utils.h"
-// #define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
-// #endif
+#define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
+#endif
 
 using namespace ge;
 using namespace ge::fusion;
@@ -486,26 +486,26 @@ bool SetTransposeAttr(GNode& node, const char* attrName)
 
 bool CanFuseTransposePattern(const std::vector<GNode>& nodesBeforeFuse)
 {
-// #if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
+#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
     AscendString failedReason;
     if (!GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason)) {
         OP_LOGW(PASS_NAME, "Cannot fuse QuantBatchMatmulV3 transpose pattern, reason: %s",
             failedReason.GetString() == nullptr ? "" : failedReason.GetString());
         return false;
     }
-// #endif
+#endif
     return true;
 }
 
 void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3, bool limitPass)
 {
-// #if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
+#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
     CustomPassContext passContext;
     passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
     }
-// #endif
+#endif
 }
 
 Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass)
@@ -627,8 +627,5 @@ Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPa
 {
     return RunQuantBatchMatmulV3TransposeFusion(graph, true);
 }
-
-REG_FUSION_PASS(QuantBatchMatmulV3TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
-REG_FUSION_PASS(QuantBatchMatmulV3TransposeLimitFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
