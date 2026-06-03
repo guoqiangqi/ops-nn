@@ -163,7 +163,8 @@ static __aicore__ inline void ComputeL0A(Intf *self, uint32_t l0aKIdx, uint32_t 
     }
 }
 
-template <class Intf, bool hasBias, bool ksCoutFullLoad>
+
+template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx,
         uint32_t curStepKb, LocalTensor<typename Intf::SrcBT> &l0b)
 {
@@ -208,7 +209,8 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf *self, uint32_t l0bKIdx
     }
 }
 
-template <class Intf, bool hasBias, bool ksCoutFullLoad>
+
+template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
     uint64_t curKdIdx, uint32_t curStepKb, LocalTensor<typename Intf::SrcBT> &l0b, uint64_t kIdx)
 {
@@ -224,7 +226,7 @@ static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
-        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
+        ComputeL0BForTQueData<Intf, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
     } else {
         ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b, kIdx);
     }
@@ -263,7 +265,8 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             }
         }
 
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        ComputeL0B<Intf, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
