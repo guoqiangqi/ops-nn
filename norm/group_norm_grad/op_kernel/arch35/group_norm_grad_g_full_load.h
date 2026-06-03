@@ -263,7 +263,6 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(
         RegTensor<float> vregDbeta;
         RegTensor<float> vregDgamma;
         RegTensor<float> tempDbeta;
-        RegTensor<float> tempDgamma;
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         for (uint16_t cgIdx = 0; cgIdx < outerLoopTimes; cgIdx++) {
@@ -282,11 +281,10 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(
                 preg = UpdateMask<float>(sreg);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Mul(vregX, vregX, vregDy, preg);
+                MulDstAdd(vregX, vregDy, vregDgamma, preg);
                 Add(tempDbeta, vregDbeta, vregDy, preg);
-                Add(tempDgamma, vregDgamma, vregX, preg);
                 Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgamma, tempDgamma, preg);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgamma, vregX, preg);
             }
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             ReduceSum(vregDbeta, vregDbeta, pregAll);
@@ -359,12 +357,11 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0DxOneHw(
             LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
             LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
             LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, i * sregvl);
-            Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, rstdScalar, preg);
+            Muls(vregGamma, vregGamma, rstdScalar, preg);
             Mul(vregDy, vregDy, vregGamma, preg);
-            Add(vregX, vregX, vregDy, preg);
-            Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, sregvl);
+            Axpy(vregDy, vregX, C2, preg)
+            Adds(vregDy, vregDy, C3, preg);
+            StoreUnAlignOneTensor<T>(ubDst, vregDy, uValue, preg, sregvl);
         }
         {
             uint32_t tail = tailNum;
@@ -374,12 +371,11 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0DxOneHw(
             LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
             LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
             LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, loopCnt * sregvl);
-            Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, rstdScalar, preg);
+            Muls(vregGamma, vregGamma, rstdScalar, preg);
             Mul(vregDy, vregDy, vregGamma, preg);
-            Add(vregX, vregX, vregDy, preg);
-            Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, tailNum);
+            Axpy(vregDy, vregX, C2, preg)
+            Adds(vregDy, vregDy, C3, preg);
+            StoreUnAlignOneTensor<T>(ubDst, vregDy, uValue, preg, tailNum);
         }
         DataCopyUnAlignPost(ubDst, uValue, 0);
     }
@@ -417,6 +413,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> vregGamma;
+ 	    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(this->C_G_); cgIdx++) {
             MaskReg preg;
             uint32_t ubOffSet = cgIdx * eleNumPerC;
@@ -427,16 +424,15 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
             DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + cgIdx);
             DataCopyUnAlignPre(uSrcX, curUbX);
             DataCopyUnAlignPre(uSrcDy, curUbDy);
+            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
             for (uint16_t i = 0; i < (uint16_t)loopCnt; ++i) {
                 preg = UpdateMask<float>(dataLen);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Muls(vregX, vregX, C2, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
                 Mul(vregDy, vregDy, vregGamma, preg);
-                Add(vregX, vregX, vregDy, preg);
-                Adds(vregX, vregX, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
+                Axpy(vregDy, vregX, C2, preg)
+                Adds(vregDy, vregDy, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregDy, uValue, preg, sregvl);
             }
             {
                 uint32_t tail = tailNum;
@@ -445,12 +441,10 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
                 DataCopyUnAlignPre(uSrcDy, curUbDy);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
-                Muls(vregX, vregX, C2, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
                 Mul(vregDy, vregDy, vregGamma, preg);
-                Add(vregX, vregX, vregDy, preg);
-                Adds(vregX, vregX, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
+                Axpy(vregDy, vregX, C2, preg)
+                Adds(vregDy, vregDy, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregDy, uValue, preg, tailNum);
             }
             DataCopyUnAlignPost(curUbDst, uValue, 0);
         }
