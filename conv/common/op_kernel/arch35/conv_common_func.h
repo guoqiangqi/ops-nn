@@ -202,15 +202,15 @@ struct ConvPreProcess {
         if ASCEND_IS_AIC_CONV {
             if constexpr (!Intf::isDeQuantFlag) {
                 if (self->ctx.convTilingData->convApiTiling.biasFullLoadFlag && self->ctx.enableBias) {
-                    self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
+                    self->ctx.biasL1 = self->ctx.biasL1Buf.template Get<typename Intf::BiasT>();
                     uint64_t biasLoadNum = self->ctx.singleCoreCo;
                     if constexpr (Intf::groupOptPreloadFlag) {
                         biasLoadNum *= self->ctx.singleGroupOpt;
                     }
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm,
                         biasLoadNum, 0);
-                    self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
-                    self->ctx.biasL1 = self->ctx.queueBiasL1.template DeQue<typename Intf::BiasT>();
+                    AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
                 }
                 if (self->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag) {
                     if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
@@ -274,9 +274,7 @@ struct ConvPostProcess {
     {
         if ASCEND_IS_AIC_CONV {
             if constexpr (!Intf::isDeQuantFlag) {
-                if (self->ctx.convTilingData->convApiTiling.biasFullLoadFlag && self->ctx.enableBias) {
-                    self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
-                }
+                // BiasL1 lifetime managed by TBuf; no FreeTensor needed
                 if (self->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
                     self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
                 }
@@ -400,10 +398,8 @@ struct End {
             self->ctx.queueAL1.FreeAllEvent();
             self->ctx.queueBL1.FreeAllEvent();
             if constexpr (!Intf::isDeQuantFlag) {
-                self->ctx.queueBiasL1.FreeAllEvent();
                 self->ctx.queueScaleL1.FreeAllEvent();
                 self->ctx.queueReluWeightL1.FreeAllEvent();
-                self->ctx.queueBiasBT.FreeAllEvent();
             }
 
             if constexpr (Intf::isInnerBatchFlag || Intf::isDeQuantFlag) {
@@ -489,9 +485,8 @@ __aicore__ inline void InitBuffer(Intf *self)
                 }
             }
             uint64_t biasBTSpacesize = self->ctx.convTilingData->convApiTiling.nL0;
-            self->ctx.pipe.InitBuffer(self->ctx.queueBiasL1, 1, AlignB(biasl1Spacesize, C0_SIZE));
-            self->ctx.pipe.InitBuffer(
-                self->ctx.queueBiasBT, 1, AlignB(biasBTSpacesize * Intf::sizeOfL0c, BT_SIZE));
+            self->ctx.pipe.InitBuffer(self->ctx.biasL1Buf, AlignB(biasl1Spacesize, C0_SIZE));
+            self->ctx.pipe.InitBuffer(self->ctx.biasBTBuf, AlignB(biasBTSpacesize * Intf::sizeOfL0c, BT_SIZE));
         }
     }
 
