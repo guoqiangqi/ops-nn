@@ -533,11 +533,11 @@ __aicore__ inline void FreeL1Tensor(Intf *self)
     }
 
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTilingData->biasFullLoadFlag) {
-            self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
+        // BiasL1/BiasBT FreeTensor → SetFlag
+        if (!self->ctx.convTilingData->convApiTiling.biasFullLoadFlag) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
         }
-
-        self->ctx.queueBiasBT.FreeTensor(self->ctx.biasBT);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(BIAS_BT_EVENT);
     }
 }
 
