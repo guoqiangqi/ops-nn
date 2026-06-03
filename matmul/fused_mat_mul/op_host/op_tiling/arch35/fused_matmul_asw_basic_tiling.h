@@ -38,6 +38,7 @@ private:
     void AdjustSmallNTiling(std::string opType);
     void UpdateSmallNTailInfo(uint64_t tailCnt);
     void UpdateAswDepth();
+    void UpdateBFullLoadDepth();
 };
 } // namespace fused_matmul
 } // namespace optiling

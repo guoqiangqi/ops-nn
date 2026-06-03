@@ -195,6 +195,43 @@ void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
+void FusedMatMulAswBasicApiTiling::UpdateBFullLoadDepth()
+{
+    uint64_t kAligned = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_16);
+    uint64_t nAligned = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);
+    uint64_t bL1Size = kAligned * nAligned * args_.bDtypeSize;
+    uint64_t baseBiasSize = args_.hasBias ?
+        nAligned * GetSizeByDataType(args_.biasType) : 0;
+
+    runInfo_.stepKb = ops::CeilDiv(static_cast<uint64_t>(args_.kValue), runInfo_.baseK);
+    uint64_t stepN = ops::CeilDiv(static_cast<uint64_t>(args_.nValue), runInfo_.baseN);
+    runInfo_.depthB1 = stepN * runInfo_.stepKb;
+
+    if (compileInfo_.l1Size <= bL1Size + baseBiasSize) {
+        return;
+    }
+    uint64_t remainL1 = compileInfo_.l1Size - bL1Size - baseBiasSize;
+    uint64_t aPerStep = runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    if (aPerStep == 0) {
+        return;
+    }
+    runInfo_.stepKa = remainL1 / DB_SIZE / aPerStep;
+    runInfo_.stepKa = std::max(runInfo_.stepKa, 1UL);
+    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
+    uint64_t aL14Buffer = runInfo_.baseK * runInfo_.stepKa * runInfo_.baseM *
+                          args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
+    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ?
+                           DB_SIZE : BASIC_L1_BUFFER_NUM;
+
+    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <=
+                     compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <=
+                            compileInfo_.ubSize ? DB_SIZE : 1UL;
+
+    runInfo_.singleCoreM = runInfo_.baseM;
+    runInfo_.singleCoreN = args_.nValue;
+}
+
 ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -224,6 +261,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     }
     if ((opType == "add" || opType == "mul") && IsSmallNShape(args_, opType) && fullLoad_ == MatMulV3FullLoad::B_FULL_LOAD) {
         AdjustSmallNTiling(opType);
+        UpdateBFullLoadDepth();
     }
     return status;
 }
