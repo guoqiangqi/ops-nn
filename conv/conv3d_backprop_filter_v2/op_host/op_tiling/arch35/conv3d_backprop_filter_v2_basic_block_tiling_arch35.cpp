@@ -931,6 +931,11 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateRunInfoData()
     tilingData_.dwTiling.dilationH = static_cast<uint32_t>(runInfo_.dilation_h);
     tilingData_.dwTiling.dilationD = static_cast<uint32_t>(runInfo_.dilation_d);
 
+    // output_padding (独立传递给 kernel，用于调整输出尺寸)
+    tilingData_.dwTiling.outputPaddingW = static_cast<uint32_t>(runInfo_.output_padding.output_padding_w);
+    tilingData_.dwTiling.outputPaddingH = static_cast<uint32_t>(runInfo_.output_padding.output_padding_h);
+    tilingData_.dwTiling.outputPaddingD = static_cast<uint32_t>(runInfo_.output_padding.output_padding_d);
+
     // groups and flags
     tilingData_.dwTiling.group = static_cast<uint32_t>(runInfo_.groups);
     tilingData_.dwTiling.hf32Flag = static_cast<uint32_t>(runInfo_.hf32Flag);
