@@ -24,13 +24,33 @@
 
 #include "re_lu_grad.h"
 
+enum class ReLUGradTilingKey : uint32_t
+{
+    TILING_KEY_FLOAT = 0,
+    TILING_KEY_FLOAT16 = 1,
+    TILING_KEY_BF16 = 2,
+};
+
 template <uint32_t schMode>
-__global__ __aicore__ void re_lu_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void re_lu_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z,
+                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ReLUGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(ReLUGradTilingData, tilingData, tiling);
 
-    NsReLUGrad::ReLUGrad<DTYPE_X> op;
-    op.Init(x, y, z, &tilingData);
-    op.Process();
+    if constexpr (schMode == static_cast<uint32_t>(ReLUGradTilingKey::TILING_KEY_FLOAT)) {
+        NsReLUGrad::ReLUGrad<float> op;
+        op.Init(x, y, z, &tilingData);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(ReLUGradTilingKey::TILING_KEY_FLOAT16)) {
+        NsReLUGrad::ReLUGrad<half> op;
+        op.Init(x, y, z, &tilingData);
+        op.Process();
+    }
+    if constexpr (schMode == static_cast<uint32_t>(ReLUGradTilingKey::TILING_KEY_BF16)) {
+        NsReLUGrad::ReLUGrad<bfloat16_t> op;
+        op.Init(x, y, z, &tilingData);
+        op.Process();
+    }
 }

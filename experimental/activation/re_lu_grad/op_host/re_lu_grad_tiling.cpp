@@ -203,8 +203,19 @@ static ge::graphStatus ReLUGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(2);
 
     uint64_t tilingKey = 0;
-    tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
-    context->SetTilingKey(tilingKey);
+    if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(RE_LU_GRAD_TPL_SCH_MODE_FLOAT);
+        context->SetTilingKey(tilingKey);
+    } else if (dataType == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(RE_LU_GRAD_TPL_SCH_MODE_FLOAT16);
+        context->SetTilingKey(tilingKey);
+    } else if (dataType == ge::DT_BF16) {
+        tilingKey = GET_TPL_TILING_KEY(RE_LU_GRAD_TPL_SCH_MODE_BF16);
+        context->SetTilingKey(tilingKey);
+    } else {
+        OP_LOGE(context, "get dtype error");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
