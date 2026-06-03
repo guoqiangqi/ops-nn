@@ -58,14 +58,14 @@ static ge::graphStatus CheckDTypeParams(gert::TilingContext* context, ReverseInp
     ge::DataType xDtype = xDescPtr->GetDataType();
 OP_CHECK_IF(X_DTYPES.find(xDtype) == X_DTYPES.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
-            ge::TypeUtils::GetDataTypeName(xDtype),
+            Ops::Base::ToString(xDtype).c_str(),
             "The dtype of x must be within the range [DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT64, DT_UINT8, DT_INT8]."),
         return ge::GRAPH_FAILED);
     
 inputData.xDtypeSize = ge::GetSizeByDataType(xDtype);
     OP_CHECK_IF(inputData.xDtypeSize <= 0, 
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
-            ge::TypeUtils::GetDataTypeName(xDtype),
+            Ops::Base::ToString(xDtype).c_str(),
             "The dtype size of x must be greater than 0."),
         return ge::GRAPH_FAILED);
     
@@ -74,14 +74,14 @@ inputData.xDtypeSize = ge::GetSizeByDataType(xDtype);
     auto seqLengthsDtype = seqLengthsDescPtr->GetDataType();
 OP_CHECK_IF(SEQ_LENGTHS_DTYPES.find(seqLengthsDtype) == SEQ_LENGTHS_DTYPES.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "seq_lengths",
-            ge::TypeUtils::GetDataTypeName(seqLengthsDtype),
+            Ops::Base::ToString(seqLengthsDtype).c_str(),
             "The dtype of seq_lengths must be within the range [DT_INT32, DT_INT64]."),
         return ge::GRAPH_FAILED);
     
 inputData.seqLengthsDtypeSize = ge::GetSizeByDataType(seqLengthsDtype);
     OP_CHECK_IF(inputData.seqLengthsDtypeSize <= 0, 
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "seq_lengths",
-            ge::TypeUtils::GetDataTypeName(seqLengthsDtype),
+            Ops::Base::ToString(seqLengthsDtype).c_str(),
             "The dtype size of seq_lengths must be greater than 0."),
         return ge::GRAPH_FAILED);
     
@@ -90,7 +90,7 @@ inputData.seqLengthsDtypeSize = ge::GetSizeByDataType(seqLengthsDtype);
     ge::DataType yDtype = yDescPtr->GetDataType();
 OP_CHECK_IF(yDtype != xDtype, 
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, y",
-            (std::string(ge::TypeUtils::GetDataTypeName(xDtype)) + ", " + std::string(ge::TypeUtils::GetDataTypeName(yDtype))).c_str(),
+            (Ops::Base::ToString(xDtype) + ", " + Ops::Base::ToString(yDtype)).c_str(),
             "The dtypes of x and y must be the same."),
         return ge::GRAPH_FAILED);
     
@@ -282,7 +282,7 @@ OP_CHECK_IF(xShape.GetShapeSize() == 0 || seqLenShape.GetShapeSize() == 0,
 
 OP_CHECK_IF(yShape != xShape, 
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y",
-            (xShape.ToString() + ", " + yShape.ToString()).c_str(),
+            (Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(yShape)).c_str(),
             "The shapes of x and y must be the same."),
         return ge::GRAPH_FAILED);
 

@@ -77,7 +77,7 @@ ge::graphStatus ConcatOffsetTiling::GetXInfoAndCheck() {
     auto x0Dtype = x0Desc->GetDataType();
     OP_TILING_CHECK(!IsSupportDtype(TENSOR_SUPPORTED_DTYPE, x0Dtype), 
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", 
-            ge::TypeUtils::GetDataTypeName(x0Dtype), "DT_INT32"), 
+            Ops::Base::ToString(x0Dtype).c_str(), "DT_INT32"), 
         return ge::GRAPH_FAILED);
     
     // all input tensors dtype and dtype should be equal
@@ -89,7 +89,7 @@ ge::graphStatus ConcatOffsetTiling::GetXInfoAndCheck() {
             xiTensorShape != x0TensorShape,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), 
                 "x[" + std::to_string(i) + "], x[0]", 
-                xiTensorShape.ToString() + ", " + x0TensorShape.ToString(),
+                (Ops::Base::ToString(xiTensorShape) + ", " + Ops::Base::ToString(x0TensorShape)).c_str(),
                 "The shapes of all input tensors must be the same."),
             return ge::GRAPH_FAILED);
         
@@ -100,7 +100,7 @@ ge::graphStatus ConcatOffsetTiling::GetXInfoAndCheck() {
             x0Dtype != xiDtype, 
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), 
                 "x[" + std::to_string(i) + "], x[0]", 
-                std::string(ge::TypeUtils::GetDataTypeName(xiDtype)) + ", " + std::string(ge::TypeUtils::GetDataTypeName(x0Dtype)),
+                (Ops::Base::ToString(xiDtype) + ", " + Ops::Base::ToString(x0Dtype)).c_str(),
                 "The dtypes of all input tensors must be the same."),
             return ge::GRAPH_FAILED);
     }

@@ -177,7 +177,7 @@ ge::graphStatus QuantMaxRegbase::CheckAttrs()
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(), "dst_type, y",
             (ToString(static_cast<ge::DataType>(dstType_)) + ", " + ToString(yDtype_)).c_str(),
-            "The dtypes of dst_type and y must be the same."),
+            "The dtypes of dst_type and y must be the same.");
         return ge::GRAPH_FAILED;
     }
 
