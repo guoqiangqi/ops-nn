@@ -37,7 +37,11 @@ constexpr int64_t INPUT_INDEX_4 = 4;
 constexpr int64_t INPUT_INDEX_5 = 5;
 constexpr int64_t TWO = 2;
 constexpr int64_t THREE = 3;
-constexpr int64_t FLOATBYTESIZE = 4;
+constexpr int64_t FLOAT_BYTE_SIZE = 4;
+constexpr int64_t HALF_BYTE_SIZE = 2;
+constexpr int64_t INT8_BYTE_SIZE = 1;
+constexpr int64_t DOUBLE_VL = 2;
+constexpr int64_t DGAMMA_VL_BUFFER_COUNT = 4;  // dy + x + dgamma + dgamma_tmp
 constexpr int64_t DX_UB_FACTOR = 6144;
 constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
@@ -393,14 +397,14 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
 
 
-    int64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
-    int64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? 4 : 2;
-    int64_t dxDtypeSize = 1;
+    int64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? FLOAT_BYTE_SIZE : HALF_BYTE_SIZE;
+    int64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? FLOAT_BYTE_SIZE : HALF_BYTE_SIZE;
+    int64_t dxDtypeSize = INT8_BYTE_SIZE;
     int64_t numColAlignFullLoad =
         CeilDiv(cols_ * dyDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
     int64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
     int64_t numColAlign2VL =
-        CeilDiv(cols_ * FLOATBYTESIZE, static_cast<int64_t>(vlFp32_ * 2)) * (vlFp32_ * 2) / FLOATBYTESIZE;
+        CeilDiv(cols_ * FLOAT_BYTE_SIZE, static_cast<int64_t>(vlFp32_ * DOUBLE_VL)) * (vlFp32_ * DOUBLE_VL) / FLOAT_BYTE_SIZE;
     uint32_t powerFactor = 1;
     if (numColAlignFullLoad > 1) {
         powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
@@ -412,11 +416,11 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize_ + scales + offsetX
     ubFactor = (static_cast<int64_t>(ubSize_) - RETAINED_SIZE_1K - numColAlignFullLoad * gammaDtypeSize) /     // gamma
                (numColAlignFullLoad * dyDtypeSize * TWO * BUFFER_NUM + // Dy + x
-                FLOATBYTESIZE * BUFFER_NUM +                                      // rstd
+                FLOAT_BYTE_SIZE * BUFFER_NUM +                                      // rstd
                 numColAlignB8 * dxDtypeSize * BUFFER_NUM +                        // dx
-                numColAlign2VL * FLOATBYTESIZE +                                         // reduceBuf
-                1 * FLOATBYTESIZE +                                                      // tmpSumBuf
-                firstVcaddLength * FLOATBYTESIZE);                                       // reduceTmpBuf
+                numColAlign2VL * FLOAT_BYTE_SIZE +                                         // reduceBuf
+                1 * FLOAT_BYTE_SIZE +                                                      // tmpSumBuf
+                firstVcaddLength * FLOAT_BYTE_SIZE);                                       // reduceTmpBuf
     
     if (ubFactor < 1) {
         // tilingKey_ += DX_SPLIT_KEY;
@@ -480,13 +484,13 @@ int32_t RmsNormGradQuantRegbaseTiling::NearestLowerPowerOfTwo(int32_t temp)
 ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
 {
     // dy, x, gamma
-    int64_t xUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOATBYTESIZE) * vlFp32_;
-    int64_t dyUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOATBYTESIZE) * vlFp32_;
-    int64_t rstdUbSize = GetSizeOfBlockAlign(rows_ * FLOATBYTESIZE);
+    int64_t xUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOAT_BYTE_SIZE) * vlFp32_;
+    int64_t dyUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOAT_BYTE_SIZE) * vlFp32_;
+    int64_t rstdUbSize = GetSizeOfBlockAlign(rows_ * FLOAT_BYTE_SIZE);
     int64_t inputUbSizeForOneColSet = xUbSizeForOneColSet + dyUbSizeForOneColSet + rstdUbSize;
 
     // dgamma
-    int64_t outputUbSizeForOneColSet = GetSizeOfBlockAlign((rows_ + 1) * FLOATBYTESIZE) * vlFp32_;
+    int64_t outputUbSizeForOneColSet = GetSizeOfBlockAlign((rows_ + 1) * FLOAT_BYTE_SIZE) * vlFp32_;
     colsPerUBDG_ = vlFp32_;
     if (static_cast<int64_t>(ubSize_) >= TWO * (inputUbSizeForOneColSet + outputUbSizeForOneColSet)) {
         // full-load
@@ -499,7 +503,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
         computeModeDgamma_ = ComputeModeDgamma::WITH_LARGE_ROWS;
         // 反算一次UB能放下多少数据rows
         // 一行数据的buffer为(dy + x + dgamma + dgamma1) *64 + (binaryAddCache + rstd)
-        maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + TWO) * FLOATBYTESIZE);
+        maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * DGAMMA_VL_BUFFER_COUNT + TWO) * FLOAT_BYTE_SIZE);
         rowsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(
             maxRowsNumDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %d.", maxRowsNumDG_),
