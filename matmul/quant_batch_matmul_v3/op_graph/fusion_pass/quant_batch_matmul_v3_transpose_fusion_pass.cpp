@@ -46,6 +46,7 @@
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 
 #if defined(__has_include)
 #if __has_include("ge/fusion/pass/graph_fuse_inspector_utils.h")
@@ -54,7 +55,6 @@
 #endif
 
 using namespace ge;
-using namespace fe;
 using namespace ge::fusion;
 
 namespace ops {
