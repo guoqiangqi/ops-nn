@@ -27,15 +27,15 @@ public:
         GM_ADDR dataDy, GM_ADDR dataX, GM_ADDR dataGx, GM_ADDR dataRstd, GM_ADDR dataMean, GM_ADDR dataGamma,
         GM_ADDR outputDx, GM_ADDR outputDgx, GM_ADDR outputDgamma, GM_ADDR outputDbeta)
     {
-        dyGm.SetGlobalBuffer((__gm__ T*)dataDy + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        xGm.SetGlobalBuffer((__gm__ T*)dataX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        gxGm.SetGlobalBuffer((__gm__ T*)dataGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        meanGm.SetGlobalBuffer((__gm__ float*)dataMean + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
-        rstdGm.SetGlobalBuffer((__gm__ float*)dataRstd + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
+        dyGm.SetGlobalBuffer((__gm__ T*)dataDy + GetBlockIdx() * nDealPerCore * dDimNum, nDeal * dDimNum);
+        xGm.SetGlobalBuffer((__gm__ T*)dataX + GetBlockIdx() * nDealPerCore * dDimNum, nDeal * dDimNum);
+        gxGm.SetGlobalBuffer((__gm__ T*)dataGx + GetBlockIdx() * nDealPerCore * dDimNum, nDeal * dDimNum);
+        meanGm.SetGlobalBuffer((__gm__ float*)dataMean + GetBlockIdx() * nDealPerCore, nDeal);
+        rstdGm.SetGlobalBuffer((__gm__ float*)dataRstd + GetBlockIdx() * nDealPerCore, nDeal);
         gammaGm.SetGlobalBuffer((__gm__ T*)dataGamma, dDimNum);
 
-        outputDxGm.SetGlobalBuffer((__gm__ T*)outputDx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        outputDgxGm.SetGlobalBuffer((__gm__ T*)outputDgx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
+        outputDxGm.SetGlobalBuffer((__gm__ T*)outputDx + GetBlockIdx() * nDealPerCore * dDimNum, nDeal * dDimNum);
+        outputDgxGm.SetGlobalBuffer((__gm__ T*)outputDgx + GetBlockIdx() * nDealPerCore * dDimNum, nDeal * dDimNum);
         outputDbetaGm.SetGlobalBuffer((__gm__ float*)outputDbeta, dDimNum);
         outputDgammaGm.SetGlobalBuffer((__gm__ float*)outputDgamma, dDimNum);
     }
@@ -368,7 +368,7 @@ private:
         LocalTensor<float> outputPdXFp32Local = outputPdXFp32Buf.Get<float>();
         LocalTensor<float> outputPdGxFp32Local = outputPdGxFp32Buf.Get<float>();
 
-        uint32_t processElemND = static_cast<uint32_t>(static_cast<uint64_t>(processNCount) * elemWithDInUB);
+        uint32_t processElemND = processNCount * elemWithDInUB;
 
         Cast(dyFp32Local, inputDy, RoundMode::CAST_NONE, processElemND);
         Cast(xFp32Local, inputX, RoundMode::CAST_NONE, processElemND);
@@ -406,7 +406,7 @@ private:
         LocalTensor<float> brcbNDBufLocal1 = brcbNDBuf1.Get<float>();
         LocalTensor<float> brcbNDBufLocal2 = brcbNDBuf2.Get<float>();
 
-        uint32_t processElemND = static_cast<uint32_t>(static_cast<uint64_t>(processNCount) * elemWithDInUB);
+        uint32_t processElemND = processNCount * elemWithDInUB;
         uint32_t brcbRepTimes = brcbLineAligned / BRCB_ONCE_ELEM;
         uint8_t brcbBlockStride = elemWithDInUB / FLOAT_BLOCK_ELEM;
         uint16_t brcbRepStride = brcbBlockStride * BRCB_ONCE_ELEM; 

@@ -162,52 +162,48 @@ private:
         rowInQue.FreeTensor(biasTensor);
     }
 
-    __aicore__ inline void precision_compute_single_row(uint64_t gm_offset)
+    __aicore__ inline void compute_mean_var_rstd(LocalTensor<float> xTensor, LocalTensor<float> tmpTensor)
     {
-        LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
-
-        LocalTensor<float> xTensor = tmpTensors[0];
-        LocalTensor<float> tmpTensor = tmpTensors[numLastDimAligned];
-        LocalTensor<float> constsTensor = tmpTensors[numLastDimAligned * 2];
-
-        // CopyIn workspace beta gamma
-        LocalTensor<T> scales01In = rowInQue.template AllocTensor<T>();
-        LocalTensor<T> gammaLocal = constsTensor.ReinterpretCast<T>()[0];
-        LocalTensor<T> betaLocal = constsTensor.ReinterpretCast<T>()[numLastDimAligned];
-
-        DataCopyEx(gammaLocal, gammaGm, numLastDim);
-        DataCopyEx(betaLocal, betaGm, numLastDim);
-        DataCopyEx(scales01In, scales1Gm, numLastDim);
-
-        Muls(tmpTensor, xTensor, aveNum, numLastDim); // x / N
+        Muls(tmpTensor, xTensor, aveNum, numLastDim);
         PipeBarrier<PIPE_V>();
-        float ave_local_temp = ReduceSumFP32(tmpTensor, numLastDim); // E(X)
+        float ave_local_temp = ReduceSumFP32(tmpTensor, numLastDim);
         event_t event_s_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(event_s_v);
         WaitFlag<HardEvent::S_V>(event_s_v);
-        Adds(xTensor, xTensor, -1 * ave_local_temp, numLastDim); // x - E(X)
+        Adds(xTensor, xTensor, -1 * ave_local_temp, numLastDim);
         PipeBarrier<PIPE_V>();
-        Mul(tmpTensor, xTensor, xTensor, numLastDim); // (x - E(X)) ** 2
+        Mul(tmpTensor, xTensor, xTensor, numLastDim);
         PipeBarrier<PIPE_V>();
-        Muls(tmpTensor, tmpTensor, aveNum, numLastDim); //  ((x - E(X)) ** 2) / N
+        Muls(tmpTensor, tmpTensor, aveNum, numLastDim);
         PipeBarrier<PIPE_V>();
-        float var_local_temp = ReduceSumFP32(tmpTensor, numLastDim); // Var(x)
+        float var_local_temp = ReduceSumFP32(tmpTensor, numLastDim);
         PipeBarrier<PIPE_V>();
-        float rstd_local_temp = 1 / sqrt(var_local_temp + eps); // rstd = 1 / Sqrt(Var(x) + eps)
+        float rstd_local_temp = 1 / sqrt(var_local_temp + eps);
         event_t event_s_v_1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(event_s_v_1);
         WaitFlag<HardEvent::S_V>(event_s_v_1);
-        Muls(xTensor, xTensor, rstd_local_temp, numLastDim); // (x - E(X)) * rstd
+        Muls(xTensor, xTensor, rstd_local_temp, numLastDim);
+    }
 
+    __aicore__ inline void apply_gamma_beta_scales1(
+        LocalTensor<float> xTensor, LocalTensor<float> tmpTensor, LocalTensor<float> constsTensor)
+    {
+        LocalTensor<T> gammaLocal = constsTensor.ReinterpretCast<T>()[0];
+        LocalTensor<T> betaLocal = constsTensor.ReinterpretCast<T>()[numLastDimAligned];
+        DataCopyEx(gammaLocal, gammaGm, numLastDim);
+        DataCopyEx(betaLocal, betaGm, numLastDim);
+
+        LocalTensor<T> scales01In = rowInQue.template AllocTensor<T>();
+        DataCopyEx(scales01In, scales1Gm, numLastDim);
         rowInQue.EnQue(scales01In);
         auto scales01Tensor = rowInQue.template DeQue<T>();
 
-        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, numLastDim); // tmpTensor <-- gammaFp32
+        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
-        Mul(xTensor, xTensor, tmpTensor, numLastDim);                    // xTensor <-- (x - E(X)) * rstd * gamma
-        Cast(constsTensor, betaLocal, RoundMode::CAST_NONE, numLastDim); // constsTensor <-- betaFp32
+        Mul(xTensor, xTensor, tmpTensor, numLastDim);
+        Cast(constsTensor, betaLocal, RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
-        Cast(tmpTensor, scales01Tensor, RoundMode::CAST_NONE, numLastDim); // tmpTensor <-- scales01Tensor
+        Cast(tmpTensor, scales01Tensor, RoundMode::CAST_NONE, numLastDim);
         rowInQue.FreeTensor(scales01Tensor);
 
         LocalTensor<T> offsets01In;
@@ -216,21 +212,17 @@ private:
             DataCopyEx(offsets01In, zeroPoints1Gm, numLastDim);
         }
 
-        Add(xTensor, xTensor, constsTensor, numLastDim); // xTensor <-- (x - E(X)) * rstd * gamma + beta
+        Add(xTensor, xTensor, constsTensor, numLastDim);
         PipeBarrier<PIPE_V>();
-
-        // small operator action
         Cast(constsTensor.ReinterpretCast<T>(), xTensor, RoundMode::CAST_RINT, numLastDim);
         PipeBarrier<PIPE_V>();
         Cast(xTensor, constsTensor.ReinterpretCast<T>(), RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
 
         if constexpr (IS_MODE_MUL_SCALE) {
-            Mul(constsTensor, xTensor, tmpTensor,
-                numLastDim); // constsTensor <-- ((x - E(X)) * rstd * gamma + beta) * scales
+            Mul(constsTensor, xTensor, tmpTensor, numLastDim);
         } else {
-            Div(constsTensor, xTensor, tmpTensor,
-                numLastDim); // constsTensor <-- ((x - E(X)) * rstd * gamma + beta) / scales
+            Div(constsTensor, xTensor, tmpTensor, numLastDim);
         }
         PipeBarrier<PIPE_V>();
 
@@ -243,23 +235,29 @@ private:
             Add(constsTensor, constsTensor, tmpTensor, numLastDim);
             PipeBarrier<PIPE_V>();
         }
+    }
 
-        LocalTensor<int8_t> y1Local = quantizeOutQue.template AllocTensor<int8_t>();
+    __aicore__ inline void quantize_to_int8(
+        LocalTensor<float> constsTensor, uint64_t gm_offset, GlobalTensor<int8_t> yGm)
+    {
+        LocalTensor<int8_t> yLocal = quantizeOutQue.template AllocTensor<int8_t>();
         Cast(constsTensor.ReinterpretCast<int32_t>(), constsTensor, RoundMode::CAST_RINT, numLastDim);
         PipeBarrier<PIPE_V>();
         SetDeqScale((half)1.000000e+00f);
         PipeBarrier<PIPE_V>();
-        Cast(
-            constsTensor.ReinterpretCast<half>(), constsTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            numLastDim);
+        Cast(constsTensor.ReinterpretCast<half>(), constsTensor.ReinterpretCast<int32_t>(),
+             RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
-        Cast(y1Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, numLastDim);
-        quantizeOutQue.EnQue(y1Local);
-        auto y1Out = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(y1Gm[gm_offset], y1Out, numLastDim);
-        quantizeOutQue.FreeTensor(y1Out);
+        Cast(yLocal, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, numLastDim);
+        quantizeOutQue.EnQue(yLocal);
+        auto yOut = quantizeOutQue.template DeQue<int8_t>();
+        DataCopyEx(yGm[gm_offset], yOut, numLastDim);
+        quantizeOutQue.FreeTensor(yOut);
+    }
 
-        // quantize2
+    __aicore__ inline void apply_scales2(
+        LocalTensor<float> xTensor, LocalTensor<float> tmpTensor, LocalTensor<float> constsTensor)
+    {
         LocalTensor<T> scales2In = rowInQue.template AllocTensor<T>();
         DataCopyEx(scales2In, scales2Gm, numLastDim);
         LocalTensor<T> offsets2Tensor;
@@ -282,9 +280,9 @@ private:
         rowInQue.FreeTensor(scales2Tensor);
 
         if constexpr (IS_MODE_MUL_SCALE) {
-            Mul(constsTensor, xTensor, constsTensor, numLastDim); // ((x - E(X)) * rstd * gamma + beta) * scales
+            Mul(constsTensor, xTensor, constsTensor, numLastDim);
         } else {
-            Div(constsTensor, xTensor, constsTensor, numLastDim); // ((x - E(X)) * rstd * gamma + beta) / scales
+            Div(constsTensor, xTensor, constsTensor, numLastDim);
         }
         event_t event_v_mte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(event_v_mte2);
@@ -295,21 +293,20 @@ private:
             Add(constsTensor, constsTensor, tmpTensor, numLastDim);
             PipeBarrier<PIPE_V>();
         }
+    }
 
-        LocalTensor<int8_t> y2Local = quantizeOutQue.template AllocTensor<int8_t>();
-        Cast(constsTensor.ReinterpretCast<int32_t>(), constsTensor, RoundMode::CAST_RINT, numLastDim);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        Cast(
-            constsTensor.ReinterpretCast<half>(), constsTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            numLastDim);
-        PipeBarrier<PIPE_V>();
-        Cast(y2Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, numLastDim);
-        quantizeOutQue.EnQue(y2Local);
-        auto y2Out = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(y2Gm[gm_offset], y2Out, numLastDim);
-        quantizeOutQue.FreeTensor(y2Out);
+    __aicore__ inline void precision_compute_single_row(uint64_t gm_offset)
+    {
+        LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
+        LocalTensor<float> xTensor = tmpTensors[0];
+        LocalTensor<float> tmpTensor = tmpTensors[numLastDimAligned];
+        LocalTensor<float> constsTensor = tmpTensors[numLastDimAligned * 2];
+
+        compute_mean_var_rstd(xTensor, tmpTensor);
+        apply_gamma_beta_scales1(xTensor, tmpTensor, constsTensor);
+        quantize_to_int8(constsTensor, gm_offset, y1Gm);
+        apply_scales2(xTensor, tmpTensor, constsTensor);
+        quantize_to_int8(constsTensor, gm_offset, y2Gm);
     }
 
 private:

@@ -374,11 +374,11 @@ public:
                 if (loopNum >= 1) {
                     uint32_t rollbackTail = maxCopyLenth + tail;
                     Duplicate(dbeta, 0.0f, this->BlockAlign(rollbackTail, FLOAT_BLOCK_ELEM));
-                    SafeDataCopy(outputPdGammaGm[static_cast<uint64_t>(maxCopyLenth) * (loopNum - 1)], dbeta, rollbackTail);
-                    SafeDataCopy(outputPdBetaGm[static_cast<uint64_t>(maxCopyLenth) * (loopNum - 1)], dbeta, rollbackTail);
+                    SafeDataCopy(outputPdGammaGm[maxCopyLenth * (loopNum - 1)], dbeta, rollbackTail);
+                    SafeDataCopy(outputPdBetaGm[maxCopyLenth * (loopNum - 1)], dbeta, rollbackTail);
                 } else {
-                    DataCopy(outputPdGammaGm[static_cast<uint64_t>(maxCopyLenth) * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
-                    DataCopy(outputPdBetaGm[static_cast<uint64_t>(maxCopyLenth) * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
+                    DataCopy(outputPdGammaGm[maxCopyLenth * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
+                    DataCopy(outputPdBetaGm[maxCopyLenth * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
                 }
             }
             PipeBarrier<PIPE_ALL>();

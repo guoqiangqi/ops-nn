@@ -25,17 +25,17 @@ public:
         GM_ADDR data_dy, GM_ADDR data_x, GM_ADDR data_gx, GM_ADDR data_rstd, GM_ADDR data_mean, GM_ADDR data_gamma,
         GM_ADDR output_pd_x, GM_ADDR output_pd_gx, GM_ADDR output_pd_gamma, GM_ADDR output_pd_beta)
     {
-        dy_gm.SetGlobalBuffer((__gm__ T*)data_dy + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core * D_dim_num, static_cast<uint64_t>(N_deal) * D_dim_num);
-        x_gm.SetGlobalBuffer((__gm__ T*)data_x + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core * D_dim_num, static_cast<uint64_t>(N_deal) * D_dim_num);
-        gx_gm.SetGlobalBuffer((__gm__ T*)data_gx + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core * D_dim_num, static_cast<uint64_t>(N_deal) * D_dim_num);
-        mean_gm.SetGlobalBuffer((__gm__ float*)data_mean + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core, N_deal);
-        rstd_gm.SetGlobalBuffer((__gm__ float*)data_rstd + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core, N_deal);
+        dy_gm.SetGlobalBuffer((__gm__ T*)data_dy + GetBlockIdx() * N_deal_per_core * D_dim_num, N_deal * D_dim_num);
+        x_gm.SetGlobalBuffer((__gm__ T*)data_x + GetBlockIdx() * N_deal_per_core * D_dim_num, N_deal * D_dim_num);
+        gx_gm.SetGlobalBuffer((__gm__ T*)data_gx + GetBlockIdx() * N_deal_per_core * D_dim_num, N_deal * D_dim_num);
+        mean_gm.SetGlobalBuffer((__gm__ float*)data_mean + GetBlockIdx() * N_deal_per_core, N_deal);
+        rstd_gm.SetGlobalBuffer((__gm__ float*)data_rstd + GetBlockIdx() * N_deal_per_core, N_deal);
         gamma_gm.SetGlobalBuffer((__gm__ T*)data_gamma, D_dim_num);
 
         output_pd_x_gm.SetGlobalBuffer(
-            (__gm__ T*)output_pd_x + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core * D_dim_num, static_cast<uint64_t>(N_deal) * D_dim_num);
+            (__gm__ T*)output_pd_x + GetBlockIdx() * N_deal_per_core * D_dim_num, N_deal * D_dim_num);
         output_pd_gx_gm.SetGlobalBuffer(
-            (__gm__ T*)output_pd_gx + static_cast<uint64_t>(GetBlockIdx()) * N_deal_per_core * D_dim_num, static_cast<uint64_t>(N_deal) * D_dim_num);
+            (__gm__ T*)output_pd_gx + GetBlockIdx() * N_deal_per_core * D_dim_num, N_deal * D_dim_num);
         output_pd_beta_gm.SetGlobalBuffer((__gm__ float*)output_pd_beta, D_dim_num);
         output_pd_gamma_gm.SetGlobalBuffer((__gm__ float*)output_pd_gamma, D_dim_num);
     }
