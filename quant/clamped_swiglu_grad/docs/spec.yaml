@@ -1,0 +1,237 @@
+op:
+  name: clamped_swiglu_grad
+  version: "2.0"
+  description: "ClampedSwiglu 反向梯度算子：从 gradOutput 和前向输入 x 重算 mask 与 sigmoid，输出 gradX 与可选 gradWeight"
+  category: elementwise
+  paradigms: [Elementwise, Reduction]
+  lifecycle: experimental
+  error_codes:
+    - null_input
+    - shape_mismatch
+    - dtype_mismatch
+    - attribute_value_out_of_range
+    - topk_weights_without_dtopk_weights
+    - group_index_invalid
+  platform_constraints:
+    supported_chips: [Ascend910PR, Ascend950DT]
+
+inputs:
+  - name: gradOutput
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [2, 3]
+    shape_symbolic: "(T, H)" or "[B, S, H]"
+    layout: ND
+    optional: false
+
+  - name: x
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [2, 3]
+    shape_symbolic: "(T, 2H)" or "[B, S, 2H]"
+    layout: ND
+    optional: false
+
+  - name: weight
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [2, 3]
+    shape_symbolic: "(T, 1)" or "[B, S, 1]"
+    layout: ND
+    optional: true
+
+  - name: yOrigin
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [2, 3]
+    shape_symbolic: "(T, H)" or "[B, S, H]"
+    layout: ND
+    optional: true
+
+  - name: groupIndex
+    role: tensor
+    dtype_set: [int64]
+    rank_range: [1, 1]
+    shape_symbolic: "(G)"
+    layout: ND
+    optional: true
+
+attributes:
+  - name: clampLimit
+    type: float
+    optional: true
+    semantics: "截断门限值；缺省时禁用 clamp（等价 c=+∞），m_g≡1, m_u≡1；开区间约定：g<c 时 m_g=1，|u|<c 时 m_u=1"
+
+outputs:
+  - name: gradX
+    shape_rule_kind: same_as_input
+    shape_rule: "gradX.shape = x.shape"
+    dtype_rule_kind: same_as_input
+    dtype_rule: "gradX.dtype = gradOutput.dtype"
+    layout: ND
+    optional: false
+
+  - name: gradWeight
+    shape_rule_kind: derived
+    shape_rule: "gradWeight.shape = weight.shape when weight is not None"
+    dtype_rule_kind: fixed
+    dtype_rule: "gradWeight.dtype = float32"
+    layout: ND
+    optional: true
+
+shape_constraints:
+  symbols:
+    - T: "gradOutput.shape[:-1] == x.shape[:-1]"
+    - H: "gradOutput.shape[-1] == x.shape[-1] // 2"
+  global_constraints:
+    - "x.shape[-1] % 2 == 0"
+    - "H > 0"
+    - "weight: shape[:-1] == gradOutput.shape[:-1] and shape[-1] == 1 when present"
+    - "yOrigin: shape == gradOutput.shape when present"
+    - "groupIndex: shape == (G), dtype == int64 when present"
+    - "yOrigin required when weight is provided for gradWeight computation"
+
+dtype_policy:
+  supported_combinations:
+    - inputs: [bfloat16, bfloat16]
+      outputs: [bfloat16, float32]
+      description: "gradOutput=BF16, x=BF16 → gradX=BF16, gradWeight=FP32"
+    - inputs: [float16, float16]
+      outputs: [float16, float32]
+      description: "gradOutput=FP16, x=FP16 → gradX=FP16, gradWeight=FP32"
+    - inputs: [float32, float32]
+      outputs: [float32, float32]
+      description: "gradOutput=FP32, x=FP32 → gradX=FP32, gradWeight=FP32"
+
+broadcast: none
+
+math_semantics:
+  formula: |
+    # 前向分解（F0–F7）:
+    # F0: m_r = I(r < trunc)                   ← groupIndex mask (trunc = Σ group_index)
+    # F1: g_tilde = min(c, g)                  ← gate 单侧 clamp
+    # F2: u_tilde = clip(u, -c, c)             ← up 双侧 clip
+    # F3: s = sigmoid(g_tilde) = 1/(1+exp(-g_tilde))
+    # F4: f = silu(g_tilde) = g_tilde * s
+    # F5: p = f * u_tilde
+    # F6: y = p * w_t                           ← TopK 权重乘（w 缺省时 w_t=1）
+    # F7: y_fp8 = Q(y)                          ← STE 透传，反向不感知
+    #
+    # 梯度公式（链式法则）:
+    # silu_prime = s + f - f*s                  ← 数值改写，避免 ∞·0
+    # m_g = I(g < c)                           ← 开区间约定，g=c 时 m_g=0
+    # m_u = I(|u| < c)                         ← 开区间约定，u=±c 时 m_u=0
+    # m_r = I(r < trunc)                       ← groupIndex mask
+    #
+    # dg = gradOutput * silu_prime * u_tilde * w_t * m_g * m_r
+    # du = gradOutput * f * w_t * m_u * m_r
+    # gradWeight = Σ(gradOutput · yOrigin, axis=-1)   ← yOrigin required when weight provided
+    # gradX[..., :H] = dg;  gradX[..., H:] = du
+
+  reference_oracle:
+    api: numpy
+    implementation: |
+      import numpy as np
+      def clamped_swiglu_grad_oracle(gradOutput, x, weight=None, yOrigin=None,
+                                      groupIndex=None, clampLimit=None):
+          T_twoH = x.shape
+          H = x.shape[-1] // 2
+          g = x[..., :H]    # gate branch
+          u = x[..., H:]    # up branch
+
+          # F0: groupIndex mask
+          if groupIndex is not None:
+              trunc = int(np.sum(groupIndex))
+              m_r = np.zeros_like(g, dtype=np.float32)
+              m_r[:trunc, ...] = 1.0
+          else:
+              m_r = np.ones_like(g, dtype=np.float32)
+
+          # F1/F2: clamp (when clampLimit provided)
+          HAS_CLAMP = clampLimit is not None
+          if HAS_CLAMP:
+              c = clampLimit
+              g_tilde = np.minimum(g.astype(np.float32), c)
+              u_tilde = np.clip(u.astype(np.float32), -c, c)
+              # masks: open interval (g<c, |u|<c)
+              m_g = (g.astype(np.float32) < c).astype(np.float32)
+              m_u = (np.abs(u.astype(np.float32)) < c).astype(np.float32)
+          else:
+              g_tilde = g.astype(np.float32)
+              u_tilde = u.astype(np.float32)
+              m_g = np.ones_like(g, dtype=np.float32)
+              m_u = np.ones_like(g, dtype=np.float32)
+
+          # F3: sigmoid
+          s = 1.0 / (1.0 + np.exp(-g_tilde))
+
+          # F4: silu
+          f = g_tilde * s   # silu(g_tilde)
+
+          # F6: TopK weight
+          if weight is not None:
+              w_t = weight   # shape (T, 1) or [B, S, 1], broadcasts to (T, H) or [B, S, H]
+          else:
+              w_t = np.ones_like(g, dtype=np.float32)
+
+          # Gradient: numerical rewrite silu' = s + f - f*s
+          silu_prime = s + f - f * s
+
+          gradOutput_fp32 = gradOutput.astype(np.float32)
+
+          # dg = gradOutput * silu'(g_tilde) * u_tilde * w_t * m_g * m_r
+          dg = gradOutput_fp32 * silu_prime * u_tilde * w_t * m_g * m_r
+
+          # du = gradOutput * silu(g_tilde) * w_t * m_u * m_r
+          du = gradOutput_fp32 * f * w_t * m_u * m_r
+
+          # gradWeight = Σ(gradOutput · yOrigin, axis=-1) — yOrigin required when weight provided
+          gradWt = None
+          if weight is not None:
+              gradWt = np.sum(gradOutput_fp32 * yOrigin.astype(np.float32), axis=-1, keepdims=True)
+
+          # Compose gradX
+          gradX = np.concatenate([dg, du], axis=-1)  # (T, 2H) or [B, S, 2H]
+
+          return gradX, gradWt
+
+numerical_tolerance:
+  per_dtype:
+    bfloat16:   {rtol: 2.0e-3, atol: 2.0e-3}   # gradX 双千分之一
+    float16:    {rtol: 1.0e-3, atol: 1.0e-3}
+    float32:    {rtol: 1.0e-4, atol: 1.0e-4}   # gradX FP32 / gradWeight FP32 双万分之一
+
+boundary_conditions:
+  - condition: "g == c (clamp boundary)"
+    behavior: "m_g = 0 (open interval, g<c required for gradient pass-through)"
+  - condition: "u == c or u == -c (clip boundary)"
+    behavior: "m_u = 0 (open interval, |u|<c required for gradient pass-through)"
+  - condition: "T == 0 (empty tensor)"
+    behavior: "All outputs are empty tensors, kernel not executed"
+  - condition: "clampLimit not provided"
+    behavior: "m_g ≡ 1, m_u ≡ 1; compile-time pruning via if constexpr(HAS_CLAMP)"
+
+extreme_inputs:
+  - description: "clampLimit == 0"
+    behavior: "All gate values clamped to ≤0, silu output ≤0, gradients approach 0; computed per formula, no short-circuit"
+  - description: "gradOutput == 0"
+    behavior: "gradX == 0, gradWeight == 0"
+  - description: "g_tilde → +∞ (large gate values)"
+    behavior: "silu' = s + f - f*s numerically stable (no ∞·0); f = g_tilde * s, s → 1"
+
+determinism:
+  required: conditional
+  bitwise_reproducible: false
+  notes: "When groupIndex provided: rows 0..trunc-1 deterministic, rows beyond trunc NOT guaranteed; without groupIndex: all rows deterministic. Default deterministic via workspace + two-stage reduce for gradWeight when num_block_h > 1; naturally deterministic when num_block_h == 1"
+
+numerical_stability:
+  techniques:
+    - name: "silu_prime_rewrite"
+      description: "silu'(g_tilde) = s + f - f*s instead of s*(1 + g_tilde*(1-s)), avoiding ∞·0 when g_tilde → +∞"
+      anti_pattern_id: "infinity_times_zero"
+    - name: "fp32_mask_comparison"
+      description: "CompareScalar for m_g, m_u, m_r must be done in FP32; BF16 comparison loses precision at boundary g≈c; open interval (< not ≤) requires exact comparison"
+      anti_pattern_id: "bf16_boundary_jitter"
+    - name: "fp32_accumulation"
+      description: "All intermediate gradient computation in FP32; Cast input/output to/from BF16/FP16 only at boundaries"
+      anti_pattern_id: "low_precision_accumulation"
