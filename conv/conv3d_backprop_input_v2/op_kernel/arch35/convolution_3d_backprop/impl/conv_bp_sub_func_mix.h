@@ -254,9 +254,9 @@ static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBl
     } else {
         self->ctx.headWi_ = curWiPos;
     }
-    int32_t leftBaseUseM = doubleBaseUseM - self->ctx.headWi_;
-    self->ctx.midHi_ = static_cast<uint32_t>(leftBaseUseM) / wiUsed;
-    self->ctx.tailWi_ = static_cast<uint32_t>(leftBaseUseM) - self->ctx.midHi_ * wiUsed;
+    uint32_t leftBaseUseM = doubleBaseUseM - self->ctx.headWi_;
+    self->ctx.midHi_ = leftBaseUseM / wiUsed;
+    self->ctx.tailWi_ = leftBaseUseM - self->ctx.midHi_ * wiUsed;
 }
 
 template <class Intf>
