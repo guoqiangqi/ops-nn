@@ -122,7 +122,7 @@ TEST_F(advance_step_test, test_advance_step_int_2)
 
     size_t inputTokenSize = num_seqs * (spec_num + 1) * sizeof(int64_t) + 1024;
     size_t sampledTokenSize = num_seqs * (spec_num + 1) * sizeof(int64_t) + 1024;
-    size_t blockTableSize = num_seqs * 1000 * sizeof(int64_t) + 1024;
+    size_t blockTableSize = num_seqs * 1000 * sizeof(int64_t) * 2;
     size_t acceptedNumSize = num_seqs * sizeof(int64_t) + 1024;
 
     uint8_t* input_tokens = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
