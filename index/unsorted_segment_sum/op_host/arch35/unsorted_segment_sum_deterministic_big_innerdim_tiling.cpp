@@ -37,7 +37,7 @@ bool UnsortedSegmentSumDeterministicBigInnerDimTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
-        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end()) {
+        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && innerDim_ > 100) {
         return true;
     }
     return false;
