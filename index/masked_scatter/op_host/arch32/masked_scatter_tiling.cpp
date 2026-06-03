@@ -223,9 +223,10 @@ ge::graphStatus MaskedScatterV1Tiling::SetOpTilingData(gert::TilingContext* cont
     SetTilingKeyMode(context);
     MaskedScatterV1TilingData* tilingData = context->GetTilingData<MaskedScatterV1TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    OP_CHECK_IF(
-        memset_s(tilingData, sizeof(MaskedScatterV1TilingData), 0, sizeof(MaskedScatterV1TilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    if (memset_s(tilingData, sizeof(MaskedScatterV1TilingData), 0, sizeof(MaskedScatterV1TilingData)) != EOK) {
+        OP_LOGE(context, "set tiling data error");
+        return ge::GRAPH_FAILED;
+    }
     tilingData->loopNum = loopNum;
     tilingData->remainNum = remainNum;
     tilingData->updatesLineNum = updatesLineNum;
@@ -244,15 +245,18 @@ ge::graphStatus MaskedScatterV1Tiling::RunKernelTiling(gert::TilingContext* cont
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        (CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "input shape check failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (CheckOpInputDtype(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "dtype is invalid"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (SetOpTilingData(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "set optiling failed"), return ge::GRAPH_FAILED);
+    if (CheckOpInputShape(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "input shape check failed!");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOpInputDtype(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "dtype is invalid");
+        return ge::GRAPH_FAILED;
+    }
+    if (SetOpTilingData(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "set optiling failed");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
