@@ -222,7 +222,20 @@ int main(int argc, char* argv[])
         std::cout << "device id arg: " << argv[1] << std::endl;
     }
 
+    // Optional second CLI arg selects dtype: fp32 | fp16 | bf16 (default fp32)
     DataType inDtype = DT_FLOAT;
+    if (argc > 2) {
+        std::string dtArg(argv[2]);
+        if (dtArg == "fp16") {
+            inDtype = DT_FLOAT16;
+        } else if (dtArg == "bf16") {
+            inDtype = DT_BF16;
+        } else if (dtArg == "fp32") {
+            inDtype = DT_FLOAT;
+        } else {
+            std::cout << "unknown dtype arg '" << dtArg << "', falling back to fp32" << std::endl;
+        }
+    }
     std::cout << "input dtype: " << inDtype << std::endl;
 
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
