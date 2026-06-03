@@ -29,12 +29,33 @@ namespace l0op {
 
 OP_TYPE_REGISTER(IndexCheck);
 
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_INT64, op::DataType::DT_INT32};
+
+static bool IsAiCoreSupport(const aclTensorList* indices)
+{
+    for (size_t i = 0; i < indices->Size(); i++) {
+        if (!CheckType((*indices)[i]->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
+            OP_LOGW("Tensor indices not implemented for %s, should be in dtype support list %s.",
+                    op::ToString((*indices)[i]->GetDataType()).GetString(), 
+                    op::ToString(AICORE_DTYPE_SUPPORT_LIST).GetString());
+            return false;
+        }
+    }
+    return true;
+}
+
 void IndexCheck(
     const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
         OP_LOGD("IndexCheck only support ASCEND910B and ASCEND910_93, skip.");
+        return;
+    }
+
+    if (!IsAiCoreSupport(indices)) {
+        OP_LOGD("Unsupported dtype of indices in IndexCheck, skip.");
         return;
     }
 
