@@ -13,12 +13,12 @@
  * \brief IndexPut Aclnn file
  */
 #include "aclnn_index_put_impl.h"
-#include "index/index_put/op_host/op_api/index_put.h"
+#include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
-#include "index/index_put_with_sort_v2/op_api/index_put_with_sort_v2.h"
-#include "index/index_put_with_sort/op_host/op_api/index_put_with_sort.h"
+#include "index/common/op_api/index_put_with_sort_v2.h"
+#include "index/common/op_api/index_put_with_sort.h"
 #include "index/index_check/op_api/index_check.h"
 #include "level0/sort.h"
 #include "aclnn_kernels/transpose.h"
@@ -1267,12 +1267,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
             indicesTensors.emplace_back(curIndicesTensor);
         }
         aclTensorList *IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(), indicesSize);
+        CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
         FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
         for (size_t i = 0; i < selfRef->GetViewShape().GetDimNum(); i++) {
             boundsVec.emplace_back(selfRef->GetViewShape().GetDim(i));
         }
         aclIntArray *boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
         const aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+        CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
     }
   }

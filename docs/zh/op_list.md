@@ -6,6 +6,7 @@
 >
 > - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
+> - **V版本演进说明**：部分算子存在多个V版本，使用时选择最高V版本即可（高版本算子已兼容低版本算子的所有能力）。
 
 项目提供的所有算子分类和算子列表如下：
 
@@ -1468,6 +1469,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/data_format_dim_map/README.md">data_format_dim_map</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据源数据格式和目标数据格式的维度映射关系，将输入的维度索引转换为目标格式下的对应维度索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding/README.md">embedding</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2199,6 +2210,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/kl_div_target_loss_grad/README.md">kl_div_target_loss_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>进行KL散度的target反向计算。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/l1_loss_grad/README.md">l1_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2585,7 +2606,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对张量x进行旋转变换，再执行对称动态量化。</td>
+    <td>对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类）。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2829,6 +2850,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/bn_infer_grad/README.md">bn_infer_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算BatchNorm在推理模式（training=False）下输入数据关于损失函数的梯度，等价于PyTorch batch_norm_backward(..., training=false, ...) 中 grad_input 的子计算。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/bn_training_reduce/README.md">bn_training_reduce</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -2866,6 +2897,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>DuaQuantizeAddLayerNorm是一个复杂的计算，结合了量化、加法和层归一化（Layer Normalization）的功能。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/euclidean_norm/README.md">euclidean_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>EuclideanNorm算子是欧几里得范数的实现。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3337,6 +3378,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现FusedEmaAdam融合优化器功能，结合了Adam优化器和指数移动平均（EMA）技术。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_proximal_adagrad/README.md">apply_proximal_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>结合Adagrad自适应学习率与FOBOS（Forward-Backward Splitting）Proximal近端算法的优化器，基于梯度平方累加器自适应调整学习率，并通过软阈值（L1正则化）与缩放（L2正则化）对模型参数进行原地更新。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -3837,6 +3888,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加group_mx_quant操作，实现输入x的Swiglu操作后-1轴和-2轴同时量化计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/swiglu_backward_mx_quant_with_dual_axis/README.md">swiglu_backward_mx_quant_with_dual_axis</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>在SwiGlu激活的反向梯度计算函数后添加group_mx_quant操作，实现输入x的Swiglu反向梯度操作后-1轴和-2轴同时量化计算，支持FP8量化输出。</td>
   </tr>
   <tr>
     <td>quant</td>

@@ -581,18 +581,18 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
 }
 
 ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
-{ 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
-        if (tilingSelect_ == TilingCalcSelect::ALL) { 
-            tilingSelect_ = TilingCalcSelect::BASE; 
-        } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
-            OP_LOGE(args_.opName, "weightNz doesn't support this tiling select yet."); 
-            return ge::GRAPH_FAILED; 
-        } 
-    } 
-
-    return ge::GRAPH_SUCCESS; 
-} 
+{
+    bool isNZNZ = args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ;
+    if (isNZNZ && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) {
+        if (tilingSelect_ == TilingCalcSelect::ALL) {
+            tilingSelect_ = TilingCalcSelect::BASE;
+        } else if (tilingSelect_ != TilingCalcSelect::BASE) {
+            OP_LOGE(args_.opName, "weightNz doesn't support this tiling select yet.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 void MatmulV3BaseTiling::CalL1Tiling()
 {
@@ -2336,6 +2336,10 @@ void MatmulV3BaseTiling::IsGmToL1ByShape()
         bMatrix = args_.isBTrans ? args_.nValue : args_.kValue;
     }
     if (!args_.hasBias && aMatrix <= SHAPE_LIMIT && bMatrix <= SHAPE_LIMIT) {
+        if (disableMixNd2nz && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+            OP_LOGD(args_.opName, "The shape is not capable for SINGLE_CORE_SPLIT_K_GM_TO_L1");
+            return;
+        }
         tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(0);
         if (runInfo_.stepM == STEP_NUM_3 && args_.hasBias){
             tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(L1_BIAS_SIZE);
