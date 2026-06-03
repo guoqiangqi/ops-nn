@@ -1146,9 +1146,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     ComputeV2Parts(v2Part, repeatsElem);
     ComputeV2Parts(v2PartTail, tailRepeatsElem);
 
-    UB_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
-    UB_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
-    UB_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
     CAL_INDEXT hInput = tilingData_.hInput;
     CAL_INDEXT wInput = tilingData_.wInput;
     uint16_t highAxisActual = highAxisActual_;
@@ -1434,9 +1434,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     ComputeV2Parts(v2Part, repeatsElem);
     ComputeV2Parts(v2PartTail, tailRepeatsElem);
 
-    UB_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
-    UB_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
-    UB_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
+    CAL_INDEXT left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padLeft;
+    CAL_INDEXT hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padTop;
+    CAL_INDEXT dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padFront;
     CAL_INDEXT hInput = tilingData_.hInput;
     CAL_INDEXT wInput = tilingData_.wInput;
     uint16_t highAxisActual = highAxisActual_;
