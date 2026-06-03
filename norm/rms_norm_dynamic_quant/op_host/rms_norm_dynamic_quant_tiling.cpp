@@ -160,7 +160,7 @@ void RmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(RmsN
 bool RmsNormDynamicQuantTilingHelper::DoTiling()
 {
     OP_CHECK_IF(
-        (nullptr == context_), OP_LOGE("AddRmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."),
+        (nullptr == context_), OP_LOGE("RmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."),
         return false);
     OP_CHECK_IF(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo falied, return false"), return false);
     OP_CHECK_IF(
@@ -246,7 +246,7 @@ bool RmsNormDynamicQuantTilingHelper::ValidateBaseParameters()
     return true;
 }
 
-ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList)
+static ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList)
 {
     for (const auto& supportedDtype : supportDtypeList) {
         if (supportedDtype == srcDtype) {
@@ -458,10 +458,10 @@ bool RmsNormDynamicQuantTilingHelper::CheckUbSliceDTiling()
     return true;
 }
 
-ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
+ge::graphStatus Tiling4RmsNormDynamicQuant(gert::TilingContext* context)
 {
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuant");
+    OP_CHECK_IF(nullptr == context, OP_LOGE("RmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
+    OP_LOGI(context->GetNodeName(), "Enter Tiling4RmsNormDynamicQuant");
     auto colShape = context->GetInputShape(GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, colShape);
     auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
@@ -481,10 +481,10 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4AddRmsNormDynamicQuant(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepare4RmsNormDynamicQuant(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4AddRmsNormDynamicQuant.");
+    OP_CHECK_IF(nullptr == context, OP_LOGE("RmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4RmsNormDynamicQuant.");
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
 
@@ -554,7 +554,7 @@ bool RmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
 }
 
 IMPL_OP_OPTILING(RmsNormDynamicQuant)
-    .Tiling(Tiling4AddRmsNormDynamicQuant)
-    .TilingParse<RmsNormDynamicQuantCompileInfo>(TilingPrepare4AddRmsNormDynamicQuant);
+    .Tiling(Tiling4RmsNormDynamicQuant)
+    .TilingParse<RmsNormDynamicQuantCompileInfo>(TilingPrepare4RmsNormDynamicQuant);
 
 } // namespace optiling
