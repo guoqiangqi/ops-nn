@@ -54,6 +54,7 @@
 #endif
 
 using namespace ge;
+using namespace fe;
 using namespace ge::fusion;
 
 namespace ops {
