@@ -11,8 +11,8 @@
  * \file l2_loss.h
  * \brief
  */
-#ifndef _L2_LOSS_H
-#define _L2_LOSS_H
+#ifndef L2_LOSS_H
+#define L2_LOSS_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"

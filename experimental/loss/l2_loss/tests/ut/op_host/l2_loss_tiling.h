@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file l2_loss_tiling_def.h
+ * \file l2_loss_tiling.h
  * \brief
  */
 
-#ifndef L2_LOSS_TILING_DEF_H
-#define L2_LOSS_TILING_DEF_H
+#ifndef L2_LOSS_TILING_H
+#define L2_LOSS_TILING_H
 
 #include "register/tilingdata_base.h"
 
@@ -22,4 +22,4 @@ namespace optiling {
 struct L2LossCompileInfo {};
 } // namespace optiling
 
-#endif // L2_LOSS_TILING_DEF_H
+#endif // L2_LOSS_TILING_H
