@@ -32,14 +32,15 @@ struct L1TilingData {
 enum class L1TilingMode
 {
     DEFAULT = 0,
-    A_L1_FULL_LOAD
+    A_L1_FULL_LOAD,
+    STREAMK
 };
 
 class L1TilingDataCalculator {
 public:
     L1TilingDataCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-        uint64_t baseN, uint64_t baseK);
+        uint64_t baseN, uint64_t baseK, uint64_t singleCoreK = 0UL);
     virtual ~L1TilingDataCalculator() = default;
 
     bool Compute(L1TilingMode mode);
@@ -50,6 +51,7 @@ private:
     bool InitLeftL1Size();
     bool ComputeL1TilingDefault();
     bool ComputeL1TilingAL1FullLoad();
+    bool ComputeL1TilingStreamK();
     bool CalStepKs();
     bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const;
@@ -61,6 +63,7 @@ private:
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;
     uint64_t baseK_ = 0UL;
+    uint64_t singleCoreK_ = 0UL;
     uint64_t leftL1Size_ = 0UL;
     L1TilingData l1TilingData_;
 };
