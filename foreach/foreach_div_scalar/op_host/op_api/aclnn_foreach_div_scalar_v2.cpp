@@ -25,7 +25,7 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr const char* ACLNN_FOREACH_DIV_SCALAR_V2_NAME = "aclnnForeachDivScalarV2";
+static constexpr const char* FOREACH_DIV_SCALAR_V2_NAME = "ForeachDivScalarV2";
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                                     DataType::DT_FLOAT16,
@@ -50,15 +50,15 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[i]->GetStorageFormat())) {
-            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_FOREACH_DIV_SCALAR_V2_NAME, "self",
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(FOREACH_DIV_SCALAR_V2_NAME, "self",
                 op::ToString((*self)[i]->GetStorageFormat()).GetString(),
-                "ND, NCHW, NHWC, HWCN, NDHWC, NCDHW");
+                "The formats of self must be within the range ND, NCHW, NHWC, HWCN, NDHWC and NCDHW");
             return false;
         }
         if (IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE_FOR_INVALID_FORMAT(ACLNN_FOREACH_DIV_SCALAR_V2_NAME, "out",
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(FOREACH_DIV_SCALAR_V2_NAME, "out",
                 op::ToString((*out)[i]->GetStorageFormat()).GetString(),
-                "ND, NCHW, NHWC, HWCN, NDHWC, NCDHW");
+                "The formats of out must be within the range ND, NCHW, NHWC, HWCN, NDHWC and NCDHW");
             return false;
         }
     }

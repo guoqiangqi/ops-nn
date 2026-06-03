@@ -50,7 +50,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(this->inputDtype),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(),
-            "dtype must be in [DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT, DT_INT64]"),
+            "The dtype of x must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT and DT_INT64"),
         return ge::GRAPH_FAILED);
 
     auto thresholdDesc = tilingContext->GetInputDesc(1);
@@ -60,7 +60,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(thresholdDtype),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "threshold",
             ge::TypeUtils::DataTypeToSerialString(thresholdDtype).c_str(),
-            "dtype must be in [DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT, DT_INT64]"),
+            "The dtype of threshold must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT and DT_INT64"),
         return ge::GRAPH_FAILED);
 
     auto valueDesc = tilingContext->GetOptionalInputDesc(2);
@@ -70,7 +70,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
             !IsSupportedDtype(valueDtype),
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "value",
                 ge::TypeUtils::DataTypeToSerialString(valueDtype).c_str(),
-                "dtype must be in [DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT, DT_INT64]"),
+                "The dtype of value must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT and DT_INT64"),
             return ge::GRAPH_FAILED);
     }
 
@@ -83,11 +83,13 @@ ge::graphStatus ThresholdTiling::CalcOutputDtype()
     auto outputDesc = tilingContext->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
+    std::string reasonMsg = "The dtype of y must be the same as " +
+        ge::TypeUtils::DataTypeToSerialString(this->inputDtype) +" of x";
     OP_CHECK_IF(
         this->outputDtype != this->inputDtype,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
             ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
-            "dtype must be same as parameter x's dtype"),
+            reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -114,10 +116,11 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
+    std::string reasonMsg = "The shape of y must be equal to the shape of x";
     OP_CHECK_IF(
         inputXShape != outputYShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "x, y", "x_shape, y_shape",
-            "shapes of parameter x and parameter y must be the same"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "y", "y_shape",
+            reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -137,11 +140,7 @@ ge::graphStatus ThresholdTiling::RunTiling()
         {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
     };
     auto it = dtypeToTplMap.find(this->inputDtype);
-    OP_CHECK_IF(it == dtypeToTplMap.end(), OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(),
-            "dtype not found in dtypeToTplMap"), return ge::GRAPH_FAILED);
-    dType = it->second;
-
+    dType = it != dtypeToTplMap.end() ? it->second : TPL_DEFAULT;
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (dType == TPL_BF16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
@@ -167,7 +166,7 @@ ge::graphStatus ThresholdTiling::RunTiling()
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(),
-            "fp16, bf16, fp32, int64, int32, uint8 and int8");
+            "The dtype of x must be within the range fp16, bf16, fp32, int64, int32, uint8 and int8");
         return ge::GRAPH_FAILED;
     }
 
