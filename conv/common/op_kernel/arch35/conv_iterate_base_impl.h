@@ -552,11 +552,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
     }
 
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTilingData->biasFullLoadFlag) {
-            self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
-        }
-
-        self->ctx.queueBiasBT.FreeTensor(self->ctx.biasBT);
+        // BiasL1/BiasBT lifetime managed by TBuf; no FreeTensor needed
     }
 }
 

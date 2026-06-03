@@ -218,10 +218,10 @@ public:
         GlobalTensor<typename ConvDataType::ScaleT> scale1gm;
         GlobalTensor<typename ConvDataType::ReluWeightT> reluWeightGM;
         GlobalTensor<typename ConvDataType::ReluWeightT> reluWeight1GM;
-        TQue<QuePosition::A1, 1> queueBiasL1;       // BiasL1
-        TQue<QuePosition::A1, 1> queueScaleL1;      // ScaleL1
+        TBuf<QuePosition::A1> biasL1Buf; // BiasL1
+        TQue<QuePosition::A1, 1> queueScaleL1; // ScaleL1
         TQue<QuePosition::A1, 1> queueReluWeightL1; // ReluWeightL1
-        TQue<TPosition::C2, 1> queueBiasBT;         // BT
+        TBuf<TPosition::C2> biasBTBuf; // BT
         TQue<QuePosition::CO1, 1> queueCL0;
         TBuf<TPosition::A2> al0Buf;
         TBuf<TPosition::B2> bl0Buf;
