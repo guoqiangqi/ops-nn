@@ -196,6 +196,10 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     }
     EsTensorHolder bias;
     EsTensorHolder defaultOffsetW;
+    if (hasBias) {
+        //创建bias的输入节点
+        bias = builder.CreateInput(static_cast<int64_t>(BIAS_INDEX));
+    }
     auto conv3dTransposeV2 = Conv3DTransposeV2(
         inputSize, x, finalFilter, bias, defaultOffsetW,
         conv3dBpAttr.strides, conv3dBpAttr.pads,
