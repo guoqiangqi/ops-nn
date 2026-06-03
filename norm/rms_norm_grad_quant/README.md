@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：RmsNormGrad是用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度的算子。Quant算子则是在尾轴上按blocksize分组进行量化的算子。RmsNormGradQuant算子将两个算子融合，RmsNormGrad计算完dx后输出给到Quant算子，减少搬入搬出操作。
+- 接口功能：RmsNormGrad是用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度的算子。RmsNormGradQuant算子将RmsNormGrad和Quantize两个算子融合，RmsNormGrad计算完dx后进行quant计算，减少搬入搬出操作。
 - 算子公式：
   $$
   dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})},  \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
@@ -125,7 +125,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>divMode（bool）</td>
+      <td>divModeOptional（bool）</td>
       <td>输入</td>
       <td>公式中决定量化公式是否使用除法的参数，数据类型为bool。</td>
       <td><ul><li>支持True和False, 默认为True</li></td>
