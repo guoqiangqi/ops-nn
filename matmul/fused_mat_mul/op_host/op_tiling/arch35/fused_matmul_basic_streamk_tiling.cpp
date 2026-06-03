@@ -38,7 +38,10 @@ bool FusedMatMulStreamKTiling::IsCapable()
 }
 
 bool FusedMatMulBatchStreamKTiling::IsCapable()
-{
+{   
+    if (!IsFusedMatMulBmmShape(context_)) {
+        return false;
+    }
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
