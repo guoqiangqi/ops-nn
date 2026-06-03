@@ -179,7 +179,7 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if(self->IsEmpty() || index->IsEmpty()){
+    if(self->IsEmpty()){
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
