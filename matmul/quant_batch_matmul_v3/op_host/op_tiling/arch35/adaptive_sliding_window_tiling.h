@@ -82,7 +82,7 @@ protected:
     void CalcBlockWindowInfo();
     virtual bool CalL1Tiling() = 0;
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
-    bool AnalyseSlidingWinInfo();
+    virtual bool AnalyseSlidingWinInfo();
     void SetBf16Compat();
     virtual void SetTilingData();
     uint32_t CalUsedCoreNum();
