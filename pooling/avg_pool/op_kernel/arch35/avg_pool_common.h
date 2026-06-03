@@ -648,7 +648,7 @@ __simd_vf__ inline void NHWCGenScatterIndexVf(uint32_t wIn, uint32_t wInDstElms,
 template <typename U, bool SingleRow>
 __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    NHWCGenScatterIndexVf(wIn, wInDstElms, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
+    NHWCGenScatterIndexVf<U, SingleRow>(wIn, wInDstElms, channels, (__ubuf__ U*)indexLocal.GetPhyAddr());
 }
 
 template <typename U>
