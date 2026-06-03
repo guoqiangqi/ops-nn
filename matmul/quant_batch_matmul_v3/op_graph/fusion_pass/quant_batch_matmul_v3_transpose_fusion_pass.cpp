@@ -53,6 +53,7 @@
 #include "ge/fusion/graph_fuse_inspector_utils.h"
 #define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
 #endif
+#endif
 
 using namespace ge;
 using namespace ge::fusion;
