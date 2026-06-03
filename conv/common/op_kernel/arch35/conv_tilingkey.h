@@ -69,6 +69,10 @@ namespace ConvKey {
 #define CONV_ONE_BATCH 1
 
 #define CONV_NOT_SMALL_WEIGHT 0
+
+#define CONV_NOT_SMALL_KERNEL 0
+#define CONV_SMALL_KERNEL 1
+
 #define CONV_FULLLOAD_KL1_NL0 1
 #define CONV_WEIGHT_SMALLER_THAN_BL0 2
 
@@ -180,7 +184,7 @@ ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                           
 ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
-    CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
+    CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
 ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_GROUP_TYPE_NORMAL_CONV)
 
@@ -190,9 +194,25 @@ ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                           
 ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
     CONV_WEIGHT_TILING_FULLLOAD_BL1),                                                                                \
 ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
-    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+    CONV_L1_PINGPONG_ALL_CLOSE, CONV_L1_PINGPONG_AL1_OPEN, CONV_L1_PINGPONG_ALL_OPEN),                               \
 ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_L0_PINGPONG_BL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),                                                           \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
+ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_GROUP_TYPE_NORMAL_CONV)
+
+#define CONV_COMMON_ABL1_FULLLOAD_OTHER_SEL()                                                                        \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_FULLLOAD_AL1),                                                                                  \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_OTHER),                                                                                       \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_AL1_OPEN),                                                                                      \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_ALL_OPEN),                                                                                      \
 ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
