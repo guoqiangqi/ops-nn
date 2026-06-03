@@ -30,13 +30,14 @@ constexpr uint64_t SMALL_N_BASE_M_LARGE = 1024UL;
 constexpr uint64_t SMALL_N_BASE_M_MEDIUM = 512UL;
 constexpr uint64_t SMALL_N_BASE_M_SMALL = 256UL;
 constexpr uint64_t ADD_MUL_SMALL_N_LIMIT = 32UL;
+constexpr uint64_t ADD_MUL_K_LIMIT = 4096UL;
 constexpr uint64_t ADD_MUL_BASE_M_LARGE = 1024UL;
 constexpr uint64_t ADD_MUL_BASE_M_SMALL = 512UL;
 
 inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
     if(opType == "add" || opType == "mul"){
-        return args.nValue <= ADD_MUL_SMALL_N_LIMIT;
+        return args.nValue <= ADD_MUL_SMALL_N_LIMIT && args.kValue <= ADD_MUL_K_LIMIT;
     }
     return args.nValue < SMALL_N_LIMIT;
 }
