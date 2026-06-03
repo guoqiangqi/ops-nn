@@ -15,7 +15,6 @@
 
 #include "threshold_v2_tiling_arch35.h"
 #include "log/log.h"
-#include "log/error_code.h"
 #include "platform/platform_info.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_dag.h"
