@@ -214,9 +214,15 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(static_cast<int32_t>(usedCoreNum));
 
-    // TilingKey always MODE_0, DTYPE_X handles dtype dispatch
+    // TilingKey 按 dtype 三分支，与 huber_loss_grad 对齐
     uint64_t tilingKey = 0;
-    tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
+    if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_FLOAT32);
+    } else if (dataType == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_FLOAT16);
+    } else {
+        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_BF16);
+    }
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
