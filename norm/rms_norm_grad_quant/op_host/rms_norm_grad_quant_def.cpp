@@ -25,12 +25,12 @@ static const std::vector<ge::DataType> dyDataType950 = {
     ge::DT_BF16
 };
 static const std::vector<ge::DataType> dxDataType950 = {
-    ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
-    ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
-    ge::DT_HIFLOAT8,
     ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,
     ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,
-    ge::DT_INT8
+    ge::DT_INT8,
+    ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
+    ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
+    ge::DT_HIFLOAT8
 };
 static const std::vector<ge::DataType> rstdDataType950 = {
     ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
