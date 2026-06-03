@@ -253,8 +253,8 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
         } else {
             convOps->conv.IterateAll(convOps->outputGm[groupIter * outputOneGroupSize]);
         }
-        convOps->conv.End();
     }
+    convOps->conv.End();
 }
 
 template <class CONV, class CONV_TILING>
@@ -455,8 +455,8 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
         } else {
             convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize]);
         }
-        convOps->conv.End();
     }
+    convOps->conv.End();
 }
 
 template <class CONV, class CONV_TILING>
