@@ -22,6 +22,8 @@ static constexpr uint32_t LNV3_MINIMAL_WORKSPACE = 32;
 static constexpr int64_t LNV3_NUM_TWO = 2;
 static constexpr int64_t LNV3_BLOCK_SIZE = 32;
 static constexpr int64_t LNV3_B32_ALIGN_NUM = LNV3_BLOCK_SIZE / sizeof(float);
+static constexpr int64_t LNV3_ROW_THRESHOLD = 4096;
+static constexpr int64_t LNV3_COL_THRESHOLD = 8192;
 
 int64_t LayerNormV3RegBaseNormNotEqualParamsTiling::GetUBCanUseSize()
 {
@@ -53,7 +55,7 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::CanFitInBuffer(int64_t curAxisN
     int64_t rowWeight = GetRowWeight(isFullB);
 
     return curAxisNum * static_cast<int64_t>(commonParams.rowAlign) * rowWeight <=
-           ubCanUseSize - (LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER + 1) * curAxisNumAlign * sizeof(float);
+           ubCanUseSize - LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER * curAxisNumAlign;
 }
 
 bool LayerNormV3RegBaseNormNotEqualParamsTiling::IsCapable()
@@ -64,6 +66,11 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::IsCapable()
 
     if (static_cast<int64_t>(commonParams.rowAlign) >
         LNV3_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LNV3_NUM_TWO) {
+        return false;
+    }
+
+    // tile size is not large enough
+    if (commonParams.colSize >= LNV3_ROW_THRESHOLD && commonParams.rowAlign >= LNV3_COL_THRESHOLD) {
         return false;
     }
 
@@ -97,7 +104,7 @@ uint64_t LayerNormV3RegBaseNormNotEqualParamsTiling::GetTilingKey() const
 
 static inline int64_t CeilDiv(int64_t a, int64_t b)
 {
-    return b == 0 ? a : (a + b - 1) / b;
+    return (a + b - 1) / b;
 }
 
 static inline int64_t AlignB32(int64_t val)
@@ -113,12 +120,11 @@ void LayerNormV3RegBaseNormNotEqualParamsTiling::SetBasicTilingParams()
     td_.set_a(commonParams.colSize);
     td_.set_r(commonParams.rowSize);
     td_.set_rAlign(commonParams.rowAlign);
-    td_.set_gammaBetaRAlign(commonParams.gammaBetaRAlign);
     td_.set_b(commonParams.paramsToNormSize);
     td_.set_r1(commonParams.normToParamsSize);
 }
 
-bool LayerNormV3RegBaseNormNotEqualParamsTiling::UpdateTiling()
+bool LayerNormV3RegBaseNormNotEqualParamsTiling::UpdataTiling()
 {
     if (!CanFitInBuffer(1, false)) {
         return false;   // 终止当前模板，走非全载模板
@@ -161,7 +167,7 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::ComputeTiling()
         isFullB = true;
     } else if (b != 1 && ubFactor < b) {
         // begin_norm_axis > begin_params_axis 且 b 不能全载，则重新计算 tiling
-        return UpdateTiling();
+        return UpdataTiling();
     }
     return true;
 }

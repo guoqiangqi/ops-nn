@@ -114,15 +114,15 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
         beginParamsAxis < 0 ? beginParamsAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginParamsAxis;
 
     for (size_t index = 0; index < gammaShape.GetDimNum(); index++) {
-        int64_t paramsAxis = index + beginParamsAxis;
-        if (!isIndexValid(xShape, paramsAxis)) {
+        int64_t Axis = index + beginParamsAxis;
+        if (!isIndexValid(xShape, Axis)) {
             std::string reasonMsg = 
                 "The value of attribute begin_params_axis depends on the number of shape axes of input x";
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
                 std::to_string(beginParamsAxis).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
-        int64_t inputDim = xShape.GetDim(paramsAxis);
+        int64_t inputDim = xShape.GetDim(Axis);
         int64_t gammaDim = gammaShape.GetDim(index);
         if (gammaDim != inputDim) {
             std::string shapeMsg = ToString(gammaShape) + " and " + ToString(xShape);
@@ -295,6 +295,8 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     const int64_t* beginParamsAxisPtr = attrs->GetInt(INPUT_IDX_GAMMA);
     int64_t beginParamsAxis = (beginParamsAxisPtr == nullptr) ? 0 : *beginParamsAxisPtr;
     const float* epsilonPtr = attrs->GetFloat(INPUT_IDX_BETA);
+    int64_t leftBound = std::min(beginNormAxis, beginParamsAxis);
+    int64_t rightBound = std::max(beginNormAxis, beginParamsAxis);
 
     std::string opType(context_->GetNodeType());
     commonParams.isV1 = opType == "LayerNorm";

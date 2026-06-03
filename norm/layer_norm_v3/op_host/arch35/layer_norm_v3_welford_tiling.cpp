@@ -32,11 +32,9 @@ bool LayerNormV3WelfordTiling::IsCapable()
         return false;
     }
 
-    if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 || static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
+    if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 && static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
         return false;
     }
-    
-    return true;
 }
 
 ge::graphStatus LayerNormV3WelfordTiling::DoOpTiling()

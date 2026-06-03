@@ -54,7 +54,7 @@ bool LayerNormV3RegBaseTwoPassTiling::IsCapable()
     }
 
     int64_t betaElemSize = FP32_BYTE;
-    if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 || static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
+    if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 && static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
         return false;
     }
 
