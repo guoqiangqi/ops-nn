@@ -49,7 +49,7 @@
 
 // #if defined(__has_include)
 // #if __has_include("ge/fusion/pass/graph_fuse_inspector_utils.h")
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 // #define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
 // #endif
 
