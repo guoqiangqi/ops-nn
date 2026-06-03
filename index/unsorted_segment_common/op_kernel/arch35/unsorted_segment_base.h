@@ -130,7 +130,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Co
     }
 }
 
-template <typename TX, typename Index, uint8_t Mode>
+template <typename TX, typename Index, typename SimtGatherFunc>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void SimtGatherValue(
     __ubuf__ TX* midResPtr, __ubuf__ TX* xUbLocalPtr, __ubuf__ Index* indexUb, const uint32_t outputOuterDimSize,
     const uint32_t innerDimSize, const uint32_t needIndexOneUb, const uint32_t outputOffset)
@@ -146,12 +146,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Si
                 TX midResP = midResPtr[midBaseOffset + midResOffSet + threadIdx.x];
                 TX xUbLocalRes = xUbLocalPtr[xUbLocalOffSet + threadIdx.x];
                 midResPtr[midBaseOffset + midResOffSet + threadIdx.x] = midResP < xUbLocalRes ? midResP : xUbLocalRes;
+            } else if constexpr (Mode == 1) {
+                TX midResP = midResPtr[midBaseOffset + midResOffSet + threadIdx.x];
+                TX xUbLocalRes = xUbLocalPtr[xUbLocalOffSet + threadIdx.x];
+                midResPtr[midBaseOffset + midResOffSet + threadIdx.x] = midResP > xUbLocalRes ? midResP : xUbLocalRes;
             }
         }
     }
 }
 
-template <typename TX, typename Index, typename COM_T, uint8_t Mode>
+template <typename TX, typename Index, typename COM_T, typename SimtAtomicFunc>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeSegment(
     __gm__ TX* xGm, __gm__ Index* segmentIdsGm, __gm__ TX* outputGm, const uint32_t blockNums, const COM_T inputLength,
     const COM_T innerDimSize, const uint64_t outputOuterDimSize, const COM_T magic, const COM_T shift)
@@ -167,11 +171,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Si
         const uint64_t outputIndex = outputSegmentIndex * innerDimSize + segmentOffset;
         if constexpr (Mode == 0) {
             asc_atomic_min(outputGm + outputIndex, xGm[inputIndex]);
+        } else if constexpr (Mode == 1) {
+            asc_atomic_max(outputGm + outputIndex, xGm[inputIndex]);
         }
     }
 }
 
-template <typename TX, typename Index, uint8_t Mode>
+template <typename TX, typename Index, typename SimtGatherFunc, typename SimtAtomicFunc, typename InitValueType>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void SegmentReduceSortSimt(
     __ubuf__ TX* inputAddr, __ubuf__ uint32_t* sortedOriginIndexAddr, __ubuf__ Index* sortedAddr,
     __ubuf__ uint32_t* cumSumAddr, __gm__ TX* outputAddr, int32_t uniqueIndexNum, uint32_t lastDim,
@@ -193,12 +199,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Se
             }
             int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
             asc_atomic_min(outputAddr + gmDstOffset, result);
+        } else if constexpr (Mode == 1) {
+            TX result = GetDtypeMin<TX>();
+            for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
+                int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
+                TX inputRes = inputAddr[srcOffset];
+                result = result > inputRes ? result : inputRes;
+            }
+            int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
+            asc_atomic_max(outputAddr + gmDstOffset, result);
         }
     }
     return;
 }
 
-template <typename T, uint8_t Mode>
+template <typename T, typename GmInitFunc>
 __aicore__ inline void InitGm(GM_ADDR output, uint64_t totalNum)
 {
     uint64_t initPerCore = (totalNum + GetBlockNum() - 1) / GetBlockNum();
@@ -212,9 +227,7 @@ __aicore__ inline void InitGm(GM_ADDR output, uint64_t totalNum)
     AscendC::GlobalTensor<T> yGmInit;
     yGmInit.SetGlobalBuffer((__gm__ T*)output + GetBlockIdx() * initPerCore);
     if (GetBlockIdx() < coreNum) {
-        if constexpr (Mode == 0) {
-            InitGlobalMemory(yGmInit, initCoreReal, GetDtypeMax<T>());
-        }
+        GmInitFunc()(yGmInit, initCoreReal);
     }
     SyncAll();
 }
