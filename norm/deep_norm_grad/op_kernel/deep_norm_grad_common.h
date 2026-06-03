@@ -366,7 +366,7 @@ public:
             }
             PipeBarrier<PIPE_ALL>();
             for (uint32_t idx = 0; idx < loopNum; idx++) {
-                uint32_t curOffset = idx * maxCopyLenth;
+                uint64_t curOffset = static_cast<uint64_t>(idx) * maxCopyLenth;
                 DataCopy(outputPdGammaGm[curOffset], dbeta, maxCopyLenth);
                 DataCopy(outputPdBetaGm[curOffset], dbeta, maxCopyLenth);
             }
@@ -374,11 +374,11 @@ public:
                 if (loopNum >= 1) {
                     uint32_t rollbackTail = maxCopyLenth + tail;
                     Duplicate(dbeta, 0.0f, this->BlockAlign(rollbackTail, FLOAT_BLOCK_ELEM));
-                    SafeDataCopy(outputPdGammaGm[maxCopyLenth * (loopNum - 1)], dbeta, rollbackTail);
-                    SafeDataCopy(outputPdBetaGm[maxCopyLenth * (loopNum - 1)], dbeta, rollbackTail);
+                    SafeDataCopy(outputPdGammaGm[static_cast<uint64_t>(maxCopyLenth) * (loopNum - 1)], dbeta, rollbackTail);
+                    SafeDataCopy(outputPdBetaGm[static_cast<uint64_t>(maxCopyLenth) * (loopNum - 1)], dbeta, rollbackTail);
                 } else {
-                    DataCopy(outputPdGammaGm[maxCopyLenth * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
-                    DataCopy(outputPdBetaGm[maxCopyLenth * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
+                    DataCopy(outputPdGammaGm[static_cast<uint64_t>(maxCopyLenth) * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
+                    DataCopy(outputPdBetaGm[static_cast<uint64_t>(maxCopyLenth) * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
                 }
             }
             PipeBarrier<PIPE_ALL>();
@@ -396,7 +396,7 @@ __aicore__ inline uint32_t RoundUp(uint32_t x, uint32_t blockElem)
 
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(
-    const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint32_t offset, bool is_float,
+    const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint64_t offset, bool is_float,
     const uint16_t blockCount)
 {
 #if __CCE_AICORE__ == 220
@@ -408,7 +408,7 @@ __aicore__ inline void DataCopyCustom(
     int32_t tail = processElem % blockNumel;
     int32_t blkLength = blockNum * blockNumel;
     for (uint32_t idx = 0; idx < blockCount; idx++) {
-        uint32_t curOffset = offset + idx * processElem;
+        uint64_t curOffset = offset + static_cast<uint64_t>(idx) * processElem;
         if (blockNum == 0) {
             break;
         }
@@ -433,7 +433,7 @@ __aicore__ inline void DataCopyCustom(
 
 __aicore__ inline void DataCopyAutomicAdd(
     GlobalTensor<float> dstTensor, const LocalTensor<float> srcTensor, const uint32_t processElem,
-    const uint32_t offset, const uint16_t blockCount)
+    const uint64_t offset, const uint16_t blockCount)
 {
 #if __CCE_AICORE__ == 220
     DataCopyParams dataCopyParamsND{blockCount, (uint16_t)(processElem * sizeof(float)), 0, 0};
