@@ -182,7 +182,7 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     auto builder = EsGraphBuilder("replacement");
 
     auto [inputSize, x, filter, bias] = builder.CreateInputs<CONV3D_TRANSPOSE_INPUT_NUM>();
-    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(filter, FILTER_INDEX, input2Desc);
+    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, input2Desc);
 
     bool needTranspose = CheckTransposeNeeded();
     EsTensorHolder finalFilter = filter;
@@ -195,7 +195,7 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
         finalFilter = transFilter;
     }
 
-    auto defaultOffsetW = builder.CreateVector(DEFAULT_OFFSET_W_VALUE);
+    EsTensorHolder defaultOffsetW;
     auto conv3dTransposeV2 = Conv3DTransposeV2(
         inputSize, x, finalFilter, bias, defaultOffsetW,
         conv3dBpAttr.strides, conv3dBpAttr.pads,
