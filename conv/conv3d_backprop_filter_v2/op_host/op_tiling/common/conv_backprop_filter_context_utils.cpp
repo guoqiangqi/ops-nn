@@ -747,19 +747,44 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
 bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    // dilation 已经是原始值，不再累加 output_padding
-    int64_t do_expect = (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b -
-                         runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
-                            runInfoV2.stride_d +
-                        1;
-    int64_t ho_expect = (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d -
-                         runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
-                            runInfoV2.stride_h +
-                        1;
-    int64_t wo_expect = (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r -
-                         runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
-                            runInfoV2.stride_w +
-                        1;
+    // 检查是否是转置卷积（output_padding 非零表示转置卷积）
+    bool isTransposed = (runInfoV2.output_padding.output_padding_d != 0 ||
+                         runInfoV2.output_padding.output_padding_h != 0 ||
+                         runInfoV2.output_padding.output_padding_w != 0);
+
+    int64_t do_expect, ho_expect, wo_expect;
+
+    if (isTransposed) {
+        // 转置卷积反向传播：input 和 outBackprop 角色互换
+        // 使用转置卷积的输出尺寸公式
+        // output = stride * (input - 1) + output_padding + dilation * (kernel - 1) + 1 - 2 * padding
+        do_expect = runInfoV2.stride_d * (static_cast<int64_t>(runInfoV2.di) - 1) +
+                    runInfoV2.output_padding.output_padding_d +
+                    runInfoV2.dilation_d * (runInfoV2.kd - 1) + 1 -
+                    runInfoV2.pad_f - runInfoV2.pad_b;
+        ho_expect = runInfoV2.stride_h * (static_cast<int64_t>(runInfoV2.hi) - 1) +
+                    runInfoV2.output_padding.output_padding_h +
+                    runInfoV2.dilation_h * (runInfoV2.kh - 1) + 1 -
+                    runInfoV2.pad_u - runInfoV2.pad_d;
+        wo_expect = runInfoV2.stride_w * (static_cast<int64_t>(runInfoV2.wi) - 1) +
+                    runInfoV2.output_padding.output_padding_w +
+                    runInfoV2.dilation_w * (runInfoV2.kw - 1) + 1 -
+                    runInfoV2.pad_l - runInfoV2.pad_r;
+    } else {
+        // 普通卷积：使用标准公式
+        do_expect = (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b -
+                     runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
+                        runInfoV2.stride_d +
+                    1;
+        ho_expect = (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d -
+                     runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
+                        runInfoV2.stride_h +
+                    1;
+        wo_expect = (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r -
+                     runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
+                        runInfoV2.stride_w +
+                    1;
+    }
     OP_CHECK_IF(do_expect != runInfoV2.dout,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     op_name, "out_backprop_d", std::to_string(runInfoV2.dout),
