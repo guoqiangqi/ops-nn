@@ -46,12 +46,12 @@
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
-#include "version/ge-compiler_version.h"
 
-// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-// #include "external/ge/fusion/pass/graph_fuse_inspector_utils.h"
-// #endif
+#if defined(__has_include)
+#if __has_include("ge/fusion/pass/graph_fuse_inspector_utils.h")
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
+#endif
 
 using namespace ge;
 using namespace ge::fusion;
@@ -82,8 +82,8 @@ struct PlatformSupport {
     bool supportMmadS8S4 = false;
 };
 
-bool enableReshapeEqualTrans;
-bool isDynamic;
+bool enableReshapeEqualTrans = true;
+bool isDynamic = false;
 
 bool IsType(const GNodePtr& node, const char* type)
 {
@@ -484,8 +484,31 @@ bool SetTransposeAttr(GNode& node, const char* attrName)
     return true;
 }
 
-Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass,
-    bool& changed)
+bool CanFuseTransposePattern(const std::vector<GNode>& nodesBeforeFuse)
+{
+#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
+    AscendString failedReason;
+    if (!GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason)) {
+        OP_LOGW(PASS_NAME, "Cannot fuse QuantBatchMatmulV3 transpose pattern, reason: %s",
+            failedReason.GetString() == nullptr ? "" : failedReason.GetString());
+        return false;
+    }
+#endif
+    return true;
+}
+
+void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3, bool limitPass)
+{
+#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
+    CustomPassContext passContext;
+    passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+    }
+#endif
+}
+
+Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass)
 {
     if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3) || !CheckNodeDtype(nodeQuantBmmv3) ||
         !CheckNodeShape(nodeQuantBmmv3)) {
@@ -538,14 +561,9 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     addNodeToRemove(nodeTransX1Scale);
     addNodeToRemove(nodeTransX2Scale);
 
-// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-//     AscendString failedReason;
-//     if (!GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason)) {
-//         OP_LOGW(PASS_NAME, "Cannot fuse QuantBatchMatmulV3 transpose pattern, reason: %s",
-//             failedReason.GetString() == nullptr ? "" : failedReason.GetString());
-//         return SUCCESS;
-//     }
-// #endif
+    if (!CanFuseTransposePattern(nodesBeforeFuse)) {
+        return SUCCESS;
+    }
 
     if (nodeTransX1 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
         return FAILED;
@@ -559,21 +577,13 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return FAILED;
     }
-//记录融合结果，新接口，为保证兼容性添加编译宏。
-// #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000)
-//     CustomPassContext passContext;
-//     passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
-//     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
-//         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
-//     }
-// #endif
+    ReportTransposeFusion(nodesBeforeFuse, nodeQuantBmmv3, limitPass);
     for (const auto& nodeToRemove : nodesToRemove) {
         if (!RemoveNode(graph, nodeToRemove)) {
             return FAILED;
         }
     }
 
-    changed = true;
     return SUCCESS;
 }
 
@@ -584,10 +594,6 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
         OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Graph is null or invalid, skip fusion pass.");
         return SUCCESS;
     }
-    // 每次pass运行前重置全局状态，随后根据平台和当前节点shape更新。
-    enableReshapeEqualTrans = true;
-    isDynamic = false;
-
     // 只缓存QuantBatchMatmulV3节点，避免融合删除Transpose节点后继续访问失效GNode。
     std::vector<GNode> nodeQuantBmmv3List;
     for (auto& node : graph->GetDirectNode()) {
@@ -601,9 +607,8 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
     }
 
     auto platformSupport = GetPlatformSupport();
-    bool changed = false;
     for (auto& nodeQuantBmmv3 : nodeQuantBmmv3List) {
-        auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass, changed);
+        auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass);
         if (status != SUCCESS) {
             return status;
         }
