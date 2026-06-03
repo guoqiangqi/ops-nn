@@ -43,6 +43,7 @@ bool UnsortedSegmentSumDeterministicBigInnerDimTiling::IsCapable()
     return false;
 }
 
+
 int64_t UnsortedSegmentSumDeterministicBigInnerDimTiling::FindMaxColsInUb()
 {
     ubSize_ -= NUMBER_THREE * ubBlockSize_;

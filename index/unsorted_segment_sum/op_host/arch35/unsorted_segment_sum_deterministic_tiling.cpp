@@ -38,6 +38,7 @@ static const std::map<ge::DataType, uint32_t> indexTypeMap = {
     {ge::DT_INT64, 200},
 };
 
+
 static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 bool UnsortedSegmentSumDetermTiling::IsCapable()
