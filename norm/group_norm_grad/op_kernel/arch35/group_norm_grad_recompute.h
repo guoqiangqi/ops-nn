@@ -205,10 +205,8 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
             MaskReg pregLoop = UpdateMask<float>(sreg0);
             LoadTwoTensorForDtypeT<T>(ubXMain, ubXFold, vregXM, vregXF, pregMain, pregLoop, i * sregvl, i * sregvl);
             LoadTwoTensorForDtypeT<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop, i * sregvl, i * sregvl);
-            Mul(vregXM, vregXM, vregDyM, pregMain);
             Mul(vregXF, vregXF, vregDyF, pregLoop);
-            // add Quotient add remainder
-            Add(vregXM, vregXM, vregXF, pregMain);
+            MulDstAdd(vregXM, vregDyM, vregXF, pregMain);
             Add(vregDyM, vregDyM, vregDyF, pregMain);
             ReduceSum(vregDgamma, vregXM, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
@@ -225,11 +223,9 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
                 ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop, overLapLoopTimes * sregvl,
                 overLapLoopTimes * sregvl);
             Mul(vregXM, vregXM, vregDyM, pregMain);
-            Mul(vregXF, vregXF, vregDyF, pregLoop);
-            // add Quotient add remainder
-            Add(tempX, vregXM, vregXF, pregLoop);
+            MulDstAdd(vregXF, vregDyF, vregXM, pregLoop);
             Add(tempDy, vregDyM, vregDyF, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXM, tempX, pregLoop);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXM, vregXF, pregLoop);
             Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDyM, tempDy, pregLoop);
             ReduceSum(vregDgamma, vregXM, pregMain);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -464,8 +460,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(
             LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * sregvl);
             LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * sregvl);
             Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, dyMulScalar, preg);
-            Add(vregX, vregX, vregDy, preg);
+            Axpy(vregX, vregDy, dyMulScalar, preg);
             Adds(vregX, vregX, C3, preg);
             StoreOneTensorForDtypeT<T>(ubDst, vregX, preg, i * sregvl);
         }
