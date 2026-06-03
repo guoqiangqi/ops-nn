@@ -59,7 +59,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context, int64_t &
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT8, ge::DT_INT32, ge::DT_INT64};
+        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT8, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -117,8 +117,9 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     int64_t bufferCoefficient = 8;
     if (dataType == ge::DT_FLOAT16) {
         bufferCoefficient = 4;
-    } else if (dataType == ge::DT_BF16) {
-        bufferCoefficient = 8;
+    } else if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) {
+        // BF16/INT16 使用 FLOAT 中间类型，需要更大缓冲
+        bufferCoefficient = 12;
     } else if (dataType == ge::DT_INT8) {
         bufferCoefficient = 4;
     } else if (dataType == ge::DT_INT64) {
