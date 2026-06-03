@@ -160,7 +160,7 @@ __aicore__ inline void CalcKernelSizeCore(const PoolParamsForDim& paramsInfo, in
 }
 
 template <typename T>
-__aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     MicroAPI::RegTensor<T> v0;
@@ -174,7 +174,7 @@ __aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                   uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
                                   uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch,
                                   uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
@@ -199,7 +199,7 @@ __aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     uint16_t srcBatchStride, uint16_t srcRowStride,
                                                     uint16_t dstBatchStride, uint16_t dstRowStride,
                                                     uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
@@ -228,7 +228,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     MicroAPI::RegTensor<U> index, uint32_t srcBatchStride,
                                                     uint32_t srcRowStride, uint32_t dstBatchStride,
                                                     uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
@@ -265,7 +265,7 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAd
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1)
 {
     RegDstT vd1;
@@ -289,7 +289,7 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -333,7 +333,7 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                             uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                             uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -360,7 +360,7 @@ __aicore__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                             uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                             uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -409,7 +409,7 @@ __aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
+__simd_callee__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __local_mem__ M* srcLocalAddr,
                                            uint16_t kH, uint16_t kW, U rowStrideInUb, 
                                            uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
 {
@@ -423,7 +423,7 @@ __aicore__ inline void AvgPoolSingleChannel(__local_mem__ M* dstLocalAddr, __loc
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__simd_callee__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, float32_t divisor, MicroAPI::MaskReg& pMask, uint16_t channels = 1) {
     if constexpr(sizeof(T) == TWO) {
         AvgPoolB16Impl<T, U, NO_DIV>(res, srcAddr, index, kH, kW, rowStrideInub, divisor, pMask, channels);
@@ -433,7 +433,7 @@ __aicore__ inline void AvgPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, Micro
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                      MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopH,
                                      uint16_t loopW, U oneLoopStrideH, U oneLoopStrideW, U rowStrideInub,
                                      uint16_t oneLoopElements, uint16_t tailLoopElements, U halfLoopOut0,
@@ -478,7 +478,7 @@ __aicore__ inline void AvgPoolSplitW(__local_mem__ Z* dstLocalAddr, __local_mem_
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                      MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
                                      uint16_t loopH, U oneChannelElements, U rowStrideInub, U oneLoopStride,
                                      uint16_t oneLoopElements, uint16_t tailLoopElements,  U halfLoopOut0,
@@ -522,7 +522,7 @@ __aicore__ inline void AvgPoolSplitH(__local_mem__ Z* dstLocalAddr, __local_mem_
 }
 
 template <typename T, typename U, typename Z, bool NO_DIV=false>
-__aicore__ inline void AvgPoolSplitBatch(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
+__simd_callee__ inline void AvgPoolSplitBatch(__local_mem__ Z* dstLocalAddr, __local_mem__ T* srcAddr,
                                          MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
                                          U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
                                          uint16_t tailLoopElements,  U halfLoopOut0, U halfLoopOut1,
@@ -595,7 +595,7 @@ __simd_vf__ inline void GenScatterIndexVf(uint32_t wIn, uint32_t wInDst, __ubuf_
 template <typename U, bool SingleRow>
 __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTensor<U>& indexLocal)
 {
-    GenScatterIndexVf(wIn, wInDst, (__ubuf__ U*)indexLocal.GetPhyAddr());
+    GenScatterIndexVf<U, SingleRow>(wIn, wInDst, (__ubuf__ U*)indexLocal.GetPhyAddr());
 }
 
 template <typename U, bool SingleRow>
@@ -1202,7 +1202,10 @@ __simd_callee__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_
         }
     }
     MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);
-}(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
+}
+
+template <typename T, bool CHANNEL_BROADACAST=false>
+__simd_callee__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
 {
     constexpr uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
     uint16_t onceRepeatBatch = oneRegNum / (batchElement * channel);
@@ -1258,7 +1261,7 @@ __simd_callee__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_
 }
 
 template <typename T, bool CHANNEL_BROADACAST=false>
-__aicore__ inline void AvgPoolDivMultiBatch(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1) {
+__simd_callee__ inline void AvgPoolDivMultiBatch(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1) {
     uint32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
     if (batchElement * channel > oneVL) {
         AvgPoolDivBatchV1<T, CHANNEL_BROADACAST>(dstAddr, srcAddr, divAddr, batchNum, batchElement, channel);
@@ -1297,13 +1300,13 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __local_mem__ f
 }
 
 template <typename T>
-__aicore__ inline void DuplicateReg(MicroAPI::RegTensor<T>& reg, MicroAPI::MaskReg mask)
+__simd_callee__ inline void DuplicateReg(MicroAPI::RegTensor<T>& reg, MicroAPI::MaskReg mask)
 {
     MicroAPI::Duplicate(reg, 0, mask);
 }
 
 template <typename T>
-__aicore__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     MicroAPI::RegTensor<T> v0;
@@ -1317,7 +1320,7 @@ __aicore__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_
 }
 
 template <typename T>
-__aicore__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
@@ -1332,7 +1335,7 @@ __aicore__ inline void MergeAvgParaRes(MicroAPI::RegTensor<T>& res, __local_mem_
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
     MicroAPI::UnalignReg u0;
     auto srcAddr = (__local_mem__ T*)(input) + offset;
@@ -1341,7 +1344,7 @@ __aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& 
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
+__simd_callee__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::VL1>();
@@ -1353,7 +1356,7 @@ __aicore__ inline void MergeSumRes(RegDstT& res, const __local_mem__ T* dstLocal
 }
 
 template <bool MaskMergeMode, typename T, typename U>
-__aicore__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __local_mem__ T* srcAddr,
+__simd_callee__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __local_mem__ T* srcAddr,
     MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<T> vd1;
@@ -1540,7 +1543,7 @@ __aicore__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor
 }
 
 template <typename T, typename Z>
-__aicore__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTensor<Z>& sum, float32_t divisor)
+__simd_callee__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTensor<Z>& sum, float32_t divisor)
 {
     MicroAPI::RegTensor<Z> divisorReg;
     uint32_t scalar = 1;
