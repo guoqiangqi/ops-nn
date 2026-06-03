@@ -124,6 +124,9 @@ struct BasicAPICubeTiling {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t scaleKL1 = 0;
+    uint32_t singleCoreK = 0;
+    uint32_t kL1 = 0;
+    uint32_t usedCoreNum = 0;
     uint16_t stepKa = 0;
     uint16_t stepKb = 0;
     uint16_t scaleFactorA = 0;
@@ -144,4 +147,3 @@ struct QuantBatchMatmulV3BasicAPITilingData {
 };
 #pragma pack(pop)
 } // namespace DequantBmm
-

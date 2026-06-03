@@ -105,7 +105,8 @@ ASCENDC_TPL_SEL(
             TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI)),
 #endif
     ASCENDC_TPL_ARGS_SEL(       // kernel type {0, 1} * ATRANS {0, 1} * BTRANS {0, 1}
-#ifdef IS_A4W4I
+#if defined(IS_A4W4I) || \
+    (defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT8_E8M0) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
 #else
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
@@ -119,4 +120,3 @@ ASCENDC_TPL_SEL(
             TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI))
 );
 } // namespace QuantBatchMatmulV3_Arch35_TilingKey
-
