@@ -56,8 +56,6 @@ private:
         int64_t alignedLen);
     __aicore__ inline int64_t Compute(int64_t inputOffset, int64_t updatesStart);
     __aicore__ inline int64_t GetDtypeBytesSize();
-    __aicore__ inline void WaitMte2ToS();
-    __aicore__ inline void WaitSToMte3();
 
     AscendC::GlobalTensor<DTYPE> xGm_;
     AscendC::GlobalTensor<int8_t> maskGm_;
@@ -91,22 +89,6 @@ template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::GetDtypeBytesSize()
 {
     return sizeof(DTYPE);
-}
-
-template <typename DTYPE>
-__aicore__ inline void MaskedScatter<DTYPE>::WaitMte2ToS()
-{
-    event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(event);
-    WaitFlag<HardEvent::MTE2_S>(event);
-}
-
-template <typename DTYPE>
-__aicore__ inline void MaskedScatter<DTYPE>::WaitSToMte3()
-{
-    event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-    SetFlag<HardEvent::S_MTE3>(event);
-    WaitFlag<HardEvent::S_MTE3>(event);
 }
 
 template <typename DTYPE>
@@ -274,12 +256,12 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::Compute(int64_t inputOffset, int
     }
     int64_t burstUpdates = CeilDiv(numRemainUpdates, numElemPerBlock_);
 
-    AscendC::LocalTensor<DTYPE> xUb = inQueueX_.AllocTensor<DTYPE>();
+    AscendC::LocalTensor<DTYPE> yUb = outQueueY_.AllocTensor<DTYPE>();
     AscendC::DataCopyExtParams xParams{1, static_cast<uint32_t>(burstX * numElemPerBlock_ * dtypeBytesSize_), 0, 0, 0};
     AscendC::DataCopyPadExtParams<DTYPE> xPadParams{true, 0, 0, 0};
-    AscendC::DataCopyPad(xUb, xGm_[inputOffset], xParams, xPadParams);
-    inQueueX_.EnQue(xUb);
-    xUb = inQueueX_.DeQue<DTYPE>();
+    AscendC::DataCopyPad(yUb, xGm_[inputOffset], xParams, xPadParams);
+    outQueueY_.EnQue(yUb);
+    yUb = outQueueY_.DeQue<DTYPE>();
 
     AscendC::LocalTensor<int8_t> maskUb = inQueueMask_.AllocTensor<int8_t>();
     AscendC::DataCopyExtParams maskParams{1, static_cast<uint32_t>(burstMask * BYTES_PER_BLOCK), 0, 0, 0};
@@ -288,7 +270,6 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::Compute(int64_t inputOffset, int
     inQueueMask_.EnQue(maskUb);
     maskUb = inQueueMask_.DeQue<int8_t>();
 
-    AscendC::LocalTensor<DTYPE> yUb = outQueueY_.AllocTensor<DTYPE>();
     int64_t updatesOffsetUb = 0;
     if (numRemainUpdates > 0) {
         AscendC::LocalTensor<DTYPE> updatesUb = inQueueUpdates_.AllocTensor<DTYPE>();
@@ -305,29 +286,27 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::Compute(int64_t inputOffset, int
         AscendC::DataCopyPad(updatesUb, updatesGm_[updatesStart - updatesBackOffset], updatesParams, updatesPadParams);
         inQueueUpdates_.EnQue(updatesUb);
         updatesUb = inQueueUpdates_.DeQue<DTYPE>();
-        WaitMte2ToS();
+        AscendC::PipeBarrier<PIPE_MTE2>();
 
         for (int64_t offset = 0; offset < numElemPerInput; offset++) {
             if (maskUb.GetValue(offset) != 0 && updatesOffsetUb < numRemainUpdates) {
                 yUb.SetValue(offset, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
                 updatesOffsetUb++;
-            } else {
-                yUb.SetValue(offset, xUb.GetValue(offset));
             }
         }
         inQueueUpdates_.FreeTensor(updatesUb);
     } else {
-        WaitMte2ToS();
-        for (int64_t offset = 0; offset < numElemPerInput; offset++) {
-            yUb.SetValue(offset, xUb.GetValue(offset));
-        }
+        AscendC::PipeBarrier<PIPE_MTE2>();
     }
     updatesStart += updatesOffsetUb;
-    WaitSToMte3();
+
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    outQueueY_.EnQue(yUb);
+    yUb = outQueueY_.DeQue<DTYPE>();
     AscendC::DataCopyExtParams yParams{1, static_cast<uint32_t>(burstX * numElemPerBlock_ * dtypeBytesSize_), 0, 0, 0};
     AscendC::DataCopyPad(yGm_[inputOffset], yUb, yParams);
     outQueueY_.FreeTensor(yUb);
-    inQueueX_.FreeTensor(xUb);
     inQueueMask_.FreeTensor(maskUb);
 
     return updatesStart;
