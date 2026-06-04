@@ -30,10 +30,12 @@ static constexpr int64_t GATHER_THRES = 32;
 static constexpr int64_t MOV_ALIGN_THRES = 128;
 
 template <typename T>
-__simd_vf__ inline void VfComputeSum(__ubuf__ T* xLocalAddr, __ubuf__ float* sumLocalAddr,
+__simd_vf__ inline void VfComputeSum(__ubuf__ T* xLocalAddrParam, __ubuf__ float* sumLocalAddrParam,
     uint32_t dataCount, uint16_t repeatTimes)
 {
     constexpr uint16_t repeatElm = static_cast<uint16_t>(Ops::Base::GetVRegSize() / sizeof(float));
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocalAddrParam;
+    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocalAddrParam;
     MicroAPI::RegTensor<T> in;
     MicroAPI::RegTensor<float> inFp32;
     MicroAPI::RegTensor<float> sum;
@@ -53,17 +55,20 @@ __simd_vf__ inline void VfComputeSum(__ubuf__ T* xLocalAddr, __ubuf__ float* sum
 }
 
 template <typename T>
-__simd_vf__ inline void VfInitOutLocal(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+__simd_vf__ inline void VfInitOutLocal(__ubuf__ T* addrParam, uint32_t num, uint16_t repeatTimes)
 {
+    __local_mem__ T* addr = (__local_mem__ T*)addrParam;
     CustomDuplicate<T>(addr, num, repeatTimes);
 }
 
 template <typename T, bool MERGE, bool IS_LAST_LOOP>
-__simd_vf__ inline void VfComputeSingleNorm(__ubuf__ T* xLocalAddr, __ubuf__ T* dstLocalAddr,
+__simd_vf__ inline void VfComputeSingleNorm(__ubuf__ T* xLocalAddrParam, __ubuf__ T* dstLocalAddrParam,
     uint32_t dataCount, uint16_t repeatTimes, uint16_t loopNum, uint32_t padNum,
     uint32_t channelStride, float mulsFactor)
 {
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocalAddrParam;
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)dstLocalAddrParam;
     MicroAPI::RegTensor<T> vd0;
     MicroAPI::RegTensor<T> res;
     AscendC::MicroAPI::UnalignReg u0;
@@ -92,12 +97,15 @@ __simd_vf__ inline void VfComputeSingleNorm(__ubuf__ T* xLocalAddr, __ubuf__ T* 
 }
 
 template <typename T, bool MERGE, bool IS_LAST_LOOP>
-__simd_vf__ inline void VfComputeSingleNormForAvgNotFp32(__ubuf__ T* xLocalAddr,
-    __ubuf__ float* sumLocalAddr, __ubuf__ T* dstLocalAddr,
+__simd_vf__ inline void VfComputeSingleNormForAvgNotFp32(__ubuf__ T* xLocalAddrParam,
+    __ubuf__ float* sumLocalAddrParam, __ubuf__ T* dstLocalAddrParam,
     uint32_t dataCount, uint16_t repeatTimes, uint16_t loopNum, uint32_t padNum,
     uint32_t channelStride, float mulsFactor)
 {
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocalAddrParam;
+    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocalAddrParam;
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)dstLocalAddrParam;
     MicroAPI::RegTensor<T> in;
     MicroAPI::RegTensor<float> inFp32;
     MicroAPI::RegTensor<float> resFp32;
@@ -134,12 +142,15 @@ __simd_vf__ inline void VfComputeSingleNormForAvgNotFp32(__ubuf__ T* xLocalAddr,
 }
 
 template <typename T, bool MERGE, bool IS_LAST_LOOP>
-__simd_vf__ inline void VfComputeSingleWithGatherForAvgNotFp32(__ubuf__ T* xLocalAddr,
-    __ubuf__ T* dstLocalAddr, __ubuf__ float* sumLocalAddr,
+__simd_vf__ inline void VfComputeSingleWithGatherForAvgNotFp32(__ubuf__ T* xLocalAddrParam,
+    __ubuf__ T* dstLocalAddrParam, __ubuf__ float* sumLocalAddrParam,
     uint32_t dataCount, uint16_t repeatTimes, uint16_t tailLoop,
     uint32_t channelStride, uint16_t loopNum, float mulsFactor)
 {
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocalAddrParam;
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)dstLocalAddrParam;
+    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocalAddrParam;
     MicroAPI::RegTensor<float> res;
     MicroAPI::RegTensor<T> in;
     MicroAPI::RegTensor<float> inFp32;
@@ -191,12 +202,14 @@ __simd_vf__ inline void VfComputeSingleWithGatherForAvgNotFp32(__ubuf__ T* xLoca
 }
 
 template <typename T, bool MERGE, bool IS_LAST_LOOP>
-__simd_vf__ inline void VfComputeSingleWithGather(__ubuf__ T* xLocalAddr, __ubuf__ T* dstLocalAddr,
+__simd_vf__ inline void VfComputeSingleWithGather(__ubuf__ T* xLocalAddrParam, __ubuf__ T* dstLocalAddrParam,
     uint32_t dataCount, uint16_t repeatTimes, uint16_t tailLoop,
     uint32_t channelStride, uint16_t loopNum, float mulsFactor)
 {
     using U = typename IndexTypeGet<T>::type;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocalAddrParam;
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)dstLocalAddrParam;
     using regType = typename VciTypeGet<U>::type;
     MicroAPI::RegTensor<T> res;
     MicroAPI::RegTensor<U> v0;
