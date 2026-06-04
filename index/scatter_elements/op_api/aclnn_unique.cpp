@@ -85,10 +85,6 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut) 
 static bool CheckShapeValid(const aclTensor* self, bool returnInverse, const aclTensor* inverseOut) {
   // self的数据维度不能超过8
   OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
-  // self与inverseOut的shape必须保持一致
-  if (returnInverse) {
-    OP_CHECK_SHAPE_NOT_EQUAL(self, inverseOut, return false);
-  }
   return true;
 }
 
