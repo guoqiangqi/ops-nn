@@ -13,8 +13,8 @@
  * \brief tiling data struct
  */
 
-#ifndef __ELU_V2_TILLING_DATA_H__
-#define __ELU_V2_TILLING_DATA_H__
+#ifndef __ELU_V2_TILING_DATA_H__
+#define __ELU_V2_TILING_DATA_H__
 
 struct EluV2TilingData {
     uint32_t bigCoreDataNum;
