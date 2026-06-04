@@ -77,17 +77,17 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
 
     // 默认策略: 先按照B0, B1把UB切满
     int64_t b1FactorMax = Ops::Base::CeilDiv(fusedB1Len_, aTileBase_);
-    int64_t b1Inner = factorMax <= b1FactorMax ? factorMax : b1FactorMax;
+    int64_t b1Inner = std::min(factorMax, b1FactorMax);
     int64_t b1Outer = Ops::Base::CeilDiv(fusedB1Len_, b1Inner * aTileBase_);
 
     factorMax = factorMax / b1Inner;
     int64_t b0FactorMax = fusedB0Len_;
-    int64_t b0Inner = factorMax <= b0FactorMax ? factorMax : b0FactorMax;
+    int64_t b0Inner = std::min(factorMax, b0FactorMax);
     int64_t b0Outer = Ops::Base::CeilDiv(fusedB0Len_, b0Inner);
 
     factorMax = factorMax / b0Inner;
     int64_t aFactorMax = fusedALen_;
-    aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
+    aInner = std::min(factorMax, aFactorMax);
     int64_t maxAInnerByUb = aicoreParams_.ubSize / DOUBLE_BUFFER /
                             (BIG_SHAPE_NUM * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
                              SMALL_SHAPE_NUM * FLOAT32_BYTES);
