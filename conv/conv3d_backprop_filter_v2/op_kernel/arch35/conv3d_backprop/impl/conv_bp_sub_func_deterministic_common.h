@@ -433,21 +433,63 @@ static __aicore__ inline void DataCopyPadBaseNUndividedForNDHWC(
     LoopModeParams loopParams;
     DataCopyExtParams ub2GmParams;
     uint64_t shiftBaseN = ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE);
-    loopParams.loop2Size = 1;
+    loopParams.loop2Size = self->ctx.tiling_->dk;
     loopParams.loop1Size = cutMNSize.curMSize;
     loopParams.loop1SrcStride = BLOCK_CUBE * srcStride * DST_DTYPE_BYTES;
     loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.dhwK_ * DST_DTYPE_BYTES;
+    loopParams.loop2SrcStride = cutMNSize.curNSize * DST_DTYPE_BYTES;
+    loopParams.loop2DstStride = self->ctx.hwK_ * self->ctx.tiling_->cin1G * DST_DTYPE_BYTES;
     ub2GmParams.blockLen = self->ctx.singleShapeCin_ * DST_DTYPE_BYTES;
     ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES;
     ub2GmParams.srcStride = (BLOCK_CUBE - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES >> 5;
     ub2GmParams.blockCount = srcStride;
     uint64_t coutIdx = static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
                        static_cast<uint64_t>(cutMNSize.usedMSize);
-    uint64_t dstOffset = coutIdx * self->ctx.hwK_ * self->ctx.tiling_->cin1G +
+    uint64_t dstOffset = coutIdx * self->ctx.dhwK_ * self->ctx.tiling_->cin1G +
                          wkCnt * self->ctx.tiling_->cin1G * self->ctx.curNL0Idx_ +
                          static_cast<uint64_t>(cutMNSize.usedNSize) * self->ctx.tiling_->dk;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+}
+
+template <class Intf>
+static __aicore__ inline void DataCopyPadBaseNUndividedForDHWCN(
+    Intf* self, const GlobalTensor<typename Intf::DstT>& output, const uint32_t srcStride,
+    const CutDeterMinisticMNSize& cutMNSize)
+{
+    uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
+    uint64_t wkCnt = ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) < self->ctx.hwK_ ?
+                         ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) :
+                         self->ctx.hwK_;
+    LoopModeParams loopParams;
+    DataCopyExtParams ub2GmParams;
+    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride);
+    loopParams.loop2Size = self->ctx.tiling_->dk;
+    loopParams.loop1Size = srcStride;
+    loopParams.loop1SrcStride = baseCin * cutMNSize.curMSize * DST_DTYPE_BYTES;
+    loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.tiling_->cout * DST_DTYPE_BYTES;
+    loopParams.loop2SrcStride = cutMNSize.curNSize * DST_DTYPE_BYTES;
+    loopParams.loop2DstStride = self->ctx.hwK_ * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout * DST_DTYPE_BYTES;
+
+    uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
+    uint64_t tailNSize = cutMNSize.curMSize;
+    ub2GmParams.srcStride = 0;
+    ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
+    ub2GmParams.dstStride = (self->ctx.tiling_->cout - tailNSize) * DST_DTYPE_BYTES;
+    uint64_t tailN = shapeCin;
+    if (cutMNSize.isNTail) {
+        tailN = (self->ctx.singleShapeCin_ * srcStride - cutMNSize.usedNSize) / srcStride;
+    }
+    ub2GmParams.blockCount = tailN;
+    uint64_t coutIdx = static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
+                       static_cast<uint64_t>(cutMNSize.usedMSize);
+    uint64_t dstOffset = coutIdx +
+                         wkCnt * self->ctx.tiling_->cout * self->ctx.curNL0Idx_ +
+                         static_cast<uint64_t>(cutMNSize.usedNSize) / srcStride * self->ctx.tiling_->cout;
+    SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
+        output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
 
@@ -607,8 +649,10 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf *self, cons
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
         DataCopyPadBaseNUndivided(self, output, srcStride, cutMNSize);
-    } else  {
+    } else if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NDHWC) {
         DataCopyPadBaseNUndividedForNDHWC(self, output, srcStride, cutMNSize);
+    } else {
+        DataCopyPadBaseNUndividedForDHWCN(self, output, srcStride, cutMNSize);
     }
 }
 
@@ -829,7 +873,11 @@ static __aicore__ inline void UBRearrange2Gm(Intf *self, const GlobalTensor<type
     } else if ((self->ctx.tiling_->dk == 1 && hwNum < self->ctx.hwK_) || (self->ctx.tiling_->dk != 1)) {
         uint32_t srcStride = hwNum;
         if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::DHWCN) {
-            Rearrange2GmScatterDeterForDHWCN(self, srcStride, output, cutMNSize);
+            if (self->ctx.tiling_->dk == 1) {
+                Rearrange2GmScatterDeterForDHWCN(self, srcStride, output, cutMNSize);
+            } else {
+                Rearrange2GmScatterBaseNUndivided(self, srcStride, output, cutMNSize);
+            }
         } else {//NCDHW or NDHWC
             Rearrange2GmScatterBaseNUndivided(self, srcStride, output, cutMNSize);
         } 
