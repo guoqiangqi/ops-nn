@@ -78,6 +78,18 @@ extern "C" __global__ __aicore__ void foreach_add_list(
         ForeachOneScalarTernary<bfloat16_t, float, AddListFloatAdapter<float>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(5)) {
+        ForeachOneScalarTernary<int16_t, float, AddListFloatAdapter<float>> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(7)) {
+        ForeachOneScalarTernary<int8_t, half, AddListFloatAdapter<half>> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(8)) {
+        ForeachOneScalarTernary<uint8_t, half, AddListFloatAdapter<half>> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
 #endif
     }
 #endif
