@@ -1,13 +1,16 @@
 /**
  * @file softmax_cross_entropy_with_logits.cpp
- * @brief Host side implementation
+ * @brief Host side implementation: OpDef, InferShape, TilingFunc
+ * @copyright Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
  */
 #include "softmax_cross_entropy_with_logits_tiling.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "graph/utils/type_utils.h"
 
 namespace optiling {
 
+constexpr int64_t MAX_SUPPORT_DIMS_NUMS = 8;
 constexpr int64_t UB_SAFE_SIZE = 224 * 1024;
 
 class SoftmaxCrossEntropyWithLogits : public OpDef {
@@ -57,6 +60,10 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context) {
         return ge::GRAPH_SUCCESS;
     }
 
+    if (featuresDims.size() < 1 || featuresDims.size() > MAX_SUPPORT_DIMS_NUMS) {
+        return ge::GRAPH_FAILED;
+    }
+
     const ge::DataType featuresDtype = context->GetInputDesc(0)->GetDataType();
     const ge::DataType labelsDtype = context->GetInputDesc(1)->GetDataType();
     if (featuresDtype != labelsDtype) {
@@ -74,7 +81,7 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context) {
 }
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context) {
-    auto* tiling = context->GetTilingData<<SoftmaxCrossEntropyWithLogitsTilingData>();
+    auto* tiling = context->GetTilingData<SoftmaxCrossEntropyWithLogitsTilingData>();
     if (tiling == nullptr) {
         return ge::GRAPH_FAILED;
     }
