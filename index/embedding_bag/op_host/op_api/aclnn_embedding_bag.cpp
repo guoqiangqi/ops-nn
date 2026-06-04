@@ -98,26 +98,29 @@ static bool CheckDtypeValid(
 
     // 检查indices和offsets的数据类型是否有一个达到了INT32/INT64
     if (!CheckType(indices->GetDataType(), INT_DTYPE_LIST) && !CheckType(offsets->GetDataType(), INT_DTYPE_LIST)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "indices or offsets must has one dtype in [int32, int64], "
-            "but get indices dtype %s, offsets dtype %s.",
-            op::ToString(indices->GetDataType()).GetString(), op::ToString(offsets->GetDataType()).GetString());
+        std::string incorrectDtypes = "indices=" +
+            op::ToString(indices->GetDataType()).GetString() + std::string(", offsets=") +
+            op::ToString(offsets->GetDataType()).GetString();
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "aclnnEmbeddingBag", "indices, offsets", incorrectDtypes.c_str(),
+            "indices和offsets至少一个dtype必须在[int32, int64]内");
     }
 
     // 检查perSampleWeights的数据类型是否与weight相同
     if (perSampleWeights != nullptr && weight->GetDataType() != perSampleWeights->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "perSampleWeights dtype %s should be in same with weight dtype %s.",
-            op::ToString(perSampleWeights->GetDataType()).GetString(), op::ToString(output->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnEmbeddingBag", "perSampleWeights",
+            op::ToString(perSampleWeights->GetDataType()).GetString(),
+            "perSampleWeights dtype must equal weight dtype");
         return false;
     }
 
     // 检查weight和output的数据类型一致
     if (weight->GetDataType() != output->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "output dtype %s should be in same with weight dtype %s.",
-            op::ToString(output->GetDataType()).GetString(), op::ToString(weight->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnEmbeddingBag", "output",
+            op::ToString(output->GetDataType()).GetString(),
+            "output dtype must equal weight dtype");
         return false;
     }
 
@@ -217,17 +220,22 @@ static bool CheckShape(
 {   
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         if (modeStr != "sum" && perSampleWeights != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "per_sample_weights only supported with mode='sum'");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                "aclnnEmbeddingBag", "perSampleWeights", "unused",
+                "per_sample_weights only supported with mode='sum'");
             return false;
         }
     }
     
     if (perSampleWeights != nullptr &&
         indices->GetViewShape().GetShapeSize() != perSampleWeights->GetViewShape().GetShapeSize()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected indices->GetViewShape().GetShapeSize() == perSampleWeights"
-            "->GetViewShape().GetShapeSize() to be true, but got false");
+        std::string incorrectShapes = "indices_size=" +
+            std::to_string(indices->GetViewShape().GetShapeSize()) +
+            ", perSampleWeights_size=" +
+            std::to_string(perSampleWeights->GetViewShape().GetShapeSize());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnEmbeddingBag", "indices, perSampleWeights", incorrectShapes.c_str(),
+            "indices和perSampleWeights的shape size必须一致");
         return false;
     }
 
@@ -236,32 +244,36 @@ static bool CheckShape(
 
     if (offset2bag->GetViewShape().GetShapeSize() != 0 &&
         offset2bag->GetViewShape().GetShapeSize() != indices->GetViewShape().GetShapeSize()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "offset2bag shape size should be %ld,but got %ld.",
-            indices->GetViewShape().GetShapeSize(), offset2bag->GetViewShape().GetShapeSize());
+        OP_LOGE_FOR_INVALID_SHAPESIZE(
+            "aclnnEmbeddingBag", "offset2bag",
+            std::to_string(offset2bag->GetViewShape().GetShapeSize()).c_str(),
+            std::to_string(indices->GetViewShape().GetShapeSize()).c_str());
         return false;
     }   
 
     if (Ops::NN::AclnnUtil::IsRegbase()){
         if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0)) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "bagSize shape size should be %ld,but got %ld.",
-                offsets->GetViewShape().GetShapeSize(), bagSize->GetViewShape().GetShapeSize());
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                "aclnnEmbeddingBag", "bagSize",
+                std::to_string(bagSize->GetViewShape().GetShapeSize()).c_str(),
+                std::to_string(offsets->GetViewShape().GetDim(0)).c_str());
             return false;
         }  
     } else {
         if (includeLastOffset) {
             if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0) - 1) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "bagSize shape size should be %ld,but got %ld.",
-                    offsets->GetViewShape().GetShapeSize() - 1, bagSize->GetViewShape().GetShapeSize());
+                OP_LOGE_FOR_INVALID_SHAPESIZE(
+                    "aclnnEmbeddingBag", "bagSize",
+                    std::to_string(bagSize->GetViewShape().GetShapeSize()).c_str(),
+                    std::to_string(offsets->GetViewShape().GetDim(0) - 1).c_str());
                 return false;
             }
         } else {
             if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0)) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "bagSize shape size should be %ld, but got %ld.",
-                    offsets->GetViewShape().GetShapeSize(), bagSize->GetViewShape().GetShapeSize());
+                OP_LOGE_FOR_INVALID_SHAPESIZE(
+                    "aclnnEmbeddingBag", "bagSize",
+                    std::to_string(bagSize->GetViewShape().GetShapeSize()).c_str(),
+                    std::to_string(offsets->GetViewShape().GetDim(0)).c_str());
                 return false;
             }
         }
@@ -274,8 +286,10 @@ static bool CheckShape(
         if (!Ops::NN::AclnnUtil::IsRegbase()) {
             int64_t expectedSize = includeLastOffset ? offsets->GetViewShape().GetDim(0) - 1 : offsets->GetViewShape().GetDim(0);
             if (maxIndices->GetViewShape().GetShapeSize() != expectedSize) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxIndices shape size should be %ld, but got %ld.",expectedSize,
-                maxIndices->GetViewShape().GetShapeSize());
+                OP_LOGE_FOR_INVALID_SHAPESIZE(
+                    "aclnnEmbeddingBag", "maxIndices",
+                    std::to_string(maxIndices->GetViewShape().GetShapeSize()).c_str(),
+                    std::to_string(expectedSize).c_str());
                 return false;
             }
         }
