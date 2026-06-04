@@ -25,8 +25,6 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr const char* FOREACH_DIV_SCALAR_V2_NAME = "ForeachDivScalarV2";
-
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                                     DataType::DT_FLOAT16,
                                                                                     DataType::DT_BF16};
