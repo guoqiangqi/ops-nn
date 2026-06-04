@@ -108,7 +108,7 @@ public:
     {
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-        Duplicate(rstdLocal, (float)0.0, ROUND_UP(static_cast<uint32_t>(calc_row_num), NUM_PER_BLK_FP32));
+        Duplicate(rstdLocal, (float)0.0, static_cast<uint32_t>((calc_row_num + NUM_PER_BLK_FP32 - 1) / NUM_PER_BLK_FP32 * NUM_PER_BLK_FP32));
 #endif
 
         for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
@@ -220,9 +220,9 @@ private:
     __aicore__ inline void CopyOutRstd(uint64_t outer_progress, uint64_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
-        uint32_t copyRstdNumAlgin32 = ROUND_UP(static_cast<uint32_t>(num), NUM_PER_BLK_FP32);
+        uint32_t copyRstdNumAlgin32 = static_cast<uint32_t>((num + NUM_PER_BLK_FP32 - 1) / NUM_PER_BLK_FP32 * NUM_PER_BLK_FP32);
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-        DataCopyCustom<float>(rstdGm[outer_progress * row_factor], rstdLocal, static_cast<uint32_t>(num));
+        DataCopyCustom<float>(rstdGm[outer_progress * row_factor], rstdLocal, num);
 #else
         SetAtomicAdd<float>();
         DataCopy(rstdGm[outer_progress * row_factor], rstdLocal, copyRstdNumAlgin32);
