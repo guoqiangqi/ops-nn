@@ -194,15 +194,15 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     yTensorPtr_ = params.mmadParams.cGmAddr;
 
     isPertile_ = params.epilogueParams.groupSizeM == 1;
-    mmResPing_ = epilogueOp_.GetL0c2UbPingTensor();
-    mmResPong_ = epilogueOp_.GetL0c2UbPongTensor();
+    auto mmResPing = epilogueOp_.GetL0c2UbPingTensor();
+    auto mmResPong = epilogueOp_.GetL0c2UbPongTensor();
     mmadOp_.Init(
         TupleShape{
             static_cast<int64_t>(params.epilogueParams.baseM), static_cast<int64_t>(params.epilogueParams.baseN),
             static_cast<int64_t>(params.epilogueParams.baseK)},
         BlockShape{
             1UL, 1UL, static_cast<int64_t>(params.qbmmParams.kaL1), static_cast<int64_t>(params.qbmmParams.kbL1)},
-        &mmResPing_, &mmResPong_, params.qbmmParams.nBufferNum);
+        &mmResPing, &mmResPong, params.qbmmParams.nBufferNum);
     epilogueOp_.Init(&params.epilogueParams);
 
     Get<MNK_M>(problemShape_) = params.problemShape.m;
