@@ -257,8 +257,8 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     Reduction reduction;
     bool logTarget;
     OP_CHECK_IF(
-        ParseAttrs(context, reduction, logTarget) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ParseAttrs error"), return ge::GRAPH_FAILED);
+        ParseAttrs(context, reduction, logTarget) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ParseAttrs error"),
+        return ge::GRAPH_FAILED);
 
     // 5、获取WorkspaceSize信息
     OP_CHECK_IF(
