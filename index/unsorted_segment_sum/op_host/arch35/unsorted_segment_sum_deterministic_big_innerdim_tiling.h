@@ -20,25 +20,29 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(UnsortedSegmentSumDeterministicBigInnerDimTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, inputOuterDim);  
-TILING_DATA_FIELD_DEF(uint64_t, outputOuterDim); 
+TILING_DATA_FIELD_DEF(uint64_t, inputOuterDim);
+TILING_DATA_FIELD_DEF(uint64_t, outputOuterDim);
 TILING_DATA_FIELD_DEF(uint64_t, innerDim);
 TILING_DATA_FIELD_DEF(uint64_t, normalCoreProcessCols);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreProcessCols);
+TILING_DATA_FIELD_DEF(uint64_t, normalCoreProcessRows);
+TILING_DATA_FIELD_DEF(uint64_t, tailCoreProcessRows);
 TILING_DATA_FIELD_DEF(uint64_t, baseS);
 TILING_DATA_FIELD_DEF(uint64_t, baseA);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
+TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(uint32_t, coreDistributeMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum_8000, UnsortedSegmentSumDeterministicBigInnerDimTilingData);
 
-class UnsortedSegmentSumDeterministicBigInnerDimTiling : public UnsortedSegmentSumBaseTiling
-{
+class UnsortedSegmentSumDeterministicBigInnerDimTiling : public UnsortedSegmentSumBaseTiling {
 public:
-    explicit UnsortedSegmentSumDeterministicBigInnerDimTiling(gert::TilingContext* context) : UnsortedSegmentSumBaseTiling(context)
+    explicit UnsortedSegmentSumDeterministicBigInnerDimTiling(gert::TilingContext* context)
+        : UnsortedSegmentSumBaseTiling(context)
     {}
-    ~UnsortedSegmentSumDeterministicBigInnerDimTiling() override
-    {}
+    ~UnsortedSegmentSumDeterministicBigInnerDimTiling() override {}
+
 private:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
@@ -51,10 +55,13 @@ private:
 
     uint64_t normalCoreProcessCols_ = 0;
     uint64_t tailCoreProcessCols_ = 0;
+    uint64_t normalCoreProcessRows_ = 0;
+    uint64_t tailCoreProcessRows_ = 0;
     uint64_t baseS_ = 1;
     uint64_t baseA_ = 1;
     uint32_t sortSharedBufSize_ = 0;
     uint32_t col32BAlign_ = 0;
+    uint32_t coreDistributeMode_ = 0;
 
     UnsortedSegmentSumDeterministicBigInnerDimTilingData tilingData_;
 };

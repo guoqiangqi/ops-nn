@@ -48,10 +48,10 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
         determinsiticSupportType.find(dataType_) == determinsiticSupportType.end() || innerDim_ > 100) {
         return false;
     }
-    uint64_t saveUbSize = ubSize_;
+    uint64_t savedUbSize = ubSize_;
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb();
-    ubSize_ = saveUbSize;
+    ubSize_ = savedUbSize;
     return rowsNumInUB > 0;
 }
 
