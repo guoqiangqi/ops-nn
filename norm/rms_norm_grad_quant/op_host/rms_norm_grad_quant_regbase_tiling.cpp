@@ -501,14 +501,16 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
     } else {
         // UB二分累加
         isFullLoadDG_ = false;
-        // tilingKey_ += DG_SPLIT_KEY;
         computeModeDgamma_ = ComputeModeDgamma::WITH_LARGE_ROWS;
         // 反算一次UB能放下多少数据rows
         // 一行数据的buffer为(dy + x + dgamma + dgamma1) *64 + (binaryAddCache + rstd)
         maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * DGAMMA_VL_BUFFER_COUNT + TWO) * FLOAT_BYTE_SIZE);
-        rowsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(
             maxRowsNumDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %d.", maxRowsNumDG_),
+            return ge::GRAPH_FAILED);
+        rowsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
+        OP_CHECK_IF(
+            rowsPerUBDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The rowsPerUBDG_ size is invalid: %d.", rowsPerUBDG_),
             return ge::GRAPH_FAILED);
         totalBlockCountDG_ = (rows_ + rowsPerUBDG_ - 1) / rowsPerUBDG_;
         mainBlockCountDG_ = totalBlockCountDG_;

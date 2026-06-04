@@ -404,11 +404,13 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CalcTilingDataDgamma()
         lastCoreTailUbCols_ = colsLastCoreDG_;
     } else {
         //UB最多存放多少列
-        //colsPerUBDG_ = ubSize_ / (BUFFER_NUM * FLOATBYTESIZE);
         int maxRowsNumDG_ = ubSize_ / (BUFFER_NUM * FLOATBYTESIZE);
-        colsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(
             maxRowsNumDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %d.", maxRowsNumDG_),
+            return ge::GRAPH_FAILED);
+        colsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
+        OP_CHECK_IF(
+            colsPerUBDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The colsPerUBDG_ size is invalid: %d.", colsPerUBDG_),
             return ge::GRAPH_FAILED);
         coreUbBlockCount_ = (colsPerCoreDG_ + colsPerUBDG_ -1) / colsPerUBDG_ - 1;
         tailUbCols_ = colsPerCoreDG_ - colsPerUBDG_ * coreUbBlockCount_;
