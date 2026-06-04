@@ -34,7 +34,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         CalL1Tiling();
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
-        CalL1Tiling();
+        MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);

@@ -287,8 +287,18 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
             return false;
         }
     } else if (isHIFP8) {
-        if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In HIFP8 mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1");
+        if (dimTensorScale != EXPECTED_SCALE_DIM) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                OP_NAME, "x1Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
+                Ops::NN::FormatString("The shape dim of %s must be %zu", "x1Scale", EXPECTED_SCALE_DIM).c_str());
+            return false;
+        }
+        if (x1Scale->GetViewShape().GetDim(0) != 1) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                OP_NAME, "x1Scale", Ops::NN::FormatString("%ld", x1Scale->GetViewShape().GetDim(0)).c_str(),
+                Ops::NN::FormatString(
+                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", 1)
+                    .c_str());
             return false;
         }
     } else {
@@ -401,7 +411,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
-    std::string permX2ErrorInfo ="[0, 1, 2].";
+    std::string permX2ErrorInfo = "[0, 1, 2].";
     if (isMxFp || isHIFP8) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";

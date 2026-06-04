@@ -435,14 +435,24 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-    int64_t b = aShape[aPerm[BATCH_IDX]];
-    int64_t m = aShape[aPerm[M_IDX]];
-    int64_t n = bShape[bPerm[N_IDX]];
-    int64_t k = aShape[aPerm[KA_IDX]];
     //scale
-    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((CheckScale(
+        aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]], aShape[aPerm[KA_IDX]], bPerm) !=
+        ge::GRAPH_SUCCESS), CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
+    // check group_size
+    bool isMxFP8 =
+        IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    const int64_t* groupSize = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, groupSize);
+    OP_TILING_CHECK(
+        (IsValidGroupSize(groupSize, isMxFP8, args_) != ge::GRAPH_SUCCESS),
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
+    // check format
+    if (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
+        OP_TILING_CHECK(
+            (CheckWeightNz(*context_, args_, isMxFP8) != ge::GRAPH_SUCCESS),
+            CUBE_INNER_ERR_REPORT(args_.opName, "invalid weightNz"), return ge::GRAPH_FAILED);
+    }
     // bias
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
         OP_LOGE(args_.opName, "bias is not supported");

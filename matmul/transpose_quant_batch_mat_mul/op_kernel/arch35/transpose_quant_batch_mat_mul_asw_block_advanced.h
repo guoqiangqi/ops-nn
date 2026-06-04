@@ -62,7 +62,7 @@ public:
     __aicore__ inline void UpdateBlockParams();
     __aicore__ inline uint64_t GetAlignedOriN() const { return alignedOriN_; }
     __aicore__ inline uint64_t GetAlignedKbSize() const { return alignedKbSize_; }
-    template  <bool bTrans, CubeFormat bFormat, int8_t precisionMode>
+    template <bool bTrans, CubeFormat bFormat, int8_t precisionMode>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
