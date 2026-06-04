@@ -286,23 +286,8 @@ ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
     return Tiling4AddRmsNormQuantNotRegbase(context);
 }
 
-namespace {
-class AddRmsNormQuantV2RegbaseTiling : public AddRmsNormQuantRegbaseTiling {
-public:
-    explicit AddRmsNormQuantV2RegbaseTiling(gert::TilingContext* ctx) : AddRmsNormQuantRegbaseTiling(ctx) {}
-protected:
-    uint64_t GetTilingKey() const override {
-        return AddRmsNormQuantRegbaseTiling::GetTilingKey() + 1000;
-    }
-};
-}
-
 ge::graphStatus Tiling4AddRmsNormQuantV2(gert::TilingContext* context)
 {
-    if (IsRegbaseSocVersion(context)) {
-        AddRmsNormQuantV2RegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
-    }
     OP_CHECK_IF(
         Tiling4AddRmsNormQuantNotRegbase(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "Tiling4AddRmsNormQuantNotRegbase failed."), return ge::GRAPH_FAILED);
