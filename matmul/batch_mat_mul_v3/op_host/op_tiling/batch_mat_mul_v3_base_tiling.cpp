@@ -23,6 +23,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using namespace optiling::batch_mat_mul_v3;
 using Ops::NN::MathUtil;
@@ -57,6 +58,9 @@ constexpr uint64_t L2_SIZE_2 = 192UL * 1024UL * 1024UL;
 constexpr uint64_t MAX_TRANS_CONFLICT = 6;
 constexpr double TAIL_CONFLICT_RATIO = 0.5;
 constexpr uint64_t MAX_INT32_VALUE = 2147483647uL;
+constexpr uint64_t VECTOR_DIM_THRESHOLD = 3;
+constexpr uint64_t VECTOR_ALIGN_NUM = 64;
+constexpr uint64_t VECTOR_BUFFER_MULTIPLIER = 24 * 4;
 
 static inline uint64_t LastPower2(uint64_t n)
 {
@@ -348,7 +352,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
         tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
         // 对于vector计算，我们使用与基础模式相同的tiling，但使用不同的load mode
         DoCommonTiling();
-        UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
+        DoVectorTiling();
     } else {
         DoL1FullLoadTiling();
     }
@@ -1020,6 +1024,73 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     }
 }
 
+void BatchMatmulV3BaseTiling::DoVectorTiling()
+{
+    auto platformInfoptr = context_->GetPlatformInfo();
+    if (platformInfoptr == nullptr) {
+        return;
+    }
+    auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
+    const uint64_t coreNumber = ascendplatformInfo.GetCoreNumAiv();
+
+    auto aStorageShape = context_->GetInputShape(0)->GetStorageShape();
+    auto bStorageShape = context_->GetInputShape(1)->GetStorageShape();
+    const auto dimNum = aStorageShape.GetDimNum();
+    if (dimNum < VECTOR_DIM_THRESHOLD) {
+        return;
+    }
+
+    uint64_t totalResult = 1;
+    for (size_t i = 0; i < aStorageShape.GetDimNum(); i++) {
+        totalResult *= aStorageShape.GetDim(i);
+    }
+    const uint64_t dimSizeSecondLast = aStorageShape.GetDim(dimNum - 2);
+    const uint64_t dimSizeLast = aStorageShape.GetDim(dimNum - 1);
+
+    uint64_t ptsTotal = 1;
+    for (size_t i = 0; i < bStorageShape.GetDimNum(); i++) {
+        ptsTotal *= bStorageShape.GetDim(i);
+    }
+    if (dimSizeLast == 0) {
+        return;
+    }
+
+    const uint64_t batchSize = totalResult / dimSizeLast;
+    uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
+    coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
+
+    const uint64_t coreUsed = ops::CeilDiv(batchSize, coreData);
+    uint64_t coreLast = coreData;
+    if (coreData == 0) {
+        return;
+    }
+    if (batchSize % coreData != 0) {
+        coreLast = batchSize % coreData;
+    }
+
+    uint64_t availableUbSize;
+    ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, availableUbSize);
+    availableUbSize = availableUbSize / VECTOR_BUFFER_MULTIPLIER;
+    availableUbSize = ops::CeilAlign(availableUbSize, VECTOR_ALIGN_NUM);
+
+    bmmTilingData_.vectorTilingInfo.coreUsed = coreUsed;
+    bmmTilingData_.vectorTilingInfo.coreData = coreData;
+    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / availableUbSize;
+    bmmTilingData_.vectorTilingInfo.copyTail = coreData % availableUbSize;
+    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / availableUbSize;
+    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % availableUbSize;
+    bmmTilingData_.vectorTilingInfo.availableUbSize = availableUbSize;
+    bmmTilingData_.vectorTilingInfo.totalResult = totalResult;
+    bmmTilingData_.vectorTilingInfo.ptsTotal = ptsTotal;
+    bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
+    bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
+
+    bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum = coreUsed;
+    bmmTilingData_.multiBatchInfo.batchUsedCoreNum = static_cast<uint32_t>(coreUsed);
+
+    isVectorMode_ = true;
+}
+
 bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 {
     // 获取输入张量的原始形状
@@ -1068,7 +1139,11 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
-    context_->SetBlockDim(compileInfo_.aicNum);
+    if (isVectorMode_) {
+        context_->SetBlockDim(bmmTilingData_.vectorTilingInfo.coreUsed);
+    } else {
+        context_->SetBlockDim(compileInfo_.aicNum);
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (( (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3003) ) &&

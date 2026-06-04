@@ -17,7 +17,6 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
-#include "batch_mat_mul_v3_tiling_data.h"
 
 using namespace AscendC;
 using namespace matmul;
@@ -58,20 +57,19 @@ public:
                                 BatchMatmulTilingData* tilingData, TPipe* pipe)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-        // For vector calculation, we need to extract relevant parameters from BatchMatmulTilingData
-        this->coreUsed = tilingData->multiBatchInfo.batchUsedCoreNum;
-        this->coreData = tilingData->multiBatchInfo.aBatchDimAll;
-        this->copyLoop = 1;
-        this->copyTail = 0;
-        this->lastCopyLoop = 1;
-        this->lastCopyTail = 0;
-        this->availableUbSize = 64; // Default UB size for vector calculation
-        this->totalResult = tilingData->multiBatchInfo.aBatchDimAll * tilingData->matmulTiling.matmulTiling.M * tilingData->matmulTiling.matmulTiling.N;
-        this->ptsTotal = tilingData->multiBatchInfo.bBatchDimAll * tilingData->matmulTiling.matmulTiling.Kb * tilingData->matmulTiling.matmulTiling.N;
-        this->dimSizeSecondLast = tilingData->matmulTiling.matmulTiling.M;
-        this->dimSizeLast = tilingData->matmulTiling.matmulTiling.N;
+        this->coreUsed = tilingData->vectorTilingInfo.coreUsed;
+        this->coreData = tilingData->vectorTilingInfo.coreData;
+        this->copyLoop = tilingData->vectorTilingInfo.copyLoop;
+        this->copyTail = tilingData->vectorTilingInfo.copyTail;
+        this->lastCopyLoop = tilingData->vectorTilingInfo.lastCopyLoop;
+        this->lastCopyTail = tilingData->vectorTilingInfo.lastCopyTail;
+        this->availableUbSize = tilingData->vectorTilingInfo.availableUbSize;
+        this->totalResult = tilingData->vectorTilingInfo.totalResult;
+        this->ptsTotal = tilingData->vectorTilingInfo.ptsTotal;
+        this->dimSizeSecondLast = tilingData->vectorTilingInfo.dimSizeSecondLast;
+        this->dimSizeLast = tilingData->vectorTilingInfo.dimSizeLast;
         aGm.SetGlobalBuffer((__gm__ DTYPE_PROJECTION_MAT*)aGM, this->totalResult);
-        bGm.SetGlobalBuffer((__gm__ DTYPE_PTS_EXTEND*)bGm, this->ptsTotal);
+        bGm.SetGlobalBuffer((__gm__ DTYPE_PTS_EXTEND*)bGM, this->ptsTotal);
         cGm.SetGlobalBuffer((__gm__ DTYPE_POINT_2D*)cGM, this->totalResult);
        
         pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeSecondLast * sizeof(DTYPE_PROJECTION_MAT));
