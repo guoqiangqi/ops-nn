@@ -102,7 +102,10 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         return false;
     }
     TensorDesc yDesc;
-    quantBatchMatmulV4GNode.GetOutputDesc(0, yDesc);
+    if (quantBatchMatmulV4GNode.GetOutputDesc(0, yDesc) != SUCCESS) {
+        OPS_LOG_E(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Failed to GetOutputDesc for y.");
+        return false;
+    }
     DataType x1Dtype = x1Desc.GetDataType();
     DataType x2Dtype = x2Desc.GetDataType();
     DataType yDtype = yDesc.GetDataType();
@@ -157,7 +160,10 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
         }
     }
     TensorDesc outputDesc;
-    quantBatchMatmulV4GNode.GetOutputDesc(0, outputDesc);
+    if (quantBatchMatmulV4GNode.GetOutputDesc(0, outputDesc) != SUCCESS) {
+        OPS_LOG_E(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Failed to GetOutputDesc for y.");
+        return nullptr;
+    }
 
     auto dtype = 0;
     auto transpose_x1 = false;
@@ -165,10 +171,13 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     int64_t group_size = 0;
 
     OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "set QuantBatchMatmulV4 attr start.");
-    quantBatchMatmulV4GNode.GetAttr("dtype", dtype);
-    quantBatchMatmulV4GNode.GetAttr("transpose_x1", transpose_x1);
-    quantBatchMatmulV4GNode.GetAttr("transpose_x2", transpose_x2);
-    quantBatchMatmulV4GNode.GetAttr("group_size", group_size);
+    if (quantBatchMatmulV4GNode.GetAttr("dtype", dtype) != SUCCESS ||
+        quantBatchMatmulV4GNode.GetAttr("transpose_x1", transpose_x1) != SUCCESS ||
+        quantBatchMatmulV4GNode.GetAttr("transpose_x2", transpose_x2) != SUCCESS ||
+        quantBatchMatmulV4GNode.GetAttr("group_size", group_size) != SUCCESS) {
+        OPS_LOG_E(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Failed to GetAttr for QuantBatchMatmulV4.");
+        return nullptr;
+    }
     // V3 default group_size is 0,V4 default group_size is -1, set V3 group_size to 0 if V4 group_size is -1
     if(group_size == -1){
         group_size = 0;

@@ -41,6 +41,9 @@ void PpMatmulInt8Tiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = PpMatmulTilingData();
+        OP_TILING_CHECK(context_ == nullptr || context_->GetRawTilingData() == nullptr ||
+                            context_->GetRawTilingData()->GetData() == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "RawTilingData is null"), return);
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return );
@@ -60,12 +63,21 @@ ge::graphStatus PpMatmulInt8Tiling::GetShapeAttrsInfo()
 
 bool PpMatmulInt8Tiling::IsCapable()
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    OP_TILING_CHECK(context_ == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "context is null"),
+                    return false);
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "platformInfo is null"),
+                    return false);
+    auto x1Shape = context_->GetInputShape(0);
+    auto x2Shape = context_->GetInputShape(1);
+    OP_TILING_CHECK(x1Shape == nullptr || x2Shape == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "input shape is null"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    auto inputAShape = context_->GetInputShape(0)->GetOriginShape();
+    auto inputAShape = x1Shape->GetOriginShape();
     uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
     uint32_t K = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[1] : inputAShape[2];
-    auto inputBShape = context_->GetInputShape(1)->GetOriginShape();
+    auto inputBShape = x2Shape->GetOriginShape();
     uint32_t N = inputBShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
     OP_TILING_CHECK((K == 1 || N == 1),
         OP_LOGI(inputParams_.opName, "When format of x2 is FRACTAL_NZ, n or k cannot be 1."),
@@ -93,7 +105,10 @@ bool PpMatmulInt8Tiling::IsCapable()
 ge::graphStatus PpMatmulInt8Tiling::DoOpTiling()
 {
     optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context_, true);
-    tbmmEinsumTiling.DoTiling();
+    auto ret = tbmmEinsumTiling.DoTiling();
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "tbmm einsum tiling failed"),
+                    return ge::GRAPH_FAILED);
     ppMatmulDefaultTilingData_ = tbmmEinsumTiling.ppMatmulDefaultTilingData_;
     return ge::GRAPH_SUCCESS;
 }

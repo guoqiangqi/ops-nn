@@ -41,7 +41,9 @@ constexpr uint32_t CONST_THREE = 3;
 bool IsSocVersionArch20Pertoken(const gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, OP_LOGE("Arch20Pertoken: ", "platformInfo is nullptr"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2002 && context->GetOptionalInputDesc(INDEX_PERTOKEN) != nullptr) {
         return true;
@@ -53,17 +55,30 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
 {
     OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return ge::GRAPH_FAILED;);
     params_.opName = context_->GetNodeName();
-    params_.formatA = context_->GetInputDesc(INDEX_X1)->GetStorageFormat();
-    params_.formatB = context_->GetInputDesc(INDEX_X2)->GetStorageFormat();
-    params_.transA = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_A));
-    params_.transB = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_B));
-    params_.dtypeA = context_->GetInputDesc(INDEX_X1)->GetDataType();
-    params_.dtypeB = context_->GetInputDesc(INDEX_X2)->GetDataType();
+    auto x1Desc = context_->GetInputDesc(INDEX_X1);
+    auto x2Desc = context_->GetInputDesc(INDEX_X2);
+    auto attrs = context_->GetAttrs();
+    auto x1ShapePtr = context_->GetInputShape(INDEX_X1);
+    auto x2ShapePtr = context_->GetInputShape(INDEX_X2);
+    auto outputShapePtr = context_->GetOutputShape(INDEX_X1);
+    OP_TILING_CHECK(x1Desc == nullptr || x2Desc == nullptr || attrs == nullptr || x1ShapePtr == nullptr ||
+                        x2ShapePtr == nullptr || outputShapePtr == nullptr,
+                    OP_LOGE(params_.opName, "context member is nullptr"), return ge::GRAPH_FAILED;);
+    auto transAPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_A);
+    auto transBPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_B);
+    OP_TILING_CHECK(transAPtr == nullptr || transBPtr == nullptr,
+                    OP_LOGE(params_.opName, "transpose attr is nullptr"), return ge::GRAPH_FAILED;);
+    params_.formatA = x1Desc->GetStorageFormat();
+    params_.formatB = x2Desc->GetStorageFormat();
+    params_.transA = *transAPtr;
+    params_.transB = *transBPtr;
+    params_.dtypeA = x1Desc->GetDataType();
+    params_.dtypeB = x2Desc->GetDataType();
     params_.sizeInDtype = static_cast<float>(ge::GetSizeByDataType(params_.dtypeA));
 
-    auto aShape = context_->GetInputShape(INDEX_X1)->GetOriginShape();
-    auto bShape = context_->GetInputShape(INDEX_X2)->GetOriginShape();
-    auto cShape = context_->GetOutputShape(INDEX_X1)->GetOriginShape();
+    auto aShape = x1ShapePtr->GetOriginShape();
+    auto bShape = x2ShapePtr->GetOriginShape();
+    auto cShape = outputShapePtr->GetOriginShape();
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
 
@@ -91,7 +106,10 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr &&
         context_->GetOptionalInputDesc(INDEX_OFFSET) == nullptr) {
         qbmmTilingDataArch20_.withBias = true;
-        auto biasShape = context_->GetOptionalInputShape(INDEX_BIAS)->GetOriginShape();
+        auto biasShapePtr = context_->GetOptionalInputShape(INDEX_BIAS);
+        OP_TILING_CHECK(biasShapePtr == nullptr, OP_LOGE(params_.opName, "bias shape is nullptr"),
+                        return ge::GRAPH_FAILED;);
+        auto biasShape = biasShapePtr->GetOriginShape();
         if (biasShape.GetDimNum() == 1) {
             qbmmTilingDataArch20_.biasWithBatch = false;
         } else if (biasShape.GetDimNum() == CONST_THREE) {
@@ -122,6 +140,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     qbmmTilingDataArch20_.swizzleCount = tilingData_.swizzleCount;
     // TilingData Memory Copy
     size_t tilingDataSize = sizeof(QuantMatmulPertokenTilingDataArch20);
+    OP_TILING_CHECK(context_->GetRawTilingData() == nullptr || context_->GetRawTilingData()->GetData() == nullptr,
+                    OP_LOGE(params_.opName, "RawTilingData is nullptr"), return ge::GRAPH_FAILED;);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
         reinterpret_cast<void*>(&qbmmTilingDataArch20_), tilingDataSize);
@@ -136,6 +156,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     auto platformInfo = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t sysWorkspaceSize = platformInfo.GetLibApiWorkSpaceSize();
     size_t* currentWorkSpace = context_->GetWorkspaceSizes(1);
+    OP_TILING_CHECK(currentWorkSpace == nullptr, OP_LOGE(params_.opName, "workspace is nullptr"),
+                    return ge::GRAPH_FAILED;);
     currentWorkSpace[0] = sysWorkspaceSize;
 
     return ge::GRAPH_SUCCESS;
@@ -143,11 +165,14 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
 
 ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
 {
-    OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
+    OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"),
+                    return ge::GRAPH_FAILED);
     params_.isPertokenArch20 = true;
     params_.isInt8 = true;
     tiling_.GetHardwareInfo();
-    GetShapeAttrsInfo();
+    auto ret = GetShapeAttrsInfo();
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS, OP_LOGE(params_.opName, "GetShapeAttrsInfo failed"),
+                    return ge::GRAPH_FAILED;);
     if (!tiling_.GetMatMulTilingData()) {
         return ge::GRAPH_FAILED;
     }
@@ -156,9 +181,9 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
     uint64_t IS_PERTOKEN = 1;          // pertoken
     uint64_t OPTION_ATTRS = 0;         // option_none
     tilingKey_ = GET_TPL_TILING_KEY(TRANS, KERNEL_TEMPLATE_TYPE, IS_PERTOKEN, OPTION_ATTRS);
-    ge::graphStatus ret = PostTiling();
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
+    ge::graphStatus postRet = PostTiling();
+    if (postRet != ge::GRAPH_SUCCESS) {
+        return postRet;
     }
     return ge::GRAPH_SUCCESS;
 }
