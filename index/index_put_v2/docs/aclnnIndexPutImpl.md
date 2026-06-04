@@ -253,8 +253,6 @@ aclnnStatus aclnnIndexPutImpl(
   - selfRef、indices、values均支持非连续Tensor（即strides不满足连续存储条件的Tensor）。
   - 非连续场景有以下限制条件：
       - selfRef、indices、values的维度数均不超过4维。
-      - 不支持transpose场景（strides出现前小后大的情况）。
-      - 不支持strides全为0的场景。
       - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8/UINT8时，非连续优化不生效（走高精度路径）。
       - 非首轴连续索引（如indices的masks为[1,0,1]形式）仅在Ascend 910B及以上芯片的AICore路径支持，其他场景会回退到AICPU。
 
