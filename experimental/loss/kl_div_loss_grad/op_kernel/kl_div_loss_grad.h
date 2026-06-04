@@ -29,7 +29,7 @@ public:
     __aicore__ inline KernelKlDivLossGrad() {}
     __aicore__ inline void Init(
         GM_ADDR grad, GM_ADDR input, GM_ADDR target, GM_ADDR y, uint32_t bigCoreDataNum, uint32_t smallCoreDataNum,
-        uint32_t tileDataNum, uint32_t bigCoreNum, float coff, AscendC::TPipe* pipe)
+        uint32_t tileDataNum, uint32_t bigCoreNum, float coeff, AscendC::TPipe* pipe)
     {
         uint32_t globalBufferIndex = bigCoreDataNum * AscendC::GetBlockIdx();
         if (AscendC::GetBlockIdx() < bigCoreNum) {
@@ -69,7 +69,7 @@ public:
                 policy.grad = static_cast<float>(gradGm.GetValue(0));
             }
         }
-        policy.negCoff = -coff;
+        policy.negCoeff = -coeff;
     }
     __aicore__ inline void Process()
     {
@@ -86,14 +86,14 @@ public:
 private:
     __aicore__ inline void CopyIn(uint32_t offset, uint32_t processDataNum)
     {
+        AscendC::LocalTensor<T> targetLocal = inQueTarget.AllocTensor<T>();
+        AscendC::DataCopy(targetLocal, targetGm[offset], processDataNum);
+        inQueTarget.EnQue(targetLocal);
         if constexpr (!PolicyType::broadcast) {
             AscendC::LocalTensor<T> gradLocal = inQueGrad.AllocTensor<T>();
             AscendC::DataCopy(gradLocal, gradGm[offset], processDataNum);
             inQueGrad.EnQue(gradLocal);
         }
-        AscendC::LocalTensor<T> targetLocal = inQueTarget.AllocTensor<T>();
-        AscendC::DataCopy(targetLocal, targetGm[offset], processDataNum);
-        inQueTarget.EnQue(targetLocal);
     }
     __aicore__ inline void Compute(uint32_t processDataNum)
     {
@@ -155,10 +155,10 @@ public:
         uint32_t processDataNum) const
     {
         AscendC::Mul(y, grad, target, processDataNum);
-        AscendC::Muls(y, y, negCoff, processDataNum);
+        AscendC::Muls(y, y, negCoeff, processDataNum);
     }
 
-    T negCoff;
+    T negCoeff;
 };
 
 template <class T>
@@ -172,10 +172,10 @@ public:
     {
         AscendC::Exp(y, target, processDataNum);
         AscendC::Mul(target, y, grad, processDataNum);
-        AscendC::Muls(y, target, negCoff, processDataNum);
+        AscendC::Muls(y, target, negCoeff, processDataNum);
     }
 
-    T negCoff;
+    T negCoeff;
 };
 
 template <class T>
@@ -187,11 +187,11 @@ public:
         const AscendC::LocalTensor<T>& target, const AscendC::LocalTensor<T>& y, uint32_t processDataNum) const
     {
         AscendC::Muls(y, target, grad, processDataNum);
-        AscendC::Muls(y, y, negCoff, processDataNum);
+        AscendC::Muls(y, y, negCoeff, processDataNum);
     }
 
     T grad;
-    T negCoff;
+    T negCoeff;
 };
 
 template <class T>
@@ -204,11 +204,11 @@ public:
     {
         AscendC::Exp(y, target, processDataNum);
         AscendC::Muls(target, y, grad, processDataNum);
-        AscendC::Muls(y, target, negCoff, processDataNum);
+        AscendC::Muls(y, target, negCoeff, processDataNum);
     }
 
     T grad;
-    T negCoff;
+    T negCoeff;
 };
 } // namespace NsKlDivLossGrad
 #endif // KL_DIV_LOSS_GRAD_H

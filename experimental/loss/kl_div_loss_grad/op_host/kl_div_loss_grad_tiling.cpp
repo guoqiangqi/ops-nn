@@ -52,9 +52,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, int64_t& inputNum, int64_t& gradNum, ge::DataType& inputType, Reduction& reduction,
-    bool& logTarget, int64_t& batchSize)
+static ge::graphStatus GetShapeInfo(
+    gert::TilingContext* context, int64_t& inputNum, int64_t& gradNum, int64_t& batchSize)
 {
     // 获取输入grad的shape信息
     auto inputGrad = context->GetInputShape(0);
@@ -62,8 +61,6 @@ ge::graphStatus GetShapeAttrsInfo(
 
     // 如果输入shape是标量，转换为{1}，否则保持原shape不变
     auto inputShapeGrad = Ops::NN::OpTiling::EnsureNotScalar(inputGrad->GetStorageShape());
-
-    // 获取grad的大小
     gradNum = inputShapeGrad.GetShapeSize();
 
     // 获取输入input的shape信息
@@ -77,7 +74,11 @@ ge::graphStatus GetShapeAttrsInfo(
     inputNum = inputShapeInput.GetShapeSize();
     batchSize = inputShapeInput.GetDim(0);
 
-    // 数据类型校验
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetAndValidateDtype(gert::TilingContext* context, ge::DataType& inputType)
+{
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -87,7 +88,11 @@ ge::graphStatus GetShapeAttrsInfo(
         supportedDtype.count(inputType) == 0,
         OP_LOGE(context, "KlDivLossGrad: invalid dtype, only support float, fp16 and bf16"), return ge::GRAPH_FAILED);
 
-    // 获取属性信息
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ParseAttrs(gert::TilingContext* context, Reduction& reduction, bool& logTarget)
+{
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
@@ -124,33 +129,11 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
+static ge::graphStatus ComputeTilingParams(
+    gert::TilingContext* context, uint64_t ubSize, int64_t coreNum, int64_t inputNum, int64_t gradNum,
+    ge::DataType inputType, Reduction reduction, int64_t batchSize, int64_t& bigCoreDataNum, int64_t& smallCoreDataNum,
+    int64_t& tileDataNum, int64_t& bigCoreNum, float& coff, int64_t& usedCoreNum)
 {
-    // 1、获取平台运行时信息
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2、获取shape、属性信息
-    int64_t inputNum;
-    int64_t gradNum;
-    int64_t batchSize;
-    ge::DataType inputType;
-    Reduction reduction;
-    bool logTarget;
-
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, inputNum, gradNum, inputType, reduction, logTarget, batchSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3、获取WorkspaceSize信息
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
-
-    // 4、计算Tiling切分信息
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     int64_t inputTypeLength = (inputType == ge::DT_FLOAT) ? 4 : 2;
     int64_t blockElemNum = ubBlockSize / inputTypeLength;
@@ -165,22 +148,22 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     int64_t tileBlockNum = Ops::Base::FloorDiv(ubBlockNum, ubTileNum);
     OP_CHECK_IF(tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
 
-    int64_t tileDataNum = tileBlockNum * blockElemNum;
+    tileDataNum = tileBlockNum * blockElemNum;
 
     int64_t inputBlockNum = Ops::Base::CeilDiv(inputNum, blockElemNum);
 
     // 核切分：优先使用更多的核并行计算
     int64_t maxCoreNum = Ops::Base::CeilDiv(inputBlockNum, tileBlockNum);
-    int64_t usedCoreNum = std::max(std::min(coreNum, maxCoreNum), static_cast<int64_t>(1));
+    usedCoreNum = std::max(std::min(coreNum, maxCoreNum), static_cast<int64_t>(1));
 
     int64_t smallCoreBlockNum = Ops::Base::FloorDiv(inputBlockNum, usedCoreNum);
-    int64_t bigCoreNum = inputBlockNum % usedCoreNum;
+    bigCoreNum = inputBlockNum % usedCoreNum;
 
-    int64_t smallCoreDataNum = smallCoreBlockNum * blockElemNum;
-    int64_t bigCoreDataNum = smallCoreDataNum + blockElemNum;
+    smallCoreDataNum = smallCoreBlockNum * blockElemNum;
+    bigCoreDataNum = smallCoreDataNum + blockElemNum;
 
     // 计算系数
-    float coff = 1.0f;
+    coff = 1.0f;
     if (reduction == BATCHMEAN) {
         OP_CHECK_IF(batchSize == 0, OP_LOGE(context, "batchSize is 0"), return ge::GRAPH_FAILED);
         coff = 1.0f / batchSize;
@@ -189,7 +172,13 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
         coff = 1.0f / inputNum;
     }
 
-    // 5、设置tiling信息
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SetTilingInfo(
+    gert::TilingContext* context, int64_t bigCoreDataNum, int64_t smallCoreDataNum, int64_t tileDataNum,
+    int64_t bigCoreNum, float coff, int64_t usedCoreNum, bool logTarget, bool isScalarGrad)
+{
     KlDivLossGradTilingData* tiling = context->GetTilingData<KlDivLossGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
 
@@ -208,10 +197,77 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 
     // 根据属性设置tiling key
-    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, (gradNum == 1));
+    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, isScalarGrad);
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus KlDivLossGradTilingComputeAndSet(
+    gert::TilingContext* context, uint64_t ubSize, int64_t coreNum, int64_t inputNum, int64_t gradNum,
+    ge::DataType inputType, Reduction reduction, int64_t batchSize, bool logTarget)
+{
+    // 计算Tiling切分信息
+    int64_t bigCoreDataNum;
+    int64_t smallCoreDataNum;
+    int64_t tileDataNum;
+    int64_t bigCoreNum;
+    float coff;
+    int64_t usedCoreNum;
+    OP_CHECK_IF(
+        ComputeTilingParams(
+            context, ubSize, coreNum, inputNum, gradNum, inputType, reduction, batchSize, bigCoreDataNum,
+            smallCoreDataNum, tileDataNum, bigCoreNum, coff, usedCoreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ComputeTilingParams error"), return ge::GRAPH_FAILED);
+
+    // 设置tiling信息
+    OP_CHECK_IF(
+        SetTilingInfo(
+            context, bigCoreDataNum, smallCoreDataNum, tileDataNum, bigCoreNum, coff, usedCoreNum, logTarget,
+            (gradNum == 1)) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetTilingInfo error"), return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
+{
+    // 1、获取平台运行时信息
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
+
+    // 2、获取shape信息
+    int64_t inputNum;
+    int64_t gradNum;
+    int64_t batchSize;
+    OP_CHECK_IF(
+        GetShapeInfo(context, inputNum, gradNum, batchSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
+
+    // 3、获取并校验数据类型
+    ge::DataType inputType;
+    OP_CHECK_IF(
+        GetAndValidateDtype(context, inputType) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAndValidateDtype error"),
+        return ge::GRAPH_FAILED);
+
+    // 4、解析属性
+    Reduction reduction;
+    bool logTarget;
+    OP_CHECK_IF(
+        ParseAttrs(context, reduction, logTarget) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ParseAttrs error"), return ge::GRAPH_FAILED);
+
+    // 5、获取WorkspaceSize信息
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    // 6、计算Tiling切分信息并设置
+    return KlDivLossGradTilingComputeAndSet(
+        context, ubSize, coreNum, inputNum, gradNum, inputType, reduction, batchSize, logTarget);
 }
 
 static ge::graphStatus TilingParseForKlDivLossGrad([[maybe_unused]] gert::TilingParseContext* context)
