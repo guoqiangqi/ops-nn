@@ -31,12 +31,7 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        // SiluGrad 没有属性参数
-
-        this->AICore().AddConfig("ascend310b");
         this->AICore().AddConfig("ascend910b");
-        this->AICore().AddConfig("ascend910");
-        this->AICore().AddConfig("ascend310p");
     }
 };
 
