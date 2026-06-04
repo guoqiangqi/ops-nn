@@ -92,6 +92,9 @@ struct TConv3DInputV2Tiling {
     int32_t subPadRightList[4] = {1, 1, 1, 1};
     int32_t subPadUpList[4] = {1, 1, 1, 1};
     int32_t subPadDownList[4] = {1, 1, 1, 1};
+    uint32_t l0aPingPongAddr = 1;
+    uint32_t l0bPingPongAddr = 1;
+    uint8_t enableL0PingPong = 1;
     uint64_t enRelu = 0;
     uint64_t kSegment = 0;
     uint64_t kSegmentTail = 0;

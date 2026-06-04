@@ -1116,6 +1116,11 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.subPadDownList[1] = dxt.subPadDownList[0];
     dxt.subPadDownList[2] = subKernelHBackPadMax2 - missHPointNumD2;
     dxt.subPadDownList[3] = dxt.subPadDownList[2];
+    
+    // Calculate L0 ping-pong address parameters
+    dxt.l0aPingPongAddr = platformInfo_.l0_ab_size / 2 / dtypeByteL0a_;
+    dxt.l0bPingPongAddr = platformInfo_.l0_ab_size / 2 / dtypeByteL0b_;
+    dxt.enableL0PingPong = static_cast<uint8_t>((dxt.al0Pbuffer - 1) & (dxt.bl0Pbuffer - 1));
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()

@@ -344,9 +344,9 @@ __aicore__ inline void InitParams(Intf *self)
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
-    self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
-    self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
-    self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
+    self->ctx.l0aPingPongAddr_ = self->ctx.tiling_->l0aPingPongAddr;
+    self->ctx.l0bPingPongAddr_ = self->ctx.tiling_->l0bPingPongAddr;
+    self->ctx.enableL0PingPong_ = self->ctx.tiling_->enableL0PingPong;
     InitLoadToA2Params<Intf>(self);
     InitLoadToB2Params<Intf>(self);
     InitParamsPart2<Intf>(self);
