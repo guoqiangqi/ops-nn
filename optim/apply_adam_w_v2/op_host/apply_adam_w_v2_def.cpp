@@ -106,7 +106,6 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_adam_w_v2")
             .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
@@ -117,7 +116,6 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_adam_w_v2_apt")
             .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
         this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
     }
