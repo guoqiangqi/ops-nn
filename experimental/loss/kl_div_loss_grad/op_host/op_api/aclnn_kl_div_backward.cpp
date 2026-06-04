@@ -55,6 +55,12 @@ static bool CheckDtypeValid(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* out)
 {
     const auto& supportList = GetSupportDtypeList();
+    if (supportList.size() == 0) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "support for npuArch %u is not implemented",
+            static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        return false;
+    }
 
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     // 检查gradOutput的数据类型是否在支持列表内

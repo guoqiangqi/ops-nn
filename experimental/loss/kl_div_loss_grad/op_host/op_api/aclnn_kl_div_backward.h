@@ -36,4 +36,4 @@ aclnnKlDivBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* execu
 }
 #endif
 
-#endif // OP_API_INC_KL_DIV_DBACKWARD_H_
+#endif // OP_API_INC_KL_DIV_BACKWARD_H_

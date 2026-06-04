@@ -60,6 +60,7 @@ const aclTensor* KlDivLossGrad(
         // 只走aicore
         return KlDivLossGradAiCore(gradOutput, self, target, reduction, logTarget, out, executor);
     }
-    return out;
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "KlDivLossGrad not supported: dtype=%d.", static_cast<int>(self->GetDataType()));
+    return nullptr;
 }
 } // namespace l0op
