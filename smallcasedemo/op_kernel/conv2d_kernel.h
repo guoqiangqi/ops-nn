@@ -119,7 +119,6 @@ __aicore__ inline void Conv2dSmallKernel::Init(GM_ADDR x, GM_ADDR filter, GM_ADD
     if (blockIdx >= totalBlocks) { coreActive_ = false; return; }
     coreActive_ = true;
 
-    // Decompose: batch-first, then N, then M
     uint32_t nxm = ri.nDim * ri.hoDim;
     batchIdx_ = blockIdx / nxm;
     uint32_t rem = blockIdx % nxm;
@@ -131,7 +130,6 @@ __aicore__ inline void Conv2dSmallKernel::Init(GM_ADDR x, GM_ADDR filter, GM_ADD
     singleCoreCo_ = at.singleCoreCo;
     orgWin_ = static_cast<uint32_t>(ri.win);
 
-    // M range for this core
     totalM_ = static_cast<uint32_t>(ri.hout * ri.wout);
     uint32_t singleCoreM = static_cast<uint32_t>(at.singleCoreHo);
     mIdxStart_ = mIdx_ * singleCoreM;
@@ -140,13 +138,11 @@ __aicore__ inline void Conv2dSmallKernel::Init(GM_ADDR x, GM_ADDR filter, GM_ADD
     if (mIdxStart_ + actualM_ > totalM_) actualM_ = totalM_ - mIdxStart_;
     ml0_ = GAlignUp(actualM_, GM0);
 
-    // K/N dimensions
     kTotal_ = cinAligned_ * ri.kh * ri.kw;
     n1PerCore_ = singleCoreCo_ / GN0;
     n1Total_ = coutAligned_ / GN0;
     k1Total_ = GCeilDiv(kTotal_, GK0_INT8);
 
-    // Compute fmap H range for this core's M range
     uint32_t orgWo = static_cast<uint32_t>(ri.wout);
     uint32_t hoStart = mIdxStart_ / orgWo;
     uint32_t hoEnd = (mIdxStart_ + actualM_ - 1) / orgWo;
@@ -182,7 +178,6 @@ __aicore__ inline void Conv2dSmallKernel::Init(GM_ADDR x, GM_ADDR filter, GM_ADD
     uint32_t afterBias = biasL1OffBytes_ + singleCoreCo_ * sizeof(int32_t);
     scaleL1OffBytes_ = GAlignUp(afterBias, 32);
 
-    // GM pointers with batch and N offsets
     uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * ri.cin * ri.hin * ri.win;
     uint64_t hwOut = static_cast<uint64_t>(ri.hout) * ri.wout;
     uint64_t batchOutOff = static_cast<uint64_t>(batchIdx_) * ri.cout * hwOut;
@@ -198,7 +193,6 @@ __aicore__ inline void Conv2dSmallKernel::Init(GM_ADDR x, GM_ADDR filter, GM_ADD
                              singleCoreCo_);
     outputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(y) + batchOutOff + nOutOff,
                               singleCoreCo_ * hwOut);
-
 }
 
 __aicore__ inline void Conv2dSmallKernel::LoadFmapL1()
@@ -336,17 +330,17 @@ __aicore__ inline void Conv2dSmallKernel::Process()
     if (!coreActive_) return;
     const auto& at = tiling_->apiTiling;
 
-    // Stage 1: Load everything to L1 (fullload, no preload overlap)
     LoadFmapL1();
     LoadWeightL1();
     LoadBiasScaleL1();
 
     SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
-    // Stage 2: Setup Load3D
     SetupLoad3DBase();
-    // Stage 3: L0 K-loop with ping-pong
+
     constexpr uint32_t L0C_ELEMS = 256 * 1024 / sizeof(int32_t);
     LocalTensor<int32_t> cl0(TPosition::CO1, 0, L0C_ELEMS);
 
@@ -374,7 +368,7 @@ __aicore__ inline void Conv2dSmallKernel::Process()
         LocalTensor<int8_t> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
 
         WaitFlag<HardEvent::M_MTE1>(ev);
-        // Bias → CO2 with first Load3D/Load2D, synchronized by MTE1_M event
+
         if (kl0 == 0 && tiling_->runInfo.hasBias) {
             constexpr uint32_t BT_ALIGN = 64;
             uint32_t btElemNum = GAlignUp(singleCoreCo_ * sizeof(int32_t), BT_ALIGN) / sizeof(int32_t);
@@ -384,10 +378,10 @@ __aicore__ inline void Conv2dSmallKernel::Process()
             DataCopyParams cp(1, static_cast<uint16_t>(blkCnt), 0, 0);
             DataCopy(biasBT, biasL1src[0], cp);
         }
+
         DoLoadAL0(al1, al0, kOff, kL0);
         DoLoadBL0(bl0, bl1, kOff, kL0);
         SetFlag<HardEvent::MTE1_M>(ev);
-
         WaitFlag<HardEvent::MTE1_M>(ev);
 
         if (firstMmad) {
@@ -407,8 +401,7 @@ __aicore__ inline void Conv2dSmallKernel::Process()
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-    // Stage 5: Copy out (unitflag controls CUBE→FIX sync)
     DoCopyOut(cl0);
 }
 
-#endif
+#endif  // CONV2D_KERNEL_H
