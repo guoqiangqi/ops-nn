@@ -324,6 +324,7 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     #if GE_COMPILER_VERSION_NUM > 90000000
     AscendString graphRunMode;
     pass_context.GetOptionValue("ge.graphRunMode", graphRunMode);
+    OPS_LOG_D(kPassName.c_str(), "graphRunMode: %s", graphRunMode.GetString());
     const int32_t base = 10;
     bool isTrainMode = static_cast<ge::GraphRunMode>(std::strtol(graphRunMode.GetString(), nullptr, base));
     #else
