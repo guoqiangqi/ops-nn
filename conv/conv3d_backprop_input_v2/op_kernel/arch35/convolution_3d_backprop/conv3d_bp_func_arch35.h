@@ -970,6 +970,10 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf* self, bool hasBi
         if (IterateForKernelSplit<Intf>(self)) {
             UpdateFullLoadL1Status<Intf>(self);
             if (unlikely(self->ctx.tiling_->hk == 1)) {
+                if (unlikely(hasBias)) {
+                    self->ctx.needComputeFlag_ = false;
+                    Compute<Intf, true>(self);
+                }
                 return true;
             }
             if (unlikely(hasBias)) {
