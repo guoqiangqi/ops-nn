@@ -61,7 +61,6 @@ public:
             .Format(format_list_950)
             .UnknownShapeFormat(format_list_950)
             .AutoContiguous();
-            .AutoContiguous();
         this->AICore().AddConfig("ascend950", regbaseCfg);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
