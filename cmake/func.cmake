@@ -90,6 +90,119 @@ function(add_opbase_modules)
       opbase_util_objs
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
+# usage: example: add_all_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# DEPENDENCIES 算子依赖
+# COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
+# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
+# DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
+# 需一一对应
+function(add_all_modules_sources)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
+  set(oneValueArgs DISABLE_IN_OPP)
+
+  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+  if(MODULE_DIR)
+    set(SOURCE_DIR ${MODULE_DIR})
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
+
+  add_opbase_modules()
+
+  # opapi 默认全部编译
+  file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
+  if(OPAPI_SRCS)
+    add_opapi_modules()
+    target_sources(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_SRCS})
+  endif()
+
+  file(GLOB OPAPI_HEADERS ${SOURCE_DIR}/op_api/aclnn_*.h)
+  if(OPAPI_HEADERS)
+    target_sources(${OPHOST_NAME}_aclnn_exclude_headers INTERFACE ${OPAPI_HEADERS})
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${SOURCE_DIR}/op_api)
+  endif()
+
+  # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径
+  if(NOT "${SOURCE_DIR}" MATCHES "/op_host$")
+    set(SOURCE_DIR ${SOURCE_DIR}/op_host)
+  endif()
+
+  # 获取算子层级目录名称
+  get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
+  get_filename_component(OP_NAME ${PARENT_DIR} NAME)
+  file(APPEND ${ASCEND_SUB_CONFIG_PATH} "OP_CATEGORY;${op_category};OP_NAME;${OP_NAME};${ARGN}\n")
+  # 记录全局的COMPILED_OPS和COMPILED_OP_DIRS，其中COMPILED_OP_DIRS只记录到算子名，例如math/abs，common不记录
+  if (NOT ${OP_NAME} STREQUAL "common")
+    set(COMPILED_OPS
+        ${COMPILED_OPS} ${OP_NAME}
+        CACHE STRING "Compiled Ops" FORCE
+      )
+    set(COMPILED_OP_DIRS
+        ${COMPILED_OP_DIRS} ${PARENT_DIR}
+        CACHE STRING "Compiled Ops Dirs" FORCE
+      )
+  endif()
+
+  add_tf_plugin_sources()
+  add_graph_plugin_sources()
+  add_onnx_plugin_sources()
+
+  file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
+  if(OPINFER_SRCS)
+    add_infer_modules()
+    target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
+  endif()
+
+  # 添加tiling文件
+  find_value_by_key("${MODULE_COMPUTE_UNIT}" "${MODULE_TILING_DIR}" "${ASCEND_COMPUTE_UNIT}" tiling_dir)
+  add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
+
+  file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
+  if(AICPU_SRCS)
+    add_aicpu_kernel_modules()
+    target_sources(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_SRCS})
+  endif()
+
+  if(MODULE_OPTYPE)
+    list(LENGTH MODULE_OPTYPE OpTypeLen)
+    list(LENGTH MODULE_ACLNNTYPE AclnnTypeLen)
+    if(NOT ${OpTypeLen} EQUAL ${AclnnTypeLen})
+      message(FATAL_ERROR "OPTYPE AND ACLNNTYPE Should be One-to-One")
+    endif()
+    math(EXPR index "${OpTypeLen} - 1")
+    foreach(i RANGE ${index})
+      list(GET MODULE_OPTYPE ${i} OpType)
+      list(GET MODULE_ACLNNTYPE ${i} AclnnType)
+      if(${AclnnType} STREQUAL "aclnn"
+         OR ${AclnnType} STREQUAL "aclnn_inner"
+         OR ${AclnnType} STREQUAL "aclnn_exclude"
+        )
+        file(GLOB OPDEF_SRCS ${SOURCE_DIR}/${OpType}_def*.cpp)
+        if(NOT ${MODULE_EXT} STREQUAL "")
+            file(GLOB OPDEF_EXT_SRCS ${MODULE_EXT}/${op_category}/${OP_NAME}/op_host/${OpType}*_def*.cpp)
+            list(APPEND OPDEF_SRCS ${OPDEF_EXT_SRCS})
+        endif()
+        if(OPDEF_SRCS)
+          target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
+        endif()
+      elseif(${AclnnType} STREQUAL "no_need_aclnn")
+        message(STATUS "aicpu or host aicpu no need aclnn.")
+      else()
+        message(FATAL_ERROR "ACLNN TYPE UNSPPORTED, ONLY SUPPORT aclnn/aclnn_inner/aclnn_exclude")
+      endif()
+    endforeach()
+  else()
+    file(GLOB OPDEF_SRCS ${SOURCE_DIR}/*_def*.cpp)
+    if(OPDEF_SRCS)
+      message(
+        FATAL_ERROR
+          "Should Manually specify aclnn/aclnn_inner/aclnn_exclude\n"
+          "usage: add_all_modules_sources(OPTYPE optypes ACLNNTYPE aclnntypes)\n"
+          "example: add_all_modules_sources(OPTYPE add ACLNNTYPE aclnn_exclude)"
+        )
+    endif()
+  endif()
+endfunction()
       )
 endif()
 endfunction()
