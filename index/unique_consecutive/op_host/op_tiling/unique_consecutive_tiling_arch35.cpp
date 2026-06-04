@@ -150,8 +150,10 @@ bool UniqueConsecutiveTilingHelper::DoBlockTiling()
 {
     int64_t maxSingleCoreElements = MAX_BYTES_SINGLE_CORE / this->dtSizeX_;
     this->useCoreNums_ = CeilDiv(this->totalSize_, maxSingleCoreElements);
-    if (this->useCoreNums_ <= 0) {
+    if (this->useCoreNums_ < 0) {
         return false;
+    } else if (this->useCoreNums_ == 0) {
+        return true;
     }
     if (this->useCoreNums_ > this->aivCoreNum_) {
         this->useCoreNums_ = this->aivCoreNum_;
