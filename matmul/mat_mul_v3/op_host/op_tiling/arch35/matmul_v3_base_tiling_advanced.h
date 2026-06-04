@@ -81,6 +81,29 @@ protected:
 
     ge::graphStatus AdjustOpTiling() override
     {
+        // Batch一致性控制：deterministic_level > 1时强制使用BASIC模板（不切K）
+        if (context_->GetDeterministic() == 1) {
+            int32_t deterministicLevel = 1;
+            if (context_->GetDeterministicLevel() != INT32_MAX) {
+                deterministicLevel = context_->GetDeterministicLevel();
+            }
+            
+            if (deterministicLevel > 1) {
+                OP_LOGI(context_->GetNodeName(), 
+                        "AdjustOpTiling: deterministic_level=%d (>1), "
+                        "force BASIC model for batch consistency",
+                        deterministicLevel);
+                
+                // 强制设置为BASIC模型（不切K），保证batch一致性
+                if (tilingKeyObj != nullptr) {
+                    tilingKeyObj->SetModel(MatMulV3Model::BASIC);
+                    OP_LOGI(context_->GetNodeName(), 
+                            "TilingKey MODEL set to BASIC (no splitK) for batch consistency");
+                }
+            }
+        }
+        
+        // 原有的bias调整逻辑
         if (args_.hasBias) {
             // 有bias时 baseN 小于btsize
             runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
