@@ -44,11 +44,15 @@ static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge
 bool UnsortedSegmentSumDetermTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
-    if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
-        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && innerDim_ <= 100) {
-        return true;
+    if (context_->GetDeterministic() != 1 || dataShapeSize_ == 0 ||
+        determinsiticSupportType.find(dataType_) == determinsiticSupportType.end() || innerDim_ > 100) {
+        return false;
     }
-    return false;
+    uint64_t saveUbSize = ubSize_;
+    ubSize_ -= DCACHE_SIZE;
+    int64_t rowsNumInUB = FindMaxRowsInUb();
+    ubSize_ = saveUbSize;
+    return rowsNumInUB > 0;
 }
 
 uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
