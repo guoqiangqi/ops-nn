@@ -22,6 +22,11 @@ namespace
 constexpr int64_t TILINGKEY_INFER = 910000;
 constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
 constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
+
+int64_t AlignUp(int64_t value, int64_t align)
+{
+    return Ops::Base::CeilDiv(value, align) * align;
+}
 }  // namespace
 
 namespace optiling
@@ -87,6 +92,28 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
                             (BIG_SHAPE_NUM * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
                              SMALL_SHAPE_NUM * FLOAT32_BYTES);
     aInner = std::min(aInner, maxAInnerByUb);
+    int64_t ubSize = static_cast<int64_t>(aicoreParams_.ubSize);
+    auto getAlignedUbSize = [this, b0Inner, b1Inner](int64_t aInnerCandidate) {
+        int64_t tileBlockB1Len = b1Inner * aTileBase_;
+        int64_t xyBufferSize = b0Inner * aInnerCandidate * tileBlockB1Len * bytesPerElement_;
+        int64_t paramBufferSize = aInnerCandidate * FLOAT32_BYTES;
+        return DOUBLE_BUFFER *
+               (BIG_SHAPE_NUM * AlignUp(xyBufferSize, blockSize_) +
+                SMALL_SHAPE_NUM * AlignUp(paramBufferSize, blockSize_));
+    };
+    int64_t left = 1;
+    int64_t right = aInner;
+    int64_t maxAInnerByAlignedUb = 0;
+    while (left <= right) {
+        int64_t mid = (left + right) / 2;
+        if (getAlignedUbSize(mid) <= ubSize) {
+            maxAInnerByAlignedUb = mid;
+            left = mid + 1;
+        } else {
+            right = mid - 1;
+        }
+    }
+    aInner = maxAInnerByAlignedUb;
     OP_CHECK_IF(aInner <= 0,
                 OP_LOGE(context_->GetNodeName(),
                     "Invalid tiling params, aInner: %ld, b0Inner: %ld, b1Inner: %ld, aTileBase: %ld, "
