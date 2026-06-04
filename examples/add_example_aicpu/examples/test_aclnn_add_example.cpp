@@ -101,7 +101,7 @@ int CreateAclTensor(
         LOG_PRINT("aclCreateTensor failed.\n");
         aclrtFree(*deviceAddr);
         *deviceAddr = nullptr;
-        return FAILED;
+        return -1;
     }
     return 0;
 }
