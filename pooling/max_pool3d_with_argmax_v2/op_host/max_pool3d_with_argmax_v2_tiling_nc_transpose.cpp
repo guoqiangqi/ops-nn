@@ -55,7 +55,6 @@ static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
 static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
 
 static constexpr int64_t NC_TRANSPOSE_NO_PAD_KEY = 500001;
-static constexpr int64_t NC_TRANSPOSE_PAD_KEY = 500002;
 // Kernel volume threshold: only enable NC transpose for small kernels
 static constexpr int64_t MAX_KERNEL_VOLUME = 128;
 // Minimum NC to justify the transpose overhead
@@ -288,8 +287,14 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         inputData.dilation[W_DIM] > DILATION_THRESHOLD || inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    
+
     InitializationVars();
+
+    // Pad path disabled: fallback to other templates when padding exists
+    if (baseData_.isPad == 1) {
+        OP_LOGI(context_->GetNodeName(), "NcTranspose: pad detected, fallback to other template");
+        return false;
+    }
 
     // Argmax is computed as int32 internally; if D*H*W exceeds INT32_MAX, int32 overflows
     int64_t inputDHW = baseData_.dInput * baseData_.hInput * baseData_.wInput;
@@ -338,9 +343,6 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
 
 uint64_t MaxPool3DWithArgmaxV2NcTransposeTiling::GetTilingKey() const
 {
-    if (baseData_.isPad == 1) {
-        return NC_TRANSPOSE_PAD_KEY;
-    }
     return NC_TRANSPOSE_NO_PAD_KEY;
 }
 
@@ -362,14 +364,10 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoBufferCalculate()
     int64_t outputTransSize = ncInnerAligned * outputSpatialAligned * (baseData_.inputBytes + baseData_.indexBytes);
     splitData_.transBufferSize = std::max(inputTransSize, outputTransSize);
     splitData_.maxValueBufferSize = outputSpatialAligned * ncInnerAligned * baseData_.inputBytes;
-    // argmax 在 UB 内始终用 int32 计算（与输出 T2 无关）；int64 化在 CopyOut 用独立 castBuf_ 完成，
-    // 不在 argmaxBuffer 内 int64 化。这里按 max(INT32, indexBytes) 预留，防止将来误用 int64 视图越界。
     splitData_.argmaxBufferSize =
         outputSpatialAligned * ncInnerAligned * std::max(INT32_SIZE, baseData_.indexBytes);
     int64_t kernelVolume = baseData_.dKernel * baseData_.hKernel * baseData_.wKernel;
-    // delta 表：kernel 内只取 kernelVolume * vlIDX_ 个 IDX_T（fp16→int16, float→int32）。
-    // vlNumT1*inputBytes == vlIDX_*sizeof(IDX_T) == VRegSize，故该字节数对两种 dtype 均够用。
-    // fp16+int64 已完全复用 fp16+int32 路径，不再需要额外的 int32 delta 表。
+    // delta 表：kernel 内只取 kernelVolume * vlIDX_ 个 IDX_T（fp16→int16, float→int32）
     splitData_.deltaIndexBufferSize = kernelVolume * baseData_.vlNumT1 * baseData_.inputBytes;
 
     // int64 Cast 临时 buffer：仅当 T2=int64 时需要，用于 Cast(int32→int64) 后搬出
@@ -379,7 +377,6 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoBufferCalculate()
         splitData_.castBufferSize = 0;
     }
 
-    // Padding is handled by clipping kernel bounds in GatherMaxArgmax, no extra buffer needed.
     int64_t totalSize = splitData_.inputBufferSize + splitData_.transBufferSize +
                         splitData_.maxValueBufferSize + splitData_.argmaxBufferSize +
                         splitData_.deltaIndexBufferSize + splitData_.castBufferSize;
@@ -422,7 +419,6 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::BinarySearch(int64_t start, int64_t
 
 bool MaxPool3DWithArgmaxV2NcTransposeTiling::TrySplitNC()
 {
-    // NC transpose template: ncInner is fixed to vlNumT1
     splitData_.ncInner = baseData_.vlNumT1;
     splitData_.dOutputInner = baseData_.dOutput;
     splitData_.hOutputInner = baseData_.hOutput;
