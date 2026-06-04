@@ -12,19 +12,22 @@
  * @file elu_grad_v2_infershape.cpp
  */
 #include "register/op_impl_registry.h"
+#include "log/log.h"
+
+using namespace ge;
 
 namespace ops {
+static constexpr int64_t IDX_0 = 0;
+
 static ge::graphStatus InferShapeEluGradV2(gert::InferShapeContext* context)
 {
-    const gert::Shape* dyShape = context->GetInputShape(0);
-    if (dyShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
 
-    gert::Shape* yShape = context->GetOutputShape(0);
-    if (yShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    const gert::Shape* dyShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dyShape);
+
+    gert::Shape* yShape = context->GetOutputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
     *yShape = *dyShape;
     return ge::GRAPH_SUCCESS;
