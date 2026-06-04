@@ -116,11 +116,10 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    std::string reasonMsg = "The shape of y must be equal to the shape of x";
     OP_CHECK_IF(
         inputXShape != outputYShape,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "y", "y_shape",
-            reasonMsg.c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "y", ToString(outputYShape).c_str(),
+            "The shape of y must be equal to the shape of x"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

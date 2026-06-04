@@ -24,6 +24,7 @@ const aclTensorList *ForeachDivScalarV2(const aclTensorList *x,  const aclTensor
                                       OP_INPUT(x, scalar),
                                       OP_OUTPUT(out));
     if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return nullptr;
     }
     return out;
