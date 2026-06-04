@@ -3211,9 +3211,10 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor& inputTensor
     // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
     // 1D: output_padding[0] → W维度，H维度为0
     // 2D: output_padding[0] → H维度，output_padding[1] → W维度
-    int64_t outputPad0 = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
-    int64_t outputPad1 = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : 0; // 1维时H维度为0
-    FVector<int64_t> newOutputPad = {0, 0, 0, outputPad0, outputPad1};
+    // 扩展为5D格式 {N, C, D, H, W} = {0, 0, 0, H_pad, W_pad}
+    int64_t outputPadH = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[0] : 0; // 2D时H维度
+    int64_t outputPadW = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[params.outputPadding->Size() - 1] : 0; // 最后一个元素为W维度
+    FVector<int64_t> newOutputPad = {0, 0, 0, outputPadH, outputPadW};
     params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
     OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
