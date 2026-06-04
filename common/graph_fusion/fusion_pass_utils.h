@@ -17,6 +17,8 @@
 #ifndef OPS_BUILT_IN_FUSION_PASS_COMMON_FUSION_COMMON_UTILS_H_
 #define OPS_BUILT_IN_FUSION_PASS_COMMON_FUSION_COMMON_UTILS_H_
 
+#include <set>
+#include <string>
 #include "platform/soc_spec.h"
 #include "runtime/runtime/base.h"
 
@@ -31,5 +33,5 @@ const std::set<std::string> NPUARCH_A5 = {std::to_string(static_cast<uint32_t>(N
 NpuArch GetNpuArch();
 bool IsRegBase();
 
-}
+} // namespace ge
 #endif // OPS_BUILT_IN_FUSION_PASS_COMMON_FUSION_COMMON_UTILS_H_
