@@ -1,0 +1,2112 @@
+commit 4965c96cecdf321c2b7d5f786b0631d2f588823b (from 825dc178f0edd017242e6f2123ff2ddfd9f2cfae)
+Merge: 825dc178f b153b0487
+Author: BIGWHITETEETH <jingruiyang@huawei.com>
+Date:   Tue Apr 21 18:46:32 2026 +0800
+
+    merge master into master
+
+diff --git a/index/unsorted_segment_prod/CMakeLists.txt b/index/unsorted_segment_prod/CMakeLists.txt
+new file mode 100644
+index 000000000..4b9b027ae
+--- /dev/null
++++ b/index/unsorted_segment_prod/CMakeLists.txt
+@@ -0,0 +1,15 @@
++# ----------------------------------------------------------------------------
++# Copyright (c) 2026 Huawei Technologies Co., Ltd.
++# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++# CANN Open Software License Agreement Version 2.0 (the "License").
++# Please refer to the License for details. You may not use this file except in compliance with the License.
++# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++# See LICENSE in the root of the software repository for the full text of the License.
++# ----------------------------------------------------------------------------
++
++# 设置算子定义时支持的芯片类型
++set(SUPPORT_COMPUTE_UNIT "ascend950")
++# 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
++set(SUPPORT_TILING_DIR "arch35")
++add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE unsorted_segment_prod ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE DEPENDENCIES unsorted_segment_common)
+diff --git a/index/unsorted_segment_prod/op_graph/CMakeLists.txt b/index/unsorted_segment_prod/op_graph/CMakeLists.txt
+new file mode 100644
+index 000000000..821ba5311
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_graph/CMakeLists.txt
+@@ -0,0 +1,12 @@
++# ----------------------------------------------------------------------------
++# Copyright (c) 2026 Huawei Technologies Co., Ltd.
++# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++# CANN Open Software License Agreement Version 2.0 (the "License").
++# Please refer to the License for details. You may not use this file except in compliance with the License.
++# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++# See LICENSE in the root of the software repository for the full text of the License.
++# ----------------------------------------------------------------------------
++
++message(STATUS "=== Debug: start ops.index.unsorted_segment_prod.op_graph.CMakeLists.txt ")
++add_graph_plugin_sources()
+diff --git a/index/unsorted_segment_prod/op_graph/unsorted_segment_prod_proto.h b/index/unsorted_segment_prod/op_graph/unsorted_segment_prod_proto.h
+new file mode 100644
+index 000000000..d3cabfb0f
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_graph/unsorted_segment_prod_proto.h
+@@ -0,0 +1,43 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++#ifndef UNSORTED_SEGMENT_PROD_PROTO_H_
++#define UNSORTED_SEGMENT_PROD_PROTO_H_
++#include "graph/operator_reg.h"
++
++namespace ge {
++/**
++* @brief Computes the product along segments of a tensor.
++    Computes a tensor such that output[i] = prod_{j...} data[j...]
++    where the product is over tuples j... such that segment_ids[j...] == i.
++    If the product for a given segment ID i is empty, output[i] = 1.
++    Negative segment IDs are ignored.
++
++* @par Inputs:
++* Three inputs, including:
++* @li x: A Tensor of type float16, float32, bfloat16, int32, int64, uint32, uint64, format is ND.
++* @li segment_ids: A Tensor of type int32, int64, whose shape is a prefix of "x", format is ND.
++* @li num_segments: A 1D Tensor contains a single element of type int32, int64, format is ND.
++
++* @par Outputs:
++* y: Have the same type and format of "x".
++
++* @par Third-party framework compatibility
++* Compatible with the TensorFlow operator UnsortedSegmentProd.
++*/
++REG_OP(UnsortedSegmentProd)
++    .INPUT(x, TensorType::NumberType())
++    .INPUT(segment_ids, TensorType::IndexNumberType())
++    .INPUT(num_segments, TensorType::IndexNumberType())
++    .OUTPUT(y, TensorType::NumberType())
++    .OP_END_FACTORY_REG(UnsortedSegmentProd)
++} // namespace ge
++
++#endif  // UNSORTED_SEGMENT_PROD_PROTO_H_
+diff --git a/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.cpp b/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.cpp
+new file mode 100644
+index 000000000..0f8b2c257
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.cpp
+@@ -0,0 +1,64 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++/*!
++ * \file unsorted_segment_prod_tiling.cpp
++ * \brief unsorted_segment_prod_tiling
++ */
++
++#include "unsorted_segment_prod_tiling.h"
++
++using Ops::NN::Optiling::TilingRegistry;
++using namespace AscendC;
++
++namespace optiling{
++
++static ge::graphStatus Tiling4UnsortedSegmentProd(gert::TilingContext* context)
++{
++    OP_LOGD(context, "Tiling for UnsortedSegmentProd is running");
++    return TilingRegistry::GetInstance().DoTilingImpl(context);
++}
++
++static ge::graphStatus TilingPrepare4UnsortedSegmentProd(gert::TilingParseContext* context)
++{
++    OP_LOGD(context, "Tiling Prepare for UnsortedSegmentProd enter.");
++
++    auto compileInfo = context->GetCompiledInfo<UnsortedSegmentCompileInfo>();
++    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
++    auto platformInfo = context->GetPlatformInfo();
++    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
++
++    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
++    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
++    compileInfo->maxThread = Ops::Base::GetSimtMaxThreadNum(context);
++
++    uint64_t ubSizePlatForm;
++    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
++    compileInfo->ubSizePlatForm = ubSizePlatForm;
++
++    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get corenum size"), return ge::GRAPH_FAILED);
++    OP_LOGD(context, "corenum_platform is %lu", compileInfo->coreNum);
++
++    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size"), return ge::GRAPH_FAILED);
++    OP_LOGD(context, "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
++
++    OP_CHECK_IF((compileInfo->maxThread <= 0), OP_LOGE(context, "Failed to get max_thread"),return ge::GRAPH_FAILED);
++    OP_LOGD(context, "max_thread_platform is %lu", compileInfo->maxThread);
++    OP_LOGD(context, "Tiling Prepare for UnsortedSegmentProd end");
++    return ge::GRAPH_SUCCESS;
++}
++
++IMPL_OP_OPTILING(UnsortedSegmentProd)
++    .Tiling(Tiling4UnsortedSegmentProd)
++    .TilingParse<UnsortedSegmentCompileInfo>(TilingPrepare4UnsortedSegmentProd);
++
++REGISTER_OPS_TILING_TEMPLATE(UnsortedSegmentProd, UnsortedSegmentProdSimtTiling, 100);
++
++} //namespace optiling
+diff --git a/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.h b/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.h
+new file mode 100644
+index 000000000..32e059ced
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/arch35/unsorted_segment_prod_tiling.h
+@@ -0,0 +1,35 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++/*!
++ * \file unsorted_segment_prod_tiling.h
++ * \brief unsorted_segment_prod_tiling
++ */
++
++#ifndef UNSORTED_SEGMENT_PROD_TILING_H
++#define UNSORTED_SEGMENT_PROD_TILING_H
++
++#include "index/unsorted_segment_common/op_host/arch35/unsorted_segment_tiling_common.h"
++#include "index/unsorted_segment_common/op_host/arch35/unsorted_segment_simt_tiling.h"
++
++namespace optiling {
++
++// ---------------------------UnsortedSegmentProd Simt Tiling---------------------------
++class UnsortedSegmentProdSimtTiling : public UnsortedSegmentSimtTiling
++{
++public:
++    explicit UnsortedSegmentProdSimtTiling(gert::TilingContext* context) : UnsortedSegmentSimtTiling(context)
++    {}
++    ~UnsortedSegmentProdSimtTiling() override
++    {}
++};
++
++} // namespace optiling
++#endif // UNSORTED_SEGMENT_PROD_TILING_H
+diff --git a/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_binary.json b/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_binary.json
+new file mode 100644
+index 000000000..565d2270c
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_binary.json
+@@ -0,0 +1,1321 @@
++{
++  "op_type": "UnsortedSegmentProd",
++  "op_list": [
++    {
++      "bin_filename": "UnsortedSegmentProd_fe46df5b80cba419dc84ad3ea8087206",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_b0e87b1360bccfc58a0849ccd19b8dc3",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_1ea967c6b97b3352cd99998bb79a43d6",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_da192e682dd269fb4703831d59907e6c",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_1d5b3638a6e99dac451ba1748d0478a2",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_76dcc187c0f58e8e17fefa72f2215209",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_0c0fd2944eea92150b73eb8013ee7bc8",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_8ed4fec5c53111965b4d505e6cee0e9f",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "float32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_8f48afe38272c1a8ce2c1d454a779c95",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_bda314fcdafa6fd790ad8f0f970da386",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_8ad8aa3362b1a8266aea06b30f5ea532",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_41139007fb35c6cc5d7823126ec83fa5",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_e9757fc6c00c6549fc8824d9e0aa67ac",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_90d59cd6fa319e51b98f6fc98ba9a7b5",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_c9c9f3d5f8a6e57e69101f980f2c2640",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_7e002b7e9e02d8a85d051c97e1577d16",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_168768ec0b6b71464bda79744ae46e05",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_3614e1c7a37008390598a3df88c34abf",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_33d7f7bc63d043c298a07c4731dc8f17",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_83bef09e3574cbd59ba6db448881ca43",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_276524758cf07abab69e67aac2a5a4a6",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_46d1def805f230f36d7369f02aa98bf3",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_23c638ef62f4d5fc1070f44bdc8a43a6",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_33a05476877a955507ed2b5048ace95f",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "uint64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_15215bd6002a147c58849876eb43dd66",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_619dbd30c841fdccf9b3597e864a727a",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_66a3bc3d927f778ed010f8fc9fc887f0",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int32",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    },
++    {
++      "bin_filename": "UnsortedSegmentProd_b55e67e51fff2ee4a882b136d72b77e1",
++      "inputs": [
++        {
++          "name": "x",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "segment_ids",
++          "index": 1,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        },
++        {
++          "name": "num_segments",
++          "index": 2,
++          "dtype": "int64",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ],
++      "outputs": [
++        {
++          "name": "y",
++          "index": 0,
++          "dtype": "bfloat16",
++          "format": "ND",
++          "paramType": "required",
++          "shape": [
++            -2
++          ]
++        }
++      ]
++    }
++  ]
++}
+diff --git a/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_simplified_key.ini b/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_simplified_key.ini
+new file mode 100644
+index 000000000..c29f5f348
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/config/ascend950/unsorted_segment_prod_simplified_key.ini
+@@ -0,0 +1,13 @@
++; 该文件主要影响 asc_opc 工具 编译二进制kernel时， --simplified_key_mode 选项中填写的值，格式如下所示：
++; [某算子]
++; default=xx
++; ascendxx=xx
++; 其中，default为默认mode，ascendxx为可选mode，如果不同芯片有差异化要求时，需要配置；
++; 1)如果没有配置：非ascendC算子继续按空处理，即opc编译命令中不添加 --simplified_key_mode 选项，AscendC算子按照 simplified_key_mode=0 处理
++; 2)如果仅有default配置：各个版本按default配置
++; 3)如果仅有某些平台的配置，没有default配置：对应平台的按照配置的值传递，非对应平台的：非AscendC算子继续按空处理，AscendC算子按照 simplified_key_mode=0 处理
++; 4)如果default配置和平台配置都有：对应平台的使用平台的配置，非对应的平台的以default值配置。
++; 5)对于自定义simplified key的情况，需要在binary_simplified_key_mode.ini 文件中显式配置为None，不传入 --simplified_key_mode 选项，由opc工具和FE框架自行判断使用何种模式
++; 6)是否是AscendC算子，由 ops/build-in/tbe/op_info_cfg/parser/ascendc_config.json 中配置的算子名字和对于的平台决定
++[UnsortedSegmentProd]
++default=0
+\ No newline at end of file
+diff --git a/index/unsorted_segment_prod/op_host/unsorted_segment_prod_def.cpp b/index/unsorted_segment_prod/op_host/unsorted_segment_prod_def.cpp
+new file mode 100644
+index 000000000..257ae2c03
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/unsorted_segment_prod_def.cpp
+@@ -0,0 +1,81 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++/* !
++ * \file unsorted_segment_prod_def.cpp
++ * \brief unsorted_segment_prod op host config
++ */
++
++#include "register/op_def_registry.h"
++
++namespace ops {
++static const std::vector<ge::Format> FORMAT = {
++    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
++    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
++    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
++    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
++};
++static const std::vector<ge::DataType> XY_DATA_TYPE = {
++    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_FLOAT,  ge::DT_FLOAT,
++    ge::DT_FLOAT,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,  ge::DT_INT64,  ge::DT_INT64,
++    ge::DT_INT64,   ge::DT_INT64,   ge::DT_UINT32,  ge::DT_UINT32,  ge::DT_UINT32, ge::DT_UINT32, ge::DT_UINT64,
++    ge::DT_UINT64,  ge::DT_UINT64,  ge::DT_UINT64,  ge::DT_BF16,    ge::DT_BF16,   ge::DT_BF16,   ge::DT_BF16
++};
++static const std::vector<ge::DataType> IDS_DATA_TYPE = {
++    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64,
++    ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32,
++    ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32,
++    ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64
++};
++static const std::vector<ge::DataType> NUMSEG_DATA_TYPE = {
++    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
++    ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
++    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
++    ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64
++};
++class UnsortedSegmentProd : public OpDef {
++public:
++    explicit UnsortedSegmentProd(const char *name) : OpDef(name)
++    {
++        this->Input("x")
++            .ParamType(REQUIRED)
++            .DataType(XY_DATA_TYPE)
++            .Format(FORMAT)
++            .UnknownShapeFormat(FORMAT);
++        this->Input("segment_ids")
++            .ParamType(REQUIRED)
++            .DataType(IDS_DATA_TYPE)
++            .Format(FORMAT)
++            .UnknownShapeFormat(FORMAT);
++        this->Input("num_segments")
++            .ParamType(REQUIRED)
++            .DataType(NUMSEG_DATA_TYPE)
++            .Format(FORMAT)
++            .UnknownShapeFormat(FORMAT)
++            .ValueDepend(OPTIONAL);
++        this->Output("y")
++            .ParamType(REQUIRED)
++            .DataType(XY_DATA_TYPE)
++            .Format(FORMAT)
++            .UnknownShapeFormat(FORMAT);
++
++        OpAICoreConfig aicoreConfig;
++        aicoreConfig.DynamicCompileStaticFlag(true)
++            .DynamicFormatFlag(true)
++            .DynamicRankSupportFlag(true)
++            .DynamicShapeSupportFlag(true)
++            .NeedCheckSupportFlag(false)
++            .ExtendCfgInfo("opFile.value", "unsorted_segment_prod_apt");
++        this->AICore().AddConfig("ascend950", aicoreConfig);
++    }
++};
++
++OP_ADD(UnsortedSegmentProd);
++} // namespace ops
+diff --git a/index/unsorted_segment_prod/op_host/unsorted_segment_prod_infershape.cpp b/index/unsorted_segment_prod/op_host/unsorted_segment_prod_infershape.cpp
+new file mode 100644
+index 000000000..1032047c5
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_host/unsorted_segment_prod_infershape.cpp
+@@ -0,0 +1,86 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++/*!
++ * \file unsorted_segment_prod_infershape.cpp
++ * \brief
++ */
++
++#include "register/op_impl_registry.h"
++#include "log/log.h"
++#include "util/shape_util.h"
++#include "util/const_util.h"
++
++using namespace ge;
++namespace ops {
++static constexpr size_t INPUT_X_IDX = 0;
++static constexpr size_t INPUT_SEGMENTS_ID_IDX = 1;
++static constexpr size_t INPUT_NUM_SEGMENTS_IDX = 2;
++constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
++
++static ge::graphStatus UnsortedSegmentInferShapeImpl(const int64_t &first_dim, const gert::Shape *x_shape,
++                                                     const gert::Shape *segment_ids_shape, gert::Shape *output_shape)
++{
++  const size_t x_rank = x_shape->GetDimNum();
++  const size_t segment_ids_rank = segment_ids_shape->GetDimNum();
++  size_t output_rank = x_rank - segment_ids_rank + 1;
++  output_shape->SetDimNum(output_rank);
++  output_shape->SetDim(0, first_dim);
++  for (size_t i = 1; i < output_rank; i++) {
++    output_shape->SetDim(i, x_shape->GetDim(i + segment_ids_rank - 1));
++  }
++
++  return ge::GRAPH_SUCCESS;
++}
++
++static graphStatus InferShape4UnsortedSegmentProd(gert::InferShapeContext* context)
++{
++  OP_LOGD(context->GetNodeName(), "Begin to do UnsortedSegmentProd InferShape");
++  const gert::Shape *x_shape = context->GetInputShape(INPUT_X_IDX);
++  OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
++  const gert::Shape *segment_ids_shape = context->GetInputShape(INPUT_SEGMENTS_ID_IDX);
++  OP_CHECK_NULL_WITH_CONTEXT(context, segment_ids_shape);
++  const gert::Shape *num_segments_tensor = context->GetInputShape(INPUT_NUM_SEGMENTS_IDX);
++  OP_CHECK_NULL_WITH_CONTEXT(context, num_segments_tensor);
++  gert::Shape *output_shape = context->GetOutputShape(0);
++  OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
++
++  OP_CHECK_IF(num_segments_tensor->GetShapeSize() > 1,
++           OP_LOGE(context->GetNodeName(), "The size of num_segments must be 1!"),
++           return ge::GRAPH_FAILED);
++
++  // dynamic shape is -2
++  if (Ops::Base::IsUnknownRank(*x_shape)) {
++    OP_LOGD(context->GetNodeName(), "x_shape is UnknownRank, set output_shape to -2");
++    *output_shape = *x_shape;
++    return ge::GRAPH_SUCCESS;
++  }
++
++  if (Ops::Base::IsUnknownRank(*segment_ids_shape)) {
++    OP_LOGD(context->GetNodeName(), "segment_ids_shape is UnknownRank, set output_shape to -2");
++    *output_shape = *segment_ids_shape;
++    return ge::GRAPH_SUCCESS;
++  }
++
++  // dynamic shape is -1 and not dynamic shape
++  int64_t num_segments = 0;
++  if (!Ops::Base::GetConstInt(context, INPUT_NUM_SEGMENTS_IDX, num_segments)) {
++    OP_LOGD(context->GetNodeName(), "get num_segments_tensor unsuccessful, set num_segments to -1");
++    num_segments = UNKNOWN_DIM_VALUE_;
++  }
++
++  return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape);
++}
++
++IMPL_OP_INFERSHAPE(UnsortedSegmentProd)
++    .InferShape(InferShape4UnsortedSegmentProd)
++    .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX});
++
++}
+diff --git a/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod.h b/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod.h
+new file mode 100644
+index 000000000..dc76e9fd4
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod.h
+@@ -0,0 +1,331 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++#ifndef UNSORTED_SEGMENT_PROD_H
++#define UNSORTED_SEGMENT_PROD_H
++
++#include "kernel_operator.h"
++#include "../inc/platform.h"
++
++namespace UnsortedSegmentProd {
++using namespace AscendC;
++using namespace platform;
++
++constexpr uint64_t MAX_INT32_NUM = 2147483647;
++constexpr uint64_t GM_ALIGN = 512;
++constexpr uint64_t MIN_FACTOR = 2 * 1024;
++
++#ifdef __DAV_FPGA__
++constexpr int64_t SIMT_THREAD_DIM_LAUNCH_BOUND = 512;
++#else
++constexpr int64_t SIMT_THREAD_DIM_LAUNCH_BOUND = 2048;
++#endif
++
++// ======================== Identity value: 1 for prod ========================
++template <typename T>
++__aicore__ inline constexpr T GetIdentityOne()
++{
++    if constexpr (IsSameType<T, int32_t>::value) {
++        return static_cast<T>(1);
++    } else if constexpr (IsSameType<T, int64_t>::value) {
++        return static_cast<T>(1);
++    } else if constexpr (IsSameType<T, uint32_t>::value) {
++        return static_cast<T>(1);
++    } else if constexpr (IsSameType<T, uint64_t>::value) {
++        return static_cast<T>(1);
++    } else if constexpr (IsSameType<T, half>::value) {
++        return static_cast<half>(1.0f);
++    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
++        return static_cast<bfloat16_t>(1.0f);
++    } else if constexpr (IsSameType<T, float>::value) {
++        return 1.0f;
++    }
++    return static_cast<T>(1);
++}
++
++// ======================== GM Init: fill output with 1 ========================
++template <typename T>
++struct InitGmOneValue {
++    __aicore__ inline InitGmOneValue()
++    {}
++    __aicore__ inline void operator()(GlobalTensor<T> yGmInit, uint64_t initCoreReal)
++    {
++        InitGlobalMemory(yGmInit, initCoreReal, GetIdentityOne<T>());
++    }
++};
++
++template <typename T>
++__aicore__ inline T AlignedVal(T value, T alignment)
++{
++    if (alignment == 0) {
++        return value;
++    }
++    return (value + alignment - 1) / alignment * alignment;
++}
++
++template <typename T, typename GmInitFunc>
++__aicore__ inline void InitGmProd(GM_ADDR output, uint64_t totalNum)
++{
++    uint64_t initPerCore = (totalNum + GetBlockNum() - 1) / GetBlockNum();
++    initPerCore = AlignedVal(initPerCore, GM_ALIGN / sizeof(T));
++    uint64_t minFactorNum = MIN_FACTOR / sizeof(T);
++    initPerCore = minFactorNum > initPerCore ? minFactorNum : initPerCore;
++    uint64_t coreNum = (totalNum + initPerCore - 1) / initPerCore;
++    uint64_t initLastCore = totalNum - (coreNum - 1) * initPerCore;
++    uint64_t initCoreReal = GetBlockIdx() == (coreNum - 1) ? initLastCore : initPerCore;
++
++    AscendC::GlobalTensor<T> yGmInit;
++    yGmInit.SetGlobalBuffer((__gm__ T*)output + GetBlockIdx() * initPerCore);
++    if (GetBlockIdx() < coreNum) {
++        GmInitFunc()(yGmInit, initCoreReal);
++    }
++    SyncAll();
++}
++
++// ======================== AtomCas Prod for int32/int64/uint32/uint64/float ========================
++template <typename TX, typename Index, typename COM_T>
++__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeSegmentProdNormal(
++    __gm__ TX* xGm, __gm__ Index* segmentIdsGm, __gm__ TX* outputGm, const uint32_t blockNums,
++    const COM_T inputLength, const COM_T innerDimSize, const uint64_t outputOuterDimSize,
++    const COM_T magic, const COM_T shift)
++{
++    for (COM_T inputIndex = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
++         inputIndex < inputLength;
++         inputIndex = inputIndex + blockNums * Simt::GetThreadNum()) {
++        COM_T inputSegmentIndex = Simt::UintDiv(inputIndex, magic, shift);
++        COM_T segmentOffset = inputIndex - inputSegmentIndex * innerDimSize;
++        const Index outputSegmentIndex = segmentIdsGm[inputSegmentIndex];
++        if (outputSegmentIndex < 0 || outputSegmentIndex >= static_cast<Index>(outputOuterDimSize)) {
++            continue;
++        }
++        const uint64_t outputIndex = outputSegmentIndex * innerDimSize + segmentOffset;
++        TX curGmValue = xGm[inputIndex];
++        // atomCas loop for multiply
++        while (true) {
++            TX oldVal = outputGm[outputIndex];
++            TX newVal = oldVal * curGmValue;
++            TX cas = Simt::AtomicCas(outputGm + outputIndex, oldVal, newVal);
++            if (cas == oldVal) {
++                break;
++            }
++        }
++    }
++}
++
++// ======================== AtomCas Prod for half/bfloat16 using half2 ========================
++// Case 1: output row start address is even AND innerDim (b) is even
++// Each thread processes 2 elements, pack as half2
++template <typename TX, typename Index, typename COM_T>
++__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeSegmentProdHalf2Even(
++    __gm__ TX* xGm, __gm__ Index* segmentIdsGm, __gm__ TX* outputGm, const uint32_t blockNums,
++    const COM_T usedThread, const COM_T innerDimSize, const uint64_t outputOuterDimSize)
++{
++    for (COM_T inputIndex = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
++         inputIndex < usedThread;
++         inputIndex = inputIndex + blockNums * Simt::GetThreadNum()) {
++        COM_T inputSegmentIndex = inputIndex * 2 / innerDimSize;
++        COM_T segmentOffset = inputIndex * 2 - inputSegmentIndex * innerDimSize;
++        const Index outputSegmentIndex = segmentIdsGm[inputSegmentIndex];
++        if (outputSegmentIndex < 0 || outputSegmentIndex >= static_cast<Index>(outputOuterDimSize)) {
++            continue;
++        }
++        const uint64_t outputIndex = outputSegmentIndex * innerDimSize + segmentOffset;
++        TX curGmValue1 = xGm[inputIndex * 2];
++        TX curGmValue2 = xGm[inputIndex * 2 + 1];
++
++        while (true) {
++            TX oldVal1 = outputGm[outputIndex];
++            TX oldVal2 = outputGm[outputIndex + 1];
++            uint32_t oldU32;
++            uint32_t newU32;
++            reinterpret_cast<TX*>(&oldU32)[0] = oldVal1;
++            reinterpret_cast<TX*>(&oldU32)[1] = oldVal2;
++            reinterpret_cast<TX*>(&newU32)[0] = oldVal1 * curGmValue1;
++            reinterpret_cast<TX*>(&newU32)[1] = oldVal2 * curGmValue2;
++            uint32_t casU32 = Simt::AtomicCas(reinterpret_cast<__gm__ uint32_t*>(outputGm + outputIndex),
++                                              oldU32, newU32);
++            if (casU32 == oldU32) {
++                break;
++            }
++        }
++    }
++}
++
++// Case 2: output row start address is odd OR innerDim (b) is odd
++// Need special handling for first/last element alignment
++template <typename TX, typename Index, typename COM_T>
++__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeSegmentProdHalf2Odd(
++    __gm__ TX* xGm, __gm__ Index* segmentIdsGm, __gm__ TX* outputGm, const uint32_t blockNums,
++    const COM_T usedThread, const COM_T innerDimSize, const uint64_t outputOuterDimSize,
++    const COM_T eachRowThread)
++{
++    for (COM_T inputIndex = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
++         inputIndex < usedThread;
++         inputIndex = inputIndex + blockNums * Simt::GetThreadNum()) {
++        COM_T inputSegmentIndex = inputIndex / eachRowThread;
++        COM_T threadRowOffset = inputIndex - inputSegmentIndex * eachRowThread;
++        const Index outputSegmentIndex = segmentIdsGm[inputSegmentIndex];
++        if (outputSegmentIndex < 0 || outputSegmentIndex >= static_cast<Index>(outputOuterDimSize)) {
++            continue;
++        }
++        const uint64_t outputRowIndex = outputSegmentIndex * innerDimSize;
++        COM_T inRowIdx = inputSegmentIndex * innerDimSize;
++
++        TX curGmValue1;
++        TX curGmValue2;
++        uint64_t outputIndex;
++
++        bool outputRowOdd = (reinterpret_cast<uint64_t>(outputGm + outputRowIndex) / sizeof(TX)) & 1;
++        if (outputRowOdd) {
++            // output row start address is odd
++            COM_T segmentOffset = (threadRowOffset == 0) ? 0 : (threadRowOffset - 1) * 2 + 1;
++            outputIndex = outputRowIndex + segmentOffset;
++            COM_T inIdx = inRowIdx + segmentOffset;
++            if (threadRowOffset == 0) {
++                curGmValue1 = GetIdentityOne<TX>(); // don't change the preceding element
++                curGmValue2 = xGm[inIdx];
++            } else {
++                curGmValue1 = xGm[inIdx];
++                curGmValue2 = xGm[inIdx + 1];
++            }
++        } else {
++            // output row start address is even, but b is odd, last element special
++            COM_T segmentOffset = threadRowOffset * 2;
++            outputIndex = outputRowIndex + segmentOffset;
++            COM_T inIdx = inRowIdx + segmentOffset;
++            if (threadRowOffset == eachRowThread - 1) {
++                curGmValue1 = xGm[inIdx];
++                curGmValue2 = GetIdentityOne<TX>(); // don't change the trailing element
++            } else {
++                curGmValue1 = xGm[inIdx];
++                curGmValue2 = xGm[inIdx + 1];
++            }
++        }
++
++        while (true) {
++            TX oldVal1 = outputGm[outputIndex];
++            TX oldVal2 = outputGm[outputIndex + 1];
++            uint32_t oldU32;
++            uint32_t newU32;
++            reinterpret_cast<TX*>(&oldU32)[0] = oldVal1;
++            reinterpret_cast<TX*>(&oldU32)[1] = oldVal2;
++            reinterpret_cast<TX*>(&newU32)[0] = oldVal1 * curGmValue1;
++            reinterpret_cast<TX*>(&newU32)[1] = oldVal2 * curGmValue2;
++            uint32_t casU32 = Simt::AtomicCas(reinterpret_cast<__gm__ uint32_t*>(outputGm + outputIndex),
++                                              oldU32, newU32);
++            if (casU32 == oldU32) {
++                break;
++            }
++        }
++    }
++}
++
++// ======================== Kernel class ========================
++template <typename T, typename Index>
++class KernelUnsortedSegmentProd
++{
++public:
++    __aicore__ inline KernelUnsortedSegmentProd(
++        const UnsortedSegment::UnsortedSegmentSimtTilingData* tiling, TPipe* pipe)
++        : td_(tiling), pipe_(pipe) {};
++
++    __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
++    {
++        InitGmProd<T, InitGmOneValue<T>>(output, td_->outputOuterDim * td_->innerDim);
++
++        xGm.SetGlobalBuffer((__gm__ T*)(x));
++        segmentIdsGm.SetGlobalBuffer((__gm__ Index*)(segmentIds));
++        outputGm.SetGlobalBuffer((__gm__ T*)(output));
++    }
++
++    template <typename COM_T>
++    __aicore__ inline void SimtShellNormal(COM_T inputLength)
++    {
++        __gm__ T* input = (__gm__ T*)xGm.GetPhyAddr();
++        __gm__ Index* segmentIds = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
++        __gm__ T* output = (__gm__ T*)outputGm.GetPhyAddr();
++
++        uint32_t blockNums = GetBlockNum();
++        COM_T innerDimSizeTmp = td_->innerDim;
++        COM_T magic = 1;
++        COM_T shift = 1;
++        GetUintDivMagicAndShift(magic, shift, static_cast<COM_T>(innerDimSizeTmp));
++        AscendC::Simt::VF_CALL<SimtComputeSegmentProdNormal<T, Index, COM_T>>(
++            Simt::Dim3(static_cast<uint32_t>(td_->maxThread)), input, segmentIds, output,
++            blockNums, inputLength, innerDimSizeTmp, td_->outputOuterDim, magic, shift);
++    }
++
++    template <typename COM_T>
++    __aicore__ inline void SimtShellHalf2(COM_T inputLength)
++    {
++        __gm__ T* input = (__gm__ T*)xGm.GetPhyAddr();
++        __gm__ Index* segmentIds = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
++        __gm__ T* output = (__gm__ T*)outputGm.GetPhyAddr();
++
++        uint32_t blockNums = GetBlockNum();
++        uint64_t innerDimSizeTmp = td_->innerDim;
++        uint64_t inputOuterDim = td_->inputOuterDim;
++
++        // Check if output row start is even-aligned and innerDim is even
++        bool innerDimEven = (innerDimSizeTmp % 2 == 0);
++        bool outputStartEven = ((reinterpret_cast<uint64_t>(output) / sizeof(T)) % 2 == 0);
++
++        if (innerDimEven && outputStartEven) {
++            // Case 1: even alignment, each thread handles 2 elements
++            COM_T usedThread = static_cast<COM_T>(inputOuterDim * innerDimSizeTmp / 2);
++            AscendC::Simt::VF_CALL<SimtComputeSegmentProdHalf2Even<T, Index, COM_T>>(
++                Simt::Dim3(static_cast<uint32_t>(td_->maxThread)), input, segmentIds, output,
++                blockNums, usedThread, static_cast<COM_T>(innerDimSizeTmp), td_->outputOuterDim);
++        } else {
++            // Case 2: odd alignment, need special first/last element handling
++            COM_T eachRowThread = static_cast<COM_T>((innerDimSizeTmp + 2) / 2);
++            COM_T usedThread = static_cast<COM_T>(inputOuterDim) * eachRowThread;
++            AscendC::Simt::VF_CALL<SimtComputeSegmentProdHalf2Odd<T, Index, COM_T>>(
++                Simt::Dim3(static_cast<uint32_t>(td_->maxThread)), input, segmentIds, output,
++                blockNums, usedThread, static_cast<COM_T>(innerDimSizeTmp), td_->outputOuterDim,
++                eachRowThread);
++        }
++    }
++
++    __aicore__ inline void Process()
++    {
++        if (GetBlockIdx() >= GetBlockNum()) {
++            return;
++        }
++
++        uint64_t inputLength = td_->inputOuterDim * td_->innerDim;
++
++        if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
++            // half/bfloat16: use half2/bfloat16x2_t atomCas
++            if (inputLength > MAX_INT32_NUM) {
++                SimtShellHalf2<uint64_t>(inputLength);
++            } else {
++                SimtShellHalf2<uint32_t>(inputLength);
++            }
++        } else {
++            // int32/int64/uint32/uint64/float: use normal atomCas
++            if (inputLength > MAX_INT32_NUM) {
++                SimtShellNormal<uint64_t>(inputLength);
++            } else {
++                SimtShellNormal<uint32_t>(inputLength);
++            }
++        }
++    }
++
++private:
++    TPipe* pipe_ = nullptr;
++    const UnsortedSegment::UnsortedSegmentSimtTilingData* td_;
++    AscendC::GlobalTensor<T> xGm, outputGm;
++    AscendC::GlobalTensor<Index> segmentIdsGm;
++};
++
++} // namespace UnsortedSegmentProd
++
++#endif // UNSORTED_SEGMENT_PROD_H
+diff --git a/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod_apt.cpp b/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod_apt.cpp
+new file mode 100644
+index 000000000..48d775d7e
+--- /dev/null
++++ b/index/unsorted_segment_prod/op_kernel/unsorted_segment_prod_apt.cpp
+@@ -0,0 +1,37 @@
++/**
++ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++/* !
++ * \file unsorted_segment_prod_apt.cpp
++ * \brief unsorted_segment_prod kernel
++ */
++
++#include "../unsorted_segment_common/arch35/unsorted_segment_struct.h"
++#include "./unsorted_segment_prod.h"
++
++using namespace AscendC;
++
++#define TEMPLATE_SIMT_TILING_KEY  1000
++
++extern "C" __global__ __aicore__ void unsorted_segment_prod(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments,
++    GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
++{
++    TPipe pipe;
++    REGISTER_TILING_DEFAULT(UnsortedSegment::UnsortedSegmentSimtTilingData);
++    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
++
++    if (TILING_KEY_IS(TEMPLATE_SIMT_TILING_KEY)) {
++        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1000", UnsortedSegment::UnsortedSegmentSimtTilingData);
++        GET_TILING_DATA_WITH_STRUCT(UnsortedSegment::UnsortedSegmentSimtTilingData, tilingData, tiling);
++        UnsortedSegmentProd::KernelUnsortedSegmentProd<DTYPE_X, DTYPE_SEGMENT_IDS> op(&tilingData, &pipe);
++        op.Init(x, segment_ids, output);
++        op.Process();
++    }
++}
