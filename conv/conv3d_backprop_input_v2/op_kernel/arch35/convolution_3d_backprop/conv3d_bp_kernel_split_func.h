@@ -162,7 +162,7 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
         self->ctx.subPadLeftList_[i] = self->ctx.tiling_->subPadLeftList[i];
         self->ctx.subPadRightList_[i] = self->ctx.tiling_->subPadRightList[i];
         self->ctx.subPadUpList_[i] = self->ctx.tiling_->subPadUpList[i];
-        self->ctx.subPadDownList_[i] = self->ctx.tiling_->subPadDownList[i];
+        // self->ctx.subPadDownList_[i] = self->ctx.tiling_->subPadDownList[i];
     }
 
     self->ctx.splitWi_ = DivCeil(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
@@ -193,7 +193,7 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
     self->ctx.subPadLeftList_[0] = self->ctx.tiling_->subPadLeftList[0];
     self->ctx.subPadRightList_[0] = self->ctx.tiling_->subPadRightList[0];
     self->ctx.subPadUpList_[0] = self->ctx.tiling_->subPadUpList[0];
-    self->ctx.subPadDownList_[0] = self->ctx.tiling_->subPadDownList[0];
+    // self->ctx.subPadDownList_[0] = self->ctx.tiling_->subPadDownList[0];
     uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
