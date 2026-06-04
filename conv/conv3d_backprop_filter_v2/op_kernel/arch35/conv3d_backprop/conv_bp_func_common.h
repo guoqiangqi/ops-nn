@@ -256,5 +256,12 @@ __aicore__ inline void UpdateIdx(
     }
 }
 
+template <class Intf>
+static __aicore__ inline void CalcParamsMmad(Intf* self)
+{
+    self->ctx.mmad_.m = self->ctx.baseUseM_;
+    self->ctx.mmad_.n = self->ctx.baseUseN_;
+}
+
 }  // namespace ConvolutionBackpropFunc
 #endif

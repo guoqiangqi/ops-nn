@@ -87,37 +87,6 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
         self->ctx.mmad_.m = self->ctx.baseUseM_;
         CalcParamsL12L0a<Intf>(self);
     }
-    for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
-        bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
-        UpdateSrcAddrBaseOnBatchDoutIdx<Intf>(self, batchDoutIdx, out2L1Params, skipCurrentDinCompute);
-        if (skipCurrentDinCompute) {
-            continue;
-        }
-        const int32_t splitWo = self->ctx.tiling_->splitWo;
-        uint64_t out2A1SrcAddrStart = out2L1Params.out2A1SrcAddr;
-        uint64_t out2B1SrcAddrStart = out2L1Params.out2B1SrcAddr;
-
-        int32_t woIterateTimes = 1;
-        calculateWoIterTimes(self, woIterateTimes, splitWo);
-
-        for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
-            updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
-            if (unlikely(self->ctx.isSplitWo_)) {
-                updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
-            }
-            if (!self->ctx.load3d_.l1W) {
-                    continue ;
-            }
-            bool a1PingPongFlag = true;
-            bool b1PingPongFlag = true;
-            bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
-            bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
-            uint32_t kaIdx = 0;
-            uint32_t kbIdx = 0;
-            uint64_t kaStepIdx = 0;
-            uint64_t kbStepIdx = 0;
-            uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
-            uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
 
             bool skipCurrentHiCompute = false;
             for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
@@ -227,7 +196,7 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
     if (isFirstMmad == true) {
         ClearBaseMNL0C<Intf>(self, l0c);
     }
-    self->ctx.baseUseM_ = baseUseMBak;
+
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.EnQue(l0c);
     } else {

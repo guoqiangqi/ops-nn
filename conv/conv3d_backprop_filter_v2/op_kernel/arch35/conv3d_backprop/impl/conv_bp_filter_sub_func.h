@@ -95,6 +95,9 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.kIter_ = 0;
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+=======
+    self->ctx.isSplitWo_ = false;
+>>>>>>> 40d6b2d74 (scalar)
     self->ctx.bL1cin1CopyLen = 0;
     self->ctx.singleShapeDk_ = 0;
     self->ctx.curSingleCoreDk_ = 0;
@@ -114,6 +117,7 @@ __aicore__ inline void InitTque(Intf *self)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间
     self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
+<<<<<<< HEAD
 #endif
     if ASCEND_IS_AIC {
         uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);
