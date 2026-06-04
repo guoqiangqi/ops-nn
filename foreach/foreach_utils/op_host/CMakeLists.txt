@@ -15,4 +15,4 @@ foreach(SUB_DIR ${CURRENT_DIRS})
     endif()
 endforeach()
 
-add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_utils ACLNNTYPE aclnn_exclude)
+add_all_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_utils ACLNNTYPE aclnn_exclude)

@@ -29,7 +29,7 @@ if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_aicpu_cust_kernel_modules(${OBJ_NAME})
   target_sources(${OBJ_NAME} PRIVATE ${AICPU_SRC})
 else()
-  add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_elements ACLNNTYPE aclnn_exclude)
+  add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_elements ACLNNTYPE aclnn_exclude)
 endif()
 
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)

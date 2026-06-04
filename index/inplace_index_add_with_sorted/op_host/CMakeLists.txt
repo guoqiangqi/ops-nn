@@ -9,4 +9,4 @@
 
 #optiling and opapi
 message(STATUS "=== Debug: start ops.index.inplace_index_add_with_sorted.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE inplace_index_add_with_sorted ACLNNTYPE aclnn_exclude)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE inplace_index_add_with_sorted ACLNNTYPE aclnn_exclude)

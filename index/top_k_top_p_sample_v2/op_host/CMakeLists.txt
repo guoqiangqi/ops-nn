@@ -9,4 +9,4 @@
 
 #optiling and opapi
 message(STATUS "=== Debug: start ops.index.top_k_top_p_sample_v2.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE top_k_top_p_sample_v2 ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE top_k_top_p_sample_v2 ACLNNTYPE aclnn)

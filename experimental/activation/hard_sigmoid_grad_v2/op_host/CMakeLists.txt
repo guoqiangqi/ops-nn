@@ -11,4 +11,4 @@
  # NOTE: Portions of this code were AI-generated and have been
  # technically reviewed for functional accuracy and security
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE hard_sigmoid_grad_v2 ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE hard_sigmoid_grad_v2 ACLNNTYPE aclnn)

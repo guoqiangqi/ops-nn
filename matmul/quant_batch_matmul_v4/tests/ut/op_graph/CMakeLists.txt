@@ -11,7 +11,7 @@
 message(STATUS "=== Debug: start ops.matmul.quant_batch_matmul_v4.tests.ut.op_graph.CMakeLists.txt ")
 file(GLOB CURRENT_DIR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(UT_TEST_ALL OR OP_GRAPH_UT)
-    add_modules_ut_sources(HOSTNAME ${OP_GRAPH_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(UT_NAME ${OP_GRAPH_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
     set(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_CSV
         ${CMAKE_CURRENT_SOURCE_DIR}/test_quant_batch_matmul_v4_to_v3_fusion_pass.csv)
     configure_file(

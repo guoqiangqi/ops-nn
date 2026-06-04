@@ -13,7 +13,7 @@ set(SUPPORT_COMPUTE_UNIT "ascend950")
 # Tiling directory selected from op_host/<TILING_DIR>/
 set(SUPPORT_TILING_DIR "arch35")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE relu6_grad
     ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}

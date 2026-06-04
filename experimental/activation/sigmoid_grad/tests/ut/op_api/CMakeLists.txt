@@ -8,4 +8,4 @@
 #/
 
 message(STATUS "=== Debug: target_sources add test_sigmoid_grad")
-add_modules_llt_sources(HOSTNAME ${OPTEST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+add_modules_ut_sources(UT_NAME ${OPTEST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
