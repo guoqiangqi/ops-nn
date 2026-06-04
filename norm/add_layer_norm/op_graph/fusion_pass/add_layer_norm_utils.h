@@ -11,6 +11,7 @@
 #ifndef NN_ADD_LAYER_NORM_FUSION_UTILS_H
 #define NN_ADD_LAYER_NORM_FUSION_UTILS_H
 #include "ge/ge_utils.h"
+#include "version/ge-compiler_version.h"
 
 namespace ops {
 static bool IsScaler(const Shape& shape)
@@ -39,6 +40,7 @@ static void GetInputsInfo(
     }
 }
 
+#if GE_COMPILER_VERSION_NUM <= 90000000
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     std::vector<Shape> input_shapes;
@@ -50,6 +52,7 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
+#endif
 
 static bool IsAdd2InputValid(
     const GNode& add1_node, const GNode& add2_node,
