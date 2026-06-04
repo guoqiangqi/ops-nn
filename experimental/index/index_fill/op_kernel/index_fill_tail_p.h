@@ -48,7 +48,7 @@ public:
     this->pBlockLength = this->pUbLength / this->N;
     if (this->pBlockLength == 0) this->pBlockLength = 1;
 
-    // 【核心修复点】按最大对齐余量分配 UB，彻底杜绝 Vector 指令尾部越界踩踏
+    // 按最大对齐余量分配 UB，彻底杜绝 Vector 指令尾部越界踩踏
     uint32_t alignedMaxNums = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
 
     this->compareMaskStart = 0;
@@ -64,15 +64,12 @@ public:
     this->xLocalStart = this->xLocalHalfStart + xLocalHalfSize;
     uint64_t xLocalSize = this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED);
     
-    // InitSelect 使用的临时区域
-    uint64_t tempOffset = this->xLocalStart + xLocalSize;
-    this->wsPNLocalStart = tempOffset;
+    this->wsPNLocalStart = this->xLocalStart + xLocalSize;
     uint64_t wsPNSize = this->AlignedToTarget(alignedMaxNums * qCount * sizeof(half), COMPARE_ALIGNED);
     
     this->wsLocalStart = this->wsPNLocalStart + wsPNSize;
-    // wsLocal 只需要装载 N 个数据，预留适当对齐空间即可
-    uint64_t wsLocalSize = this->AlignedToTarget(this->N * sizeof(half), COMPARE_ALIGNED);
-
+    // 废弃了 8B Gather 相关临时空间，进一步节约 UB 内存
+    
     uint64_t corePStart = 0;
     uint64_t corePNums = 0;
     this->SliceP(corePStart, corePNums);
@@ -93,7 +90,7 @@ public:
         uint64_t gmStartInt8 = (corePStart * this->N + i * this->pBlockLength * this->N) * sizeof(T);
         uint64_t mteNumsInt8 = pNums * this->N * sizeof(T);
         
-        // 搬入x (会自动处理非对齐边界并用 0 pad)
+        // 搬入x (自动补齐对齐位的 pad)
         this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE2_S();
         
@@ -119,7 +116,7 @@ public:
             this->PIPE_V_S();
         }
         
-        // 搬出xLocal (仅写回真实所需数据，不会写回 pad)
+        // 搬出xLocal (仅写回有效数据长度)
         this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE3_S();
     }
@@ -131,45 +128,63 @@ public:
     this->wsLocal = this->allUbLocal[this->wsLocalStart].template ReinterpretCast<half>();
     
     uint32_t qCount = (sizeof(T) == 8) ? 2 : 1;
+    uint32_t totalElements = this->pBlockLength * this->N * qCount;
+    uint32_t alignedElements = this->AlignedToTarget(totalElements, COMPARE_ALIGNED);
     
-    // 1. 搬入最初始的 wsLocal
+    // 1. 搬入初始 Mask Tensor
     this->CopyInWsGm(0, this->wsLocal, this->N);
     this->PIPE_MTE2_S();
     
-    uint32_t totalElements = this->pBlockLength * this->N * qCount;
-    uint32_t alignedElements = this->AlignedToTarget(totalElements, COMPARE_ALIGNED);
-
-    // 清理整个 aligned 区域以防脏数据带来掩码错乱
+    // 预清理目标空间，防止尾部对齐未赋值区域存留脏数据
     Duplicate(wsPNLocal, static_cast<half>(0), alignedElements);
     this->PIPE_V_S();
 
-    // 2. 【核心修复点】用极速标量双重循环做展开，彻底杜绝多核同时写 Global Mem (repeatGm) 引发的竞态写崩溃！
     if constexpr (sizeof(T) == 8) {
-        // 8B 顺势复制两份，规避复杂的 Gather 失效隐患
+        // ==========================================
+        // 8B 专属：安全的标量双重循环，绝对避免掩码错位
+        // ==========================================
         for (uint32_t i = 0; i < this->pBlockLength; i++) {
             for (uint32_t j = 0; j < this->N; j++) {
                 half val = this->wsLocal.GetValue(j);
+                // 1 个 8B 拆散成 2 个 4B 的掩码，绝对映射
                 wsPNLocal.SetValue(i * this->N * 2 + j * 2, val);
                 wsPNLocal.SetValue(i * this->N * 2 + j * 2 + 1, val);
             }
         }
     } else {
-        for (uint32_t i = 0; i < this->pBlockLength; i++) {
-            for (uint32_t j = 0; j < this->N; j++) {
-                wsPNLocal.SetValue(i * this->N + j, this->wsLocal.GetValue(j));
-            }
+        // ==========================================
+        // 非 8B 专属：保持最高性能的 DMA repeatGm 展开
+        // ==========================================
+        uint32_t copyTimes = HALF_ALIGNED_NUM;
+        for (uint32_t i = 0; i < copyTimes; i++) {
+          DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(half)), 0, 0, 0};
+          DataCopyPad(this->repeatGm[i * this->N], this->wsLocal, copyParams);
+          this->PIPE_MTE3_S();
+        }
+        
+        uint64_t mteTimes = this->pBlockLength / copyTimes;
+        uint64_t leftP = this->pBlockLength - mteTimes * copyTimes;
+
+        for (uint64_t i = 0; i <= mteTimes; i++) {
+          if (i == mteTimes && leftP == 0) {
+            break;
+          }
+          uint64_t mteLength = (i == mteTimes ? leftP * this->N : copyTimes * this->N);
+          DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
+          DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
+          DataCopyPad(wsPNLocal[i * copyTimes * this->N], this->repeatGm, copyParams, padParams);
+          this->PIPE_MTE2_S();
         }
     }
-
-    // 3. Compare 转换成 mask 
+    
+    // 4. Compare 转换成最终的 Mask Tensor
     CompareScalar(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, alignedElements);
     this->PIPE_V_S();
     
-    // 4. 如果是 8B，利用剩余空间预构造 valueTensor 广播
+    // 5. 8B 的特殊操作：利用剩余空间预构造 valueTensor 的 Vector 级广播
     if constexpr (sizeof(T) == 8) {
         this->valueTensorLocal = this->allUbLocal[this->valueTensorStart].template ReinterpretCast<T>();
         uint32_t alignedTotalElements = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
-        
         for (uint32_t i = 0; i < INT8_ALIGNED_NUM; i++) {
             this->valueTensorLocal.SetValue(i, this->value);
         }
