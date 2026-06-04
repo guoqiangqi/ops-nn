@@ -16,22 +16,22 @@
 
 ```mermaid
 graph TD
-    A[输入logits] --> B[计算max_trick: x_max = max(logits)]
-    B --> C[计算exp(x - x_max)]
-    C --> D[计算sum_exp]
-    D --> E[计算log_sum_exp = log(sum_exp) + x_max]
-    E --> F{labels类型}
-    F -- 稀疏int32 --> G[取logits[label]值]
-    F -- 密集fp --> H[计算dot(labels, logits)]
-    G --> I[loss = -logit_label + log_sum_exp]
+    A["输入logits"] --> B["计算max_trick: x_max = max(logits)"]
+    B --> C["计算exp(x - x_max)"]
+    C --> D["计算sum_exp"]
+    D --> E["计算log_sum_exp = log(sum_exp) + x_max"]
+    E --> F{"labels类型"}
+    F --"稀疏int32"--> G["取logits[label]值"]
+    F --"密集fp"--> H["计算dot(labels, logits)"]
+    G --> I["loss = -logit_label + log_sum_exp"]
     H --> I
-    I --> J{reduction}
-    J -- none --> K[输出每样本loss]
-    J -- mean --> L[求和后除以batchSize]
-    J -- sum --> M[求和]
-    L --> N[输出标量]
+    I --> J{"reduction"}
+    J --"none"--> K["输出每样本loss"]
+    J --"mean"--> L["求和后除以batchSize"]
+    J --"sum"--> M["求和"]
+    L --> N["输出标量"]
     M --> N
-    K --> O[返回结果]
+    K --> O["返回结果"]
     N --> O
 ```
 
@@ -132,28 +132,28 @@ Tiling切分策略：
 
 ```mermaid
 graph TD
-    A[Kernel入口] --> B[解析Tiling参数]
-    B --> C[计算当前核负责样本范围]
-    C --> D[申请UB内存]
-    D --> E[循环遍历每个样本]
-    E --> F[CopyIn: logits[i,:] from GM to UB]
-    F --> G[UB内求max: x_max]
-    G --> H[UB内逐元素: exp(x - x_max)]
-    H --> I[UB内求和: sum_exp]
-    I --> J[计算 log_sum = logsumexp + x_max]
-    J --> K{labels类型?}
-    K -- 稀疏int32 --> L[从GM读取label[i] 取logits[i,label[i]]值]
-    K -- 密集fp --> M[CopyIn labels[i,:] 计算dot(labels, logits)]
-    L --> N[计算样本loss = -logit_label + log_sum]
+    A["Kernel入口"] --> B["解析Tiling参数"]
+    B --> C["计算当前核负责样本范围"]
+    C --> D["申请UB内存"]
+    D --> E["循环遍历每个样本"]
+    E --> F["CopyIn: logits[i,:] from GM to UB"]
+    F --> G["UB内求max: x_max"]
+    G --> H["UB内逐元素: exp(x - x_max)"]
+    H --> I["UB内求和: sum_exp"]
+    I --> J["计算 log_sum = logsumexp + x_max"]
+    J --> K{"labels类型?"}
+    K --"稀疏int32"--> L["从GM读取label[i] 取logits[i,label[i]]值"]
+    K --"密集fp"--> M["CopyIn labels[i,:] 计算dot(labels, logits)"]
+    L --> N["计算样本loss = -logit_label + log_sum"]
     M --> N
-    N --> O{reduction=none?}
-    O -- 是 --> P[CopyOut loss[i] to GM]
-    O -- 否 --> Q[累加到本地累加器acc]
+    N --> O{"reduction=none?"}
+    O --"是"--> P["CopyOut loss[i] to GM"]
+    O --"否"--> Q["累加到本地累加器acc"]
     P --> E
     Q --> E
-    E -- 循环结束 --> R{reduction=mean/sum?}
-    R -- 是 --> S[当前核acc写入GM workspace]
-    R -- 否 --> T[结束]
+    E --"循环结束"--> R{"reduction=mean/sum?"}
+    R --"是"--> S["当前核acc写入GM workspace"]
+    R --"否"--> T["结束"]
     S --> T
 ```
 
