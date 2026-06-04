@@ -9,7 +9,7 @@
 | ops-nn 仓库 | `/home/guiruoyu/ops-nn` |
 | ops-nn 分支 | `pr_3270` |
 | ops-tensor 源 | `https://gitcode.com/guiruoyu/ops-tensor.git` |
-| ops-tensor 基准 commit | `9824056ae84c53a4105a834f9dbd779ea0f3d222` |
+| ops-tensor 基准 commit | `ddf7f3f6a00a3090159ccb7e4b75f33eaeb1f8d2` |
 | 已验证构建 | `bash build.sh --pkg --soc=ascend950 --ops=quant_batch_matmul_v3 --no_force -j1` |
 | 构建结果 | `/home/guiruoyu/ops-nn/build/libophost_nn.so` 和 `/home/guiruoyu/ops-nn/build_out/cann-ops-nn-custom_linux-x86_64.run` 均已生成 |
 
@@ -26,7 +26,7 @@
 | `matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/l1_tiling_data_calculator.h/.cpp` | 扩展 `L1TilingMode::STREAMK`，新增 StreamK 专用 L1 step/depth 选择逻辑。 |
 | `matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h` | `BasicAPICubeTiling` 新增 `singleCoreK`、`kL1`、`usedCoreNum`。 |
 | `matmul/quant_batch_matmul_v3/op_kernel/arch35/qbmm_mx_tensor_api_blaze.h` | QBMM MX Basic API kernel 接入 StreamK tiling 结果，去掉 baseM/baseN/baseK stub，新增 workspace 入参。 |
-| `cmake/third_party/ops-tensor.cmake` | ops-tensor 拉取源切到 `guiruoyu/ops-tensor.git`，目标 commit 切到 `9824056ae84c53a4105a834f9dbd779ea0f3d222`，已有本地 repo 时会设置 origin、fetch 指定 commit 并 checkout。 |
+| `cmake/third_party/ops-tensor.cmake` | ops-tensor 拉取源切到 `guiruoyu/ops-tensor.git`，目标 commit 切到 `ddf7f3f6a00a3090159ccb7e4b75f33eaeb1f8d2`，已有本地 repo 时会设置 origin、fetch 指定 commit 并 checkout。 |
 
 ### 1.2 ops-tensor kernel 侧
 
@@ -38,8 +38,6 @@
 | `third_party/ops-tensor/include/blaze/gemm/block/block_mmad_mx_streamk.h` | MX StreamK block MMAD 接入 `kL1`、`scaleKL1`、L1 buffer 布局、L1->L0ScaleA/B scale 搬运、MX MMAD trait。 |
 | `third_party/ops-tensor/include/blaze/epilogue/block_epilogue_qbmm_streamk.h` | 调整 include 路径和命名空间限定，AIV 侧从 workspace 汇总 split-K partial 并写回 C。 |
 | `third_party/ops-tensor/include/blaze/gemm/policy/dispatch_policy.h` | 补充 `common_utils.h` 依赖。 |
-| `third_party/ops-tensor/include/blaze/gemm/tile/copy_scale_l1_to_l0a.h` | 新增 L1 到 L0A scale copy tile header。当前工作树中为 untracked 文件，需要随 ops-tensor 修改一并提交。 |
-| `third_party/ops-tensor/include/blaze/gemm/tile/copy_scale_l1_to_l0b.h` | 新增 L1 到 L0B scale copy tile header。当前工作树中为 untracked 文件，需要随 ops-tensor 修改一并提交。 |
 
 ## 2. Host Tiling 总流程
 
@@ -647,9 +645,9 @@ BlockEpilogueQBmmStreamK --> "workspace partial reduce"
 
 ## 11. 构建和集成注意事项
 
-1. `cmake/third_party/ops-tensor.cmake` 已切到 `guiruoyu/ops-tensor.git` 的 `9824056ae84c53a4105a834f9dbd779ea0f3d222`。
-2. 当前 `third_party/ops-tensor` 工作树仍有本地未提交 kernel 修改，以及两个 untracked scale copy header。若要让干净环境也自动拉到这些 kernel 修改，需要先把它们提交到 `guiruoyu/ops-tensor`，再更新 `OPTENSOR_TAG_ID`。
-3. 当前 `ops-nn` 工作树中 `qbmm_streamk_tiling.h/.cpp` 也是 untracked 新文件，需要随 host 修改一起提交。
+1. `cmake/third_party/ops-tensor.cmake` now points to `guiruoyu/ops-tensor.git` commit `ddf7f3f6a00a3090159ccb7e4b75f33eaeb1f8d2`.
+2. `OPTENSOR_TAG_ID` includes the QBMM MX StreamK kernel changes and removes the redundant scale copy tile headers.
+3. `qbmm_streamk_tiling.h/.cpp` have been committed as independent ops-nn host tiling files.
 4. 已验证可生成：
    - `build/libophost_nn.so`
    - `build_out/cann-ops-nn-custom_linux-x86_64.run`
