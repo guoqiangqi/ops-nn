@@ -39,7 +39,7 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
 static constexpr int64_t INT16_INDEX_MAX = 32767;
@@ -366,37 +366,29 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     int64_t effectiveCost = conversionCost * padPenalty;
 
     int64_t noOverlapCount = 0;
-    if (inputData.stride[D_DIM] >= inputData.kernelSize[D_DIM]) {
-        noOverlapCount++;
-    }
-    if (inputData.stride[H_DIM] >= inputData.kernelSize[H_DIM]) {
-        noOverlapCount++;
-    }
-    if (inputData.stride[W_DIM] >= inputData.kernelSize[W_DIM]) {
-        noOverlapCount++;
+    int64_t strictNoOverlap = 0;
+    for (int64_t dim = 0; dim < DHW_DIMS; dim++) {
+        if (inputData.stride[dim] >= inputData.kernelSize[dim]) {
+            noOverlapCount++;
+        }
+        if (inputData.stride[dim] > inputData.kernelSize[dim]) {
+            strictNoOverlap++;
+        }
     }
 
-    int64_t smallKernelThreshold = (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 :
-                                                                                           SMALL_KERNEL_THRESHOLD_FP32;
+    int64_t smallKernelThreshold =
+        (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 : SMALL_KERNEL_THRESHOLD_FP32;
     bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
 
     bool sparseKernel = false;
     if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
-        int64_t strictNoOverlap = 0;
-        if (inputData.stride[D_DIM] > inputData.kernelSize[D_DIM]) {
-            strictNoOverlap++;
-        }
-        if (inputData.stride[H_DIM] > inputData.kernelSize[H_DIM]) {
-            strictNoOverlap++;
-        }
-        if (inputData.stride[W_DIM] > inputData.kernelSize[W_DIM]) {
-            strictNoOverlap++;
-        }
         sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
     } else {
         sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
     }
-    if (smallKernel || sparseKernel) {
+    bool allNonOverlap = (noOverlapCount == DHW_DIMS);
+    bool skipSmallKernelCheck = allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE);
+    if ((smallKernel || sparseKernel) && !skipSmallKernelCheck) {
         return false;
     }
 
