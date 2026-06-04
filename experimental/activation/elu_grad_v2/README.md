@@ -23,13 +23,13 @@ $$
 y = dy \times scale
 $$
 
-当 `x \le 0` 且 `is_result = false` 时：
+当 `x ≤ 0` 且 `is_result = false` 时：
 
 $$
 y = dy \times \alpha \times scale \times input\_scale \times \exp(x \times input\_scale)
 $$
 
-当 `x \le 0` 且 `is_result = true` 时：
+当 `x ≤ 0` 且 `is_result = true` 时：
 
 $$
 y = dy \times input\_scale \times (x + \alpha \times scale)
