@@ -255,6 +255,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
         INV_DTYPE_MAX = FP8_E5M2_MAX;
     } else if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
         DTYPE_Y_MAX_EXP = FP4_E2M1_BF16_MAX_EXP;
+    } else if constexpr (IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+        DTYPE_Y_MAX_EXP = FP4_E1M2_MAX_EXP;
     }
     if (calcMode == ModeTwo) {
         subNumForScale_ = static_cast<uint16_t>(tilingData->subNumForScale);

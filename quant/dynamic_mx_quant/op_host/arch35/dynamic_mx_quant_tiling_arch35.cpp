@@ -33,6 +33,9 @@ constexpr int64_t NUM_TWO = 2;
 constexpr float DST_TYPE_DEFAULT = 0.0;
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
+constexpr float NUM_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
+constexpr float NUM_ONE_DOT_SEVEN_FIVE_FLOAT = 1.75;
+constexpr float NUM_THREE_DOT_FIVE_FLOAT = 3.5;
 constexpr int64_t MODE_ZERO = 0;
 constexpr int64_t MODE_ONE = 1;
 constexpr int64_t MODE_TWO = 2;
@@ -78,6 +81,7 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t TAIL_TILING_KEY_DIGIT = 4;
 constexpr int64_t SINGLE_LOOP_MIN_COLS = 128;
 constexpr float FP4E2M1_MAX = 6.0;
+constexpr float FP4E1M2_MAX = 1.75;
 constexpr size_t MAX_DIM_NUM = 7;
 
 // 主模板 tilingKey 只编码 kernel 需要选择的算法路径，不再携带输入/输出 dtype。
@@ -228,10 +232,10 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (tilingParam.scaleAlg == 1 || tilingParam.scaleAlg == 2) && yDtype == ge::DT_FLOAT4_E1M2,
-        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E1M2, scaleAlg must be 0."),
+        tilingParam.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E1M2,
+        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E1M2, scaleAlg must be 0 or 2."),
         return ge::GRAPH_FAILED);
-
+         
     OP_CHECK_IF(
         tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
         OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be 0 or 1."),
@@ -250,15 +254,28 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     if (!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f)) {
         tilingParam.invDstTypeMax = 1.0 / tilingParam.dstTypeMax;
     } else {
-        // 当dstTypeMax=0时，默认使用目标数据类型最大值，当前为FP4E2M1最大值6
-        tilingParam.invDstTypeMax = 1.0 / FP4E2M1_MAX;
+       if (yDtype == ge::DT_FLOAT4_E1M2) {
+            tilingParam.invDstTypeMax = 1.0 / FP4E1M2_MAX;
+        } else {
+            tilingParam.invDstTypeMax = 1.0 / FP4E2M1_MAX;
+        }
     }
 
     OP_CHECK_IF(
-        tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
-            tilingParam.dstTypeMax > 12,
+        yDtype == ge::DT_FLOAT4_E2M1 &&
+        (tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
+            tilingParam.dstTypeMax > 12),
         OP_LOGE(
-            context->GetNodeName(), "The dstTypeMax[%f] should be one of [6,12] or equal 0, please check.",
+            context->GetNodeName(), "The dstTypeMax[%f] should be in [6,12] or equal 0 for FLOAT4_E2M1, please check.",
+            tilingParam.dstTypeMax),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        yDtype == ge::DT_FLOAT4_E1M2 &&
+        (tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < NUM_ONE_DOT_SEVEN_FIVE_FLOAT) ||
+            tilingParam.dstTypeMax >= NUM_THREE_DOT_FIVE_FLOAT),
+        OP_LOGE(
+            context->GetNodeName(), "The dstTypeMax[%f] should be in [1.75,3.5） or equal 0 for FLOAT4_E1M2, please check.",
             tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
@@ -390,18 +407,29 @@ inline static void CalcTilingKey(DataType inputType, DynamicMxQuantTilingParam& 
 }
 
 static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)
-{
+{   
+    auto outputYPtr = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    auto yDtype = outputYPtr->GetDataType();
     if (tilingParam.scaleAlg == NUM_ZERO) {
         tilingParam.calcMode = MODE_ZERO;
     } else if (tilingParam.scaleAlg == NUM_ONE) {
         tilingParam.calcMode = MODE_ONE;
     } else if (tilingParam.scaleAlg == NUM_TWO) {
-        if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT) ||
-            Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SEVEN_FLOAT)) {
-            tilingParam.calcMode = MODE_TWO;
+        if (yDtype == ge::DT_FLOAT4_E1M2) {
+            if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT)) {
+                tilingParam.calcMode = MODE_TWO;
+            } else {
+                tilingParam.calcMode = MODE_THREE;
+            }
         } else {
-            tilingParam.calcMode = MODE_THREE;
+            if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, DST_TYPE_DEFAULT) ||
+                Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT) ||
+                Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SEVEN_FLOAT)) {
+                tilingParam.calcMode = MODE_TWO;
+            } else {
+                tilingParam.calcMode = MODE_THREE;
+            }
         }
     } else {
         OP_LOGE(context->GetNodeName(), "Invalid scaleAlg value: %ld", tilingParam.scaleAlg);
@@ -409,16 +437,21 @@ static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMx
     }
 
     if (tilingParam.calcMode == MODE_TWO) {
-        if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT)) {
-            tilingParam.subNumForScale = 0x000000c1;
-            tilingParam.subNumForFP16Scale = 0x00c00001;
+        if (yDtype == ge::DT_FLOAT4_E1M2) {
+            tilingParam.subNumForScale = 0x0000FFF1;
+            tilingParam.subNumForFP16Scale = 0xFFF00001;
         } else {
-            tilingParam.subNumForScale = 0x000000e1;
-            tilingParam.subNumForFP16Scale = 0x00e00001;
-        }
+            if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, DST_TYPE_DEFAULT) ||
+                Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_SIX_FLOAT)) {
+                tilingParam.subNumForScale = 0x000000c1;
+                tilingParam.subNumForFP16Scale = 0x00c00001;
+            } else {
+                tilingParam.subNumForScale = 0x000000e1;
+                tilingParam.subNumForFP16Scale = 0x00e00001;
+            }
     }
     return ge::GRAPH_SUCCESS;
+}
 }
 
 static ge::graphStatus BaseCalc(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)

@@ -105,6 +105,7 @@ private:
 
     uint16_t f4Emax_ = 0;
     uint16_t addValueBit = 0;
+    bool isModeTwoOptPoint = false;
 };
 
 template <typename T, typename U, int64_t SCALE_ALG>
@@ -132,14 +133,19 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Init(
 
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
         f4Emax_ = FP4_E2M1_BF16_MAX_EXP;
+        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT) {
+            addValueBit = ADD_VALUE_FOR_BF16_MAN1;
+            isModeTwoOptPoint = true;
+        } else if (dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            addValueBit = ADD_VALUE_FOR_BF16_MAN2;
+            isModeTwoOptPoint = true;
+        }
     } else {
         f4Emax_ = FP4_E1M2_MAX_EXP;
-    }
-
-    if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT) {
-        addValueBit = ADD_VALUE_FOR_BF16_MAN1;
-    } else if (dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
-        addValueBit = ADD_VALUE_FOR_BF16_MAN2;
+        if (dstTypeMax_ == DIGIT_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT) {
+            addValueBit = ADD_VALUE_FOR_BF16_MAN3;
+            isModeTwoOptPoint = true;
+        }
     }
 }
 
@@ -534,7 +540,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScaleDyna
         Reg::RegTensor<uint16_t> addValue;
         Reg::Duplicate(addValue, addValueBit);
         Reg::RegTensor<uint16_t> maxExpValue;
-        Reg::Duplicate(maxExpValue, FP4_E2M1_BF16_MAX_EXP);
+        Reg::Duplicate(maxExpValue, f4Emax_);
         Reg::RegTensor<uint16_t> scaleBias;
         Reg::Duplicate(scaleBias, EXP_BF16_BIAS);
         Reg::RegTensor<uint16_t> fp8NanRegTensor;
@@ -879,7 +885,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(int64_t 
     auto maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
     auto recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
 
-    if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_ZERO)) {
+    if constexpr ((ops::IsSame<U, fp4x2_e1m2_t>::value || ops::IsSame<U, fp4x2_e2m1_t>::value) && SCALE_ALG == DIGIT_ZERO) {
         ComputeMaxExp(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
         maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
         ComputeScale(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);
@@ -893,8 +899,8 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(int64_t 
         } else if (roundMode_ == MODE_FLOOR) {
             ComputeData<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(xLocalAddr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
         }
-    } else if constexpr (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_TWO) {
-        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+    } else if constexpr ((ops::IsSame<U, fp4x2_e1m2_t>::value || ops::IsSame<U, fp4x2_e2m1_t>::value) && SCALE_ALG == DIGIT_TWO) {
+        if (isModeTwoOptPoint) {
             ComputeMaxExpDynamicDtypeRange(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
             maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
             ComputeScaleDynamicDtypeRange(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);
