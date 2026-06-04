@@ -445,7 +445,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     const int64_t* groupSize = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groupSize);
     OP_TILING_CHECK(
-        (IsValidGroupSize(groupSize, isMxFP8, args_) != ge::GRAPH_SUCCESS),
+        (IsValidGroupSize(*groupSize, isMxFP8, args_) != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
     // check format
     if (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
