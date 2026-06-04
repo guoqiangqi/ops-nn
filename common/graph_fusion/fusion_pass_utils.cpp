@@ -21,7 +21,7 @@
 
 namespace ge {
 
-constexpr size_t NPU_ARCH_VAL_MAX_LEN = 10;
+constexpr size_t NPU_ARCH_VAL_MAX_LEN = 32;
 
 NpuArch GetNpuArch()
 {
