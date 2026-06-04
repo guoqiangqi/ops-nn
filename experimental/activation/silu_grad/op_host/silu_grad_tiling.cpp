@@ -35,12 +35,14 @@ struct SiluGradCompileInfo {};
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     if (context == nullptr || context->GetPlatformInfo() == nullptr) {
+        OP_LOGE("GetPlatformInfo: context or platformInfo is nullptr.");
         return ge::GRAPH_FAILED;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNum();
     if (coreNum == 0 || ubSize == 0) {
+        OP_LOGE("GetPlatformInfo: coreNum(%ld) or ubSize(%lu) is zero.", coreNum, ubSize);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -49,6 +51,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     if (context == nullptr) {
+        OP_LOGE("GetWorkspaceSize: context is nullptr.");
         return ge::GRAPH_FAILED;
     }
     size_t usrSize = 0;
@@ -70,6 +73,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint64_t& ubBlockSize)
 {
     if (context == nullptr || context->GetInputShape(0) == nullptr) {
+        OP_LOGE("GetShapeAttrsInfo: context or inputShape is nullptr.");
         return ge::GRAPH_FAILED;
     }
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
@@ -80,10 +84,12 @@ static ge::graphStatus GetShapeAttrsInfo(
     }
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) {
+        OP_LOGE("GetShapeAttrsInfo: inputNum is 0.");
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
     if (inputBytes == 0) {
+        OP_LOGE("GetShapeAttrsInfo: inputBytes is 0.");
         return ge::GRAPH_FAILED;
     }
     ubBlockSize = static_cast<uint64_t>(GetUbBlockSize(context));
@@ -93,6 +99,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         singleUbDataNumber = UB_NUM_FLOAT_SINGLE;
     }
     if (ubBlockSize == 0 || singleUbDataNumber == 0) {
+        OP_LOGE("GetShapeAttrsInfo: ubBlockSize(%lu) or singleUbDataNumber(%lu) is zero.", ubBlockSize, singleUbDataNumber);
         return ge::GRAPH_FAILED;
     }
     uint64_t singleTileBlockNum = (ubSize / ubBlockSize) / singleUbDataNumber;
@@ -103,6 +110,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         doubleUbDataNumber = UB_NUM_FLOAT_DOUBLE;
     }
     if (doubleUbDataNumber == 0) {
+        OP_LOGE("GetShapeAttrsInfo: doubleUbDataNumber is 0.");
         return ge::GRAPH_FAILED;
     }
     uint64_t doubleTileBlockNum = (ubSize / ubBlockSize) / doubleUbDataNumber;
@@ -117,6 +125,7 @@ static ge::graphStatus CalculateCoreBlockNums(
     uint64_t ubBlockSize)
 {
     if (0 == ubBlockSize || 0 == coreNum || 0 == inputBytes) {
+        OP_LOGE("CalculateCoreBlockNums: ubBlockSize(%lu) coreNum(%ld) inputBytes(%lu) invalid.", ubBlockSize, coreNum, inputBytes);
         return ge::GRAPH_FAILED;
     }
     uint64_t everyCoreInputBlockNum = inputLengthAlgin / ubBlockSize / coreNum;
@@ -136,25 +145,30 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
     int64_t coreNum;
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE("TilingFuncSiluGrad: GetPlatformInfo failed.");
         return ge::GRAPH_FAILED;
     }
     // 2、获取shape、属性信息
     uint64_t inputNum, inputBytes, singleTileDataNum, doubleTileDataNum, inputLengthAlgin, ubBlockSize;
     ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, singleTileDataNum, doubleTileDataNum, inputLengthAlgin, ubBlockSize);
     if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE("TilingFuncSiluGrad: GetShapeAttrsInfo failed.");
         return ge::GRAPH_FAILED;
     }
     // 3、获取WorkspaceSize信息
     if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE("TilingFuncSiluGrad: GetWorkspaceSize failed.");
         return ge::GRAPH_FAILED;
     }
 
     // 4、设置tiling信息
     SiluGradTilingData* tiling = context->GetTilingData<SiluGradTilingData>();
     if (tiling == nullptr) {
+        OP_LOGE("TilingFuncSiluGrad: GetTilingData failed.");
         return ge::GRAPH_FAILED;
     }
     if (memset_s(tiling, sizeof(SiluGradTilingData), 0, sizeof(SiluGradTilingData)) != EOK) {
+        OP_LOGE("TilingFuncSiluGrad: memset_s failed.");
         return ge::GRAPH_FAILED;
     }
 
@@ -175,6 +189,7 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
     ret = CalculateCoreBlockNums(
         context, inputLengthAlgin, coreNum, inputBytes, smallCoreDataNum, bigCoreDataNum, tailBlockNum, ubBlockSize);
     if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE("TilingFuncSiluGrad: CalculateCoreBlockNums failed.");
         return ge::GRAPH_FAILED;
     }
     // 决定 schMode：单核 tile 数 <= 2 时走单缓冲（增大 tile 消除 tail），否则走双缓冲流水线
