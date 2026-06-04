@@ -150,7 +150,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>quantMode（char*）</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li>仅支持“static”，表示静态量化模式。</li></td>
+      <td><ul><li>仅支持“static”，表示静态量化模式。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>divMode（bool）</td>
       <td>输入</td>
       <td>公式中决定量化公式是否使用除法的参数，数据类型为bool。</td>
-      <td><ul><li>支持True和False。</li></td>
+      <td><ul><li>支持True和False。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -315,6 +315,7 @@ aclnnStatus aclnnRmsNormGradQuant(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
