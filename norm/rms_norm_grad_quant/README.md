@@ -58,14 +58,14 @@
     <tr>
       <td>dy</td>
       <td>输入</td>
-      <td>表示反向传回的梯度，对应公式中的<code>dy</code>。shape支持2-8维。</td>
+      <td><ul><li>表示反向传回的梯度，对应公式中的<code>dy</code>。</li><li>shape支持2-8维。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示正向算子的输入，被标准化的数据，对应公式中的<code>x</code>。shape和dtype与dy保持一致。</td>
+      <td><ul><li>表示正向算子的输入，被标准化的数据，对应公式中的<code>x</code>。</li><li>shape和dtype与dy保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
