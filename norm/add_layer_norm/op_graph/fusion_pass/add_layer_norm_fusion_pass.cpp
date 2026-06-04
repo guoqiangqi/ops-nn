@@ -328,6 +328,7 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     bool isTrainMode = static_cast<ge::GraphRunMode>(std::strtol(graphRunMode.GetString(), nullptr, base));
     #else
     // 如果获取不到trainmode，不拦截
+    OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default open");
     bool isTrainMode = true;
     #endif
     AscendString match_pattern_name;
