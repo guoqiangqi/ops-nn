@@ -36,7 +36,7 @@ static __aicore__ inline void CalOut2B1ParamsBaseNUndivided(Intf* self, Out2L1Sc
     }
 
     uint64_t bL1N =
-        ShiftCeilM0(self->ctx.curStepN_ * self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_, self->ctx.tiling_->n0);
+        ShiftCeilM0(self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_, self->ctx.tiling_->n0);
     uint32_t bL1cin1CopyLen = Ceil(bL1N, self->ctx.hwK_);
     if (self->ctx.singleShapeCin_ > SINGLE_SHAPE_CIN0) {
         // 当singleShapeCin_小于16时，搬运的bL1cin1CopyLen最大为1，无需多搬
@@ -73,7 +73,7 @@ static __aicore__ inline void CalOut2B1Params(Intf* self, Out2L1ScalarParams& pa
                                                                     self->ctx.tiling_->cin;
     }
 
-    uint64_t bL1N = self->ctx.curStepN_ * self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_;
+    uint64_t bL1N = self->ctx.baseUseN_ / self->ctx.curSingleCoreDk_;
     uint32_t bL1cin1CopyLen = Ceil(bL1N, self->ctx.hwK_);
     uint32_t cin1RemainLen = self->ctx.singleShapeCin_ - b1SrCin;
     self->ctx.bL1cin1CopyLen = cin1RemainLen > bL1cin1CopyLen ? bL1cin1CopyLen : cin1RemainLen;
@@ -87,10 +87,6 @@ static __aicore__ inline void LoadToB1Dn2Nz(
     if (likely(!self->ctx.isSplitWo_)) {
         Dn2NzParams dn2NzParams;
         dn2NzParams.dnNum = self->ctx.curSingleCoreDk_;
-        // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk
-        if (self->ctx.curStepN_ > self->ctx.cinHkWkLoop_) {
-            dn2NzParams.dnNum *= (self->ctx.curStepN_ / self->ctx.cinHkWkLoop_);
-        }
 
         dn2NzParams.nValue = static_cast<uint64_t>(hiCopyLen) * self->ctx.tiling_->wi;
         dn2NzParams.dValue = self->ctx.bL1cin1CopyLen;
@@ -128,10 +124,6 @@ static __aicore__ inline void LoadToB1Nd2Nz(
     if (likely(!self->ctx.isSplitWo_)) {
         Nd2NzParams nd2NzParams;
         nd2NzParams.ndNum = self->ctx.curSingleCoreDk_;
-        // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk
-        if (self->ctx.curStepN_ > self->ctx.cinHkWkLoop_) {
-            nd2NzParams.ndNum *= (self->ctx.curStepN_ / self->ctx.cinHkWkLoop_);
-        }
         nd2NzParams.srcNdMatrixStride = self->ctx.hwI_ * self->ctx.tiling_->cin;
 
         nd2NzParams.nValue = static_cast<uint64_t>(hiCopyLen) * self->ctx.tiling_->wi;

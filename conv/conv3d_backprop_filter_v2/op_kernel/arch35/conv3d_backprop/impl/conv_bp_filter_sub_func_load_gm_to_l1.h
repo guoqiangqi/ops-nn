@@ -32,8 +32,7 @@ static __aicore__ inline void CalOut2L1ScalarParams(Intf* self, Out2L1ScalarPara
         } else {
             params.out2A1SrcAddr = static_cast<uint64_t>(self->ctx.curML1Idx_) * self->ctx.tiling_->baseM;
         }
-        params.isLastMAL1 = DivStepM((self->ctx.mIter_ - 1), self->ctx.tiling_->stepM) ==
-                            DivStepM(self->ctx.curML0Idx_, self->ctx.tiling_->stepM);
+        params.isLastMAL1 = (self->ctx.mIter_ - 1) == self->ctx.curML0Idx_;
     }
 
     // to L1B
@@ -110,9 +109,7 @@ __aicore__ inline void LoadToA1(
 
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
         if (self->ctx.baseUseM_ != 1) {
-            auto l1UseM = params.isLastMAL1 ?
-                              ((self->ctx.curStepM_ - 1) * self->ctx.tiling_->baseM + self->ctx.tailM_) :
-                              (self->ctx.curStepM_ * self->ctx.tiling_->baseM);
+            auto l1UseM = params.isLastMAL1 ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
             self->ctx.alignedL1UseM_ = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
         }
     }

@@ -138,5 +138,12 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
     return ;
 }
 
+template <class Intf>
+static __aicore__ inline void CalcParamsMmad(Intf* self)
+{
+    self->ctx.mmad_.m = self->ctx.baseUseM_;
+    self->ctx.mmad_.n = self->ctx.baseUseN_;
+}
+
 }  // namespace ConvolutionBackpropFunc
 #endif

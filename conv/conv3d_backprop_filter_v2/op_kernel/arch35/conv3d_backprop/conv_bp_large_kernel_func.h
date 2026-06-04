@@ -85,7 +85,7 @@ __aicore__ inline void initParasSplitKernelHW(Intf* self)
 
     //kExtension是N轴，由于切了Kernel，不管是fp16和32(两个C0的Wk连续)场景均为16,正好一个n0单元;
     self->ctx.load3d_.kExtension = self->ctx.tiling_->n0;
-    self->ctx.load3d_.kStartPt = 0; //stepM=stepN=1，每次N都是从0开始读取
+    self->ctx.load3d_.kStartPt = 0; // stepM=stepN=1，每次N都是从0开始读取
 
     self->ctx.load3d_.channelSize = 16; //cin等于16，避免循环cin1
     self->ctx.load3d_.filterW = 1;
@@ -385,13 +385,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     ClearBaseMNL0C<Intf>(self, l0c);
 
     CalcParamsL12L0a<Intf>(self);
-    //todo: baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
-    uint32_t baseUseMBak = self->ctx.baseUseM_;
-    if (self->ctx.baseUseM_ == 1) {
-        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        self->ctx.mmad_.m = self->ctx.baseUseM_;
-        CalcParamsL12L0a<Intf>(self);
-    }
+
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
 
@@ -450,8 +444,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                 uint32_t kbIdx = 0;
                 uint64_t kaStepIdx = 0;
                 uint64_t kbStepIdx = 0;
-                uint64_t curMKL1Idx = self->ctx.stepKaRound * DivStepM(self->ctx.curML1Idx_, self->ctx.tiling_->stepM);
-                uint64_t curNKL1Idx = self->ctx.stepKbRound * DivStepN(self->ctx.curNL1Idx_, self->ctx.tiling_->stepN);
+                uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curML1Idx_;
+                uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNL1Idx_;
 
                 bool skipCurrentHiCompute = false;
                 for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
@@ -565,7 +559,6 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         out2L1Params.out2B1SrcAddr = out2B1BatchDoutSrcAddrStart;
     }
     self->ctx.dstL0cOffset_ = dstL0cOffsetBase;
-    self->ctx.baseUseM_ = baseUseMBak;
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.EnQue(l0c);
     } else {
