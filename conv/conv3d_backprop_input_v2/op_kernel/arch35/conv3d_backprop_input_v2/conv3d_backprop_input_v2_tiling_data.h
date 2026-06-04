@@ -82,6 +82,16 @@ struct TConv3DInputV2Tiling {
     uint32_t singleIterateDk = 1;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
+    uint64_t hkWk = 1;
+    uint64_t dkHkWk = 1;
+    uint64_t hoWo = 1;
+    uint64_t hiWi = 1;
+    uint32_t splitHkWkList[4] = {1, 1, 1, 1};
+    uint32_t splitHkWkC0List[4] = {1, 1, 1, 1};
+    int32_t subPadLeftList[4] = {1, 1, 1, 1};
+    int32_t subPadRightList[4] = {1, 1, 1, 1};
+    int32_t subPadUpList[4] = {1, 1, 1, 1};
+    int32_t subPadDownList[4] = {1, 1, 1, 1};
     uint64_t enRelu = 0;
     uint64_t kSegment = 0;
     uint64_t kSegmentTail = 0;

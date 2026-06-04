@@ -1018,6 +1018,11 @@ void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_ker
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
+    
+    dxt.hkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
+    dxt.dkHkWk = static_cast<uint64_t>(dxt.dk) * dxt.hkWk;
+    dxt.hoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
+    dxt.hiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
@@ -1048,6 +1053,69 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
     dxt.offsetX = runInfo_.offsetX;
+    
+    // Calculate kernel split parameters (only when kernel split is applicable)
+    // SplitWkList: sub-kernel width list for 4 sub-kernels
+    uint32_t splitWk0 = Ops::Base::CeilDiv(dxt.wk, dxt.strideW);
+    uint32_t splitWk1 = dxt.wk - splitWk0;
+    uint32_t splitHk0 = Ops::Base::CeilDiv(dxt.hk, dxt.strideH);
+    uint32_t splitHk2 = dxt.hk - splitHk0;
+    
+    // SplitHkWkList and SplitHkWkC0List
+    dxt.splitHkWkList[0] = splitWk0 * splitHk0;
+    dxt.splitHkWkList[1] = splitWk1 * splitHk0;
+    dxt.splitHkWkList[2] = splitWk0 * splitHk2;
+    dxt.splitHkWkList[3] = splitWk1 * splitHk2;
+    
+    for (uint32_t i = 0; i < 4; i++) {
+        dxt.splitHkWkC0List[i] = dxt.splitHkWkList[i] * dxt.c0;
+    }
+    
+    // Calculate sub-kernel backprop padding
+    // SubPadLeftList
+    int32_t subKernelSize0 = (dxt.wk + dxt.strideW - 0 - 1) >> 1;
+    int32_t subKernelSize1 = (dxt.wk + dxt.strideW - 1 - 1) >> 1;
+    int32_t subKernelBackPadMax0 = subKernelSize0 - 1;
+    int32_t subKernelBackPadMax1 = subKernelSize1 - 1;
+    
+    int32_t missPointNum0 = (dxt.wk - 0 - dxt.backpropPadLeft) >> 1;
+    int32_t missPointNum1 = (dxt.wk - 1 - dxt.backpropPadLeft) >> 1;
+    dxt.subPadLeftList[0] = subKernelBackPadMax0 - missPointNum0;
+    dxt.subPadLeftList[1] = subKernelBackPadMax1 - missPointNum1;
+    dxt.subPadLeftList[2] = dxt.subPadLeftList[0];
+    dxt.subPadLeftList[3] = dxt.subPadLeftList[1];
+    
+    // SubPadRightList
+    int32_t idxReverse0 = dxt.wk - ((subKernelSize0 - 1) * dxt.strideW + 1 + 0);
+    int32_t idxReverse1 = dxt.wk - ((subKernelSize1 - 1) * dxt.strideW + 1 + 1);
+    int32_t missPointNumR0 = (dxt.wk - idxReverse0 - dxt.backpropPadRight) >> 1;
+    int32_t missPointNumR1 = (dxt.wk - idxReverse1 - dxt.backpropPadRight) >> 1;
+    dxt.subPadRightList[0] = subKernelBackPadMax0 - missPointNumR0;
+    dxt.subPadRightList[1] = subKernelBackPadMax1 - missPointNumR1;
+    dxt.subPadRightList[2] = dxt.subPadRightList[0];
+    dxt.subPadRightList[3] = dxt.subPadRightList[1];
+    
+    // SubPadUpList and SubPadDownList (similar calculation for H dimension)
+    int32_t subKernelHSize0 = (dxt.hk + dxt.strideH - 0 - 1) >> 1;
+    int32_t subKernelHSize2 = (dxt.hk + dxt.strideH - 1 - 1) >> 1;
+    int32_t subKernelHBackPadMax0 = subKernelHSize0 - 1;
+    int32_t subKernelHBackPadMax2 = subKernelHSize2 - 1;
+    
+    int32_t missHPointNum0 = (dxt.hk - 0 - dxt.backpropPadUp) >> 1;
+    int32_t missHPointNum2 = (dxt.hk - 1 - dxt.backpropPadUp) >> 1;
+    dxt.subPadUpList[0] = subKernelHBackPadMax0 - missHPointNum0;
+    dxt.subPadUpList[1] = dxt.subPadUpList[0];
+    dxt.subPadUpList[2] = subKernelHBackPadMax2 - missHPointNum2;
+    dxt.subPadUpList[3] = dxt.subPadUpList[2];
+    
+    int32_t idxHReverse0 = dxt.hk - ((subKernelHSize0 - 1) * dxt.strideH + 1 + 0);
+    int32_t idxHReverse2 = dxt.hk - ((subKernelHSize2 - 1) * dxt.strideH + 1 + 1);
+    int32_t missHPointNumD0 = (dxt.hk - idxHReverse0 - dxt.backpropPadDown) >> 1;
+    int32_t missHPointNumD2 = (dxt.hk - idxHReverse2 - dxt.backpropPadDown) >> 1;
+    dxt.subPadDownList[0] = subKernelHBackPadMax0 - missHPointNumD0;
+    dxt.subPadDownList[1] = dxt.subPadDownList[0];
+    dxt.subPadDownList[2] = subKernelHBackPadMax2 - missHPointNumD2;
+    dxt.subPadDownList[3] = dxt.subPadDownList[2];
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
