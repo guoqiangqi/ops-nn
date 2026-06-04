@@ -9,6 +9,7 @@
  */
 
 #include "foreach_div_scalar_v2.h"
+#include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
