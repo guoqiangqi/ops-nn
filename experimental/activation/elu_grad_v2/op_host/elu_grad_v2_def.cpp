@@ -38,18 +38,8 @@ public:
         this->Attr("input_scale").AttrType(OPTIONAL).Float(1.0);
         this->Attr("is_result").AttrType(OPTIONAL).Bool(false);
 
-        OpAICoreConfig keepPrecisionCfg;
-        keepPrecisionCfg.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(true)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "elu_grad_v2");
-        this->AICore().AddConfig("ascend310b", keepPrecisionCfg);
-        this->AICore().AddConfig("ascend910b", keepPrecisionCfg);
+        this->AICore().AddConfig("ascend910b");
     }
 };
-
 OP_ADD(EluGradV2);
-} // namespace ops
+} 
