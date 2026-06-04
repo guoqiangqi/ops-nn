@@ -26,6 +26,7 @@
 #include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_full_load.h"
 #include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_recompute.h"
 #include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_split_m.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_split_row_pertensor.h"
 #include "../dynamic_quant/arch35/dynamic_quant_arch35_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -39,6 +40,7 @@ using namespace DynamicQuantMoePerTensorOpt;
 using namespace DynamicQuantMoePerTensorOpt2;
 using namespace DynamicQuantPerChannel;
 using namespace DynamicQuantPertenLargeMc;
+using namespace DynamicQuantSplitRowPerTensorOpt;
 
 template <uint64_t V>
 using UIntAsBool = std::integral_constant<bool, V != 0>;
@@ -91,6 +93,10 @@ __global__ __aicore__ void dynamic_quant_v2(GM_ADDR x, GM_ADDR smooth_scales, GM
         DynamicQuantLargeShapeDbPertensor<DTYPE_X, DTYPE_Y, static_cast<int64_t>(hasSmooth),
                                           UIntAsBool<isSymmetrical>::value>
             op(&pipe);
+        op.Init(x, smooth_scales, y, scale, offset, usrWorkspace, tilingData);
+        op.Process();
+    } else if constexpr (quantMode == TPL_PER_TENSOR_SPLIT_ROW) {
+        DynamicQuantSplitRowPertensor<DTYPE_X, DTYPE_Y, UIntAsBool<isSymmetrical>::value> op(&pipe);
         op.Init(x, smooth_scales, y, scale, offset, usrWorkspace, tilingData);
         op.Process();
     } else if constexpr (quantMode == TPL_MOE_PER_TENSOR_FULL_LOAD) {
