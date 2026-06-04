@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file max_pool3d_with_argmax_v2_nc_transpose_tiling.h
+ * \file max_pool3d_with_argmax_v2_tiling_nc_transpose.h
  * \brief
  */
 
-#ifndef MAX_POOL3D_WITH_AGRMAX_V2_NC_TRANSPOSE_TILING_H_
-#define MAX_POOL3D_WITH_AGRMAX_V2_NC_TRANSPOSE_TILING_H_
+#ifndef MAX_POOL3D_WITH_AGRMAX_V2_TILING_NC_TRANSPOSE_H_
+#define MAX_POOL3D_WITH_AGRMAX_V2_TILING_NC_TRANSPOSE_H_
 
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 #include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
