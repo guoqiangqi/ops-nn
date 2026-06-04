@@ -676,6 +676,30 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus() {
     struct ExpectValue expectValue = {};
     int64_t gradOutputCout = 0;
     if (inputDim == CONV3DINPUTDIM) {
+        if (params_.transposed) {
+            int64_t depthIdx = 2; // NCDHW
+            int64_t heightIdx = 3; // NCDHW
+            int64_t widthIdx = 4; // NCDHW
+            gradOutputCout = gradOutShape.GetDim(1);
+            if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, depthIdx) ||
+                !CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
+                !CheckResolutionGEKernelShape(inputShape, weightShape, params_, widthIdx)) {
+                return false;
+            }
+            expectValue.doExpect = GetExpectNum(inputShape, weightShape, params_, depthIdx);
+            expectValue.hoExpect = GetExpectNum(inputShape, weightShape, params_, heightIdx);
+            expectValue.woExpect = GetExpectNum(inputShape, weightShape, params_, widthIdx);
+            expectCheck = expectValue.doExpect == gradOutShape.GetDim(depthIdx) &&
+                          expectValue.hoExpect == gradOutShape.GetDim(heightIdx) &&
+                          expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+            OP_CHECK(expectCheck,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", op::ToString(inputShape).GetString(),
+                FormatString("shape of input should equal to [%ld, %ld,%ld,%ld,%ld]",
+                inputShape.GetDim(0), inputShape.GetDim(1), expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect
+                )),
+                return false);
+            return true;
+        }
         if (!Ops::NN::AclnnUtil::IsRegbase()) {
           int64_t depthIdx = 2; // NCDHW
           int64_t heightIdx = 3; // NCDHW
@@ -711,8 +735,42 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus() {
               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
               FormatString("shape of gradOutput should equal to [%ld, %ld,%ld,%ld,%ld]",
               gradOutShape.GetDim(0), gradOutputCout, expectValue.doExpect, expectValue.hoExpect, expectValue.woExpect
-              )),
-              return false);
+               )),
+               return false);
+    }
+    if (inputDim == CONV1DINPUTDIM && params_.transposed) {
+        int64_t widthIdx = 2; // NCL
+        gradOutputCout = gradOutShape.GetDim(1);
+        if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, widthIdx)) {
+            return false;
+        }
+        expectValue.woExpect = GetExpectNum(inputShape, weightShape, params_, widthIdx);
+        expectCheck = expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+        OP_CHECK(expectCheck,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", op::ToString(inputShape).GetString(),
+            FormatString("shape of input should equal to [%ld, %ld, %ld]",
+            inputShape.GetDim(0), inputShape.GetDim(1), expectValue.woExpect
+            )),
+            return false);
+    }
+    if (inputDim == CONV2DINPUTDIM && params_.transposed) {
+        int64_t heightIdx = 2; // NCHW
+        int64_t widthIdx = 3; // NCHW
+        gradOutputCout = gradOutShape.GetDim(1);
+        if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
+            !CheckResolutionGEKernelShape(inputShape, weightShape, params_, widthIdx)) {
+            return false;
+        }
+        expectValue.hoExpect = GetExpectNum(inputShape, weightShape, params_, heightIdx);
+        expectValue.woExpect = GetExpectNum(inputShape, weightShape, params_, widthIdx);
+        expectCheck = expectValue.hoExpect == gradOutShape.GetDim(heightIdx) &&
+                      expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+        OP_CHECK(expectCheck,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", op::ToString(inputShape).GetString(),
+            FormatString("shape of input should equal to [%ld, %ld, %ld, %ld]",
+            inputShape.GetDim(0), inputShape.GetDim(1), expectValue.hoExpect, expectValue.woExpect
+            )),
+            return false);
     }
     return true;
 }
