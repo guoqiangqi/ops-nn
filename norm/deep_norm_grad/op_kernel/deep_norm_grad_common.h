@@ -396,7 +396,7 @@ __aicore__ inline uint32_t RoundUp(uint32_t x, uint32_t blockElem)
 
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(
-    const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint32_t offset, bool is_float,
+    const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint64_t offset, bool is_float,
     const uint16_t blockCount)
 {
 #if __CCE_AICORE__ == 220
@@ -404,11 +404,11 @@ __aicore__ inline void DataCopyCustom(
     DataCopyPad(dstTensor[offset], srcTensor, dataCopyParamsND);
 #else
     int32_t blockNumel = is_float ? BLOCK_ALIGN_SIZE / sizeof(float) : BLOCK_ALIGN_SIZE / sizeof(T);
-    int32_t blockNum = processElem / blockNumel; // 32/byte
+    int32_t blockNum = processElem / blockNumel;
     int32_t tail = processElem % blockNumel;
     int32_t blkLength = blockNum * blockNumel;
     for (uint32_t idx = 0; idx < blockCount; idx++) {
-        uint32_t curOffset = offset + idx * processElem;
+        uint64_t curOffset = offset + static_cast<uint64_t>(idx) * processElem;
         if (blockNum == 0) {
             break;
         }
@@ -433,13 +433,13 @@ __aicore__ inline void DataCopyCustom(
 
 __aicore__ inline void DataCopyAutomicAdd(
     GlobalTensor<float> dstTensor, const LocalTensor<float> srcTensor, const uint32_t processElem,
-    const uint32_t offset, const uint16_t blockCount)
+    const uint64_t offset, const uint16_t blockCount)
 {
 #if __CCE_AICORE__ == 220
     DataCopyParams dataCopyParamsND{blockCount, (uint16_t)(processElem * sizeof(float)), 0, 0};
     DataCopyPad(dstTensor[offset], srcTensor, dataCopyParamsND);
 #else
-    SafeDataCopy<true>(dstTensor[offset], srcTensor, blockCount * processElem);
+    SafeDataCopy<true>(dstTensor[offset], srcTensor, static_cast<uint64_t>(blockCount) * processElem);
 #endif
 }
 
