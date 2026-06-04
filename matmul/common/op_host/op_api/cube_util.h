@@ -48,6 +48,12 @@ op::DataType CalcPromoteTypeCubeMathTypeNew(const op::DataType cubeTensorPromote
 // 根据promoteType + cubeMathType 判断是否要走HF32分支
 bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);
 
+// 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
+inline bool IsDav3510OrCompatible() {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_3510);
+}
+
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -64,12 +70,6 @@ inline bool IsCubeSupportHf32() {
         return false;
     }
     return true;
-}
-
-// 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
-inline bool IsDav3510OrCompatible() {
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_3510);
 }
 
 bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);

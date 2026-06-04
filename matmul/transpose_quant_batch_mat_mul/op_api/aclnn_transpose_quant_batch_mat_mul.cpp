@@ -454,8 +454,7 @@ inline static aclnnStatus CheckParams(
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             OP_NAME, "platform",
             Ops::NN::FormatString("%d", static_cast<int>(GetCurrentPlatformInfo().GetCurNpuArch())).c_str(),
-            Ops::NN::FormatString("The value of %s can only be %s", "platform",
-                                  op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString()).c_str());
+            Ops::NN::FormatString("The value of %s can only be %s", "platform", "DAV_3510").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // Check null

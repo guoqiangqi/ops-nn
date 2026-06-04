@@ -252,8 +252,7 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
             "aclnnTransposeBatchMatMulGetWorkspaceSize", "cubeMathType",
             Ops::NN::FormatString("%d", cubeMathType).c_str(),
             Ops::NN::FormatString(
-                "In %s case, the value of %s cannot be %s",
-                op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString(), "cubeMathType", "-1")
+                "In %s case, the value of %s cannot be %s", "DAV_3510 architecture", "cubeMathType", "-1")
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
