@@ -114,6 +114,8 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus ValidatePlatformAndInput();
+    ge::graphStatus ParseShapeAndFormat();
     ge::graphStatus ParseKernelStrideAttrs(const gert::RuntimeAttrs* runtimeAttrs);
     ge::graphStatus ParsePadDilationAttrs(const gert::RuntimeAttrs* runtimeAttrs);
     ge::graphStatus ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs);
