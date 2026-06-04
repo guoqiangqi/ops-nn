@@ -25,7 +25,7 @@ namespace AvgPool
 using namespace AscendC;
 
 template <typename M, typename U>
-__simd_vf__ inline void CopyAndPadCopySingleRowVf(
+__simd_vf__ inline void NHWCCopyAndPadCopySingleRowVf(
     __ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
     uint32_t totalDupNum, uint16_t dupLoop,
     uint32_t srcBatchStride, uint32_t colStride,
@@ -40,7 +40,7 @@ __simd_vf__ inline void CopyAndPadCopySingleRowVf(
 }
 
 template <typename M, typename U>
-__simd_vf__ inline void CopyAndPadScatterMultiRowVf(
+__simd_vf__ inline void NHWCCopyAndPadScatterMultiRowVf(
     __ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr, __ubuf__ U* indexAddr,
     uint32_t totalDupNum, uint16_t dupLoop,
     uint32_t srcBatchStride, uint32_t srcRowStride,
@@ -58,7 +58,7 @@ __simd_vf__ inline void CopyAndPadScatterMultiRowVf(
 }
 
 template <typename M, typename U>
-__simd_vf__ inline void CopyAndPadScatterSingleRowVf(
+__simd_vf__ inline void NHWCCopyAndPadScatterSingleRowVf(
     __ubuf__ M* xLocalAddr, __ubuf__ M* inLocalAddr,
     uint32_t totalDupNum, uint16_t dupLoop,
     uint32_t srcBatchStride, uint32_t colStride,
@@ -74,7 +74,7 @@ __simd_vf__ inline void CopyAndPadScatterSingleRowVf(
 }
 
 template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeMultiBatchVf(
+__simd_vf__ inline void NHWCComputeMultiBatchVf(
     __ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr, __ubuf__ U* indexAddr,
     uint16_t kH, uint16_t kW, uint16_t loopN, int64_t inColsElms,
     U oneLoopStride, U oneLoopElements, U tailLoopElements,
@@ -89,7 +89,7 @@ __simd_vf__ inline void ComputeMultiBatchVf(
 }
 
 template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeMultiRowVf(
+__simd_vf__ inline void NHWCComputeMultiRowVf(
     __ubuf__ Z* dstLocalAddr, __ubuf__ T* xLocalAddr, __ubuf__ U* indexAddr,
     uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
     U oneBatchElements, int64_t inColsElms, U oneLoopStrideH,
@@ -106,7 +106,7 @@ __simd_vf__ inline void ComputeMultiRowVf(
 }
 
 template <typename T, typename U, typename Z, bool OUT_DIV>
-__simd_vf__ inline void ComputeSingleRowVf(
+__simd_vf__ inline void NHWCComputeSingleRowVf(
     __ubuf__ Z* dstAddr, __ubuf__ T* srcAddr, __ubuf__ U* indexAddr,
     uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW,
     U oneLoopStrideH, U oneLoopStrideW, int64_t inColsElms,
@@ -544,7 +544,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::CopyAndPad(LocalTe
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart * channels;
         uint32_t hInUb = realRows;
-        CopyAndPadCopySingleRowVf<M, U>(
+        NHWCCopyAndPadCopySingleRowVf<M, U>(
             (__ubuf__ M*)xLocalAddr, (__ubuf__ M*)inLocalAddr,
             totalDupNum, dupLoop,
             srcBatchStride, colStride, oneBatchElements, rowOffsetInUb, colOffsetInUb,
@@ -559,7 +559,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::CopyAndPad(LocalTe
         uint32_t loopRows = realRows / tilingData_->onceCopyRow;
         uint32_t repeatElm = tilingData_->onceCopyRow * realCols * channels;
         uint32_t tailRepeatElm = (realRows - loopRows * tilingData_->onceCopyRow) * realCols * channels;
-        CopyAndPadScatterMultiRowVf<M, U>(
+        NHWCCopyAndPadScatterMultiRowVf<M, U>(
             (__ubuf__ M*)xLocalAddr, (__ubuf__ M*)inLocalAddr, indexAddr,
             totalDupNum, dupLoop,
             srcBatchStride, srcRowStride, dstBatchStride, dstRowStride, dstOffset,
@@ -574,7 +574,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::CopyAndPad(LocalTe
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart * channels;
         uint32_t hInUb = realRows;
-        CopyAndPadScatterSingleRowVf<M, U>(
+        NHWCCopyAndPadScatterSingleRowVf<M, U>(
             (__ubuf__ M*)xLocalAddr, (__ubuf__ M*)inLocalAddr,
             totalDupNum, dupLoop,
             srcBatchStride, colStride, oneBatchElements, rowOffsetInUb, colOffsetInUb,
@@ -624,7 +624,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::ComputeMultiBatch(
     U tailHalfLoopOut1 = tailLoopElements > oneRegNumFp32 ? tailLoopElements - oneRegNumFp32 : 0;
 
     CopyAndPad<M, U>(inLocal, n, inRows, inColsElms, expectRowStart, expectColStart, realRows, realCols, channels);
-    ComputeMultiBatchVf<T, U, Z, OUT_DIV>(
+    NHWCComputeMultiBatchVf<T, U, Z, OUT_DIV>(
         (__ubuf__ Z*)dstLocalAddr, (__ubuf__ T*)xLocalAddr, indexAddr,
         kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements, tailLoopElements,
         halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
@@ -681,7 +681,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::ComputeMultiRow(in
     U tailHalfLoopOut1 = tailLoopElements > oneRegNumFp32 ? tailLoopElements - oneRegNumFp32 : 0;
 
     CopyAndPad<M, U>(inLocal, n, inRows, inColsElms, expectRowStart, expectColStart, realRows, realCols, channels);
-    ComputeMultiRowVf<T, U, Z, OUT_DIV>(
+    NHWCComputeMultiRowVf<T, U, Z, OUT_DIV>(
         (__ubuf__ Z*)dstLocalAddr, (__ubuf__ T*)xLocalAddr, indexAddr,
         kH, kW, loopN, loopH, oneBatchElements, inColsElms, oneLoopStrideH,
         oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
@@ -743,7 +743,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::ComputeSingleRow(i
     
     CopyAndPad<M, U>(inLocal, n, inRows, inColsElms, expectRowStart, expectColStart, realRows, realCols, channels);
     if (ubFactorN == 1U) {
-        ComputeSingleRowVf<T, U, Z, OUT_DIV>(
+        NHWCComputeSingleRowVf<T, U, Z, OUT_DIV>(
             (__ubuf__ Z*)dstLocalAddr, (__ubuf__ T*)xLocalAddr, indexAddr,
             kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
             oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
@@ -752,7 +752,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::ComputeSingleRow(i
         for (uint16_t i = 0; i < loopN; i++) {
             __local_mem__ T* srcAddr = xLocalAddr + i * oneBatchElements;
             __local_mem__ Z* dstAddr = dstLocalAddr + i * oneChannelOutElements;
-            ComputeSingleRowVf<T, U, Z, OUT_DIV>(
+            NHWCComputeSingleRowVf<T, U, Z, OUT_DIV>(
                 (__ubuf__ Z*)dstAddr, (__ubuf__ T*)srcAddr, indexAddr,
                 kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
                 oneLoopElements, tailLoopElements, halfLoopOut0, halfLoopOut1,
