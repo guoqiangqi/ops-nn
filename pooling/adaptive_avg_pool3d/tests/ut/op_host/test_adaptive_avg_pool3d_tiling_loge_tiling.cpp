@@ -44,14 +44,15 @@ static void ExecuteAdaptiveAvgPool3dTilingFailure(
                                                        "Intrinsic_data_move_l12ub": true,
                                                        "Intrinsic_data_move_l0c2ub": true,
                                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                       "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                                                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                                                       "CORE_NUM": 40}
+                                                       "CORE_NUM": 64, "socVersion": "Ascend950"}
                                     })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version_infos);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -69,6 +70,8 @@ static void ExecuteAdaptiveAvgPool3dTilingFailure(
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto tiling_data = gert::TilingData::CreateCap(4096);
@@ -99,14 +102,15 @@ static void ExecuteAdaptiveAvgPool3dTilingFailure(
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     EXPECT_EQ(tiling_func(tiling_context), expect_result);
 }
 
-TEST(AdaptiveAvgPool3dTilingLoge, fail_x_not_5d_op_loge_invalid_shapedim)
+TEST(AdaptiveAvgPool3dTilingLoge, fail_x_dim_2d_op_loge_invalid_shapedim)
 {
-    gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
-    gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
+    gert::StorageShape x_shape = {{1, 2}, {1, 2}};
+    gert::StorageShape y_shape = {{1, 1}, {1, 1}};
     ExecuteAdaptiveAvgPool3dTilingFailure(
         x_shape, y_shape, {1, 1, 1}, ge::DT_FLOAT, ge::DT_FLOAT, "NCDHW", ge::GRAPH_FAILED);
 }

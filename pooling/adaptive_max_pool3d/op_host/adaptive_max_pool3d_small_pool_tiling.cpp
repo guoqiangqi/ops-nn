@@ -171,8 +171,6 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dSmallPoolTiling PostTiling start.");
     context_->SetBlockDim(tilingdata_.get_useCoreNum());
-    std::string errMsg = "actual tiling data size " + tilingdata_.GetDataSize() + " > context tiling data size " +
-                          context_->GetRawTilingData()->GetCapacity() + ".";
     OP_CHECK_IF(
         tilingdata_.GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
         OP_LOGE(

@@ -107,8 +107,7 @@ static bool GetConv3DXShape(
     const auto x_shape = context->GetInputShape(x_idx);
     OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
     if (x_shape->GetDimNum() != kConv3dInputSizeLimit) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(
-            "AvgPool3D", "X", std::to_string(x_shape->GetDimNum()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_SHAPEDIM("AvgPool3D", "X", std::to_string(x_shape->GetDimNum()).c_str(), "5");
         return false;
     }
 
@@ -132,7 +131,7 @@ static bool GetConv3DXShape(
         shapes.ic = x_shape->GetDim(idx++);
         shapes.in = x_shape->GetDim(idx++);
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             context->GetNodeName(), "X", ge::TypeUtils::FormatToAscendString(x_format).GetString(),
             "format only supports NCDHW, NDHWC, DHWCN");
         return false;
@@ -337,7 +336,7 @@ static bool CalcAvgPool3DOutputShape(
         y_shape->AppendDim(shapes.ic);
         y_shape->AppendDim(shapes.in);
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             op_name, "Format of output y", ge::TypeUtils::FormatToAscendString(y_format).GetString(),
             "format only supports NCDHW, NDHWC, DHWCN");
         return false;
