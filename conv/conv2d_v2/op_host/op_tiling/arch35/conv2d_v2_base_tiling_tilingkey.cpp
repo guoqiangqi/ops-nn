@@ -20,6 +20,31 @@ namespace optiling {
 namespace conv_ops_tiling {
 using namespace Conv2DV2Key;
 
+uint64_t Conv2dBaseTiling::GetGroupTypeVal()
+{
+    if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
+        return static_cast<uint64_t>(flagInfo_.convGroupType);
+    }
+
+    if (shapeInfo_.ci != attrInfo_.groups) {
+        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+    }
+
+    uint64_t weightKSize = ConvCeilDiv(optGroupInfo_.enlarge, convOpsConstParams_.k0) *
+                           shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    bool kL1FullLoadFlag = weightKSize == tilingData_.get_kBL1() &&
+        weightKSize == tilingData_.get_kAL1();
+    bool nBL1FullloadFlag = optGroupInfo_.enlarge == tilingData_.get_nBL1();
+    if (flagInfo_.mSplitModeFlag && kL1FullLoadFlag && nBL1FullloadFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW &&
+        !IsWeightNZFormat(descInfo_.weightFormat) &&
+        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16) &&
+        numBlocksRes.nDim == 1) {
+        return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
+    }
+
+    return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+}
+
 uint64_t Conv2dBaseTiling::GetSmallWeightVal()
 {
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
@@ -264,7 +289,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.l0PingPong = GetL0PingPongVal();
     tilingKeyPara_.outputOrder = GetOutputOrderVal();
     tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.get_iterateMNOrder());
-    tilingKeyPara_.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
+    tilingKeyPara_.groupType = GetGroupTypeVal();
     tilingKeyPara_.enableSmallChannel = static_cast<uint64_t>(flagInfo_.enableC04Flag);
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
