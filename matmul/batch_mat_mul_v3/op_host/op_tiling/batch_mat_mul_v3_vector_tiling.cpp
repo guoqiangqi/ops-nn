@@ -12,18 +12,17 @@
  * \file batch_mat_mul_v3_vector_tiling.cpp
  * \brief
  */
-#include "ge/utils.h"
 #include "batch_mat_mul_v3_vector_tiling.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 
-using namespace ge;
-using namespace std;
-using namespace AscendC;
+using namespace optiling::batch_mat_mul_v3;
+using namespace optiling::matmul_v3;
+using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::TilingPrepareForOpCache;
 
 namespace optiling {
-namespace batch_mat_mul_v3 {
 
 const uint32_t BLOCK_DIM = 8;
 const uint32_t TILE_NUM = 8;
@@ -120,5 +119,4 @@ static ge::graphStatus VectorTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-} // namespace batch_mat_mul_v3
 } // namespace optiling

@@ -138,7 +138,9 @@ protected:
     void CalculateNd2nzWorkspaceSize();
     void CheckandSetDiagonalConflict(uint64_t mCnt, uint64_t nCnt, uint64_t batch, uint64_t usedCoreNum, uint64_t transConflict, uint64_t newMcnt);
     void DoL2CacheAndCalOrderTiling();
-    
+    // 计算vector tiling参数并填充到vectorTilingInfo
+    // vector计算使用AIV核心和UB空间，与cube计算的tiling逻辑不同
+    void DoVectorTiling();
     // 检查是否满足vector计算条件
     // vector计算适用于：
     // 1. x1（A矩阵）：形状为4-6维，且可以与x2互相广播
@@ -157,6 +159,7 @@ private:
     uint64_t cBatchDimAll_{1};
 protected:
     TilingEnable tilingEnable_;
+    bool isVectorMode_ = false;
 };
 }
 }

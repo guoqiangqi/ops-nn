@@ -54,10 +54,26 @@ struct alignas(8) MultiBatchInfo{
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// 8 means 8 bytes aligned
+struct alignas(8) VectorTilingInfo {
+  uint64_t coreUsed;
+  uint64_t coreData;
+  uint64_t copyLoop;
+  uint64_t copyTail;
+  uint64_t lastCopyLoop;
+  uint64_t lastCopyTail;
+  uint64_t availableUbSize;
+  uint64_t totalResult;
+  uint64_t ptsTotal;
+  uint64_t dimSizeSecondLast;
+  uint64_t dimSizeLast;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 struct alignas(8) BatchMatmulTilingData{
   MatmulTilingData matmulTiling;
   MultiBatchInfo multiBatchInfo;
+  VectorTilingInfo vectorTilingInfo;
 };
 #pragma pack(pop)
 
