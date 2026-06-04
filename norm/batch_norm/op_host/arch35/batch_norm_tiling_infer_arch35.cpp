@@ -101,19 +101,9 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
                (BIG_SHAPE_NUM * AlignUp(xyBufferSize, blockSize_) +
                 SMALL_SHAPE_NUM * AlignUp(paramBufferSize, blockSize_));
     };
-    int64_t left = 1;
-    int64_t right = aInner;
-    int64_t maxAInnerByAlignedUb = 0;
-    while (left <= right) {
-        int64_t mid = (left + right) / 2;
-        if (getAlignedUbSize(mid) <= ubSize) {
-            maxAInnerByAlignedUb = mid;
-            left = mid + 1;
-        } else {
-            right = mid - 1;
-        }
+    while (aInner > 0 && getAlignedUbSize(aInner) > ubSize) {
+        --aInner;
     }
-    aInner = maxAInnerByAlignedUb;
     OP_CHECK_IF(aInner <= 0,
                 OP_LOGE(context_->GetNodeName(),
                     "Invalid tiling params, aInner: %ld, b0Inner: %ld, b1Inner: %ld, aTileBase: %ld, "
