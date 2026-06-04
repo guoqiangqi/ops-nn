@@ -30,7 +30,7 @@ bool AdaptiveMaxPool3dParaPoolTiling::IsCapable()
 {
     if (ge::GetSizeByDataType(input_.xDtype) == 0) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x", "unknown/unsupported", "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
+            "AdaptiveMaxPool3d", "x", "unknown/unsupported", "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
         return false;
     }
     computeInfo_.vfLen = Ops::Base::GetVRegSize(context_) / ge::GetSizeByDataType(input_.xDtype);
@@ -206,7 +206,7 @@ ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::InitUbFactor()
     auto kernelW = computeInfo_.kernelWMax;
     if (kernelW <= 0 || kernelH <= 0 || kernelD <= 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            context_->GetNodeName(), "kernelD, kernelH, kernelW",
+            "AdaptiveMaxPool3d", "kernelD, kernelH, kernelW",
             (std::to_string(kernelD) + ", " + std::to_string(kernelH) + ", " + std::to_string(kernelW)).c_str(),
             "kernel size must be > 0");
         return ge::GRAPH_FAILED;
@@ -224,7 +224,7 @@ ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling DoOpTiling start.");
     if (GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context_->GetNodeName(), "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
+            "AdaptiveMaxPool3d", "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(

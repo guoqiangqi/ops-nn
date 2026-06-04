@@ -26,16 +26,17 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
     auto outputIndicesDesc = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
     auto indicesDtype = outputIndicesDesc->GetDataType();
+    auto opNodeName = context_->GetNodeName() == nullptr ? "AdaptivePool3d" : context_->GetNodeName();
     if (indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "indices", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str(),
+            opNodeName, "indices", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str(),
             "[DT_INT32, DT_INT64]");
         return ge::GRAPH_FAILED;
     }
     if (input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) &&
         indicesDtype != ge::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context_->GetNodeName(), "indices", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str(),
+            opNodeName, "indices", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str(),
             "when D*H*W exceeds INT32_MAX, dtype must be DT_INT64");
         return ge::GRAPH_FAILED;
     }
@@ -50,7 +51,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
     }
     if (attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "indices_attr", std::to_string(attrDtype).c_str(), "[DT_INT32, DT_INT64]");
+            opNodeName, "indices_attr", std::to_string(attrDtype).c_str(), "[DT_INT32, DT_INT64]");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -100,7 +101,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    auto nodeName = context_->GetNodeName();
+    auto nodeName = context_->GetNodeName() == nullptr ? "AdaptivePool3d" : context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
 
     if (npuArch != NpuArch::DAV_3510) {

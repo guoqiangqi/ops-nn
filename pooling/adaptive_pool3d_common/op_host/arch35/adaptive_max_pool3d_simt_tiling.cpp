@@ -37,7 +37,7 @@ ge::graphStatus AdaptiveMaxPool3DTilingSimt::DoOpTiling()
 {
     if (GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context_->GetNodeName(), "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
+            "AdaptiveMaxPool3d", "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
         return ge::GRAPH_FAILED;
     }
     tilingData_->nDim = input_.nIn;

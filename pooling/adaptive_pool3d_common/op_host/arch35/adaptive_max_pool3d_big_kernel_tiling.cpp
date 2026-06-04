@@ -111,7 +111,7 @@ ge::graphStatus AdaptiveMaxPool3dBigKernelTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigKernelTiling DoOpTiling start.");
     if (GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context_->GetNodeName(), "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
+            "AdaptiveMaxPool3d", "indices", "unexpected", "dtype must be DT_INT32 or DT_INT64");
         return ge::GRAPH_FAILED;
     }
     DoBlockTiling();

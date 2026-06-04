@@ -37,7 +37,7 @@ bool AdaptiveAvgPool3dParaPoolTiling::IsCapable()
     }
     if (ge::GetSizeByDataType(input_.xDtype) == 0) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x", "unknown/unsupported", "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
+            "AdaptiveAvgPool3d", "x", "unknown/unsupported", "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
         return false;
     }
     avgComptuteInfo_.vfLen = Ops::Base::GetVRegSize(context_) / ge::GetSizeByDataType(input_.xDtype);
@@ -233,7 +233,7 @@ ge::graphStatus AdaptiveAvgPool3dParaPoolTiling::InitUbFactor()
     auto kernelW = avgComptuteInfo_.kernelWMax;
     if (kernelW <= 0 || kernelH <= 0 || kernelD <= 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            context_->GetNodeName(), "kernelD, kernelH, kernelW",
+            "AdaptiveAvgPool3d", "kernelD, kernelH, kernelW",
             (std::to_string(kernelD) + ", " + std::to_string(kernelH) + ", " + std::to_string(kernelW)).c_str(),
             "kernel size must be > 0");
         return ge::GRAPH_FAILED;
