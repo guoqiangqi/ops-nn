@@ -35,15 +35,7 @@ public:
         this->Attr("scale").AttrType(OPTIONAL).Float(1.0);
         this->Attr("inputScale").AttrType(OPTIONAL).Float(1.0);
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true) 
-            .DynamicFormatFlag(false)               
-            .DynamicRankSupportFlag(true)          
-            .DynamicShapeSupportFlag(true)        
-            .NeedCheckSupportFlag(false)              
-            .PrecisionReduceFlag(true)                 
-            .ExtendCfgInfo("opFile.value", "elu_v2");
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 OP_ADD(EluV2);
