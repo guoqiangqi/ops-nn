@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file max_pool3d_with_argmax_v2_nc_transpose_tiling.cpp
+ * \file max_pool3d_with_argmax_v2_tiling_nc_transpose_.cpp
  * \brief NC transpose tiling for arch35: optimized for large NC + small kernel scenarios
  */
 
@@ -55,13 +55,13 @@ static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
 static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
 
 static constexpr int64_t NC_TRANSPOSE_NO_PAD_KEY = 500001;
-static constexpr int64_t NC_TRANSPOSE_PAD_KEY = 500002;
 // Kernel volume threshold: only enable NC transpose for small kernels
 static constexpr int64_t MAX_KERNEL_VOLUME = 128;
 // Minimum NC to justify the transpose overhead
 static constexpr int64_t MIN_NC_FOR_TRANSPOSE = 48 * 64;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t NUM_64 = 64;
+static constexpr int64_t NC_TRANSPOSE_MIN_OUT_SPATIAL = 32;
 
 ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetPlatformInfo()
 {
@@ -69,10 +69,10 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetPlatformInfo()
     if (platformPtr == nullptr) {
         auto compileInfoPtr = static_cast<const MaxPool3DWithArgmaxV2CompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info ptr is null"),
             return ge::GRAPH_FAILED);
-        coreNum = compileInfoPtr->coreNum;
         ubSize = compileInfoPtr->ubSize;
+        coreNum = compileInfoPtr->coreNum;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
         coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -81,12 +81,12 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetPlatformInfo()
         ubSize = ubSizePlatform;
     }
     OP_CHECK_IF(
-        coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
+        coreNum == 0, OP_LOGE(context_->GetNodeName(), "The coreNum is 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
+ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ValidatePlatformAndInput()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -115,7 +115,13 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2NcTranspose: invalid dtype");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseShapeAndFormat()
+{
+    auto inputX = context_->GetInputShape(0);
+    auto inputShape = inputX->GetStorageShape();
     auto outX = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outX);
     auto outShape = outX->GetStorageShape();
@@ -130,6 +136,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
     if (inputFormatStr != "NCDHW") {
         return ge::GRAPH_PARAM_INVALID;
     }
+
     inputData.inputFormat = ge::Format::FORMAT_NCDHW;
     inputData.batches = inputShape.GetDim(MP_MAX_3D_DIM_ZERO) * inputShape.GetDim(MP_MAX_3D_DIM_ONE);
     inputData.nInput = inputShape.GetDim(MP_MAX_3D_DIM_ZERO);
@@ -138,15 +145,28 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
     int d_dim = MP_MAX_3D_DIM_TWO;
     int h_dim = MP_MAX_3D_DIM_THREE;
     int w_dim = MP_MAX_3D_DIM_FOUR;
-
     inputData.inputShape =
         array<uint64_t, DHW_DIMS>{uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)),
                                   uint64_t(inputShape.GetDim(w_dim))};
     inputData.outShape =
         array<uint64_t, DHW_DIMS>{uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)),
                                   uint64_t(outShape.GetDim(w_dim))};
+    return ge::GRAPH_SUCCESS;
+}
 
-    ge::graphStatus ret = ParseKernelStrideAttrs(runtimeAttrs);
+ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
+{
+    ge::graphStatus ret = ValidatePlatformAndInput();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = ParseShapeAndFormat();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    auto runtimeAttrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
+    ret = ParseKernelStrideAttrs(runtimeAttrs);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
@@ -168,9 +188,15 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseKernelStrideAttrs(c
     int32_t wValue = 0;
     const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
-    dValue = *(kernelSize->GetData());
-    hValue = *(kernelSize->GetData() + 1);
-    wValue = *(kernelSize->GetData() + MP_MAX_3D_DIM_TWO);
+    OP_CHECK_IF(
+        kernelSize->GetSize() < 3,
+        OP_LOGE(context_->GetNodeName(), "kernelSize size < 3"),
+        return ge::GRAPH_FAILED);
+    const int64_t* kData = kernelSize->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, kData);
+    dValue = *kData;
+    hValue = *(kData + 1);
+    wValue = *(kData + MP_MAX_3D_DIM_TWO);
     inputData.kernelSize = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
     OP_CHECK_IF(
         dValue <= 0 || hValue <= 0 || wValue <= 0,
@@ -217,27 +243,27 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParsePadDilationAttrs(co
 
 ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs)
 {
+    int indexdtype = 3;
+    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    if (indexDtypePtr != nullptr) {
+        indexdtype = *indexDtypePtr;
+    }
+    switch (indexdtype) {
+        case MP_MAX_3D_TYPE_INT64:
+            inputData.indexDtype = ge::DataType::DT_INT64;
+            break;
+        case MP_MAX_3D_TYPE_INT32:
+            inputData.indexDtype = ge::DataType::DT_INT32;
+            break;     
+        default:
+            inputData.indexDtype = ge::DataType::DT_INT32;
+            break;
+    }
+
     inputData.ceilMode = false;
     const bool* ceilModePtr = runtimeAttrs->GetAttrPointer<bool>(CEIL_POS);
     if (ceilModePtr != nullptr) {
         inputData.ceilMode = *ceilModePtr;
-    }
-
-    int indexDtype = 3;
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
-    if (indexDtypePtr != nullptr) {
-        indexDtype = *indexDtypePtr;
-    }
-    switch (indexDtype) {
-        case MP_MAX_3D_TYPE_INT32:
-            inputData.indexDtype = ge::DataType::DT_INT32;
-            break;
-        case MP_MAX_3D_TYPE_INT64:
-            inputData.indexDtype = ge::DataType::DT_INT64;
-            break;
-        default:
-            inputData.indexDtype = ge::DataType::DT_INT32;
-            break;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -252,21 +278,21 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::InitializationVars()
     baseData_.oneBlockNumT2 = Ops::Base::GetUbBlockSize(context_) / baseData_.indexBytes;
     baseData_.vlNumT1 = Ops::Base::GetVRegSize(context_) / baseData_.inputBytes;
 
-    baseData_.padFront = inputData.pad[D_DIM];
-    baseData_.padTop = inputData.pad[H_DIM];
-    baseData_.padLeft = inputData.pad[W_DIM];
     baseData_.dInput = inputData.inputShape[D_DIM];
     baseData_.hInput = inputData.inputShape[H_DIM];
     baseData_.wInput = inputData.inputShape[W_DIM];
-    baseData_.dOutput = inputData.outShape[D_DIM];
-    baseData_.hOutput = inputData.outShape[H_DIM];
-    baseData_.wOutput = inputData.outShape[W_DIM];
+    baseData_.padFront = inputData.pad[D_DIM];
+    baseData_.padTop = inputData.pad[H_DIM];
+    baseData_.padLeft = inputData.pad[W_DIM];   
     baseData_.dStride = inputData.stride[D_DIM];
     baseData_.hStride = inputData.stride[H_DIM];
     baseData_.wStride = inputData.stride[W_DIM];
     baseData_.dKernel = inputData.kernelSize[D_DIM];
     baseData_.hKernel = inputData.kernelSize[H_DIM];
     baseData_.wKernel = inputData.kernelSize[W_DIM];
+    baseData_.dOutput = inputData.outShape[D_DIM];
+    baseData_.hOutput = inputData.outShape[H_DIM];
+    baseData_.wOutput = inputData.outShape[W_DIM];
     baseData_.highAxisTotal = inputData.batches;
     baseData_.isPad = 0;
     if (baseData_.padTop != 0 || baseData_.padFront != 0 || baseData_.padLeft != 0) {
@@ -288,13 +314,17 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         inputData.dilation[W_DIM] > DILATION_THRESHOLD || inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    
+
     InitializationVars();
+
+    // Pad path disabled: fallback to other templates when padding exists
+    if (baseData_.isPad == 1) {
+        return false;
+    }
 
     // Argmax is computed as int32 internally; if D*H*W exceeds INT32_MAX, int32 overflows
     int64_t inputDHW = baseData_.dInput * baseData_.hInput * baseData_.wInput;
     if (inputDHW > INT32_MAX) {
-        OP_LOGI(context_->GetNodeName(), "NcTranspose: input D*H*W=%ld exceeds INT32_MAX, fallback", inputDHW);
         return false;
     }
 
@@ -307,10 +337,14 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         return false;
     }
 
+    // Output spatial size too small: transpose overhead dominates effective compute
+    int64_t outSpatialSize = baseData_.dOutput * baseData_.hOutput * baseData_.wOutput;
+    if (outSpatialSize < NC_TRANSPOSE_MIN_OUT_SPATIAL) {
+        return false;
+    }
+
     // ncInner is fixed to vlNumT1 (the vector register length)
     splitData_.ncInner = baseData_.vlNumT1;
-
-    // Check that the minimum tile (ncInner * 1 output per dim) fits in UB
     splitData_.dOutputInner = 1;
     splitData_.hOutputInner = 1;
     splitData_.wOutputInner = 1;
@@ -321,26 +355,16 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
 
     // Delta value range check: delta is stored as IDX_T (int16_t for fp16/bf16, int32_t for float).
     // For fp16/bf16, IDX_T is int16_t with max value 32767. If max delta exceeds this, overflow occurs.
-    // Max delta = (dKernel-1)*hInput*wInput + (hKernel-1)*wInput + (wKernel-1)
     int64_t maxDelta = (baseData_.dKernel - 1) * baseData_.hInput * baseData_.wInput +
                        (baseData_.hKernel - 1) * baseData_.wInput + (baseData_.wKernel - 1);
     if (baseData_.inputBytes == FLOAT16_OR_BF16_SIZE && maxDelta > INT16_MAX_LIMIT) {
-        OP_LOGI(context_->GetNodeName(),
-                "NcTranspose: maxDelta=%ld exceeds fp16/bf16 range, fallback", maxDelta);
         return false;
     }
-
-    OP_LOGI(context_->GetNodeName(),
-            "NcTranspose IsCapable: NC=%ld, kernelVolume=%ld, vlNumT1=%ld, maxDelta=%ld",
-            baseData_.highAxisTotal, kernelVolume, baseData_.vlNumT1, maxDelta);
     return true;
 }
 
 uint64_t MaxPool3DWithArgmaxV2NcTransposeTiling::GetTilingKey() const
 {
-    if (baseData_.isPad == 1) {
-        return NC_TRANSPOSE_PAD_KEY;
-    }
     return NC_TRANSPOSE_NO_PAD_KEY;
 }
 
@@ -362,14 +386,10 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoBufferCalculate()
     int64_t outputTransSize = ncInnerAligned * outputSpatialAligned * (baseData_.inputBytes + baseData_.indexBytes);
     splitData_.transBufferSize = std::max(inputTransSize, outputTransSize);
     splitData_.maxValueBufferSize = outputSpatialAligned * ncInnerAligned * baseData_.inputBytes;
-    // argmax 在 UB 内始终用 int32 计算（与输出 T2 无关）；int64 化在 CopyOut 用独立 castBuf_ 完成，
-    // 不在 argmaxBuffer 内 int64 化。这里按 max(INT32, indexBytes) 预留，防止将来误用 int64 视图越界。
     splitData_.argmaxBufferSize =
         outputSpatialAligned * ncInnerAligned * std::max(INT32_SIZE, baseData_.indexBytes);
     int64_t kernelVolume = baseData_.dKernel * baseData_.hKernel * baseData_.wKernel;
-    // delta 表：kernel 内只取 kernelVolume * vlIDX_ 个 IDX_T（fp16→int16, float→int32）。
-    // vlNumT1*inputBytes == vlIDX_*sizeof(IDX_T) == VRegSize，故该字节数对两种 dtype 均够用。
-    // fp16+int64 已完全复用 fp16+int32 路径，不再需要额外的 int32 delta 表。
+    // delta 表：kernel 内只取 kernelVolume * vlIDX_ 个 IDX_T（fp16→int16, float→int32）
     splitData_.deltaIndexBufferSize = kernelVolume * baseData_.vlNumT1 * baseData_.inputBytes;
 
     // int64 Cast 临时 buffer：仅当 T2=int64 时需要，用于 Cast(int32→int64) 后搬出
@@ -379,7 +399,6 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoBufferCalculate()
         splitData_.castBufferSize = 0;
     }
 
-    // Padding is handled by clipping kernel bounds in GatherMaxArgmax, no extra buffer needed.
     int64_t totalSize = splitData_.inputBufferSize + splitData_.transBufferSize +
                         splitData_.maxValueBufferSize + splitData_.argmaxBufferSize +
                         splitData_.deltaIndexBufferSize + splitData_.castBufferSize;
@@ -403,18 +422,18 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsMeetUBSize()
 
 void MaxPool3DWithArgmaxV2NcTransposeTiling::BinarySearch(int64_t start, int64_t end, int64_t* value)
 {
-    int64_t left = start;
-    int64_t right = end;
     int64_t bestSplit = 1;
+    int64_t left = start;
+    int64_t right = end;  
 
     while (left <= right) {
-        int64_t mid = left + (right - left) / DOUBLE;
-        *value = mid;
+        int64_t midValue = left + (right - left) / DOUBLE;
+        *value = midValue;
         if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-            bestSplit = mid;
-            left = mid + 1;
+            bestSplit = midValue;
+            left = midValue + 1;
         } else {
-            right = mid - 1;
+            right = midValue - 1;
         }
     }
     *value = bestSplit;
@@ -422,7 +441,6 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::BinarySearch(int64_t start, int64_t
 
 bool MaxPool3DWithArgmaxV2NcTransposeTiling::TrySplitNC()
 {
-    // NC transpose template: ncInner is fixed to vlNumT1
     splitData_.ncInner = baseData_.vlNumT1;
     splitData_.dOutputInner = baseData_.dOutput;
     splitData_.hOutputInner = baseData_.hOutput;
@@ -521,6 +539,11 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SearchBestTiling()
 void MaxPool3DWithArgmaxV2NcTransposeTiling::DoUBTiling()
 {
     SearchBestTiling();
+    // 除0校验：Inner 值必须 > 0
+    OP_CHECK_IF(splitData_.wOutputInner <= 0 || splitData_.hOutputInner <= 0 ||
+                splitData_.dOutputInner <= 0 || splitData_.ncInner <= 0,
+        OP_LOGE(context_->GetNodeName(), "NcTranspose: invalid inner values after SearchBestTiling"),
+        return);
     DoBufferCalculate();
 
     splitData_.wOutputOuter = Ops::Base::CeilDiv(baseData_.wOutput, splitData_.wOutputInner);
@@ -557,21 +580,6 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     tilingData_->dInput = baseData_.dInput;
     tilingData_->hInput = baseData_.hInput;
     tilingData_->wInput = baseData_.wInput;
-    tilingData_->dOutput = baseData_.dOutput;
-    tilingData_->hOutput = baseData_.hOutput;
-    tilingData_->wOutput = baseData_.wOutput;
-    tilingData_->dKernel = baseData_.dKernel;
-    tilingData_->hKernel = baseData_.hKernel;
-    tilingData_->wKernel = baseData_.wKernel;
-    tilingData_->dStride = baseData_.dStride;
-    tilingData_->hStride = baseData_.hStride;
-    tilingData_->wStride = baseData_.wStride;
-    tilingData_->padFront = baseData_.padFront;
-    tilingData_->padTop = baseData_.padTop;
-    tilingData_->padLeft = baseData_.padLeft;
-    tilingData_->ncInner = splitData_.ncInner;
-    tilingData_->ncTail = splitData_.ncTail;
-    tilingData_->ncOuter = splitData_.ncOuter;
     tilingData_->dOutputInner = splitData_.dOutputInner;
     tilingData_->dOutputTail = splitData_.dOutputTail;
     tilingData_->dOutputOuter = splitData_.dOutputOuter;
@@ -580,7 +588,22 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     tilingData_->hOutputOuter = splitData_.hOutputOuter;
     tilingData_->wOutputInner = splitData_.wOutputInner;
     tilingData_->wOutputTail = splitData_.wOutputTail;
-    tilingData_->wOutputOuter = splitData_.wOutputOuter;
+    tilingData_->wOutputOuter = splitData_.wOutputOuter;    
+    tilingData_->dKernel = baseData_.dKernel;
+    tilingData_->hKernel = baseData_.hKernel;
+    tilingData_->wKernel = baseData_.wKernel;
+    tilingData_->dStride = baseData_.dStride;
+    tilingData_->hStride = baseData_.hStride;
+    tilingData_->wStride = baseData_.wStride;
+    tilingData_->dOutput = baseData_.dOutput;
+    tilingData_->hOutput = baseData_.hOutput;
+    tilingData_->wOutput = baseData_.wOutput;
+    tilingData_->ncInner = splitData_.ncInner;
+    tilingData_->ncTail = splitData_.ncTail;
+    tilingData_->ncOuter = splitData_.ncOuter; 
+    tilingData_->padFront = baseData_.padFront;
+    tilingData_->padTop = baseData_.padTop;
+    tilingData_->padLeft = baseData_.padLeft;     
     tilingData_->normalCoreProcessNum = splitData_.normalCoreProcessNum;
     tilingData_->tailCoreProcessNum = splitData_.tailCoreProcessNum;
     tilingData_->usedCoreNum = splitData_.usedCoreNum;
@@ -591,6 +614,12 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     tilingData_->deltaIndexBufferSize = splitData_.deltaIndexBufferSize;
     tilingData_->castBufferSize = splitData_.castBufferSize;
     tilingData_->isPad = baseData_.isPad;
+
+    // 传递给 kernel 的除数必须为正
+    OP_CHECK_IF(splitData_.dOutputOuter <= 0 || splitData_.hOutputOuter <= 0 ||
+                splitData_.wOutputOuter <= 0,
+        OP_LOGE(context_->GetNodeName(), "NcTranspose: outer values must be positive"),
+        return);
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::DoOpTiling()
