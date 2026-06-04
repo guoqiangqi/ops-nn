@@ -49,16 +49,8 @@ static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scal
 static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* out) {
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
-        if (IsPrivateFormat((*self)[i]->GetStorageFormat())) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(FOREACH_DIV_SCALAR_V2_NAME, "self",
-                op::ToString((*self)[i]->GetStorageFormat()).GetString(),
-                "The formats of self must be within the range ND, NCHW, NHWC, HWCN, NDHWC and NCDHW");
-            return false;
-        }
-        if (IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(FOREACH_DIV_SCALAR_V2_NAME, "out",
-                op::ToString((*out)[i]->GetStorageFormat()).GetString(),
-                "The formats of out must be within the range ND, NCHW, NHWC, HWCN, NDHWC and NCDHW");
+        if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW.");
             return false;
         }
     }
