@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,320 +8,536 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <string.h>
-#include "graph/types.h"
+/*!
+ * \file aclnn_masked_scatter.cpp
+ * \brief
+ */
 #include "aclnn_masked_scatter.h"
+#include "masked_scatter.h"
+#include "index/masked_scatter_with_position/op_host/op_api/masked_scatter_with_position.h"
+#include "level0/broadcast_to.h"
+#include "level0/cumsum.h"
+#include "aclnn_kernels/reshape.h"
+#include "aclnn_kernels/cast.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn/aclnn_base.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/shape_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
+#include "opdev/op_log.h"
+#include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
-#ifdef ACLNN_WITH_BINARY
-#include <vector>
-#include <tuple>
-#include <map>
-#include "graph/ascend_string.h"
-using OP_HOST_FUNC_HANDLE = std::vector<void *>;
-using OP_RES = std::tuple<const uint8_t *, const uint8_t *>;
-using OP_BINARY_RES = std::vector<OP_RES>;
-using OP_RUNTIME_KB_RES = std::vector<OP_RES>;
-using OP_RESOURCES = std::map<ge::AscendString,
-    std::tuple<OP_HOST_FUNC_HANDLE, OP_BINARY_RES, OP_RUNTIME_KB_RES>>;
-using OP_SOC_RESOURCES = std::map<ge::AscendString, std::tuple<OP_HOST_FUNC_HANDLE,
-    std::map<ge::AscendString, OP_BINARY_RES>, OP_RUNTIME_KB_RES>>;
-#include "op_resource.h"
-EXTERN_OP_RESOURCE(MaskedScatter);
-namespace op {
-extern uint32_t GenOpTypeId(const char *op_name, const OP_RESOURCES &op_resources);
-extern uint32_t GenOpTypeId(const char *op_name, const OP_SOC_RESOURCES &op_resources);
-}
-#endif
-
-namespace {
-typedef struct {
-    uint32_t id;
-    const char *funcName;
-    bool hasReg;
-} NnopbaseDfxId;
-typedef struct {
-    ge::DataType dtype;
-    ge::Format format;
-} TensorDesc;
-typedef struct {
-    TensorDesc *inputsDesc;
-    size_t inputsNum;
-    TensorDesc *outputsDesc;
-    size_t outputsNum;
-} SupportInfo;
-typedef struct {
-    SupportInfo *supportInfo;
-    size_t num;
-} OpSocSupportInfo;
-typedef struct {
-    OpSocSupportInfo *socSupportInfo;
-    size_t num;
-} OpSupportList;
-enum SocType {
-    SOC_VERSION_ASCEND910A = 1,
-    SOC_VERSION_ASCEND910B,
-    SOC_VERSION_ASCEND910_93,
-    SOC_VERSION_ASCEND910_95,
-    SOC_VERSION_ASCEND310P,
-    SOC_VERSION_ASCEND310B,
-    SOC_VERSION_BS9SX1A,
-    SOC_VERSION_ASCEND610Lite,
-    SOC_VERSION_ASCEND910_55,
-    SOC_VERSION_MC61AM21A,
-    SOC_VERSION_MC62CM12A,
-    SOC_VERSION_BS9SX2A,
-    SOC_VERSION_ASCEND910_96,
-    SOC_VERSION_KIRINX90,
-    SOC_VERSION_KIRIN9030
-};
-enum NnopbaseAttrDtype {
-    kNnopbaseBool = 0U,
-    kNnopbaseFloat,
-    kNnopbaseInt,
-    kNnopbaseString,
-    kNnopbaseAttrEnd
-};
-uint32_t socSupportList[] = {SOC_VERSION_ASCEND910B};
-uint32_t socSupportListLen = 1;
-
-TensorDesc inputDesc0_0[3] =
-    {{ge::DT_FLOAT, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_FLOAT, ge::FORMAT_ND}};
-TensorDesc inputDesc0_1[3] =
-    {{ge::DT_FLOAT16, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_FLOAT16, ge::FORMAT_ND}};
-TensorDesc inputDesc0_2[3] =
-    {{ge::DT_UINT8, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_UINT8, ge::FORMAT_ND}};
-TensorDesc inputDesc0_3[3] =
-    {{ge::DT_INT8, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_INT8, ge::FORMAT_ND}};
-TensorDesc inputDesc0_4[3] =
-    {{ge::DT_INT16, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_INT16, ge::FORMAT_ND}};
-TensorDesc inputDesc0_5[3] =
-    {{ge::DT_INT32, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_INT32, ge::FORMAT_ND}};
-TensorDesc inputDesc0_6[3] =
-    {{ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND}};
-TensorDesc inputDesc0_7[3] =
-    {{ge::DT_BF16, ge::FORMAT_ND},
-     {ge::DT_BOOL, ge::FORMAT_ND},
-     {ge::DT_BF16, ge::FORMAT_ND}};
-TensorDesc outputDesc0_0[1] =
-    {{ge::DT_FLOAT, ge::FORMAT_ND}};
-TensorDesc outputDesc0_1[1] =
-    {{ge::DT_FLOAT16, ge::FORMAT_ND}};
-TensorDesc outputDesc0_2[1] =
-    {{ge::DT_UINT8, ge::FORMAT_ND}};
-TensorDesc outputDesc0_3[1] =
-    {{ge::DT_INT8, ge::FORMAT_ND}};
-TensorDesc outputDesc0_4[1] =
-    {{ge::DT_INT16, ge::FORMAT_ND}};
-TensorDesc outputDesc0_5[1] =
-    {{ge::DT_INT32, ge::FORMAT_ND}};
-TensorDesc outputDesc0_6[1] =
-    {{ge::DT_BOOL, ge::FORMAT_ND}};
-TensorDesc outputDesc0_7[1] =
-    {{ge::DT_BF16, ge::FORMAT_ND}};
-SupportInfo list0_0 = {inputDesc0_0, 3, outputDesc0_0, 1};
-SupportInfo list0_1 = {inputDesc0_1, 3, outputDesc0_1, 1};
-SupportInfo list0_2 = {inputDesc0_2, 3, outputDesc0_2, 1};
-SupportInfo list0_3 = {inputDesc0_3, 3, outputDesc0_3, 1};
-SupportInfo list0_4 = {inputDesc0_4, 3, outputDesc0_4, 1};
-SupportInfo list0_5 = {inputDesc0_5, 3, outputDesc0_5, 1};
-SupportInfo list0_6 = {inputDesc0_6, 3, outputDesc0_6, 1};
-SupportInfo list0_7 = {inputDesc0_7, 3, outputDesc0_7, 1};
-SupportInfo supportInfo0[8] = {list0_0, list0_1, list0_2, list0_3, list0_4, list0_5, list0_6, list0_7};
-OpSocSupportInfo socSupportInfo0= {supportInfo0, 8};
-
-OpSocSupportInfo opSocSupportList[1] = {socSupportInfo0};
-OpSupportList supportList = {opSocSupportList, 1};
-
-[[maybe_unused]] uint32_t NNOPBASE_MaskedScatter = 0U;
-} // namespace
-
-extern void NnopbaseOpLogE(const aclnnStatus code, const char *const expr);
-
+using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-extern aclnnStatus NnopbaseCreateExecutorSpace(void **space);
-extern void *NnopbaseGetExecutor(void *space, const char *opType, char *inputsDesc, uint32_t inputNum,
-                                 char *outputsDesc, uint32_t outputNum, char *attrsDesc, uint32_t attrsNum);
-extern aclnnStatus NnopbaseAddInput(void *executor, const aclTensor *tensor, const uint32_t index);
-extern aclnnStatus NnopbaseAddIgnoreContinuesInput(void *executor,
-                                                   const aclTensor *tensor, const uint32_t index);
-extern aclnnStatus NnopbaseAddIntArrayInput(void *executor, const aclIntArray *array, const uint32_t index);
-extern aclnnStatus NnopbaseAddBoolArrayInput(void *executor, const aclBoolArray *array, const uint32_t index);
-extern aclnnStatus NnopbaseAddFloatArrayInput(void *executor, const aclFloatArray *array, const uint32_t index);
-extern aclnnStatus NnopbaseAddOutput(void *executor, const aclTensor *tensor, const uint32_t index);
-extern aclnnStatus NnopbaseAddDynamicInput(void *executor, const aclTensorList *tensor_list, const uint32_t index);
-extern aclnnStatus NnopbaseAddDynamicOutput(void *executor, const aclTensorList *tensor_list, const uint32_t index);
-extern aclnnStatus NnopbaseAddAttrWithDtype(void *executor, void *attrAddr, size_t attrLen, const size_t index, const NnopbaseAttrDtype dtype);
-extern aclnnStatus NnopbaseAddIntArrayAttr(void *executor, const aclIntArray* array, const size_t index);
-extern aclnnStatus NnopbaseAddFloatArrayAttr(void *executor, const aclFloatArray* array, const size_t index);
-extern aclnnStatus NnopbaseAddBoolArrayAttr(void *executor, const aclBoolArray* array, const size_t index);
-extern aclnnStatus NnopbaseAddArrayAttrWithDtype(void *executor, void *array, const size_t len, const size_t elementSize, const size_t index, const NnopbaseAttrDtype dtype);
-extern uint64_t NnopbaseMsprofSysTime();
-extern aclnnStatus NnopbaseAddTilingId(void *executor, NnopbaseDfxId *tilingId);
-extern void NnopbaseReportApiInfo(const uint64_t beginTime, NnopbaseDfxId &dfxId);
-extern aclnnStatus NnopbaseRunForWorkspace(void *executor, uint64_t *workspaceLen);
-extern aclnnStatus NnopbaseRunWithWorkspace(void *executor, aclrtStream stream, void *workspace, uint64_t workspaceSize);
-extern aclnnStatus NnopbaseAddSupportList(void *executor, OpSupportList *list, uint32_t *socSupportList, size_t socSupportListLen);
-extern aclnnStatus NnopbaseAddScalarInput(void *executor, const aclScalar *scalar, const uint32_t index, const int32_t srcIndex, const ge::DataType dtype);
-extern aclnnStatus NnopbaseAddScalarListInput(void *executor, const aclScalarList *scalarList, const uint32_t index, const int32_t srcIndex, const ge::DataType dtype);
-extern void NnopbaseAddOpTypeId(void *executor, const uint32_t opTypeId);
-extern aclnnStatus __attribute__((weak)) NnopbaseAddParamName(void *executor, const uint32_t index, const char *name, const bool isInput);
-extern aclnnStatus __attribute__((weak)) NnopbaseSetFormatMatchMode(void *executor, const uint32_t mode);
-extern aclnnStatus NnopbaseSetRef(void *executor, const size_t inputIrIdx, const size_t outputIrIdx);
-extern void __attribute__((weak)) NnopbaseSetMatchArgsFlag(void *executor);
-extern bool __attribute__((weak)) NnopbaseMatchArgs(void *executor, uint64_t *workspaceLen);
-extern aclnnStatus NnopbaseGetUnContiguousTensors(void *executor, const aclTensorList **inTensors);
-extern aclnnStatus NnopbaseSetUnContExecutor(void *executor, aclOpExecutor *inExe, const size_t inWsSize);
-extern aclnnStatus NnopbaseGetUnContExecutor(void *executor, aclOpExecutor **inExe, size_t *inWsSize);
-extern aclnnStatus NnopbaseGetRefUnContiguousTensors(void *executor, const aclTensorList **unContTensors, const aclTensorList **contTensors);
-extern aclnnStatus NnopbaseSetViewCopyExecutor(void *executor, aclOpExecutor *exe);
-extern aclnnStatus NnopbaseGetViewCopyExecutor(void *executor, aclOpExecutor **exe);
-extern aclnnStatus NnopbaseReleaseRefContiguousTensors(void *executor, const aclTensorList **tensors);
-extern void *NnopbaseGetApiFunc(const char *funcName);
-using AclnnContiguousGetWorkspaceSizeFunc = aclnnStatus (*)(const aclTensorList *, uint64_t *, aclOpExecutor **);
-using AclnnViewCopyGetWorkspaceSizeFunc = aclnnStatus (*)(const aclTensorList *, const aclTensorList *, uint64_t *, aclOpExecutor **);
-using AclnnFunc = aclnnStatus (*)(void *, uint64_t, aclOpExecutor *, aclrtStream);
+/* MaskedScatter 算子的完整计算流程如下:
+ * selfRef                               mask                    source
+ *   |                                  |                          /
+ *   \                                  /                         /
+ * Contiguous(workspace_0)    Contiguous(workspace_1)     Contiguous(workspace_2)
+ *      \                             /                       /
+ *          \                 Cast(workspace_3)             /
+ *             \                 /                        /
+ *                      MaskedScatter(workspace_4)
+ *                                 |
+ *                             ViewCopy
+ *                                  |
+ *                                result
+ */
 
-#define ACLNN_SUCCESS  0
-#define ACLNN_ERR_PARAM_NULLPTR 161001
-#define ACLNN_ERR_PARAM_INVALID 161002
+constexpr size_t MAX_DIM_LEN = 8;
+const int32_t INT32_MAX_VAL = 2147483647;
+const int32_t Threshold = 128;
 
-#define NNOPBASE_ASSERT_OK_RETVAL(v)                                    \
-    do {                                                                \
-        const aclnnStatus _chk_stutus = (v);                            \
-        if (_chk_stutus != ACLNN_SUCCESS) {                             \
-            NnopbaseOpLogE(_chk_stutus, #v);                            \
-            return _chk_stutus;                                         \
-        }                                                               \
-    } while (false)
+// 根据API定义，需要列出所能支持的所有dtype
+static const std::initializer_list<op::DataType> ASCEND910_SELFREF_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT,   op::DataType::DT_INT32,  op::DataType::DT_INT64,
+    op::DataType::DT_FLOAT16, op::DataType::DT_INT16,  op::DataType::DT_INT8,
+    op::DataType::DT_UINT8,   op::DataType::DT_DOUBLE, op::DataType::DT_BOOL};
 
-#define NNOPBASE_ASSERT_NOTNULL_RETVAL(v)                               \
-    do {                                                                \
-        if ((v) == nullptr) {                                           \
-            NnopbaseOpLogE(ACLNN_ERR_PARAM_NULLPTR, #v " != nullptr");  \
-            return ACLNN_ERR_PARAM_NULLPTR;                             \
-        }                                                               \
-    } while (false)
+static const std::initializer_list<op::DataType> ASCEND910B_SELFREF_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
+    op::DataType::DT_INT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_DOUBLE,
+    op::DataType::DT_BOOL,  op::DataType::DT_BF16};
 
-aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
-    const aclTensor *x,
-    const aclTensor *mask,
-    const aclTensor *updates,
-    const aclTensor *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+static const std::initializer_list<op::DataType> MASK_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_UINT8, op::DataType::DT_BOOL};
+
+static bool CheckNotNull(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
 {
-    uint64_t timeStamp = NnopbaseMsprofSysTime();
-#ifdef ACLNN_WITH_BINARY
-    static uint32_t MaskedScatterOpTypeId =
-        op::GenOpTypeId("MaskedScatter", AUTO_GEN_OP_RESOURCE(MaskedScatter));
-#endif
-    static NnopbaseDfxId dfxId = {0x60000, __func__, false};
-    static NnopbaseDfxId tilingId = {0x60000, "aclnnMaskedScatterTiling", false};
-    void *nnopExecutor;
-    static void *executorSpace = NULL;
-    const char *opType = "MaskedScatter";
-    char inputDesc[] = {1, 1, 1};
-    char outputDesc[] = {1};
-    char attrDesc[] = {};
+    OP_CHECK_NULL(selfRef, return false);
+    OP_CHECK_NULL(mask, return false);
+    OP_CHECK_NULL(source, return false);
 
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(x);
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(mask);
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(updates);
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(out);
+    return true;
+}
 
-    if (!executorSpace) {
-        NNOPBASE_ASSERT_OK_RETVAL(NnopbaseCreateExecutorSpace(&executorSpace));
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return ASCEND910B_SELFREF_DTYPE_SUPPORT_LIST;
+    } else {
+        return ASCEND910_SELFREF_DTYPE_SUPPORT_LIST;
     }
-    nnopExecutor = NnopbaseGetExecutor(executorSpace, opType, inputDesc, sizeof(inputDesc) / sizeof(char), outputDesc,
-                                       sizeof(outputDesc) / sizeof(char), attrDesc, sizeof(attrDesc) / sizeof(char));
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(nnopExecutor);
-    NNOPBASE_ASSERT_NOTNULL_RETVAL(executor);
-    *executor = reinterpret_cast<aclOpExecutor *>(nnopExecutor);
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddTilingId(*executor, &tilingId));
-    if (NnopbaseSetMatchArgsFlag != NULL) {
-        NnopbaseSetMatchArgsFlag(*executor);
+}
+
+static bool CheckDtypeValid(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
+{
+    auto supportList = GetDtypeSupportList();
+    // 检查selfRef的数据类型是否在masked_scatter算子的支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(selfRef, supportList, return false);
+    // 检查mask的数据类型是否在maskedScatter算子的支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(mask, MASK_DTYPE_SUPPORT_LIST, return false);
+    // 检查selfRef和source的数据类型是否相同
+    if (selfRef->GetDataType() != source->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "source dtype %s should be same with selfRef [%s].",
+            op::ToString(source->GetDataType()).GetString(), op::ToString(selfRef->GetDataType()).GetString());
+        return false;
     }
-#ifdef ACLNN_WITH_BINARY
-    NnopbaseAddOpTypeId(*executor, MaskedScatterOpTypeId);
-#endif
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, x, 0));
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, mask, 1));
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddInput(*executor, updates, 2));
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddOutput(*executor, out, 0));
-    if (NnopbaseMatchArgs != NULL) {
-        if (NnopbaseMatchArgs(*executor, workspaceSize)) {
-            NnopbaseReportApiInfo(timeStamp, dfxId);
-            return ACLNN_SUCCESS;
+
+    return true;
+}
+
+static bool isMaskCanExpandToSelfRef(const aclTensor* selfRef, const aclTensor* mask, op::Shape* broadcastShape)
+{
+    op::Shape selfRefShape = selfRef->GetViewShape();
+    size_t selfRefShapeLen = selfRefShape.GetDimNum();
+    for (size_t i = 0; i < selfRefShapeLen; i++) {
+        if (broadcastShape->GetDim(i) != selfRefShape.GetDim(i)) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "target selfRef sizes %s ,source mask sizes %s",
+                op::ToString(selfRef->GetViewShape()).GetString(), op::ToString(mask->GetViewShape()).GetString());
+            return false;
         }
     }
-    if (NnopbaseAddParamName != NULL) {
-        NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddParamName(*executor, 0, "x", true));
-        NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddParamName(*executor, 1, "mask", true));
-        NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddParamName(*executor, 2, "updates", true));
-        NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddParamName(*executor, 0, "out", false));
-    }
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseAddSupportList(*executor, &supportList, socSupportList, socSupportListLen));
+    return true;
+}
 
-    const aclTensorList *inUnContTensors = nullptr;
-    NnopbaseGetUnContiguousTensors(*executor, &inUnContTensors);
-    aclOpExecutor *aclInExecutor = nullptr;
-    uint64_t inContWorkspaceSize = 0U;
-    if (inUnContTensors != nullptr) {
-        static AclnnContiguousGetWorkspaceSizeFunc aclnnContiguousGetWorkspaceSize =
-            (AclnnContiguousGetWorkspaceSizeFunc)NnopbaseGetApiFunc("aclnnContiguousGetWorkspaceSize");
-        NNOPBASE_ASSERT_NOTNULL_RETVAL(aclnnContiguousGetWorkspaceSize);
-        NNOPBASE_ASSERT_OK_RETVAL(aclnnContiguousGetWorkspaceSize(inUnContTensors, &inContWorkspaceSize, &aclInExecutor));
-    }
-    NnopbaseSetUnContExecutor(*executor, aclInExecutor, inContWorkspaceSize);
+static bool CheckShape(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
+{
+    OP_CHECK_MAX_DIM(selfRef, MAX_DIM_LEN, return false);
+    OP_CHECK_MAX_DIM(mask, MAX_DIM_LEN, return false);
+    OP_CHECK_MAX_DIM(source, MAX_DIM_LEN, return false);
 
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseRunForWorkspace(*executor, workspaceSize));
-    *workspaceSize += inContWorkspaceSize;
-    NnopbaseReportApiInfo(timeStamp, dfxId);
+    Shape broadcastShape;
+    OP_CHECK_BROADCAST_AND_INFER_SHAPE(selfRef, mask, broadcastShape, return false);
+
+    if (!isMaskCanExpandToSelfRef(selfRef, mask, &broadcastShape)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "the number of dimensions in selfRef tensor must be greater or equal to the mask tensor");
+        return false;
+    }
+
+    return true;
+}
+
+static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
+{
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(selfRef, mask, source), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    CHECK_RET(CheckDtypeValid(selfRef, mask, source), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入形状是否满足
+    CHECK_RET(CheckShape(selfRef, mask, source), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnMaskedScatter(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream)
+static std::vector<int64_t> ShapeToVector(const op::Shape& shape)
 {
-    uint64_t timeStamp = NnopbaseMsprofSysTime();
-    static NnopbaseDfxId dfxId = {0x60000, __func__, false};
-    aclOpExecutor *aclInExecutor = nullptr;
-    uint64_t inContWorkspaceSize = 0U;
-    NnopbaseGetUnContExecutor(executor, &aclInExecutor, &inContWorkspaceSize);
-    if (workspaceSize < inContWorkspaceSize) {
-        NnopbaseOpLogE(ACLNN_ERR_PARAM_INVALID, "input workspaceSize must be larger than contiguous size!");
-        return ACLNN_ERR_PARAM_INVALID;
+    std::vector<int64_t> vec;
+    auto shapeDimNum = shape.GetDimNum();
+    for (size_t i = 0; i < shapeDimNum; i++) {
+        vec.push_back(shape.GetDim(i));
     }
-    workspaceSize -= inContWorkspaceSize;
-    void *inWorkspace = (char *)workspace + workspaceSize;
-    if (aclInExecutor != nullptr) {
-        static AclnnFunc aclnnContiguous = (AclnnFunc)NnopbaseGetApiFunc("aclnnContiguous");
-        NNOPBASE_ASSERT_NOTNULL_RETVAL(aclnnContiguous);
-        NNOPBASE_ASSERT_OK_RETVAL(aclnnContiguous(inWorkspace, inContWorkspaceSize, aclInExecutor, stream));
+    return vec;
+}
+
+static op::Shape VectorToShape(const std::vector<int64_t>& vec)
+{
+    op::Shape shape;
+    auto vecSize = vec.size();
+    shape.SetDimNum(vecSize);
+    for (size_t i = 0; i < vecSize; i++) {
+        shape.SetDim(i, vec[i]);
     }
-    NNOPBASE_ASSERT_OK_RETVAL(NnopbaseRunWithWorkspace(executor, stream, workspace, workspaceSize));
-    NnopbaseReportApiInfo(timeStamp, dfxId);
+    return shape;
+}
+
+static std::vector<int64_t> GetMaskAligned(const std::vector<int64_t>& maskShape, int64_t maxDim)
+{
+    std::vector<int64_t> alignVec(maxDim, 1);
+    int64_t start = maxDim - maskShape.size();
+    for (size_t i = 0; i < maskShape.size(); i++) {
+        alignVec[start + i] = maskShape[i];
+    }
+    return alignVec;
+}
+
+static void CalcBroadcastInfo(
+    const std::vector<int64_t>& selfShape, const std::vector<int64_t>& maskAligned, int64_t maxDim,
+    std::vector<int64_t>& isBroadcast, int64_t& tagLeft0, int64_t& tagLeft1, int64_t& tagRight0, int64_t& tagRight1)
+{
+    isBroadcast.assign(maxDim, 0);
+    for (int64_t i = 0; i < maxDim; i++) {
+        if (maskAligned[i] == 1 && maskAligned[i] != selfShape[i]) {
+            isBroadcast[i] = 1;
+        }
+    }
+    tagLeft0 = -1;
+    tagLeft1 = -1;
+    tagRight0 = -1;
+    tagRight1 = -1;
+
+    for (int64_t i = 0; i < maxDim; i++) {
+        if (isBroadcast[i] == 0) {
+            tagLeft0 = i;
+            break;
+        }
+    }
+
+    for (int64_t i = 0; i < maxDim; i++) {
+        if (isBroadcast[i] == 1) {
+            tagLeft1 = i;
+            break;
+        }
+    }
+
+    for (int64_t i = maxDim - 1, idx = 0; i >= 0; i--, idx++) {
+        if (isBroadcast[i] == 0) {
+            tagRight0 = maxDim - 1 - idx;
+            break;
+        }
+    }
+
+    for (int64_t i = maxDim - 1, idx = 0; i >= 0; i--, idx++) {
+        if (isBroadcast[i] == 1) {
+            tagRight1 = maxDim - 1 - idx;
+            break;
+        }
+    }
+}
+
+static bool IsLeftOverlap(int64_t tagLeft1, int64_t tagRight0)
+{
+    return tagLeft1 != -1 && tagLeft1 >= tagRight0;
+}
+
+static bool IsBroadcastAll(const std::vector<int64_t>& isBroadcast, int64_t end)
+{
+    for (int64_t i = 0; i < end; i++) {
+        if (isBroadcast[i] != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void AlignMaskLeft(std::vector<int64_t>& maskAligned, const std::vector<int64_t>& selfShape, int64_t end)
+{
+    for (int64_t i = 0; i < end; i++) {
+        maskAligned[i] = selfShape[i];
+    }
+}
+
+static void AlignMaskRight(std::vector<int64_t>& maskAligned, const std::vector<int64_t>& selfShape, int64_t start)
+{
+    for (int64_t i = maskAligned.size() - 1; i > start; i--) {
+        maskAligned[i] = selfShape[i];
+    }
+}
+
+static std::pair<std::vector<int64_t>, std::vector<int64_t>> MaskedScatterShapeFun(const std::vector<int64_t>& selfShape, const std::vector<int64_t>& maskShape,
+    const std::vector<int64_t>& broadcastShape)
+{
+    int64_t maxDim = broadcastShape.size();
+    if (selfShape == maskShape) {
+        OP_LOGD("aclnn_masked_scatter the shapes of and mask are equal.");
+        return {selfShape, maskShape};
+    }
+
+    OP_LOGD("aclnn_masked_scatter the shapes of and mask is broadcast to self.");
+    std::vector<int64_t> maskAligned = GetMaskAligned(maskShape, maxDim);
+    std::vector<int64_t> isBroadcast;
+    int64_t tagLeft0 = -1;
+    int64_t tagLeft1 = -1;
+    int64_t tagRight0 = -1;
+    int64_t tagRight1 = -1;
+    CalcBroadcastInfo(selfShape, maskAligned, maxDim, isBroadcast, tagLeft0, tagLeft1, tagRight0, tagRight1);
+
+    if (IsLeftOverlap(tagLeft1, tagRight0)) {
+        return {selfShape, maskShape};
+    }
+
+    bool fullyBroadcast = tagLeft0 != -1 && tagRight1 != -1 && tagLeft0 > tagRight1 && IsBroadcastAll(isBroadcast, tagLeft0);
+    if (fullyBroadcast) {
+        return {selfShape, maskShape};
+    }
+
+    bool noLeft = isBroadcast[0] == 0;
+    bool noRight = isBroadcast[maxDim - 1] == 0;
+    if (noLeft && noRight) {
+        return {selfShape, broadcastShape};
+    }
+
+    bool bothSide = isBroadcast[0] == 1 && isBroadcast[maxDim - 1] == 1;
+    if (bothSide) {
+        uint64_t leftCost = 1;
+        uint64_t rightCost = 1;
+        for (int64_t i = 0; i < tagLeft0; i++) {
+            leftCost *= selfShape[i];
+        }
+        for (int64_t i = tagLeft0 + 1; i < maxDim; i++) {
+            rightCost *= selfShape[i];
+        }
+        if (leftCost < rightCost) {
+            AlignMaskLeft(maskAligned, selfShape, tagRight0);
+        } else {
+            AlignMaskRight(maskAligned, selfShape, tagLeft0);
+        }
+        return {selfShape, maskAligned};
+    }
+
+    bool leftBroadcast = isBroadcast[0] == 0 && isBroadcast[maxDim - 1] == 1;
+    if (leftBroadcast && tagRight0 > tagLeft1) {
+        for (int64_t i = tagLeft1; i < tagRight0; i++) {
+            maskAligned[i] = selfShape[i];
+        }
+        return {selfShape, maskAligned};
+    }
+
+    bool rightBroadcast = isBroadcast[0] == 1 && isBroadcast[maxDim - 1] == 0;
+    if (rightBroadcast && tagRight1 > tagLeft1) {
+        for (int64_t i = tagLeft1 + 1; i <= tagRight1; i++) {
+            maskAligned[i] = selfShape[i];
+        }
+        return {selfShape, maskAligned};
+    }
+    return {selfShape, broadcastShape};
+}
+
+// getBroadcastShape for l0op::BroadcastTo
+static aclIntArray* GetShape(const op::Shape& broadcastShape, aclOpExecutor* executor)
+{
+    int64_t tensorSize = static_cast<int64_t>(broadcastShape.GetDimNum());
+    std::vector<int64_t> tensorShape(tensorSize);
+    for (int i = 0; i < tensorSize; i++) {
+        tensorShape[i] = broadcastShape[i];
+    }
+    return executor->AllocIntArray(tensorShape.data(), tensorSize);
+}
+
+// 如果gradOutput或者self的shape与braodcast后的shape不一致，在进行反向计算前，先进行broadcasto操作。
+static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape& broadcastShape, aclOpExecutor* executor)
+{
+    // 如果self的shape与broadcast的不一致，进行BroadcastTo
+    if (self->GetViewShape() != broadcastShape) {
+        auto broadcastShapeIntArray = GetShape(broadcastShape, executor);
+        if (broadcastShapeIntArray != nullptr) {
+            return l0op::BroadcastTo(self, broadcastShapeIntArray, executor);
+        }
+    }
+    return self;
+}
+
+static aclnnStatus ProcessBroadcast(
+    const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, const aclTensor** out, aclOpExecutor* executor)
+{
+    auto selfShape = ShapeToVector(selfRef->GetViewShape());
+    auto maskShape = ShapeToVector(mask->GetViewShape());
+
+    op::Shape broadcastShape;
+
+    OP_CHECK_BROADCAST_AND_INFER_SHAPE(selfRef, mask, broadcastShape, return ACLNN_ERR_PARAM_INVALID);
+    auto broadcastShapeVec = ShapeToVector(broadcastShape);
+
+    auto [targetSelf, targetMask] = MaskedScatterShapeFun(selfShape, maskShape, broadcastShapeVec);
+    op::Shape targetMaskShape = VectorToShape(targetMask);
+
+    const aclTensor* selfRefProcessed = l0op::Contiguous(selfRef, executor);
+    CHECK_RET(selfRefProcessed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* maskProcessed = BroadcastTensor(mask, targetMaskShape, executor);
+    CHECK_RET(maskProcessed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    maskProcessed = l0op::Contiguous(maskProcessed, executor);
+    CHECK_RET(maskProcessed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* sourceProcessed = source;
+    if (!source->IsEmpty()) {
+        sourceProcessed = l0op::Contiguous(source, executor);
+        CHECK_RET(sourceProcessed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    std::vector<int64_t> isBroadcast;
+    int64_t tagLeft0 = -1;
+    int64_t tagLeft1 = -1;
+    int64_t tagRight0 = -1;
+    int64_t tagRight1 = -1;
+    int64_t maxDim = broadcastShapeVec.size();
+
+    auto maskAligned = GetMaskAligned(targetMask, maxDim);
+    CalcBroadcastInfo(targetSelf, maskAligned, maxDim, isBroadcast, tagLeft0, tagLeft1, tagRight0, tagRight1);
+    bool judgeBroadcast = std::any_of(isBroadcast.begin(), isBroadcast.end(), [](int64_t val) { return val == 1; });
+    bool isAB = judgeBroadcast && tagLeft1 != -1 && tagLeft1 >= tagRight0;
+    bool isBA = judgeBroadcast && tagLeft0 != -1 && tagRight1 != -1 && tagLeft0 > tagRight1;
+    for (int64_t i = 0; i < tagLeft0 && isBA; i++) {
+        if (isBroadcast[i] != 1) {
+            isBA = false;
+            break;
+        }
+    }
+
+    const aclTensor* opResult = nullptr;
+    if (isAB || isBA) {
+        OP_LOGD("aclnn_masked_scatter the call is MaskedScatterWithPosition.");
+        const aclTensor* maskWithPosition = nullptr;
+        auto maskSize = maskProcessed->GetViewShape().GetShapeSize();
+        bool isInt64Mask_ = maskSize > INT32_MAX_VAL;
+        if (!isInt64Mask_ && maskSize > Threshold) {
+            maskWithPosition = l0op::Cast(maskProcessed, DataType::DT_INT32, executor);
+        } else {
+            maskWithPosition = l0op::Cast(maskProcessed, DataType::DT_INT64, executor);
+        }
+
+        op::Shape newSelfShape = {-1};
+        const aclTensor* maskWithPositionReshape = l0op::Reshape(maskWithPosition, newSelfShape, executor);
+        CHECK_RET(maskWithPositionReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        FVector<int64_t> posIdxVec = {0};
+        auto posIdx = executor->ConvertToTensor(posIdxVec.data(), posIdxVec.size(), DataType::DT_INT64);
+        auto maskCumSum = l0op::Cumsum(maskWithPositionReshape, posIdx, executor);
+        CHECK_RET(maskCumSum != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (!isInt64Mask_ && maskSize > Threshold) {
+            maskCumSum = l0op::Cast(maskCumSum, DataType::DT_INT64, executor);
+        }
+        const aclTensor* maskCumSumReshape = l0op::Reshape(maskCumSum, maskWithPosition->GetViewShape(), executor);
+        CHECK_RET(maskCumSumReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        opResult = l0op::MaskedScatterWithPosition(selfRefProcessed, maskProcessed, maskCumSumReshape, sourceProcessed, executor);
+    } else {
+        OP_LOGD("aclnn_masked_scatter the call is MaskedScatter.");
+        opResult = l0op::MaskedScatter(selfRefProcessed, maskProcessed, sourceProcessed, executor);
+    }
+
+    CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    *out = opResult;
     return ACLNN_SUCCESS;
+}
+
+static void CheckFormat(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
+{
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    ge::Format maskStorageFormat = mask->GetStorageFormat();
+    ge::Format sourceStorageFormat = source->GetStorageFormat();
+    if (selfStorageFormat != ge::Format::FORMAT_ND || maskStorageFormat != ge::Format::FORMAT_ND ||
+        maskStorageFormat != ge::Format::FORMAT_ND) {
+        OP_LOGW("aclnnInplaceMaskedScatter only support format ND.");
+    }
+}
+
+// 得到tensor的维度数
+static inline int64_t GetTensorDimNum(const aclTensor* self)
+{
+    return static_cast<int64_t>(self->GetViewShape().GetDimNum());
+}
+
+aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
+    aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnInplaceMaskedScatter, DFX_IN(selfRef, mask, source), DFX_OUT(selfRef));
+
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 固定写法，参数检查
+    auto ret = CheckParams(selfRef, mask, source);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    CheckFormat(selfRef, mask, source);
+
+    if (selfRef->IsEmpty() || mask->IsEmpty()) {
+        // 根据实际支持情况补充
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 固定写法，将输入selfRef转换成连续的tensor
+    auto selfRefContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
+    CHECK_RET(selfRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将输入mask转换成连续的tensor
+    auto maskContiguous = l0op::Contiguous(mask, uniqueExecutor.get());
+    CHECK_RET(maskContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // mask 0维转换维1维
+    if (GetTensorDimNum(maskContiguous) == 0 && maskContiguous->Size() > 0) {
+        maskContiguous = uniqueExecutor.get()->CreateView(maskContiguous, {1}, maskContiguous->GetViewOffset());
+    }
+
+    // input 0维转换维1维
+    if (GetTensorDimNum(selfRefContiguous) == 0 && selfRefContiguous->Size() > 0) {
+        selfRefContiguous = uniqueExecutor.get()->CreateView(selfRefContiguous, {1}, selfRefContiguous->GetViewOffset());
+    } 
+
+    // 当输入source不是空tensor时，将其换成连续的tensor
+    const aclTensor* sourceContiguous = nullptr;
+    if (source->IsEmpty()) {
+        sourceContiguous = source;
+    } else {
+        sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
+        CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    // source 0维转换维1维
+    if (GetTensorDimNum(sourceContiguous) == 0 && sourceContiguous->Size() > 0) {
+        sourceContiguous = uniqueExecutor.get()->CreateView(sourceContiguous, {1}, sourceContiguous->GetViewOffset());
+    }
+
+    // 将输入mask的数据类型转换成bool数据类型
+    auto maskBool = l0op::Cast(maskContiguous, DataType::DT_BOOL, uniqueExecutor.get());
+    CHECK_RET(maskBool != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* opOut = nullptr;
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {    // 判断芯片架构
+        opOut = l0op::MaskedScatter(selfRefContiguous, maskBool, sourceContiguous, uniqueExecutor.get());
+    } else {
+        auto retStatus = ProcessBroadcast(selfRefContiguous, maskBool, sourceContiguous, &opOut, uniqueExecutor.get());
+        CHECK_RET(retStatus == ACLNN_SUCCESS, retStatus);
+    }
+    CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(opOut, selfRef, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，获取计算过程中需要使用的workspace大小
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnInplaceMaskedScatter(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnInplaceMaskedScatter);
+    // 固定写法，调用框架能力，完成计算
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
 #ifdef __cplusplus
