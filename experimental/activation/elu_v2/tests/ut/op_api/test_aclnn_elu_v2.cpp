@@ -59,8 +59,8 @@ TEST_F(EluV2OpApiTest, aclnnEluV2_float16){
     ut.TestPrecision();
 }
 TEST_F(EluV2OpApiTest, aclnnEluV2_bfloat16){
-    auto xDesc = TensorDesc({25,16,1023}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto yDesc = TensorDesc({25,16,1023}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xDesc = TensorDesc({25,16,1023}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto yDesc = TensorDesc({25,16,1023}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
     float alpha = 0.5f;
     float scale = 1.5f;
     float input_scale = -2.0f;
