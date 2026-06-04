@@ -65,10 +65,10 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
 
 static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
     const auto& dtypeSupportList = GetDtypeSupportList();
-    if (dtypeSupportList.size() == 0) { 
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented", 
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()); 
-        return false; 
+    if (dtypeSupportList.size() == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        return false;
     }
 
     if (self->Size() == 0) {
