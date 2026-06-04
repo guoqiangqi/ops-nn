@@ -39,7 +39,7 @@ public:
         InitTilingData(tilingData);
         InitGlobalBuffers(x1, x2, scale, bias, y, workSpace);
         InitLocalBuffers();
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx * baseM_ * baseN_;
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -222,7 +222,7 @@ private:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = 0;
-            uint32_t curAicAivOffset = offsetWorkspaceC_ + mUbLoopIdx * ubCalcM_ * curAivN;
+            uint64_t curAicAivOffset = offsetWorkspaceC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAivN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);

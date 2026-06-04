@@ -246,7 +246,7 @@ public:
                 SET_FLAG(MTE2, V, EVENT_ID0);
             }
 
-            uint32_t dst_offset = 0;
+            uint64_t dst_offset = 0;
             uint32_t mn_max = m_round > n_round ? m_round : n_round;
             uint32_t k_part_len = L0AB_PINGPONG_BUFFER_LEN_INT8 / mn_max / BLOCK_SIZE_32 * BLOCK_SIZE_32;
 
@@ -528,11 +528,14 @@ public:
             WAIT_FLAG(V, MTE3, EVENT_ID0);
 
             if constexpr (FormatY == CubeFormat::ND) {
-                dst_offset = b_idx * m_org_up * n_org_up + m_idx * m0_ * n_org_up + n_idx * n0_;
+                dst_offset = static_cast<uint64_t>(b_idx) * m_org_up * n_org_up +
+                             static_cast<uint64_t>(m_idx) * m0_ * n_org_up + n_idx * n0_;
                 AscendC::DataCopy(
                     gm_c[dst_offset], ub_c, AscendC::Nz2NdParamsFull(1, m_round, n_round, 0, m_round, n_, 0));
             } else {
-                dst_offset = b_idx * m_org_up * n_org_up + n_idx * n0_ * m_org_up + m_idx * m0_ * BLOCK_SIZE_16;
+                dst_offset = static_cast<uint64_t>(b_idx) * m_org_up * n_org_up +
+                             static_cast<uint64_t>(n_idx) * n0_ * m_org_up +
+                             static_cast<uint64_t>(m_idx) * m0_ * BLOCK_SIZE_16;
                 ub_to_gm<ArchType::ASCEND_V200, OUT_TYPE, DataFormat::NZ, DataFormat::NZ>(
                     gm_c[dst_offset], ub_c, m_round, m_round, m_org_up, n_round, n_round, n_org_up);
             }

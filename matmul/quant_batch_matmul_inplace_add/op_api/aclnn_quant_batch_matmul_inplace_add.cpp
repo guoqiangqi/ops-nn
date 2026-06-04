@@ -681,12 +681,15 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
     // torch非连续转连续处理
+    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1ScaleOptional = SetTensorToNDFormat(params.x1ScaleOptional);
-    TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    TensorContiguousProcess(params.x2, params.transposeX2, executor);
-    MxScaleContiguousProcess(params.x1ScaleOptional, executor);
-    MxScaleContiguousProcess(params.x2Scale, executor);
+    CHECK_RET(params.x2Scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(params.x1ScaleOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
@@ -742,6 +745,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize(
         DFX_OUT(yRef));
 
     // 固定写法，创建OpExecutor
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
