@@ -351,16 +351,11 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     bool x2first = input_shapes[1].GetDims().size() > input_shapes[4].GetDims().size();
 
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
-    auto r_x1 = replace_graph_builder.CreateInput(
-        0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2_or_bias = replace_graph_builder.CreateInput(
-        1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(), input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_gamma = replace_graph_builder.CreateInput(
-        2, "gamma", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
-    auto r_beta = replace_graph_builder.CreateInput(
-        3, "beta", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
-    auto r_bias_or_x2 = replace_graph_builder.CreateInput(
-        4, x2first ? kAddInputsName[1].c_str():kAddInputsName[0].c_str(), input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
+    auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
+    auto r_x2_or_bias = replace_graph_builder.CreateInput(1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(), input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
+    auto r_gamma = replace_graph_builder.CreateInput(2, "gamma", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
+    auto r_beta = replace_graph_builder.CreateInput(3, "beta", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
+    auto r_bias_or_x2 = replace_graph_builder.CreateInput(4, x2first ? kAddInputsName[1].c_str():kAddInputsName[0].c_str(), input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
 
     NodeIo layer_norm_node;
     if (match_result->GetCapturedTensor(kLayerNormCaptureIdx, layer_norm_node) != SUCCESS) {
@@ -369,8 +364,7 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     float32_t attr_epsilion;
     layer_norm_node.node.GetAttr("epsilon", attr_epsilion);
-    auto addlayernorm = es::AddLayerNorm(r_x1, x2first ? r_x2_or_bias:r_bias_or_x2, r_gamma,
-        r_beta, x2first ? r_bias_or_x2:r_x2_or_bias, attr_epsilion, true);
+    auto addlayernorm = es::AddLayerNorm(r_x1, x2first ? r_x2_or_bias:r_bias_or_x2, r_gamma,r_beta, x2first ? r_bias_or_x2:r_x2_or_bias, attr_epsilion, true);
 
     GNode addlayernorm_node = *addlayernorm.y.GetProducer();
     auto layernorm_node_format = input_formats[2];
