@@ -67,7 +67,6 @@ constexpr char OP_TYPE_TRANSPOSE[] = "Transpose";
 constexpr char OP_TYPE_TRANSPOSED[] = "TransposeD";
 constexpr char OP_TYPE_RESHAPE[] = "Reshape";
 constexpr char OP_TYPE_BITCAST[] = "Bitcast";
-constexpr char ASCEND_950[] = "Ascend950";
 
 constexpr int X1_INDEX = 0;
 constexpr int X2_INDEX = 1;
@@ -78,14 +77,6 @@ constexpr int MX_SCALE_LEN = 3;
 constexpr int INNER_SHAPE_LIMIT = 65535;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
-
-struct PlatformSupport {
-    bool supportL12btBf16 = false;
-    bool supportMmadS8S4 = false;
-};
-
-bool enableReshapeEqualTrans = true;
-bool isDynamic = false;
 
 bool IsType(const GNodePtr& node, const char* type)
 {
@@ -117,7 +108,14 @@ bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
     return std::find(legalDtypes.begin(), legalDtypes.end(), dtype) != legalDtypes.end();
 }
 
-bool IsUnknownShape(const Shape& shape)
+template <typename ShapeT>
+auto IsUnknownShapeImpl(const ShapeT& shape, int) -> decltype(shape.IsUnknownShape(), bool())
+{
+    return shape.IsUnknownShape();
+}
+
+template <typename ShapeT>
+bool IsUnknownShapeImpl(const ShapeT& shape, long)
 {
     const auto dims = shape.GetDims();
     return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
@@ -125,30 +123,29 @@ bool IsUnknownShape(const Shape& shape)
     });
 }
 
-PlatformSupport GetPlatformSupport()
+template <typename ShapeT>
+bool IsUnknownShape(const ShapeT& shape)
 {
-    PlatformSupport platformSupport;
+    return IsUnknownShapeImpl(shape, 0);
+}
+
+void GetPlatformSupport(bool& supportL12btBf16, bool& supportMmadS8S4)
+{
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
         GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to get platform info.");
-        return platformSupport;
+        return;
     }
-
-    enableReshapeEqualTrans = platformInfo.str_info.short_soc_version != ASCEND_950;
 
     auto l12btIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
-    if (l12btIter != platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        platformSupport.supportL12btBf16 = std::find(l12btIter->second.begin(), l12btIter->second.end(), "bf16") !=
-                                           l12btIter->second.end();
-    }
+    supportL12btBf16 = l12btIter != platformInfo.ai_core_intrinsic_dtype_map.end() &&
+                       std::find(l12btIter->second.begin(), l12btIter->second.end(), "bf16") !=
+                           l12btIter->second.end();
     auto mmadIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
-    if (mmadIter != platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        platformSupport.supportMmadS8S4 = std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") !=
-                                          mmadIter->second.end();
-    }
-    return platformSupport;
+    supportMmadS8S4 = mmadIter != platformInfo.ai_core_intrinsic_dtype_map.end() &&
+                      std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") != mmadIter->second.end();
 }
 
 bool CheckNodeDtype(const GNode& nodeQuantBmmv3)
@@ -210,7 +207,7 @@ bool IsDynamicNode(const GNode& nodeQuantBmmv3)
     return nodeIsDynamic;
 }
 
-bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
+bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, bool isDynamic)
 {
     if (!IsType(nodePerInput, OP_TYPE_RESHAPE)) {
         return false;
@@ -246,12 +243,12 @@ bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput)
            shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
 }
 
-bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode)
+bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode, bool isDynamic)
 {
     if (IsTransposeType(inputNode)) {
         return true;
     }
-    return enableReshapeEqualTrans && IsReshapeTrans(inputDesc, inputNode);
+    return IsReshapeTrans(inputDesc, inputNode, isDynamic);
 }
 
 GNodePtr GetTransposeCandidateNode(const GNode& dstNode, int64_t dstInputPort, bool isBitcastPattern)
@@ -263,7 +260,7 @@ GNodePtr GetTransposeCandidateNode(const GNode& dstNode, int64_t dstInputPort, b
     return srcNode;
 }
 
-bool IsBitcastPattern(const GNode& nodeQuantBmmv3)
+bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
 {
     static const std::array<int64_t, 4> quantDstInputPorts = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
     for (auto quantDstInputPort : quantDstInputPorts) {
@@ -278,7 +275,7 @@ bool IsBitcastPattern(const GNode& nodeQuantBmmv3)
             // scale张量在特定shape场景下可能使用等价于Transpose的Reshape。
             TensorDesc inputDesc;
             if (nodeQuantBmmv3.GetInputDesc(quantDstInputPort, inputDesc) == GRAPH_SUCCESS &&
-                IsNodeEqualTrans(inputDesc, srcNodeBeforeBitcast)) {
+                IsNodeEqualTrans(inputDesc, srcNodeBeforeBitcast, isDynamic)) {
                 return true;
             }
         } else if (IsTransposeType(srcNodeBeforeBitcast)) {
@@ -305,8 +302,8 @@ bool CheckTranspose(const GNode& nodeQuantBmmv3, bool isBitcastPattern)
     return IsTransposeType(nodeX1) || IsTransposeType(nodeX2);
 }
 
-bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass,
-    bool& isDelTransx1, bool& isDelTransx2)
+bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, bool supportL12btBf16, bool limitPass, bool& isDelTransx1,
+    bool& isDelTransx2)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
@@ -326,7 +323,7 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
     const auto x2Inner = x2Shape.GetDim(x2Shape.GetDimNum() - LAST_FIRST_DIM_INDEX);
     const auto x2Outer = x2Shape.GetDim(x2Shape.GetDimNum() - LAST_SECOND_DIM_INDEX);
     if (limitPass) {
-        if (platformSupport.supportL12btBf16) {
+        if (supportL12btBf16) {
             return true;
         }
         // 禁止关闭融合规则的场景，考虑客户可能会将可关闭融合规则关闭，当内轴 > 65535时, 且外轴 < 65535时一定融合
@@ -336,10 +333,9 @@ bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& plat
     }
 
     // 普通融合pass在outer不超过65535或平台支持l12bt bf16时允许删除transpose。
-    isDelTransx1 = x1Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16;
+    isDelTransx1 = x1Outer <= INNER_SHAPE_LIMIT || supportL12btBf16;
     // x2为FRACTAL_NZ格式时也允许删除transpose。
-    isDelTransx2 = x2Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16 ||
-                   x2Desc.GetFormat() == FORMAT_FRACTAL_NZ;
+    isDelTransx2 = x2Outer <= INNER_SHAPE_LIMIT || supportL12btBf16 || x2Desc.GetFormat() == FORMAT_FRACTAL_NZ;
     return true;
 }
 
@@ -357,7 +353,7 @@ void GetTransposeNode(const GNode& nodeQuantBmmv3, bool isBitcastPattern, bool i
 }
 
 bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1, const GNodePtr& nodeTransX2,
-    bool isBitcastPattern, GNodePtr& nodeTransX1Scale, GNodePtr& nodeTransX2Scale)
+    bool isBitcastPattern, bool isDynamic, GNodePtr& nodeTransX1Scale, GNodePtr& nodeTransX2Scale)
 {
     if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
         return true;
@@ -369,14 +365,14 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
     TensorDesc x1ScaleDesc;
     if (nodeTransX1 != nullptr && nodeX1Scale != nullptr &&
         nodeQuantBmmv3.GetInputDesc(X1_SCALE_INDEX, x1ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale)) {
+        IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale, isDynamic)) {
         nodeTransX1Scale = nodeX1Scale;
     }
 
     TensorDesc x2ScaleDesc;
     if (nodeTransX2 != nullptr && nodeX2Scale != nullptr &&
         nodeQuantBmmv3.GetInputDesc(X2_SCALE_INDEX, x2ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x2ScaleDesc, nodeX2Scale)) {
+        IsNodeEqualTrans(x2ScaleDesc, nodeX2Scale, isDynamic)) {
         nodeTransX2Scale = nodeX2Scale;
     }
     return true;
@@ -478,7 +474,9 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
 
 bool SetTransposeAttr(GNode& node, const char* attrName)
 {
-    bool newAttrValue = true;
+    bool currentAttrValue = false;
+    (void)node.GetAttr(attrName, currentAttrValue);
+    bool newAttrValue = !currentAttrValue;
     if (node.SetAttr(attrName, newAttrValue) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to set transpose attr.");
         return false;
@@ -510,30 +508,31 @@ void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNod
 #endif
 }
 
-Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass)
+Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf16, bool supportMmadS8S4,
+    bool& isBitcastPattern, bool& isDynamic, bool limitPass)
 {
     if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3) || !CheckNodeDtype(nodeQuantBmmv3) ||
         !CheckNodeShape(nodeQuantBmmv3)) {
-        return SUCCESS;
+        return NOT_CHANGED;
     }
 
     isDynamic = IsDynamicNode(nodeQuantBmmv3);
-    const bool isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3);
-    if (platformSupport.supportMmadS8S4 && isBitcastPattern) {
+    isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
+    if (supportMmadS8S4 && isBitcastPattern) {
         OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
-        return SUCCESS;
+        return NOT_CHANGED;
     }
     if (!CheckTranspose(nodeQuantBmmv3, isBitcastPattern)) {
-        return SUCCESS;
+        return NOT_CHANGED;
     }
 
     bool isDelTransx1 = false;
     bool isDelTransx2 = false;
-    if (!GetIntrinsicsLimit(nodeQuantBmmv3, platformSupport, limitPass, isDelTransx1, isDelTransx2)) {
-        return SUCCESS;
+    if (!GetIntrinsicsLimit(nodeQuantBmmv3, supportL12btBf16, limitPass, isDelTransx1, isDelTransx2)) {
+        return NOT_CHANGED;
     }
     if (!isDelTransx1 && !isDelTransx2) {
-        return SUCCESS;
+        return NOT_CHANGED;
     }
 
     GNodePtr nodeTransX1 = nullptr;
@@ -542,11 +541,11 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     GNodePtr nodeTransX2Scale = nullptr;
     GetTransposeNode(nodeQuantBmmv3, isBitcastPattern, isDelTransx1, isDelTransx2, nodeTransX1, nodeTransX2);
     if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
-        return SUCCESS;
+        return NOT_CHANGED;
     }
-    if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, nodeTransX1Scale,
+    if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, isDynamic, nodeTransX1Scale,
             nodeTransX2Scale)) {
-        return FAILED;
+        return NOT_CHANGED;
     }
     //记录融合前的结点，以及要被删除的结点，后续会通过比较确认融合情况。
     std::vector<GNode> nodesBeforeFuse = {nodeQuantBmmv3};
@@ -564,37 +563,38 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSuppor
     addNodeToRemove(nodeTransX2Scale);
 
     if (!CanFuseTransposePattern(nodesBeforeFuse)) {
-        return SUCCESS;
+        return NOT_CHANGED;
     }
 
     if (nodeTransX1 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
-        return FAILED;
+        return NOT_CHANGED;
     }
     if (nodeTransX2 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x2")) {
-        return FAILED;
+        return NOT_CHANGED;
     }
     if (!RelinkNode(graph, nodeQuantBmmv3, nodeTransX1, X1_INDEX, isBitcastPattern) ||
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2, X2_INDEX, isBitcastPattern) ||
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX1Scale, X1_SCALE_INDEX, isBitcastPattern) ||
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
-        return FAILED;
+        return GRAPH_FAILED;
     }
     ReportTransposeFusion(nodesBeforeFuse, nodeQuantBmmv3, limitPass);
     for (const auto& nodeToRemove : nodesToRemove) {
         if (!RemoveNode(graph, nodeToRemove)) {
-            return FAILED;
+            return GRAPH_FAILED;
         }
     }
 
     return SUCCESS;
 }
 
-Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass)
+Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass, bool& supportL12btBf16,
+    bool& supportMmadS8S4, bool& isBitcastPattern, bool& isDynamic)
 {
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
     if (graph == nullptr || !graph->IsValid()) {
         OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Graph is null or invalid, skip fusion pass.");
-        return SUCCESS;
+        return NOT_CHANGED;
     }
     // 只缓存QuantBatchMatmulV3节点，避免融合删除Transpose节点后继续访问失效GNode。
     std::vector<GNode> nodeQuantBmmv3List;
@@ -605,29 +605,37 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
     }
     if (nodeQuantBmmv3List.empty()) {
         OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "No QuantBatchMatmulV3 node, skip fusion pass.");
-        return SUCCESS;
+        return NOT_CHANGED;
     }
 
-    auto platformSupport = GetPlatformSupport();
+    GetPlatformSupport(supportL12btBf16, supportMmadS8S4);
+    bool changed = false;
     for (auto& nodeQuantBmmv3 : nodeQuantBmmv3List) {
-        auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass);
-        if (status != SUCCESS) {
+        auto status = Fusion(graph, nodeQuantBmmv3, supportL12btBf16, supportMmadS8S4, isBitcastPattern, isDynamic,
+            limitPass);
+        if (status == SUCCESS) {
+            changed = true;
+            continue;
+        }
+        if (status != NOT_CHANGED) {
             return status;
         }
     }
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Exit QuantBatchMatmulV3 transpose fusion pass.");
-    return SUCCESS;
+    return changed ? SUCCESS : NOT_CHANGED;
 }
 } // namespace
 
 Status QuantBatchMatmulV3TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
 {
-    return RunQuantBatchMatmulV3TransposeFusion(graph, false);
+    return RunQuantBatchMatmulV3TransposeFusion(graph, false, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
+        isDynamic_);
 }
 
 Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPassContext&)
 {
-    return RunQuantBatchMatmulV3TransposeFusion(graph, true);
+    return RunQuantBatchMatmulV3TransposeFusion(graph, true, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
+        isDynamic_);
 }
 
 } // namespace ops
