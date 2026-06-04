@@ -93,8 +93,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
-        DEFINE_STUCT_FIELD(uint32_t, curStepM_);
-        DEFINE_STUCT_FIELD(uint32_t, curStepN_);
         DEFINE_STUCT_FIELD(uint32_t, curML0Idx_);
         DEFINE_STUCT_FIELD(uint32_t, curML1Idx_);
         DEFINE_STUCT_FIELD(uint32_t, baseUseM_);
@@ -121,8 +119,6 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, useL0PingPong_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        DEFINE_STUCT_FIELD(bool, enableStepNIncludeDkNocinhwk_);
-        DEFINE_STUCT_FIELD(bool, enableStepNTail_);
         DEFINE_STUCT_FIELD(bool, isSplitWo_);
 #endif
         using LocalTnesor = LocalTensor<typename Intf::SrcT>;
