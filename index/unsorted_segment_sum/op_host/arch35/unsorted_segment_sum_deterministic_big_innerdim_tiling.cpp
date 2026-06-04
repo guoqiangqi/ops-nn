@@ -37,9 +37,13 @@ static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge
 bool UnsortedSegmentSumDeterministicBigInnerDimTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
-    if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
-        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end()) {
-        return true;
+    if (dataShapeSize_ != 0 && determinsiticSupportType.find(dataType_) != determinsiticSupportType.end()) {
+        if (context_->GetDeterministic() == 1) {
+            return true;
+        }
+        if (outputOuterDim_ == 1 && innerDim_ > 100) {
+            return true;
+        }
     }
     return false;
 }
