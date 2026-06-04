@@ -17,7 +17,6 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
-#include "log/log.h"
 
 using namespace op;
 
