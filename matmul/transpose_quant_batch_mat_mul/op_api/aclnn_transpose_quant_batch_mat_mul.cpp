@@ -450,11 +450,12 @@ inline static aclnnStatus CheckParams(
     int32_t batch_split_factor, int64_t groupSize)
 {
     // Only support DAV_3510
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!IsDav3510OrCompatible()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             OP_NAME, "platform",
             Ops::NN::FormatString("%d", static_cast<int>(GetCurrentPlatformInfo().GetCurNpuArch())).c_str(),
-            Ops::NN::FormatString("The value of %s can only be %s", "platform", "DAV_3510").c_str());
+            Ops::NN::FormatString("The value of %s can only be %s", "platform",
+                                  op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // Check null
