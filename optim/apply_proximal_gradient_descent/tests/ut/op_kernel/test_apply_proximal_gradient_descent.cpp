@@ -21,6 +21,9 @@
 
 using namespace std;
 
+static constexpr size_t GM_ALIGN = 32;
+static inline size_t AlignUp(size_t n, size_t align) { return ((n + align - 1) / align) * align; }
+
 extern "C" __global__ __aicore__ void apply_proximal_gradient_descent(
     GM_ADDR var, GM_ADDR alpha, GM_ADDR l1, GM_ADDR l2, GM_ADDR delta,
     GM_ADDR varOut, GM_ADDR workspace, GM_ADDR tiling);
@@ -46,16 +49,16 @@ static void ComputeGolden(const float* var, float alphaVal, float l1Val, float l
 TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_basic)
 {
     constexpr size_t numElements = 256;
-    size_t dataSize = numElements * sizeof(float);
+    size_t alignedDataSize = AlignUp(numElements * sizeof(float), GM_ALIGN);
     size_t tilingSize = sizeof(ApplyProximalGradientDescentTilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* alphaBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l1Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l2Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
-    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
+    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
@@ -99,16 +102,16 @@ TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_basic)
 TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_large_double_buffer)
 {
     constexpr size_t numElements = 2048;
-    size_t dataSize = numElements * sizeof(float);
+    size_t alignedDataSize = AlignUp(numElements * sizeof(float), GM_ALIGN);
     size_t tilingSize = sizeof(ApplyProximalGradientDescentTilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* alphaBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l1Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l2Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
-    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
+    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
@@ -152,16 +155,16 @@ TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_large_double_buffer)
 TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_l1_zero_l2_zero)
 {
     constexpr size_t numElements = 64;
-    size_t dataSize = numElements * sizeof(float);
+    size_t alignedDataSize = AlignUp(numElements * sizeof(float), GM_ALIGN);
     size_t tilingSize = sizeof(ApplyProximalGradientDescentTilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* alphaBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l1Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l2Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
-    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
+    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
@@ -203,16 +206,16 @@ TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_l1_zero_l2_zero)
 TEST_F(ApplyProximalGradientDescentKernelTest, test_fp32_non_aligned)
 {
     constexpr size_t numElements = 17;
-    size_t dataSize = numElements * sizeof(float);
+    size_t alignedDataSize = AlignUp(numElements * sizeof(float), GM_ALIGN);
     size_t tilingSize = sizeof(ApplyProximalGradientDescentTilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* varBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* alphaBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l1Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* l2Buf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
-    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* deltaBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
+    uint8_t* outputBuf = (uint8_t*)AscendC::GmAlloc(alignedDataSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 

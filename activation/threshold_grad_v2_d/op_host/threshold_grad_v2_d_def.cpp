@@ -44,8 +44,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "threshold_grad_v2_d_apt");
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+            .ExtendCfgInfo("opFile.value", "threshold_grad_v2_d");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
