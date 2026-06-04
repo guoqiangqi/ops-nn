@@ -395,7 +395,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ComputeGradX(uint32_t computeSiz
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::ApplyClampMask(uint32_t computeSize)
-{    
+{
     LocalTensor<float> x0TruncatedLocal = x0TruncatedBuf.Get<float>();
     LocalTensor<float> x1TruncatedLocal = x1TruncatedBuf.Get<float>();
     LocalTensor<float> gradX0Local = gradX0Queue.DeQue<float>();
@@ -417,9 +417,13 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ApplyClampMask(uint32_t computeS
     And(maskX1U8Local, maskX1LeftU8Local, maskX1RightU8Local, computeSize);
     PipeBarrier<PIPE_V>();
     
-    Cast(maskX0Local, maskX0U8Local, RoundMode::CAST_NONE, computeSize);
+    LocalTensor<float> onesTensor = tmpBuf.Get<float>();
+    Duplicate(onesTensor, (float)1.0, computeSize);
     PipeBarrier<PIPE_V>();
-    Cast(maskX1Local, maskX1U8Local, RoundMode::CAST_NONE, computeSize);
+    
+    Select(maskX0Local, maskX0U8Local, onesTensor, (float)0.0, SELMODE::VSEL_TENSOR_SCALAR_MODE, computeSize);
+    PipeBarrier<PIPE_V>();
+    Select(maskX1Local, maskX1U8Local, onesTensor, (float)0.0, SELMODE::VSEL_TENSOR_SCALAR_MODE, computeSize);
     PipeBarrier<PIPE_V>();
     
     Mul(gradX0Local, gradX0Local, maskX0Local, computeSize);
