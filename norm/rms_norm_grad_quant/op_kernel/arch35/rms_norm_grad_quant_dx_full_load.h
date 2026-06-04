@@ -388,7 +388,7 @@ public:
             RegTensor<float> xTailRegshiftLeft;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            // 64 CHANGE dtype need check
+
             uint32_t colTailSreg = colNum - V_LENGTH;
             MaskReg pregTail = UpdateMask<float>(colTailSreg);
             for (uint16_t i = 0; i < curAloops; i++) {

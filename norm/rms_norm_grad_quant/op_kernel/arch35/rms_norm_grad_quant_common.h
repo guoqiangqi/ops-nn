@@ -404,4 +404,4 @@ __aicore__ inline void MultiReduceSumImpl(
 }
 
 } // namespace RmsNormGradQuant
-#endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_REGBASE_COMMON_H
+#endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_QUANT_COMMON_H
