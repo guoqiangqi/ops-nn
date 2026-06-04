@@ -1,79 +1,109 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * ACLNN接口实现：quant_matmul_activation_quant
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/transdata.h"
+#include "aclnn_kernels/transpose.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/reshape.h"
 #include "aclnn_quant_matmul_activation_quant.h"
-#include "quant_matmul_activation_quant_tiling.h"
+#include "quant_matmul_activation_quant_util.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <dlfcn.h>
+#include "securec.h"
+#include "opdev/common_types.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
+#include "opdev/op_log.h"
+#include "opdev/platform.h"
+#include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
+#include "quant_matmul_activation_quant.h"
+#include "../../quant_batch_matmul_v4/op_host/op_api/quant_matmul_common_check.h"
+#include "util/math_util.h"
 
-namespace QuantMatmulActivationQuant {
+using namespace op;
+using namespace QBMMActivationQuant;
 
-aclnnStatus QuantMatmulActivationQuantGetWorkspaceSize(
-    const aclTensor *x1,
-    const aclTensor *x2,
-    const aclTensor *x1Scale,
-    const aclTensor *x2Scale,
-    const aclTensor *bias,
-    bool             transposeX1,
-    bool             transposeX2,
-    char            *activationType,
-    int64_t          axis,
-    char            *roundModeOptional,
-    int64_t          scaleAlg,
-    double           dstTypeMax,
-    const aclTensor *yOut,
-    const aclTensor *yScaleOut,
-    uint64_t        *workspaceSize,
-    aclOpExecutor   **executor)
+namespace {
+struct MatmulShapeInfo {
+    int64_t mDim;
+    int64_t kDim;
+    int64_t nDim;
+    int64_t yRefMDim;
+    int64_t yRefNDim;
+};
+
+static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantParams& params)
 {
-    ACLNN_OP_ASSERT(x1 != nullptr, "x1 cannot be null");
-    ACLNN_OP_ASSERT(x2 != nullptr, "x2 cannot be null");
-    ACLNN_OP_ASSERT(yOut != nullptr, "yOut cannot be null");
-    ACLNN_OP_ASSERT(yScaleOut != nullptr, "yScaleOut cannot be null");
-    
-    auto x1Shape = x1->viewShape;
-    auto x2Shape = x2->viewShape;
-    ACLNN_OP_ASSERT(x1Shape.dimNum >= 2, "x1 must be at least 2D tensor");
-    ACLNN_OP_ASSERT(x2Shape.dimNum >= 2, "x2 must be at least 2D tensor");
-    
-    const int64_t M = transposeX1 ? x1Shape.dims[x1Shape.dimNum - 1] : x1Shape.dims[x1Shape.dimNum - 2];
-    const int64_t K1 = transposeX1 ? x1Shape.dims[x1Shape.dimNum - 2] : x1Shape.dims[x1Shape.dimNum - 1];
-    const int64_t K2 = transposeX2 ? x2Shape.dims[x2Shape.dimNum - 1] : x2Shape.dims[x2Shape.dimNum - 2];
-    const int64_t N = transposeX2 ? x2Shape.dims[x2Shape.dimNum - 2] : x2Shape.dims[x2Shape.dimNum - 1];
-    
-    ACLNN_OP_ASSERT(K1 == K2, "K dimension must match between x1 and x2");
-    
-    ACLNN_OP_ASSERT(scaleAlg >= 0 && scaleAlg <= 2, 
-                     "scaleAlg must be 0(OCP), 1(cuBLAS), or 2(custom FP4)");
-    
-    ACLNN_OP_ASSERT(dstTypeMax >= 6.0 && dstTypeMax <= 12.0,
-                     "dstTypeMax must be in range [6.0, 12.0]");
-    
-    ACLNN_OP_ASSERT(strcmp(activationType, "gelu_tanh") == 0 || 
-                     strcmp(activationType, "gelu_erf") == 0,
-                     "activationType must be 'gelu_tanh' or 'gelu_erf'");
-    
-    QuantMatmulActivationQuantTiling tiling;
-    tiling.CalcTiling(M, N, K1, axis, scaleAlg, transposeX1, transposeX2);
-    
-    *workspaceSize = tiling.GetWorkspaceSize();
-    
+    OP_LOGD("QuantMatmulActivationQuant does not check params now.");
+
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus QuantMatmulActivationQuant(
-    void          *workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream    stream)
+static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
+    QBMMActivationQuant::QuantMatmulActivationQuantParams& params, aclOpExecutor* executor)
 {
-    QuantMatmulActivationQuantKernel<<<executor->blockDim, nullptr, stream>>>(
-        executor->x1, executor->x2, executor->x1_scale, executor->x2_scale,
-        executor->bias, executor->y, executor->y_scale, workspace, 
-        executor->transposeX1, executor->transposeX2, executor->activationType,
-        executor->axis, executor->scaleAlg, executor->dstTypeMax);
-    
+    // 固定写法，参数检查
+    auto ret = CheckParams(params);
+    CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    // Invoke l0 operator QuantMatmulActivationQuant for calculation.
+    auto result = l0op::QuantMatmulActivationQuant(
+        params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.y, params.yScale, params.transposeX1, params.transposeX2,
+        params.activationType, params.axis, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
+} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
+    const aclTensor* y, const aclTensor* yScale, bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,
+    const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    QBMMActivationQuant::QuantMatmulActivationQuantParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg, dstTypeMax};
+
+    L2_DFX_PHASE_1(
+        aclnnQuantMatmulActivationQuant,
+        DFX_IN(
+            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg,
+            dstTypeMax),
+        DFX_OUT(y, yScale));
+
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    auto executorPtr = uniqueExecutor.get();
+    auto ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // Standard syntax, get the size of workspace needed during computation.
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+
+    return ACLNN_SUCCESS;
 }
+
+aclnnStatus aclnnQuantMatmulActivationQuant(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnQuantMatmulActivationQuant);
+    CHECK_COND(
+        CommonOpExecutorRun(workspace, workspaceSize, executor, stream) == ACLNN_SUCCESS, ACLNN_ERR_INNER,
+        "This is an error in QuantMatmulActivationQuant launch aicore.");
+    return ACLNN_SUCCESS;
+}
+
+#ifdef __cplusplus
+}
+#endif
