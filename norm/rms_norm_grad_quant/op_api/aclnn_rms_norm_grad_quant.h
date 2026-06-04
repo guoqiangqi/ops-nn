@@ -32,7 +32,7 @@ extern "C" {
  * @param [in] offsetXOptional: 可选参数，量化零点，数据类型支持INT32，数据格式支持ND。
  * @param [in] quantMode: 量化模式，字符串类型，当前支持"static"。
  * @param [in] divMode: bool类型，必选参数，决定量化公式是否使用除法。
- * @param [out] dxOut: 输入x的梯度，数据类型支持FLOAT32、FLOAT16、BFLOAT16、HIFLOAT8、INT8，数据格式支持ND。
+ * @param [out] dxOut: 输入x的梯度，数据类型支持HIFLOAT8、INT8，数据格式支持ND。
  * @param [out] dgammaOut: gamma的梯度，数据类型支持FLOAT32，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
@@ -42,7 +42,7 @@ ACLNN_API aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
     const aclTensor* scalesX, const aclTensor* offsetXOptional,
     char* quantMode, bool divMode,
-    const aclTensor* dxOut, const aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    aclTensor* dxOut, aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnRmsNormGradQuant的第二段接口，用于执行计算。

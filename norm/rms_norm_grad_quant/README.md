@@ -86,14 +86,14 @@
     <tr>
       <td>scales_x</td>
       <td>输入</td>
-      <td><ul><li>表示输入梯度量化缩放因子，对应公式中的<code>scales_x</code>。</li><li>固定为标量Tensor，shape为[1]。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
+      <td><ul><li>表示输入梯度量化缩放因子，对应公式中的<code>scales_x</code>。</li><li>shape为[1]，维度为1。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>offset_x</td>
       <td>可选输入</td>
-      <td><ul><li>表示输入梯度量化零点，对应公式中的<code>offset_x</code>。</li><li>固定为标量Tensor，shape为[1]。</li></ul></td>
+      <td><ul><li>表示输入梯度量化零点，对应公式中的<code>offset_x</code>。</li><li>shape为[1]，维度为1。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
@@ -107,7 +107,7 @@
     <tr>
       <td>div_mode</td>
       <td>属性</td>
-      <td><ul><li>公式中决定量化公式是否使用除法的参数，对应公式中的<code>divMode</code>。</li><li>默认值为True。</li></ul></td>
+      <td><ul><li>公式中决定量化公式是否使用除法的参数，对应公式中的<code>div_mode</code>。</li><li>支持True和False。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -139,7 +139,6 @@
 - <term>Ascend 950PR/Ascend 950DT</term>：
   - 各输入Tensor支持空Tensor。
   - dy、x、rstd、gamma支持非连续Tensor；scales\_x、offset\_x不支持非连续Tensor。
-  - 确定性计算：aclnnRmsNormGradQuant默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用说明
 
