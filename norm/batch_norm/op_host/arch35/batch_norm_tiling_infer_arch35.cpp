@@ -22,6 +22,11 @@ namespace
 constexpr int64_t TILINGKEY_INFER = 910000;
 constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
 constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
+
+int64_t AlignUp(int64_t value, int64_t align)
+{
+    return Ops::Base::CeilDiv(value, align) * align;
+}
 }  // namespace
 
 namespace optiling
@@ -72,21 +77,33 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
 
     // 默认策略: 先按照B0, B1把UB切满
     int64_t b1FactorMax = Ops::Base::CeilDiv(fusedB1Len_, aTileBase_);
-    int64_t b1Inner = factorMax <= b1FactorMax ? factorMax : b1FactorMax;
+    int64_t b1Inner = std::min(factorMax, b1FactorMax);
     int64_t b1Outer = Ops::Base::CeilDiv(fusedB1Len_, b1Inner * aTileBase_);
 
     factorMax = factorMax / b1Inner;
     int64_t b0FactorMax = fusedB0Len_;
-    int64_t b0Inner = factorMax <= b0FactorMax ? factorMax : b0FactorMax;
+    int64_t b0Inner = std::min(factorMax, b0FactorMax);
     int64_t b0Outer = Ops::Base::CeilDiv(fusedB0Len_, b0Inner);
 
     factorMax = factorMax / b0Inner;
     int64_t aFactorMax = fusedALen_;
-    aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
+    aInner = std::min(factorMax, aFactorMax);
     int64_t maxAInnerByUb = aicoreParams_.ubSize / DOUBLE_BUFFER /
                             (BIG_SHAPE_NUM * b0Inner * b1Inner * aTileBase_ * bytesPerElement_ +
                              SMALL_SHAPE_NUM * FLOAT32_BYTES);
     aInner = std::min(aInner, maxAInnerByUb);
+    int64_t ubSize = static_cast<int64_t>(aicoreParams_.ubSize);
+    auto getAlignedUbSize = [this, b0Inner, b1Inner](int64_t aInnerCandidate) {
+        int64_t tileBlockB1Len = b1Inner * aTileBase_;
+        int64_t xyBufferSize = b0Inner * aInnerCandidate * tileBlockB1Len * bytesPerElement_;
+        int64_t paramBufferSize = aInnerCandidate * FLOAT32_BYTES;
+        return DOUBLE_BUFFER *
+               (BIG_SHAPE_NUM * AlignUp(xyBufferSize, blockSize_) +
+                SMALL_SHAPE_NUM * AlignUp(paramBufferSize, blockSize_));
+    };
+    while (aInner > 0 && getAlignedUbSize(aInner) > ubSize) {
+        --aInner;
+    }
     OP_CHECK_IF(aInner <= 0,
                 OP_LOGE(context_->GetNodeName(),
                     "Invalid tiling params, aInner: %ld, b0Inner: %ld, b1Inner: %ld, aTileBase: %ld, "
