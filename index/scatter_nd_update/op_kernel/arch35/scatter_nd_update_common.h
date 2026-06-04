@@ -40,6 +40,7 @@ constexpr uint16_t INDICE_RANK_TWO = 2;
 constexpr float SORT_HIST_THRESHOLD = 0.01f;
 constexpr uint32_t HASH_SCORE_BUF_SIZE = 128;
 constexpr uint32_t MASK_DEFAULT = 0;
+constexpr int64_t LEAST_DEAL_SIZE = 256;
 
 constexpr MicroAPI::CastTrait castTraitB322B64 = {
     MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
@@ -459,6 +460,31 @@ protected:
     uint64_t indicesBlockLoop_{0};
     uint64_t indicesTailLoopSize_{0};
 };
+
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitMaskGm(
+    uint64_t totalSize, GM_ADDR workspace) 
+{
+    int64_t blockNum = GetBlockNum();
+    int64_t perCoreInitNum = ops::CeilDiv(totalSize, blockNum);
+    int64_t alignFactor = LEAST_DEAL_SIZE / sizeof(PARAMS_T);
+    perCoreInitNum = ops::CeilDiv(perCoreInitNum, alignFactor) * alignFactor;
+
+    int64_t initUsedCore = ops::CeilDiv(totalSize, perCoreInitNum);
+    if (GetBlockIdx() >= initUsedCore) {
+        return;
+    }
+    int64_t tailCoreInitNum = totalSize - (initUsedCore - 1) * perCoreInitNum;
+
+    uint64_t maskBlockOffset = GetBlockIdx() * perCoreInitNum;
+    maskBlockGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + maskBlockOffset);
+
+    uint64_t maskBlockLen = perCoreInitNum;
+    if (GetBlockIdx() == initUsedCore - 1) {
+        maskBlockLen = tailCoreInitNum;
+    }
+    InitGlobalMemory(maskBlockGm, maskBlockLen, static_cast<TYPE_T>(MASK_DEFAULT));
+}
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitBase(
