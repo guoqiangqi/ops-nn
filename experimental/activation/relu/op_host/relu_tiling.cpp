@@ -118,12 +118,17 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     if (dataType == ge::DT_FLOAT16) {
         bufferCoefficient = 4;
     } else if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) {
-        // BF16/INT16 使用 FLOAT 中间类型，需要更大缓冲
-        bufferCoefficient = 12;
+        // BF16/INT16 使用 FLOAT 中间类型
+        // UB消耗: inOutQueue(2×2B) + tmpBufX(1×4B) = 8B/元素
+        bufferCoefficient = 8;
     } else if (dataType == ge::DT_INT8) {
         bufferCoefficient = 4;
     } else if (dataType == ge::DT_INT64) {
-        bufferCoefficient = 32;
+        // INT64 四级16位拆分向量化方案 + Gather广播
+        // UB消耗: inQueue(16B) + outQueue(16B) + tempBuf(8B) + 
+        //         signPosMaskBuf(8B) + gatherIdxBuf(16B) = 64B/元素
+        // 优化：合并tmpBuf1_和tmpBuf2_为单一tempBuf_，节省8B
+        bufferCoefficient = 64;
     }
 
     int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;
