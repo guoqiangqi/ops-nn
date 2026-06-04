@@ -345,6 +345,7 @@ static int64_t GetDeterministicValue()
 static bool IsUseIndexPutV2(const aclTensor* selfRefReShape)
 {
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+    // todo:测试厨宝
 
     if (!isAscend950 || GetDeterministicValue() != 0 || selfRefReShape->GetDataType() == DataType::DT_COMPLEX128) {
         return false;
