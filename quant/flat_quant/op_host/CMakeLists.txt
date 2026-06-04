@@ -9,4 +9,4 @@
 
 message(STATUS "=== Debug: start flat.quant.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE flat_quant ACLNNTYPE aclnn_exclude)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE flat_quant ACLNNTYPE aclnn_exclude)

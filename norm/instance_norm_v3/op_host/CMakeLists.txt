@@ -9,4 +9,4 @@
 #/
 message(STATUS "=== Debug: start ops.norm.instance_norm_v3.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE instance_norm_v3 ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE instance_norm_v3 ACLNNTYPE aclnn)

@@ -9,4 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.quant.dynamic_block_quant.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE dynamic_block_quant ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE dynamic_block_quant ACLNNTYPE aclnn)

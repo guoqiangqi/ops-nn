@@ -11,8 +11,8 @@
 set(SUPPORT_COMPUTE_UNIT "ascend950" "mc62cm12a")
 set(SUPPORT_TILING_DIR "arch35" "arch35")
 
-add_modules_sources(
-    HOSTNAME ${OPHOST_NAME}
+add_all_modules_sources(
+    UT_NAME ${OPHOST_NAME}
     MODE PRIVATE
     DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE elu

@@ -12,7 +12,7 @@
 set(SUPPORT_COMPUTE_UNIT "ascend950")
 # 算子 tiling 文件所在子目录（op_host/<TILING_DIR>）
 set(SUPPORT_TILING_DIR "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
                     OPTYPE fake_quant_with_min_max_args_gradient ACLNNTYPE aclnn_exclude
                     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR}
                     DISABLE_IN_OPP TRUE)

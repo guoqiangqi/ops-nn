@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 #optiling and opapi
-#add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sigmoid_cross_entropy_with_logits_grad_v2 ACLNNTYPE aclnn)
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sigmoid_cross_entropy_with_logits_grad_v2 ACLNNTYPE aclnn_exclude)
+#add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sigmoid_cross_entropy_with_logits_grad_v2 ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sigmoid_cross_entropy_with_logits_grad_v2 ACLNNTYPE aclnn_exclude)

@@ -314,20 +314,42 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
   endfunction()
 endif()
 
+# ============================================================================
+# 兼容层：add_modules_llt_sources（废弃）
+# 说明：已废弃，重定向到 add_modules_ut_sources
+# ============================================================================
 function(add_modules_llt_sources)
+    message(WARNING "add_modules_llt_sources deprecated, use add_modules_ut_sources instead")
     add_modules_ut_sources(${ARGN})
 endfunction()
 
+# ============================================================================
+# 标准函数：add_modules_ut_sources（兼容层版本）
+# 支持：UT_NAME（标准）和 HOSTNAME（废弃，过渡期保留）
+# 参数优先级：UT_NAME > HOSTNAME
+# ============================================================================
 function(add_modules_ut_sources)
     set(options OPTION_RESERVED)
-    set(oneValueArgs HOSTNAME MODE DIR)
+    set(oneValueArgs UT_NAME HOSTNAME MODE DIR)
     set(multiValueArgs MULIT_RESERVED)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
+    # ============================================================================
+    # 参数兼容层：优先使用 UT_NAME，HOSTNAME 作为过渡期兼容
+    # ============================================================================
+    if(MODULE_UT_NAME)
+        set(_module_name ${MODULE_UT_NAME})
+    elseif(MODULE_HOSTNAME)
+        set(_module_name ${MODULE_HOSTNAME})
+        message(WARNING "HOSTNAME parameter deprecated, use UT_NAME instead. [Transition Period Warning]")
+    else()
+        message(FATAL_ERROR "UT_NAME or HOSTNAME required. Please provide UT_NAME parameter (HOSTNAME is deprecated).")
+    endif()
 
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
+    message(STATUS "=== Debug<add_modules_ut_sources>: ${_module_name} ${MODULE_MODE} ${MODULE_DIR}")
+
+    string(FIND "${_module_name}_cases_obj" "tiling" TILING_FOUND_INDEX)
     if (DEFINED ASCEND_COMPUTE_UNIT)
  	    map_compute_unit(${ASCEND_COMPUTE_UNIT} compute_unit_long)
  	    get_target_dir(${compute_unit_long} target_dir)
@@ -340,49 +362,49 @@ function(add_modules_ut_sources)
         file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp ${MODULE_DIR}/${target_dir}/test_*_tiling.cpp)
     endif()
     if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+        if (NOT TARGET ${_module_name}_cases_obj)
             add_optiling_ut_modules(${OP_TILING_MODULE_NAME})
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+        target_sources(${_module_name}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${_module_name}_cases_obj ${OPHOST_TILING_SRCS}")
     endif()
 
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
+    string(FIND "${_module_name}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
     if("${target_dir}" STREQUAL "")
         file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
     else()
         file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp ${MODULE_DIR}/${target_dir}/test_*_infershape.cpp)
     endif()
     if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+        if (NOT TARGET ${_module_name}_cases_obj)
             add_infershape_ut_modules(${OP_INFERSHAPE_MODULE_NAME})
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+        target_sources(${_module_name}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${_module_name}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
     endif()
 
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
+    string(FIND "${_module_name}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
     if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
         if("${target_dir}" STREQUAL "")
             file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
         else()
             file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp ${MODULE_DIR}/${target_dir}/test_aclnn_*.cpp)
         endif()
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+        if (NOT TARGET ${_module_name}_cases_obj)
             add_opapi_ut_modules(${OP_API_MODULE_NAME})
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
+        target_sources(${_module_name}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${_module_name}_cases_obj ${OPHOST_OPAPI_SRCS}")
     endif()
     
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_graph" OPGRAPH_FOUND_INDEX)
+    string(FIND "${_module_name}_cases_obj" "op_graph" OPGRAPH_FOUND_INDEX)
     if(${OPGRAPH_FOUND_INDEX} GREATER_EQUAL 0)
         file(GLOB OPHOST_OPGRAPH_SRCS ${MODULE_DIR}/test_*_pass.cpp)
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+        if (NOT TARGET ${_module_name}_cases_obj)
             add_op_graph_ut_modules(${OP_GRAPH_MODULE_NAME})
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPGRAPH_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPGRAPH_SRCS}")
+        target_sources(${_module_name}_cases_obj ${MODULE_MODE} ${OPHOST_OPGRAPH_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${_module_name}_cases_obj ${OPHOST_OPGRAPH_SRCS}")
     endif()
 endfunction()
 

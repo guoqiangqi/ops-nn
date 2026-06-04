@@ -12,6 +12,6 @@
 set(SUPPORT_COMPUTE_UNIT "ascend950")
 # 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE rms_norm_quant_v3
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE rms_norm_quant_v3
                     ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR}
                     DEPENDENCIES rms_norm_quant_v2 norm_common rms_norm)

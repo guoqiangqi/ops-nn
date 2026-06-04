@@ -8,4 +8,4 @@
 #/
 
 message(STATUS "=== Debug: target_sources add test_aclnn_trans_quant_param_v2 test_aclnn_trans_quant_param_v3")
-add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+add_modules_ut_sources(UT_NAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})

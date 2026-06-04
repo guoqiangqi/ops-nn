@@ -9,4 +9,4 @@
 # ----------------------------------------------------------------------------
 
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_put ACLNNTYPE aclnn_exclude)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_put ACLNNTYPE aclnn_exclude)

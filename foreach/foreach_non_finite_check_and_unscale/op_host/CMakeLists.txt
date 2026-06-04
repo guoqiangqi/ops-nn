@@ -10,4 +10,4 @@
 
 message(STATUS "=== Debug: start ops.foreach.foreach_non_finite_check_and_unscale.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_non_finite_check_and_unscale ACLNNTYPE aclnn)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_non_finite_check_and_unscale ACLNNTYPE aclnn)

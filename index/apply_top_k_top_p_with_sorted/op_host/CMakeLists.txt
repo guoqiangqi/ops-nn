@@ -10,4 +10,4 @@
 
 message(STATUS "=== Debug: start ops.index.apply_top_k_top_p_with_sorted.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE apply_top_k_top_p_with_sorted ACLNNTYPE aclnn_exclude)
+add_all_modules_sources(UT_NAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE apply_top_k_top_p_with_sorted ACLNNTYPE aclnn_exclude)
