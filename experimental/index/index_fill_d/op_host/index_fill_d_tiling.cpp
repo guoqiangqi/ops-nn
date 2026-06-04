@@ -69,76 +69,64 @@ namespace optiling {
         return ge::GRAPH_SUCCESS;
     }
 
-    static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, uint64_t coreNum,
-                                     uint64_t& inputNum, uint64_t& inputBytes,
-                                     uint64_t& tileBlockNum, uint64_t& tileDataNum,
-                                     uint64_t& inputLengthAlgin, uint32_t& bufferNum)
+    // 辅助函数：根据数据类型获取UB数据量倍数
+    static uint64_t GetUbDataNumberByType(ge::DataType dataType)
+    {
+        switch (dataType)
+        {
+            case ge::DT_FLOAT:   return DATA_NUM_FP32;
+            case ge::DT_BF16:    return DATA_NUM_BF16;
+            case ge::DT_FLOAT16: return DATA_NUM_FP16;
+            case ge::DT_INT32:   return DATA_NUM_I32;
+            case ge::DT_BOOL:
+            case ge::DT_INT8:
+            case ge::DT_UINT8:   return DATA_NUM_I8;
+            case ge::DT_INT16:   return DATA_NUM_I16;
+            case ge::DT_DOUBLE:  return DATA_NUM_FP64;
+            case ge::DT_INT64:   return DATA_NUM_I64;
+            default:             return 0;
+        }
+    }
+
+    static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
+                                        uint64_t ubSize, uint64_t coreNum,
+                                        uint64_t& inputNum, uint64_t& inputBytes,
+                                        uint64_t& tileBlockNum, uint64_t& tileDataNum,
+                                        uint64_t& inputLengthAlgin, uint32_t& bufferNum)
     {
         inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-        uint32_t typeLength = 0;
-        ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
-        uint64_t inputLength = inputNum * typeLength;
         if (inputNum == 0) {
             OP_LOGE(context, "inputNum is 0");
             return ge::GRAPH_FAILED;
         }
-        inputBytes = inputLength / inputNum;
+        
+        uint32_t typeLength = 0;
         auto dataType = context->GetInputDesc(0)->GetDataType();
+        ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
         
-        // 根据数据类型确定每个元素需要的UB数据量倍数
-        uint64_t ubDataNumber = DATA_NUM_FP32;
-        switch (dataType)
-        {
-            case ge::DT_FLOAT:
-                ubDataNumber = DATA_NUM_FP32;  // 输入1 + 输入2 + 输出
-                break;
-            case ge::DT_BF16:
-                ubDataNumber = DATA_NUM_BF16;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_FLOAT16:
-                ubDataNumber = DATA_NUM_FP16;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_INT32:
-                ubDataNumber = DATA_NUM_I32;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_BOOL:
-            case ge::DT_INT8:
-            case ge::DT_UINT8:
-                ubDataNumber = DATA_NUM_I8;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_INT16:
-                ubDataNumber = DATA_NUM_I16;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_DOUBLE:
-                ubDataNumber = DATA_NUM_FP64;  // 可能需要更多中间缓冲区
-                break;
-            case ge::DT_INT64:
-                ubDataNumber = DATA_NUM_I64;  // 可能需要更多中间缓冲区
-                break;
-            default:
-                break;
-        }
-
+        uint64_t inputLength = inputNum * typeLength;
+        inputBytes = inputLength / inputNum;
+        
+        // 获取UB数据量倍数
+        uint64_t ubDataNumber = GetUbDataNumberByType(dataType);
+        
+        // 计算对齐后的输入长度
         inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
-        // 计算单流水所需的总UB空间
-        uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber / typeLength;
         
-        // 动态决定buffer数量：如果UB空间足够，使用单流水；否则使用双流水
+        // 计算单流水所需的总UB空间，动态决定buffer数量
+        uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber / typeLength;
         bufferNum = singleBufferNeedSize <= coreNum * ubSize ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
-
-        if (ubDataNumber == 0 || bufferNum == 0) {
-            OP_LOGE(context, "ubDataNumber is 0 or bufferNum is 0");
+        
+        // 校验并计算tile参数
+        if (ubDataNumber == 0 || bufferNum == 0 || inputBytes == 0) {
+            OP_LOGE(context, "ubDataNumber=%lu, bufferNum=%u, inputBytes=%lu are invalid", 
+                    ubDataNumber, bufferNum, inputBytes);
             return ge::GRAPH_FAILED;
         }
-
-        // 根据选择的buffer数量计算tile参数
+        
         tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) * typeLength / ubDataNumber;
-        if (inputBytes == 0) {
-            OP_LOGE(context, "inputBytes is 0");
-            return ge::GRAPH_FAILED;
-        }
         tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
-
+        
         return ge::GRAPH_SUCCESS;
     }
 
