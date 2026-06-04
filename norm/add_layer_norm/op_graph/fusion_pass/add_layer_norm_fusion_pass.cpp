@@ -47,7 +47,7 @@ const int64_t kCast1CaptureIdx = 3l;
 
 bool CheckIsLayerNormV3(const AscendString& pattern_graph_name) {
     std::string pattern_name_str = pattern_graph_name.GetString();
-    if (pattern_name_str.find("V3") == std::string::npos) {
+    if (pattern_name_str.find("V3") != std::string::npos) {
         OPS_LOG_D(kPassName.c_str(), "pattern is layer norm v3");
         return true;
         }
@@ -324,6 +324,7 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     #if GE_COMPILER_VERSION_NUM > 90000000
     AscendString graphRunMode;
     pass_context.GetOptionValue("ge.graphRunMode", graphRunMode);
+    OPS_LOG_D(kPassName.c_str(), "graphRunMode: %s", graphRunMode.GetString());
     const int32_t base = 10;
     bool isTrainMode = static_cast<ge::GraphRunMode>(std::strtol(graphRunMode.GetString(), nullptr, base));
     #else
