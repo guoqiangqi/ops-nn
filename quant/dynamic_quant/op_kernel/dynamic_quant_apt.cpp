@@ -16,6 +16,7 @@
 #include "arch35/dynamic_quant_regbase_moe_full_load.h"
 #include "arch35/dynamic_quant_regbase_large_shape_db.h"
 #include "arch35/dynamic_quant_regbase_moe_large_shape.h"
+#include "arch35/dynamic_quant_regbase_split_row_pertensor.h"
 #include "arch35/dynamic_quant_struct.h"
 #include "arch35/dynamic_quant_arch35_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -74,6 +75,13 @@ __global__ __aicore__ void dynamic_quant(GM_ADDR x, GM_ADDR smooth_scales, GM_AD
             true
         > op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, nullptr, workSpace, tilingData);
+        op.Process();
+    } else if constexpr (quantMode == TPL_PER_TENSOR_SPLIT_ROW) {
+        DynamicQuantSplitRowPerTensorOpt::DynamicQuantSplitRowPertensor<
+            DTYPE_X, DTYPE_Y,
+            (isSymmetrical != 0)
+        > op(&pipe);
+        op.Init(x, smooth_scales, y, scale, nullptr, workSpace, tilingData);
         op.Process();
     } else if constexpr (quantMode == TPL_EMPTY_TENSOR) {
         return ;

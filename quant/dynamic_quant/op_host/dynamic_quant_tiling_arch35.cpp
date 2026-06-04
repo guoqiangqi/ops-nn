@@ -411,6 +411,7 @@ void DynamicQuantRegbaseTiling::ResetLargeTilingParams()
     innerLoopTail = 0UL;
     groupNum = 0UL;
     groupDtypeSize = 0UL;
+    alignGroupNum = 0UL;
     hasSmooth = false;
     quantMode_ = 0UL;
     dstTypeMax = HIFLOAT8_MAX_VALUE;
@@ -463,6 +464,7 @@ void DynamicQuantRegbaseTiling::SetTilingData(gert::TilingContext* context) cons
     tilingDataPtr->innerLoopTimes = innerLoopTimes;
     tilingDataPtr->innerLoopTail = innerLoopTail;
     tilingDataPtr->groupNum = groupNum;
+    tilingDataPtr->alignGroupNum = alignGroupNum;
     tilingDataPtr->hasSmooth = hasSmooth ? 1 : 0;
     tilingDataPtr->dstTypeMax = dstTypeMax;
 }
@@ -563,6 +565,84 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
         } else {
             quantMode_ = groupNum > 0 ? TPL_MOE_PER_TENSOR_FULL_LOAD : TPL_PER_TENSOR_FULL_LOAD;
         }
+    }
+}
+
+// pertensor场景下，行数少于核数时，沿尾轴方向将一行切分给多个核并行处理
+// 设置coresPerRow：每行分配的核数
+// 设置coreNum = rowNum * coresPerRow
+// 设置innerLoopEle：每核处理的元素数（对齐到128）
+// 设置innerLoopTail：尾段元素数
+// 通过alignGroupNum传递coresPerRow给kernel
+void DynamicQuantRegbaseTiling::CalculateCoreNumSplitRow(const gert::TilingContext* context)
+{
+    // rowLen and rowNum are already set by CalculateCoreNum
+    // Calculate total elements across all dimensions (elementwise view)
+    uint64_t totalElements = static_cast<uint64_t>(rowNum) * rowLen;
+    
+    // Elementwise split: coreNum = min(vectorCoreNum, totalElements / 128)
+    uint32_t maxCores = totalElements / FLOAT_NUM_ONE_RPT;
+    coreNum = std::min(vectorCoreNum, std::max(maxCores, ONE));
+    
+    // Each core processes segLen elements, aligned to 128
+    uint32_t segLen = (totalElements / coreNum) / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT;
+    if (segLen == 0) {
+        segLen = FLOAT_NUM_ONE_RPT;
+    }
+    
+    // Tail handling: last core may have different length
+    uint32_t tailLen = totalElements - (coreNum - 1) * segLen;
+    
+    // Set tiling parameters
+    // rowLen: segLen (chunk size per head core)
+    // rowPerTailCore: tailLen (chunk size for tail core, reuse this field)
+    // headCoreNum: number of head cores
+    rowLen = segLen;
+    rowPerTailCore = tailLen;
+    headCoreNum = (tailLen != segLen) ? (coreNum - 1) : coreNum;
+    rowPerHeadCore = 1;
+    alignGroupNum = 0; // not used
+}
+
+// split-row模板的tiling数据计算
+// 每核处理1个chunk（1D elementwise），使用innerLoop分段加载到UB
+void DynamicQuantRegbaseTiling::CalculateTilingDataSplitRow()
+{
+    multiRowNumHeadCore = 1;
+    multiRowNumTailCore = 1;
+    useDb = false;
+    quantMode_ = TPL_PER_TENSOR_SPLIT_ROW;
+    
+    // rowLen now stores segLen (chunk size per head core)
+    uint32_t segLen = rowLen;
+    
+    // Calculate innerLoopEle based on UB capacity
+    // Buffer usage without smooth:
+    //   inQueue: 2 * innerLoopEle * 2 bytes (double buffer, fp16/bf16)
+    //   outQueue: 2 * innerLoopEle * 1 byte (double buffer, int8/fp8)
+    //   scaleOutQueue, workspace queues: ~2560 bytes overhead
+    // Total: ~6 * innerLoopEle + 2560 bytes
+    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH;
+    uint32_t overhead = 2560;
+    uint32_t bytesPerElement = 6; // no smooth in this template
+    
+    uint32_t maxInnerLoopEle = (maxUseUbSize - overhead) / bytesPerElement;
+    maxInnerLoopEle = maxInnerLoopEle / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT; // align to 128
+    if (maxInnerLoopEle == 0) {
+        maxInnerLoopEle = FLOAT_NUM_ONE_RPT;
+    }
+    
+    // innerLoopEle is the chunk size per inner loop iteration
+    if (segLen <= maxInnerLoopEle) {
+        // segLen fits in UB, no need for inner loop
+        innerLoopEle = segLen;
+        innerLoopTimes = 1;
+        innerLoopTail = 0;
+    } else {
+        // segLen exceeds UB, need inner loop
+        innerLoopEle = maxInnerLoopEle;
+        innerLoopTimes = segLen / innerLoopEle;
+        innerLoopTail = segLen % innerLoopEle;
     }
 }
 
@@ -777,7 +857,13 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     }
     if (!isPerChannel_) {
         CalculateCoreNum(context);
-        CalculateTilingData();
+        // Use SPLIT_ROW template for all pertensor + no smooth scenarios
+        if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD && !hasSmooth) {
+            CalculateCoreNumSplitRow(context);
+            CalculateTilingDataSplitRow();
+        } else {
+            CalculateTilingData();
+        }
     } else {
         CalculateTilingDataForPerChannel(context);
     }
@@ -792,12 +878,26 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     workSpaces[0] = SYS_WORKSPACE_SIZE;
     if (quantMode_ == TPL_PER_CHANNEL_SPLIT_M) {
         workSpaces[0] += isSymmetrical_ ? perChannelWorkSpace : perChannelWorkSpace * ASYMMETRICAL;
+    } else if (quantMode_ == TPL_PER_TENSOR_SPLIT_ROW) {
+        // For SPLIT_ROW, each core writes totalChunks entries to workspace
+        // Calculate max totalChunks across all cores (head cores vs tail core)
+        uint32_t segLen = rowLen;  // head core chunk size
+        uint32_t tailLen = rowPerTailCore;  // tail core chunk size
+        uint32_t chunkSize = innerLoopEle;  // UB-limited chunk size
+        
+        uint32_t totalChunksHead = (segLen + chunkSize - 1) / chunkSize;
+        uint32_t totalChunksTail = (tailLen + chunkSize - 1) / chunkSize;
+        uint32_t maxTotalChunks = std::max(totalChunksHead, totalChunksTail);
+        
+        size_t splitRowWorkSpace = coreNum * maxTotalChunks * sizeof(float);
+        workSpaces[0] += isSymmetrical_ ? splitRowWorkSpace : splitRowWorkSpace * ASYMMETRICAL;
     } else {
         workSpaces[0] += isSymmetrical_ ? normalWorkSpace : normalWorkSpace * ASYMMETRICAL;
     }
 
     if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_PER_TENSOR_LARGE_SHAPE ||
-        quantMode_ == TPL_MOE_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_MOE_PER_TENSOR_LARGE_SHAPE){
+        quantMode_ == TPL_MOE_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_MOE_PER_TENSOR_LARGE_SHAPE ||
+        quantMode_ == TPL_PER_TENSOR_SPLIT_ROW){
         context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
     }
     context->SetBlockDim(coreNum);
