@@ -344,14 +344,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     // 2. 保持统一的tiling key生成和kernel选择框架
     // 3. 确保与其他优化策略的代码结构一致
     if (CheckVectorComputationCondition()) {
-        // 满足vector计算条件，设置相关参数
-        tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-        tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
-        tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::VECTOR_FULL_LOAD;
-        tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-        tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
         // 对于vector计算，我们使用与基础模式相同的tiling，但使用不同的load mode
-        DoCommonTiling();
         DoVectorTiling();
     } else {
         DoL1FullLoadTiling();
@@ -1089,6 +1082,13 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     bmmTilingData_.multiBatchInfo.batchUsedCoreNum = static_cast<uint32_t>(coreUsed);
 
     isVectorMode_ = true;
+
+    // 满足vector计算条件，设置相关参数
+    tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
+    tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
+    tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::VECTOR_FULL_LOAD;
+    tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
+    tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
 }
 
 bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
@@ -1099,8 +1099,8 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
 
-    // 检查是否都为4-6维
-    size_t MIN_DIM = 4;
+    // 检查是否都为3-6维
+    size_t MIN_DIM = 3;
     size_t MAX_DIM = 6;
     bool aValidDims = (aDims >= MIN_DIM && aDims <= MAX_DIM);
     bool bValidDims = (bDims >= MIN_DIM && bDims <= MAX_DIM);
@@ -1140,11 +1140,13 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     }
 
     // 检查是否可以互相广播
-    for (size_t i = 0; i < aDims; i++) {
+    for (size_t i = aDims - 1; i > 1; i--) {
         uint64_t aDim = aShape.GetDim(i);
         uint64_t bDim = bShape.GetDim(i);
 
-        if (aDim != bDim && aDim != 1 && bDim != 1) {
+        if (aDim != bDim) {
+            OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same batch size. "
+                 "Bmm vector opt version not supported.");
             return false;
         }
     }
