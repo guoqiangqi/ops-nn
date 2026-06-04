@@ -141,6 +141,21 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
+    // Batch一致性控制：deterministic_level > 1时拒绝StreamK模板（切K模板）
+    if (context_->GetDeterministic() == 1) {
+        int32_t deterministicLevel = 1;
+        if (context_->GetDeterministicLevel() != INT32_MAX) {
+            deterministicLevel = context_->GetDeterministicLevel();
+        }
+        
+        if (deterministicLevel > 1) {
+            OP_LOGI(args_.opName, 
+                    "Skip StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
+                    deterministicLevel);
+            return false;  // 拒绝StreamK切K模板，让策略选择机制尝试其他策略
+        }
+    }
+    
     if (args_.aFormat != ge::FORMAT_ND) {
         OP_LOGD(args_.opName, "ND is the only supported format for tensor_a in basic api");
         return false;
