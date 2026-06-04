@@ -316,10 +316,12 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
-        if (scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
+        bool invalidScaleX1 =
+            scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
             scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
             scaleX1ShapePtr->GetStorageShape().GetDim(2) != numGroup ||
-            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO) {
+            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        if (invalidScaleX1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x1Scale", Ops::Base::ToString(scaleX1ShapePtr->GetStorageShape()).c_str(),
                 Ops::NN::FormatString(
@@ -330,9 +332,11 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
         }
         int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[NUM_TWO]);
         int64_t scaleGroupNum = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[1]);
-        if (scaleX2DimNum != EXPECTED_MX_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != b ||
+        bool invalidScaleX2 =
+            scaleX2DimNum != EXPECTED_MX_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != b ||
             scaleN != n || scaleGroupNum != numGroup ||
-            scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO) {
+            scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        if (invalidScaleX2) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x2Scale", Ops::Base::ToString(scaleX2ShapePtr->GetStorageShape()).c_str(),
                 Ops::NN::FormatString(
