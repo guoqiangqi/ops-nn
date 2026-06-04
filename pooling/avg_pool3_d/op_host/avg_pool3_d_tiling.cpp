@@ -542,7 +542,7 @@ static ge::graphStatus KernelTiling(gert::TilingContext* context, TilingParams& 
 
 static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
 {
-    auto nodeName = context->GetNodeName();
+    auto nodeName = "AvgPool3D";
     OP_LOGD(nodeName, "Tiling4AvgPool3D start.");
 
     auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
@@ -557,14 +557,14 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     int32_t dataTypeKey = FP32_DTYPE_KEY;
     if (GetDataTypeKey(dataType, dataTypeKey) == false) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            nodeName, "Dtype of input x", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            nodeName, "X", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
             "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
         return ge::GRAPH_FAILED;
     }
 
     const gert::Shape yShape = context->GetOutputShape(Y_INDEX)->GetStorageShape();
     if (yShape.GetDimNum() != Y_DIMS) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "Dimension count of y", std::to_string(yShape.GetDimNum()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "Y", std::to_string(yShape.GetDimNum()).c_str(), "5");
         return ge::GRAPH_FAILED;
     }
 
@@ -575,7 +575,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     if (ksizePtr->GetSize() != 5 && ksizePtr->GetSize() != 3 && ksizePtr->GetSize() != 1) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
-            nodeName, "Size of kernel_size", std::to_string(ksizePtr->GetSize()).c_str(), "[5, 3, 1]");
+            nodeName, "kernel_size", std::to_string(ksizePtr->GetSize()).c_str(), "[5, 3, 1]");
         return ge::GRAPH_FAILED;
     }
     auto ksize = static_cast<const int64_t*>(ksizePtr->GetData());
@@ -584,7 +584,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     if (stridesPtr->GetSize() != 5 && stridesPtr->GetSize() != 3 && stridesPtr->GetSize() != 1) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
-            nodeName, "Size of strides", std::to_string(stridesPtr->GetSize()).c_str(), "[5, 3, 1]");
+            nodeName, "strides", std::to_string(stridesPtr->GetSize()).c_str(), "[5, 3, 1]");
         return ge::GRAPH_FAILED;
     }
     auto strides = static_cast<const int64_t*>(stridesPtr->GetData());
@@ -592,7 +592,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     auto padsPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     if (padsPtr->GetSize() != COMPATIABLE_PAD_DIM && padsPtr->GetSize() != 3 && padsPtr->GetSize() != 1) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "Size of pads", std::to_string(padsPtr->GetSize()).c_str(), "[6, 3, 1]");
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "pads", std::to_string(padsPtr->GetSize()).c_str(), "[6, 3, 1]");
         return ge::GRAPH_FAILED;
     }
     auto pads = static_cast<const int64_t*>(padsPtr->GetData());
@@ -604,7 +604,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     const std::string dataFormat = static_cast<std::string>(attrPtr->GetStr(DATA_FORMAT_INDEX));
     if (dataFormat != "NDHWC" && dataFormat != "NCDHW") {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            nodeName, "Value of data_format", dataFormat.c_str(), "data_format only supports NDHWC or NCDHW");
+            nodeName, "data_format", dataFormat.c_str(), "data_format only supports NDHWC or NCDHW");
         return ge::GRAPH_FAILED;
     }
 

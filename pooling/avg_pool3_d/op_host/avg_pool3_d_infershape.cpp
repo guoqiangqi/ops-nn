@@ -108,7 +108,7 @@ static bool GetConv3DXShape(
     OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
     if (x_shape->GetDimNum() != kConv3dInputSizeLimit) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context->GetNodeName(), "Dimension count of x_tensor", std::to_string(x_shape->GetDimNum()).c_str(), "5");
+            "AvgPool3D", "X", std::to_string(x_shape->GetDimNum()).c_str(), "5");
         return false;
     }
 
@@ -133,7 +133,7 @@ static bool GetConv3DXShape(
         shapes.in = x_shape->GetDim(idx++);
     } else {
         OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-            context->GetNodeName(), "Format of input x", ge::TypeUtils::FormatToAscendString(x_format).GetString(),
+            context->GetNodeName(), "X", ge::TypeUtils::FormatToAscendString(x_format).GetString(),
             "format only supports NCDHW, NDHWC, DHWCN");
         return false;
     }
@@ -151,7 +151,7 @@ static bool GetConv3DPads(
     OP_LOGE_IF(pads_list == nullptr, false, context->GetNodeName(), "failed to get pads attrs");
     if (pads_list->GetSize() != LEN_6 and pads_list->GetSize() != LEN_3 and pads_list->GetSize() != LEN_1) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
-            context->GetNodeName(), "Size of pads", std::to_string(pads_list->GetSize()).c_str(), "[6, 3, 1]");
+            "AvgPool3D", "Size of pads", std::to_string(pads_list->GetSize()).c_str(), "[6, 3, 1]");
         return false;
     }
     const auto pads_list_data = static_cast<const int64_t*>(pads_list->GetData());
@@ -199,7 +199,7 @@ static bool GetConv3DPads(
         std::any_of(pads_list_data, pads_list_data + pads_list->GetSize(), [](int64_t val) -> bool { return val < 0; });
     if (negative_pad) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context->GetNodeName(), "Value of pads", "negative value found", "each element of pads must be >= 0");
+            "AvgPool3D", "Value of pads", "negative value found", "each element of pads must be >= 0");
         return false;
     }
 
@@ -244,7 +244,7 @@ static bool GetStridesForAvgPool3D(
 
     if (attrs.strd == 0 || attrs.strh == 0 || attrs.strw == 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            context->GetNodeName(), "strd, strh, strw",
+            "AvgPool3D", "strd, strh, strw",
             (std::to_string(attrs.strd) + ", " + std::to_string(attrs.strh) + ", " + std::to_string(attrs.strw))
                 .c_str(),
             "strd, strh, strw must be > 0, cannot be 0");

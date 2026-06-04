@@ -94,7 +94,7 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::DoOpTiling()
     auto kernelW = calInfo_.kernelWMax;
     if (kernelW <= 0 || kernelH <= 0 || kernelD <= 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            context_->GetNodeName(), "kernelD, kernelH, kernelW",
+            "AdaptiveMaxPool3d", "kernelD, kernelH, kernelW",
             (std::to_string(kernelD) + ", " + std::to_string(kernelH) + ", " + std::to_string(kernelW)).c_str(),
             "kernelD, kernelH, kernelW must be > 0");
         return ge::GRAPH_FAILED;
@@ -123,7 +123,7 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::DoOpTiling()
         calInfo_.hoFactor, calInfo_.woFactor);
     if (calInfo_.doFactor <= 0 || calInfo_.hoFactor <= 0 || calInfo_.woFactor <= 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            context_->GetNodeName(), "doFactor, hoFactor, woFactor",
+            "AdaptiveMaxPool3d", "doFactor, hoFactor, woFactor",
             (std::to_string(calInfo_.doFactor) + ", " + std::to_string(calInfo_.hoFactor) + ", " +
              std::to_string(calInfo_.woFactor))
                 .c_str(),
@@ -171,10 +171,12 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dSmallPoolTiling PostTiling start.");
     context_->SetBlockDim(tilingdata_.get_useCoreNum());
+    std::string errMsg = "actual tiling data size " + tilingdata_.GetDataSize() + " > context tiling data size " +
+                          context_->GetRawTilingData()->GetCapacity() + ".";
     OP_CHECK_IF(
         tilingdata_.GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+            "AdaptiveMaxPool3d", "actual tiling data size %zu > context tiling data size %zu",
             tilingdata_.GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
         return ge::GRAPH_FAILED);
     tilingdata_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

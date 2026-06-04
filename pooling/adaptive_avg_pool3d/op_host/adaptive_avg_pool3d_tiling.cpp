@@ -261,14 +261,14 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
         return TilingRegistry::GetInstance().DoTilingImpl(context);
     }
 
-    auto nodeName = context->GetNodeName();
+    auto nodeName = "AdaptiveAvgPool3d";
     OP_LOGD(nodeName, "Tiling4AdaptiveAvgPool3d start.");
 
     auto compileInfo = static_cast<const AdaptiveAvgPool3dCompileInfo*>(context->GetCompileInfo());
 
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
     if (xShape.GetDimNum() != X_DIMS) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "Dimension count of x", std::to_string(xShape.GetDimNum()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "X", std::to_string(xShape.GetDimNum()).c_str(), "5");
         return ge::GRAPH_FAILED;
     }
 
@@ -276,7 +276,7 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
     int32_t dataTypeKey = FP32_DTYPE_KEY;
     if (GetDataTypeKey(dataType, dataTypeKey) == false) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            nodeName, "Dtype of input x", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            nodeName, "X", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
             "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
         return ge::GRAPH_FAILED;
     }
@@ -287,7 +287,7 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, outputSizePtr);
     if (outputSizePtr->GetSize() != OUTPUT_SIZE_DIMS) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
-            nodeName, "Size of output_size", std::to_string(outputSizePtr->GetSize()).c_str(), "3");
+            nodeName, "output_size", std::to_string(outputSizePtr->GetSize()).c_str(), "3");
         return ge::GRAPH_FAILED;
     }
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());

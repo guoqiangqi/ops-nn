@@ -57,7 +57,7 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetPlatformInfo()
 
 ge::graphStatus AdaptiveMaxPool3dTilingBase::GetShapeAttrsInfo()
 {
-    auto nodeName = context_->GetNodeName();
+    auto nodeName = "AdaptiveMaxPool3d";
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
     auto inputX = context_->GetInputShape(0);
@@ -67,7 +67,7 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetShapeAttrsInfo()
     auto xDtype = inputXDesc->GetDataType();
     if (xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(
-            nodeName, "Dtype of x", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
+            nodeName, "X", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
             "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
         return ge::GRAPH_FAILED;
     }
@@ -80,11 +80,11 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetShapeAttrsInfo()
         input_.Hi = xShape.GetDim(NCDHW_DIM_H);
         input_.Wi = xShape.GetDim(NCDHW_DIM_W);
     } else {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "Dimension count of x", std::to_string(xShape.GetDimNum()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "X", std::to_string(xShape.GetDimNum()).c_str(), "5");
         return ge::GRAPH_FAILED;
     }
     if (input_.N < 1 || input_.C < 1 || input_.Di < 1 || input_.Hi < 1 || input_.Wi < 1) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "Shape of x", "empty tensor", "each dimension must be >= 1");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "X", "empty tensor", "each dimension must be >= 1");
         return ge::GRAPH_FAILED;
     }
     if (input_.Di * input_.Hi * input_.Wi > static_cast<int64_t>(std::numeric_limits<int32_t>::max())) {
