@@ -329,8 +329,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
     }
     // set divMode
     const bool* divModePtr = attrs->GetBool(ATTR_INDEX_1);
-    bool divMode = (divModePtr == nullptr) ? true : *divModePtr;
-    divMode_ = divMode ? ComputeModeDivMode::DIV_MODE : ComputeModeDivMode::NOT_DIV_MODE;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, divModePtr);
+    divMode_ = *divModePtr ? ComputeModeDivMode::DIV_MODE : ComputeModeDivMode::NOT_DIV_MODE;
     return ge::GRAPH_SUCCESS;
 }
 

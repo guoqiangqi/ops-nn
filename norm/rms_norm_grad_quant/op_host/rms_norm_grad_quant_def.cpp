@@ -125,7 +125,7 @@ public:
             .UnknownShapeFormat(format950);
 
         this->Attr("quant_mode").AttrType(REQUIRED).String("static");
-        this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
+        this->Attr("div_mode").AttrType(REQUIRED).Bool(true);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
 
         this->AICore().AddConfig("ascend950");

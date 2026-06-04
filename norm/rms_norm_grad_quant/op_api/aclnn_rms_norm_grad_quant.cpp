@@ -62,14 +62,14 @@ static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor*
 aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
     const aclTensor* scalesX, const aclTensor* offsetXOptional,
-    char* quantMode, bool divModeOptional,
+    char* quantMode, bool divMode,
     const aclTensor* dxOut, const aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnRmsNormGradQuantGetWorkspaceSize.");
     L2_DFX_PHASE_1(
         aclnnRmsNormGradQuant,
-        DFX_IN(dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode, divModeOptional),
+        DFX_IN(dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode, divMode),
         DFX_OUT(dxOut, dgammaOut));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -113,7 +113,7 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
 
     auto outs = l0op::RmsNormGradQuant(
         dyCont, xCont, rstdCont, gammaCont, scalesXCont, offsetXCont,
-        quantMode, divModeOptional, dstType, dx_output, dgamma_output, uniqueExecutor.get());
+        quantMode, divMode, dstType, dx_output, dgamma_output, uniqueExecutor.get());
     aclTensor* dxCompute = std::get<RmsNormGradQuantACLNN::IDX_DX>(outs);
     aclTensor* dgammaCompute = std::get<RmsNormGradQuantACLNN::IDX_DGAMMA>(outs);
     CHECK_RET(dxCompute != nullptr && dgammaCompute != nullptr, ACLNN_ERR_INNER_NULLPTR);

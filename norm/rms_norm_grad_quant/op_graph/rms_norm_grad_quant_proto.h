@@ -39,8 +39,8 @@ namespace ge {
 * @par Attributes
 * @li quant_mode: Required string parameter. Which formula used for quantized computation
         Type is String. The value must be static.
-* @li div_mode: An optional attribute control static quant algorithm, the type is bool.
-        Defaults to true, which means scales while be divided by normlization output.
+* @li div_mode: A required attribute control static quant algorithm, the type is bool.
+        When true, scales will be divided by normalization output.
 * @li dst_type: An optional int32. Output y data type enum value. Support DT_HIFLOAT8, DT_INT8.
         Defaults to DT_INT8.
 * @par Outputs
