@@ -118,7 +118,7 @@
       <td>quantMode（char*）</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li>仅支持“static”，静态量化。</li></td>
+      <td><ul><li>仅支持”static”，静态量化。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -128,7 +128,7 @@
       <td>divModeOptional（bool）</td>
       <td>输入</td>
       <td>公式中决定量化公式是否使用除法的参数，数据类型为bool。</td>
-      <td><ul><li>支持True和False, 默认为True</li></td>
+      <td><ul><li>支持True和False, 默认为True</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
