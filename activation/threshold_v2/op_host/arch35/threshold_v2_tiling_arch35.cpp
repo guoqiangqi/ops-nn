@@ -118,6 +118,12 @@ ge::graphStatus ThresholdTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
+template <typename K, typename V>
+V GetOrDefault(const std::unordered_map<K, V>& map, const K& key, const V& def) {
+    auto it = map.find(key);
+    return it != map.end() ? it->second : def;
+}
+
 ge::graphStatus ThresholdTiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
@@ -128,12 +134,11 @@ ge::graphStatus ThresholdTiling::RunTiling()
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
 
-    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap = {
+    static const std::unordered_map<ge::DataType, int> dtypeToTplMap = {
         {ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
         {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
     };
-    auto it = dtypeToTplMap.find(this->inputDtype);
-    dType = it != dtypeToTplMap.end() ? it->second : TPL_DEFAULT;
+    dType = GetOrDefault(dtypeToTplMap, this->inputDtype, TPL_DEFAULT);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (dType == TPL_BF16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
