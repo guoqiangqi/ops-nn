@@ -15,6 +15,7 @@
  #include <cstdint>
  
  #include "register/op_impl_registry.h"
+ #include "log/log.h"
  #include "tiling/platform/platform_ascendc.h"
  #include "../op_kernel/elu_grad_v2_tiling_data.h"
  #include "../op_kernel/elu_grad_v2_tiling_key.h"
@@ -211,11 +212,32 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
      auto* inputDesc = context->GetInputDesc(0);
      auto* outputDesc = context->GetOutputDesc(0);
      auto* attrs = context->GetAttrs();
-     if (platformInfo == nullptr || inputShape == nullptr || inputDesc == nullptr || outputDesc == nullptr ||
-         attrs == nullptr) {
+
+     if (platformInfo == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: platformInfo is nullptr.");
          return ge::GRAPH_FAILED;
      }
- 
+
+     if (inputShape == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: inputShape is nullptr.");
+         return ge::GRAPH_FAILED;
+     }    
+
+     if (inputDesc == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: inputDesc is nullptr.");
+         return ge::GRAPH_FAILED;
+     }      
+
+     if (outputDesc == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: outputDesc is nullptr.");
+         return ge::GRAPH_FAILED;
+     } 
+
+     if (attrs == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: attrs is nullptr.");
+         return ge::GRAPH_FAILED;
+     } 
+     
      auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
      uint64_t ubSize = 0U;
      ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -223,6 +245,7 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
      uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
      coreNum = std::min(coreNum, MAX_VECTOR_CORE_NUM);
      if (coreNum == 0U) {
+         OP_LOGE(context, "TilingFuncEluGradV2: coreNum is 0.");
          return ge::GRAPH_FAILED;
      }
  
@@ -239,6 +262,7 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
         typeSize = Max(typeSize, GetTypeSize(outputDataType));
     }
     if (typeSize == 0U) {
+        OP_LOGE(context, "TilingFuncEluGradV2: typeSize is 0, unsupported input dtype.");
         return ge::GRAPH_FAILED;
     }
     const bool isFloat16AlignedFast =
@@ -249,9 +273,16 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
  
      auto* tiling = context->GetTilingData<EluGradV2TilingData>();
      size_t* workspace = context->GetWorkspaceSizes(WORKSPACE_SLOTS);
-     if (tiling == nullptr || workspace == nullptr) {
+     if (tiling == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: tiling is nullptr.");
          return ge::GRAPH_FAILED;
      }
+
+     if (workspace == nullptr) {
+         OP_LOGE(context, "TilingFuncEluGradV2: workspace is nullptr.");
+         return ge::GRAPH_FAILED;
+     }
+     
      workspace[0] = 0U;
  
      if (totalLength == 0U) {
@@ -275,6 +306,7 @@ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult, bool isMixedAligne
  
     const uint32_t blockElems = GetElemsPerBlock(typeSize);
     if (blockElems == 0U) {
+        OP_LOGE(context, "TilingFuncEluGradV2: blockElems is 0.");
         return ge::GRAPH_FAILED;
     }
      const uint32_t coreDispatchChunk = ELU_GRAD_V2_CORE_CHUNK;
