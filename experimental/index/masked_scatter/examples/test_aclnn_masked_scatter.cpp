@@ -77,15 +77,12 @@ int main()
     constexpr int64_t dataSize = 1024;
     std::vector<int64_t> selfShape = {dataSize};
     std::vector<int64_t> maskShape = {dataSize};
-    std::vector<int64_t> outShape = {dataSize};
     void* selfDeviceAddr = nullptr;
     void* maskDeviceAddr = nullptr;
     void* sourceDeviceAddr = nullptr;
-    void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* mask = nullptr;
     aclTensor* source = nullptr;
-    aclTensor* out = nullptr;
     std::vector<float> selfHostData(dataSize, 0.0f);
     std::vector<uint8_t> maskHostData(dataSize, 0);
     int64_t sourceSize = 0;
@@ -108,7 +105,6 @@ int main()
             expectedHostData[i] = sourceHostData[sourceIdx++];
         }
     }
-    std::vector<float> outHostData(dataSize, 0.0f);
 
     // Create self aclTensor.
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -119,16 +115,12 @@ int main()
     // Create source aclTensor.
     ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_FLOAT, &source);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create out aclTensor.
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
     // 3. Call CANN operator API.
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMaskedScatterGetWorkspaceSize(self, mask, source, out, &workspaceSize, &executor);
+    ret = aclnnInplaceMaskedScatterGetWorkspaceSize(self, mask, source, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnMaskedScatterGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+              LOG_PRINT("aclnnInplaceMaskedScatterGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -136,17 +128,17 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    ret = aclnnMaskedScatter(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaskedScatter failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnInplaceMaskedScatter(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceMaskedScatter failed. ERROR: %d\n", ret); return ret);
 
     // 4. Wait for the task to finish.
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. Copy result from device to host.
-    auto size = GetShapeSize(outShape);
+    auto size = GetShapeSize(selfShape);
     std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     int64_t mismatch = 0;
@@ -170,13 +162,11 @@ int main()
     aclDestroyTensor(self);
     aclDestroyTensor(mask);
     aclDestroyTensor(source);
-    aclDestroyTensor(out);
 
     // 7. Release device resources.
     aclrtFree(selfDeviceAddr);
     aclrtFree(maskDeviceAddr);
     aclrtFree(sourceDeviceAddr);
-    aclrtFree(outDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
