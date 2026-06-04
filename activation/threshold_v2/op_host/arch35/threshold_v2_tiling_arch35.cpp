@@ -101,14 +101,8 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& inputXShape = EnsureNotScalar(xStorageShape->GetStorageShape());
 
-    auto thresholdStorageShape = tilingContext->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, thresholdStorageShape);
-    EnsureNotScalar(thresholdStorageShape->GetStorageShape());
-
     auto valueStorageShape = tilingContext->GetOptionalInputShape(2);
-    if (valueStorageShape != nullptr) {
-        EnsureNotScalar(valueStorageShape->GetStorageShape());
-    } else {
+    if (valueStorageShape == nullptr) {
         hasValue = false;
     }
 
