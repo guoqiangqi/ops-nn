@@ -244,7 +244,7 @@ aclnnStatus aclnnIndexPutImpl(
   - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 - 输入参数selfRef, indices, values一般有以下约束：
-  - indices中的Tensor个数不能超过selfRef的维度（最大8）。
+  - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
   - values的维度需满足以下公式或广播后满足以下公式：
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
       - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
@@ -254,7 +254,6 @@ aclnnStatus aclnnIndexPutImpl(
   - 非连续场景有以下限制条件：
       - selfRef、indices、values的维度数均不超过4维。
       - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8/UINT8时，非连续优化不生效（走高精度路径）。
-      - 非首轴连续索引（如indices的masks为[1,0,1]形式）仅在Ascend 910B及以上芯片的AICore路径支持，其他场景会回退到AICPU。
 
 - 索引元素数量限制：
   - 一般情况下，单个index Tensor的元素数量不超过60,000,000。
