@@ -74,6 +74,19 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
  *
  * tileDataNum = floor(ubSize / bytesPerElem)  rounded down to BLOCK_SIZE / inputBytes alignment.
  */
+static uint32_t GetTypeSizeBytes(ge::DataType dt)
+{
+    switch (dt) {
+        case ge::DT_FLOAT:    return 4;
+        case ge::DT_FLOAT16:  return 2;
+        case ge::DT_BF16:     return 2;
+        case ge::DT_INT32:    return 4;
+        case ge::DT_INT8:     return 1;
+        case ge::DT_UINT8:    return 1;
+        default:              return 0;
+    }
+}
+
 static uint64_t GetBytesPerElement(ge::DataType dt)
 {
     switch (dt) {
@@ -95,12 +108,10 @@ static ge::graphStatus GetShapeAttrsInfo(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-    uint32_t typeLength = 0;
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    OP_CHECK_IF(
-        ge::TypeUtils::GetDataTypeLength(inputDesc->GetDataType(), typeLength) != ge::GRAPH_SUCCESS || typeLength == 0,
-        OP_LOGE(context, "GetDataTypeLength failed or typeLength is 0"), return ge::GRAPH_FAILED);
+    uint32_t typeLength = GetTypeSizeBytes(inputDesc->GetDataType());
+    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "unsupported dtype for typeLength"), return ge::GRAPH_FAILED);
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) {
         OP_LOGE(context, "inputNum is 0");
