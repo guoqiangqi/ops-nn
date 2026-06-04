@@ -26,14 +26,19 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
 
 #if (defined(DTYPE_X))
     if (TILING_KEY_IS(0)) {
+        // printf("------------------run in 0------------\n");
         index_fill_front_q<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(1)) {
+        // printf("------------------run in 1------------\n");
         index_fill_front_n<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(2)) {
+        // printf("------------------run in 2------------\n");
         index_fill_front_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(3)) {
+        // printf("------------------run in 3------------\n");
         index_fill_tail_n<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(4)) {
+        // printf("------------------run in 4------------\n");
         index_fill_tail_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     }
 #endif

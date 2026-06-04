@@ -18,6 +18,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "index_fill_base.h"
+#include <type_traits>
 
 namespace IndexFillNS {
 using namespace AscendC;
@@ -31,94 +32,174 @@ public:
   __aicore__ inline void Process() {
     this->ExecIndicesTask();
     this->ReadValue();
-    this->pUbLength = this->N <= N_LIMIT? P_UB_LENGTH_MIN : P_UB_LENGTH_MAX; // pUbLength > N
-    this->pBlockLength = this->pUbLength / this->N; // 一次性可处理pBlockLength行
     TailAxisP();
   }
 
   __aicore__ inline void TailAxisP() {
+    uint32_t qCount = (sizeof(T) == 8) ? 2 : 1;
+    
+    // 控制 P 的大小，为 8B/1B 操作腾出充足 UB 空间，避免 OOM
+    if constexpr (sizeof(T) == 8) {
+        this->pUbLength = 4096;
+    } else {
+        this->pUbLength = this->N <= N_LIMIT ? P_UB_LENGTH_MIN : P_UB_LENGTH_MAX;
+    }
+    
+    this->pBlockLength = this->pUbLength / this->N;
+    if (this->pBlockLength == 0) this->pBlockLength = 1;
+
+    // 【核心修复点】按最大对齐余量分配 UB，彻底杜绝 Vector 指令尾部越界踩踏
+    uint32_t alignedMaxNums = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
+
+    this->compareMaskStart = 0;
+    uint64_t compareMaskSize = this->AlignedToTarget(alignedMaxNums * qCount * sizeof(uint8_t), COMPARE_ALIGNED);
+    compareMaskSize = (compareMaskSize == 0 ? COMPARE_ALIGNED : compareMaskSize);
+    
+    this->valueTensorStart = this->compareMaskStart + compareMaskSize;
+    uint64_t valueTensorSize = (sizeof(T) == 8) ? this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED) : 0;
+    
+    this->xLocalHalfStart = this->valueTensorStart + valueTensorSize;
+    uint64_t xLocalHalfSize = (sizeof(T) == 1) ? this->AlignedToTarget(alignedMaxNums * sizeof(half), COMPARE_ALIGNED) : 0;
+    
+    this->xLocalStart = this->xLocalHalfStart + xLocalHalfSize;
+    uint64_t xLocalSize = this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED);
+    
+    // InitSelect 使用的临时区域
+    uint64_t tempOffset = this->xLocalStart + xLocalSize;
+    this->wsPNLocalStart = tempOffset;
+    uint64_t wsPNSize = this->AlignedToTarget(alignedMaxNums * qCount * sizeof(half), COMPARE_ALIGNED);
+    
+    this->wsLocalStart = this->wsPNLocalStart + wsPNSize;
+    // wsLocal 只需要装载 N 个数据，预留适当对齐空间即可
+    uint64_t wsLocalSize = this->AlignedToTarget(this->N * sizeof(half), COMPARE_ALIGNED);
+
     uint64_t corePStart = 0;
     uint64_t corePNums = 0;
     this->SliceP(corePStart, corePNums);
-    InitSelect(corePNums); // frontCorePNums
+    
+    InitSelect(corePNums);
 
     uint64_t pBlocks = corePNums / this->pBlockLength;
     uint64_t leftP = corePNums - pBlocks * this->pBlockLength;
+    
+    this->xLocal = this->allUbLocal[this->xLocalStart].template ReinterpretCast<T>();
+    
     for (uint64_t i = 0; i <= pBlocks; i++) {
         if (i == pBlocks && leftP == 0) {
             break;
         }
-        // UB布局：compareMaskLocal, xLocal
         uint64_t pNums = (i == pBlocks ? leftP : this->pBlockLength);
-        // 搬入x
+        
         uint64_t gmStartInt8 = (corePStart * this->N + i * this->pBlockLength * this->N) * sizeof(T);
-        uint64_t ubStartInt8 = this->AlignedToTarget(this->pBlockLength * this->N, INT8_ALIGNED_NUM);
-        ubStartInt8 = (ubStartInt8 == 0 ? COMPARE_ALIGNED : ubStartInt8);
-        uint64_t mteNumsInt8 = pNums * this->N  * sizeof(T);
-        this->CopyIn(this->xGm, gmStartInt8, ubStartInt8, mteNumsInt8);
+        uint64_t mteNumsInt8 = pNums * this->N * sizeof(T);
+        
+        // 搬入x (会自动处理非对齐边界并用 0 pad)
+        this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE2_S();
-        // 替换为value
-        this->xLocal = this->allUbLocal[ubStartInt8].template ReinterpretCast<T>();
-        Select(this->xLocal, this->compareMaskLocal, this->xLocal, this->value,
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, pNums * this->N);
-        this->PIPE_V_S();
-        // 搬出xLocal
-        this->CopyOut(this->yGm, gmStartInt8, ubStartInt8, mteNumsInt8);
+        
+        // 分支处理，匹配不同数据宽度
+        if constexpr (sizeof(T) == 1) {
+            uint32_t alignedOrigNums = this->AlignedToTarget(pNums * this->N, COMPARE_ALIGNED);
+            auto xLocalHalf = this->allUbLocal[this->xLocalHalfStart].template ReinterpretCast<half>();
+            Cast(xLocalHalf, this->xLocal, RoundMode::CAST_NONE, alignedOrigNums);
+            this->PIPE_V_S();
+            Select(xLocalHalf, this->compareMaskLocal, xLocalHalf, static_cast<half>(this->value), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedOrigNums);
+            this->PIPE_V_S();
+            Cast(this->xLocal, xLocalHalf, RoundMode::CAST_NONE, alignedOrigNums);
+            this->PIPE_V_S();
+        } else if constexpr (sizeof(T) == 8) {
+            uint32_t alignedQCount = this->AlignedToTarget(pNums * this->N * 2, COMPARE_ALIGNED);
+            auto xLocalFloat = this->xLocal.template ReinterpretCast<float>();
+            auto valueFloat = this->valueTensorLocal.template ReinterpretCast<float>();
+            Select(xLocalFloat, this->compareMaskLocal, xLocalFloat, valueFloat, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedQCount);
+            this->PIPE_V_S();
+        } else {
+            uint32_t alignedOrigNums = this->AlignedToTarget(pNums * this->N, COMPARE_ALIGNED);
+            Select(this->xLocal, this->compareMaskLocal, this->xLocal, this->value, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedOrigNums);
+            this->PIPE_V_S();
+        }
+        
+        // 搬出xLocal (仅写回真实所需数据，不会写回 pad)
+        this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE3_S();
     }
   }
 
   __aicore__ inline void InitSelect(uint64_t corePNums) {
-    // 标记Tensor复制pBlockLength份即可。[1, this->N] -> [pBlockLength, this->N]
-    // UB划分：compareMaskLocal, wsPNLocal[], wsLocal, tempLocal
-    uint64_t wsPNLocalStart = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
-    wsPNLocalStart = (wsPNLocalStart == 0 ? COMPARE_ALIGNED : wsPNLocalStart);
-    uint64_t wsLocalStart = wsPNLocalStart +
-                            this->AlignedToTarget(this->pBlockLength * this->N * sizeof(half), INT8_ALIGNED_NUM);
-    uint64_t tempLocalStart = wsLocalStart +
-                              this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
-    this->compareMaskLocal = this->allUbLocal;
-    auto wsPNLocal = this->allUbLocal[wsPNLocalStart].template ReinterpretCast<half>();
-    this->wsLocal = this->allUbLocal[wsLocalStart].template ReinterpretCast<half>();
-    auto tempLocal = this->allUbLocal[tempLocalStart];
-
-    // 搬入wsLocal
+    this->compareMaskLocal = this->allUbLocal[this->compareMaskStart].template ReinterpretCast<uint8_t>();
+    auto wsPNLocal = this->allUbLocal[this->wsPNLocalStart].template ReinterpretCast<half>();
+    this->wsLocal = this->allUbLocal[this->wsLocalStart].template ReinterpretCast<half>();
+    
+    uint32_t qCount = (sizeof(T) == 8) ? 2 : 1;
+    
+    // 1. 搬入最初始的 wsLocal
     this->CopyInWsGm(0, this->wsLocal, this->N);
     this->PIPE_MTE2_S();
-    // 搬出wsLocal 16次
-    for (uint32_t i = 0; i < HALF_ALIGNED_NUM; i++) {
-      DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(half)), 0, 0, 0};
-      DataCopyPad(this->repeatGm[i * this->N], this->wsLocal, copyParams);
-      this->PIPE_MTE3_S();
-    }
     
-    uint64_t mteTimes = this->pBlockLength / HALF_ALIGNED_NUM;
-    uint64_t leftP = this->pBlockLength - mteTimes * HALF_ALIGNED_NUM;
-    if (corePNums * this->N < this->pBlockLength) {
-      mteTimes = corePNums * this->N / HALF_ALIGNED_NUM;
-      leftP = corePNums * this->N - mteTimes * HALF_ALIGNED_NUM;
+    uint32_t totalElements = this->pBlockLength * this->N * qCount;
+    uint32_t alignedElements = this->AlignedToTarget(totalElements, COMPARE_ALIGNED);
+
+    // 清理整个 aligned 区域以防脏数据带来掩码错乱
+    Duplicate(wsPNLocal, static_cast<half>(0), alignedElements);
+    this->PIPE_V_S();
+
+    // 2. 【核心修复点】用极速标量双重循环做展开，彻底杜绝多核同时写 Global Mem (repeatGm) 引发的竞态写崩溃！
+    if constexpr (sizeof(T) == 8) {
+        // 8B 顺势复制两份，规避复杂的 Gather 失效隐患
+        for (uint32_t i = 0; i < this->pBlockLength; i++) {
+            for (uint32_t j = 0; j < this->N; j++) {
+                half val = this->wsLocal.GetValue(j);
+                wsPNLocal.SetValue(i * this->N * 2 + j * 2, val);
+                wsPNLocal.SetValue(i * this->N * 2 + j * 2 + 1, val);
+            }
+        }
+    } else {
+        for (uint32_t i = 0; i < this->pBlockLength; i++) {
+            for (uint32_t j = 0; j < this->N; j++) {
+                wsPNLocal.SetValue(i * this->N + j, this->wsLocal.GetValue(j));
+            }
+        }
     }
 
-    for (uint64_t i = 0; i <= mteTimes; i++) {
-      if (i == mteTimes && leftP == 0) {
-        break;
-      }
-      uint64_t mteLength = (i == mteTimes ? leftP * this->N : HALF_ALIGNED_NUM * this->N);
-      DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
-      DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
-      DataCopyPad(wsPNLocal[i * HALF_ALIGNED_NUM * this->N], this->repeatGm, copyParams, padParams);
-      this->PIPE_MTE2_S();
-    }
-    // compare出mask
-    uint64_t compareNums = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
-    CompareScalar(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
+    // 3. Compare 转换成 mask 
+    CompareScalar(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, alignedElements);
     this->PIPE_V_S();
+    
+    // 4. 如果是 8B，利用剩余空间预构造 valueTensor 广播
+    if constexpr (sizeof(T) == 8) {
+        this->valueTensorLocal = this->allUbLocal[this->valueTensorStart].template ReinterpretCast<T>();
+        uint32_t alignedTotalElements = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
+        
+        for (uint32_t i = 0; i < INT8_ALIGNED_NUM; i++) {
+            this->valueTensorLocal.SetValue(i, this->value);
+        }
+        
+        auto valFloat = this->valueTensorLocal.template ReinterpretCast<float>();
+        uint32_t totalFloats = alignedTotalElements * 2;
+        uint32_t baseFloats = INT8_ALIGNED_NUM * 2;
+        
+        for (uint32_t i = baseFloats; i < totalFloats; i *= 2) {
+            uint32_t copyLen = (i * 2 > totalFloats) ? (totalFloats - i) : i;
+            DataCopy(valFloat[i], valFloat[0], copyLen);
+            PipeBarrier<PIPE_V>();
+        }
+        this->PIPE_V_S();
+    }
   }
 
 protected:
    LocalTensor<uint8_t> compareMaskLocal;
+   LocalTensor<T> valueTensorLocal;
+   
    uint64_t pUbLength = 0;
    uint64_t pBlockLength = 0;
+   
+   uint64_t compareMaskStart = 0;
+   uint64_t valueTensorStart = 0;
+   uint64_t xLocalHalfStart = 0;
+   uint64_t xLocalStart = 0;
+   uint64_t wsPNLocalStart = 0;
+   uint64_t wsLocalStart = 0;
 };
 
 template <typename T, typename U>
@@ -130,6 +211,14 @@ __aicore__ void index_fill_tail_p(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_
         op.Process();
     } else if (sizeof(T) == sizeof(float)) {
         IndexFillTailP<float, U> op;
+        op.Init(x, indices, value, y, workspace, tiling, tilingData, tPipe);
+        op.Process();
+    } else if (sizeof(T) == sizeof(int8_t)) {
+        IndexFillTailP<int8_t, U> op;
+        op.Init(x, indices, value, y, workspace, tiling, tilingData, tPipe);
+        op.Process();
+    } else if (sizeof(T) == sizeof(int64_t)) {
+        IndexFillTailP<int64_t, U> op;
         op.Init(x, indices, value, y, workspace, tiling, tilingData, tPipe);
         op.Process();
     }
