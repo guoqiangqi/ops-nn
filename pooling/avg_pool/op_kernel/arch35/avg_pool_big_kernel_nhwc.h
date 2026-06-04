@@ -22,6 +22,211 @@ namespace AvgPool
 {
 using namespace AscendC;
 
+template <typename T>
+__simd_callee__ inline void ComputeSumVf(__local_mem__ T* xLocalAddr, __local_mem__ float* sumLocalAddr,
+    uint16_t repeatTimes, uint32_t dataCount)
+{
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    MicroAPI::RegTensor<T> in;
+    MicroAPI::RegTensor<float> inFp32;
+    MicroAPI::RegTensor<float> sum;
+    MicroAPI::MaskReg mask;
+    uint32_t num = dataCount;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        mask = MicroAPI::UpdateMask<float>(num);
+        auto sumReg = MicroAPI::CreateAddrReg<float>(i, static_cast<uint16_t>(repeatElm));
+        auto srcReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(repeatElm));
+        MicroAPI::DataCopy(in, xLocalAddr, srcReg);
+        MicroAPI::DataCopy(sum, sumLocalAddr, sumReg);
+        MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
+        MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, mask);
+        MicroAPI::Add(sum, inFp32, sum, mask);
+        MicroAPI::DataCopy(sumLocalAddr, sum, sumReg, mask);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void InitOutDupClearVf(__local_mem__ T* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<T>(addr, num, repeatTimes);
+}
+
+__simd_callee__ inline void InitOutDupClearFp32Vf(__local_mem__ float* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<float>(addr, num, repeatTimes);
+}
+
+template <typename T, bool MERGE, bool IS_LAST_LOOP>
+__simd_callee__ inline void ComputeSingleNormVf(__local_mem__ T* xLocalAddr, __local_mem__ T* dstLocalAddr,
+    uint16_t repeatTimes, uint32_t num, uint32_t channelStride, uint16_t loopNum, uint32_t padNum,
+    uint32_t dataCount, float mulsFactor)
+{
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    MicroAPI::RegTensor<T> vd0;
+    MicroAPI::RegTensor<T> res;
+    AscendC::MicroAPI::UnalignReg u0;
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+    uint32_t sregChannel = num;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(sregChannel);
+        auto srcAddr = xLocalAddr + i * repeatElm;
+        auto dstAddr = dstLocalAddr + i * repeatElm;
+        DuplicateReg<T>(res, maskAll);
+        for (uint16_t j = 0; j < loopNum; j++) {
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
+            MicroAPI::DataCopy(vd0, srcAddr, offset);
+            MicroAPI::Add(res, vd0, res, p0);
+        }
+        if constexpr (MERGE) {
+            MergeAvgParaRes<T>(res, dstAddr, repeatElm);
+        }
+        if constexpr (IS_LAST_LOOP) {
+            MicroAPI::Muls(res, res, mulsFactor, p0);
+        }
+        MicroAPI::DataCopyUnAlign(dstAddr, res, u0, repeatElm);
+        MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+    }
+    DuplicateValue<T>(dstLocalAddr, padNum, dataCount);
+}
+
+template <typename T, bool MERGE, bool IS_LAST_LOOP>
+__simd_callee__ inline void ComputeSingleNormNotFp32Vf(__local_mem__ T* xLocalAddr,
+    __local_mem__ float* sumLocalAddr, __local_mem__ T* dstLocalAddr,
+    uint16_t repeatTimes, uint32_t num, uint32_t channelStride, uint16_t loopNum, uint32_t padNum,
+    uint32_t dataCount, float mulsFactor)
+{
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    MicroAPI::RegTensor<T> in;
+    MicroAPI::RegTensor<float> inFp32;
+    MicroAPI::RegTensor<float> resFp32;
+    MicroAPI::UnalignReg u0;
+    uint32_t sregChannel = num;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(sregChannel);
+        auto srcAddr = xLocalAddr + i * repeatElm;
+        auto sumAddr = sumLocalAddr + i * repeatElm;
+        auto dstAddr = dstLocalAddr + i * repeatElm;
+        MicroAPI::Duplicate(resFp32, 0);
+        for (uint16_t j = 0; j < loopNum; j++) {
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
+            MicroAPI::DataCopy(in, srcAddr, offset);
+            MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
+            MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, p0);
+            MicroAPI::Add(resFp32, inFp32, resFp32, p0);
+        }
+        if constexpr (MERGE) {
+            MergeAvgParaRes<float>(resFp32, sumAddr, repeatElm);
+        }
+        if constexpr (!IS_LAST_LOOP) {
+            MicroAPI::DataCopyUnAlign(sumAddr, resFp32, u0, repeatElm);
+            MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
+        } else {
+            MicroAPI::Muls(resFp32, resFp32, mulsFactor, p0);
+            MicroAPI::Cast<T, float, castTraitFp322T>(in, resFp32, p0);
+            MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
+            MicroAPI::DataCopyUnAlign(dstAddr, in, u0, repeatElm);
+            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+        }
+    }
+    DuplicateValue<float>(sumLocalAddr, padNum, dataCount);
+}
+
+template <typename T, bool MERGE, bool IS_LAST_LOOP>
+__simd_callee__ inline void ComputeSingleGatherNotFp32Vf(__local_mem__ T* xLocalAddr,
+    __local_mem__ T* dstLocalAddr, __local_mem__ float* sumLocalAddr,
+    uint16_t repeatTimes, uint16_t tailLoop, uint32_t channelNum, uint32_t channelStride, uint16_t loopNum,
+    float mulsFactor)
+{
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    MicroAPI::RegTensor<float> res;
+    MicroAPI::RegTensor<T> in;
+    MicroAPI::RegTensor<float> inFp32;
+    MicroAPI::RegTensor<uint16_t> v0;
+    AscendC::MicroAPI::UnalignReg u0;
+    MicroAPI::Arange((MicroAPI::RegTensor<int16_t>&)v0, 0);
+    uint32_t tailSreg = tailLoop;
+    uint32_t mainSreg = repeatElm;
+    uint32_t tailLen = tailLoop;
+    uint32_t mainLen = repeatElm;
+    MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tailSreg);
+    MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(mainSreg);
+    MicroAPI::MaskReg maskFp32 = MicroAPI::UpdateMask<float>(mainLen);
+    MicroAPI::MaskReg tailMaskFp32 = MicroAPI::UpdateMask<float>(tailLen);
+    MicroAPI::Muls(v0, v0, channelNum, pMain);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        auto srcAddr = xLocalAddr + i;
+        auto dstAddr = dstLocalAddr + i;
+        auto sumAddr = sumLocalAddr + i;
+        MicroAPI::Duplicate(res, 0);
+        for (uint16_t j = 0; j < repeatTimes; j++) {
+            MicroAPI::DataCopyGather(in, srcAddr + j * channelStride, v0, pMain);
+            MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
+            MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, maskFp32);
+            MicroAPI::Add(res, inFp32, res, maskFp32);
+        }
+        MicroAPI::RegTensor<float> tmp;
+        MicroAPI::DataCopyGather(in, srcAddr + repeatTimes * channelStride, v0, pTail);
+        MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
+        MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, tailMaskFp32);
+        MicroAPI::Add(tmp, inFp32, res, tailMaskFp32);
+        MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(res, tmp, tailMaskFp32);
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::ReduceSum(res, res, maskAll);
+        if constexpr (MERGE) {
+            MergeSumRes<float>(res, sumAddr, 0);
+        }
+        if constexpr (!IS_LAST_LOOP) {
+            MicroAPI::DataCopyUnAlign(sumAddr, res, u0, 1);
+            MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
+        } else {
+            MicroAPI::Muls(res, res, mulsFactor, maskAll);
+            MicroAPI::Cast<T, float, castTraitFp322T>(in, res, maskAll);
+            MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
+            MicroAPI::DataCopyUnAlign(dstAddr, in, u0, 1);
+            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+        }
+    }
+}
+
+template <typename T, bool MERGE, bool IS_LAST_LOOP>
+__simd_callee__ inline void ComputeSingleGatherVf(__local_mem__ T* xLocalAddr, __local_mem__ T* dstLocalAddr,
+    uint16_t repeatTimes, uint16_t tailLoop, uint32_t channelNum, uint32_t channelStride, uint16_t loopNum,
+    float mulsFactor)
+{
+    using U = typename IndexTypeGet<T>::type;
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    using regType = typename VciTypeGet<U>::type;
+    MicroAPI::RegTensor<T> res;
+    MicroAPI::RegTensor<U> v0;
+    AscendC::MicroAPI::UnalignReg u0;
+    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
+    uint32_t tailSreg = tailLoop;
+    uint32_t mainSreg = repeatElm;
+    MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailSreg);
+    MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<U>(mainSreg);
+    MicroAPI::MaskReg maskAllForT = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Muls(v0, v0, channelNum, pMain);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        auto srcAddr = xLocalAddr + i;
+        auto dstAddr = dstLocalAddr + i;
+        DuplicateReg<T>(res, maskAllForT);
+        for (uint16_t j = 0; j < repeatTimes; j++) {
+            SumWithGather<false>(res, srcAddr + j * channelStride, v0, pMain);
+        }
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+        SumWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
+        MicroAPI::ReduceSum(res, res, maskAll);
+        if constexpr (MERGE) {
+            MergeSumRes<T>(res, dstAddr, 0);
+        }
+        if constexpr (IS_LAST_LOOP) {
+            MicroAPI::Muls(res, res, mulsFactor, maskAll);
+        }
+        MicroAPI::DataCopyUnAlign(dstAddr, res, u0, 1);
+        MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+    }
+}
+
 static constexpr int32_t NO_SPLIT_KERNEL = 0;
 static constexpr int32_t SPLIT_KERNEL_H = 1;
 static constexpr int32_t SPLIT_KERNEL_W = 2;
@@ -385,26 +590,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSum(LocalTensor<T>& xLoca
     __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = static_cast<uint16_t>(ops::Ceil(dataCount, static_cast<int64_t>(repeatElm)));
-    uint32_t len = dataCount;
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> in;
-        MicroAPI::RegTensor<float> inFp32;
-        MicroAPI::RegTensor<float> sum;
-        MicroAPI::MaskReg mask;
-        uint32_t num = len;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            mask = MicroAPI::UpdateMask<float>(num);
-            auto sumReg = MicroAPI::CreateAddrReg<float>(i, static_cast<uint16_t>(repeatElm));
-            auto srcReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(repeatElm));
-            MicroAPI::DataCopy(in, xLocalAddr, srcReg);
-            MicroAPI::DataCopy(sum, sumLocalAddr, sumReg);
-            MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
-            MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, mask);
-            MicroAPI::Add(sum, inFp32, sum, mask);
-            MicroAPI::DataCopy(sumLocalAddr, sum, sumReg, mask);
-        }
-    }
+    ComputeSumVf<T>(xLocalAddr, sumLocalAddr, repeatTimes, dataCount);
 }
 
 template <typename T>
@@ -474,10 +660,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<T>(addr, num, repeatTimes);
-        }
+        InitOutDupClearVf<T>(addr, num, repeatTimes);
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
         __local_mem__ float* dstAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
@@ -485,10 +668,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __local_mem__ float* addr = (__local_mem__ float*)dstAddr;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<float>(addr, num, repeatTimes);
-        }
+        InitOutDupClearFp32Vf(addr, num, repeatTimes);
     }
 }
 
@@ -507,35 +687,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
     uint16_t loopNum = loop;
     uint32_t padNum = tilingData_->onceOutNum > 1 ? repeatTimes * repeatElm - dataCount : 0;
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> vd0;
-        MicroAPI::RegTensor<T> res;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-        uint32_t sregChannel = num;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(sregChannel);
-            auto srcAddr = xLocalAddr + i * repeatElm;
-            auto dstAddr = dstLocalAddr + i * repeatElm;
-            DuplicateReg<T>(res, maskAll);
-            for (uint16_t j = 0; j < loopNum; j++) {
-                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
-                MicroAPI::DataCopy(vd0, srcAddr, offset);
-                MicroAPI::Add(res, vd0, res, p0);
-            }
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeAvgParaRes<T>(res, dstAddr, repeatElm);
-            }
-            if constexpr (IS_LAST_LOOP) {
-                MicroAPI::Muls(res, res, mulsFactor_, p0);
-            }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, repeatElm);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
-        }
-        DuplicateValue<T>(dstLocalAddr, padNum, dataCount);
-    }
+    ComputeSingleNormVf<T, MERGE, IS_LAST_LOOP>(xLocalAddr, dstLocalAddr, repeatTimes, num, channelStride,
+        loopNum, padNum, dataCount, mulsFactor_);
     inputQue_.FreeTensor<T>(xLocal);
 }
 
@@ -556,43 +709,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
     uint16_t loopNum = loop;
     uint32_t padNum = tilingData_->onceOutNum > 1 ? repeatTimes * repeatElm - dataCount : 0;
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> in;
-        MicroAPI::RegTensor<float> inFp32;
-        MicroAPI::RegTensor<float> resFp32;
-        MicroAPI::UnalignReg u0;
-        uint32_t sregChannel = num;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(sregChannel);
-            auto srcAddr = xLocalAddr + i * repeatElm;
-            auto sumAddr = sumLocalAddr + i * repeatElm;
-            auto dstAddr = dstLocalAddr + i * repeatElm;
-            MicroAPI::Duplicate(resFp32, 0);
-            for (uint16_t j = 0; j < loopNum; j++) {
-                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
-                MicroAPI::DataCopy(in, srcAddr, offset);
-                MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
-                MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, p0);
-                MicroAPI::Add(resFp32, inFp32, resFp32, p0);
-            }
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeAvgParaRes<float>(resFp32, sumAddr, repeatElm);
-            }
-            if constexpr (!IS_LAST_LOOP) {
-                MicroAPI::DataCopyUnAlign(sumAddr, resFp32, u0, repeatElm);
-                MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
-            } else {
-                MicroAPI::Muls(resFp32, resFp32, mulsFactor_, p0);
-                MicroAPI::Cast<T, float, castTraitFp322T>(in, resFp32, p0);
-                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
-                MicroAPI::DataCopyUnAlign(dstAddr, in, u0, repeatElm);
-                MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
-            }
-        }
-        DuplicateValue<float>(sumLocalAddr, padNum, dataCount);
-    }
+    ComputeSingleNormNotFp32Vf<T, MERGE, IS_LAST_LOOP>(xLocalAddr, sumLocalAddr, dstLocalAddr, repeatTimes,
+        num, channelStride, loopNum, padNum, dataCount, mulsFactor_);
     inputQue_.FreeTensor<T>(xLocal);
 }
 
@@ -613,58 +731,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
     uint32_t channelNum = dataCount;
     uint32_t channelStride = dataCount * repeatElm;
     uint16_t loopNum = dataCount;
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> res;
-        MicroAPI::RegTensor<T> in;
-        MicroAPI::RegTensor<float> inFp32;
-        MicroAPI::RegTensor<uint16_t> v0;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::Arange((MicroAPI::RegTensor<int16_t>&)v0, 0);
-        uint32_t tailSreg = tailLoop;
-        uint32_t mainSreg = repeatElm;
-        uint32_t tailLen = tailLoop;
-        uint32_t mainLen = repeatElm;
-        MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tailSreg);
-        MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(mainSreg);
-        MicroAPI::MaskReg maskFp32 = MicroAPI::UpdateMask<float>(mainLen);
-        MicroAPI::MaskReg tailMaskFp32 = MicroAPI::UpdateMask<float>(tailLen);
-        MicroAPI::Muls(v0, v0, channelNum, pMain);
-        for (uint16_t i = 0; i < loopNum; i++) {
-            auto srcAddr = xLocalAddr + i;
-            auto dstAddr = dstLocalAddr + i;
-            auto sumAddr = sumLocalAddr + i;
-            MicroAPI::Duplicate(res, 0);
-            for (uint16_t j = 0; j < repeatTimes; j++) {
-                MicroAPI::DataCopyGather(in, srcAddr + j * channelStride, v0, pMain);
-                MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
-                MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, maskFp32);
-                MicroAPI::Add(res, inFp32, res, maskFp32);
-            }
-            MicroAPI::RegTensor<float> tmp;
-            MicroAPI::DataCopyGather(in, srcAddr + repeatTimes * channelStride, v0, pTail);
-            MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
-            MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, tailMaskFp32);
-            MicroAPI::Add(tmp, inFp32, res, tailMaskFp32);
-            MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(res, tmp, tailMaskFp32);
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::ReduceSum(res, res, maskAll);
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeSumRes<float>(res, sumAddr, 0);
-            }
-            if constexpr (!IS_LAST_LOOP) {
-                MicroAPI::DataCopyUnAlign(sumAddr, res, u0, 1);
-                MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
-            } else {
-                MicroAPI::Muls(res, res, mulsFactor_, maskAll);
-                MicroAPI::Cast<T, float, castTraitFp322T>(in, res, maskAll);
-                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
-                MicroAPI::DataCopyUnAlign(dstAddr, in, u0, 1);
-                MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
-            }
-        }
-    }
+    ComputeSingleGatherNotFp32Vf<T, MERGE, IS_LAST_LOOP>(xLocalAddr, dstLocalAddr, sumLocalAddr, repeatTimes,
+        tailLoop, channelNum, channelStride, loopNum, mulsFactor_);
     inputQue_.FreeTensor<T>(xLocal);
 }
 
@@ -684,40 +752,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
     uint32_t channelNum = dataCount;
     uint32_t channelStride = dataCount * repeatElm;
     uint16_t loopNum = dataCount;
-    __VEC_SCOPE__
-    {
-        using regType = typename VciTypeGet<U>::type;
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::RegTensor<U> v0;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
-        uint32_t tailSreg = tailLoop;
-        uint32_t mainSreg = repeatElm;
-        MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailSreg);
-        MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<U>(mainSreg);
-        MicroAPI::MaskReg maskAllForT = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Muls(v0, v0, channelNum, pMain);
-        for (uint16_t i = 0; i < loopNum; i++) {
-            auto srcAddr = xLocalAddr + i;
-            auto dstAddr = dstLocalAddr + i;
-            DuplicateReg<T>(res, maskAllForT);
-            for (uint16_t j = 0; j < repeatTimes; j++) {
-                SumWithGather<false>(res, srcAddr + j * channelStride, v0, pMain);
-            }
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-            SumWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
-            MicroAPI::ReduceSum(res, res, maskAll);
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeSumRes<T>(res, dstAddr, 0);
-            }
-            if constexpr (IS_LAST_LOOP) {
-                MicroAPI::Muls(res, res, mulsFactor_, maskAll);
-            }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, 1);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
-        }
-    }
+    ComputeSingleGatherVf<T, MERGE, IS_LAST_LOOP>(xLocalAddr, dstLocalAddr, repeatTimes, tailLoop, channelNum,
+        channelStride, loopNum, mulsFactor_);
     inputQue_.FreeTensor<T>(xLocal);
 }
 
