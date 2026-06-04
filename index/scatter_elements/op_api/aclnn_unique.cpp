@@ -95,10 +95,6 @@ static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND_RE
 bool SupportAicore4Unique(const aclTensor* self) {
     OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore Unique only support arch 3510."),
              return false);
-
-    size_t dimNums = self->GetStorageShape().GetDimNum();
-    OP_LOGW("DimNums of self is %zu", dimNums);
-    OP_CHECK(dimNums == 1, OP_LOGW("Aicore Unique only support 1D input."), return false);
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE),
              OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
     return true;
