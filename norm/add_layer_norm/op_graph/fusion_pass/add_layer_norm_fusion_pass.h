@@ -16,14 +16,13 @@ namespace ops {
 using namespace ge;
 using namespace fusion;
 
-class __attribute__((visibility("default"))) AddLayerNormFusionPass : public PatternFusionPassV2 {
+class __attribute__((visibility("default"))) AddLayerNormFusionPass : public PatternFusionPass {
 protected:
     std::vector<PatternUniqPtr> Patterns() override;
 
-    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result,
-                                           CustomPassContext &pass_context) override;
+    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
 
-    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result, CustomPassContext &pass_context) override;
+    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 };
 } //namespace ops
 #endif // NN_ADD_LAYER_NORM_FUSION_PASS_H
