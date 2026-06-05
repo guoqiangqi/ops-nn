@@ -178,3 +178,90 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_ndhwc)
     auto output2_desc = test_op.GetOutputDesc(2);
     EXPECT_EQ(output2_desc.GetShape().GetDims(), expected_output1_shape);
 }
+
+TEST_F(BatchNormGradV3Test, batchnorm_infer_dtype_fp32)
+{
+    using namespace ge;
+    auto input_x_shape = vector<int64_t>({1, 64, 128, 128});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{1, 1}, {64, 64}, {128, 128}, {128, 128}};
+    auto input_x_dtype = DT_FLOAT;
+    auto input_weight_shape = vector<int64_t>({64});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_weight = {{64, 64}};
+    auto input_weight_dtype = DT_FLOAT;
+
+    auto test_op = op::BatchNormGradV3("BatchNormGradV3");
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_var, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_rstd, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+
+    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(test_op.GetOutputDesc(0).GetDataType(), DT_FLOAT);
+    EXPECT_EQ(test_op.GetOutputDesc(1).GetDataType(), DT_FLOAT);
+    EXPECT_EQ(test_op.GetOutputDesc(2).GetDataType(), DT_FLOAT);
+}
+
+TEST_F(BatchNormGradV3Test, batchnorm_infer_dtype_fp16)
+{
+    using namespace ge;
+    auto input_x_shape = vector<int64_t>({1, 64, 128, 128});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{1, 1}, {64, 64}, {128, 128}, {128, 128}};
+    auto input_x_dtype = DT_FLOAT16;
+    auto input_weight_shape = vector<int64_t>({64});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_weight = {{64, 64}};
+    auto input_weight_dtype = DT_FLOAT16;
+
+    auto test_op = op::BatchNormGradV3("BatchNormGradV3");
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_var, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_rstd, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+
+    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(test_op.GetOutputDesc(0).GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(test_op.GetOutputDesc(1).GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(test_op.GetOutputDesc(2).GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(BatchNormGradV3Test, batchnorm_infer_dtype_bf16)
+{
+    using namespace ge;
+    auto input_x_shape = vector<int64_t>({1, 64, 128, 128});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{1, 1}, {64, 64}, {128, 128}, {128, 128}};
+    auto input_x_dtype = DT_BF16;
+    auto input_weight_shape = vector<int64_t>({64});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_weight = {{64, 64}};
+    auto input_weight_dtype = DT_BF16;
+
+    auto test_op = op::BatchNormGradV3("BatchNormGradV3");
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, running_var, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_mean, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+    TENSOR_INPUT_WITH_SHAPE(
+        test_op, save_rstd, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
+
+    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(test_op.GetOutputDesc(0).GetDataType(), DT_BF16);
+    EXPECT_EQ(test_op.GetOutputDesc(1).GetDataType(), DT_BF16);
+    EXPECT_EQ(test_op.GetOutputDesc(2).GetDataType(), DT_BF16);
+}
