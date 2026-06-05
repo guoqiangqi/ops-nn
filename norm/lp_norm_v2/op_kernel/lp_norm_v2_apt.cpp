@@ -18,9 +18,9 @@
 #include "arch35/lp_norm_v2_tiling_key.h"
 #include "arch35/lp_norm_v2_tiling_struct.h"
 
-using namespace ReduceOpTmpl;
 using namespace AscendC;
 using namespace LpNormV2;
+using namespace ReduceOpTmpl;
 
 template <typename Dtype>
 struct GetPromoteType {
