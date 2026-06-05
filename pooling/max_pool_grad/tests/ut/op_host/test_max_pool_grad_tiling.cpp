@@ -34,15 +34,9 @@ struct MaxPoolGradWithArgmaxCompileInfo {
 
 class MaxPoolGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolGradTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTilingTestCase(
@@ -196,6 +190,102 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_grad_shape_mismatch)
         ge::GRAPH_FAILED);
 }
 
+// --- new failure cases for error message coverage ---
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_ksize_non_1_nchw)
+{
+    // ksize[0] or ksize[1] must be 1 for NCHW
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {2, 2, 2, 2}, {1, 2, 2, 1}, "VALID", "NCHW", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_strides_non_1_nchw)
+{
+    // strides[0] or strides[1] must be 1 for NCHW
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {1, 2, 2, 1}, {2, 2, 2, 2}, "VALID", "NCHW", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_ksize_negative)
+{
+    // ksize vector contains a negative value
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {1, -2, -2, 1}, {1, 2, 2, 1}, "VALID", "NCHW", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_strides_negative)
+{
+    // strides vector contains a negative value
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {1, 2, 2, 1}, {1, -2, -2, 1}, "VALID", "NCHW", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_ksize_dim_num)
+{
+    // ksize list size != 4
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {2, 2}, {1, 2, 2, 1}, "VALID", "NCHW", ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_strides_dim_num)
+{
+    // strides list size != 4
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {1, 2, 2, 1}, {2, 2}, "VALID", "NCHW", ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_pad_gte_kernel)
+{
+    // pad >= kernel (forced by SAME mode with large kernel) - triggers OP_LOGE_FOR_INVALID_VALUE_WITH_REASON
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape yShape = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {1, 8, 8, 1}, {1, 8, 8, 1}, "VALID", "NCHW", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_fail_format_nhwc)
+{
+    // NHWC format with invalid N,C ksize → triggers CheckKSizeStridesForNhwc error
+    gert::StorageShape x1Shape = {{1, 4, 4, 1}, {1, 4, 4, 1}};
+    gert::StorageShape x2Shape = {{1, 2, 2, 1}, {1, 2, 2, 1}};
+    gert::StorageShape gradShape = {{1, 2, 2, 1}, {1, 2, 2, 1}};
+    gert::StorageShape yShape = {{1, 4, 4, 1}, {1, 4, 4, 1}};
+    ExecuteTilingTestCase(
+        x1Shape, x2Shape, gradShape, yShape, {2, 2, 2, 2}, {1, 2, 2, 1}, "VALID", "NHWC", ge::DT_FLOAT,
+        ge::GRAPH_FAILED);
+}
+
 // ============================================================
 // Success cases
 // ============================================================
@@ -267,12 +357,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_fp16_valid_nchw_
     gert::StorageShape yShape = {{1, 4, 64, 64}, {1, 4, 64, 64}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 16, 16},
-        {1, 1, 16, 16},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 16, 16}, {1, 1, 16, 16}, "VALID", "NCHW", ge::DT_FLOAT16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -284,12 +369,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_bf16_valid_nchw_
     gert::StorageShape yShape = {{1, 4, 80, 80}, {1, 4, 80, 80}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 20, 20},
-        {1, 1, 10, 10},
-        "VALID",
-        "NCHW",
-        ge::DT_BF16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 20, 20}, {1, 1, 10, 10}, "VALID", "NCHW", ge::DT_BF16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -301,12 +381,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_bf16_same_nchw_k
     gert::StorageShape yShape = {{4, 4, 150, 3417}, {4, 4, 150, 3417}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 18, 10},
-        {1, 1, 10, 12},
-        "SAME",
-        "NCHW",
-        ge::DT_BF16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 18, 10}, {1, 1, 10, 12}, "SAME", "NCHW", ge::DT_BF16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -322,12 +397,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_valid_nch
     gert::StorageShape yShape = {{2, 16, 64, 128}, {2, 16, 64, 128}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 2, 2},
-        {1, 1, 2, 2},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }
 
@@ -339,12 +409,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_valid_nch
     gert::StorageShape yShape = {{1, 32, 35, 137}, {1, 32, 35, 137}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 3, 5},
-        {1, 1, 2, 4},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 3, 5}, {1, 1, 2, 4}, "VALID", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }
 
@@ -356,11 +421,6 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_same_nchw
     gert::StorageShape yShape = {{1, 24, 33, 65}, {1, 24, 33, 65}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 2, 2},
-        {1, 1, 2, 2},
-        "SAME",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }

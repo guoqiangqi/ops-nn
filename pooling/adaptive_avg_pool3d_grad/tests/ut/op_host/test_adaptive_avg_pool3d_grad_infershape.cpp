@@ -24,18 +24,11 @@
 using namespace ge;
 using namespace op;
 
-class AdaptiveAvgPool3DGradInferShapeTest : public testing::Test
-{
+class AdaptiveAvgPool3DGradInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdaptiveAvgPool3DGrad InferShape Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdaptiveAvgPool3DGrad InferShape Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdaptiveAvgPool3DGrad InferShape Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdaptiveAvgPool3DGrad InferShape Test TearDown" << std::endl; }
 };
 
 TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_test01)
@@ -51,9 +44,7 @@ TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs({
-                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}
-                      })
+                      .NodeAttrs({{"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}})
                       .InputShapes({&yGradShape, &xShape})
                       .OutputShapes({&xGradShape})
                       .Build();
@@ -76,9 +67,7 @@ TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs({
-                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}
-                      })
+                      .NodeAttrs({{"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}})
                       .InputShapes({&yGradShape, &xShape})
                       .OutputShapes({&xGradShape})
                       .Build();
@@ -86,4 +75,44 @@ TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Shape2String(*output), "[1, 1, 1, 1, 16777216]");
+}
+
+// --- new failure cases for error message coverage ---
+
+TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_fail_dtype_mismatch)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaptiveAvgPool3dGrad")->infer_datatype;
+
+    ge::DataType gradDtype = ge::DT_FLOAT;
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType outputRef = ge::DT_FLOAT16;
+    auto contextHolder = gert::InferDataTypeContextFaker()
+                             .NodeIoNum(2, 1)
+                             .IrInstanceNum({1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .InputDataTypes({&gradDtype, &xDtype})
+                             .OutputDataTypes({&outputRef})
+                             .Build();
+    EXPECT_EQ(inferDataTypeFunc(contextHolder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_fail_unsupported_dtype)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaptiveAvgPool3dGrad")->infer_datatype;
+
+    ge::DataType gradDtype = ge::DT_INT32;
+    ge::DataType xDtype = ge::DT_INT32;
+    ge::DataType outputRef = ge::DT_INT32;
+    auto contextHolder = gert::InferDataTypeContextFaker()
+                             .NodeIoNum(2, 1)
+                             .IrInstanceNum({1, 1})
+                             .NodeInputTd(0, ge::DT_INT32, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .NodeOutputTd(0, ge::DT_INT32, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                             .InputDataTypes({&gradDtype, &xDtype})
+                             .OutputDataTypes({&outputRef})
+                             .Build();
+    EXPECT_EQ(inferDataTypeFunc(contextHolder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
 }

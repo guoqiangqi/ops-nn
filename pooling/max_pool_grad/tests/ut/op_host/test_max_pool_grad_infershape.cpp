@@ -35,15 +35,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolGradInfer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradInferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradInferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolGradInferTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolGradInferTest TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fp32_valid_nchw)
@@ -222,6 +216,124 @@ TEST_F(MaxPoolGradInfer, max_pool_grad_inferdatatype_fp16)
         ASSERT_NE(context, nullptr);
         EXPECT_EQ(context->GetOutputDataType(0), output_ref);
     }
+}
+
+// --- new failure cases for error message coverage ---
+
+TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fail_ksize_len)
+{
+    // ksize list size != 4 → OP_LOGE_FOR_INVALID_LISTSIZE
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_shape;
+
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .InputShapes({&x1Shape, &x2Shape, &gradShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fail_strides_len)
+{
+    // strides list size != 4 → OP_LOGE_FOR_INVALID_LISTSIZE
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_shape;
+
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .InputShapes({&x1Shape, &x2Shape, &gradShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fail_padding)
+{
+    // padding != VALID and != SAME → OP_LOGE_FOR_INVALID_VALUE
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_shape;
+
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("INVALID")},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .InputShapes({&x1Shape, &x2Shape, &gradShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fail_format)
+{
+    // x format != ND/NCHW/NHWC → OP_LOGE_FOR_INVALID_FORMAT
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_shape;
+
+    gert::StorageShape x1Shape = {{1, 1, 4, 4}, {}};
+    gert::StorageShape x2Shape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape gradShape = {{1, 1, 2, 2}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NC1HWC0, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NC1HWC0, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_NC1HWC0, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NC1HWC0, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .InputShapes({&x1Shape, &x2Shape, &gradShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
 } // namespace
