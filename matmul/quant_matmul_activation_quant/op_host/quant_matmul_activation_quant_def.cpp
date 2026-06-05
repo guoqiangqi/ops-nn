@@ -58,7 +58,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);
         this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
-        this->Attr("activation_type").AttrType(OPTIONAL).String("");
+        this->Attr("activation_type").AttrType(OPTIONAL).String("gelu_tanh");
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(DEFAULT_SCALE_ALG);
