@@ -271,7 +271,8 @@ ge::graphStatus ScatterTiling::MergeDims() {
   int32_t tmpAbsAxis = axis < 0 ? oldDims + axis : axis;
 
   if (tmpAbsAxis < 0 || tmpAbsAxis >= oldDims) {
-      OP_LOGE_FOR_INVALID_ATTR(context_->GetNodeName(), "axis", "0", "non-zero");
+      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::tostring(tmpAbsAxis).c_str(),
+      "The value of axis must less than the shape dims of data");
     return ge::GRAPH_FAILED;
   }
 
@@ -358,8 +359,6 @@ ge::graphStatus ScatterTiling::CheckShapes() {
           "when axis is -1, the 3th axis of updates must be equal to the same axis of x");
       return ge::GRAPH_FAILED;
     }
-  }
-    return ge::GRAPH_FAILED;
   }
   return ge::GRAPH_SUCCESS;
 }

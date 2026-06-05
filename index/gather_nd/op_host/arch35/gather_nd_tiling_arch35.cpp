@@ -177,7 +177,7 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo() {
   if (curXDimLen == 0) {
     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
         "0D",
-        "The shape dim of indices must be greater than 0");
+        "The shape dim of x must be greater than 0");
     return ge::GRAPH_FAILED;
   }
   for (int64_t i = 0; i < int64_t(rank_); i++) {

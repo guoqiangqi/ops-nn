@@ -352,6 +352,6 @@ __simd_callee__ inline void StoreUnAlignOneTensor(__local_mem__ T *&output, Micr
     }
 }
 
-} // namespace simdvf
+} // namespace simd_vf
 
 #endif  // OPS_BUILT_IN_OP_ASCENDC_LOAD_STORE_UTILS_H_

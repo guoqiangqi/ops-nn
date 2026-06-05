@@ -38,9 +38,9 @@ static bool CheckScatterNdTensorShape(const gert::TilingContext* context, const 
   OP_CHECK_IF(
       outputDims - indicesLastDim != updatesDims - indicesDims + 1,
       OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "{update, output}",
-          (std::to_string(outputDims) + ", " + std::to_string(updatesDims)).c_str(),
-          "The shape dim of {output} after the " + to_string(indicesLastDim).c_str() + "-th axis must be 
-          equal to the shape dim of {update} after the " std::to_string(indicesDims - 1).c_str() + "th axis"),
+          (std::to_string(outputDims).c_str() + ", " + std::to_string(updatesDims)).c_str(),
+          "The shape dim of output after the " + to_string(indicesLastDim).c_str() + "-th axis must be 
+          equal to the shape dim of update after the " + std::to_string(indicesDims - 1).c_str() + "th axis"),
       return false);
 
   for (int64_t i = 0; i < indicesDims - 1; i++) {
