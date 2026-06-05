@@ -48,10 +48,6 @@ static const int32_t REDUCE_AXIS_ONE = 1;
 // 实现与 Python math_isclose_impl 类似功能的函数
 static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol = 0.0f)
 {
-    if (a == b) {
-        return true;
-    }
-
     if (std::isinf(a) || std::isinf(b)) {
         return false;
     }
