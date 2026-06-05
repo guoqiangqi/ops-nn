@@ -290,11 +290,7 @@ std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
     return pattern_graphs;
 }
 
-#if GE_COMPILER_VERSION_NUM > 90000000
 bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result, CustomPassContext &pass_context)
-#else
-bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
-#endif
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
 
@@ -321,15 +317,10 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     if (y_output_nodes.size() != 1) {
         return false;
     }
-    #if GE_COMPILER_VERSION_NUM > 90000000
     AscendString graphRunMode;
     pass_context.GetOptionValue("ge.graphRunMode", graphRunMode);
     const int32_t base = 10;
     bool isTrainMode = static_cast<ge::GraphRunMode>(std::strtol(graphRunMode.GetString(), nullptr, base));
-    #else
-    // 如果获取不到trainmode，不拦截
-    bool isTrainMode = true;
-    #endif
     AscendString match_pattern_name;
     auto pattern_graph = match_result->GetPatternGraph();
     OP_LOGE_IF(
@@ -341,14 +332,10 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     }
     return true;
 }
-#if GE_COMPILER_VERSION_NUM > 90000000
+
 GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result, CustomPassContext &pass_context)
 {
     (void)pass_context;
-#else
-GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
-{
-#endif
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for AddLayerNormFusionPass");
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
