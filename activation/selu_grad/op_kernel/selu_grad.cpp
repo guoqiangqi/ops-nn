@@ -14,22 +14,24 @@
  * \file selu_grad_arch35.cpp
  * \brief SeluGrad 算子 Kernel 入口（arch35 架构）
  *
- * 迭代二修复：6 dtype × 2 SCH_MODE = 12 TilingKey
+ * 6 dtype × 2 SCH_MODE = 12 TilingKey
  *
  * 分发策略：
- *   SCH_MODE=0 (OneDim):
- *     - half/float → SeluGradOneDim<T> 直算路径
- *     - bfloat16_t/int32_t → SeluGradOneDimFp32Transit<T> FP32 中转路径
- *     - int8_t → SeluGradOneDimInt8 2-step Cast 路径
- *     - uint8_t → SeluGradOneDimUint8 2-step Cast 路径
- *   SCH_MODE=1 (Broadcast):
- *     - half/float → SeluGradBroadcast<T> 直算广播路径
- *     - bfloat16_t/int32_t → SeluGradBroadcastFp32Transit<T> FP32 中转广播路径
- *     - int8_t → SeluGradBroadcastInt8 2-step Cast 广播路径
- *     - uint8_t → SeluGradBroadcastUint8 2-step Cast 广播路径
+ *   - float                                  → Direct  直算路径（T 原地计算）
+ *   - half/bfloat16/int32/int8/uint8         → Transit FP32 中转路径
+ *   SCH_MODE=0 (OneDim) 与 SCH_MODE=1 (Broadcast) 分别选用对应的 OneDim/Broadcast 类。
  */
 
 #include "arch35/selu_grad.h"
+
+template <typename Op>
+__aicore__ inline void RunSeluGrad(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
+                                   const SeluGradTilingData* tilingData)
+{
+    Op op;
+    op.Init(gradients, outputs, y, tilingData);
+    op.Process();
+}
 
 template <typename D_T_X, int SCH_MODE>
 __global__ __aicore__ void selu_grad(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
@@ -39,56 +41,8 @@ __global__ __aicore__ void selu_grad(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR
     GET_TILING_DATA_WITH_STRUCT(SeluGradTilingData, tilingData, tiling);
 
     if constexpr (SCH_MODE == SELU_GRAD_ONE_DIM) {
-        if constexpr (std::is_same_v<D_T_X, half>) {
-            NsSeluGrad::SeluGradOneDimFp32Transit<half> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, bfloat16_t>) {
-            NsSeluGrad::SeluGradOneDimFp32Transit<bfloat16_t> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, int32_t>) {
-            NsSeluGrad::SeluGradOneDimFp32Transit<int32_t> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, int8_t>) {
-            NsSeluGrad::SeluGradOneDimInt8 op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, uint8_t>) {
-            NsSeluGrad::SeluGradOneDimUint8 op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else {
-            NsSeluGrad::SeluGradOneDim<D_T_X> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        }
+        RunSeluGrad<NsSeluGrad::SeluGradOneDimOp<D_T_X>>(gradients, outputs, y, &tilingData);
     } else if constexpr (SCH_MODE == SELU_GRAD_BROADCAST) {
-        if constexpr (std::is_same_v<D_T_X, half>) {
-            NsSeluGrad::SeluGradBroadcastFp32Transit<half> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, bfloat16_t>) {
-            NsSeluGrad::SeluGradBroadcastFp32Transit<bfloat16_t> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, int32_t>) {
-            NsSeluGrad::SeluGradBroadcastFp32Transit<int32_t> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, int8_t>) {
-            NsSeluGrad::SeluGradBroadcastInt8 op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else if constexpr (std::is_same_v<D_T_X, uint8_t>) {
-            NsSeluGrad::SeluGradBroadcastUint8 op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        } else {
-            NsSeluGrad::SeluGradBroadcast<D_T_X> op;
-            op.Init(gradients, outputs, y, &tilingData);
-            op.Process();
-        }
+        RunSeluGrad<NsSeluGrad::SeluGradBroadcastOp<D_T_X>>(gradients, outputs, y, &tilingData);
     }
 }
