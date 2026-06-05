@@ -316,7 +316,7 @@ ge::graphStatus ScatterNdTiling::ScatterNdDeterministicTiling()
   } else if (sizeAfterAxis_ >= THRESHOLD_BOTTOM) {
       threshold = static_cast<float>(sizeAfterAxis_) / THRESHOLD_MID * THRESHOLD_FACTOR;
   } else {
-      threshold = 0.0;
+      threshold = 0.1;
   }
 
   if (idxOutputRate < threshold) {
