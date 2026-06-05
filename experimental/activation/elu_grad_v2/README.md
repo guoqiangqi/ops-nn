@@ -54,13 +54,9 @@ $$
 
 ## 约束说明
 
-- `dy` 与 `x` 的 shape 必须一致。
 - `dy` 与 `x` 的 dtype 必须一致，当前支持 `float16`、`float32`、`bfloat16`。
-- 通过 `aclnn` 调用时，输入维度数最大支持 8 维。
 - 输出 `y` 的 shape 必须与输入一致。
 - 推荐输入输出使用 `ND` 格式。
-- 当 `is_result=true` 时，`alpha` 不能小于 0。
-- 非连续 Tensor 支持通过 `aclnn` 封装层的 `Contiguous` 路径完成处理。
 
 ## 调用说明
 
@@ -68,39 +64,9 @@ $$
 |:--|:--|:--|
 | `aclnn` 直调 | [test_aclnn_elu_grad_v2.cpp](./examples/test_aclnn_elu_grad_v2.cpp) | 用于完成算子编译、部署和基础功能验证 |
 
-补充说明：
-
-- `aclnn` 接口文档见 [docs/aclnnEluBackward.md](./docs/aclnnEluBackward.md)。
-- 目录结构如下：
-
-```text
-.
-├── docs
-│   └── aclnnEluBackward.md
-├── examples
-│   └── test_aclnn_elu_grad_v2.cpp
-├── op_host
-│   ├── elu_grad_v2_def.cpp
-│   ├── elu_grad_v2_infershape.cpp
-│   ├── elu_grad_v2_tiling.cpp
-│   └── op_api
-├── op_kernel
-│   ├── elu_grad_v2.cpp
-│   ├── elu_grad_v2.h
-│   ├── elu_grad_v2_tiling_data.h
-│   └── elu_grad_v2_tiling_key.h
-└── tests
-    └── ut
-```
 
 ## 贡献说明
 
-- 本算子文档与代码提交请遵循仓库统一规范：[docs/CONTRIBUTING_DOCS.md](../../../docs/CONTRIBUTING_DOCS.md)。
-- 若修改 README、接口文档或测试，请同步保持以下内容一致：
-  - `README.md`
-  - `docs/aclnnEluBackward.md`
-  - `tests/ut/` 下的单元测试
-- 若新增 dtype、格式或调度模式，请同步补充：
-  - Host 侧推导与 tiling 说明
-  - Kernel 调度说明
-  - 对应精度与参数校验测试
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| 何洋洋 | 北京交通大学-赵宏智老师团队 | EluGradV2 | 2026/06/05 | EluGradV2算子适配开源仓 |
