@@ -25,7 +25,9 @@ class BatchMatmulVectorKernel {
 public:
     __aicore__ inline BatchMatmulVectorKernel() {}
 
-    TBuf<TPosition::VECCALC> aBuf, bBuf, cBuf, indicesOffsetBuf, indicesPairBuf, tempGmBuf;
+    TBuf<TPosition::VECIN> aBuf, bBuf;
+    TBuf<TPosition::VECOUT> cBuf;
+    TBuf<TPosition::VECCALC> sharedTmpBuf, mulBuf;
     GlobalTensor<A_T> aGm;
     GlobalTensor<B_T> bGm;
     GlobalTensor<C_T> cGm;
@@ -40,8 +42,11 @@ public:
     uint64_t ptsTotal;
     uint64_t dimSizeSecondLast;
     uint64_t dimSizeLast;
+    uint64_t bRowsPerBatch;
+    uint64_t cTotalSize;
     LocalTensor<A_T> aUb;
     LocalTensor<B_T> bUb;
+    LocalTensor<C_T> mulUb;
     LocalTensor<C_T> cUb;
     DataCopyPadParams padParams{false, 0, 0, 0};
     int32_t totalKernelSize;
@@ -67,13 +72,17 @@ public:
         this->ptsTotal = tilingData->vectorTilingInfo.ptsTotal;
         this->dimSizeSecondLast = tilingData->vectorTilingInfo.dimSizeSecondLast;
         this->dimSizeLast = tilingData->vectorTilingInfo.dimSizeLast;
+        this->bRowsPerBatch = tilingData->vectorTilingInfo.bRowsPerBatch;
+        this->cTotalSize = tilingData->vectorTilingInfo.cTotalSize;
         aGm.SetGlobalBuffer((__gm__ A_T*)aGM, this->totalResult);
         bGm.SetGlobalBuffer((__gm__ B_T*)bGM, this->ptsTotal);
-        cGm.SetGlobalBuffer((__gm__ C_T*)cGM, this->totalResult);
+        cGm.SetGlobalBuffer((__gm__ C_T*)cGM, this->cTotalSize);
        
-        pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeSecondLast * sizeof(A_T));
-        pipe->InitBuffer(bBuf, this->availableUbSize * dimSizeSecondLast * sizeof(B_T));
-        pipe->InitBuffer(cBuf, this->availableUbSize * dimSizeSecondLast * sizeof(C_T));
+        pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeLast * sizeof(A_T));
+        pipe->InitBuffer(bBuf, this->availableUbSize * dimSizeLast * sizeof(B_T));
+        pipe->InitBuffer(mulBuf, this->availableUbSize * dimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(sharedTmpBuf, this->availableUbSize * dimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(cBuf, this->availableUbSize * sizeof(C_T));
     }
 
     __aicore__ inline void Process()
@@ -109,15 +118,24 @@ private:
     {
         aUb = aBuf.Get<A_T>();
         bUb = bBuf.Get<B_T>();
+        mulUb = mulBuf.Get<C_T>();
         cUb = cBuf.Get<C_T>();
-        DataCopyPadParams proPadParams{true, 0, 4, 0};
-        DataCopyParams copyParamsProjUb{1, (uint16_t)(tensorSize * dimSizeSecondLast * sizeof(A_T)), 0, 0};
-        DataCopyPad(bUb, bGm[address * dimSizeLast], copyParamsProjUb, padParams);
-        DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsProjUb, padParams);
+        DataCopyParams copyParamsUb{1, (uint16_t)(tensorSize * dimSizeLast * sizeof(A_T)), 0, 0};
+        DataCopyParams copyParamsC{1, (uint16_t)(tensorSize * sizeof(C_T)), 0, 0};
+        DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsUb, padParams);
+        for (int32_t i = 0; i < tensorSize; i++) {
+            uint64_t curAddress = address + i;
+            uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
+            uint64_t bOffset = bBatchIdx * bRowsPerBatch;
+            DataCopyParams copyParamsBRow{1, (uint16_t)(dimSizeLast * sizeof(B_T)), 0, 0};
+            DataCopyPad(bUb[i * dimSizeLast], bGm[bOffset], copyParamsBRow, padParams);
+        }
         PipeBarrier<PIPE_ALL>();
-        Mul(cUb, aUb, bUb, tensorSize * dimSizeLast);
+        Mul(mulUb, aUb, bUb, tensorSize * dimSizeLast);
         PipeBarrier<PIPE_ALL>();
-        DataCopyPad(cGm[address * dimSizeSecondLast], cUb, copyParamsProjUb);
+        ReduceSum(cUb, mulUb, sharedTmpBuf, dimSizeLast);
+        PipeBarrier<PIPE_ALL>();
+        DataCopyPad(cGm[address], cUb, copyParamsC);
         PipeBarrier<PIPE_ALL>();
     }
 };
