@@ -13,6 +13,7 @@
 #include "acl/acl.h"
 #include "aclnn_elu_backward.h"
  
+ 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
     if (!(cond)) {                   \
