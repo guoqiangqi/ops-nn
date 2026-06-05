@@ -1661,6 +1661,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> vregGamma;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
             MaskReg preg;
             uint32_t ubOffSet = idx * eleNumPerC;
@@ -1671,14 +1672,12 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
             DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + gammaOffset + idx);
             DataCopyUnAlignPre(uSrcX, curUbX);
             DataCopyUnAlignPre(uSrcDy, curUbDy);
+            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 preg = UpdateMask<float>(dataLen);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Muls(vregX, vregX, C2, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Add(vregX, vregX, vregDy, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
             }
@@ -1689,10 +1688,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
                 DataCopyUnAlignPre(uSrcDy, curUbDy);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
-                Muls(vregX, vregX, C2, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Add(vregX, vregX, vregDy, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
             }
