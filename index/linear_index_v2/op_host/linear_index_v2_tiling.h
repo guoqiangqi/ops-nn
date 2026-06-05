@@ -44,6 +44,8 @@ END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(LinearIndexV2, LinearIndexV2TilingData)
 
+const char* opName_ = "LinearIndexV2";
+
 struct LinearIndexV2CompileInfo {
     int32_t totalCoreNum = 0;
     uint64_t ubSizePlatForm = 0;
