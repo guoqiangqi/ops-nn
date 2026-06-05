@@ -861,7 +861,7 @@ class KernelQBmmStreamK {
 }
 
 class BlockMmadMXStreamK {
-  +L1Params kL1/scaleKL1/l1BufNum
+  +L1ParamsKScaleL1Buffer
   +Init(problemShape, tileL0, l1Params, isBias, dbL0C)
   +operator()(A,B,scaleA,scaleB,bias,C,workspace,...)
   -CopyScalesInL1()
@@ -897,7 +897,227 @@ BlockMmadMXStreamK --> WorkspacePartial : partial output
 WorkspacePartial --> BlockEpilogueQBmmStreamK : reduce contract
 ```
 
-### 9.8 Scheduler tile 映射关系
+### 9.8 当前 ops-tensor 继承和偏特化关系
+
+现有 9.7 类图只画出了 `BlockSchedulerQBmmStreamK` 继承 `BlockSchedulerMatmulStreamK`，没有完整表达 `BlockMmad` 的偏特化关系、`KernelQBmmStreamK` 当前未纳入 `GemmUniversal` 的事实，以及 dispatch policy 如何影响 block/kernel 选择。当前代码结构如下：
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "17px"}}}%%
+classDiagram
+direction TB
+
+class BlockMmadTemplate {
+  <<primary template>>
+  +DispatchPolicy
+  +TypesAndLayouts
+}
+
+class MatmulMultiBlockWithStreamK {
+  <<dispatch policy>>
+  +ScheduleType
+  +fixpOpti_
+  +EnableReluAddMul
+}
+
+class KernelMultiBlockStreamK {
+  <<schedule tag>>
+}
+
+class BlockMmadMatmulStreamK {
+  <<BlockMmad specialization>>
+  +DispatchPolicyMatmulMultiBlockWithStreamK
+  +NonQuantStreamKMMAD
+}
+
+class BlockMmadMxStreamK {
+  <<BlockMmad specialization>>
+  +DispatchPolicyMatmulMultiBlockWithStreamK
+  +MxScaleL1L0Copy
+  +MmadTraitMX
+}
+
+class GemmUniversalTemplate {
+  <<primary template>>
+  +ProblemShape
+  +BlockMmad
+  +BlockEpilogue
+  +BlockScheduler
+}
+
+class GemmUniversalMatmulStreamK {
+  <<GemmUniversal specialization>>
+  +EnableIfScheduleTypeKernelMultiBlockStreamK
+}
+
+class GemmUniversalQbmmMxBasic {
+  <<GemmUniversal specialization>>
+  +EnableIfScheduleTypeKernelMmadWithScaleMx
+}
+
+class KernelQBmmStreamK {
+  <<standalone template>>
+  +NotGemmUniversalSpecialization
+  +AicMainLoop
+  +AivEpiloguePath
+}
+
+class BlockSchedulerMatmulStreamK {
+  +GetTileL1Shape()
+  +GetSingleCoreShape()
+  +CheckIsSkScene()
+}
+
+class BlockSchedulerQBmmStreamK {
+  +ParamsExtendsBaseParams
+  +batchA1..batchC4
+  +GetBatchCOffset()
+}
+
+class BlockEpilogueQBmmStreamK {
+  +DispatchPolicyMatmulMultiBlockWithStreamK
+  +WorkspacePartialReduce
+}
+
+MatmulMultiBlockWithStreamK --> KernelMultiBlockStreamK : ScheduleType
+BlockMmadTemplate <|.. BlockMmadMatmulStreamK : partial specialization
+BlockMmadTemplate <|.. BlockMmadMxStreamK : partial specialization
+MatmulMultiBlockWithStreamK --> BlockMmadMatmulStreamK : current policy
+MatmulMultiBlockWithStreamK --> BlockMmadMxStreamK : current policy reuse
+GemmUniversalTemplate <|.. GemmUniversalMatmulStreamK : partial specialization
+GemmUniversalTemplate <|.. GemmUniversalQbmmMxBasic : partial specialization
+KernelQBmmStreamK ..> GemmUniversalTemplate : current not based on
+BlockSchedulerMatmulStreamK <|-- BlockSchedulerQBmmStreamK
+KernelQBmmStreamK --> BlockMmadMxStreamK : AIC compute
+KernelQBmmStreamK --> BlockSchedulerQBmmStreamK : tile mapping
+KernelQBmmStreamK --> BlockEpilogueQBmmStreamK : AIV reduce
+```
+
+当前结构里的两个不符合点：
+
+1. `KernelQBmmStreamK` 是独立模板类，虽然行为上参考了非量化 StreamK kernel，但没有作为 `GemmUniversal` 的偏特化存在。
+2. `BlockMmadMxStreamK` 和非量化 `BlockMmadMatmulStreamK` 都绑定到 `MatmulMultiBlockWithStreamK`。这在“按 dispatch policy 选择 block/kernel”时语义不够干净，后续也容易和非量化 StreamK 的 `BlockMmad` 偏特化发生模板签名冲突。
+
+### 9.9 目标标准结构类图（计划改造后）
+
+按新的结构规划，QBMM MX StreamK 应拆出专用 dispatch policy 和 schedule tag：block 继续作为 `BlockMmad` 偏特化存在，kernel 改为 `GemmUniversal` 偏特化，wrapper 统一实例化 `GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>`。
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "17px"}}}%%
+classDiagram
+direction TB
+
+class KernelMultiBlockStreamK {
+  <<schedule tag>>
+  NonQuantStreamK
+}
+
+class KernelMmadWithScaleMxStreamK {
+  <<schedule tag>>
+  QbmmMxStreamK
+}
+
+class MatmulMultiBlockWithStreamK {
+  <<dispatch policy>>
+  +ScheduleTypeKernelMultiBlockStreamK
+  +fixpOpti_
+  +EnableReluAddMul
+}
+
+class MatmulMultiBlockWithScaleMxStreamK {
+  <<dispatch policy>>
+  +ScheduleTypeKernelMmadWithScaleMxStreamK
+  +fixpOpti_
+  +EnableReluAddMul
+  +MxScaleSemantics
+}
+
+class BlockMmadTemplate {
+  <<primary template>>
+  +DispatchPolicy
+  +TypesAndLayouts
+}
+
+class BlockMmadMatmulStreamK {
+  <<BlockMmad specialization>>
+  +DispatchPolicyMatmulMultiBlockWithStreamK
+  +NonQuantStreamKMMAD
+}
+
+class BlockMmadMxStreamK {
+  <<BlockMmad specialization>>
+  +DispatchPolicyMatmulMultiBlockWithScaleMxStreamK
+  +ParamsIncludeScaleWorkspaceGm
+  +L1ParamsKScaleL1Buffer
+  +MxScaleL1L0Copy
+}
+
+class GemmUniversalTemplate {
+  <<primary template>>
+  +ProblemShape
+  +BlockMmad
+  +BlockEpilogue
+  +BlockScheduler
+}
+
+class GemmUniversalMatmulStreamK {
+  <<GemmUniversal specialization>>
+  +EnableIfScheduleTypeKernelMultiBlockStreamK
+  +NonQuantStreamKKernel
+}
+
+class GemmUniversalQbmmMxStreamK {
+  <<GemmUniversal specialization>>
+  +EnableIfScheduleTypeKernelMmadWithScaleMxStreamK
+  +QBMMStreamKParams
+  +AicMxStreamKMainLoop
+  +AivPartialReduce
+}
+
+class BlockSchedulerMatmulStreamK {
+  +StreamKTileMapping
+}
+
+class BlockSchedulerQBmmStreamK {
+  +ParamsExtendsBaseParams
+  +batchA1..batchC4
+  +GetBatchCOffset()
+}
+
+class BlockEpilogueQBmmStreamK {
+  +DispatchPolicyMatmulMultiBlockWithScaleMxStreamK
+  +WorkspacePartialReduce
+}
+
+class QbmmMxBasicApiKernel {
+  <<ops-nn wrapper>>
+  +ParseTilingData
+  +UsingMatmulKernelGemmUniversal
+}
+
+MatmulMultiBlockWithStreamK --> KernelMultiBlockStreamK : ScheduleType
+MatmulMultiBlockWithScaleMxStreamK --> KernelMmadWithScaleMxStreamK : ScheduleType
+BlockMmadTemplate <|.. BlockMmadMatmulStreamK : partial specialization
+BlockMmadTemplate <|.. BlockMmadMxStreamK : partial specialization
+MatmulMultiBlockWithStreamK --> BlockMmadMatmulStreamK : non-quant policy
+MatmulMultiBlockWithScaleMxStreamK --> BlockMmadMxStreamK : MX StreamK policy
+GemmUniversalTemplate <|.. GemmUniversalMatmulStreamK : partial specialization
+GemmUniversalTemplate <|.. GemmUniversalQbmmMxStreamK : partial specialization
+KernelMmadWithScaleMxStreamK --> GemmUniversalQbmmMxStreamK : enable_if ScheduleType
+BlockSchedulerMatmulStreamK <|-- BlockSchedulerQBmmStreamK
+GemmUniversalQbmmMxStreamK --> BlockMmadMxStreamK : BlockMmad parameter
+GemmUniversalQbmmMxStreamK --> BlockSchedulerQBmmStreamK : BlockScheduler parameter
+GemmUniversalQbmmMxStreamK --> BlockEpilogueQBmmStreamK : BlockEpilogue parameter
+QbmmMxBasicApiKernel --> GemmUniversalQbmmMxStreamK : MatmulKernel
+```
+
+目标结构里的关键变化：
+
+1. `KernelQBmmStreamK` 不再作为独立入口存在，主体逻辑迁入 `GemmUniversal` 的 QBMM MX StreamK 偏特化。
+2. `MatmulMultiBlockWithScaleMxStreamK` 独立表达 MX StreamK 语义，避免继续复用非量化 `MatmulMultiBlockWithStreamK`。
+3. `BlockMmadMxStreamK` 仍然满足“基于 `BlockMmad` 基类/主模板特化”的要求，但 dispatch policy 改成 MX StreamK 专用 policy。
+4. wrapper 侧和非量化 matmul 保持一致，通过 `GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>` 统一进入 kernel。
+
+### 9.10 Scheduler tile 映射关系
 
 ```mermaid
 flowchart TD
@@ -915,7 +1135,7 @@ flowchart TD
 
 `BlockSchedulerQBmmStreamK` 只在非量化 StreamK scheduler 外增加 QBMM batch 维字段，核心 tile 映射仍由 `BlockSchedulerMatmulStreamK` 完成。`UpdateMNTileIdx()` 保留非量化 StreamK 的 `WINDOW_LEN=4` window scan，奇数行反向扫 N。
 
-### 9.9 AIC/AIV 与 MX scale 搬运关系
+### 9.11 AIC/AIV 与 MX scale 搬运关系
 
 ```mermaid
 sequenceDiagram
@@ -1036,7 +1256,7 @@ flowchart TD
 ## 11. 构建和集成注意事项
 
 1. `cmake/third_party/ops-tensor.cmake` now points to `guiruoyu/ops-tensor.git` commit `ddf7f3f6a00a3090159ccb7e4b75f33eaeb1f8d2`.
-2. `OPTENSOR_TAG_ID` includes the QBMM MX StreamK kernel changes and removes the redundant scale copy tile headers.
+2. `OPTENSOR_TAG_ID` includes the QbmmMxStreamK kernel changes and removes the redundant scale copy tile headers.
 3. `qbmm_streamk_tiling.h/.cpp` have been committed as independent ops-nn host tiling files.
 4. 已验证可生成：
    - `build/libophost_nn.so`
