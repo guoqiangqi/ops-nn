@@ -127,15 +127,10 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    if (rowsNumInUB >= static_cast<int64_t>(inputOuterDim_)) {
-        usedCoreNum_ = 1;
-        normalCoreProcessNum_ = inputOuterDim_;
-        tailCoreProcessNum_ = inputOuterDim_;
-    } else {
-        normalCoreProcessNum_  = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
-        usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
-        tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
-    }
+    normalCoreProcessNum_ = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
+    usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
+    tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
+    rowsNumInUB = std::min(rowsNumInUB, static_cast<int64_t>(normalCoreProcessNum_));
     dequantCoreNum_ = static_cast<uint32_t>(totalCoreNum_);
     uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
     uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;
