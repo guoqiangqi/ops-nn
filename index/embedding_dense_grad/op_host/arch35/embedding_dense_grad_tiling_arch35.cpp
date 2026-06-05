@@ -19,7 +19,6 @@
 #include <iostream>
 
 #include "tiling/tiling_api.h"
-#include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
@@ -568,7 +567,7 @@ ge::graphStatus Tiling4EmbeddingDenseGradSimd(gert::TilingContext *context, uint
     auto indicesDataType = indicesTensorDesc->GetDataType();
     if (indicesTypeMap.count(indicesDataType) == 0) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "indices",
-            ge::TypeUtils::DataTypeToSerialString(indicesDataType).c_str(), "INT32 or INT64");
+            Ops::Base::ToString(indicesDataType).c_str(), "INT32 or INT64");
         return ge::GRAPH_FAILED;
     }
     tilingParams.tilingKey += indicesTypeMap.find(indicesDataType)->second;
@@ -579,7 +578,7 @@ ge::graphStatus Tiling4EmbeddingDenseGradSimd(gert::TilingContext *context, uint
     tilingParams.gradDataType = gradTensorDesc->GetDataType();
     if (gradTypeMap.count(tilingParams.gradDataType) == 0) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "grad",
-            ge::TypeUtils::DataTypeToSerialString(tilingParams.gradDataType).c_str(),
+            Ops::Base::ToString(tilingParams.gradDataType).c_str(),
             "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
