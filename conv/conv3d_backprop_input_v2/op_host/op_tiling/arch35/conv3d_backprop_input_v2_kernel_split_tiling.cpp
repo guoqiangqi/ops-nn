@@ -74,6 +74,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
+    return false;
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
         NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
@@ -156,7 +157,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
     uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
     uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;
     if (mValueForCheck <= BASIC_BLOCK_SIZE_256) { // Mvalue过小没有基本快数量及计算轮次上的优化
-        return false; 
+        return false;
     }
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     uint64_t mCnt = Ops::Base::CeilDiv(mValueForCheck, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
