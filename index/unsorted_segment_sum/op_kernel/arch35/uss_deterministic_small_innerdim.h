@@ -28,8 +28,6 @@ using namespace AscendC;
 
 constexpr uint32_t SINGLE_THREAD_NUM = 1;
 
-static constexpr SortConfig sortConfig = {SortType::RADIX_SORT, false};
-
 template <typename X_T, typename IDS_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SINGLE_THREAD_NUM) inline void SimtSmallInnerDimAccumulate(
     __gm__ X_T* outputGm, __local_mem__ X_T* xTensor, __local_mem__ IDS_T* sortedIdTensor,
