@@ -83,14 +83,14 @@ ge::graphStatus ThresholdTiling::CalcOutputDtype()
     auto outputDesc = tilingContext->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
-    std::string reasonMsg = "The dtype of y must be the same as " +
-        ge::TypeUtils::DataTypeToSerialString(this->inputDtype) +" of x";
-    OP_CHECK_IF(
-        this->outputDtype != this->inputDtype,
+
+    if (this->outputDtype != this->inputDtype) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
             ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
-            reasonMsg.c_str()),
-        return ge::GRAPH_FAILED);
+            std::string("The dtype of y must be the same as " +
+                ge::TypeUtils::DataTypeToSerialString(this->inputDtype) + " of x").c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -116,12 +116,6 @@ ge::graphStatus ThresholdTiling::CheckShape()
             "The shape of y must be equal to the shape of x"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
-}
-
-template <typename K, typename V>
-V GetOrDefault(const std::unordered_map<K, V>& map, const K& key, const V& def) {
-    auto it = map.find(key);
-    return it != map.end() ? it->second : def;
 }
 
 ge::graphStatus ThresholdTiling::RunTiling()
