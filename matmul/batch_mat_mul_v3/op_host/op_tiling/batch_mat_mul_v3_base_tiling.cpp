@@ -1062,18 +1062,23 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
         coreLast = batchSize % coreData;
     }
 
-    uint64_t availableUbSize; // 每个vector核可用的UB大小
-    ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, availableUbSize);
-    availableUbSize = availableUbSize / VECTOR_BUFFER_MULTIPLIER;
-    availableUbSize = ops::CeilAlign(availableUbSize, VECTOR_ALIGN_NUM);
+    // rowsPerIter: 每次UB迭代可同时处理的"行数"（每行K个元素）
+    // 每行UB开销 = aBuf(K个) + bBuf(K个) + mulBuf(K个) + sharedTmpBuf(K个) + cBuf(1个)
+    //            = 4 * K * dtypeSize + dtypeSize = perRowUbCost
+    // rowsPerIter = 总UB字节数 / perRowUbCost，即UB能放下的最大行数
+    uint64_t totalUbBytes;
+    ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
+    const uint64_t perRowUbCost = 4 * dimSizeLast * aDtypeSize_ + aDtypeSize_;
+    uint64_t rowsPerIter = totalUbBytes / perRowUbCost;
+    rowsPerIter = ops::CeilAlign(rowsPerIter, VECTOR_ALIGN_NUM);
 
     bmmTilingData_.vectorTilingInfo.coreUsed = coreUsed; // vector核数 (= cube核数 * 2)
     bmmTilingData_.vectorTilingInfo.coreData = coreData;
-    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / availableUbSize;
-    bmmTilingData_.vectorTilingInfo.copyTail = coreData % availableUbSize;
-    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / availableUbSize;
-    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % availableUbSize;
-    bmmTilingData_.vectorTilingInfo.availableUbSize = availableUbSize;
+    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / rowsPerIter;
+    bmmTilingData_.vectorTilingInfo.copyTail = coreData % rowsPerIter;
+    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / rowsPerIter;
+    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % rowsPerIter;
+    bmmTilingData_.vectorTilingInfo.rowsPerIter = rowsPerIter;
     bmmTilingData_.vectorTilingInfo.totalResult = totalResult;
     bmmTilingData_.vectorTilingInfo.ptsTotal = ptsTotal;
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
