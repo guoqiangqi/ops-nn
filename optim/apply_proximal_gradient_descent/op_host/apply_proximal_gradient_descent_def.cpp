@@ -64,8 +64,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_proximal_gradient_descent");
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
