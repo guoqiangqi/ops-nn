@@ -6,7 +6,7 @@
 |:--|:--:|
 | Atlas A2 训练系列产品 / Atlas A2 推理系列产品 | 支持 |
 
-> 当前算子代码已注册 `ascend310b` 与 `ascend910b` AICore 配置，实际验收场景为 `Ascend 910B4`。
+> 当前算子代码已注册 `ascend910b` AICore 配置。
 
 ## 功能说明
 
