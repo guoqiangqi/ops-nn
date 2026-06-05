@@ -41,24 +41,26 @@ struct CalParams {
 
 // -----------------ScatterAdd Util START------------------
 static ge::graphStatus TilingPrepare4ScatterAdd(gert::TilingParseContext* context) {
+  const char* opName_ = "ScatterAdd";
   auto compile_info = context->GetCompiledInfo<ScatterAddCompileInfo>();
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-  OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterAdd GRAPH_SUCESS.");
+  OP_LOGD(opName_, "AscendC TilingPrepare4ScatterAdd GRAPH_SUCESS.");
   return ge::GRAPH_SUCCESS;
 }
 
 // -----------------ScatterAdd Util END------------------
 
 void CalAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTilingParams* tiling_data_ptr,
-                                  CalParams& cal_params) {
+                                   CalParams& cal_params) {
+  const char* opName_ = "ScatterAdd";
   int64_t update_size_byte = cal_params.var_size * cal_params.updates_num;
   int64_t half_ub_size = cal_params.ub_size / 2;
   OP_CHECK_IF(half_ub_size == 0,
-                  OP_LOGE(context->GetNodeName(), "half_ub_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "half_ub_size = 0 is not support"), return);
   OP_CHECK_IF(cal_params.var_size == 0,
-                  OP_LOGE(context->GetNodeName(), "var_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "var_size = 0 is not support"), return);
   OP_CHECK_IF(cal_params.indices_size == 0,
-                  OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "indices_size = 0 is not support"), return);
   tiling_data_ptr->updates_loop_num = cal_params.updates_data_num / (half_ub_size / cal_params.var_size);
   tiling_data_ptr->updates_last_num = cal_params.updates_data_num % (half_ub_size / cal_params.var_size);
   tiling_data_ptr->indices_loop_num = cal_params.indices_num / (half_ub_size / cal_params.indices_size);
@@ -85,22 +87,23 @@ void CalAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTiling
 
 void CalNotAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTilingParams* tiling_data_ptr,
                                      CalParams& cal_params) {
+  const char* opName_ = "ScatterAdd";
   int64_t var_all_size_byte = cal_params.var_size * cal_params.var_num;
   int64_t var_size_byte = cal_params.var_size * tiling_data_ptr->indice_step * cal_params.updates_data_num;
   int64_t update_size_byte = cal_params.var_size * cal_params.updates_num;
   int64_t var_ub_size = cal_params.ub_size / 8 * 3;
   int64_t indices_ub_size = cal_params.ub_size / 8 * 2;
   OP_CHECK_IF(cal_params.var_size == 0,
-                  OP_LOGE(context->GetNodeName(), "var_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "var_size = 0 is not support"), return);
   OP_CHECK_IF(cal_params.indices_size == 0,
-                  OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "indices_size = 0 is not support"), return);
   OP_CHECK_IF(var_ub_size == 0,
-                  OP_LOGE(context->GetNodeName(), "var_ub_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "var_ub_size = 0 is not support"), return);
   OP_CHECK_IF(indices_ub_size == 0,
-                  OP_LOGE(context->GetNodeName(), "indices_ub_size = 0 is not support"),
+                  OP_LOGE(opName_, "indices_ub_size = 0 is not support"),
                   return);
   OP_CHECK_IF(cal_params.var_data_each_block == 0,
-                  OP_LOGE(context->GetNodeName(), "var_data_each_block = 0 is not support"),
+                  OP_LOGE(opName_, "var_data_each_block = 0 is not support"),
                   return);
   tiling_data_ptr->var_loop_num = cal_params.var_num / (var_ub_size / cal_params.var_size);
   tiling_data_ptr->var_last_num = cal_params.var_num % (var_ub_size / cal_params.var_size);
@@ -155,15 +158,16 @@ void CalNotAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTil
 
 void CalScatterAddHighPerfBranchParams(gert::TilingContext* context, ScatterAddTilingParams* tiling_data_ptr,
                                        CalParams& cal_params) {
+  const char* opName_ = "ScatterAdd";
   int64_t half_ub_size = cal_params.ub_size / DATA_TWO;
   OP_CHECK_IF(half_ub_size == 0,
-                  OP_LOGE(context->GetNodeName(), "half_ub_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "half_ub_size = 0 is not support"), return);
   OP_CHECK_IF(cal_params.core_num == 0,
-                  OP_LOGE(context->GetNodeName(), "core_num = 0 is not support"), return);
+                  OP_LOGE(opName_, "core_num = 0 is not support"), return);
   OP_CHECK_IF(cal_params.indices_size == 0,
-                  OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"), return);
+                  OP_LOGE(opName_, "indices_size = 0 is not support"), return);
   OP_CHECK_IF(cal_params.var_data_each_block == 0,
-                  OP_LOGE(context->GetNodeName(), "var_data_each_block = 0 is not support"),
+                  OP_LOGE(opName_, "var_data_each_block = 0 is not support"),
                   return);
   tiling_data_ptr->tiling_mode = TILING_MODE_16;
   tiling_data_ptr->updates_data_num = cal_params.updates_data_num;
@@ -186,8 +190,11 @@ void CalScatterAddHighPerfBranchParams(gert::TilingContext* context, ScatterAddT
 }
 
 bool CheckScatterAddShape(const gert::TilingContext* context, const ScatterAddCalcShapeInfo& calc_shape_info) {
+  const char* opName_ = "ScatterAdd";
   if (!(calc_shape_info.var_shape == calc_shape_info.out_shape)) {
-    OP_LOGE(context->GetNodeName(), "the length of var must be same as the length of output.");
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "var, output",
+        (ToString(calc_shape_info.var_shape) + ", " + ToString(calc_shape_info.out_shape)).c_str(),
+        "the length of var must be same as the length of output");
     return false;
   }
 
@@ -195,25 +202,29 @@ bool CheckScatterAddShape(const gert::TilingContext* context, const ScatterAddCa
   int64_t indices_size = calc_shape_info.indices_shape.GetDimNum();
   int64_t updates_size = calc_shape_info.updates_shape.GetDimNum();
   if (indices_size == 1 && calc_shape_info.indices_shape.GetDim(0) == 1 && var_size - updates_size == 1) {
-    OP_LOGI(context->GetNodeName(), "Input indices is a scalar.");
+    OP_LOGI(opName_, "Input indices is a scalar.");
     indices_size = 0;
   }
 
   if (var_size + indices_size - 1 != updates_size) {
-    OP_LOGE(
-        context->GetNodeName(),
-        "var_size and indices_size does not satisfy the relation expression with updates_size.");
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName_, "var, indices, updates",
+        (std::to_string(var_size) + ", " + std::to_string(indices_size) + ", " + std::to_string(updates_size)).c_str(),
+        "var_dim_num + indices_dim_num - 1 must equal updates_dim_num");
     return false;
   }
   for (int64_t i = 0; i < indices_size; i++) {
     if (calc_shape_info.indices_shape.GetDim(i) != calc_shape_info.updates_shape.GetDim(i)) {
-      OP_LOGE(context->GetNodeName(), "indicesShapeDim does not equal to updatesShapeDim.");
+      OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "indices, updates",
+          (std::to_string(calc_shape_info.indices_shape.GetDim(i)) + ", " + std::to_string(calc_shape_info.updates_shape.GetDim(i))).c_str(),
+          "indicesShapeDim must equal updatesShapeDim");
       return false;
     }
   }
   for (int64_t i = indices_size; i < updates_size; i++) {
     if (calc_shape_info.var_shape.GetDim(i - indices_size + 1) != calc_shape_info.updates_shape.GetDim(i)) {
-      OP_LOGE(context->GetNodeName(), "varShapeDim does not equal to updatesShapeDim.");
+      OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "var, updates",
+          (std::to_string(calc_shape_info.var_shape.GetDim(i - indices_size + 1)) + ", " + std::to_string(calc_shape_info.updates_shape.GetDim(i))).c_str(),
+          "varShapeDim must equal updatesShapeDim");
       return false;
     }
   }
@@ -235,29 +246,31 @@ static bool CheckScatterAddHighPerfShape(const gert::Shape& var_shape, const ger
 }
 
 bool GetScatterAddCompileParams(const gert::TilingContext* context, const ScatterAddCompileInfo* compile_info,
-                                CalParams& cal_params) {
+                                 CalParams& cal_params) {
+  const char* opName_ = "ScatterAdd";
   cal_params.core_num = compile_info->core_num;
   cal_params.ub_size = compile_info->ub_size;
   cal_params.var_size = compile_info->var_size;
   cal_params.indices_size = compile_info->indices_size;
   cal_params.support_atomic = compile_info->support_atomic;
   OP_CHECK_IF(compile_info->core_num <= 0 || compile_info->ub_size <= 0 || compile_info->var_size <= 0 ||
-                      compile_info->indices_size <= 0 || cal_params.support_atomic < 0,
-                  OP_LOGE(
-                      context->GetNodeName(),
-                      "core_num, ub_size, var_size, indices_size must be greater to 0, but got %ld, %ld, %ld, %ld, %ld",
-                      cal_params.core_num, cal_params.ub_size, cal_params.var_size, cal_params.indices_size,
-                      cal_params.support_atomic),
-                  return false);
+                       compile_info->indices_size <= 0 || cal_params.support_atomic < 0,
+                   OP_LOGE(
+                       opName_,
+                       "core_num, ub_size, var_size, indices_size must be greater to 0, but got %ld, %ld, %ld, %ld, %ld",
+                       cal_params.core_num, cal_params.ub_size, cal_params.var_size, cal_params.indices_size,
+                       cal_params.support_atomic),
+                   return false);
   return true;
 }
 
 static ge::graphStatus Tiling4ScatterAdd(gert::TilingContext* context) {
-  OP_LOGD(context->GetNodeName(), "ScatterAddTiling running begin");
+  const char* opName_ = "ScatterAdd";
+  OP_LOGD(opName_, "ScatterAddTiling running begin");
   auto compile_info = reinterpret_cast<const ScatterAddCompileInfo*>(context->GetCompileInfo());
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
-  OP_LOGD(context->GetNodeName(), "ScatterAddTiling is ascendc. runing ascendc tiling.");
+  OP_LOGD(opName_, "ScatterAddTiling is ascendc. runing ascendc tiling.");
   return ScatterAddTilingForAscendC(context); 
 
 }

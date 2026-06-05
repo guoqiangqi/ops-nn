@@ -112,8 +112,11 @@ ge::graphStatus LinearIndexV2Tiling::Init()
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxInstanceInfoPtr);
     tensorId_ = idxInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(
-        tensorId_ == 0, OP_LOGE(tilingContext_, "indices can not be a empty tensor list"), return ge::GRAPH_FAILED);
+    if (tensorId_ == 0) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(tilingContext_, "Number of indices tensors in indices_list",
+            "0", ">=1");
+        return ge::GRAPH_FAILED;
+    }
     // for ascend950, indices can be [0], which means support non-continuous indices
     uint64_t validIdx = 0;
     if (compileInfo->isAscend950) {
@@ -138,7 +141,9 @@ ge::graphStatus LinearIndexV2Tiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
     auto idxDtype = idxTensorDtypePtr->GetDataType();
     if (idxDtype != ge::DT_INT32 && idxDtype != ge::DT_INT64) {
-        OP_LOGE(tilingContext_, "indice only support in32 or int64");
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext_, "indices",
+            (ge::TypeUtils::DataTypeToSerialString(idxDtype) + "(" + std::to_string(static_cast<int32_t>(idxDtype)) + ")").c_str(),
+            "[DT_INT32(3), DT_INT64(9)]");
         return ge::GRAPH_FAILED;
     }
     SetTilingKeyMode(idxDtype == ge::DT_INT32);
