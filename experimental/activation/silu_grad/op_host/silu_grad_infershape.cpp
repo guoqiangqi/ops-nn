@@ -18,13 +18,13 @@ static ge::graphStatus InferShapeSiluGrad(gert::InferShapeContext* context)
 {
     const gert::Shape* dyShape = context->GetInputShape(0);
     if (dyShape == nullptr) {
-        OP_LOGE("InferShapeSiluGrad: GetInputShape(0) failed, dyShape is nullptr.");
+        OP_LOGE(context, "InferShapeSiluGrad: GetInputShape(0) failed, dyShape is nullptr.");
         return ge::GRAPH_FAILED;
     }
 
     gert::Shape* dxShape = context->GetOutputShape(0);
     if (dxShape == nullptr) {
-        OP_LOGE("InferShapeSiluGrad: GetOutputShape(0) failed, dxShape is nullptr.");
+        OP_LOGE(context, "InferShapeSiluGrad: GetOutputShape(0) failed, dxShape is nullptr.");
         return ge::GRAPH_FAILED;
     }
 
