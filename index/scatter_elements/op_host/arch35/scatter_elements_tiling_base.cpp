@@ -81,6 +81,7 @@ ge::graphStatus ScatterElementsTiling::GetPlatformInfo()
 
 ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
 {
+    const char* opName_ = "ScatterElements";
     auto const attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
@@ -94,11 +95,11 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
 
     int16_t dimMax = std::max(-1 * rank_, rank_ - 1);
     int16_t dimMin = std::min(-1 * rank_, rank_ - 1);
-    OP_CHECK_IF(
-        (dim > dimMax || dim < dimMin),
-        OP_LOGE(context_->GetNodeName(),
-                                        "attr axis must be in range of [%d, %d], but got [%ld].", dimMin, dimMax, dim),
-        return ge::GRAPH_FAILED);
+    if (dim > dimMax || dim < dimMin) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "axis", std::to_string(dim).c_str(),
+                                               "axis必须在区间[-rank, rank-1]内");
+        return ge::GRAPH_FAILED;
+    }
 
     dim_ = dim < 0 ? static_cast<int16_t>(dim) + rank_ : static_cast<int16_t>(dim);
 
@@ -107,19 +108,20 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
     std::string reductionStr = reduction;
     auto it = SCAT_ELE_REDUCTION.find(reductionStr);
     bool reductionInValid = it == SCAT_ELE_REDUCTION.end();
-    OP_CHECK_IF(reductionInValid,
-                    OP_LOGE(
-                        context_->GetNodeName(), "attr reduction only support none, add, mul currently, please check."),
-                    return ge::GRAPH_FAILED);
+    if (reductionInValid) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "reduction", reductionStr.c_str(),
+                                               "reduction必须在[none, add, mul]内");
+        return ge::GRAPH_FAILED;
+    }
     reduction_ = it->second;
 
-    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "input dtype check failed."),
-                    return ge::GRAPH_FAILED);
+    if (CheckInputDtype() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "input shape check failed."),
-                    return ge::GRAPH_FAILED);
+    if (CheckInputShape() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     bool isDetermType = reduction_ == 0 ||
                         (reduction_ == 1 && SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
@@ -131,34 +133,35 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
 
 ge::graphStatus ScatterElementsTiling::CheckXDtype(const ge::DataType dtype)
 {
+    const char* opName_ = "ScatterElements";
     if (reduction_ == REDUCTION_NONE) {
-        OP_CHECK_IF(
-            (SCAT_ELE_NONE_DTYPE.find(dtype) == SCAT_ELE_NONE_DTYPE.end()),
-            OP_LOGE(
-                context_->GetNodeName(),
-                "for reduction = none, data dtype only support float32, float16, double, uint8, int8, int32, \
-int16, bool, int64, bfloat16 currently, please check."),
-            return ge::GRAPH_FAILED);
+        if (SCAT_ELE_NONE_DTYPE.find(dtype) == SCAT_ELE_NONE_DTYPE.end()) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "data",
+                                                   std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                   "reduction=none时dtype必须在[DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8, DT_DOUBLE, DT_BOOL]内");
+            return ge::GRAPH_FAILED;
+        }
     } else if (reduction_ == REDUCTION_ADD) {
-        OP_CHECK_IF((SCAT_ELE_ADD_DTYPE.find(dtype) == SCAT_ELE_ADD_DTYPE.end()),
-                        OP_LOGE(
-                            context_->GetNodeName(),
-                            "for reduction = add, data dtype only support float32, float16, uint8, int8, int32, \
-int16, bool, int64, bfloat16 currently, please check."),
-                        return ge::GRAPH_FAILED);
+        if (SCAT_ELE_ADD_DTYPE.find(dtype) == SCAT_ELE_ADD_DTYPE.end()) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "data",
+                                                   std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                   "reduction=add时dtype必须在[DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8, DT_BOOL]内");
+            return ge::GRAPH_FAILED;
+        }
     } else if (reduction_ == REDUCTION_MUL) {
-        OP_CHECK_IF((SCAT_ELE_MUL_DTYPE.find(dtype) == SCAT_ELE_MUL_DTYPE.end()),
-                        OP_LOGE(
-                            context_->GetNodeName(),
-                            "for reduction = mul, data dtype only support float32, float16, uint8, int8, int32, \
-int16, int64, bfloat16 currently, please check."),
-                        return ge::GRAPH_FAILED);
+        if (SCAT_ELE_MUL_DTYPE.find(dtype) == SCAT_ELE_MUL_DTYPE.end()) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "data",
+                                                   std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                   "reduction=mul时dtype必须在[DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8]内");
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ScatterElementsTiling::CheckInputDtype()
 {
+    const char* opName_ = "ScatterElements";
     auto dataPtr = context_->GetInputDesc(DATA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dataPtr);
     dtype_ = dataPtr->GetDataType();
@@ -167,25 +170,34 @@ ge::graphStatus ScatterElementsTiling::CheckInputDtype()
         return ret;
     }
     typeSize_ = ge::GetSizeByDataType(dtype_);
-    OP_CHECK_IF(typeSize_ <= 0, OP_LOGE(context_->GetNodeName(), "get dataType size fail."),
-                    return ge::GRAPH_FAILED);
+    if (typeSize_ <= 0) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "data",
+                                               std::to_string(static_cast<int32_t>(dtype_)).c_str(),
+                                               "dtype的size无效，无法获取数据类型大小");
+        return ge::GRAPH_FAILED;
+    }
 
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     indicesDtype_ = indicesPtr->GetDataType();
     bool dtypeInValid = indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64;
-    OP_CHECK_IF(dtypeInValid,
-                    OP_LOGE(
-                        context_->GetNodeName(), "indices dtype only support int32 and int64 currently, please check."),
-                    return ge::GRAPH_FAILED);
+    if (dtypeInValid) {
+        OP_LOGE_FOR_INVALID_DTYPE(opName_, "indices",
+                                  std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
+                                  "[DT_INT32, DT_INT64]");
+        return ge::GRAPH_FAILED;
+    }
 
     auto updatesPtr = context_->GetInputDesc(UPDATES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updatesPtr);
     auto updatesDtype = updatesPtr->GetDataType();
-    OP_CHECK_IF((updatesDtype != dtype_),
-                    OP_LOGE(context_->GetNodeName(),
-                                                    "expected updates dtype to be equal to data dtype, please check."),
-                    return ge::GRAPH_FAILED);
+    if (updatesDtype != dtype_) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "data, updates",
+                                                (std::to_string(static_cast<int32_t>(dtype_)) + ", " +
+                                                 std::to_string(static_cast<int32_t>(updatesDtype))).c_str(),
+                                                "data和updates的dtype必须相同");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -271,6 +283,7 @@ void ScatterElementsTiling::CombineIndicesAxis()
 
 ge::graphStatus ScatterElementsTiling::CheckInputShape()
 {
+    const char* opName_ = "ScatterElements";
     auto dataShapePtr = context_->GetInputShape(DATA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dataShapePtr);
     auto dataShape = dataShapePtr->GetStorageShape();
@@ -288,31 +301,33 @@ ge::graphStatus ScatterElementsTiling::CheckInputShape()
     int16_t updatesDimNum = static_cast<int16_t>(updatesShape.GetDimNum());
     updatesAxis_ = updatesShape.GetShapeSize();
 
-    OP_CHECK_IF(
-        (indicesDimNum != rank_),
-        OP_LOGE(context_->GetNodeName(),
-                                        "indices must have the same number of dimensions as data, please check."),
-        return ge::GRAPH_FAILED);
+    if (indicesDimNum != rank_) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName_, "indices, data",
+                                                   (std::to_string(indicesDimNum) + ", " + std::to_string(rank_)).c_str(),
+                                                   "indices和data的维度数量必须相同");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        (indicesDimNum != updatesDimNum),
-        OP_LOGE(context_->GetNodeName(),
-                                        "indices must have the same number of dimensions as updates, please check."),
-        return ge::GRAPH_FAILED);
+    if (indicesDimNum != updatesDimNum) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName_, "indices, updates",
+                                                   (std::to_string(indicesDimNum) + ", " + std::to_string(updatesDimNum)).c_str(),
+                                                   "indices和updates的维度数量必须相同");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(!CompareShape(indicesShape, updatesShape),
-                    OP_LOGE(
-                        context_->GetNodeName(),
-                        "expected indices shape to be smaller size than data shape in each dimension, please check."),
-                    return ge::GRAPH_FAILED);
+    if (!CompareShape(indicesShape, updatesShape)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "indices, data",
+                                                "indices_shape, data_shape",
+                                                "indices的shape在每个维度上必须小于等于data的shape");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        !CompareShape(indicesShape, dataShape, dim_),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "expected indices shape to be smaller size than updates shape apart from dimension %d, please check.",
-            dim_),
-        return ge::GRAPH_FAILED);
+    if (!CompareShape(indicesShape, dataShape, dim_)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "indices, data",
+                                                "indices_shape, data_shape",
+                                                "indices的shape在除维度dim外的每个维度上必须小于等于data的shape");
+        return ge::GRAPH_FAILED;
+    }
 
     ComputeShape(dataShape, indicesShape, updatesShape);
     ComputeStride();
@@ -370,6 +385,7 @@ int64_t ScatterElementsTiling::CalBestBaseSize(int64_t baseXoStart, int64_t base
 
 ge::graphStatus ScatterElementsTiling::DoOpTiling()
 {
+    const char* opName_ = "ScatterElements";
     int64_t usedCoreNumAlignTotal = Ops::Base::CeilDiv(allAxis_, MAX_THREAD_NUM);
     usedCoreNumAlignTotal = std::min(usedCoreNumAlignTotal, totalCoreNum_);
 
@@ -393,9 +409,12 @@ ge::graphStatus ScatterElementsTiling::DoOpTiling()
     if (isDeterministic_) {
         CombineIndicesAxis();
         indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
-        OP_CHECK_IF(indicesTypeSize_ <= 0,
-                        OP_LOGE(context_->GetNodeName(), "get indicesType size fail."),
-                        return ge::GRAPH_FAILED);
+        if (indicesTypeSize_ <= 0) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "indices",
+                                                   std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
+                                                   "indices dtype的size无效，无法获取数据类型大小");
+            return ge::GRAPH_FAILED;
+        }
         ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
         baseS_ = std::min(midAxis_, static_cast<int64_t>(BASE_S_MAX / indicesTypeSize_));
         int64_t aSplitDim = afterAxis_;
