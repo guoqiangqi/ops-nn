@@ -485,29 +485,29 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
     bool& isBitcastPattern, bool& isDynamic, bool limitPass, CustomPassContext& passContext)
 {
     if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3)) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
 
     isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
     if (supportMmadS8S4 && isBitcastPattern) {
         OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     if (!CheckNodeDtype(nodeQuantBmmv3) || !CheckNodeShape(nodeQuantBmmv3)) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     isDynamic = IsDynamicNode(nodeQuantBmmv3);
     if (!CheckTranspose(nodeQuantBmmv3, isBitcastPattern)) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
 
     bool isDelTransx1 = false;
     bool isDelTransx2 = false;
     if (!GetIntrinsicsLimit(nodeQuantBmmv3, supportL12btBf16, limitPass, isDelTransx1, isDelTransx2)) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     if (!isDelTransx1 && !isDelTransx2) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
 
     GNodePtr nodeTransX1 = nullptr;
@@ -516,11 +516,11 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
     GNodePtr nodeTransX2Scale = nullptr;
     GetTransposeNode(nodeQuantBmmv3, isBitcastPattern, isDelTransx1, isDelTransx2, nodeTransX1, nodeTransX2);
     if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, isDynamic, nodeTransX1Scale,
             nodeTransX2Scale)) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     //记录融合前的结点，以及要被删除的结点，后续会通过比较确认融合情况。
     std::vector<GNode> nodesBeforeFuse = {nodeQuantBmmv3};
@@ -538,10 +538,10 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
     addNodeToRemove(nodeTransX2Scale);
 
     if (nodeTransX1 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     if (nodeTransX2 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x2")) {
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     if (!RelinkNode(graph, nodeQuantBmmv3, nodeTransX1, X1_INDEX, isBitcastPattern) ||
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2, X2_INDEX, isBitcastPattern) ||
@@ -565,7 +565,7 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
     if (graph == nullptr || !graph->IsValid()) {
         OP_LOGW(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Graph is null or invalid, skip fusion pass.");
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
     // 只缓存QuantBatchMatmulV3节点，避免融合删除Transpose节点后继续访问失效GNode。
     std::vector<GNode> nodeQuantBmmv3List;
@@ -576,7 +576,7 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
     }
     if (nodeQuantBmmv3List.empty()) {
         OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "No QuantBatchMatmulV3 node, skip fusion pass.");
-        return NOT_CHANGED;
+        return GRAPH_NOT_CHANGED;
     }
 
     GetPlatformSupport(supportL12btBf16, supportMmadS8S4);
@@ -589,12 +589,12 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
             changed = true;
             continue;
         }
-        if (status != NOT_CHANGED) {
+        if (status != GRAPH_NOT_CHANGED) {
             return status;
         }
     }
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Exit QuantBatchMatmulV3 transpose fusion pass.");
-    return changed ? SUCCESS : NOT_CHANGED;
+    return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 } // namespace
 
