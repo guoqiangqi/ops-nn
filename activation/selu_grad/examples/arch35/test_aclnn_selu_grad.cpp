@@ -11,7 +11,7 @@
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
-#include "aclnn_selu_grad.h"
+#include "aclnn_selu_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
  do {                                \
@@ -93,16 +93,16 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  ret = aclnnSeluGradGetWorkspaceSize(gradients, outputs, y, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSeluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnSeluBackwardGetWorkspaceSize(gradients, outputs, y, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSeluBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  ret = aclnnSeluGrad(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSeluGrad failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnSeluBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSeluBackward failed. ERROR: %d\n", ret); return ret);
 
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
