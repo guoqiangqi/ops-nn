@@ -9,195 +9,336 @@
  */
 
 /*!
- * \file max_pool_with_argmax_infershape.cpp
+ * \file max_pool_with_argmax_tiling_base.cpp
  * \brief
  */
-#include <string>
 
-#include "error_util.h"
-#include "exe_graph/runtime/infer_shape_context.h"
-#include "graph/utils/type_utils.h"
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "util/shape_util.h"
+#include "max_pool_with_argmax_tiling.h"
 
+using namespace AscendC;
 using namespace ge;
-namespace ops
-{
-static constexpr size_t INDEX_KSIZE = 0;
-static constexpr size_t INDEX_STRIDES = 1;
-static constexpr size_t INDEX_PADS = 2;
-static constexpr size_t INDEX_DTYPE = 3;
-static constexpr size_t INDEX_DATA_FORMAT = 5;
-static constexpr size_t ATTR_LIST_SHAPE_SIZE = 4;
-static constexpr size_t INDEX_OUT_MAX = 0;
-static constexpr size_t INDEX_OUT_INDICES = 1;
-static constexpr size_t PARAM_H_DIM = 0;
-static constexpr size_t PARAM_W_DIM = 1;
-static constexpr size_t SHAPE_H_DIM = 1;
-static constexpr size_t SHAPE_W_DIM = 2;
-static constexpr size_t INT32_DTYPE = 3;
-static constexpr size_t INDEX_ZERO = 0;
-static constexpr size_t INDEX_ONE = 1;
-static constexpr size_t INDEX_TWO = 2;
-static constexpr size_t INDEX_THREE = 3;
-static constexpr size_t KSIZE_STRIDES_FIXED_DIM_VALUE = 1;
-static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
-
-inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
+namespace optiling
 {
-    OP_CHECK_IF(
-        output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
-        return ge::GRAPH_FAILED);
-    output_shape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        output_shape->SetDim(i, UNKNOWN_DIM_VALUE_);
+
+const int INPUT_IDX_X = 0;
+const int NCHW_DIMS = 4;
+const int KERNEL_POS = 0;
+const int STRIDE_POS = 1;
+const int PADDING_POS = 2;
+const int DTYPE_POS = 3;
+const int INCLUDE_BATCH_IN_INDEX_POS = 4;
+const int DATA_FORMAT_POS = 5;
+const int NAN_PROP_POS = 6;
+const int WS_SYS_SIZE = 16 * 1024 * 1024;
+static const int MP_MAX_2D_DIM_ZERO = 0;
+static const int MP_MAX_2D_DIM_ONE = 1;
+static const int MP_MAX_2D_DIM_TWO = 2;
+static const int MP_MAX_2D_DIM_THREE = 3;
+static const int64_t MP_MAX_2D_TYPE_INT32 = 3;
+static const int64_t MP_MAX_2D_TYPE_INT64 = 9;
+static const int64_t DIGIT_ONE = 1;
+static const uint32_t DIGIT_TWO = 2;
+static const gert::Shape g_vec_1_shape = {1};
+
+static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
+  if (inShape.IsScalar()) {
+    return g_vec_1_shape;
+  }
+  return inShape;
+}
+
+static ge::graphStatus CheckOutPutShapeForValid(gert::TilingContext* context, const InputInfo& inputData)
+{
+    int64_t expectedH = (inputData.inputShape[H_DIM] - inputData.kernelSize[H_DIM] + inputData.stride[H_DIM]) /
+                        inputData.stride[H_DIM];
+    int64_t expectedW = (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] + inputData.stride[W_DIM]) /
+                        inputData.stride[W_DIM];
+    if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
+        static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "y[h_dim, w_dim]",
+            ("[" + std::to_string(static_cast<int64_t>(inputData.outShape[H_DIM])) + ", " +
+             std::to_string(static_cast<int64_t>(inputData.outShape[W_DIM])) + "]")
+                .c_str(),
+            ("y[h_dim, w_dim] must be equal to the theoretical value [" + std::to_string(expectedH) + ", " +
+             std::to_string(expectedW) + "]")
+                .c_str());
+        return ge::GRAPH_FAILED;
     }
-    OP_LOGD("SetAllUnknownDim", "set all dim = -1, output = %s", Ops::Base::ToString(*output_shape).c_str());
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
+static ge::graphStatus CheckOutPutShapeForSame(gert::TilingContext* context, const InputInfo& inputData)
 {
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolWithArgmax infershape running");
-    auto src_td = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, src_td);
-    auto input_format = src_td->GetOriginFormat();
-    auto indices_td = context->GetOutputDesc(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, indices_td);
-    auto indices_dtype = indices_td->GetDataType();
-    OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
-
-    OP_CHECK_IF(input_format != FORMAT_ND && input_format != FORMAT_NCHW && input_format != FORMAT_NHWC,
-                OP_LOGE(context->GetNodeName(), "format only supports ND, NCHW, NHWC"),
-                return GRAPH_FAILED);
-
-    auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-
-    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_IF(ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
-                OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be 4!", ksize->GetSize()),
-                return GRAPH_FAILED);
-    auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
-
-    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-                OP_LOGE(context->GetNodeName(), "Length of strides %lu must be 4!", strides->GetSize()),
-                return GRAPH_FAILED);
-    auto strides_data = static_cast<const int64_t*>(strides->GetData());
-
-    const char* dataFormatPtr = attrs->GetAttrPointer<char>(INDEX_DATA_FORMAT);
-    OP_LOGE_IF(dataFormatPtr == nullptr, GRAPH_FAILED, context->GetNodeName(), "Get dataFormat failed.");
-    std::string dataFormatStr(dataFormatPtr);
-    OP_CHECK_IF(ksize_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE &&
-                strides_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[0] / strides[0] must be 1."),
-                return GRAPH_FAILED);
-    if (dataFormatStr == "NHWC") {
-        OP_CHECK_IF(
-            ksize_data[INDEX_THREE] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-            OP_LOGE(context->GetNodeName(), "Pooling ksize[3] must be 1."), return GRAPH_FAILED);
-        OP_CHECK_IF(
-            strides_data[INDEX_THREE] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-            OP_LOGE(context->GetNodeName(), "Pooling strides[3] must be 1."), return GRAPH_FAILED);
-    } else {
-        // NCHW
-        OP_CHECK_IF(
-            ksize_data[INDEX_ONE] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-            OP_LOGE(context->GetNodeName(), "Pooling ksize[1] must be 1."), return GRAPH_FAILED);
-        OP_CHECK_IF(
-            strides_data[INDEX_ONE] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-            OP_LOGE(context->GetNodeName(), "Pooling strides[1] must be 1."), return GRAPH_FAILED);
+    int64_t expectedH = (inputData.inputShape[H_DIM] + inputData.stride[H_DIM] - 1) / inputData.stride[H_DIM];
+    int64_t expectedW = (inputData.inputShape[W_DIM] + inputData.stride[W_DIM] - 1) / inputData.stride[W_DIM];
+    if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
+        static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "y[h_dim, w_dim]",
+            ("[" + std::to_string(static_cast<int64_t>(inputData.outShape[H_DIM])) + ", " +
+             std::to_string(static_cast<int64_t>(inputData.outShape[W_DIM])) + "]")
+                .c_str(),
+            ("y[h_dim, w_dim] must be equal to the theoretical value [" + std::to_string(expectedH) + ", " +
+             std::to_string(expectedW) + "]")
+                .c_str());
+        return ge::GRAPH_FAILED;
     }
-
-    const char* paddingPtr = attrs->GetAttrPointer<char>(INDEX_PADS);
-    OP_LOGE_IF(paddingPtr == nullptr, GRAPH_FAILED, context->GetNodeName(), "Get pads failed.");
-    std::string padStr(paddingPtr);
-    if (padStr != "SAME" && padStr != "VALID") {
-        OP_LOGE(context->GetNodeName(), "Attr padding(%s) must in SAME and VALID", padStr.c_str());
-        return GRAPH_FAILED;
-    }
-
-    const gert::Shape* in_shape = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, in_shape);
-    gert::Shape* out_shape = context->GetOutputShape(INDEX_OUT_MAX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-    *out_shape = *in_shape;
-    gert::Shape* out_indices_shape = context->GetOutputShape(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_indices_shape);
-    *out_indices_shape = *in_shape;
-    auto dimNums = in_shape->GetDimNum();
-    if (Ops::Base::IsUnknownShape(*in_shape)) {
-        SetAllUnknownDim(dimNums, out_shape);
-        SetAllUnknownDim(dimNums, out_indices_shape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolWithArgmax infershape handle unknown shape.");
-        return ge::GRAPH_SUCCESS;
-    }
-
-    if (Ops::Base::IsUnknownRank(*in_shape)) {
-        Ops::Base::SetUnknownRank(*out_shape);
-        Ops::Base::SetUnknownRank(*out_indices_shape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolWithArgmax infershape handle unknown rank.");
-        return ge::GRAPH_SUCCESS;
-    }
-
-    int h_dim = SHAPE_H_DIM, w_dim = SHAPE_W_DIM;
-    if (dataFormatStr == "NCHW") {
-        // NCHW
-        h_dim = INDEX_TWO;
-        w_dim = INDEX_THREE;
-    }
-    if (padStr == "SAME") {
-        int64_t outH = (in_shape->GetDim(h_dim) + strides_data[h_dim] - 1) / strides_data[h_dim];
-        int64_t outW = (in_shape->GetDim(w_dim) + strides_data[w_dim] - 1) / strides_data[w_dim];
-        OP_CHECK_IF(outH < 0 || outW < 0,
-                    OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
-                    return GRAPH_FAILED);
-        out_shape->SetDim(h_dim, outH);
-        out_shape->SetDim(w_dim, outW);
-        out_indices_shape->SetDim(h_dim, outH);
-        out_indices_shape->SetDim(w_dim, outW);
-    } else {
-        int64_t outH = (in_shape->GetDim(h_dim) - ksize_data[h_dim] + strides_data[h_dim]) / strides_data[h_dim];
-        int64_t outW = (in_shape->GetDim(w_dim) - ksize_data[w_dim] + strides_data[w_dim]) / strides_data[w_dim];
-        OP_CHECK_IF(outH < 0 || outW < 0,
-                    OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
-                    return GRAPH_FAILED);
-        out_shape->SetDim(h_dim, outH);
-        out_shape->SetDim(w_dim, outW);
-        out_indices_shape->SetDim(h_dim, outH);
-        out_indices_shape->SetDim(w_dim, outW);
-    }
-
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolWithArgmax infershape run success.");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForMaxPoolWithArgmax(gert::InferDataTypeContext* context)
+static ge::graphStatus CheckOutPutShape(gert::TilingContext* context, const InputInfo& inputData,
+                                        const string& padModeStr)
 {
-    if (context == nullptr) {
-        return GRAPH_FAILED;
+    if (padModeStr == "VALID") {
+        return CheckOutPutShapeForValid(context, inputData);
     }
-
-    const ge::DataType x = context->GetInputDataType(0);
-    context->SetOutputDataType(INDEX_OUT_MAX, x);
-
-    auto attrsPtr = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_DTYPE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
-    ge::DataType indicesDtype = *dstDtype == INT32_DTYPE ? ge::DT_INT32 : ge::DT_INT64;
-
-    context->SetOutputDataType(INDEX_OUT_INDICES, indicesDtype);
-
-    return GRAPH_SUCCESS;
+    return CheckOutPutShapeForSame(context, inputData);
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolWithArgmax)
-    .InferShape(InferShapeForMaxPoolWithArgmax)
-    .InferDataType(InferDataTypeForMaxPoolWithArgmax);
-}  // namespace ops
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetPlatformInfo()
+{
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr == nullptr) {
+        auto compileInfoPtr = static_cast<const MaxPoolWithArgmaxCompileInfo*>(context_->GetCompileInfo());
+        OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
+                        return ge::GRAPH_FAILED);
+        coreNum = compileInfoPtr->coreNum;
+
+        ubSize = compileInfoPtr->ubSize;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        coreNum = ascendcPlatform.GetCoreNumAiv();
+
+        uint64_t ubSizePlatform;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize = static_cast<int64_t>(ubSizePlatform);
+    }
+    OP_TILING_CHECK(coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
+{
+    auto inputX = context_->GetInputShape(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputX);
+    auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
+
+    OP_TILING_CHECK(inputShape.GetDimNum() != NCHW_DIMS,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
+                        std::to_string(inputShape.GetDimNum()).c_str(), "4"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(inputShape.GetShapeSize() <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x",
+                        std::to_string(inputShape.GetShapeSize()).c_str(), "greater than 0"),
+                    return ge::GRAPH_FAILED);
+    auto inputDesc = context_->GetInputDesc(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    dtype = inputDesc->GetDataType();
+    if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "x", Ops::Base::ToString(dtype).c_str(), "DT_FLOAT, DT_FLOAT16, or DT_BF16");
+        return ge::GRAPH_FAILED;
+    }
+
+    auto outX = context_->GetOutputShape(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outX);
+    auto outShape = EnsureNotScalar(outX->GetStorageShape());
+    auto indicesX = context_->GetOutputShape(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
+    auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
+    if (indicesShape != outShape) {
+        std::string errorMsg = Ops::Base::ToString(outShape) + " and " +
+                              Ops::Base::ToString(indicesShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y and argmax",
+            errorMsg.c_str(), "the shapes of y and argmax must be the same");
+        return ge::GRAPH_FAILED;
+    }
+    auto runtimeAttrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
+
+    std::string inputFormatStr("NHWC");
+    const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(DATA_FORMAT_POS);
+    if (inputFormat != nullptr) {
+        inputFormatStr = inputFormat;
+    }
+    int32_t c_dim = 1;
+    int32_t h_dim = MP_MAX_2D_DIM_TWO;
+    int32_t w_dim = MP_MAX_2D_DIM_THREE;
+    if (inputFormatStr == "NCHW") {
+        inputData.inputFormat = ge::Format::FORMAT_NCHW;
+        inputData.nInput = inputShape.GetDim(MP_MAX_2D_DIM_ZERO);
+        inputData.cInput = inputShape.GetDim(MP_MAX_2D_DIM_ONE);
+    } else if (inputFormatStr == "NHWC") {
+        inputData.inputFormat = ge::Format::FORMAT_NHWC;
+        h_dim = MP_MAX_2D_DIM_ONE;
+        w_dim = MP_MAX_2D_DIM_TWO;
+        c_dim = MP_MAX_2D_DIM_THREE;
+        inputData.nInput = inputShape.GetDim(MP_MAX_2D_DIM_ZERO);
+        inputData.cInput = inputShape.GetDim(MP_MAX_2D_DIM_THREE);
+    } else {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "data_format",
+            inputFormatStr.c_str(), "NCHW or NHWC");
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_TILING_CHECK(
+        outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "y[h_dim, w_dim]",
+            ("[" + std::to_string(outShape.GetDim(h_dim)) + ", " + std::to_string(outShape.GetDim(w_dim)) + "]")
+                .c_str(),
+            "h_dim and w_dim shape of y should be greater than 0"),
+        return ge::GRAPH_FAILED);
+
+    inputData.inputShape =
+        array<uint64_t, HW_DIMS>{uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
+    inputData.outShape = array<uint64_t, HW_DIMS>{uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+
+    int32_t nValue = 0;
+    int32_t cValue = 0;
+    int32_t hValue = 0;
+    int32_t wValue = 0;
+    const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
+    nValue = *(kernelSize->GetData());
+    cValue = *(kernelSize->GetData() + c_dim);
+    OP_TILING_CHECK(
+        (nValue != DIGIT_ONE) || (cValue != DIGIT_ONE),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ksize[n_dim, c_dim]",
+            ("[" + std::to_string(nValue) + ", " + std::to_string(cValue) + "]").c_str(),
+            "n_dim and c_dim of ksize must be 1"),
+        return ge::GRAPH_FAILED);
+    hValue = *(kernelSize->GetData() + h_dim);
+    wValue = *(kernelSize->GetData() + w_dim);
+    inputData.kernelSize = array<uint64_t, HW_DIMS>{uint64_t(hValue), uint64_t(wValue)};
+    OP_TILING_CHECK(
+        hValue <= 0 || wValue <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ksize[h_dim, w_dim]",
+            ("[" + std::to_string(hValue) + ", " + std::to_string(wValue) + "]").c_str(),
+            "h_dim and w_dim of ksize should be greater than 0"),
+        return ge::GRAPH_FAILED);
+
+    const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, stride);
+    nValue = *(stride->GetData());
+    cValue = *(stride->GetData() + c_dim);
+    OP_TILING_CHECK(
+        (nValue != DIGIT_ONE) || (cValue != DIGIT_ONE),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "strides[n_dim, c_dim]",
+            ("[" + std::to_string(nValue) + ", " + std::to_string(cValue) + "]").c_str(),
+            "n_dim and c_dim of strides must be 1"),
+        return ge::GRAPH_FAILED);
+    hValue = *(stride->GetData() + h_dim);
+    wValue = *(stride->GetData() + w_dim);
+    inputData.stride = array<uint64_t, HW_DIMS>{uint64_t(hValue), uint64_t(wValue)};
+    OP_TILING_CHECK(
+        hValue <= 0 || wValue <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "strides[h_dim, w_dim]",
+            ("[" + std::to_string(hValue) + ", " + std::to_string(wValue) + "]").c_str(),
+            "h_dim and w_dim of strides should be greater than 0"),
+        return ge::GRAPH_FAILED);
+
+    auto padModePtr = runtimeAttrs->GetStr(PADDING_POS);
+    string padMode(padModePtr);
+    OP_TILING_CHECK(
+        padMode != "VALID" && padMode != "SAME",
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "padding", padMode.c_str(), "VALID or SAME"),
+        return ge::GRAPH_FAILED);
+    inputData.isPad = 0;
+    if (padMode == "VALID") {
+        inputData.pad = {0, 0};  // top, left
+    } else {
+        uint64_t hActualNeed = (inputData.outShape[H_DIM] - 1) * inputData.stride[H_DIM] + inputData.kernelSize[H_DIM];
+        uint64_t wActualNeed = (inputData.outShape[W_DIM] - 1) * inputData.stride[W_DIM] + inputData.kernelSize[W_DIM];
+
+        uint64_t hPadNeed = (hActualNeed > inputData.inputShape[H_DIM])
+                                ? (hActualNeed - inputData.inputShape[H_DIM])
+                                : 0;
+        uint64_t wPadNeed = (wActualNeed > inputData.inputShape[W_DIM])
+                                ? (wActualNeed - inputData.inputShape[W_DIM])
+                                : 0;
+        if (hPadNeed != 0 || wPadNeed != 0) {
+            inputData.isPad = 1;
+        }
+
+        inputData.pad = {hPadNeed / DIGIT_TWO, wPadNeed / DIGIT_TWO}; // top, left
+    }
+
+    ge::graphStatus res = CheckOutPutShape(context_, inputData, padMode);
+    if (res != ge::GRAPH_SUCCESS) {
+        return res;
+    }
+
+    int indexDtype = MP_MAX_2D_TYPE_INT64;
+    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    if (indexDtypePtr != nullptr) {
+        indexDtype = *indexDtypePtr;
+    }
+    switch (indexDtype) {
+        case MP_MAX_2D_TYPE_INT32:
+            inputData.indexDtype = ge::DataType::DT_INT32;
+            break;
+        case MP_MAX_2D_TYPE_INT64:
+            inputData.indexDtype = ge::DataType::DT_INT64;
+            break;
+        default:
+            inputData.indexDtype = ge::DataType::DT_INT64;
+            break;
+    }
+
+    const bool* includeBatchInIndex  = runtimeAttrs->GetAttrPointer<bool>(INCLUDE_BATCH_IN_INDEX_POS);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, includeBatchInIndex);
+    inputData.includeBatchInIndex = static_cast<int64_t>(*includeBatchInIndex);
+    // only support false now
+    OP_TILING_CHECK(
+        inputData.includeBatchInIndex != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "include_batch_in_index", std::to_string(inputData.includeBatchInIndex).c_str(),
+            "include_batch_in_index only support 0(false) now"),
+        return ge::GRAPH_FAILED);
+
+    const bool* nanProp  = runtimeAttrs->GetAttrPointer<bool>(NAN_PROP_POS);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, nanProp);
+    inputData.nanProp = static_cast<int64_t>(*nanProp);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+bool MaxPoolWithArgmaxBaseTiling::IsCapable()
+{
+    return true;
+}
+
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoOpTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const
+{
+    return 0;
+}
+
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
+{
+    auto sys_workspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sys_workspace;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::PostTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+}  // namespace optiling
