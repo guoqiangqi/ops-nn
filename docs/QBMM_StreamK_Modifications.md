@@ -795,11 +795,14 @@ flowchart LR
 
 ### 9.7 ops-tensor kernel 类图
 
-`QbmmMxBasicApiKernel` 是 ops-nn 侧 wrapper 函数，真正的 device 类在 ops-tensor。它用模板把 `ProblemShape`、`BlockMmad`、`BlockScheduler`、`BlockEpilogue` 组合成 `KernelQBmmStreamK`。
+`QbmmMxBasicApiKernel` 是 ops-nn 侧 wrapper 函数，真正的 device 类在 ops-tensor。为了让预览时字体更清楚，这里把原先的一张横向大图拆成两张较窄的类图，并给本节 Mermaid 图单独设置较大的字体。
+
+入口、kernel 和 scheduler 关系：
 
 ```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
 classDiagram
-direction LR
+direction TB
 
 class QbmmMxBasicApiKernel {
   <<kernel wrapper function>>
@@ -838,6 +841,25 @@ class BlockSchedulerMatmulStreamK {
   -UpdateMNTileIdx(tileIdx)
 }
 
+QbmmMxBasicApiKernel --> KernelQBmmStreamK : MatmulKernel
+KernelQBmmStreamK --> BlockSchedulerQBmmStreamK : tile mapping
+BlockSchedulerMatmulStreamK <|-- BlockSchedulerQBmmStreamK
+```
+
+AIC 计算、MX scale 搬运和 AIV epilogue 关系：
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction TB
+
+class KernelQBmmStreamK {
+  <<template>>
+  +operator()(Params)
+  -AIC main loop
+  -AIV epilogue path
+}
+
 class BlockMmadMXStreamK {
   +L1Params kL1/scaleKL1/l1BufNum
   +Init(problemShape, tileL0, l1Params, isBias, dbL0C)
@@ -855,12 +877,24 @@ class BlockEpilogueQBmmStreamK {
   -Run()
 }
 
-QbmmMxBasicApiKernel --> KernelQBmmStreamK : MatmulKernel
-KernelQBmmStreamK --> BlockSchedulerQBmmStreamK : tile mapping
-BlockSchedulerMatmulStreamK <|-- BlockSchedulerQBmmStreamK
+class L0ScaleCopy {
+  +CopyL12L0ScaleA()
+  +CopyL12L0ScaleB()
+  +Location::L0ScaleA
+  +Location::L0ScaleB
+}
+
+class WorkspacePartial {
+  +AIC writes splitK partial
+  +AIV reduces partials
+  +cast and write C
+}
+
 KernelQBmmStreamK --> BlockMmadMXStreamK : AIC compute
 KernelQBmmStreamK --> BlockEpilogueQBmmStreamK : AIV reduce
-BlockMmadMXStreamK --> BlockEpilogueQBmmStreamK : partial workspace contract
+BlockMmadMXStreamK --> L0ScaleCopy : MX scale tiles
+BlockMmadMXStreamK --> WorkspacePartial : partial output
+WorkspacePartial --> BlockEpilogueQBmmStreamK : reduce contract
 ```
 
 ### 9.8 Scheduler tile 映射关系
