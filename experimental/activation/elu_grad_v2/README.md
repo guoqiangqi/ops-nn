@@ -62,7 +62,7 @@ $$
 
 | 调用方式 | 调用样例 | 说明 |
 |:--|:--|:--|
-| `aclnn` 直调 | [test_aclnn_elu_grad_v2.cpp](./examples/test_aclnn_elu_grad_v2.cpp) | 用于完成算子编译、部署和基础功能验证 |
+| `aclnn` 直调 | [test_aclnn_elu_grad_v2.cpp](./examples/test_aclnn_elu_grad_v2.cpp) | 通过[aclnnEluV2](./docs/aclnnEluBackward.md)接口方式调用EluV2算子 |
 
 
 ## 贡献说明
