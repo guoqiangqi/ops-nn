@@ -550,7 +550,7 @@ static __simd_vf__ inline void ComputeSumWithCastVecImpl(
             AscendC::MicroAPI::Duplicate(sumReg, (float)0, zeroMask);
             for (uint16_t k = 0; k < idRepeatTimes; k++) {
                 auto updatesOffet = updatesOriginIdexLocalPtr[idLocation + k] * colLenAlignSize + j * vfLen;
-                ops::LoadOneTensorForDtypeT<T>(updatesAddr, castReg, maskReg, updatesOffet);
+                ops_vf::LoadOneTensorForDtypeT<T>(updatesAddr, castReg, maskReg, updatesOffet);
                 AscendC::MicroAPI::Add(sumReg, sumReg, castReg, maskReg);
             }
             auto updateSumAddrOfstAddr = updateSumAddr + i * colLenAlignFp32 + j * vfLen;

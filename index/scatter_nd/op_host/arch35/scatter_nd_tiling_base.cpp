@@ -151,7 +151,7 @@ ge::graphStatus ScatterNdTiling::GetShapeAttrsInfo() {
   outputSize_ = shapeValue.GetShapeSize();
   OP_CHECK_IF((outputSize_ == 0 && preAxis_ != 0),
           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "shape",
-              std::to_string(shapeValue).c_str(),
+              Ops::Base::ToString(shapeValue).c_str(),
               "All axes of shape must be positive number"),
           return ge::GRAPH_FAILED);
   if (afterAxis_ != 0) {  // avoid div 0 when preAxis_ is 0
@@ -229,7 +229,7 @@ ge::graphStatus ScatterNdTiling::UbTiling() {
   auto updateShape = context_->GetInputShape(INPUT_IDX_UPDATES)->GetStorageShape();
   OP_CHECK_IF(sliceSize_ == static_cast<uint64_t>(0),
                   OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "updates",
-                   std::to_string(updateShape).c_str(),
+                   Ops::Base::ToString(updateShape).c_str(),
                     "All axes of shape must be positive number"),
                   return ge::GRAPH_FAILED);
   auto updateTypeSize = ge::GetSizeByDataType(updateDtype);
