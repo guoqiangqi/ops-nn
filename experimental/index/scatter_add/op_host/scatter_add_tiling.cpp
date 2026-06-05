@@ -23,8 +23,11 @@ namespace optiling {
 namespace {
 constexpr uint64_t BLOCK_BYTES = 32;
 constexpr uint64_t RESERVED_UB_BYTES = 8 * 1024;
-constexpr uint64_t DOUBLE_BUFFER_NUM = 2;
+constexpr uint64_t INDEX_TILE_NUM = 1024;
 constexpr uint32_t MIN_CORE_NUM = 1;
+constexpr uint32_t MODE_ROW_PARTITION = 0;
+constexpr uint32_t MODE_ATOMIC_BATCH = 1;
+constexpr uint32_t MODE_ROW_CACHE = 2;
 
 struct ScatterAddCompileInfo {};
 
@@ -98,9 +101,13 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "ScatterAdd shape check failed."), return ge::GRAPH_FAILED);
 
     auto varDesc = context->GetInputDesc(0);
+    auto indicesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     const uint64_t dtypeSize = GetDtypeSize(varDesc->GetDataType());
+    const uint64_t indicesDtypeSize = GetDtypeSize(indicesDesc->GetDataType());
     OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context, "dtype size is zero."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDtypeSize == 0, OP_LOGE(context, "indices dtype size is zero."), return ge::GRAPH_FAILED);
 
     uint64_t varRows = static_cast<uint64_t>(varShape.GetDim(0));
     uint64_t sliceSize = 1;
@@ -118,8 +125,8 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
         coreNum = MIN_CORE_NUM;
     }
 
-    uint64_t usableUb = (ubBytes > RESERVED_UB_BYTES ? ubBytes - RESERVED_UB_BYTES : ubBytes / 2) / DOUBLE_BUFFER_NUM;
-    uint64_t tileElems = usableUb / dtypeSize;
+    const uint64_t usableUb = ubBytes > RESERVED_UB_BYTES ? ubBytes - RESERVED_UB_BYTES : ubBytes / 2;
+    uint64_t tileElems = usableUb / dtypeSize / 4;
     uint64_t elemsPerBlock = BLOCK_BYTES / dtypeSize;
     if (elemsPerBlock == 0) {
         elemsPerBlock = 1;
@@ -137,8 +144,65 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     tiling->sliceSize = sliceSize;
     tiling->indicesNum = indicesNum;
     tiling->varNum = varNum;
+    const uint64_t rowsPerCoreForCache = (varRows + coreNum - 1) / coreNum;
+    const uint64_t cacheElems = rowsPerCoreForCache * sliceSize;
+    const uint64_t cacheBytes = AlignUp(cacheElems, elemsPerBlock) * dtypeSize;
+    const uint64_t indexBytes = INDEX_TILE_NUM * indicesDtypeSize;
+    const uint64_t updateBytes = AlignUp(tileElems, elemsPerBlock) * dtypeSize;
+
+    uint64_t parallelUnitNum = indicesNum;
+    uint32_t atomicCoreNum = static_cast<uint32_t>(parallelUnitNum < coreNum && parallelUnitNum > 0 ? parallelUnitNum : coreNum);
+    if (atomicCoreNum == 0) {
+        atomicCoreNum = MIN_CORE_NUM;
+    }
+    const uint64_t indicesPerAtomicCore = (indicesNum + atomicCoreNum - 1) / atomicCoreNum;
+    const uint64_t atomicRowStride = AlignUp(sliceSize, elemsPerBlock);
+    uint64_t atomicBatchElems = 0;
+    uint32_t atomicBufferNum = 1;
+    if (sliceSize > 0 && atomicRowStride > 0 && usableUb > indexBytes + updateBytes) {
+        uint64_t batchBudgetElems = (usableUb - indexBytes - updateBytes) / dtypeSize;
+        uint64_t atomicBatchRows = batchBudgetElems / atomicRowStride;
+        if (atomicBatchRows > INDEX_TILE_NUM) {
+            atomicBatchRows = INDEX_TILE_NUM;
+        }
+        if (atomicBatchRows > indicesPerAtomicCore) {
+            atomicBatchRows = indicesPerAtomicCore;
+        }
+
+        if (usableUb > updateBytes + 2 * indexBytes) {
+            const uint64_t doubleBufferBudgetElems = (usableUb - updateBytes - 2 * indexBytes) / dtypeSize / 2;
+            uint64_t doubleBufferRows = doubleBufferBudgetElems / atomicRowStride;
+            if (doubleBufferRows > INDEX_TILE_NUM) {
+                doubleBufferRows = INDEX_TILE_NUM;
+            }
+            if (doubleBufferRows > indicesPerAtomicCore) {
+                doubleBufferRows = indicesPerAtomicCore;
+            }
+            if (doubleBufferRows > 0 && indicesPerAtomicCore > doubleBufferRows) {
+                atomicBatchRows = doubleBufferRows;
+                atomicBufferNum = 2;
+            }
+        }
+        atomicBatchElems = atomicBatchRows * atomicRowStride;
+    }
+
     tiling->tileElems = tileElems;
-    tiling->usedCoreNum = static_cast<uint32_t>(varRows < coreNum && varRows > 0 ? varRows : coreNum);
+    tiling->cacheElems = 0;
+    if (varDesc->GetDataType() == ge::DT_FLOAT || varDesc->GetDataType() == ge::DT_FLOAT16 ||
+        varDesc->GetDataType() == ge::DT_INT32) {
+        tiling->mode = MODE_ATOMIC_BATCH;
+        tiling->cacheElems = atomicBatchElems;
+        tiling->bufferNum = atomicBufferNum;
+    } else if (sliceSize % elemsPerBlock == 0 && cacheElems > 0 && cacheBytes + indexBytes + updateBytes <= usableUb) {
+        tiling->mode = MODE_ROW_CACHE;
+        tiling->cacheElems = cacheElems;
+        tiling->bufferNum = 1;
+    } else {
+        tiling->mode = MODE_ROW_PARTITION;
+        tiling->bufferNum = 1;
+    }
+    parallelUnitNum = tiling->mode == MODE_ATOMIC_BATCH ? indicesNum : varRows;
+    tiling->usedCoreNum = static_cast<uint32_t>(parallelUnitNum < coreNum && parallelUnitNum > 0 ? parallelUnitNum : coreNum);
     if (tiling->usedCoreNum == 0) {
         tiling->usedCoreNum = MIN_CORE_NUM;
     }

@@ -19,7 +19,10 @@ struct ScatterAddTilingData {
     uint64_t indicesNum;
     uint64_t varNum;
     uint64_t tileElems;
+    uint64_t cacheElems;
     uint32_t usedCoreNum;
+    uint32_t mode;
+    uint32_t bufferNum;
 };
 
 #endif  // __SCATTER_ADD_TILING_DATA_H__
