@@ -22,10 +22,9 @@
 #include "atvoss/util/placeholder.h"
 #include "atvoss/reduce/reduce_operator.h"
 
-using namespace Ops::Base;
-
 namespace LpNormV2
 {
+using namespace Ops::Base;
 
 constexpr uint32_t TEMPLATE_P0 = 0;       // 0.0
 constexpr uint32_t TEMPLATE_P1 = 1;       // 1.0
