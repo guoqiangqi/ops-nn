@@ -45,7 +45,7 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() != 1 || dataShapeSize_ == 0 ||
-        determinsiticSupportType.find(dataType_) == determinsiticSupportType.end() || innerDim_ > 100) {
+        determinsiticSupportType.find(dataType_) == determinsiticSupportType.end() || innerDim_ > 15) {
         return false;
     }
     uint64_t savedUbSize = ubSize_;
