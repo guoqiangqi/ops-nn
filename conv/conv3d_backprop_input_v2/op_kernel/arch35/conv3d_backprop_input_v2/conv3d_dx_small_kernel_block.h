@@ -151,7 +151,6 @@ protected:
 
         this->dedx_.SetOutBackprop(this->dedyGm_[offsetA]);
         this->dedx_.SetWeight(this->filterGm_[0]);
-        this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
         if (unlikely(this->hasBias_)) {
             this->dedx_.SetBias(this->biasGm_[0]);
         }
