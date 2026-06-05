@@ -261,34 +261,45 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
         return TilingRegistry::GetInstance().DoTilingImpl(context);
     }
 
-    auto nodeName = context->GetNodeName();
+    auto nodeName = "AdaptiveAvgPool3d";
     OP_LOGD(nodeName, "Tiling4AdaptiveAvgPool3d start.");
 
     auto compileInfo = static_cast<const AdaptiveAvgPool3dCompileInfo*>(context->GetCompileInfo());
 
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
-    OP_CHECK_IF(
-        xShape.GetDimNum() != X_DIMS, OP_LOGE(nodeName, "Check x shape failed, the dims of x not equal 5."),
-        return ge::GRAPH_FAILED);
+    if (xShape.GetDimNum() != X_DIMS) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "X", std::to_string(xShape.GetDimNum()).c_str(), "5");
+        return ge::GRAPH_FAILED;
+    }
 
     auto dataType = context->GetInputDesc(X_INDEX)->GetDataType();
     int32_t dataTypeKey = FP32_DTYPE_KEY;
-    OP_CHECK_IF(
-        GetDataTypeKey(dataType, dataTypeKey) == false,
-        OP_LOGE(nodeName, "The dtype of input must be in [float32, float16, bfloat16]."), return ge::GRAPH_FAILED);
+    if (GetDataTypeKey(dataType, dataTypeKey) == false) {
+        OP_LOGE_FOR_INVALID_DTYPE(
+            nodeName, "X", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            "[DT_FLOAT, DT_FLOAT16, DT_BF16]");
+        return ge::GRAPH_FAILED;
+    }
 
     auto attrPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrPtr);
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(OUTPUT_SIZE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputSizePtr);
-    OP_CHECK_IF(
-        outputSizePtr->GetSize() != OUTPUT_SIZE_DIMS,
-        OP_LOGE(nodeName, "Check output_size failed, the size of output_size not equal 3."), return ge::GRAPH_FAILED);
+    if (outputSizePtr->GetSize() != OUTPUT_SIZE_DIMS) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(
+            nodeName, "output_size", std::to_string(outputSizePtr->GetSize()).c_str(), "3");
+        return ge::GRAPH_FAILED;
+    }
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
-    OP_CHECK_IF(
-        outputSize[DIM0] <= 0 || outputSize[DIM1] <= 0 || outputSize[DIM2] <= 0,
-        OP_LOGE(nodeName, "Check output_size failed, the value of output_size should be greater than 0."),
-        return ge::GRAPH_FAILED);
+    if (outputSize[DIM0] <= 0 || outputSize[DIM1] <= 0 || outputSize[DIM2] <= 0) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            nodeName, "outputSize[0], outputSize[1], outputSize[2]",
+            (std::to_string(outputSize[DIM0]) + ", " + std::to_string(outputSize[DIM1]) + ", " +
+             std::to_string(outputSize[DIM2]))
+                .c_str(),
+            "each dimension must be > 0");
+        return ge::GRAPH_FAILED;
+    }
 
     TilingParams params;
     params.dimN = xShape.GetDim(DIM0);
