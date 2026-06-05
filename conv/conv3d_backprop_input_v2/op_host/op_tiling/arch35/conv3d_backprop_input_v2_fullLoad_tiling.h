@@ -44,6 +44,7 @@ protected:
     void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params) override;
 
     void AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthCnt, uint64_t& nCnt);
+    bool CheckFullLoadCapable();
 };
 
 } // namespace Conv

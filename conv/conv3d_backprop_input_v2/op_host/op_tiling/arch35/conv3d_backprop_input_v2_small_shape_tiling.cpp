@@ -68,21 +68,10 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
                               runInfo_.batch_n * runInfo_.dedx_d;
     if (expectedMaxCnt < (static_cast<uint64_t>(coreNum_) * 5U / 2U) &&
         expectedMaxCnt % static_cast<uint64_t>(coreNum_) != 0U) {
-        CheckFullLoadCapable();
+        Conv3DDXV2FullLoadTiling::CheckFullLoadCapable();
         return true;
     }
     return false;
-}
-
-bool Conv3DDXV2SmallShapeTiling::CheckFullLoadCapable()
-{
-    uint32_t bestBaseN = runInfo_.kernel_h * runInfo_.kernel_w > 1 ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_256;
-    bestBaseN = std::min(bestBaseN, static_cast<uint32_t>(tilingRunInfo_.nValue));
-    if (tilingRunInfo_.kValue * static_cast<uint64_t>(bestBaseN) * dtypeByteL0b_ * TWO <= platformInfo_.l1_size) {
-        tilingRunInfo_.enableFullLoadTiling = true;
-        OP_LOGD(opName_, "SmallShape enable full load tiling, bestBaseN=%u, kValue=%lu", bestBaseN, tilingRunInfo_.kValue);
-    }
-    return tilingRunInfo_.enableFullLoadTiling;
 }
 
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
