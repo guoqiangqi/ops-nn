@@ -62,14 +62,15 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
+    // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
                                   static_cast<uint64_t>(platformInfo_.l0_c_size)) *
                               runInfo_.batch_n * runInfo_.dedx_d;
     if (expectedMaxCnt < (static_cast<uint64_t>(coreNum_) * 5U / 2U) &&
         expectedMaxCnt % static_cast<uint64_t>(coreNum_) != 0U) {
-        Conv3DDXV2FullLoadTiling::CheckFullLoadCapable();
-        return true;
+        Conv3DDXV2FullLoadTiling::CheckFullLoadCapable(); // 判断是否开启全载
+        return true; // 经验值，平均任务伦次小于2.5且不能均分时负载均衡矛盾占主导
     }
     return false;
 }
@@ -82,23 +83,26 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
-
+    // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
 
+    // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
     InitL1Params(l1Params, l0Params);
 
+    // 设置MN和循环轴的核间切分策略, 允许重写BaseMNK
     CoreTilingParams coreParams;
     AdjustSingleCoreAndL0Info(coreParams, l0Params);
 
+    // 更新并设置K方向的L1载入策略
     CalStepK(l1Params, l0Params);
 
     if (!IsL1ParamsValid(l1Params, l0Params)) {
-        LegalProtection(l1Params, l0Params);
+        LegalProtection(l1Params, l0Params); // L1合法性兜底, 兜底也不行就报错
         if (IsL1ParamsValid(l1Params, l0Params)) {
             Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(
-                coreParams, l0Params);
+                coreParams, l0Params); // 重新设置核间切分数据，只允许调小baseMN
         } else {
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
@@ -125,6 +129,7 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
                                             (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
                                                 runInfo_.stride_w * runInfo_.dedy_cout);
+    // 基本块小于64进入MTE1和scalar bound的区间，暂不从这个区间寻找负载均衡收益
     if (tilingRunInfo_.enableFullLoadTiling) {
         minL1LoadSize = dtypeByteL0b_ * (tilingRunInfo_.kValue * l0Params.baseN) + dtypeByteL0a_ *
                                             (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
@@ -171,7 +176,7 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
             if (tmpMaxTotalCnt > maxTotalCnt) {
                 continue;
             }
-// 1.少计算一轮为更好策略
+            // 1.少计算一轮为更好策略
             // 2.同样计算轮次的，载入量更均衡的为更好策略
             uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
                                                     (static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) * runInfo_.dedy_w *

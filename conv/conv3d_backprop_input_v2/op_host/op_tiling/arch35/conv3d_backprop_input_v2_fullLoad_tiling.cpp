@@ -61,7 +61,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
 }
 
 bool Conv3DDXV2FullLoadTiling::CheckFullLoadCapable()
-{
+{   
     // 当前只支持右矩阵全载, 且左矩阵能载入L1的场景
     if (runInfo_.kernel_d > 1 || tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
         runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
