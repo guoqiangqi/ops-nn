@@ -14,6 +14,7 @@
  */
 
 #include "scatter_add_with_sorted_tiling_base.h"
+#include <sstream>
 
 using namespace AscendC;
 using namespace ge;
@@ -92,7 +93,11 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
     } else {
         OP_CHECK_IF(
             CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
-            OP_LOGE(opName, "update shape check failed."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "updates",
+                (static_cast<std::ostringstream&>(std::ostringstream()
+                    << "updateShape=" << updateShape)).str().c_str(),
+                "updates shape must satisfy: updatesShape == concat(indicesShape, varShape[1:])"),
+            return ge::GRAPH_FAILED);
     }
 
     auto pos = context_->GetInputShape(POS_IDX);
@@ -100,12 +105,19 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
         auto posShape = pos->GetStorageShape();
         OP_CHECK_IF(
             static_cast<uint64_t>(posShape.GetShapeSize()) != indicesNum_,
-            OP_LOGE(opName, "pos shape must be equal to indices shape."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "pos, indices",
+                (static_cast<std::ostringstream&>(std::ostringstream()
+                    << "posSize=" << posShape.GetShapeSize() << ", indicesNum=" << indicesNum_)).str().c_str(),
+                "pos shape must equal indices shape"),
+            return ge::GRAPH_FAILED);
         hasPos_ = true;
     }
 
     OP_CHECK_IF(
-        CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "input dtype check failed."), return ge::GRAPH_FAILED);
+        CheckInputDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "input",
+            "see_detail", "input dtype validation failed, check indices/pos/var/updates dtypes"),
+        return ge::GRAPH_FAILED);
 
     bool isFloat = (varDtype_ == ge::DT_FLOAT || varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16);
     if (context_->GetDeterministic() && !isUpdateScalar_ && isFloat) {
@@ -121,9 +133,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
     indicesDtype_ = indicesPtr->GetDataType();
     OP_CHECK_IF(
         (INDICES_DTYPE_SET.find(indicesDtype_) == INDICES_DTYPE_SET.end()),
-        OP_LOGE(
-            opName, "indices data dtype only support %s, currently, please check.",
-            ToString(INDICES_DTYPE_SET).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "indices",
+            (static_cast<std::ostringstream&>(std::ostringstream() << indicesDtype_)).str().c_str(),
+            ("indices dtype must be in " + ToString(INDICES_DTYPE_SET)).c_str()),
         return ge::GRAPH_FAILED);
     indicesDtypeSize_ = ge::GetSizeByDataType(indicesDtype_);
     OP_CHECK_IF(indicesDtypeSize_ <= 0, OP_LOGE(opName, "get indicesDtype size fail."), return ge::GRAPH_FAILED);
@@ -134,9 +146,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
         posDtype_ = posPtr->GetDataType();
         OP_CHECK_IF(
             (INDICES_DTYPE_SET.find(posDtype_) == INDICES_DTYPE_SET.end()),
-            OP_LOGE(
-                opName, "pos data dtype only support %s, currently, please check.",
-                ToString(INDICES_DTYPE_SET).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "pos",
+                (static_cast<std::ostringstream&>(std::ostringstream() << posDtype_)).str().c_str(),
+                ("pos dtype must be in " + ToString(INDICES_DTYPE_SET)).c_str()),
             return ge::GRAPH_FAILED);
         posDtypeSize_ = ge::GetSizeByDataType(posDtype_);
         OP_CHECK_IF(posDtypeSize_ <= 0, OP_LOGE(opName, "get posDtype size fail."), return ge::GRAPH_FAILED);
@@ -147,7 +159,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
     varDtype_ = dataPtr->GetDataType();
     OP_CHECK_IF(
         (VAR_DTYPE_SET.find(varDtype_) == VAR_DTYPE_SET.end()),
-        OP_LOGE(opName, "var data dtype only support %s, please check.", ToString(VAR_DTYPE_SET).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var",
+            (static_cast<std::ostringstream&>(std::ostringstream() << varDtype_)).str().c_str(),
+            ("var dtype must be in " + ToString(VAR_DTYPE_SET)).c_str()),
         return ge::GRAPH_FAILED);
     varTypeSize_ = ge::GetSizeByDataType(varDtype_);
     OP_CHECK_IF(varTypeSize_ <= 0, OP_LOGE(opName, "get dataType size fail."), return ge::GRAPH_FAILED);
@@ -156,11 +170,16 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
     auto updatesType = updatePtr->GetDataType();
     OP_CHECK_IF(
         (VAR_DTYPE_SET.find(updatesType) == VAR_DTYPE_SET.end()),
-        OP_LOGE(opName, "updates data dtype only support %s currently, please check.", ToString(VAR_DTYPE_SET).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "updates",
+            (static_cast<std::ostringstream&>(std::ostringstream() << updatesType)).str().c_str(),
+            ("updates dtype must be in " + ToString(VAR_DTYPE_SET)).c_str()),
         return ge::GRAPH_FAILED);
     updatesDtypeSize_ = ge::GetSizeByDataType(updatesType);
     OP_CHECK_IF(
-        (updatesType != varDtype_), OP_LOGE(opName, "expected updates dtype to be equal to var dtype, please check."),
+        (updatesType != varDtype_),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName, "var, updates",
+            (static_cast<std::ostringstream&>(std::ostringstream() << varDtype_ << ", " << updatesType)).str().c_str(),
+            "var and updates must have the same dtype"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -173,15 +192,20 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(
     uint64_t updatesDimNum = static_cast<uint64_t>(updatesShape.GetDimNum());
     OP_CHECK_IF(
         (updatesDimNum != indicesDimNum + varDimNum - 1),
-        OP_LOGE(opName, "updatesDimNum must have the same number of indicesDimNum add varDimNum - 1, please check."),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "updates, indices, var",
+            (static_cast<std::ostringstream&>(std::ostringstream()
+                << "updatesDim=" << updatesDimNum << ", indicesDim=" << indicesDimNum
+                << ", varDim=" << varDimNum)).str().c_str(),
+            "updatesDimNum must equal indicesDimNum + varDimNum - 1"),
         return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < indicesDimNum; i++) {
         OP_CHECK_IF(
             (static_cast<uint32_t>(updatesShape.GetDim(i)) != static_cast<uint32_t>(indicesShape.GetDim(i))),
-            OP_LOGE(
-                opName,
-                "updatesShape should be equal to the shape of 'indices' concats the shape of 'var' except for the "
-                "first dimension."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "updates, indices",
+                (static_cast<std::ostringstream&>(std::ostringstream()
+                    << "updates[" << i << "]=" << updatesShape.GetDim(i)
+                    << ", indices[" << i << "]=" << indicesShape.GetDim(i))).str().c_str(),
+                "first indicesDimNum dimensions of updates must equal indices dimensions"),
             return ge::GRAPH_FAILED);
     }
 
@@ -189,10 +213,12 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(
         OP_CHECK_IF(
             (static_cast<uint32_t>(updatesShape.GetDim(i + indicesDimNum - 1)) !=
              static_cast<uint32_t>(varShape.GetDim(i))),
-            OP_LOGE(
-                opName,
-                "updatesShape should be equal to the shape of 'indices' concats the shape of 'var' except for the "
-                "first dimension."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "updates, var",
+                (static_cast<std::ostringstream&>(std::ostringstream()
+                    << "updates[" << (i + indicesDimNum - 1) << "]="
+                    << updatesShape.GetDim(i + indicesDimNum - 1)
+                    << ", var[" << i << "]=" << varShape.GetDim(i))).str().c_str(),
+                "remaining dimensions of updates must equal var dimensions (excluding first dim)"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;

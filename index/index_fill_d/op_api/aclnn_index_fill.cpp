@@ -32,6 +32,8 @@
 #include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
+#include <cstdio>
+#include <sstream>
 
 using namespace op;
 #ifdef __cplusplus
@@ -79,15 +81,18 @@ static bool CheckShape(
     auto selfShape = self->GetViewShape();
     auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
     if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim, selfDim);
+        char dimStr[32];
+        snprintf(dimStr, sizeof(dimStr), "%ld", dim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnIndexFill", "dim", dimStr,
+            "dim must be 0 for scalar tensor, or in range [0, selfDim) for non-scalar tensor");
         return false;
     }
 
     if ((dim < 0 && (dim * (-1)) > selfDim && selfDim > 0) || (dim < 0 && (dim * (-1)) > 1 && selfDim == 0)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
-            selfDim);
+        char dimStr2[32];
+        snprintf(dimStr2, sizeof(dimStr2), "%ld", dim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnIndexFill", "dim", dimStr2,
+            "abs(dim) must be <= 1 for scalar tensor, or <= selfDim for non-scalar tensor");
         return false;
     }
     return true;

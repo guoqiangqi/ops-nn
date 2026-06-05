@@ -21,6 +21,8 @@
 #include "scatter_add_with_sorted_tiling.h"
 #include "op_host/tiling_util.h"
 #include "index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling_base.h"
+#include <sstream>
+#include <string>
 
 using namespace std;
 using Ops::NN::Optiling::TilingRegistry;
@@ -100,7 +102,8 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     static uint32_t coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
     if (coreNum == 0) {
-        OP_LOGE(tilingContext, "coreNum must greater than 0.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "coreNum",
+            std::to_string(coreNum).c_str(), "coreNum must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     workspaceSize = compileInfo->workspaceSize;
@@ -147,17 +150,25 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
         inputSize = SIZE_OF_BF16 + SIZE_OF_BF16 + SIZE_OF_FP16;
         dataAlign = dataAlign / SIZE_OF_BF16;
     } else {
-        OP_LOGE(tilingContext, "var only support float, float16, int32, uint8, int8, bf16.");
+        auto dtypeStream = (static_cast<std::ostringstream&>(std::ostringstream() << inputDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "var",
+            dtypeStream.str().c_str(),
+            "var dtype must be in [DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_INT8, DT_BF16]");
         return ge::GRAPH_FAILED;
     }
 
     if (inputDtype != valueDtype) {
-        OP_LOGE(tilingContext, "value dtype must be same as var.");
+        auto dtypesStream = (static_cast<std::ostringstream&>(std::ostringstream() << inputDtype << ", " << valueDtype));
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "var, value",
+            dtypesStream.str().c_str(), "var and value must have the same dtype");
         return ge::GRAPH_FAILED;
     }
 
     if (ge::DT_INT32 != tilingContext->GetInputDesc(INPUT_2)->GetDataType()) {
-        OP_LOGE(tilingContext, "sorted_index only support int32.");
+        auto idxDtype = tilingContext->GetInputDesc(INPUT_2)->GetDataType();
+        auto idxDtypeStream = (static_cast<std::ostringstream&>(std::ostringstream() << idxDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "sorted_index",
+            idxDtypeStream.str().c_str(), "sorted_index dtype must be DT_INT32");
         return ge::GRAPH_FAILED;
     }
 
@@ -167,7 +178,10 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
 
     auto inputDimNum = inputShape.GetDimNum();
     if (inputDimNum != updatesShape.GetDimNum()) {
-        OP_LOGE(tilingContext, "the dimNum of input must equal the dimNum of updates.");
+        auto dimsStream = (static_cast<std::ostringstream&>(std::ostringstream()
+            << inputDimNum << ", " << updatesShape.GetDimNum()));
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(tilingContext->GetNodeName(), "input, updates",
+            dimsStream.str().c_str(), "input and updates must have the same dimNum");
         return ge::GRAPH_FAILED;
     }
 
@@ -183,7 +197,12 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     }
     indicesCount = indicesShape.GetDim(0);
     if (inputOneTime == 0 || updatesOneTime == 0 || inputCount == 0 || updatesCount == 0 || indicesCount == 0) {
-        OP_LOGE(tilingContext, "shape cannot equal 0.");
+        auto shapeStream = (static_cast<std::ostringstream&>(std::ostringstream()
+            << "inputOneTime=" << inputOneTime << ", updatesOneTime=" << updatesOneTime
+            << ", inputCount=" << inputCount << ", updatesCount=" << updatesCount
+            << ", indicesCount=" << indicesCount));
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "input, updates, indices",
+            shapeStream.str().c_str(), "shape dimensions cannot equal 0");
         return ge::GRAPH_FAILED;
     }
 
@@ -210,7 +229,10 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     }
 
     if (ge::DT_INT32 != tilingContext->GetInputDesc(INPUT_3)->GetDataType()) {
-        OP_LOGE(tilingContext, "pos only support int32.");
+        auto posDtype = tilingContext->GetInputDesc(INPUT_3)->GetDataType();
+        auto posDtypeStream = (static_cast<std::ostringstream&>(std::ostringstream() << posDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "pos",
+            posDtypeStream.str().c_str(), "pos dtype must be DT_INT32");
         return ge::GRAPH_FAILED;
     }
 
