@@ -60,6 +60,7 @@ ops-nn:
       - conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
       - conv/extend_conv2d/op_host/op_tiling/extend_conv2d_tiling.cpp
       - conv/extend_conv2d/op_host/op_tiling/extend_conv2d_mdc_tiling.cpp
+      - conv/conv2d_v2/op_host/config/MC62/MC62CM12AA_8_AiCore_Conv2DV2_runtime_kb.json
       - conv/conv2d_v2/op_kernel/conv2d_v2.cpp
       - conv/conv3d_v2/examples/demo/*
       - conv/conv3d_v2/op_kernel/conv3d_v2_template.h
@@ -769,7 +770,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/log_softmax_grad/op_api/
         - ops/ops-nn/activation/log_softmax_v2/op_api/
         - ops/ops-nn/activation/mish/op_api/
-        - ops/ops-nn/activation/mish_grad/op_api/
         - ops/ops-nn/activation/mish_grad/op_api/
         - ops/ops-nn/activation/p_relu/op_api/
         - ops/ops-nn/activation/p_relu_grad_reduce/op_api/
@@ -1766,7 +1766,6 @@ VC1@ops-nn:
         - ops/ops-nn/activation/elu_grad_v2/
         - ops/ops-nn/activation/fast_gelu/
         - ops/ops-nn/activation/fast_gelu_grad/
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/config/ascend950/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/op_api/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/ge_glu_grad_v2_def.cpp
@@ -1776,7 +1775,6 @@ VC1@ops-nn:
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/arch35/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_apt.cpp
         - ops/ops-nn/activation/ge_glu_v2/framework/
-        - ops/ops-nn/activation/ge_glu_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_v2/op_host/config/ascend950/
         - ops/ops-nn/activation/ge_glu_v2/op_host/op_api/
         - ops/ops-nn/activation/ge_glu_v2/op_host/ge_glu_v2_def.cpp
@@ -1788,16 +1786,11 @@ VC1@ops-nn:
         - ops/ops-nn/activation/gelu/
         - ops/ops-nn/activation/gelu_grad/
         - ops/ops-nn/activation/gelu_grad_v2/
-        - ops/ops-nn/activation/gelu_quant/op_graph/
         - ops/ops-nn/activation/gelu_quant/op_host/config/ascend950/
         - ops/ops-nn/activation/gelu_quant/op_host/op_api/
-        - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_def.cpp
-        - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_infershape.cpp
-        - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_tiling.h
         - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_tiling_arch35.cpp
         - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_tiling_arch35.h
         - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_tiling_base.h
-        - ops/ops-nn/activation/gelu_quant/op_host/gelu_quant_tiling_def.h
         - ops/ops-nn/activation/gelu_quant/op_kernel/arch35/
         - ops/ops-nn/activation/gelu_quant/op_kernel/gelu_quant_apt.cpp
         - ops/ops-nn/activation/gelu_v2/
@@ -1918,8 +1911,6 @@ VC1@ops-nn:
         #- ops/ops-nn/activation/prelu/tests/
         #- ops/ops-nn/activation/relu/examples/
         #- ops/ops-nn/activation/relu/tests/
-        - ops/ops-nn/activation/relu_grad/examples/
-        - ops/ops-nn/activation/relu_grad/tests/
         - ops/ops-nn/activation/relu_v2/examples/
         - ops/ops-nn/activation/relu_v2/tests/
         #- ops/ops-nn/activation/sigmoid/examples/
@@ -2059,6 +2050,10 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool3d_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad/op_host/
         - ops/ops-nn/pooling/max_pool_grad/op_kernel/
+        - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax_v3/op_graph/fusion_pass/
+        - ops/ops-nn/pooling/avg_pool_grad/op_host/
+        - ops/ops-nn/pooling/avg_pool_grad/op_kernel/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2096,10 +2091,13 @@ VC8@ops-nn:
         - ops/ops-nn/index/bucketize_v2/op_kernel/arch35/
         - ops/ops-nn/index/scatter_nd_add/op_host/arch35/
         - ops/ops-nn/index/scatter_nd_add/op_kernel/arch35/
-        - ops/ops-nn/index/reverse_v2/op_host/
+        - ops/ops-nn/index/reverse_v2/op_host/arch35/reverse_v2_tiling_arch35.cpp
+        - ops/ops-nn/index/reverse_v2/op_host/arch35/reverse_v2_tiling_arch35.h
+        - ops/ops-nn/index/reverse_v2/op_kernel/arch35/
         - ops/ops-nn/index/index_fill_d/op_host/arch35/
         - ops/ops-nn/index/index_fill_d/op_kernel/arch35/
-        - ops/ops-nn/index/gather_nd/op_host/
+        - ops/ops-nn/index/gather_nd/op_host/arch35/
+        - ops/ops-nn/index/gather_nd/op_kernel/arch35/
         - ops/ops-nn/index/gather_v2/op_host/arch35/gather_v2_tiling.cpp
         - ops/ops-nn/index/gather_v2/op_host/arch35/gather_v2_tiling.h
         - ops/ops-nn/index/gather_v2/op_kernel/arch35/
@@ -2109,21 +2107,30 @@ VC8@ops-nn:
         - ops/ops-nn/index/concat_offset/op_kernel/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_host/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_kernel/arch35/
-        - ops/ops-nn/index/scatter/op_host/
+        - ops/ops-nn/index/scatter/op_host/arch35/
+        - ops/ops-nn/index/scatter/op_kernel/arch35/
         - ops/ops-nn/index/scatter_nd/op_host/arch35/
         - ops/ops-nn/index/scatter_nd/op_kernel/arch35/
         - ops/ops-nn/index/scatter_add/op_host/arch35/scatter_add_tiling_base.cpp
         - ops/ops-nn/index/scatter_add/op_host/arch35/scatter_add_tiling_base.h
         - ops/ops-nn/index/scatter_add/op_kernel/arch35/
-        - ops/ops-nn/index/inplace_index_add/op_host/
-        - ops/ops-nn/index/scatter_nd_update/op_host/
-        - ops/ops-nn/index/scatter_update/op_host/
+        - ops/ops-nn/index/inplace_index_add/op_host/arch35/
+        - ops/ops-nn/index/inplace_index_add/op_kernel/arch35/
+        - ops/ops-nn/index/scatter_nd_update/op_host/arch35/
+        - ops/ops-nn/index/scatter_nd_update/op_kernel/arch35/
+        - ops/ops-nn/index/scatter_update/op_host/arch35/
+        - ops/ops-nn/index/scatter_update/op_kernel/arch35/
         - ops/ops-nn/index/linear_index_v2/op_host/
         - ops/ops-nn/index/linear_index_v2/op_kernel/arch35/
         - ops/ops-nn/index/sparse_to_dense/op_host/
         - ops/ops-nn/index/sparse_to_dense/op_kernel/arch35/
-        - ops/ops-nn/index/sorted_sparse_segment_mean_grad/op_host/
+        - ops/ops-nn/index/sorted_sparse_segment_mean_grad/op_host/arch35/
         - ops/ops-nn/index/sorted_sparse_segment_mean_grad/op_kernel/arch35/
+        - ops/ops-nn/pooling/avg_pool_v2/op_host/avg_pool_grad_infershape.cpp
+        - ops/ops-nn/pooling/avg_pool_v2/op_host/arch35/avg_poolv2_tiling_arch35.cpp
+        - ops/ops-nn/pooling/avg_pool/avg_pool_infershape.cpp
+        - ops/ops-nn/pooling/avg_pool/avg_pool_infershape_common.h
+        - ops/ops-nn/pooling/avg_pool/op_host/arch35/avg_pool_tiling_arch35.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2151,6 +2158,17 @@ VC8@ops-nn:
         - ops/ops-nn/index/linear_index_v2/tests/
         - ops/ops-nn/index/sparse_to_dense/tests/
         - ops/ops-nn/index/sorted_sparse_segment_mean_grad/tests/
+        - ops/ops-nn/index/reverse_v2/examples/
+        - ops/ops-nn/index/reverse_v2/tests/
+        - ops/ops-nn/index/gather_nd/examples/
+        - ops/ops-nn/index/gather_nd/tests/
+        - ops/ops-nn/index/scatter/example/
+        - ops/ops-nn/index/scatter/tests/
+        - ops/ops-nn/index/inplace_index_add/tests/
+        - ops/ops-nn/index/scatter_nd_update/examples/
+        - ops/ops-nn/index/scatter_nd_update/tests/
+        - ops/ops-nn/index/scatter_update/examples/
+        - ops/ops-nn/index/scatter_update/tests/
       non_delivery: null
       open_source: null
 sort@ops-nn:
