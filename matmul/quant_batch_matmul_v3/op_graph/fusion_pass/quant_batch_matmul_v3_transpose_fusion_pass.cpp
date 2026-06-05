@@ -108,25 +108,12 @@ bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
     return std::find(legalDtypes.begin(), legalDtypes.end(), dtype) != legalDtypes.end();
 }
 
-template <typename ShapeT>
-auto IsUnknownShapeImpl(const ShapeT& shape, int) -> decltype(shape.IsUnknownShape(), bool())
-{
-    return shape.IsUnknownShape();
-}
-
-template <typename ShapeT>
-bool IsUnknownShapeImpl(const ShapeT& shape, long)
+bool IsUnknownShape(const Shape& shape)
 {
     const auto dims = shape.GetDims();
     return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
         return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
     });
-}
-
-template <typename ShapeT>
-bool IsUnknownShape(const ShapeT& shape)
-{
-    return IsUnknownShapeImpl(shape, 0);
 }
 
 void GetPlatformSupport(bool& supportL12btBf16, bool& supportMmadS8S4)
@@ -484,24 +471,10 @@ bool SetTransposeAttr(GNode& node, const char* attrName)
     return true;
 }
 
-bool CanFuseTransposePattern(const std::vector<GNode>& nodesBeforeFuse)
+void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3,
+    CustomPassContext& passContext)
 {
 #if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
-    AscendString failedReason;
-    if (!GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason)) {
-        OP_LOGW(PASS_NAME, "Cannot fuse QuantBatchMatmulV3 transpose pattern, reason: %s",
-            failedReason.GetString() == nullptr ? "" : failedReason.GetString());
-        return false;
-    }
-#endif
-    return true;
-}
-
-void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3, bool limitPass)
-{
-#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
-    CustomPassContext passContext;
-    passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
     }
@@ -509,19 +482,21 @@ void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNod
 }
 
 Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf16, bool supportMmadS8S4,
-    bool& isBitcastPattern, bool& isDynamic, bool limitPass)
+    bool& isBitcastPattern, bool& isDynamic, bool limitPass, CustomPassContext& passContext)
 {
-    if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3) || !CheckNodeDtype(nodeQuantBmmv3) ||
-        !CheckNodeShape(nodeQuantBmmv3)) {
+    if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3)) {
         return NOT_CHANGED;
     }
 
-    isDynamic = IsDynamicNode(nodeQuantBmmv3);
     isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
     if (supportMmadS8S4 && isBitcastPattern) {
         OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
         return NOT_CHANGED;
     }
+    if (!CheckNodeDtype(nodeQuantBmmv3) || !CheckNodeShape(nodeQuantBmmv3)) {
+        return NOT_CHANGED;
+    }
+    isDynamic = IsDynamicNode(nodeQuantBmmv3);
     if (!CheckTranspose(nodeQuantBmmv3, isBitcastPattern)) {
         return NOT_CHANGED;
     }
@@ -562,10 +537,6 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
     addNodeToRemove(nodeTransX1Scale);
     addNodeToRemove(nodeTransX2Scale);
 
-    if (!CanFuseTransposePattern(nodesBeforeFuse)) {
-        return NOT_CHANGED;
-    }
-
     if (nodeTransX1 != nullptr && !SetTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
         return NOT_CHANGED;
     }
@@ -578,7 +549,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
         !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return GRAPH_FAILED;
     }
-    ReportTransposeFusion(nodesBeforeFuse, nodeQuantBmmv3, limitPass);
+    ReportTransposeFusion(nodesBeforeFuse, nodeQuantBmmv3, passContext);
     for (const auto& nodeToRemove : nodesToRemove) {
         if (!RemoveNode(graph, nodeToRemove)) {
             return GRAPH_FAILED;
@@ -589,7 +560,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
 }
 
 Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass, bool& supportL12btBf16,
-    bool& supportMmadS8S4, bool& isBitcastPattern, bool& isDynamic)
+    bool& supportMmadS8S4, bool& isBitcastPattern, bool& isDynamic, CustomPassContext& passContext)
 {
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
     if (graph == nullptr || !graph->IsValid()) {
@@ -609,10 +580,11 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
     }
 
     GetPlatformSupport(supportL12btBf16, supportMmadS8S4);
+    passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
     bool changed = false;
     for (auto& nodeQuantBmmv3 : nodeQuantBmmv3List) {
         auto status = Fusion(graph, nodeQuantBmmv3, supportL12btBf16, supportMmadS8S4, isBitcastPattern, isDynamic,
-            limitPass);
+            limitPass, passContext);
         if (status == SUCCESS) {
             changed = true;
             continue;
@@ -626,16 +598,16 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
 }
 } // namespace
 
-Status QuantBatchMatmulV3TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
+Status QuantBatchMatmulV3TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     return RunQuantBatchMatmulV3TransposeFusion(graph, false, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
-        isDynamic_);
+        isDynamic_, passContext);
 }
 
-Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPassContext&)
+Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     return RunQuantBatchMatmulV3TransposeFusion(graph, true, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
-        isDynamic_);
+        isDynamic_, passContext);
 }
 
 } // namespace ops
