@@ -152,8 +152,12 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     self->ctx.splitHkList_[3] = self->ctx.splitHkList_[2];
 
     for (uint32_t i = 0; i < SUB_KERNEL_NUM; i++) {
-        self->ctx.splitHkWkList_[i] = self->ctx.splitWkList_[i] * self->ctx.splitHkList_[i];
-        self->ctx.splitHkWkC0List_[i] = self->ctx.splitHkWkList_[i] * self->ctx.tiling_->c0;
+        self->ctx.splitHkWkList_[i] = self->ctx.tiling_->splitHkWkList[i];
+        self->ctx.splitHkWkC0List_[i] = self->ctx.tiling_->splitHkWkC0List[i];
+        self->ctx.subPadLeftList_[i] = self->ctx.tiling_->subPadLeftList[i];
+        self->ctx.subPadRightList_[i] = self->ctx.tiling_->subPadRightList[i];
+        self->ctx.subPadUpList_[i] = self->ctx.tiling_->subPadUpList[i];
+        // self->ctx.subPadDownList_[i] = self->ctx.tiling_->subPadDownList[i];
     }
 
     self->ctx.splitWi_ = DivCeil(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
@@ -167,7 +171,6 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     }
     self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     self->ctx.curHoSize_ = CalFmapHForKernelSplit(self, self->ctx.tiling_->baseM);
-    CalcSubKernelPadListForKernelSplit<Intf>(self);
 }
 
 template <class Intf>
@@ -177,7 +180,12 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
     self->ctx.splitWi_ = self->ctx.tiling_->wi;
     self->ctx.splitWkList_[0] = self->ctx.tiling_->wk;
     self->ctx.splitHkList_[0] = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
-    self->ctx.splitHkWkList_[0] = self->ctx.splitHkList_[0] * self->ctx.tiling_->wk;
+    self->ctx.splitHkWkList_[0] = self->ctx.tiling_->splitHkWkList[0];
+    self->ctx.splitHkWkC0List_[0] = self->ctx.tiling_->splitHkWkC0List[0];
+    self->ctx.subPadLeftList_[0] = self->ctx.tiling_->subPadLeftList[0];
+    self->ctx.subPadRightList_[0] = self->ctx.tiling_->subPadRightList[0];
+    self->ctx.subPadUpList_[0] = self->ctx.tiling_->subPadUpList[0];
+    // self->ctx.subPadDownList_[0] = self->ctx.tiling_->subPadDownList[0];
     uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
