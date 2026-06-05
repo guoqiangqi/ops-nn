@@ -451,7 +451,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     MicroAPI::RegTensor<UB_INDEXT> constReg;
     MicroAPI::RegTensor<UB_INDEXT> t3Reg;
     MicroAPI::RegTensor<UB_INDEXT> t2Reg;
+    MicroAPI::RegTensor<UB_INDEXT> fixedReg;
     MicroAPI::MaskReg allMask = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::MaskReg geMask;
 
     MicroAPI::Duplicate(constReg, static_cast<UB_INDEXT>(wStrideOffset));
     MicroAPI::Duplicate(t3Reg, static_cast<UB_INDEXT>(wStrideOffset * hInputActualPad));
@@ -459,9 +461,20 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     MicroAPI::Div(t1Reg, srcReg, t3Reg, allMask);
     MicroAPI::Muls(t2Reg, t1Reg, static_cast<UB_INDEXT>(-1 * wStrideOffset * hInputActualPad), allMask);
     MicroAPI::Add(t2Reg, srcReg, t2Reg, allMask);
+    MicroAPI::Compare<UB_INDEXT, CMPMODE::GE>(geMask, t2Reg, t3Reg, allMask);
+    MicroAPI::Adds(fixedReg, t1Reg, static_cast<UB_INDEXT>(1), allMask);
+    MicroAPI::Select(t1Reg, fixedReg, t1Reg, geMask);
+    MicroAPI::Sub(fixedReg, t2Reg, t3Reg, allMask);
+    MicroAPI::Select(t2Reg, fixedReg, t2Reg, geMask);
+
     MicroAPI::Div(divResultReg, t2Reg, constReg, allMask);
     MicroAPI::Mul(t3Reg, divResultReg, constReg, allMask);
     MicroAPI::Sub(wIndexRegUnpack, t2Reg, t3Reg, allMask);
+    MicroAPI::Compare<UB_INDEXT, CMPMODE::GE>(geMask, wIndexRegUnpack, constReg, allMask);
+    MicroAPI::Adds(fixedReg, divResultReg, static_cast<UB_INDEXT>(1), allMask);
+    MicroAPI::Select(divResultReg, fixedReg, divResultReg, geMask);
+    MicroAPI::Sub(fixedReg, wIndexRegUnpack, constReg, allMask);
+    MicroAPI::Select(wIndexRegUnpack, fixedReg, wIndexRegUnpack, geMask);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
