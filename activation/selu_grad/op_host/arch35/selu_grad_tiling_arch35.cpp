@@ -42,8 +42,6 @@ constexpr size_t WORKSPACE_NUM = 1;
 constexpr int32_t MAX_RANK = 8;
 
 // Buffer 数量常量
-constexpr int64_t DIRECT_BUF_COUNT = 7;    // 直算路径：6 T + 1 selMask
-constexpr int64_t TRANSIT_BUF_COUNT = 10;  // FP32 中转：7 float + 2 bf16 + 1 selMask
 constexpr int64_t SELECT_UB_RESERVE = 8192; // Select 8K 预留
 
 static const gert::Shape g_vec_1_shape = {1};
@@ -186,6 +184,20 @@ static int64_t ComputeInnerSize(const gert::Shape& yShape,
     return innerSize;
 }
 
+// 每元素 UB 字节数（OneDim 与 Broadcast 共用；buffer 数量随 dtype 的 Cast 路径而定）
+static int64_t GetBytesPerElem(ge::DataType dataType)
+{
+    switch (dataType) {
+        case ge::DT_FLOAT:   return 7 * 4 + 1;            // 29: 7 float 缓冲 + selMask(1B)
+        case ge::DT_FLOAT16: return 3 * 2 + 7 * 4;        // 34: 3 half 队列 + 7 float
+        case ge::DT_BF16:    return 3 * 2 + 7 * 4;        // 34: 3 bf16 队列 + 7 float
+        case ge::DT_INT32:   return 3 * 4 + 2 * 2 + 7 * 4; // 44: 3 int32 队列 + 2 half + 7 float
+        case ge::DT_INT8:    return 3 * 1 + 2 * 2 + 7 * 4; // 35: 3 int8 队列 + 2 half + 7 float
+        case ge::DT_UINT8:   return 3 * 1 + 3 * 2 + 7 * 4; // 37: 3 uint8 队列 + 3 half + 7 float
+        default:             return 40;
+    }
+}
+
 // TilingKey_0 (OneDim) 路径参数计算
 static void ComputeOneDimTiling(SeluGradTilingData* tiling, int64_t totalElements,
                                   ge::DataType dataType, uint64_t ubSize,
@@ -195,73 +207,63 @@ static void ComputeOneDimTiling(SeluGradTilingData* tiling, int64_t totalElement
 
     // 多核切分
     tiling->blockFormer = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalElements, tiling->blockFormer);
 
-    // UB 切分（根据 dtype 选择 Buffer 数量和类型大小）
+    // UB 切分（按 dtype 每元素字节数）
     int64_t availableUb = static_cast<int64_t>(ubSize) - SELECT_UB_RESERVE;
-    int64_t typeSize = 2;  // half 默认
-    int64_t bufCount = DIRECT_BUF_COUNT;  // 7 buffers: 6 T + 1 selMask
+    int64_t bytesPerElem = GetBytesPerElem(dataType);
+    tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
+    if (tiling->ubFormer < ubBlockSize) {
+        tiling->ubFormer = ubBlockSize;
+    }
+}
 
-    if (dataType == ge::DT_FLOAT) {
-        int64_t bytesPerElem = 7 * 4 + 1;  // 7 float buffers + selMask (1 byte/elem)
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
+// Broadcast 内维分块 + UB/多核切分（已知 innerSize/totalRows/bytesPerElem 后）
+static void ComputeBroadcastUbSplit(SeluGradTilingData* tiling, int64_t bytesPerElem,
+                                      int64_t availableUb, int64_t coreNum, int64_t ubBlockSize)
+{
+    // 防止除零（bytesPerElem 由 GetBytesPerElem 返回，恒 > 0，此处显式兜底）
+    if (bytesPerElem <= 0) {
         return;
-    } else if (dataType == ge::DT_FLOAT16) {
-        int64_t bytesPerElem = 3 * 2 + 7 * 4;  // 34
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
-        return;
-    } else if (dataType == ge::DT_BF16) {
-        // FP32 中转路径: 3 bf16 队列 + 7 float 计算缓冲
-        // 每元素总内存: 3*2 + 7*4 = 34 字节
-        // 等效: availableUb / 34
-        int64_t bytesPerElem = 3 * 2 + 7 * 4;  // 34
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
-        return;
-    } else if (dataType == ge::DT_INT32) {
-        // FP32 中转路径 (2-step Cast via half): 3 int32 队列 + 2 half 中间 + 7 float 计算
-        // 每元素总内存: 3*4 + 2*2 + 7*4 = 44 字节
-        int64_t bytesPerElem = 3 * 4 + 2 * 2 + 7 * 4;  // 44
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
-        return;
-    } else if (dataType == ge::DT_INT8) {
-        // 2-step Cast: 3 int8 队列 + 2 half 中间 + 7 float 计算
-        // 每元素总内存: 3*1 + 2*2 + 7*4 = 35 字节
-        int64_t bytesPerElem = 3 * 1 + 2 * 2 + 7 * 4;  // 35
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
-        return;
-    } else if (dataType == ge::DT_UINT8) {
-        // 2-step Cast: 3 uint8 队列 + 3 half 中间 + 7 float 计算
-        // 每元素总内存: 3*1 + 3*2 + 7*4 = 37 字节
-        int64_t bytesPerElem = 3 * 1 + 3 * 2 + 7 * 4;  // 37
-        tiling->ubFormer = FloorAlign(FloorDiv(availableUb, bytesPerElem), ubBlockSize);
-        if (tiling->ubFormer < ubBlockSize) {
-            tiling->ubFormer = ubBlockSize;
-        }
+    }
+    // 内维分块：如果 innerSize 太大无法放入 UB，则分块处理
+    int64_t maxInnerSize = availableUb / bytesPerElem;
+    if (maxInnerSize < 1) {
         return;
     }
 
-    tiling->ubFormer = FloorAlign(
-        FloorDiv(availableUb / typeSize, bufCount),
-        ubBlockSize);
+    int64_t innerChunkSize;
+    int32_t numInnerChunks;
+    if (tiling->innerSize <= maxInnerSize) {
+        innerChunkSize = tiling->innerSize;
+        numInnerChunks = 1;
+    } else {
+        innerChunkSize = FloorAlign(maxInnerSize, ubBlockSize);
+        if (innerChunkSize < 1) {
+            innerChunkSize = 1;
+        }
+        numInnerChunks = static_cast<int32_t>((tiling->innerSize + innerChunkSize - 1) / innerChunkSize);
+    }
 
-    // 确保 ubFormer 至少为 1
-    if (tiling->ubFormer < ubBlockSize) {
-        tiling->ubFormer = ubBlockSize;
+    tiling->innerChunkSize = innerChunkSize;
+    tiling->numInnerChunks = numInnerChunks;
+
+    // 每个 "work item" 处理一个 chunk（innerChunkSize 个元素）
+    int64_t totalSubRows = tiling->totalRows * numInnerChunks;
+
+    // ubFormer = 每个 UB 能容纳的 work item 数
+    int64_t bytesPerItem = innerChunkSize * bytesPerElem;
+    tiling->ubFormer = availableUb / bytesPerItem;
+    if (tiling->ubFormer < 1) {
+        tiling->ubFormer = 1;
+    }
+
+    // 多核切分（按 work item 数），blockFormer 不超过 ubFormer
+    tiling->blockFormer = CeilDiv(totalSubRows, coreNum);
+    if (tiling->blockFormer > tiling->ubFormer) {
+        tiling->blockFormer = tiling->ubFormer;
+    }
+    if (tiling->blockFormer < 1) {
+        tiling->blockFormer = 1;
     }
 }
 
@@ -293,67 +295,39 @@ static void ComputeBroadcastTiling(SeluGradTilingData* tiling,
     tiling->innerSize = ComputeInnerSize(yShape, tiling->gradStrides, tiling->outStrides);
     tiling->totalRows = totalElements / tiling->innerSize;
 
-    // UB 切分：根据 dtype 计算每元素内存，支持内维分块
+    // UB 切分：根据 dtype 每元素内存，支持内维分块
     int64_t availableUb = static_cast<int64_t>(ubSize) - SELECT_UB_RESERVE;
-    int64_t bytesPerElem = 0;
+    int64_t bytesPerElem = GetBytesPerElem(dataType);
+    ComputeBroadcastUbSplit(tiling, bytesPerElem, availableUb, coreNum, ubBlockSize);
+}
 
-    if (dataType == ge::DT_FLOAT) {
-        bytesPerElem = 7 * 4 + 1;
-    } else if (dataType == ge::DT_FLOAT16) {
-        bytesPerElem = 3 * 2 + 7 * 4;
-    } else if (dataType == ge::DT_BF16) {
-        bytesPerElem = 34;
-    } else if (dataType == ge::DT_INT32) {
-        bytesPerElem = 44;
-    } else if (dataType == ge::DT_INT8) {
-        bytesPerElem = 35;
-    } else if (dataType == ge::DT_UINT8) {
-        bytesPerElem = 37;
-    } else {
-        bytesPerElem = 40;
+// 判定 schMode 并计算对应路径的 tiling 参数，返回 schMode；needBroadcast 经出参回传
+static uint32_t DispatchTiling(SeluGradTilingData* tiling,
+                                const gert::Shape& gradShape, const gert::Shape& outShape,
+                                const gert::Shape& yShape, int64_t totalElements,
+                                ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
+                                int64_t ubBlockSize, bool* needBroadcast)
+{
+    *needBroadcast = NeedsBroadcast(EnsureNotScalar(gradShape), EnsureNotScalar(outShape));
+    if (*needBroadcast) {
+        ComputeBroadcastTiling(tiling, EnsureNotScalar(gradShape), EnsureNotScalar(outShape),
+                               yShape, totalElements, dataType, ubSize, coreNum, ubBlockSize);
+        return static_cast<uint32_t>(SELU_GRAD_BROADCAST);
     }
+    ComputeOneDimTiling(tiling, totalElements, dataType, ubSize, coreNum, ubBlockSize);
+    return static_cast<uint32_t>(SELU_GRAD_ONE_DIM);
+}
 
-    // 内维分块：如果 innerSize 太大无法放入 UB，则分块处理
-    int64_t maxInnerSize = availableUb / bytesPerElem;
-    if (maxInnerSize < 1) {
-        return;
+// 按 work item 数（Broadcast: 行×内维块；OneDim: 元素）设置使用核数
+static void SetUsedCoreNum(gert::TilingContext* context, const SeluGradTilingData* tiling,
+                            int64_t totalElements, bool needBroadcast)
+{
+    int64_t workItems = needBroadcast ? (tiling->totalRows * tiling->numInnerChunks) : totalElements;
+    int64_t usedCoreNum = CeilDiv(workItems, tiling->blockFormer);
+    if (usedCoreNum < 1) {
+        usedCoreNum = 1;
     }
-
-    int64_t innerChunkSize;
-    int32_t numInnerChunks;
-    if (tiling->innerSize <= maxInnerSize) {
-        innerChunkSize = tiling->innerSize;
-        numInnerChunks = 1;
-    } else {
-        innerChunkSize = FloorAlign(maxInnerSize, ubBlockSize);
-        if (innerChunkSize < 1) {
-            innerChunkSize = 1;
-        }
-        numInnerChunks = static_cast<int32_t>((tiling->innerSize + innerChunkSize - 1) / innerChunkSize);
-    }
-
-    tiling->innerChunkSize = innerChunkSize;
-    tiling->numInnerChunks = numInnerChunks;
-
-    // 每个 "work item" 处理一个 chunk（innerChunkSize 个元素）
-    // totalSubRows = totalRows * numInnerChunks
-    int64_t totalSubRows = tiling->totalRows * numInnerChunks;
-
-    // ubFormer = 每个 UB 能容纳的 work item 数
-    int64_t bytesPerItem = innerChunkSize * bytesPerElem;
-    tiling->ubFormer = availableUb / bytesPerItem;
-    if (tiling->ubFormer < 1) {
-        tiling->ubFormer = 1;
-    }
-
-    // 多核切分（按 work item 数），blockFormer 不超过 ubFormer
-    tiling->blockFormer = CeilDiv(totalSubRows, coreNum);
-    if (tiling->blockFormer > tiling->ubFormer) {
-        tiling->blockFormer = tiling->ubFormer;
-    }
-    if (tiling->blockFormer < 1) {
-        tiling->blockFormer = 1;
-    }
+    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
 }
 
 // Tiling 分发入口
@@ -395,47 +369,23 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     // 空 Tensor 快速返回
     if (totalElements == 0) {
         context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, static_cast<uint32_t>(SELU_GRAD_ONE_DIM));
+        uint32_t dTypeXEmpty = static_cast<uint32_t>(dataType);
+        ASCENDC_TPL_SEL_PARAM(context, dTypeXEmpty, static_cast<uint32_t>(SELU_GRAD_ONE_DIM));
         return ge::GRAPH_SUCCESS;
     }
 
-    // 5. 判定 TilingKey
-    bool needBroadcast = NeedsBroadcast(
-        EnsureNotScalar(gradShape), EnsureNotScalar(outShape));
-
-    uint32_t schMode;
-    if (needBroadcast) {
-        schMode = static_cast<uint32_t>(SELU_GRAD_BROADCAST);
-        ComputeBroadcastTiling(tiling,
-                                EnsureNotScalar(gradShape),
-                                EnsureNotScalar(outShape),
-                                yShape, totalElements,
-                                dataType,
-                                ubSize, coreNum, ubBlockSize);
-    } else {
-        schMode = static_cast<uint32_t>(SELU_GRAD_ONE_DIM);
-        ComputeOneDimTiling(tiling, totalElements, dataType, ubSize, coreNum, ubBlockSize);
-    }
+    // 5. 判定 TilingKey 并计算 tiling
+    bool needBroadcast = false;
+    uint32_t schMode = DispatchTiling(tiling, gradShape, outShape, yShape, totalElements,
+                                      dataType, ubSize, coreNum, ubBlockSize, &needBroadcast);
 
     // 6. 校验 tiling 参数有效性
     if (tiling->blockFormer < 1 || tiling->ubFormer < 1) {
         return ge::GRAPH_FAILED;
     }
 
-    // 7. 设置核数
-    if (needBroadcast) {
-        int64_t totalSubRows = tiling->totalRows * tiling->numInnerChunks;
-        int64_t usedCoreNum = CeilDiv(totalSubRows, tiling->blockFormer);
-        if (usedCoreNum < 1) usedCoreNum = 1;
-        context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    } else {
-        int64_t usedCoreNum = CeilDiv(totalElements, tiling->blockFormer);
-        if (usedCoreNum < 1) usedCoreNum = 1;
-        context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    }
-
-    // 7. 设置 TilingKey（dtype + schMode 双参数）
+    // 7. 设置核数 + TilingKey（dtype + schMode 双参数）
+    SetUsedCoreNum(context, tiling, totalElements, needBroadcast);
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, schMode);
 

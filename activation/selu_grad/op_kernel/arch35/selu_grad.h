@@ -14,22 +14,17 @@
  * \file selu_grad.h
  * \brief SeluGrad 算子 Kernel 类定义（arch35 架构）
  *
- * 迭代二修复：全 dtype × 2 SCH_MODE = 12 TilingKey
+ * 全 dtype × 2 SCH_MODE = 12 TilingKey。
  *
- * OneDim 路径：
- *   1. SeluGradOneDim<T>           - half/float 直算路径（7 Buffer）
- *   2. SeluGradOneDimFp32Transit<T> - bfloat16/int32 FP32 中转路径（10 Buffer）
- *   3. SeluGradOneDimInt8           - int8 2-step Cast 路径（13 Buffer）
- *   4. SeluGradOneDimUint8          - uint8 2-step Cast 路径（13 Buffer）
- *
- * Broadcast 路径：
- *   5. SeluGradBroadcast<T>           - half/float 多维广播直算路径
- *   6. SeluGradBroadcastFp32Transit<T> - bfloat16/int32 FP32 中转广播路径
- *   7. SeluGradBroadcastInt8           - int8 2-step Cast 广播路径
- *   8. SeluGradBroadcastUint8          - uint8 2-step Cast 广播路径
+ * 设计：计算逻辑封装为两个 "Kit"，搬运/切分逻辑封装为两个驱动类，二者组合：
+ *   - SeluGradDirectKit<T>  : float 直算（在 T==float 上原地计算）
+ *   - SeluGradTransitKit<T> : half/bfloat16/int32/int8/uint8 FP32 中转
+ *                             (half/bf16 单步 Cast；int32/int8/uint8 经 half 两步 Cast)
+ *   - SeluGradOneDim<T, Kit>    : 连续分块搬运 + 多核切分
+ *   - SeluGradBroadcast<T, Kit> : 多维 stride 偏移 + 内维分块逐行搬运
  *
  * 公式：
- *   y = SCALE * gradients                          if outputs >= 0
+ *   y = SCALE * gradients                            if outputs >= 0
  *   y = gradients * (outputs + SCALE_ALPHA_PRODUCT)  if outputs < 0
  */
 
@@ -49,662 +44,83 @@ using namespace AscendC;
 constexpr float SCALE_F = 1.0507009873554804934193349852946f;
 constexpr float SCALE_ALPHA_PRODUCT_F = 1.7580993408473768599402175208123f;
 
-// ============================================================================
-// 类 1: SeluGradOneDim<T> — half/float 直算路径
-// ============================================================================
-
+// 需要经 half 两步 Cast（int → half → float）的 dtype（DAV_3510 不支持 int↔float 直接 Cast）
 template <typename T>
-class SeluGradOneDim {
-public:
-    __aicore__ inline SeluGradOneDim() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-    TQue<QuePosition::VECCALC, 1> branchAQueue;
-    TQue<QuePosition::VECCALC, 1> branchBQueue;
-    TQue<QuePosition::VECCALC, 1> tmpQueue;
-    TQue<QuePosition::VECCALC, 1> selMaskQueue;
-    TBuf<TPosition::VECCALC> nanMaskBuf;
-
-    GlobalTensor<T> gradGM;
-    GlobalTensor<T> outGM;
-    GlobalTensor<T> yGM;
-
-    int64_t blockLen_ = 0;
-    int64_t ubLen_ = 0;
-};
-
-template <typename T>
-__aicore__ inline void SeluGradOneDim<T>::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                 const SeluGradTilingData* tilingData)
-{
-    if (tilingData->totalElements == 0) {
-        blockLen_ = 0;
-        return;
-    }
-
-    int64_t remainder = tilingData->totalElements - tilingData->blockFormer * AscendC::GetBlockIdx();
-    blockLen_ = (remainder > tilingData->blockFormer) ? tilingData->blockFormer : remainder;
-    ubLen_ = tilingData->ubFormer;
-
-    gradGM.SetGlobalBuffer((__gm__ T*)gradients + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    outGM.SetGlobalBuffer((__gm__ T*)outputs + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    yGM.SetGlobalBuffer((__gm__ T*)y + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-
-    pipe.InitBuffer(gradQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(outQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(yQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(branchAQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(branchBQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(tmpQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(selMaskQueue, 1, (ubLen_ / 8) + 32);
-    pipe.InitBuffer(nanMaskBuf, (ubLen_ / 8) + 32);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDim<T>::CopyIn(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
-    LocalTensor<T> outLocal = outQueue.template AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDim<T>::Compute(int64_t currentNum)
-{
-    LocalTensor<T> gradLocal = gradQueue.template DeQue<T>();
-    LocalTensor<T> outLocal = outQueue.template DeQue<T>();
-
-    LocalTensor<T> branchALocal = branchAQueue.template AllocTensor<T>();
-    LocalTensor<T> branchBLocal = branchBQueue.template AllocTensor<T>();
-    LocalTensor<T> tmpLocal = tmpQueue.template AllocTensor<T>();
-    LocalTensor<uint8_t> selMaskLocal = selMaskQueue.template AllocTensor<uint8_t>();
-    LocalTensor<T> yLocal = yQueue.template AllocTensor<T>();
-
-    // Iter3 Fix #1: Use float constants for Muls/Adds to avoid half-precision truncation
-    // (Golden uses double precision; passing float ensures hardware computes at full precision)
-    CompareScalar(selMaskLocal, outLocal, (T)0.0f, CMPMODE::LT, currentNum);
-    Muls(branchALocal, gradLocal, SCALE_F, currentNum);
-    Adds(tmpLocal, outLocal, SCALE_ALPHA_PRODUCT_F, currentNum);
-    Mul(branchBLocal, gradLocal, tmpLocal, currentNum);
-
-    Select(yLocal, selMaskLocal, branchBLocal, branchALocal,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
-
-    yQueue.template EnQue<T>(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-    branchAQueue.FreeTensor(branchALocal);
-    branchBQueue.FreeTensor(branchBLocal);
-    tmpQueue.FreeTensor(tmpLocal);
-    selMaskQueue.FreeTensor(selMaskLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDim<T>::CopyOut(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<T> yLocal = yQueue.template DeQue<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(yGM[progress * ubLen_], yLocal, copyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDim<T>::Process()
-{
-    if (blockLen_ == 0) {
-        return;
-    }
-    int64_t loopCount = (blockLen_ + ubLen_ - 1) / ubLen_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - ubLen_ * i) : ubLen_;
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
-    }
-}
+constexpr bool kNeedsHalfTransit =
+    std::is_same_v<T, int32_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>;
 
 // ============================================================================
-// 类 2: SeluGradOneDimFp32Transit<T> — bfloat16/int32 FP32 中转路径
+// 公共自由函数：搬运参数 / 计算核 / Cast / 广播偏移
 // ============================================================================
 
 template <typename T>
-class SeluGradOneDimFp32Transit {
-public:
-    __aicore__ inline SeluGradOneDimFp32Transit() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    // int32 需要 half 中转缓冲（DAV_3510 不支持 int32↔float 直接 Cast）
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> yHalfBuf;  // 独立输出中转 buffer（ISSUE-2 修复）
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    GlobalTensor<T> gradGM;
-    GlobalTensor<T> outGM;
-    GlobalTensor<T> yGM;
-
-    int64_t blockLen_ = 0;
-    int64_t ubLen_ = 0;
-};
-
-template <typename T>
-__aicore__ inline void SeluGradOneDimFp32Transit<T>::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                            const SeluGradTilingData* tilingData)
+__aicore__ inline DataCopyParams MakeCopyParams(int64_t count)
 {
-    if (tilingData->totalElements == 0) {
-        blockLen_ = 0;
-        return;
-    }
-
-    int64_t remainder = tilingData->totalElements - tilingData->blockFormer * AscendC::GetBlockIdx();
-    blockLen_ = (remainder > tilingData->blockFormer) ? tilingData->blockFormer : remainder;
-    ubLen_ = tilingData->ubFormer;
-
-    gradGM.SetGlobalBuffer((__gm__ T*)gradients + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    outGM.SetGlobalBuffer((__gm__ T*)outputs + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    yGM.SetGlobalBuffer((__gm__ T*)y + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-
-    pipe.InitBuffer(gradQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(outQueue, 1, ubLen_ * sizeof(T));
-    pipe.InitBuffer(yQueue, 1, ubLen_ * sizeof(T));
-
-    // int32 需要 half 中转缓冲
-    if constexpr (std::is_same_v<T, int32_t>) {
-        pipe.InitBuffer(gradHalfBuf, ubLen_ * sizeof(half));
-        pipe.InitBuffer(outHalfBuf, ubLen_ * sizeof(half));
-        pipe.InitBuffer(yHalfBuf, ubLen_ * sizeof(half));  // 独立输出中转（ISSUE-2 修复）
-    }
-
-    pipe.InitBuffer(gradFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (ubLen_ / 8) + 32);
+    DataCopyParams params;
+    params.blockCount = 1;
+    params.blockLen = count * sizeof(T);
+    params.srcStride = 0;
+    params.dstStride = 0;
+    return params;
 }
 
-template <typename T>
-__aicore__ inline void SeluGradOneDimFp32Transit<T>::CopyIn(int64_t progress, int64_t currentNum)
+// SELU 反向核（FP32）。direct 路径 T==float 时同样复用此核。
+// Iter3 Fix #1: 使用 float 常量做 Muls/Adds，避免 half 精度截断。
+__aicore__ inline void SeluGradSelectFp32(const LocalTensor<float>& yFp32,
+                                          const LocalTensor<float>& gradFp32,
+                                          const LocalTensor<float>& outFp32,
+                                          const LocalTensor<float>& branchA,
+                                          const LocalTensor<float>& branchB,
+                                          const LocalTensor<float>& tmp,
+                                          const LocalTensor<uint8_t>& selMask,
+                                          int64_t n)
 {
-    LocalTensor<T> gradLocal = gradQueue.AllocTensor<T>();
-    LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
+    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, n);
+    Muls(branchA, gradFp32, SCALE_F, n);
+    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, n);
+    Mul(branchB, gradFp32, tmp, n);
+    Select(yFp32, selMask, branchB, branchA, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
+// 输入 Cast: T → float（整型经 half 两步，浮点单步）
 template <typename T>
-__aicore__ inline void SeluGradOneDimFp32Transit<T>::Compute(int64_t currentNum)
+__aicore__ inline void SeluGradCastInToFp32(const LocalTensor<float>& gradFp32,
+                                            const LocalTensor<float>& outFp32,
+                                            const LocalTensor<T>& gradLocal,
+                                            const LocalTensor<T>& outLocal,
+                                            const LocalTensor<half>& gradHalf,
+                                            const LocalTensor<half>& outHalf,
+                                            int64_t n)
 {
-    LocalTensor<T> gradLocal = gradQueue.DeQue<T>();
-    LocalTensor<T> outLocal = outQueue.DeQue<T>();
-
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-
-    LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
-
-    // 输入 Cast: T → float
-    if constexpr (std::is_same_v<T, int32_t>) {
-        // int32 需要 2-step Cast: int32 → half → float
-        LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-        LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-        Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, currentNum);
-        Cast(outHalf, outLocal, RoundMode::CAST_NONE, currentNum);
-        Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, currentNum);
-        Cast(outFp32, outHalf, RoundMode::CAST_NONE, currentNum);
+    if constexpr (kNeedsHalfTransit<T>) {
+        Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, n);
+        Cast(outHalf, outLocal, RoundMode::CAST_NONE, n);
+        Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, n);
+        Cast(outFp32, outHalf, RoundMode::CAST_NONE, n);
     } else {
-        // bfloat16 直接 Cast: bf16 → float
-        Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, currentNum);
-        Cast(outFp32, outLocal, RoundMode::CAST_NONE, currentNum);
+        Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, n);
+        Cast(outFp32, outLocal, RoundMode::CAST_NONE, n);
     }
+}
 
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, currentNum);
-    Muls(branchA, gradFp32, SCALE_F, currentNum);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, currentNum);
-    Mul(branchB, gradFp32, tmp, currentNum);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
-
-    // 输出 Cast: float → T
-    if constexpr (std::is_same_v<T, int32_t>) {
-        // int32 需要 2-step Cast: float → half → int32（使用独立 yHalfBuf，ISSUE-2 修复）
-        LocalTensor<half> yHalf = yHalfBuf.Get<half>();
-        Cast(yHalf, yFp32, RoundMode::CAST_RINT, currentNum);
-        Cast(yLocal, yHalf, RoundMode::CAST_RINT, currentNum);
+// 输出 Cast: float → T（整型经 half 两步，浮点单步），统一 CAST_RINT
+template <typename T>
+__aicore__ inline void SeluGradCastFp32ToOut(const LocalTensor<T>& yLocal,
+                                             const LocalTensor<float>& yFp32,
+                                             const LocalTensor<half>& yHalf,
+                                             int64_t n)
+{
+    if constexpr (kNeedsHalfTransit<T>) {
+        Cast(yHalf, yFp32, RoundMode::CAST_RINT, n);
+        Cast(yLocal, yHalf, RoundMode::CAST_RINT, n);
     } else {
-        Cast(yLocal, yFp32, RoundMode::CAST_RINT, currentNum);
-    }
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDimFp32Transit<T>::CopyOut(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<T> yLocal = yQueue.DeQue<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(yGM[progress * ubLen_], yLocal, copyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradOneDimFp32Transit<T>::Process()
-{
-    if (blockLen_ == 0) {
-        return;
-    }
-    int64_t loopCount = (blockLen_ + ubLen_ - 1) / ubLen_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - ubLen_ * i) : ubLen_;
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
+        Cast(yLocal, yFp32, RoundMode::CAST_RINT, n);
     }
 }
 
-// ============================================================================
-// 类 3: SeluGradOneDimInt8 — int8 2-step Cast 路径
-// ============================================================================
-// int8→half(CAST_NONE)→float(CAST_NONE) → 计算 → float→half(CAST_RINT)→int8(CAST_RINT)
-
-class SeluGradOneDimInt8 {
-public:
-    __aicore__ inline SeluGradOneDimInt8() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    GlobalTensor<int8_t> gradGM;
-    GlobalTensor<int8_t> outGM;
-    GlobalTensor<int8_t> yGM;
-
-    int64_t blockLen_ = 0;
-    int64_t ubLen_ = 0;
-};
-
-__aicore__ inline void SeluGradOneDimInt8::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                   const SeluGradTilingData* tilingData)
-{
-    if (tilingData->totalElements == 0) {
-        blockLen_ = 0;
-        return;
-    }
-
-    int64_t remainder = tilingData->totalElements - tilingData->blockFormer * AscendC::GetBlockIdx();
-    blockLen_ = (remainder > tilingData->blockFormer) ? tilingData->blockFormer : remainder;
-    ubLen_ = tilingData->ubFormer;
-
-    gradGM.SetGlobalBuffer((__gm__ int8_t*)gradients + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    outGM.SetGlobalBuffer((__gm__ int8_t*)outputs + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    yGM.SetGlobalBuffer((__gm__ int8_t*)y + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-
-    pipe.InitBuffer(gradQueue, 1, ubLen_ * sizeof(int8_t));
-    pipe.InitBuffer(outQueue, 1, ubLen_ * sizeof(int8_t));
-    pipe.InitBuffer(yQueue, 1, ubLen_ * sizeof(int8_t));
-
-    pipe.InitBuffer(gradHalfBuf, ubLen_ * sizeof(half));
-    pipe.InitBuffer(outHalfBuf, ubLen_ * sizeof(half));
-    pipe.InitBuffer(gradFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (ubLen_ / 8) + 32);
-}
-
-__aicore__ inline void SeluGradOneDimInt8::CopyIn(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<int8_t> gradLocal = gradQueue.AllocTensor<int8_t>();
-    LocalTensor<int8_t> outLocal = outQueue.AllocTensor<int8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(int8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-}
-
-__aicore__ inline void SeluGradOneDimInt8::Compute(int64_t currentNum)
-{
-    LocalTensor<int8_t> gradLocal = gradQueue.DeQue<int8_t>();
-    LocalTensor<int8_t> outLocal = outQueue.DeQue<int8_t>();
-
-    LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-    LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-
-    LocalTensor<int8_t> yLocal = yQueue.AllocTensor<int8_t>();
-
-    // 2-step Cast: int8 → half → float
-    Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, currentNum);
-    Cast(outHalf, outLocal, RoundMode::CAST_NONE, currentNum);
-    Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, currentNum);
-    Cast(outFp32, outHalf, RoundMode::CAST_NONE, currentNum);
-
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, currentNum);
-    Muls(branchA, gradFp32, SCALE_F, currentNum);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, currentNum);
-    Mul(branchB, gradFp32, tmp, currentNum);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
-
-    // 2-step Cast: float → half → int8
-    LocalTensor<half> yHalf = outHalfBuf.Get<half>();
-    Cast(yHalf, yFp32, RoundMode::CAST_RINT, currentNum);
-    Cast(yLocal, yHalf, RoundMode::CAST_RINT, currentNum);
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-}
-
-__aicore__ inline void SeluGradOneDimInt8::CopyOut(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<int8_t> yLocal = yQueue.DeQue<int8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(int8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(yGM[progress * ubLen_], yLocal, copyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-__aicore__ inline void SeluGradOneDimInt8::Process()
-{
-    if (blockLen_ == 0) {
-        return;
-    }
-    int64_t loopCount = (blockLen_ + ubLen_ - 1) / ubLen_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - ubLen_ * i) : ubLen_;
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
-    }
-}
-
-// ============================================================================
-// 类 4: SeluGradOneDimUint8 — uint8 2-step Cast 路径
-// ============================================================================
-
-class SeluGradOneDimUint8 {
-public:
-    __aicore__ inline SeluGradOneDimUint8() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> yHalfBuf;
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    GlobalTensor<uint8_t> gradGM;
-    GlobalTensor<uint8_t> outGM;
-    GlobalTensor<uint8_t> yGM;
-
-    int64_t blockLen_ = 0;
-    int64_t ubLen_ = 0;
-};
-
-__aicore__ inline void SeluGradOneDimUint8::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                    const SeluGradTilingData* tilingData)
-{
-    if (tilingData->totalElements == 0) {
-        blockLen_ = 0;
-        return;
-    }
-
-    int64_t remainder = tilingData->totalElements - tilingData->blockFormer * AscendC::GetBlockIdx();
-    blockLen_ = (remainder > tilingData->blockFormer) ? tilingData->blockFormer : remainder;
-    ubLen_ = tilingData->ubFormer;
-
-    gradGM.SetGlobalBuffer((__gm__ uint8_t*)gradients + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    outGM.SetGlobalBuffer((__gm__ uint8_t*)outputs + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-    yGM.SetGlobalBuffer((__gm__ uint8_t*)y + tilingData->blockFormer * AscendC::GetBlockIdx(), blockLen_);
-
-    pipe.InitBuffer(gradQueue, 1, ubLen_ * sizeof(uint8_t));
-    pipe.InitBuffer(outQueue, 1, ubLen_ * sizeof(uint8_t));
-    pipe.InitBuffer(yQueue, 1, ubLen_ * sizeof(uint8_t));
-
-    pipe.InitBuffer(gradHalfBuf, ubLen_ * sizeof(half));
-    pipe.InitBuffer(outHalfBuf, ubLen_ * sizeof(half));
-    pipe.InitBuffer(yHalfBuf, ubLen_ * sizeof(half));
-    pipe.InitBuffer(gradFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, ubLen_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (ubLen_ / 8) + 32);
-}
-
-__aicore__ inline void SeluGradOneDimUint8::CopyIn(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<uint8_t> gradLocal = gradQueue.AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> outLocal = outQueue.AllocTensor<uint8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(uint8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-}
-
-__aicore__ inline void SeluGradOneDimUint8::Compute(int64_t currentNum)
-{
-    LocalTensor<uint8_t> gradLocal = gradQueue.DeQue<uint8_t>();
-    LocalTensor<uint8_t> outLocal = outQueue.DeQue<uint8_t>();
-
-    LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-    LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-    LocalTensor<half> yHalf = yHalfBuf.Get<half>();
-
-    LocalTensor<uint8_t> yLocal = yQueue.AllocTensor<uint8_t>();
-
-    // 2-step Cast: uint8 → half → float
-    Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, currentNum);
-    Cast(outHalf, outLocal, RoundMode::CAST_NONE, currentNum);
-    Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, currentNum);
-    Cast(outFp32, outHalf, RoundMode::CAST_NONE, currentNum);
-
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, currentNum);
-    Muls(branchA, gradFp32, SCALE_F, currentNum);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, currentNum);
-    Mul(branchB, gradFp32, tmp, currentNum);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
-
-    // 2-step Cast: float → half → uint8 (CAST_RINT per design doc §3.5)
-    Cast(yHalf, yFp32, RoundMode::CAST_RINT, currentNum);
-    Cast(yLocal, yHalf, RoundMode::CAST_RINT, currentNum);
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-}
-
-__aicore__ inline void SeluGradOneDimUint8::CopyOut(int64_t progress, int64_t currentNum)
-{
-    LocalTensor<uint8_t> yLocal = yQueue.DeQue<uint8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(uint8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(yGM[progress * ubLen_], yLocal, copyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-__aicore__ inline void SeluGradOneDimUint8::Process()
-{
-    if (blockLen_ == 0) {
-        return;
-    }
-    int64_t loopCount = (blockLen_ + ubLen_ - 1) / ubLen_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - ubLen_ * i) : ubLen_;
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
-    }
-}
-
-// ============================================================================
-// 广播路径辅助函数：flatIdx → multiIdx 分解
-// ============================================================================
-
+// 广播路径：flatIdx → multiIdx 分解
 __aicore__ inline void FlatIdxToMultiIdx(int64_t flatIdx, int32_t shapeLen,
-                                          const int64_t* dims, int64_t* multiIdx)
+                                         const int64_t* dims, int64_t* multiIdx)
 {
     for (int32_t d = shapeLen - 1; d >= 0; d--) {
         if (dims[d] > 0) {
@@ -717,7 +133,7 @@ __aicore__ inline void FlatIdxToMultiIdx(int64_t flatIdx, int32_t shapeLen,
 }
 
 __aicore__ inline int64_t ComputeStrideOffset(int32_t shapeLen, const int64_t* multiIdx,
-                                               const int64_t* strides)
+                                              const int64_t* strides)
 {
     int64_t offset = 0;
     for (int32_t d = 0; d < shapeLen; d++) {
@@ -726,34 +142,300 @@ __aicore__ inline int64_t ComputeStrideOffset(int32_t shapeLen, const int64_t* m
     return offset;
 }
 
+// 广播行的 GM 偏移与本块元素数（chunkOffset 已折入三个偏移）
+struct RowGeom {
+    int64_t gradOffset;
+    int64_t outOffset;
+    int64_t yOffset;
+    int64_t count;
+};
+
+__aicore__ inline RowGeom ComputeRowGeom(int64_t rowIdx, int32_t chunkIdx,
+                                         int64_t innerSize, int32_t shapeLen,
+                                         int64_t innerChunkSize,
+                                         const int64_t* outputDims,
+                                         const int64_t* gradStrides,
+                                         const int64_t* outStrides)
+{
+    int64_t flatIdx = rowIdx * innerSize;
+    int64_t multiIdx[SELU_GRAD_MAX_DIM];
+    FlatIdxToMultiIdx(flatIdx, shapeLen, outputDims, multiIdx);
+
+    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize;
+    int64_t count = innerChunkSize;
+    if (chunkOffset + count > innerSize) {
+        count = innerSize - chunkOffset;
+    }
+
+    RowGeom geom;
+    geom.gradOffset = ComputeStrideOffset(shapeLen, multiIdx, gradStrides) + chunkOffset;
+    geom.outOffset = ComputeStrideOffset(shapeLen, multiIdx, outStrides) + chunkOffset;
+    geom.yOffset = rowIdx * innerSize + chunkOffset;
+    geom.count = count;
+    return geom;
+}
+
 // ============================================================================
-// 类 5: SeluGradBroadcast<T> — half/float 多维广播直算路径
+// 计算 Kit：封装计算所需缓冲与一次 (grad, out) -> y 的计算
 // ============================================================================
 
+// 直算 Kit（half/float；实际仅 float 实例化）
 template <typename T>
-class SeluGradBroadcast {
-public:
-    __aicore__ inline SeluGradBroadcast() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-    TQue<QuePosition::VECCALC, 1> branchAQueue;
-    TQue<QuePosition::VECCALC, 1> branchBQueue;
-    TQue<QuePosition::VECCALC, 1> tmpQueue;
-    TQue<QuePosition::VECCALC, 1> selMaskQueue;
+struct SeluGradDirectKit {
+    TQue<QuePosition::VECCALC, 1> branchAQueue, branchBQueue, tmpQueue, selMaskQueue;
     TBuf<TPosition::VECCALC> nanMaskBuf;
 
-    // Tiling 参数
+    __aicore__ inline void InitBufs(TPipe& pipe, int64_t n)
+    {
+        pipe.InitBuffer(branchAQueue, 1, n * sizeof(T));
+        pipe.InitBuffer(branchBQueue, 1, n * sizeof(T));
+        pipe.InitBuffer(tmpQueue, 1, n * sizeof(T));
+        pipe.InitBuffer(selMaskQueue, 1, (n / 8) + 32);
+        pipe.InitBuffer(nanMaskBuf, (n / 8) + 32);
+    }
+
+    __aicore__ inline void Compute(const LocalTensor<T>& gradLocal, const LocalTensor<T>& outLocal,
+                                   const LocalTensor<T>& yLocal, int64_t n)
+    {
+        LocalTensor<T> branchA = branchAQueue.template AllocTensor<T>();
+        LocalTensor<T> branchB = branchBQueue.template AllocTensor<T>();
+        LocalTensor<T> tmp = tmpQueue.template AllocTensor<T>();
+        LocalTensor<uint8_t> selMask = selMaskQueue.template AllocTensor<uint8_t>();
+
+        SeluGradSelectFp32(yLocal, gradLocal, outLocal, branchA, branchB, tmp, selMask, n);
+
+        branchAQueue.FreeTensor(branchA);
+        branchBQueue.FreeTensor(branchB);
+        tmpQueue.FreeTensor(tmp);
+        selMaskQueue.FreeTensor(selMask);
+    }
+};
+
+// FP32 中转 Kit（half/bfloat16/int32/int8/uint8）
+template <typename T>
+struct SeluGradTransitKit {
+    TBuf<TPosition::VECCALC> gradHalfBuf, outHalfBuf, yHalfBuf;
+    TBuf<TPosition::VECCALC> gradFp32Buf, outFp32Buf, branchABuf, branchBBuf, tmpBuf, yFp32Buf, maskBuf;
+
+    __aicore__ inline void InitBufs(TPipe& pipe, int64_t n)
+    {
+        if constexpr (kNeedsHalfTransit<T>) {
+            pipe.InitBuffer(gradHalfBuf, n * sizeof(half));
+            pipe.InitBuffer(outHalfBuf, n * sizeof(half));
+            if constexpr (!std::is_same_v<T, int8_t>) {
+                pipe.InitBuffer(yHalfBuf, n * sizeof(half));  // int8 复用 outHalfBuf
+            }
+        }
+        pipe.InitBuffer(gradFp32Buf, n * sizeof(float));
+        pipe.InitBuffer(outFp32Buf, n * sizeof(float));
+        pipe.InitBuffer(branchABuf, n * sizeof(float));
+        pipe.InitBuffer(branchBBuf, n * sizeof(float));
+        pipe.InitBuffer(tmpBuf, n * sizeof(float));
+        pipe.InitBuffer(yFp32Buf, n * sizeof(float));
+        pipe.InitBuffer(maskBuf, (n / 8) + 32);
+    }
+
+    __aicore__ inline void Compute(const LocalTensor<T>& gradLocal, const LocalTensor<T>& outLocal,
+                                   const LocalTensor<T>& yLocal, int64_t n)
+    {
+        LocalTensor<float> gradFp32 = gradFp32Buf.template Get<float>();
+        LocalTensor<float> outFp32 = outFp32Buf.template Get<float>();
+        LocalTensor<float> branchA = branchABuf.template Get<float>();
+        LocalTensor<float> branchB = branchBBuf.template Get<float>();
+        LocalTensor<float> tmp = tmpBuf.template Get<float>();
+        LocalTensor<uint8_t> selMask = maskBuf.template Get<uint8_t>();
+        LocalTensor<float> yFp32 = yFp32Buf.template Get<float>();
+
+        LocalTensor<half> gradHalf;
+        LocalTensor<half> outHalf;
+        LocalTensor<half> yHalf;
+        if constexpr (kNeedsHalfTransit<T>) {
+            gradHalf = gradHalfBuf.template Get<half>();
+            outHalf = outHalfBuf.template Get<half>();
+            if constexpr (std::is_same_v<T, int8_t>) {
+                yHalf = outHalfBuf.template Get<half>();
+            } else {
+                yHalf = yHalfBuf.template Get<half>();
+            }
+        }
+
+        SeluGradCastInToFp32<T>(gradFp32, outFp32, gradLocal, outLocal, gradHalf, outHalf, n);
+        SeluGradSelectFp32(yFp32, gradFp32, outFp32, branchA, branchB, tmp, selMask, n);
+        SeluGradCastFp32ToOut<T>(yLocal, yFp32, yHalf, n);
+    }
+};
+
+// ============================================================================
+// 驱动类：连续分块搬运（OneDim） / 多维广播逐行搬运（Broadcast）
+// ============================================================================
+
+template <typename T, typename Kit>
+class SeluGradOneDim {
+public:
+    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
+                                const SeluGradTilingData* tilingData)
+    {
+        if (tilingData->totalElements == 0) {
+            blockLen_ = 0;
+            return;
+        }
+        int64_t blockOffset = tilingData->blockFormer * AscendC::GetBlockIdx();
+        int64_t remainder = tilingData->totalElements - blockOffset;
+        blockLen_ = (remainder > tilingData->blockFormer) ? tilingData->blockFormer : remainder;
+        ubLen_ = tilingData->ubFormer;
+
+        gradGM.SetGlobalBuffer((__gm__ T*)gradients + blockOffset, blockLen_);
+        outGM.SetGlobalBuffer((__gm__ T*)outputs + blockOffset, blockLen_);
+        yGM.SetGlobalBuffer((__gm__ T*)y + blockOffset, blockLen_);
+
+        pipe.InitBuffer(gradQueue, 1, ubLen_ * sizeof(T));
+        pipe.InitBuffer(outQueue, 1, ubLen_ * sizeof(T));
+        pipe.InitBuffer(yQueue, 1, ubLen_ * sizeof(T));
+        kit_.InitBufs(pipe, ubLen_);
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (blockLen_ == 0) {
+            return;
+        }
+        int64_t loopCount = (blockLen_ + ubLen_ - 1) / ubLen_;
+        for (int64_t i = 0; i < loopCount; i++) {
+            int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - ubLen_ * i) : ubLen_;
+            CopyIn(i, currentNum);
+            Compute(currentNum);
+            CopyOut(i, currentNum);
+        }
+    }
+
+private:
+    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum)
+    {
+        LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
+        LocalTensor<T> outLocal = outQueue.template AllocTensor<T>();
+        DataCopyParams copyParams = MakeCopyParams<T>(currentNum);
+        DataCopyPad(gradLocal, gradGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
+        DataCopyPad(outLocal, outGM[progress * ubLen_], copyParams, {false, 0, 0, 0});
+        gradQueue.EnQue(gradLocal);
+        outQueue.EnQue(outLocal);
+    }
+
+    __aicore__ inline void Compute(int64_t currentNum)
+    {
+        LocalTensor<T> gradLocal = gradQueue.template DeQue<T>();
+        LocalTensor<T> outLocal = outQueue.template DeQue<T>();
+        LocalTensor<T> yLocal = yQueue.template AllocTensor<T>();
+        kit_.Compute(gradLocal, outLocal, yLocal, currentNum);
+        yQueue.template EnQue<T>(yLocal);
+        gradQueue.FreeTensor(gradLocal);
+        outQueue.FreeTensor(outLocal);
+    }
+
+    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum)
+    {
+        LocalTensor<T> yLocal = yQueue.template DeQue<T>();
+        DataCopyParams copyParams = MakeCopyParams<T>(currentNum);
+        DataCopyPad(yGM[progress * ubLen_], yLocal, copyParams);
+        yQueue.FreeTensor(yLocal);
+    }
+
+    TPipe pipe;
+    TQue<QuePosition::VECIN, 1> gradQueue, outQueue;
+    TQue<QuePosition::VECOUT, 1> yQueue;
+    GlobalTensor<T> gradGM, outGM, yGM;
+    int64_t blockLen_ = 0;
+    int64_t ubLen_ = 0;
+    Kit kit_;
+};
+
+template <typename T, typename Kit>
+class SeluGradBroadcast {
+public:
+    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
+                                const SeluGradTilingData* tilingData)
+    {
+        totalElements_ = tilingData->totalElements;
+        if (totalElements_ == 0) {
+            return;
+        }
+        innerSize_ = tilingData->innerSize;
+        totalRows_ = tilingData->totalRows;
+        shapeLen_ = tilingData->shapeLen;
+        blockRows_ = tilingData->blockFormer;
+        innerChunkSize_ = tilingData->innerChunkSize;
+        numInnerChunks_ = tilingData->numInnerChunks;
+
+        for (int32_t d = 0; d < shapeLen_; d++) {
+            outputDims_[d] = tilingData->outputDims[d];
+            gradStrides_[d] = tilingData->gradStrides[d];
+            outStrides_[d] = tilingData->outStrides[d];
+        }
+
+        int64_t totalItems = totalRows_ * numInnerChunks_;
+        startItem_ = (int64_t)AscendC::GetBlockIdx() * blockRows_;
+        endItem_ = startItem_ + blockRows_;
+        if (endItem_ > totalItems) {
+            endItem_ = totalItems;
+        }
+
+        gradBase_ = (__gm__ T*)gradients;
+        outBase_ = (__gm__ T*)outputs;
+        yBase_ = (__gm__ T*)y;
+
+        pipe.InitBuffer(gradQueue, 1, innerChunkSize_ * sizeof(T));
+        pipe.InitBuffer(outQueue, 1, innerChunkSize_ * sizeof(T));
+        pipe.InitBuffer(yQueue, 1, innerChunkSize_ * sizeof(T));
+        kit_.InitBufs(pipe, innerChunkSize_);
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (totalElements_ == 0) {
+            return;
+        }
+        for (int64_t item = startItem_; item < endItem_; item++) {
+            ProcessRow(item / numInnerChunks_, static_cast<int32_t>(item % numInnerChunks_));
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx)
+    {
+        RowGeom geom = ComputeRowGeom(rowIdx, chunkIdx, innerSize_, shapeLen_, innerChunkSize_,
+                                      outputDims_, gradStrides_, outStrides_);
+        gradGM.SetGlobalBuffer(gradBase_ + geom.gradOffset, geom.count);
+        outGM.SetGlobalBuffer(outBase_ + geom.outOffset, geom.count);
+        yGM.SetGlobalBuffer(yBase_ + geom.yOffset, geom.count);
+
+        // CopyIn
+        LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
+        LocalTensor<T> outLocal = outQueue.template AllocTensor<T>();
+        DataCopyParams copyParams = MakeCopyParams<T>(geom.count);
+        DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
+        DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
+        gradQueue.EnQue(gradLocal);
+        outQueue.EnQue(outLocal);
+
+        // Compute
+        gradLocal = gradQueue.template DeQue<T>();
+        outLocal = outQueue.template DeQue<T>();
+        LocalTensor<T> yLocal = yQueue.template AllocTensor<T>();
+        kit_.Compute(gradLocal, outLocal, yLocal, geom.count);
+        yQueue.template EnQue<T>(yLocal);
+        gradQueue.FreeTensor(gradLocal);
+        outQueue.FreeTensor(outLocal);
+
+        // CopyOut
+        yLocal = yQueue.template DeQue<T>();
+        DataCopyPad(yGM, yLocal, MakeCopyParams<T>(geom.count));
+        yQueue.FreeTensor(yLocal);
+    }
+
+    TPipe pipe;
+    TQue<QuePosition::VECIN, 1> gradQueue, outQueue;
+    TQue<QuePosition::VECOUT, 1> yQueue;
+    GlobalTensor<T> gradGM, outGM, yGM;
+
     int64_t totalElements_ = 0;
     int64_t innerSize_ = 0;
     int64_t totalRows_ = 0;
@@ -769,774 +451,23 @@ private:
     int64_t startItem_ = 0;
     int64_t endItem_ = 0;
 
-    // Base GM pointers for stride-based offset
     __gm__ T* gradBase_;
     __gm__ T* outBase_;
     __gm__ T* yBase_;
 
-    GlobalTensor<T> gradGM;
-    GlobalTensor<T> outGM;
-    GlobalTensor<T> yGM;
+    Kit kit_;
 };
 
+// dtype 调度别名：float 走 Direct，其余走 Transit
 template <typename T>
-__aicore__ inline void SeluGradBroadcast<T>::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                     const SeluGradTilingData* tilingData)
-{
-    totalElements_ = tilingData->totalElements;
-    if (totalElements_ == 0) {
-        return;
-    }
-
-    innerSize_ = tilingData->innerSize;
-    totalRows_ = tilingData->totalRows;
-    shapeLen_ = tilingData->shapeLen;
-    blockRows_ = tilingData->blockFormer;
-    innerChunkSize_ = tilingData->innerChunkSize;
-    numInnerChunks_ = tilingData->numInnerChunks;
-
-    for (int32_t d = 0; d < shapeLen_; d++) {
-        outputDims_[d] = tilingData->outputDims[d];
-        gradStrides_[d] = tilingData->gradStrides[d];
-        outStrides_[d] = tilingData->outStrides[d];
-    }
-
-    int64_t totalItems = totalRows_ * numInnerChunks_;
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    startItem_ = (int64_t)blockIdx * blockRows_;
-    endItem_ = startItem_ + blockRows_;
-    if (endItem_ > totalItems) {
-        endItem_ = totalItems;
-    }
-
-    gradBase_ = (__gm__ T*)gradients;
-    outBase_ = (__gm__ T*)outputs;
-    yBase_ = (__gm__ T*)y;
-
-    int64_t bufSize = innerChunkSize_ * sizeof(T);
-    pipe.InitBuffer(gradQueue, 1, bufSize);
-    pipe.InitBuffer(outQueue, 1, bufSize);
-    pipe.InitBuffer(yQueue, 1, bufSize);
-    pipe.InitBuffer(branchAQueue, 1, bufSize);
-    pipe.InitBuffer(branchBQueue, 1, bufSize);
-    pipe.InitBuffer(tmpQueue, 1, bufSize);
-    pipe.InitBuffer(selMaskQueue, 1, (innerChunkSize_ / 8) + 32);
-    pipe.InitBuffer(nanMaskBuf, (innerChunkSize_ / 8) + 32);
-}
+using SeluGradOneDimOp =
+    SeluGradOneDim<T, std::conditional_t<std::is_same_v<T, float>,
+                                         SeluGradDirectKit<T>, SeluGradTransitKit<T>>>;
 
 template <typename T>
-__aicore__ inline void SeluGradBroadcast<T>::ProcessRow(int64_t rowIdx, int32_t chunkIdx)
-{
-    // 将 rowIdx * innerSize 转换为 flatIdx，再分解为 multiIdx
-    int64_t flatIdx = rowIdx * innerSize_;
-    int64_t multiIdx[SELU_GRAD_MAX_DIM];
-    FlatIdxToMultiIdx(flatIdx, shapeLen_, outputDims_, multiIdx);
-
-    int64_t gradOffset = ComputeStrideOffset(shapeLen_, multiIdx, gradStrides_);
-    int64_t outOffset = ComputeStrideOffset(shapeLen_, multiIdx, outStrides_);
-    int64_t yOffset = rowIdx * innerSize_;
-
-    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize_;
-    int64_t count = innerChunkSize_;
-    if (chunkOffset + count > innerSize_) {
-        count = innerSize_ - chunkOffset;
-    }
-
-    // 每次重新设置 GlobalTensor（使用 stride 计算的偏移）
-    gradGM.SetGlobalBuffer(gradBase_ + gradOffset + chunkOffset, count);
-    outGM.SetGlobalBuffer(outBase_ + outOffset + chunkOffset, count);
-    yGM.SetGlobalBuffer(yBase_ + yOffset + chunkOffset, count);
-
-    // CopyIn
-    LocalTensor<T> gradLocal = gradQueue.AllocTensor<T>();
-    LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = count * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-
-    // Compute
-    gradLocal = gradQueue.DeQue<T>();
-    outLocal = outQueue.DeQue<T>();
-
-    LocalTensor<T> branchA = branchAQueue.AllocTensor<T>();
-    LocalTensor<T> branchB = branchBQueue.AllocTensor<T>();
-    LocalTensor<T> tmp = tmpQueue.AllocTensor<T>();
-    LocalTensor<uint8_t> selMask = selMaskQueue.AllocTensor<uint8_t>();
-    LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
-
-    // Iter3 Fix #1: Use float constants for Muls/Adds to avoid half-precision truncation
-    CompareScalar(selMask, outLocal, (T)0.0f, CMPMODE::LT, count);
-    Muls(branchA, gradLocal, SCALE_F, count);
-    Adds(tmp, outLocal, SCALE_ALPHA_PRODUCT_F, count);
-    Mul(branchB, gradLocal, tmp, count);
-
-    Select(yLocal, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-    branchAQueue.FreeTensor(branchA);
-    branchBQueue.FreeTensor(branchB);
-    tmpQueue.FreeTensor(tmp);
-    selMaskQueue.FreeTensor(selMask);
-
-    // CopyOut
-    yLocal = yQueue.DeQue<T>();
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = count * sizeof(T);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
-
-    DataCopyPad(yGM, yLocal, outCopyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradBroadcast<T>::Process()
-{
-    if (totalElements_ == 0) {
-        return;
-    }
-    for (int64_t item = startItem_; item < endItem_; item++) {
-        int64_t row = item / numInnerChunks_;
-        int32_t chunk = item % numInnerChunks_;
-        ProcessRow(row, chunk);
-    }
-}
-
-// ============================================================================
-// 类 6: SeluGradBroadcastFp32Transit<T> — bfloat16/int32 FP32 中转广播路径
-// ============================================================================
-
-template <typename T>
-class SeluGradBroadcastFp32Transit {
-public:
-    __aicore__ inline SeluGradBroadcastFp32Transit() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> yHalfBuf;
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    int64_t totalElements_ = 0;
-    int64_t innerSize_ = 0;
-    int64_t totalRows_ = 0;
-    int64_t blockRows_ = 0;
-    int32_t shapeLen_ = 0;
-    int64_t innerChunkSize_ = 0;
-    int32_t numInnerChunks_ = 0;
-
-    int64_t outputDims_[SELU_GRAD_MAX_DIM];
-    int64_t gradStrides_[SELU_GRAD_MAX_DIM];
-    int64_t outStrides_[SELU_GRAD_MAX_DIM];
-
-    int64_t startItem_ = 0;
-    int64_t endItem_ = 0;
-
-    __gm__ T* gradBase_;
-    __gm__ T* outBase_;
-    __gm__ T* yBase_;
-
-    GlobalTensor<T> gradGM;
-    GlobalTensor<T> outGM;
-    GlobalTensor<T> yGM;
-};
-
-template <typename T>
-__aicore__ inline void SeluGradBroadcastFp32Transit<T>::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                                const SeluGradTilingData* tilingData)
-{
-    totalElements_ = tilingData->totalElements;
-    if (totalElements_ == 0) {
-        return;
-    }
-
-    innerSize_ = tilingData->innerSize;
-    totalRows_ = tilingData->totalRows;
-    shapeLen_ = tilingData->shapeLen;
-    blockRows_ = tilingData->blockFormer;
-    innerChunkSize_ = tilingData->innerChunkSize;
-    numInnerChunks_ = tilingData->numInnerChunks;
-
-    for (int32_t d = 0; d < shapeLen_; d++) {
-        outputDims_[d] = tilingData->outputDims[d];
-        gradStrides_[d] = tilingData->gradStrides[d];
-        outStrides_[d] = tilingData->outStrides[d];
-    }
-
-    int64_t totalItems = totalRows_ * numInnerChunks_;
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    startItem_ = (int64_t)blockIdx * blockRows_;
-    endItem_ = startItem_ + blockRows_;
-    if (endItem_ > totalItems) {
-        endItem_ = totalItems;
-    }
-
-    gradBase_ = (__gm__ T*)gradients;
-    outBase_ = (__gm__ T*)outputs;
-    yBase_ = (__gm__ T*)y;
-
-    pipe.InitBuffer(gradQueue, 1, innerChunkSize_ * sizeof(T));
-    pipe.InitBuffer(outQueue, 1, innerChunkSize_ * sizeof(T));
-    pipe.InitBuffer(yQueue, 1, innerChunkSize_ * sizeof(T));
-
-    if constexpr (std::is_same_v<T, int32_t>) {
-        pipe.InitBuffer(gradHalfBuf, innerChunkSize_ * sizeof(half));
-        pipe.InitBuffer(outHalfBuf, innerChunkSize_ * sizeof(half));
-        pipe.InitBuffer(yHalfBuf, innerChunkSize_ * sizeof(half));
-    }
-
-    pipe.InitBuffer(gradFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (innerChunkSize_ / 8) + 32);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradBroadcastFp32Transit<T>::ProcessRow(int64_t rowIdx, int32_t chunkIdx)
-{
-    int64_t flatIdx = rowIdx * innerSize_;
-    int64_t multiIdx[SELU_GRAD_MAX_DIM];
-    FlatIdxToMultiIdx(flatIdx, shapeLen_, outputDims_, multiIdx);
-
-    int64_t gradOffset = ComputeStrideOffset(shapeLen_, multiIdx, gradStrides_);
-    int64_t outOffset = ComputeStrideOffset(shapeLen_, multiIdx, outStrides_);
-    int64_t yOffset = rowIdx * innerSize_;
-
-    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize_;
-    int64_t count = innerChunkSize_;
-    if (chunkOffset + count > innerSize_) {
-        count = innerSize_ - chunkOffset;
-    }
-
-    gradGM.SetGlobalBuffer(gradBase_ + gradOffset + chunkOffset, count);
-    outGM.SetGlobalBuffer(outBase_ + outOffset + chunkOffset, count);
-    yGM.SetGlobalBuffer(yBase_ + yOffset + chunkOffset, count);
-
-    // CopyIn
-    LocalTensor<T> gradLocal = gradQueue.AllocTensor<T>();
-    LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = count * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-
-    // Compute (FP32 transit)
-    gradLocal = gradQueue.DeQue<T>();
-    outLocal = outQueue.DeQue<T>();
-
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-
-    LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
-
-    if constexpr (std::is_same_v<T, int32_t>) {
-        LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-        LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-        Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, count);
-        Cast(outHalf, outLocal, RoundMode::CAST_NONE, count);
-        Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, count);
-        Cast(outFp32, outHalf, RoundMode::CAST_NONE, count);
-    } else {
-        Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, count);
-        Cast(outFp32, outLocal, RoundMode::CAST_NONE, count);
-    }
-
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, count);
-    Muls(branchA, gradFp32, SCALE_F, count);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, count);
-    Mul(branchB, gradFp32, tmp, count);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
-
-    if constexpr (std::is_same_v<T, int32_t>) {
-        // 使用独立 yHalfBuf（ISSUE-2 修复）
-        LocalTensor<half> yHalf = yHalfBuf.Get<half>();
-        Cast(yHalf, yFp32, RoundMode::CAST_RINT, count);
-        Cast(yLocal, yHalf, RoundMode::CAST_RINT, count);
-    } else {
-        Cast(yLocal, yFp32, RoundMode::CAST_RINT, count);
-    }
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-
-    // CopyOut
-    yLocal = yQueue.DeQue<T>();
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = count * sizeof(T);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
-
-    DataCopyPad(yGM, yLocal, outCopyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-template <typename T>
-__aicore__ inline void SeluGradBroadcastFp32Transit<T>::Process()
-{
-    if (totalElements_ == 0) {
-        return;
-    }
-    for (int64_t item = startItem_; item < endItem_; item++) {
-        int64_t row = item / numInnerChunks_;
-        int32_t chunk = item % numInnerChunks_;
-        ProcessRow(row, chunk);
-    }
-}
-
-// ============================================================================
-// 类 7: SeluGradBroadcastInt8 — int8 2-step Cast 广播路径
-// ============================================================================
-
-class SeluGradBroadcastInt8 {
-public:
-    __aicore__ inline SeluGradBroadcastInt8() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    int64_t totalElements_ = 0;
-    int64_t innerSize_ = 0;
-    int64_t totalRows_ = 0;
-    int64_t blockRows_ = 0;
-    int32_t shapeLen_ = 0;
-    int64_t innerChunkSize_ = 0;
-    int32_t numInnerChunks_ = 0;
-
-    int64_t outputDims_[SELU_GRAD_MAX_DIM];
-    int64_t gradStrides_[SELU_GRAD_MAX_DIM];
-    int64_t outStrides_[SELU_GRAD_MAX_DIM];
-
-    int64_t startItem_ = 0;
-    int64_t endItem_ = 0;
-
-    __gm__ int8_t* gradBase_;
-    __gm__ int8_t* outBase_;
-    __gm__ int8_t* yBase_;
-
-    GlobalTensor<int8_t> gradGM;
-    GlobalTensor<int8_t> outGM;
-    GlobalTensor<int8_t> yGM;
-};
-
-__aicore__ inline void SeluGradBroadcastInt8::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                      const SeluGradTilingData* tilingData)
-{
-    totalElements_ = tilingData->totalElements;
-    if (totalElements_ == 0) {
-        return;
-    }
-
-    innerSize_ = tilingData->innerSize;
-    totalRows_ = tilingData->totalRows;
-    shapeLen_ = tilingData->shapeLen;
-    blockRows_ = tilingData->blockFormer;
-    innerChunkSize_ = tilingData->innerChunkSize;
-    numInnerChunks_ = tilingData->numInnerChunks;
-
-    for (int32_t d = 0; d < shapeLen_; d++) {
-        outputDims_[d] = tilingData->outputDims[d];
-        gradStrides_[d] = tilingData->gradStrides[d];
-        outStrides_[d] = tilingData->outStrides[d];
-    }
-
-    int64_t totalItems = totalRows_ * numInnerChunks_;
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    startItem_ = (int64_t)blockIdx * blockRows_;
-    endItem_ = startItem_ + blockRows_;
-    if (endItem_ > totalItems) {
-        endItem_ = totalItems;
-    }
-
-    gradBase_ = (__gm__ int8_t*)gradients;
-    outBase_ = (__gm__ int8_t*)outputs;
-    yBase_ = (__gm__ int8_t*)y;
-
-    pipe.InitBuffer(gradQueue, 1, innerChunkSize_ * sizeof(int8_t));
-    pipe.InitBuffer(outQueue, 1, innerChunkSize_ * sizeof(int8_t));
-    pipe.InitBuffer(yQueue, 1, innerChunkSize_ * sizeof(int8_t));
-
-    pipe.InitBuffer(gradHalfBuf, innerChunkSize_ * sizeof(half));
-    pipe.InitBuffer(outHalfBuf, innerChunkSize_ * sizeof(half));
-    pipe.InitBuffer(gradFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (innerChunkSize_ / 8) + 32);
-}
-
-__aicore__ inline void SeluGradBroadcastInt8::ProcessRow(int64_t rowIdx, int32_t chunkIdx)
-{
-    int64_t flatIdx = rowIdx * innerSize_;
-    int64_t multiIdx[SELU_GRAD_MAX_DIM];
-    FlatIdxToMultiIdx(flatIdx, shapeLen_, outputDims_, multiIdx);
-
-    int64_t gradOffset = ComputeStrideOffset(shapeLen_, multiIdx, gradStrides_);
-    int64_t outOffset = ComputeStrideOffset(shapeLen_, multiIdx, outStrides_);
-    int64_t yOffset = rowIdx * innerSize_;
-
-    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize_;
-    int64_t count = innerChunkSize_;
-    if (chunkOffset + count > innerSize_) {
-        count = innerSize_ - chunkOffset;
-    }
-
-    gradGM.SetGlobalBuffer(gradBase_ + gradOffset + chunkOffset, count);
-    outGM.SetGlobalBuffer(outBase_ + outOffset + chunkOffset, count);
-    yGM.SetGlobalBuffer(yBase_ + yOffset + chunkOffset, count);
-
-    // CopyIn
-    LocalTensor<int8_t> gradLocal = gradQueue.AllocTensor<int8_t>();
-    LocalTensor<int8_t> outLocal = outQueue.AllocTensor<int8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = count * sizeof(int8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-
-    // Compute (2-step Cast)
-    gradLocal = gradQueue.DeQue<int8_t>();
-    outLocal = outQueue.DeQue<int8_t>();
-
-    LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-    LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-
-    LocalTensor<int8_t> yLocal = yQueue.AllocTensor<int8_t>();
-
-    Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, count);
-    Cast(outHalf, outLocal, RoundMode::CAST_NONE, count);
-    Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, count);
-    Cast(outFp32, outHalf, RoundMode::CAST_NONE, count);
-
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, count);
-    Muls(branchA, gradFp32, SCALE_F, count);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, count);
-    Mul(branchB, gradFp32, tmp, count);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
-
-    LocalTensor<half> yHalf = outHalfBuf.Get<half>();
-    Cast(yHalf, yFp32, RoundMode::CAST_RINT, count);
-    Cast(yLocal, yHalf, RoundMode::CAST_RINT, count);
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-
-    // CopyOut
-    yLocal = yQueue.DeQue<int8_t>();
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = count * sizeof(int8_t);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
-
-    DataCopyPad(yGM, yLocal, outCopyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-__aicore__ inline void SeluGradBroadcastInt8::Process()
-{
-    if (totalElements_ == 0) {
-        return;
-    }
-    for (int64_t item = startItem_; item < endItem_; item++) {
-        int64_t row = item / numInnerChunks_;
-        int32_t chunk = item % numInnerChunks_;
-        ProcessRow(row, chunk);
-    }
-}
-
-// ============================================================================
-// 类 8: SeluGradBroadcastUint8 — uint8 2-step Cast 广播路径
-// ============================================================================
-
-class SeluGradBroadcastUint8 {
-public:
-    __aicore__ inline SeluGradBroadcastUint8() {};
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                 const SeluGradTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue;
-    TQue<QuePosition::VECIN, 1> outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-
-    TBuf<TPosition::VECCALC> gradHalfBuf;
-    TBuf<TPosition::VECCALC> outHalfBuf;
-    TBuf<TPosition::VECCALC> yHalfBuf;
-    TBuf<TPosition::VECCALC> gradFp32Buf;
-    TBuf<TPosition::VECCALC> outFp32Buf;
-    TBuf<TPosition::VECCALC> branchABuf;
-    TBuf<TPosition::VECCALC> branchBBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> yFp32Buf;
-    TBuf<TPosition::VECCALC> maskBuf;
-
-    int64_t totalElements_ = 0;
-    int64_t innerSize_ = 0;
-    int64_t totalRows_ = 0;
-    int64_t blockRows_ = 0;
-    int32_t shapeLen_ = 0;
-    int64_t innerChunkSize_ = 0;
-    int32_t numInnerChunks_ = 0;
-
-    int64_t outputDims_[SELU_GRAD_MAX_DIM];
-    int64_t gradStrides_[SELU_GRAD_MAX_DIM];
-    int64_t outStrides_[SELU_GRAD_MAX_DIM];
-
-    int64_t startItem_ = 0;
-    int64_t endItem_ = 0;
-
-    __gm__ uint8_t* gradBase_;
-    __gm__ uint8_t* outBase_;
-    __gm__ uint8_t* yBase_;
-
-    GlobalTensor<uint8_t> gradGM;
-    GlobalTensor<uint8_t> outGM;
-    GlobalTensor<uint8_t> yGM;
-};
-
-__aicore__ inline void SeluGradBroadcastUint8::Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y,
-                                                       const SeluGradTilingData* tilingData)
-{
-    totalElements_ = tilingData->totalElements;
-    if (totalElements_ == 0) {
-        return;
-    }
-
-    innerSize_ = tilingData->innerSize;
-    totalRows_ = tilingData->totalRows;
-    shapeLen_ = tilingData->shapeLen;
-    blockRows_ = tilingData->blockFormer;
-    innerChunkSize_ = tilingData->innerChunkSize;
-    numInnerChunks_ = tilingData->numInnerChunks;
-
-    for (int32_t d = 0; d < shapeLen_; d++) {
-        outputDims_[d] = tilingData->outputDims[d];
-        gradStrides_[d] = tilingData->gradStrides[d];
-        outStrides_[d] = tilingData->outStrides[d];
-    }
-
-    int64_t totalItems = totalRows_ * numInnerChunks_;
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    startItem_ = (int64_t)blockIdx * blockRows_;
-    endItem_ = startItem_ + blockRows_;
-    if (endItem_ > totalItems) {
-        endItem_ = totalItems;
-    }
-
-    gradBase_ = (__gm__ uint8_t*)gradients;
-    outBase_ = (__gm__ uint8_t*)outputs;
-    yBase_ = (__gm__ uint8_t*)y;
-
-    pipe.InitBuffer(gradQueue, 1, innerChunkSize_ * sizeof(uint8_t));
-    pipe.InitBuffer(outQueue, 1, innerChunkSize_ * sizeof(uint8_t));
-    pipe.InitBuffer(yQueue, 1, innerChunkSize_ * sizeof(uint8_t));
-
-    pipe.InitBuffer(gradHalfBuf, innerChunkSize_ * sizeof(half));
-    pipe.InitBuffer(outHalfBuf, innerChunkSize_ * sizeof(half));
-    pipe.InitBuffer(yHalfBuf, innerChunkSize_ * sizeof(half));
-    pipe.InitBuffer(gradFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(outFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchABuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(branchBBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(yFp32Buf, innerChunkSize_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, (innerChunkSize_ / 8) + 32);
-}
-
-__aicore__ inline void SeluGradBroadcastUint8::ProcessRow(int64_t rowIdx, int32_t chunkIdx)
-{
-    int64_t flatIdx = rowIdx * innerSize_;
-    int64_t multiIdx[SELU_GRAD_MAX_DIM];
-    FlatIdxToMultiIdx(flatIdx, shapeLen_, outputDims_, multiIdx);
-
-    int64_t gradOffset = ComputeStrideOffset(shapeLen_, multiIdx, gradStrides_);
-    int64_t outOffset = ComputeStrideOffset(shapeLen_, multiIdx, outStrides_);
-    int64_t yOffset = rowIdx * innerSize_;
-
-    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize_;
-    int64_t count = innerChunkSize_;
-    if (chunkOffset + count > innerSize_) {
-        count = innerSize_ - chunkOffset;
-    }
-
-    gradGM.SetGlobalBuffer(gradBase_ + gradOffset + chunkOffset, count);
-    outGM.SetGlobalBuffer(outBase_ + outOffset + chunkOffset, count);
-    yGM.SetGlobalBuffer(yBase_ + yOffset + chunkOffset, count);
-
-    // CopyIn
-    LocalTensor<uint8_t> gradLocal = gradQueue.AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> outLocal = outQueue.AllocTensor<uint8_t>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = count * sizeof(uint8_t);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-
-    DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
-    DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
-
-    gradQueue.EnQue(gradLocal);
-    outQueue.EnQue(outLocal);
-
-    // Compute (2-step Cast)
-    gradLocal = gradQueue.DeQue<uint8_t>();
-    outLocal = outQueue.DeQue<uint8_t>();
-
-    LocalTensor<half> gradHalf = gradHalfBuf.Get<half>();
-    LocalTensor<half> outHalf = outHalfBuf.Get<half>();
-    LocalTensor<float> gradFp32 = gradFp32Buf.Get<float>();
-    LocalTensor<float> outFp32 = outFp32Buf.Get<float>();
-    LocalTensor<float> branchA = branchABuf.Get<float>();
-    LocalTensor<float> branchB = branchBBuf.Get<float>();
-    LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> selMask = maskBuf.Get<uint8_t>();
-    LocalTensor<float> yFp32 = yFp32Buf.Get<float>();
-    LocalTensor<half> yHalf = yHalfBuf.Get<half>();
-
-    LocalTensor<uint8_t> yLocal = yQueue.AllocTensor<uint8_t>();
-
-    Cast(gradHalf, gradLocal, RoundMode::CAST_NONE, count);
-    Cast(outHalf, outLocal, RoundMode::CAST_NONE, count);
-    Cast(gradFp32, gradHalf, RoundMode::CAST_NONE, count);
-    Cast(outFp32, outHalf, RoundMode::CAST_NONE, count);
-
-    CompareScalar(selMask, outFp32, (float)0.0f, CMPMODE::LT, count);
-    Muls(branchA, gradFp32, SCALE_F, count);
-    Adds(tmp, outFp32, SCALE_ALPHA_PRODUCT_F, count);
-    Mul(branchB, gradFp32, tmp, count);
-    Select(yFp32, selMask, branchB, branchA,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
-
-    // 2-step Cast: float → half → uint8 (CAST_RINT per design doc §3.5)
-    Cast(yHalf, yFp32, RoundMode::CAST_RINT, count);
-    Cast(yLocal, yHalf, RoundMode::CAST_RINT, count);
-
-    yQueue.EnQue(yLocal);
-
-    gradQueue.FreeTensor(gradLocal);
-    outQueue.FreeTensor(outLocal);
-
-    // CopyOut
-    yLocal = yQueue.DeQue<uint8_t>();
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = count * sizeof(uint8_t);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
-
-    DataCopyPad(yGM, yLocal, outCopyParams);
-    yQueue.FreeTensor(yLocal);
-}
-
-__aicore__ inline void SeluGradBroadcastUint8::Process()
-{
-    if (totalElements_ == 0) {
-        return;
-    }
-    for (int64_t item = startItem_; item < endItem_; item++) {
-        int64_t row = item / numInnerChunks_;
-        int32_t chunk = item % numInnerChunks_;
-        ProcessRow(row, chunk);
-    }
-}
+using SeluGradBroadcastOp =
+    SeluGradBroadcast<T, std::conditional_t<std::is_same_v<T, float>,
+                                            SeluGradDirectKit<T>, SeluGradTransitKit<T>>>;
 
 } // namespace NsSeluGrad
 
