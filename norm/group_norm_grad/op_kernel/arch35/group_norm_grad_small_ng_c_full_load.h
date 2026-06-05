@@ -306,7 +306,6 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFMode0DbetaDs(
         RegTensor<float> vregDbeta;
         RegTensor<float> vregDs;
         RegTensor<float> tempDbeta;
-        RegTensor<float> tempDs;
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
@@ -325,11 +324,10 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFMode0DbetaDs(
             preg = UpdateMask<float>(sreg);
             LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
             LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-            Mul(vregX, vregX, vregDy, preg);
+            MulDstAdd(vregX, vregDy, vregDs, preg);
             Add(tempDbeta, vregDbeta, vregDy, preg);
-            Add(tempDs, vregDs, vregX, preg);
             Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDs, tempDs, preg);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDs, vregX, preg);
 
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             ReduceSum(vregDbeta, vregDbeta, pregAll);
