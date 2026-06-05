@@ -30,8 +30,6 @@
 #include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
-#include <cstdio>
-#include <sstream>
 
 using namespace op;
 #ifdef __cplusplus
@@ -77,18 +75,13 @@ static bool CheckShape(const aclTensor *self, const aclIntArray *index,
   auto selfShape = self->GetViewShape();
   auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
   if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-    char dimStr[32];
-    snprintf(dimStr, sizeof(dimStr), "%ld", dim);
-    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnIndexFillTensor", "dim", dimStr,
-        "dim must be 0 for scalar tensor, or in range [0, selfDim) for non-scalar tensor");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim, selfDim);
     return false;
   }
 
   if ((dim < 0 && (dim * (-1)) > selfDim && selfDim > 0) || (dim < 0 && (dim * (-1)) > 1 && selfDim == 0)) {
-    char dimStr2[32];
-    snprintf(dimStr2, sizeof(dimStr2), "%ld", dim);
-    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnIndexFillTensor", "dim", dimStr2,
-        "abs(dim) must be <= 1 for scalar tensor, or <= selfDim for non-scalar tensor");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].",
+            dim, selfDim);
     return false;
   }
 
@@ -96,10 +89,8 @@ static bool CheckShape(const aclTensor *self, const aclIntArray *index,
   for (int64_t i = 0; i < static_cast<int64_t>(index->Size()); i++) {
     auto dimSize = selfDim == 0 ? 1 : static_cast<int64_t>(selfShape.GetDim(transferDim));
     if ((*index)[i] >= dimSize || (*index)[i] < (-dimSize)) {
-      char indexStr[32];
-      snprintf(indexStr, sizeof(indexStr), "%ld", (*index)[i]);
-      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnIndexFillTensor", "index", indexStr,
-          "index value must be in range [-dimSize, dimSize-1]");
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index value[%ld] is out of range, it should be smaller than [%ld].",
+            (*index)[i], dimSize);
       return false;
     }
   }
@@ -123,8 +114,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *out) {
 
 static bool CheckPromoteType(const aclScalar *value) {
   if (IsComplexType(value->GetDataType())) {
-    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnIndexFillTensor", "value",
-        "complex_type", "complex data type is not supported");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Type of value do not support complex type");
     return false;
   }
   return true;
