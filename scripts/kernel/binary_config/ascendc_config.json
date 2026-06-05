@@ -261,6 +261,7 @@
     {"name":"DynamicBlockQuant", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GroupedDynamicMxQuant", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"SiluGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name":"SeluGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": ""},
     {"name":"ReluGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"LeakyReluGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"UpsampleNearest", "compute_units": ["ascend910_93", "ascend910b", "ascend310p"], "auto_sync" : true},
