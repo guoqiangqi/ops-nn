@@ -19,6 +19,7 @@
 #include <iostream>
 
 #include "tiling/tiling_api.h"
+#include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
