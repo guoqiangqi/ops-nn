@@ -59,52 +59,52 @@ __aicore__ inline void SafeDataCopy(
     const AscendC::GlobalTensor<T>& dstGlobal, const AscendC::LocalTensor<T>& srcLocal, const int64_t& calCount,
     bool recoverUbTailFormat = false)
 {
-    constexpr int typeSize = sizeof(T);                                // Ԫ���ֽ���
-    constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize; // 32byteԪ����
-    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) { // ���֧��DataCopyPad��ֱ��DataCopyPad����
+    constexpr int typeSize = sizeof(T);                                
+    constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize;
+    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) {
         AscendC::DataCopyParams copyParams{1, static_cast<uint16_t>(calCount * typeSize), 0, 0};
         DataCopyPad(dstGlobal, srcLocal, copyParams);
     } else {
-        if (likely(!(calCount % numElemsPerBlock))) { // ������ֱ��DataCopy����
+        if (likely(!(calCount % numElemsPerBlock))) {
             struct AscendC::DataCopyParams copyParams;
             copyParams.blockLen = calCount / AscendC::AscendCUtils::GetC0Count(typeSize);
             DataCopy(dstGlobal, srcLocal, copyParams);
-        } else { // ����Ȳ�֧��DataCopyPadҲ���������ַ���˿���
-            const int numAlignedBlocks = calCount / numElemsPerBlock * numElemsPerBlock; // ���벿��
+        } else {
+            const int numAlignedBlocks = calCount / numElemsPerBlock * numElemsPerBlock;
             if (calCount * typeSize < AscendC::ONE_BLK_SIZE) {
                 DataCopy(dstGlobal, srcLocal, numElemsPerBlock);
-                return; // �˴���Ȼ���ڴ��̤
+                return;
             }
             DataCopy(dstGlobal, srcLocal, numAlignedBlocks);
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
             AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventId);
-            const int rollbackEleCount = calCount - numAlignedBlocks;          // ������Ҫ���˴���byte��
-            const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // �������˵�blockԪ������
-            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // ������ԴԪ������
+            const int rollbackEleCount = calCount - numAlignedBlocks;   
+            const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock;
+            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;
             if constexpr (!forAtomicAdd) {
-                for (int i = numElemsPerBlock - 1; i >= 0; --i) { // �������Ƕ����β����һ��block��size������䵽ǰһ��block��
-                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // ����local buf
+                for (int i = numElemsPerBlock - 1; i >= 0; --i) {
+                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i));
                 }
             } else {
-                const size_t setZeroEleCount = numElemsPerBlock - rollbackEleCount; // ��Ҫ��0��Ԫ����
+                const size_t setZeroEleCount = numElemsPerBlock - rollbackEleCount;
                 for (int i = 0; i < setZeroEleCount; ++i) {
-                    srcLocal.SetValue((rollbackDstIdx + i), 0); // Atomicģʽ�£����˲�����0��ʹ�û��˲��ֲ����ظ���
+                    srcLocal.SetValue((rollbackDstIdx + i), 0);
                 }
-                for (int i = setZeroEleCount; i < numElemsPerBlock; ++i) { // �������Ƕ����β�鸴����䵽ǰһ��block��
-                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // ����local buf
+                for (int i = setZeroEleCount; i < numElemsPerBlock; ++i) {
+                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i));
                 }
                 DataCopy(dstGlobal[calCount - numElemsPerBlock], srcLocal[rollbackDstIdx], numElemsPerBlock);
-                return; // AtomicAddģʽ�� �ݲ�֧��recoverUbTailFormat����������չ֧��
+                return;
             }
             DataCopy(dstGlobal[calCount - numElemsPerBlock], srcLocal[rollbackDstIdx], numElemsPerBlock);
-            if (recoverUbTailFormat) { // ��ԭ�ع��ֳ�
+            if (recoverUbTailFormat) {
                 event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
                 DataCopy(
                     srcLocal[rollbackDstIdx], dstGlobal[rollbackDstIdx],
-                    numElemsPerBlock); // ��ԭ���ڻ��˵�block����
+                    numElemsPerBlock);
             }
         }
     }
