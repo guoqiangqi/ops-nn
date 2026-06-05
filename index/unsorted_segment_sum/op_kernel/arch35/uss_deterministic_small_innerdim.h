@@ -12,7 +12,7 @@
  * \file uss_deterministic_small_innerdim.h
  * \brief uss_deterministic_small_innerdim - single core single thread for innerDim=1
  */
-
+#pragma once
 #ifndef USS_DETERMINISTIC_SMALL_INNERDIM_H_
 #define USS_DETERMINISTIC_SMALL_INNERDIM_H_
 

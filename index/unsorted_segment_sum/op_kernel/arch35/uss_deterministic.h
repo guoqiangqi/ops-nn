@@ -18,6 +18,7 @@
  * \file uss_deterministic.h
  * \brief uss_deterministic
  */
+#pragma once
 #ifndef USS_DETERMINISTIC_H_
 #define USS_DETERMINISTIC_H_
 
