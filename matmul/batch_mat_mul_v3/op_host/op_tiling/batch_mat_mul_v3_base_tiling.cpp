@@ -1024,6 +1024,7 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
         return;
     }
     auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
+    // vector核数 (= cube核数 * 2)
     const uint64_t coreNumber = ascendplatformInfo.GetCoreNumAiv();
 
     auto aStorageShape = context_->GetInputShape(0)->GetStorageShape();
@@ -1052,7 +1053,7 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
     coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
 
-    const uint64_t coreUsed = ops::CeilDiv(batchSize, coreData);
+    const uint64_t coreUsed = std::min(ops::CeilDiv(batchSize, coreData), coreNumber);
     uint64_t coreLast = coreData;
     if (coreData == 0) {
         return;
@@ -1061,12 +1062,12 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
         coreLast = batchSize % coreData;
     }
 
-    uint64_t availableUbSize;
+    uint64_t availableUbSize; // 每个vector核可用的UB大小
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, availableUbSize);
     availableUbSize = availableUbSize / VECTOR_BUFFER_MULTIPLIER;
     availableUbSize = ops::CeilAlign(availableUbSize, VECTOR_ALIGN_NUM);
 
-    bmmTilingData_.vectorTilingInfo.coreUsed = coreUsed;
+    bmmTilingData_.vectorTilingInfo.coreUsed = coreUsed; // vector核数 (= cube核数 * 2)
     bmmTilingData_.vectorTilingInfo.coreData = coreData;
     bmmTilingData_.vectorTilingInfo.copyLoop = coreData / availableUbSize;
     bmmTilingData_.vectorTilingInfo.copyTail = coreData % availableUbSize;
@@ -1077,9 +1078,11 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     bmmTilingData_.vectorTilingInfo.ptsTotal = ptsTotal;
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
     bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
-
-    bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum = coreUsed;
-    bmmTilingData_.multiBatchInfo.batchUsedCoreNum = static_cast<uint32_t>(coreUsed);
+    const uint64_t bDimNum = bStorageShape.GetDimNum();
+    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 2);
+    const uint64_t cTotalSize = batchSize;
+    bmmTilingData_.vectorTilingInfo.bRowsPerBatch = bRowsPerBatch;
+    bmmTilingData_.vectorTilingInfo.cTotalSize = cTotalSize;
 
     isVectorMode_ = true;
 
@@ -1140,7 +1143,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     }
 
     // 检查是否可以互相广播
-    for (size_t i = aDims - 1; i > 1; i--) {
+    for (size_t i = 0; i < aDims - 2; i++) {
         uint64_t aDim = aShape.GetDim(i);
         uint64_t bDim = bShape.GetDim(i);
 

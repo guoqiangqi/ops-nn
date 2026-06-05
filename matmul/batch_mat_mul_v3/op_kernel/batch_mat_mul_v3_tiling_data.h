@@ -66,6 +66,8 @@ struct alignas(8) VectorTilingInfo {
   uint64_t ptsTotal;
   uint64_t dimSizeSecondLast;
   uint64_t dimSizeLast;
+  uint64_t bRowsPerBatch;
+  uint64_t cTotalSize;
 };
 #pragma pack(pop)
 
