@@ -68,16 +68,18 @@ static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context
 
     OP_CHECK_IF(
         x_dim_num != dy_dim_num || x_dim_num != gelu_dim_num,
-        OP_LOGE("GEGLUGRADV2", "inputs shape is different, shape check fail."), return GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON("GEGLUGRADV2", "x, dy, gelu",
+            (std::to_string(x_dim_num) + ", " + std::to_string(dy_dim_num) + ", " + std::to_string(gelu_dim_num)),
+            "The shape dims of x, dy and gelu must be the same"), return GRAPH_FAILED);
 
     if (split_dim < 0) {
         split_dim += x_dim_num;
     }
     OP_CHECK_IF(
         (split_dim < 0 || split_dim >= static_cast<int64_t>(x_dim_num)),
-        OP_LOGE(
-            "GEGLUGRADV2", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num,
-            x_dim_num - 1, split_dim),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dim", std::to_string(split_dim),
+            "The value of dim must be in the range [-" + std::to_string(x_dim_num) + ", " + std::to_string(x_dim_num - 1) + "]"),
         return GRAPH_FAILED);
 
     for (size_t i = 0; i < x_dim_num; i++) {
@@ -88,29 +90,39 @@ static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context
             OP_CHECK_IF(
                 (dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_gelu != UNKNOWN_DIM_VALUE_ &&
                  dim_value_dy != dim_value_gelu),
-                OP_LOGE("GEGLUGRADV2", "The input shape dy and gelu is different, check failed."), return GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dy, gelu",
+                    (Ops::Base::ToString(*dy_shape) + ", " + Ops::Base::ToString(*gelu_shape)),
+                    "The shapes of dy and gelu must be the same"), return GRAPH_FAILED);
         } else {
             if (split_dim == static_cast<int64_t>(i)) {
                 OP_CHECK_IF(
                     (dim_value_x % GE_GLU_NUM_TWO != 0),
-                    OP_LOGE("GEGLUGRADV2", "The input x shape can not split by the attr dim, check failed."),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*x_shape), "Shape[split_dim] of this parameter must be exactly divided by 2"),
                     return GRAPH_FAILED);
                 OP_CHECK_IF(
                     (dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_x != GE_GLU_NUM_TWO * dim_value_dy),
-                    OP_LOGE("GEGLUGRADV2", "The input dy and x shape does not satisfy the operator constraint."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, dy",
+                        (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*dy_shape)),
+                        "Shape[split_dim] of x must be equal to shape[split_dim] of dy multiplied by 2"),
                     return GRAPH_FAILED);
                 OP_CHECK_IF(
                     (dim_value_gelu != UNKNOWN_DIM_VALUE_ && dim_value_x != GE_GLU_NUM_TWO * dim_value_gelu),
-                    OP_LOGE("GEGLUGRADV2", "The input gelu and x shape does not satisfy the operator constraint."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, gelu",
+                        (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*gelu_shape)),
+                        "Shape[split_dim] of x must be equal to shape[split_dim] of gelu multiplied by 2"),
                     return GRAPH_FAILED);
             } else {
                 OP_CHECK_IF(
                     (dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_x != dim_value_dy),
-                    OP_LOGE("GEGLUGRADV2", "The input dy and x shape does not satisfy the operator constraint."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, dy",
+                        (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*dy_shape)),
+                        "The shapes of x and dy must be the same"),
                     return GRAPH_FAILED);
                 OP_CHECK_IF(
                     (dim_value_gelu != UNKNOWN_DIM_VALUE_ && dim_value_x != dim_value_gelu),
-                    OP_LOGE("GEGLUGRADV2", "The input gelu and x shape does not satisfy the operator constraint."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, gelu",
+                        (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*gelu_shape)),
+                        "The shapes of x and gelu must be the same"),
                     return GRAPH_FAILED);
             }
         }
