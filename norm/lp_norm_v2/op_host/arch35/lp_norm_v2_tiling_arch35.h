@@ -21,10 +21,10 @@
 #include "atvoss/reduce/reduce_tiling_data.h"
 #include "../../op_kernel/arch35/lp_norm_v2_tiling_struct.h"
 
-using namespace Ops::Base;
-
 namespace optiling
 {
+using namespace Ops::Base;
+
 struct LpNormV2TilingKey {
     ReduceTilingKey reduceTiling;
     uint32_t templateNum = 0;
