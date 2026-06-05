@@ -26,7 +26,6 @@ namespace UnsortedSegmentSum {
 
 using namespace AscendC;
 
-constexpr uint32_t UB_AGLIN_VALUE = 32;
 constexpr uint32_t SINGLE_THREAD_NUM = 1;
 
 static constexpr SortConfig sortConfig = {SortType::RADIX_SORT, false};
