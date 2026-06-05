@@ -473,6 +473,8 @@ static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* srcValueAdd
     MicroAPI::MaskReg cmpRet;
     MicroAPI::MaskReg pregLoop;
 
+    MicroAPI::MaskReg maskHalf;
+
     MicroAPI::RegTensor<int32_t> addReg, dstReg, oneReg, zeroReg, selectReg;
     MicroAPI::MaskReg addComReg;
 
@@ -494,7 +496,8 @@ static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* srcValueAdd
 
         MicroAPI::Compare<int32_t, CMPMODE::NE>(cmpRet, xPrev, xNext, pregLoop);
 
-        MicroAPI::Select<int32_t>(selectReg, oneReg, zeroReg, cmpRet);
+        MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpRet);
+        MicroAPI::Select<int32_t>(selectReg, oneReg, zeroReg, maskHalf);
         MicroAPI::Add(addReg, addReg, selectReg, addComReg);
     }
 
