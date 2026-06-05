@@ -156,7 +156,9 @@ ge::graphStatus SiluGradTiling::GetShapeAttrsInfo()
 
     opKey = GetOpKey(dyDtype, xDtype, dxDtype);
     OP_CHECK_IF((opKey == OP_KEY_INVALID),
-                    OP_LOGE(context_->GetNodeName(), "can not get opKey"),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, x, dx",
+                        ge::TypeUtils::DataTypeToSerialString(dyDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(dxDtype),
+                        "The dtype combinations of dy, x, dx are not supported"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
