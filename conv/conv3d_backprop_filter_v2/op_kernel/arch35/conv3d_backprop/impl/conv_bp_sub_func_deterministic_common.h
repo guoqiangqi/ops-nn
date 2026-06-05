@@ -437,15 +437,21 @@ static __aicore__ inline void DataCopyPadBaseNUndividedForNDHWC(
     loopParams.loop1Size = cutMNSize.curMSize;
     loopParams.loop1SrcStride = BLOCK_CUBE * srcStride * DST_DTYPE_BYTES;
     loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.dhwK_ * DST_DTYPE_BYTES;
-    ub2GmParams.blockLen = self->ctx.singleShapeCin_ * DST_DTYPE_BYTES;
-    ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES;
-    ub2GmParams.srcStride = (BLOCK_CUBE - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES >> 5;
+    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride);
+    uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
+    uint64_t tailN = shapeCin;
+    if (cutMNSize.isNTail) {
+        tailN = (self->ctx.singleShapeCin_ * srcStride - cutMNSize.usedNSize) / srcStride;
+    }
+    ub2GmParams.blockLen = tailN * DST_DTYPE_BYTES;
+    ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - tailN) * DST_DTYPE_BYTES;
+    ub2GmParams.srcStride = (BLOCK_CUBE - tailN) * DST_DTYPE_BYTES >> 5;
     ub2GmParams.blockCount = srcStride;
     uint64_t coutIdx = static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
                        static_cast<uint64_t>(cutMNSize.usedMSize);
     uint64_t dstOffset = coutIdx * self->ctx.hwK_ * self->ctx.tiling_->cin1G +
                          wkCnt * self->ctx.tiling_->cin1G * self->ctx.curNL0Idx_ +
-                         static_cast<uint64_t>(cutMNSize.usedNSize) * self->ctx.tiling_->dk;
+                         static_cast<uint64_t>(cutMNSize.usedNSize) / srcStride;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
