@@ -138,7 +138,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
         std::string shapeMsg = Ops::Base::ToString(indicesShape) + " and " + Ops::Base::ToString(outShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indices and out", shapeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indicesShape and outShape", shapeMsg.c_str(),
             "The shape of indices must be the same as the shape of out");
         return ge::GRAPH_FAILED;
     }
@@ -166,7 +166,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         std::string dimMsg = "{" + std::to_string(outShape.GetDim(d_dim)) + ", " +
                              std::to_string(outShape.GetDim(h_dim)) + ", " +
                              std::to_string(outShape.GetDim(w_dim)) + "}";
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "out", dimMsg.c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "outShape", dimMsg.c_str(),
             "all axes of out must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
@@ -187,8 +187,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     if (dValue <= 0 || hValue <= 0 || wValue <= 0) {
         std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "kernel_size", attrMsg.c_str(),
-            "all values of kernel_size must be greater than or equal to 1");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "ksize", attrMsg.c_str(),
+            "all values of ksize must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
 
@@ -204,7 +204,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     if (hValue <= 0 || wValue <= 0 || dValue <=0) {
         std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "strides", attrMsg.c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "strides", attrMsg.c_str(),
             "all values of strides must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
@@ -219,7 +219,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         std::string attrMsg = "pad {" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}, kernel_size {" + std::to_string(kdValue) + ", " +
                               std::to_string(khValue) + ", " + std::to_string(kwValue) + "}";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "pads", attrMsg.c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "pads", attrMsg.c_str(),
             "each value of pads must be less than or equal to half of the corresponding kernel_size value");
         return ge::GRAPH_FAILED;
     }
@@ -237,7 +237,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         if (dValue <= 0 || hValue <= 0 || wValue <= 0) {
             std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                                   std::to_string(wValue) + "}";
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dilation", attrMsg.c_str(),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "dilation", attrMsg.c_str(),
                 "all values of dilation must be greater than or equal to 1");
             return ge::GRAPH_FAILED;
         }

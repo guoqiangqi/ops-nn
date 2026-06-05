@@ -87,7 +87,7 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto indices_dtype = indices_td->GetDataType();
     OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
     if (input_format != FORMAT_ND && input_format != FORMAT_NCDHW && input_format != FORMAT_NDHWC) {
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "input_format",
             Ops::Base::ToString(input_format).c_str(), "ND, NCDHW or NDHWC");
         return GRAPH_FAILED;
     }
@@ -105,7 +105,7 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
     OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
     if (ksize->GetSize() != ATTR_LIST_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "kernel_size",
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "ksize",
             std::to_string(ksize->GetSize()).c_str(), std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
         return GRAPH_FAILED;
     }
