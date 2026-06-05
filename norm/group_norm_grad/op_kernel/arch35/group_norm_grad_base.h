@@ -1556,8 +1556,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
                 LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
                 Mul(vregXQ, vregXQ, vregDyQ, pregMain);
-                Mul(vregXR, vregXR, vregDyR, pregLoop);
-                Add(vregXQ, vregXQ, vregXR, pregLoop);
+                MulAddDst(vregXQ, vregXR, vregDyR, pregLoop);
                 Add(vregDyQ, vregDyQ, vregDyR, pregLoop);
                 ReduceSum(vregDgamma, vregXQ, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
@@ -1575,10 +1574,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
                 LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
                 Mul(vregXQ, vregXQ, vregDyQ, pregMain);
-                Mul(vregXR, vregXR, vregDyR, pregLoop);
-                Add(tempX, vregXQ, vregXR, pregLoop);
+                MulDstAdd(vregXR, vregDyR, vregXQ, pregLoop);
                 Add(tempDy, vregDyQ, vregDyR, pregLoop);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXQ, tempX, pregLoop);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
                 Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
                 ReduceSum(vregDgamma, vregXQ, pregMain);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
