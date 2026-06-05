@@ -37,7 +37,7 @@ public:
     uint64_t copyTail;
     uint64_t lastCopyLoop;
     uint64_t lastCopyTail;
-    uint64_t availableUbSize;
+    uint64_t rowsPerIter;
     uint64_t totalResult;
     uint64_t ptsTotal;
     uint64_t dimSizeSecondLast;
@@ -67,7 +67,7 @@ public:
         this->copyTail = tilingData->vectorTilingInfo.copyTail;
         this->lastCopyLoop = tilingData->vectorTilingInfo.lastCopyLoop;
         this->lastCopyTail = tilingData->vectorTilingInfo.lastCopyTail;
-        this->availableUbSize = tilingData->vectorTilingInfo.availableUbSize;
+        this->rowsPerIter = tilingData->vectorTilingInfo.rowsPerIter;
         this->totalResult = tilingData->vectorTilingInfo.totalResult;
         this->ptsTotal = tilingData->vectorTilingInfo.ptsTotal;
         this->dimSizeSecondLast = tilingData->vectorTilingInfo.dimSizeSecondLast;
@@ -78,11 +78,11 @@ public:
         bGm.SetGlobalBuffer((__gm__ B_T*)bGM, this->ptsTotal);
         cGm.SetGlobalBuffer((__gm__ C_T*)cGM, this->cTotalSize);
        
-        pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeLast * sizeof(A_T));
-        pipe->InitBuffer(bBuf, this->availableUbSize * dimSizeLast * sizeof(B_T));
-        pipe->InitBuffer(mulBuf, this->availableUbSize * dimSizeLast * sizeof(C_T));
-        pipe->InitBuffer(sharedTmpBuf, this->availableUbSize * dimSizeLast * sizeof(C_T));
-        pipe->InitBuffer(cBuf, this->availableUbSize * sizeof(C_T));
+        pipe->InitBuffer(aBuf, this->rowsPerIter * dimSizeLast * sizeof(A_T));
+        pipe->InitBuffer(bBuf, this->rowsPerIter * dimSizeLast * sizeof(B_T));
+        pipe->InitBuffer(mulBuf, this->rowsPerIter * dimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(sharedTmpBuf, this->rowsPerIter * dimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(cBuf, this->rowsPerIter * sizeof(C_T));
     }
 
     __aicore__ inline void Process()
@@ -94,20 +94,20 @@ public:
         }
         if (coreId != (this->coreUsed -1)) {
             for (uint32_t i = 0; i < this->copyLoop; i++) {
-                uint64_t address = startAddress + i * this->availableUbSize;
-                indicesCompute(this->availableUbSize, address);
+                uint64_t address = startAddress + i * this->rowsPerIter;
+                indicesCompute(this->rowsPerIter, address);
             }
             if (this->copyTail != 0) {
-                uint64_t address = startAddress + this->copyLoop * this->availableUbSize;
+                uint64_t address = startAddress + this->copyLoop * this->rowsPerIter;
                 indicesCompute(this->copyTail, address);
             }
         } else {
             for (uint32_t i = 0; i < this->lastCopyLoop; i++) {
-                uint64_t address = startAddress + i * this->availableUbSize;
-                indicesCompute(this->availableUbSize, address);
+                uint64_t address = startAddress + i * this->rowsPerIter;
+                indicesCompute(this->rowsPerIter, address);
             }
             if (this->lastCopyTail != 0) {
-                uint64_t address = startAddress + this->lastCopyLoop * this->availableUbSize;
+                uint64_t address = startAddress + this->lastCopyLoop * this->rowsPerIter;
                 indicesCompute(this->lastCopyTail, address);
             }
         }

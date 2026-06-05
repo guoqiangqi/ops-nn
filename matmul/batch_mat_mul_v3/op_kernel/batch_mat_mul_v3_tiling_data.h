@@ -61,7 +61,7 @@ struct alignas(8) VectorTilingInfo {
   uint64_t copyTail;
   uint64_t lastCopyLoop;
   uint64_t lastCopyTail;
-  uint64_t availableUbSize;
+  uint64_t rowsPerIter;
   uint64_t totalResult;
   uint64_t ptsTotal;
   uint64_t dimSizeSecondLast;
