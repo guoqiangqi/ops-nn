@@ -775,11 +775,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
                 ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, i * sregvl,
                 i * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
-            Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(vregDbetaQ, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(vregDgammaQ, vregDgammaQ, vregDgammaR, pregLoop);
+ 	        Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
+ 	        MulAddDst(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
+ 	        MulAddDst(vregDgammaQ, vregDgammaR, vregGammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregSumDgamma, pregMerge);
             ReduceSum(vregSumDbeta, vregDbetaQ, pregLoop);
@@ -798,13 +796,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
                 ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, remainderGeneral * sregvl,
                 remainderGeneral * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(tempDbeta, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(tempDgamma, vregDgammaQ, vregDgammaR, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, tempDbeta, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, tempDgamma, pregLoop);
+            MulDstAdd(vregDbetaR, vregGammaR, vregDbetaQ, pregLoop);
+ 	        MulDstAdd(vregDgammaR, vregGammaR, vregDgammaQ, pregLoop);
+ 	        Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, pregLoop);
+ 	        Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregMain);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ubBinaryDgamma + remainderGeneral, vregSumDgamma, pregMerge);
@@ -902,12 +898,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
             DataCopy(vregGamma, ubGamma + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
             DataCopy(vregDs, ubDs + i * sregvl);
-            Mul(vregDbeta, vregGamma, vregDbeta, preg);
-            Mul(vregDs, vregGamma, vregDs, preg);
-            Add(tempDbeta, vregSumDbeta, vregDbeta, preg);
-            Add(tempDs, vregSumDs, vregDs, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, tempDbeta, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, tempDs, preg);
+            MulDstAdd(vregDbeta, vregGamma, vregSumDbeta, preg);
+ 	        MulDstAdd(vregDs, vregGamma, vregSumDs, preg);
+ 	        Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, preg);
+ 	        Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, vregDs, preg);
         }
         ReduceSum(vregSumDbeta, vregSumDbeta, pregAll);
         ReduceSum(vregSumDs, vregSumDs, pregAll);
