@@ -371,7 +371,7 @@ private:
         LocalTensor<T> outputPdXLocal = outputPdXQue.DeQue<T>();
         LocalTensor<T> outputPdGxLocal = outputPdGxQue.DeQue<T>();
 
-        uint32_t offsetND = processID * dDimNum + cutDIndex * cutDPerTime;
+        uint64_t offsetND = static_cast<uint64_t>(processID) * dDimNum + static_cast<uint64_t>(cutDIndex) * cutDPerTime;
 
         DataCopyCustom<T>(outputPdXGm, outputPdXLocal, processElem, offsetND, false, (uint16_t)1);
         DataCopyCustom<T>(outputPdGxGm, outputPdGxLocal, processElem, offsetND, false, (uint16_t)1);
