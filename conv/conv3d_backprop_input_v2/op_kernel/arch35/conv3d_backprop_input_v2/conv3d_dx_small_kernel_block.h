@@ -156,7 +156,7 @@ protected:
             this->dedx_.SetBias(this->biasGm_[0]);
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
+            this->dedx_.SetScale(this->scaleGm_[0]);
         }
 
         bool fullLoadBiasFlag = false;
