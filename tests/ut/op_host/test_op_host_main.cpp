@@ -11,10 +11,13 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <limits.h>
+#include <cstdio>
 #include "platform/platform_info.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 
 using namespace std;
+
+extern "C" void __gcov_dump(void) __attribute__((weak));
 
 class OpTilingUtEnvironment : public testing::Environment {
   public:
@@ -50,5 +53,12 @@ class OpTilingUtEnvironment : public testing::Environment {
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc,argv);
   testing::AddGlobalTestEnvironment(new OpTilingUtEnvironment());
-  return RUN_ALL_TESTS();
+  int ret = RUN_ALL_TESTS();
+  if (__gcov_dump != nullptr) {
+    __gcov_dump();
+  }
+  cout.flush();
+  cerr.flush();
+  fflush(nullptr);
+  _exit(ret);
 }
