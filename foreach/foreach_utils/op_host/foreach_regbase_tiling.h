@@ -142,6 +142,25 @@ private:
     ge::graphStatus CheckScalar();
 };
 
+// Two tensor-list inputs (x1, x2), no scalar. Used by in-place binary foreach ops
+// (mul_list/div_list). UB budget accounts for 2 inputs + 1 output.
+class ForeachRegbaseTilingBinary : public ForeachRegbaseTiling
+{
+public:
+    explicit ForeachRegbaseTilingBinary(gert::TilingContext* context) : ForeachRegbaseTiling(context)
+    {}
+    ~ForeachRegbaseTilingBinary() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        ForeachRegbaseTiling::Reset(context);
+    }
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+};
+
 class ForeachRegbaseTilingUnaryScalarList : public ForeachRegbaseTiling
 {
 public:
