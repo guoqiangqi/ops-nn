@@ -24,11 +24,6 @@ constexpr uint32_t AL0_BUF_ELEMS = AL0_BUF_BYTES / sizeof(int8_t);
 constexpr uint32_t BL0_BUF_ELEMS = BL0_BUF_BYTES / sizeof(int8_t);
 
 static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
-static constexpr event_t EVT_CUBE_FIX = static_cast<event_t>(3);
-static constexpr event_t EVT_FIXM_DONE = static_cast<event_t>(4);
-
-__aicore__ inline uint32_t GCeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
-__aicore__ inline uint32_t GAlignUp(uint32_t a, uint32_t b) { return GCeilDiv(a, b) * b; }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half>
 class Conv2dSmallKernel {
@@ -44,7 +39,7 @@ public:
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams);
 
 private:
-    static constexpr uint32_t L0C_ELEMS = (256 * 1024) / sizeof(int32_t);
+    static constexpr uint32_t L0C_ELEMS = (256 * 1024) / sizeof(int32_t); // The space size of L0C is 256*1024B.
     __aicore__ inline void LoadFmapL1(GM_ADDR x);
     __aicore__ inline void LoadWeightL1(GM_ADDR filter);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
@@ -126,7 +121,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     nIdx_ = rem / tiling_->hoDim;
     mIdx_ = rem % tiling_->hoDim;
 
-    cinAligned_ = GAlignUp(tiling_->singleCoreCi, GK0);
+    cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
     // N-tail: last N-partition may have fewer real channels than singleCoreCo.
@@ -147,14 +142,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     if (mIdxStart_ >= totalM_) { coreActive_ = false; return; }
     actualM_ = singleCoreM;
     if (mIdxStart_ + actualM_ > totalM_) actualM_ = totalM_ - mIdxStart_;
-    ml0_ = GAlignUp(actualM_, GM0);
+    ml0_ = AlignB(actualM_, GM0);
     hoL0_ = tiling_->hoL0;
     if (hoL0_ == 0) hoL0_ = ml0_;
 
     // K/N dimensions
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
-    n1PerCore_ = GCeilDiv(actualCo_, GN0);
-    k1Total_ = GCeilDiv(kTotal_, GK0);
+    n1PerCore_ = CeilDiv(actualCo_, GN0);
+    k1Total_ = CeilDiv(kTotal_, GK0);
 
     // Compute fmap H range for this core's M range
     uint32_t orgWo = static_cast<uint32_t>(tiling_->wout);
@@ -188,18 +183,18 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     bl1OffBytes_ = al1ElemCount_ * sizeof(FmapT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
     uint32_t afterBl1 = bl1OffBytes_ + bl1ElemCount_ * sizeof(WeightT);
-    biasL1OffBytes_ = GAlignUp(afterBl1, 32);
+    biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
     uint32_t afterBias = tiling_->hasBias ? biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(int32_t) : biasL1OffBytes_;
-    scale0L1OffBytes_ = GAlignUp(afterBias, 32);
+    scale0L1OffBytes_ = AlignB(afterBias, ADDR_ALIGN_SIZE);
     uint32_t afterScale0 = tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
                            afterBias + tiling_->singleCoreCo * sizeof(uint64_t) : afterBias;
-    reluWeight0L1OffBytes_ = GAlignUp(afterScale0, 32);
+    reluWeight0L1OffBytes_ = AlignB(afterScale0, ADDR_ALIGN_SIZE);
     uint32_t afterReluWeight0 = tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
                                 afterScale0 + tiling_->singleCoreCo * sizeof(float) : afterScale0;
-    scale1L1OffBytes_ = GAlignUp(afterReluWeight0, 32);
+    scale1L1OffBytes_ = AlignB(afterReluWeight0, ADDR_ALIGN_SIZE);
     uint32_t afterScale1 = tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
                            afterReluWeight0 + tiling_->singleCoreCo * sizeof(uint64_t) : afterReluWeight0;
-    reluWeight1L1OffBytes_ = GAlignUp(afterScale1, 32);
+    reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
@@ -227,7 +222,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::LoadWeightL1(GM_ADDR filter)
 {
-    uint32_t n1Total = GAlignUp(tiling_->cout, GN0) / GN0;
+    uint32_t n1Total = AlignB(tiling_->cout, GN0) / GN0;
     GlobalTensor<WeightT> filterGm;
     filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter),
                               k1Total_ * n1Total * GN0 * GK0);
@@ -313,10 +308,10 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::LoadBiasToBT()
 {
     constexpr uint32_t BT_ALIGN = 64;
-    uint32_t btElemNum = GAlignUp(tiling_->singleCoreCo * sizeof(int32_t), BT_ALIGN) / sizeof(int32_t);
+    uint32_t btElemNum = AlignB(tiling_->singleCoreCo * sizeof(int32_t), BT_ALIGN) / sizeof(int32_t);
     LocalTensor<int32_t> biasBT(TPosition::C2, 0, btElemNum);
     LocalTensor<BiasT> biasL1src(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
-    uint32_t blkCnt = GAlignUp(actualCo_ * sizeof(BiasT), BT_ALIGN) / 32;
+    uint32_t blkCnt = AlignB(actualCo_ * sizeof(BiasT), BT_ALIGN) / 32;
     DataCopyParams cp(1, static_cast<uint16_t>(blkCnt), 0, 0);
     DataCopy(biasBT, biasL1src[0], cp);
 }
@@ -372,7 +367,7 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::DoLoadBL0(
     LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff, uint32_t curK)
 {
-    uint32_t kStep = GCeilDiv(curK, GK0);
+    uint32_t kStep = CeilDiv(curK, GK0);
     uint32_t mStep = n1PerCore_;
     Load2DBitModeParam param;
     param.SetMStartPosition(0);
@@ -450,7 +445,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     fp.quantPre = GetQuantPreInt32<Output0T, 0>();
     fp.unitFlag = tiling_->dualOutput == 1 ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
     fp.params.dnNum = 1;
-    fp.params.srcNzMatrixStride = curMAlign * GCeilDiv(actualCo, GM0);
+    fp.params.srcNzMatrixStride = curMAlign * CeilDiv(actualCo, GM0);
     fp.params.dstDnMatrixStride = hwOut;
     fp.params.srcNzC0Stride = 1;
 
@@ -476,7 +471,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             Fixpipe<Output0T, int32_t, CFG_COLUMN_MAJOR>(output0Gm[mIdxStart_ + mOff], cl0, fp);
         }
     } else {
-        fp.deqScalar = 1065353216UL;
+        fp.deqScalar = 1065353216UL; // 1065353216 Fixed-point number.
         Fixpipe<Output0T, int32_t, CFG_COLUMN_MAJOR_FIXED_POINT>(output0Gm[mIdxStart_ + mOff], cl0, fp);
     }
 #endif
@@ -501,7 +496,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     fp.quantPre = GetQuantPreInt32<Output1T, 1>();
     fp.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
     fp.params.dnNum = 1;
-    fp.params.srcNzMatrixStride = curMAlign * GCeilDiv(actualCo, GM0);
+    fp.params.srcNzMatrixStride = curMAlign * CeilDiv(actualCo, GM0);
     fp.params.dstDnMatrixStride = hwOut;
     fp.params.srcNzC0Stride = 1;
  
@@ -556,7 +551,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     SetupLoad3DBase();
 
     uint32_t kL0 = tiling_->kL0;
-    uint32_t kL0MaxIter = GCeilDiv(kTotal_, kL0);
+    uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
 
@@ -564,7 +559,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
         uint32_t curM = hoL0_;
         if (mOff + curM > actualM_) curM = actualM_ - mOff;
-        uint32_t curMAlign = GAlignUp(curM, GM0);
+        uint32_t curMAlign = AlignB(curM, GM0);
         uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
         load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
@@ -581,7 +576,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         MmadParams mp;
         mp.m = curMAlign;
-        mp.n = GAlignUp(actualCo_, GN0);
+        mp.n = AlignB(actualCo_, GN0);
 
         bool firstMmad = true;
 
