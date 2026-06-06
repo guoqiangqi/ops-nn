@@ -25,6 +25,11 @@ struct ThresholdGradV2DTilingData {
     uint64_t smallTailDataNum;
     uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
+    uint64_t featureBroadcast;  // 0: 形状一致; 1: input_feature 单元素广播; 2: 多轴广播(按 stride 逐元素 gather)
+    uint64_t gradBroadcast;     // 0: grad 与输出同形; 1: grad 单元素广播到输出
     float threshold;
+    // 多轴广播信息: 输出(=grad)形状各维大小与 self 在该维的步长(0 表示该维广播)。固定 8 维, 高位补 1/0。
+    uint64_t outDim[8];
+    uint64_t selfStride[8];
 };
 #endif

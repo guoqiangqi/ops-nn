@@ -108,6 +108,11 @@ static ge::graphStatus GetShapeAttrsInfo(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    // Output (= broadcast) size drives tiling; grad may be scalar broadcast up to self.
+    if (context->GetOutputShape(0) != nullptr) {
+        uint64_t outNum = context->GetOutputShape(0)->GetStorageShape().GetShapeSize();
+        if (outNum > inputNum) { inputNum = outNum; }
+    }
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     uint32_t typeLength = GetTypeSizeBytes(inputDesc->GetDataType());
@@ -218,6 +223,42 @@ static ge::graphStatus ThresholdGradV2DTilingFunc(gert::TilingContext* context)
     tiling->finalSmallTileNum = finalSmallTileNum;
     tiling->finalBigTileNum = finalBigTileNum;
     tiling->tailBlockNum = tailBlockNum;
+    tiling->gradBroadcast = 0U;
+
+    // input_feature(self) 广播：grad/output 始终按 grad 元素数(inputNum)切分。
+    //   featureBroadcast=0 形状一致; =1 单元素广播; =2 多轴广播(按 stride 逐元素 gather)
+    uint64_t featureNum = inputNum;
+    auto gradShape = context->GetInputShape(0);   // grad 形状
+    auto selfShape = context->GetInputShape(1);
+    if (selfShape != nullptr) {
+        featureNum = selfShape->GetStorageShape().GetShapeSize();
+    }
+    uint64_t gradNum = gradShape->GetStorageShape().GetShapeSize();
+    // grad 单元素广播到输出(=inputNum=max(grad,self))
+    tiling->gradBroadcast = (gradNum == 1 && inputNum != 1) ? 1U : 0U;
+    if (featureNum == 1 && inputNum != 1) {
+        tiling->featureBroadcast = 1U;
+    } else if (featureNum != inputNum) {
+        // 多轴广播：对齐右端，self 各维若大小==grad 大小则 stride 连续，否则(大小1)stride=0
+        tiling->featureBroadcast = 2U;
+        const gert::Shape& gs = gradShape->GetStorageShape();
+        const gert::Shape& ss = selfShape->GetStorageShape();
+        size_t gn = gs.GetDimNum();
+        size_t sn = ss.GetDimNum();
+        uint64_t outD[8] = {1,1,1,1,1,1,1,1};
+        uint64_t selfD[8] = {1,1,1,1,1,1,1,1};
+        // 右对齐填充到 8 维
+        for (size_t i = 0; i < gn && i < 8; i++) outD[8 - gn + i] = gs.GetDim(i);
+        for (size_t i = 0; i < sn && i < 8; i++) selfD[8 - sn + i] = ss.GetDim(i);
+        uint64_t st[8]; uint64_t acc = 1;
+        for (int i = 7; i >= 0; i--) {
+            st[i] = (selfD[i] == 1) ? 0U : acc;   // 广播维 stride=0
+            acc *= selfD[i];
+        }
+        for (int i = 0; i < 8; i++) { tiling->outDim[i] = outD[i]; tiling->selfStride[i] = st[i]; }
+    } else {
+        tiling->featureBroadcast = 0U;
+    }
 
     // Get threshold attribute
     float threshold = 1.0f;

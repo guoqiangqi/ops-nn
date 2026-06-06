@@ -55,7 +55,8 @@ public:
     __aicore__ inline void Init(GM_ADDR input_gradient, GM_ADDR input_feature, GM_ADDR output_backprops,
         uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
         uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum,
-        uint64_t bigTailDataNum, uint64_t tailBlockNum, float threshold);
+        uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t featureBroadcast, uint64_t gradBroadcast,
+        float threshold, const uint64_t* outDim, const uint64_t* selfStride);
     __aicore__ inline void Process();
 
 private:
@@ -83,7 +84,12 @@ private:
     uint64_t tileDataNum = 0;
     uint64_t tailDataNum = 0;
     uint64_t processDataNum = 0;
+    uint64_t featureBroadcast = 0;  // 1: 单元素广播; 2: 多轴 stride gather
+    uint64_t gradBroadcast = 0;     // 1: grad 单元素广播到输出
     float thresholdValue = 0.0f;
+    uint64_t coreOffset = 0;        // 本核首元素的全局线性下标 (用于多轴广播坐标分解)
+    uint64_t outDimArr[8] = {1,1,1,1,1,1,1,1};
+    uint64_t selfStrideArr[8] = {0,0,0,0,0,0,0,0};
 };
 
 template <typename TYPE_INPUT_GRADIENT>
@@ -91,13 +97,17 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Init(
     GM_ADDR input_gradient, GM_ADDR input_feature, GM_ADDR output_backprops,
     uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
     uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum,
-    uint64_t bigTailDataNum, uint64_t tailBlockNum, float threshold)
+    uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t featureBroadcast, uint64_t gradBroadcast,
+    float threshold, const uint64_t* outDim, const uint64_t* selfStride)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t globalBufferIndex = bigCoreDataNum * coreId;
     this->tileDataNum = tileDataNum;
+    this->featureBroadcast = featureBroadcast;
+    this->gradBroadcast = gradBroadcast;
     this->thresholdValue = threshold;
+    for (int i = 0; i < 8; i++) { this->outDimArr[i] = outDim[i]; this->selfStrideArr[i] = selfStride[i]; }
     if (coreId < tailBlockNum) {
         this->coreDataNum = bigCoreDataNum;
         this->tileNum = finalBigTileNum;
@@ -108,8 +118,20 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Init(
         this->tailDataNum = smallTailDataNum;
         globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
     }
-    input_gradientGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_gradient + globalBufferIndex, this->coreDataNum);
-    input_featureGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_feature + globalBufferIndex, this->coreDataNum);
+    this->coreOffset = globalBufferIndex;
+    if (this->gradBroadcast == 1) {
+        input_gradientGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_gradient, 1);
+    } else {
+        input_gradientGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_gradient + globalBufferIndex, this->coreDataNum);
+    }
+    // 单元素广播全局只 1 元素; 多轴广播按 stride gather, 绑定整个 self; 否则同 offset
+    if (this->featureBroadcast == 1) {
+        input_featureGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_feature, 1);
+    } else if (this->featureBroadcast == 2) {
+        input_featureGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_feature);
+    } else {
+        input_featureGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_feature + globalBufferIndex, this->coreDataNum);
+    }
     output_backpropsGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)output_backprops + globalBufferIndex, this->coreDataNum);
 
     pipe.InitBuffer(inQueueG, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_INPUT_GRADIENT));
@@ -153,8 +175,35 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::CopyIn(int32
 {
     AscendC::LocalTensor<TYPE_INPUT_GRADIENT> gLocal = inQueueG.AllocTensor<TYPE_INPUT_GRADIENT>();
     AscendC::LocalTensor<TYPE_INPUT_GRADIENT> fLocal = inQueueF.AllocTensor<TYPE_INPUT_GRADIENT>();
-    AscendC::DataCopy(gLocal, input_gradientGm[progress * this->tileDataNum], this->processDataNum);
-    AscendC::DataCopy(fLocal, input_featureGm[progress * this->tileDataNum], this->processDataNum);
+    // grad/output 始终按 N 切分；feature 单元素广播时只读 [0] 并填充整个 tile，避免越界
+    if (this->gradBroadcast == 1) {
+        AscendC::DataCopyExtParams gcp{1, static_cast<uint32_t>(sizeof(TYPE_INPUT_GRADIENT)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<TYPE_INPUT_GRADIENT> gpad{false, 0, 0, 0};
+        AscendC::DataCopyPad(gLocal, input_gradientGm[0], gcp, gpad);
+    } else {
+        AscendC::DataCopy(gLocal, input_gradientGm[progress * this->tileDataNum], this->processDataNum);
+    }
+    if (this->featureBroadcast == 1) {
+        // 仅读取 feature[0] 单元素，不越界；DataCopyPad 处理非 32B 对齐
+        AscendC::DataCopyExtParams cpParams{1, static_cast<uint32_t>(sizeof(TYPE_INPUT_GRADIENT)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<TYPE_INPUT_GRADIENT> padParams{false, 0, 0, 0};
+        AscendC::DataCopyPad(fLocal, input_featureGm[0], cpParams, padParams);
+    } else if (this->featureBroadcast == 2) {
+        // 多轴广播：逐元素将全局线性下标分解为坐标, 用 self stride 计算源 offset, gather 到 fLocal
+        uint64_t base = this->coreOffset + static_cast<uint64_t>(progress) * this->tileDataNum;
+        for (uint64_t j = 0; j < this->processDataNum; j++) {
+            uint64_t lin = base + j;
+            uint64_t soff = 0;
+            for (int d = 7; d >= 0; d--) {
+                uint64_t coord = lin % this->outDimArr[d];
+                lin /= this->outDimArr[d];
+                soff += coord * this->selfStrideArr[d];
+            }
+            fLocal.SetValue(j, input_featureGm.GetValue(soff));
+        }
+    } else {
+        AscendC::DataCopy(fLocal, input_featureGm[progress * this->tileDataNum], this->processDataNum);
+    }
     inQueueG.EnQue(gLocal);
     inQueueF.EnQue(fLocal);
 }
@@ -175,68 +224,53 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Compute(int3
     AscendC::LocalTensor<TYPE_INPUT_GRADIENT> outLocal = outQueueout.AllocTensor<TYPE_INPUT_GRADIENT>();
     AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.Get<uint8_t>();
 
-    // ---- Branch 1: float16 (direct + NaN mask via IsNan API) ----
+    // feature 广播：将 [0] 单元素填满整个 tile，后续比较/select 按逐元素执行
+    if (this->featureBroadcast == 1) {
+        AscendC::Duplicate(fLocal, fLocal.GetValue(0), this->processDataNum);
+    }
+    // grad 单元素广播：将 grad[0] 填满整个 tile
+    if (this->gradBroadcast == 1) {
+        AscendC::Duplicate(gLocal, gLocal.GetValue(0), this->processDataNum);
+    }
+
+    // torch.threshold_backward 语义: out = (self > threshold) ? grad : 0
+    //   NaN 透传: self=NaN 时 NaN<=thr 为假 → 走 grad 分支 (与 PyTorch 一致), 故用 LE 取反, 不再屏蔽 NaN
+    // ---- Branch 1: float16 (direct, LE-inverted so NaN passes grad through) ----
+    // torch 透传 NaN: out = self<=thr ? 0 : grad。硬件 GT(NaN)=0 会把 NaN 误置0，故用 LE 后取反，
+    // 使 NaN(LE=0→NOT=1) 落入 grad 分支。nanMask 复用为反掩码缓冲。
     if constexpr (std::is_same_v<TYPE_INPUT_GRADIENT, half>) {
-        AscendC::LocalTensor<uint8_t> nanMask = nanMaskBuf.Get<uint8_t>();
-        AscendC::LocalTensor<half> isnanResult = isnanResultBuf.Get<half>();
-
-        // Threshold comparison
+        AscendC::LocalTensor<uint8_t> invMask = nanMaskBuf.Get<uint8_t>();
         AscendC::CompareScalar(maskLocal, fLocal, static_cast<half>(this->thresholdValue),
-            AscendC::CMPMODE::GT, this->processDataNum);
-        // NaN detection via IsNan API: outputs half 1.0 for NaN, 0.0 for not NaN
-        AscendC::IsNan(isnanResult, fLocal, this->processDataNum);
-        // Convert to bitmask: bit=1 where NOT NaN (isnanResult < 0.5)
-        AscendC::CompareScalar(nanMask, isnanResult, static_cast<half>(0.5),
-            AscendC::CMPMODE::LT, this->processDataNum);
-        // Combine: finalMask = thresholdMask AND nanMask (NaN positions masked out)
-        AscendC::And(maskLocal, maskLocal, nanMask, this->processDataNum / 8);
-        AscendC::Select(outLocal, maskLocal, gLocal, static_cast<half>(0.0),
+            AscendC::CMPMODE::LE, this->processDataNum);
+        AscendC::Not(invMask, maskLocal, this->processDataNum / 8);
+        AscendC::Select(outLocal, invMask, gLocal, static_cast<half>(0.0),
             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
     }
-    // ---- Branch 2: float32 (direct + NaN mask via IsNan API) ----
+    // ---- Branch 2: float32 ----
     else if constexpr (std::is_same_v<TYPE_INPUT_GRADIENT, float>) {
-        AscendC::LocalTensor<uint8_t> nanMask = nanMaskBuf.Get<uint8_t>();
-        AscendC::LocalTensor<float> isnanResult = isnanResultBuf.Get<float>();
-
-        // Threshold comparison
+        AscendC::LocalTensor<uint8_t> invMask = nanMaskBuf.Get<uint8_t>();
         AscendC::CompareScalar(maskLocal, fLocal, this->thresholdValue,
-            AscendC::CMPMODE::GT, this->processDataNum);
-        // NaN detection via IsNan API: outputs float 1.0 for NaN, 0.0 for not NaN
-        AscendC::IsNan(isnanResult, fLocal, this->processDataNum);
-        // Convert to bitmask: bit=1 where NOT NaN (isnanResult < 0.5)
-        AscendC::CompareScalar(nanMask, isnanResult, 0.5f,
-            AscendC::CMPMODE::LT, this->processDataNum);
-        // Combine masks
-        AscendC::And(maskLocal, maskLocal, nanMask, this->processDataNum / 8);
-        AscendC::Select(outLocal, maskLocal, gLocal, 0.0f,
+            AscendC::CMPMODE::LE, this->processDataNum);
+        AscendC::Not(invMask, maskLocal, this->processDataNum / 8);
+        AscendC::Select(outLocal, invMask, gLocal, 0.0f,
             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
     }
-    // ---- Branch 3: bfloat16 (single Cast via float + NaN mask via IsNan API) ----
+    // ---- Branch 3: bfloat16 ----
     else if constexpr (std::is_same_v<TYPE_INPUT_GRADIENT, bfloat16_t>) {
         AscendC::LocalTensor<float> tmpFloat = tmpBufFloat.Get<float>();
-        AscendC::LocalTensor<uint8_t> nanMask = nanMaskBuf.Get<uint8_t>();
-        AscendC::LocalTensor<float> isnanResult = isnanResultBuf.Get<float>();
-
-        // Cast input_feature bf16 -> float for comparison
+        AscendC::LocalTensor<uint8_t> invMask = nanMaskBuf.Get<uint8_t>();
         AscendC::Cast(tmpFloat, fLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        // Threshold comparison in float domain
         AscendC::CompareScalar(maskLocal, tmpFloat, this->thresholdValue,
-            AscendC::CMPMODE::GT, this->processDataNum);
-        // NaN detection via IsNan API on float domain (NaN is preserved through bf16->f32 Cast)
-        AscendC::IsNan(isnanResult, tmpFloat, this->processDataNum);
-        // Convert to bitmask: bit=1 where NOT NaN (isnanResult < 0.5)
-        AscendC::CompareScalar(nanMask, isnanResult, 0.5f,
-            AscendC::CMPMODE::LT, this->processDataNum);
-        // Combine masks
-        AscendC::And(maskLocal, maskLocal, nanMask, this->processDataNum / 8);
-
-        // Cast grad bf16 -> float, select, then cast back
+            AscendC::CMPMODE::LE, this->processDataNum);
+        AscendC::Not(invMask, maskLocal, this->processDataNum / 8);
         AscendC::Cast(tmpFloat, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmpFloat, maskLocal, tmpFloat, 0.0f,
+        AscendC::Select(tmpFloat, invMask, tmpFloat, 0.0f,
             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
         AscendC::Cast(outLocal, tmpFloat, AscendC::RoundMode::CAST_RINT, this->processDataNum);
     }
-    // ---- Branch 4: int32 (single Cast via float, CAST_TRUNC back, no NaN possible) ----
+    // ---- Branch 4: int32 (compare in float, but select grad as int32 directly) ----
+    // Casting grad int32->float->int32 corrupts values near INT32_MAX/MIN (24-bit mantissa),
+    // so we keep grad in int32 and select int32 directly. Only feature is cast for comparison.
     else if constexpr (std::is_same_v<TYPE_INPUT_GRADIENT, int32_t>) {
         AscendC::LocalTensor<float> tmpFloat = tmpBufFloat.Get<float>();
 
@@ -245,11 +279,9 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Compute(int3
         AscendC::CompareScalar(maskLocal, tmpFloat, this->thresholdValue,
             AscendC::CMPMODE::GT, this->processDataNum);
 
-        // Cast grad int32 -> float, select, then cast back with truncation
-        AscendC::Cast(tmpFloat, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmpFloat, maskLocal, tmpFloat, 0.0f,
+        // Select grad (int32) directly, zero scalar as int32 -> exact passthrough
+        AscendC::Select(outLocal, maskLocal, gLocal, static_cast<int32_t>(0),
             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        AscendC::Cast(outLocal, tmpFloat, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     }
     // ---- Branch 5 & 6: int8 / uint8 (two-level Cast, no NaN possible) ----
     else if constexpr (std::is_same_v<TYPE_INPUT_GRADIENT, int8_t> ||

@@ -29,6 +29,7 @@ __global__ __aicore__ void threshold_grad_v2_d(GM_ADDR input_gradient, GM_ADDR i
         tilingData.finalBigTileNum, tilingData.finalSmallTileNum,
         tilingData.tileDataNum, tilingData.smallTailDataNum,
         tilingData.bigTailDataNum, tilingData.tailBlockNum,
-        tilingData.threshold);
+        tilingData.featureBroadcast, tilingData.gradBroadcast, tilingData.threshold,
+        tilingData.outDim, tilingData.selfStride);
     op.Process();
 }
