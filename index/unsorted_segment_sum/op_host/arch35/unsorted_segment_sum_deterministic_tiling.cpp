@@ -43,16 +43,12 @@ static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge
 bool UnsortedSegmentSumDetermTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
-    if (context_->GetDeterministic() != 1 || dataShapeSize_ == 0 ||
-        determinsiticSupportType.find(dataType_) == determinsiticSupportType.end() || innerDim_ > 100 ||
-        (innerDim_ == 1 && inputOuterDim_ > 10000)) {
-        return false;
+    if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
+        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() &&
+        !(innerDim_ == 1 && inputOuterDim_ > 10000)) {
+        return true;
     }
-    uint64_t savedUbSize = ubSize_;
-    ubSize_ -= DCACHE_SIZE;
-    int64_t rowsNumInUB = FindMaxRowsInUb();
-    ubSize_ = savedUbSize;
-    return rowsNumInUB > 0;
+    return false;
 }
 
 uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
@@ -120,15 +116,20 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb();
-    if (rowsNumInUB <= 0) {
+    if (rowsNumInUB <= 8) {
         OP_LOGW(context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    normalCoreProcessNum_ = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
-    usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
-    tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
-    rowsNumInUB = std::min(rowsNumInUB, static_cast<int64_t>(normalCoreProcessNum_));
+    if (rowsNumInUB >= static_cast<int64_t>(inputOuterDim_)) {
+        usedCoreNum_ = 1;
+        normalCoreProcessNum_ = inputOuterDim_;
+        tailCoreProcessNum_ = inputOuterDim_;
+    } else {
+        normalCoreProcessNum_ = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
+        usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
+        tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
+    }
     dequantCoreNum_ = static_cast<uint32_t>(totalCoreNum_);
     uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
     uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;

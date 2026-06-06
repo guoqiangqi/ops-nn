@@ -29,8 +29,7 @@ static constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 static constexpr uint64_t DEFAULT_HANDLE_ROWS = 20UL;
 static constexpr uint32_t NUMBER_THREE = 3;
 static constexpr uint32_t DOUBLE = 2;
-static constexpr uint32_t HALF_UB_ALIGN = 16;
-;
+static constexpr uint32_t HALF_UB_ALIGN = 16;;
 
 static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
@@ -47,16 +46,16 @@ bool UnsortedSegmentSumDeterministicBigInnerDimTiling::IsCapable()
 int64_t UnsortedSegmentSumDeterministicBigInnerDimTiling::FindMaxColsInUb()
 {
     ubSize_ -= NUMBER_THREE * ubBlockSize_;
-    uint64_t oneColOccupyBytes = sizeof(float) * baseS_           // x
-                                 + idTypeBytes_ * baseS_ * DOUBLE // segmentId、sortedId
-                                 + sizeof(uint32_t) * baseS_      // sortedIdx
-                                 + sizeof(float) * DOUBLE;        // y double buffer
+    uint64_t oneColOccupyBytes = sizeof(float) * baseS_        // x
+                                + idTypeBytes_ * baseS_* DOUBLE  // segmentId、sortedId
+                                + sizeof(uint32_t) * baseS_      // sortedIdx
+                                + sizeof(float) * DOUBLE;      // y double buffer                     
     int64_t left = 0;
     int64_t right = ubSize_ / oneColOccupyBytes;
     int64_t maxCols = -1;
     int64_t sortTmpSize = GetSortTmpSize(baseS_);
     while (left <= right) {
-        int64_t mid = left + (right - left) / DOUBLE;
+        int64_t mid = left + (right-left) / DOUBLE;        
         int64_t occupyBytes = mid * oneColOccupyBytes + sortTmpSize;
         if (occupyBytes <= static_cast<int64_t>(ubSize_)) {
             maxCols = mid;
@@ -75,13 +74,9 @@ void UnsortedSegmentSumDeterministicBigInnerDimTiling::SetTilingData()
     tilingData_.set_innerDim(innerDim_);
     tilingData_.set_normalCoreProcessCols(normalCoreProcessCols_);
     tilingData_.set_tailCoreProcessCols(tailCoreProcessCols_);
-    tilingData_.set_normalCoreProcessRows(normalCoreProcessRows_);
-    tilingData_.set_tailCoreProcessRows(tailCoreProcessRows_);
     tilingData_.set_baseS(baseS_);
     tilingData_.set_baseA(baseA_);
     tilingData_.set_sortSharedBufSize(sortSharedBufSize_);
-    tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_coreDistributeMode(coreDistributeMode_);
 }
 
 int64_t UnsortedSegmentSumDeterministicBigInnerDimTiling::GetSortTmpSize(int64_t rowsNum)
@@ -104,28 +99,14 @@ ge::graphStatus UnsortedSegmentSumDeterministicBigInnerDimTiling::DoOpTiling()
     normalCoreProcessCols_ = Ops::Base::CeilDiv(innerDim_, totalCoreNum_);
     normalCoreProcessCols_ = Ops::Base::CeilAlign(normalCoreProcessCols_, ubBlockSize_ / sizeof(float));
     normalCoreProcessCols_ = std::max(normalCoreProcessCols_, LAST_DIM_SIMD_COND / sizeof(float));
-    uint64_t colUsedCoreNum = Ops::Base::CeilDiv(innerDim_, normalCoreProcessCols_);
+    usedCoreNum_ = Ops::Base::CeilDiv(innerDim_, normalCoreProcessCols_);
+    tailCoreProcessCols_ = innerDim_ - (usedCoreNum_ - 1UL) * normalCoreProcessCols_;
 
-    if (colUsedCoreNum >= totalCoreNum_) {
-        coreDistributeMode_ = 0;
-        usedCoreNum_ = colUsedCoreNum;
-        tailCoreProcessCols_ = innerDim_ - (usedCoreNum_ - 1UL) * normalCoreProcessCols_;
-        normalCoreProcessRows_ = inputOuterDim_;
-        tailCoreProcessRows_ = inputOuterDim_;
-        baseS_ = std::min(DEFAULT_HANDLE_ROWS, inputOuterDim_);
-    } else {
-        coreDistributeMode_ = 1;
-        normalCoreProcessRows_ = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
-        usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessRows_);
-        tailCoreProcessRows_ = inputOuterDim_ - (usedCoreNum_ - 1UL) * normalCoreProcessRows_;
-        normalCoreProcessCols_ = innerDim_;
-        tailCoreProcessCols_ = innerDim_;
-        baseS_ = std::min(DEFAULT_HANDLE_ROWS, normalCoreProcessRows_);
-    }
-
-    int64_t colsNumInUB = FindMaxColsInUb();
+    baseS_ = std::min(DEFAULT_HANDLE_ROWS, inputOuterDim_);    
+    int64_t colsNumInUB = FindMaxColsInUb(); 
     if (colsNumInUB <= 0) {
-        OP_LOGE(context_->GetNodeName(), "One column data size is too large, current module does not support !!!");
+        OP_LOGE(
+            context_->GetNodeName(), "One column data size is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
     }
     baseA_ = colsNumInUB / HALF_UB_ALIGN * HALF_UB_ALIGN;
@@ -158,14 +139,11 @@ void UnsortedSegmentSumDeterministicBigInnerDimTiling::DumpTilingInfo()
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
-    info << ", coreDistributeMode: " << coreDistributeMode_;
     info << ", inputOuterDim: " << tilingData_.get_inputOuterDim();
     info << ", outputOuterDim: " << tilingData_.get_outputOuterDim();
     info << ", innerDim: " << tilingData_.get_innerDim();
     info << ", normalCoreProcessCols: " << tilingData_.get_normalCoreProcessCols();
     info << ", tailCoreProcessCols: " << tilingData_.get_tailCoreProcessCols();
-    info << ", normalCoreProcessRows: " << tilingData_.get_normalCoreProcessRows();
-    info << ", tailCoreProcessRows: " << tilingData_.get_tailCoreProcessRows();
     info << ", baseS: " << tilingData_.get_baseS();
     info << ", baseA: " << tilingData_.get_baseA();
     info << ", sortSharedBufSize: " << tilingData_.get_sortSharedBufSize();
