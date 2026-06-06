@@ -119,7 +119,8 @@ __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<INDEX_TYPE> sortedInpu
             ComputeUniqueIdNumInt32<INDEX_TYPE>(sortedInputAddr, uniqueIndicesAddr, loopCnt, dataLen);
         }
     }
-    uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+    // 后哨兵取值等于末元素，遍历到后哨兵位时与末元素相等、不计入唯一数，
+    uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
     return uniqueIdNum;
 }
 
@@ -143,9 +144,17 @@ __aicore__ inline uint32_t SortAndUnique(LocalTensor<INDEX_TYPE> sortedOut, Loca
     int64_t frontSentinelAreaSize = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
     LocalTensor<INDEX_TYPE> actualSortOut = sortedOut[frontSentinelAreaSize];
     AscendC::Sort<INDEX_TYPE, true, sortConfig>(actualSortOut, src, static_cast<uint32_t>(size));
-    Duplicate(sortedOut, (INDEX_TYPE)-1, frontSentinelAreaSize);
     PIPE_V_S();
-    actualSortOut(size) = -1;
+    // 动态哨兵：固定哨兵值 -1 会落在原始索引合法值域 [-n, n-1] 内，与真实索引碰撞，
+    // 导致排序后首/末元素恰好等于哨兵时去重计数错误，丢失一个唯一索引整列。
+    // 改用基于排序结果的动态哨兵，对 RadixSort 的负数排序顺序与具体数值均鲁棒。
+    INDEX_TYPE firstVal = actualSortOut.GetValue(0);
+    INDEX_TYPE lastVal = actualSortOut.GetValue(size - 1);
+    // 后哨兵取等于末元素的值：与末元素相等，不产生多余的唯一计数
+    actualSortOut(size) = lastVal;
+    PIPE_S_V();
+    // 前哨兵取一个保证不等于首元素的值：使位置 0 必被判定为唯一，首个唯一值不丢
+    Duplicate(sortedOut, static_cast<INDEX_TYPE>(firstVal + 1), frontSentinelAreaSize);
 
     PIPE_S_V();
     return ComputeUniqueIdNum(sortedOut, uniqueIndicesOut, size);
