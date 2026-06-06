@@ -10,9 +10,9 @@
  
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "max_pool3d_grad_small_kernel_impl_scatter.h"
-#include "max_pool3d_grad_small_kernel_impl_gather.h"
-#include "max_pool3d_grad_simt_kernel.h"
+#include "max_pool3_d_grad_small_kernel_impl_scatter.h"
+#include "max_pool3_d_grad_small_kernel_impl_gather.h"
+#include "max_pool3_d_grad_simt_kernel.h"
 
 constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;

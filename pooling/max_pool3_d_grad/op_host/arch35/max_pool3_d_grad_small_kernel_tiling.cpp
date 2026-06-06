@@ -15,7 +15,7 @@
  */
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool3d_grad_tiling.h"
+#include "max_pool3_d_grad_tiling.h"
 
 namespace optiling {
 static constexpr int64_t KSIZE_THRESHOLD= 4096;

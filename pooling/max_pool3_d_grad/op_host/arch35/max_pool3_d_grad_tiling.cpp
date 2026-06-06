@@ -14,7 +14,7 @@
  */
 #include <iostream>
 
-#include "max_pool3d_grad_tiling.h"
+#include "max_pool3_d_grad_tiling.h"
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
 
