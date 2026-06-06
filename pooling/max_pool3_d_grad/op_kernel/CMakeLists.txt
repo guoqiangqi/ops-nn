@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    KERNEL_SRC arch35/max_pool3d_grad.cpp
+    KERNEL_SRC arch35/max_pool3_d_grad.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )
