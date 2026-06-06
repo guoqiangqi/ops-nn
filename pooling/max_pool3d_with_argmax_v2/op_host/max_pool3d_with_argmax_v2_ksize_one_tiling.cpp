@@ -167,7 +167,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
         inputShape.GetDim(d_dim) * inputShape.GetDim(h_dim) * inputShape.GetDim(w_dim) >
                 static_cast<int64_t>(std::numeric_limits<int32_t>::max()) &&
             indicesDtype != ge::DT_INT64,
-        OP_LOGE(
+        OP_LOGI(
             context_->GetNodeName(),
             "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"),
         return ge::GRAPH_FAILED);
