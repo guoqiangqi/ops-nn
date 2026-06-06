@@ -20,10 +20,13 @@
 
 using namespace AscendC;
 
-template <typename A_T, typename B_T, typename C_T>
+template <typename A_TYPE, typename B_TYPE, typename C_TYPE>
 class BatchMatmulVectorKernel {
 public:
     __aicore__ inline BatchMatmulVectorKernel() {}
+    using A_T = typename A_TYPE::T;
+    using B_T = typename B_TYPE::T;
+    using C_T = typename C_TYPE::T;
 
     TBuf<TPosition::VECIN> aBuf, bBuf;
     TBuf<TPosition::VECOUT> cBuf;
