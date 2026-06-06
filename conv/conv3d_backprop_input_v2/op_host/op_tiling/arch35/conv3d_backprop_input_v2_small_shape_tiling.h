@@ -18,16 +18,16 @@
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv3d_backprop_input_v2_fullLoad_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
 
-class Conv3DDXV2SmallShapeTiling : public Conv3DDXV2InnerProductTiling {
+class Conv3DDXV2SmallShapeTiling : public Conv3DDXV2FullLoadTiling {
 public:
-    explicit Conv3DDXV2SmallShapeTiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context)
+    explicit Conv3DDXV2SmallShapeTiling(gert::TilingContext* context) : Conv3DDXV2FullLoadTiling(context)
     {
         Reset();
     }
@@ -37,6 +37,8 @@ protected:
     bool IsCapable() override;
     // 4、计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
+    void InitBaseMNK(L0TilingParams& l0Params) override;
+    void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
 
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
