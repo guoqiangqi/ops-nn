@@ -8,4 +8,5 @@
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(p_relu_grad_reduce "ascend950pr_9599" "-DDTYPE_GRADS=float" )
+    AddOpTestCase(p_relu_grad_reduce "ascend910B1" "-DDTYPE_GRADS=float" )
 endif()
