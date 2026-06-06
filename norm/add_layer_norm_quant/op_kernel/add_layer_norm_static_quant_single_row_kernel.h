@@ -73,14 +73,70 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyInAddSingleRowFp32(uint64_t gm_offset, LocalTensor<float> tmpTensors,
+        LocalTensor<T> biasIn, LocalTensor<T> tensor_local)
+    {
+        LocalTensor<float> x1Fp32 = tmpTensors[0];
+        LocalTensor<float> x2Fp32 = tmpTensors[this->numLastDimAligned];
+        Add(x1Fp32, x1Fp32, x2Fp32, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+            rowInQue.EnQue(biasIn);
+            auto biastensor = rowInQue.template DeQue<T>();
+            Add(x1Fp32, x1Fp32, biastensor, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            rowInQue.FreeTensor(biastensor);
+        }
+        if (this->isXOut) {
+            auto xOutTensor = rowOutQue.template AllocTensor<T>();
+            Adds(xOutTensor, x1Fp32, ZERO, this->numLastDim);
+            rowOutQue.template EnQue<T>(xOutTensor);
+            auto xOut = rowOutQue.template DeQue<T>();
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
+            rowOutQue.FreeTensor(xOut);
+        }
+    }
+
+    __aicore__ inline void CopyInAddSingleRowFp16(uint64_t gm_offset, LocalTensor<float> tmpTensors,
+        LocalTensor<T> x1In, LocalTensor<T> x2In, LocalTensor<T> biasIn, LocalTensor<T> tensor_local)
+    {
+        LocalTensor<float> xTensor = tmpTensors[0];
+        LocalTensor<float> yTensor = tmpTensors[this->numLastDimAligned];
+        LocalTensor<float> zTensor = tmpTensors[this->numLastDimAligned * 2];
+
+        Cast(yTensor, x1In, RoundMode::CAST_NONE, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Cast(zTensor, x2In, RoundMode::CAST_NONE, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Add(yTensor, yTensor, zTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+            rowInQue.EnQue(biasIn);
+            auto biastensor = rowInQue.template DeQue<T>();
+            Cast(xTensor, biastensor, RoundMode::CAST_NONE, this->numLastDimAligned);
+            PipeBarrier<PIPE_V>();
+            Add(xTensor, xTensor, yTensor, this->numLastDim);
+            rowInQue.FreeTensor(biastensor);
+        } else {
+            Adds(xTensor, yTensor, ZERO, this->numLastDim);
+        }
+        if (this->isXOut) {
+            auto xOutTensor = rowOutQue.template AllocTensor<T>();
+            PipeBarrier<PIPE_V>();
+            Cast(xOutTensor, xTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
+            rowOutQue.template EnQue<T>(xOutTensor);
+            auto xOut = rowOutQue.template DeQue<T>();
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
+            rowOutQue.FreeTensor(xOut);
+        }
+    }
+
     __aicore__ inline void CopyInAddSingleRow(uint64_t gm_offset)
     {
         LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
-
         LocalTensor<T> x1x2Fp32 = tmpTensors.ReinterpretCast<T>()[0];
         LocalTensor<T> x1In = x1x2Fp32[0];
         LocalTensor<T> x2In = x1x2Fp32[this->numLastDimAligned];
-
         LocalTensor<T> biasIn = rowInQue.template AllocTensor<T>();
         LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
@@ -94,117 +150,46 @@ private:
         auto biasTensor = rowInQue.template DeQue<T>();
 
         if constexpr (is_same<float, T>::value) {
-            LocalTensor<float> x1Fp32 = tmpTensors[0];
-            LocalTensor<float> x2Fp32 = tmpTensors[this->numLastDimAligned];
-            Add(x1Fp32, x1Fp32, x2Fp32, this->numLastDim);
-            PipeBarrier<PIPE_V>();
-            if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-                rowInQue.EnQue(biasIn);
-                auto biastensor = rowInQue.template DeQue<T>();
-                Add(x1Fp32, x1Fp32, biastensor, this->numLastDim);
-                PipeBarrier<PIPE_V>();
-                rowInQue.FreeTensor(biastensor);
-            }
-            if (this->isXOut) {
-                auto xOutTensor = rowOutQue.template AllocTensor<T>();
-                Adds(xOutTensor, x1Fp32, ZERO, this->numLastDim);
-                rowOutQue.template EnQue<T>(xOutTensor);
-                auto xOut = rowOutQue.template DeQue<T>();
-                DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
-                rowOutQue.FreeTensor(xOut);
-            }
+            CopyInAddSingleRowFp32(gm_offset, tmpTensors, biasIn, tensor_local);
         } else {
-            LocalTensor<float> xTensor = tmpTensors[0];
-            LocalTensor<float> yTensor = tmpTensors[this->numLastDimAligned];
-            LocalTensor<float> zTensor = tmpTensors[this->numLastDimAligned * 2];
-
-            Cast(yTensor, x1In, RoundMode::CAST_NONE, this->numLastDimAligned);
-            PipeBarrier<PIPE_V>();
-            Cast(zTensor, x2In, RoundMode::CAST_NONE, this->numLastDimAligned);
-            PipeBarrier<PIPE_V>();
-            Add(yTensor, yTensor, zTensor, this->numLastDim);
-            PipeBarrier<PIPE_V>();
-            if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-                rowInQue.EnQue(biasIn);
-                auto biastensor = rowInQue.template DeQue<T>();
-                Cast(xTensor, biastensor, RoundMode::CAST_NONE, this->numLastDimAligned);
-                PipeBarrier<PIPE_V>();
-                Add(xTensor, xTensor, yTensor, this->numLastDim);
-                rowInQue.FreeTensor(biastensor);
-            } else {
-                Adds(xTensor, yTensor, ZERO, this->numLastDim);
-            }
-            
-            if (this->isXOut) {
-                auto xOutTensor = rowOutQue.template AllocTensor<T>();
-                PipeBarrier<PIPE_V>();
-                Cast(xOutTensor, xTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
-                rowOutQue.template EnQue<T>(xOutTensor);
-                auto xOut = rowOutQue.template DeQue<T>();
-
-                DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
-
-                rowOutQue.FreeTensor(xOut);
-            }
+            CopyInAddSingleRowFp16(gm_offset, tmpTensors, x1In, x2In, biasIn, tensor_local);
         }
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void precision_compute_single_row(uint64_t gm_offset)
+    __aicore__ inline float ComputeMeanVarRstd(LocalTensor<float> xTensor, LocalTensor<float> tmpTensor)
     {
-        LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
-
-        LocalTensor<float> xTensor = tmpTensors[0];
-        LocalTensor<float> tmpTensor = tmpTensors[this->numLastDimAligned];
-        LocalTensor<float> constsTensor = tmpTensors[this->numLastDimAligned * 2];
-
-        // CopyIn workspace beta gamma
-        LocalTensor<T> scales01In = rowInQue.template AllocTensor<T>();
-        LocalTensor<T> gammaLocal = constsTensor.ReinterpretCast<T>()[0];
-        LocalTensor<T> betaLocal = constsTensor.ReinterpretCast<T>()[this->numLastDimAligned];
-        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
-
-        DataCopyEx(gammaLocal, this->gammaGm, tensor_local, this->numLastDim);  //  tensor_local --> 3*32 t1 =ten[0];
-        PipeBarrier<PIPE_V>();
-        DataCopyEx(betaLocal, this->betaGm, tensor_local, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        DataCopyEx(scales01In, scales1Gm, tensor_local, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-
-        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventMTE2V);
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-
-        Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);        // x / N
-        float aveLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim); // E(X)
+        Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);
+        float aveLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim); // x - E(X)
+        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim);
         PipeBarrier<PIPE_V>();
-        Mul(tmpTensor, xTensor, xTensor, this->numLastDim); // (x - E(X)) ** 2
+        Mul(tmpTensor, xTensor, xTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
-        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim); //  ((x - E(X)) ** 2) / N
+        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim);
         PipeBarrier<PIPE_V>();
-        float varLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim); // Var(x)
+        float varLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
-        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps); // rstd = 1 / Sqrt(Var(x) + this->eps)
+        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps);
         event_t eventSV1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV1);
         WaitFlag<HardEvent::S_V>(eventSV1);
-        Muls(xTensor, xTensor, rstdLocalTemp, this->numLastDim); // (x - E(X)) * rstd
+        Muls(xTensor, xTensor, rstdLocalTemp, this->numLastDim);
+        return rstdLocalTemp;
+    }
 
-        rowInQue.EnQue(scales01In);
-        auto scales01Tensor = rowInQue.template DeQue<T>();
-
+    __aicore__ inline void ApplyGammaBeta(
+        LocalTensor<float> xTensor, LocalTensor<float> tmpTensor, LocalTensor<T> gammaLocal, LocalTensor<T> betaLocal)
+    {
         if constexpr (is_same<T, float>::value) {
             Adds(tmpTensor, gammaLocal, ZERO, this->numLastDim);
         } else {
             Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, this->numLastDimAligned);
         }
         PipeBarrier<PIPE_V>();
-        Mul(xTensor, xTensor, tmpTensor, this->numLastDim);                    // xTensor <-- (x - E(X)) * rstd * gamma
-
+        Mul(xTensor, xTensor, tmpTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
         if constexpr (is_same<T, float>::value) {
             Adds(tmpTensor, betaLocal, ZERO, this->numLastDim);
@@ -212,12 +197,27 @@ private:
             Cast(tmpTensor, betaLocal, RoundMode::CAST_NONE, this->numLastDimAligned);
         }
         PipeBarrier<PIPE_V>();
-        Add(xTensor, xTensor, tmpTensor, this->numLastDim); // xTensor <-- (x - E(X)) * rstd * gamma + beta
+        Add(xTensor, xTensor, tmpTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
+    }
 
-        CopyOutLayernormRes(gm_offset);
+    __aicore__ inline void QuantizeToInt8(LocalTensor<float> floatTensor, LocalTensor<int8_t> yLocal)
+    {
+        Cast(floatTensor.ReinterpretCast<int32_t>(), floatTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
         PipeBarrier<PIPE_V>();
+        SetDeqScale((half)1.000000e+00f);
+        PipeBarrier<PIPE_V>();
+        Cast(
+            floatTensor.ReinterpretCast<half>(), floatTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
+            this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Cast(yLocal, floatTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDimAligned);
+    }
 
+    __aicore__ inline void QuantizeY1(uint64_t gm_offset, LocalTensor<float> xTensor, LocalTensor<float> tmpTensor,
+        LocalTensor<float> constsTensor, LocalTensor<T> tensor_local, LocalTensor<int8_t> tensor_localY,
+        LocalTensor<T> scales01Tensor)
+    {
         if constexpr (is_same<T, float>::value) {
             Adds(tmpTensor, scales01Tensor, ZERO, this->numLastDim);
         } else {
@@ -229,12 +229,12 @@ private:
         if (isZeroPoint1Exist) {
             offsets01In = rowInQue.template AllocTensor<T>();
             DataCopyEx(offsets01In, zeroPoints1Gm, tensor_local, this->numLastDim);
-            
+            event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
         }
 
-        Mul(constsTensor, xTensor, tmpTensor, this->numLastDim); // constsTensor <-- ((x - E(X)) * rstd * gamma + beta) * scales
+        Mul(constsTensor, xTensor, tmpTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
 
         if (isZeroPoint1Exist) {
@@ -245,7 +245,6 @@ private:
             } else {
                 Cast(tmpTensor, offsets01Local, RoundMode::CAST_NONE, this->numLastDimAligned);
             }
-            
             PipeBarrier<PIPE_V>();
             rowInQue.FreeTensor(offsets01Local);
             Add(constsTensor, constsTensor, tmpTensor, this->numLastDim);
@@ -253,16 +252,7 @@ private:
         }
 
         LocalTensor<int8_t> y1Local = quantizeOutQue.template AllocTensor<int8_t>();
-        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
-        Cast(constsTensor.ReinterpretCast<int32_t>(), constsTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        Cast(
-            constsTensor.ReinterpretCast<half>(), constsTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        Cast(y1Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDimAligned);
+        QuantizeToInt8(constsTensor, y1Local);
         quantizeOutQue.EnQue(y1Local);
         auto y1Out = quantizeOutQue.template DeQue<int8_t>();
         DataCopyEx(this->y1Gm[gm_offset], y1Out, tensor_localY, this->numLastDim);
@@ -270,8 +260,12 @@ private:
         SetFlag<HardEvent::MTE3_V>(eventMTE3V);
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
         quantizeOutQue.FreeTensor(y1Out);
+    }
 
-        // quantize2
+    __aicore__ inline void CopyInAndCastScales2Offsets2(LocalTensor<float> constsTensor,
+        LocalTensor<float> tmpTensor, LocalTensor<T> tensor_local)
+    {
+        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         LocalTensor<T> scales2In = rowInQue.template AllocTensor<T>();
         DataCopyEx(scales2In, scales2Gm, tensor_local, this->numLastDim);
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
@@ -291,21 +285,25 @@ private:
         } else {
             Cast(constsTensor, scales2Tensor, RoundMode::CAST_NONE, this->numLastDimAligned);
         }
-        
         if (isZeroPoint2Exist) {
             if constexpr (is_same<T, float>::value) {
                 Adds(tmpTensor, offsets2Tensor, ZERO, this->numLastDim);
             } else {
                 Cast(tmpTensor, offsets2Tensor, RoundMode::CAST_NONE, this->numLastDimAligned);
             }
-            
             rowOutQue.FreeTensor(offsets2Tensor);
         }
         PipeBarrier<PIPE_V>();
         rowInQue.FreeTensor(scales2Tensor);
+    }
+
+    __aicore__ inline void QuantizeY2(uint64_t gm_offset, LocalTensor<float> xTensor, LocalTensor<float> tmpTensor,
+        LocalTensor<float> constsTensor, LocalTensor<T> tensor_local, LocalTensor<int8_t> tensor_localY)
+    {
+        CopyInAndCastScales2Offsets2(constsTensor, tmpTensor, tensor_local);
 
         PipeBarrier<PIPE_V>();
-        Mul(constsTensor, xTensor, constsTensor, this->numLastDim); // ((x - E(X)) * rstd * gamma + beta) * scales
+        Mul(constsTensor, xTensor, constsTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
         if (isZeroPoint2Exist) {
             Add(constsTensor, constsTensor, tmpTensor, this->numLastDim);
@@ -313,15 +311,7 @@ private:
         }
 
         LocalTensor<int8_t> y2Local = quantizeOutQue.template AllocTensor<int8_t>();
-        Cast(constsTensor.ReinterpretCast<int32_t>(), constsTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        Cast(
-            constsTensor.ReinterpretCast<half>(), constsTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        Cast(y2Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDimAligned);
+        QuantizeToInt8(constsTensor, y2Local);
         quantizeOutQue.EnQue(y2Local);
         auto y2Out = quantizeOutQue.template DeQue<int8_t>();
         event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -332,6 +322,42 @@ private:
         SetFlag<HardEvent::MTE3_V>(eventMTE3V1);
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V1);
         quantizeOutQue.FreeTensor(y2Out);
+    }
+
+    __aicore__ inline void precision_compute_single_row(uint64_t gm_offset)
+    {
+        LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
+        LocalTensor<float> xTensor = tmpTensors[0];
+        LocalTensor<float> tmpTensor = tmpTensors[this->numLastDimAligned];
+        LocalTensor<float> constsTensor = tmpTensors[this->numLastDimAligned * 2];
+
+        LocalTensor<T> scales01In = rowInQue.template AllocTensor<T>();
+        LocalTensor<T> gammaLocal = constsTensor.ReinterpretCast<T>()[0];
+        LocalTensor<T> betaLocal = constsTensor.ReinterpretCast<T>()[this->numLastDimAligned];
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
+
+        DataCopyEx(gammaLocal, this->gammaGm, tensor_local, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        DataCopyEx(betaLocal, this->betaGm, tensor_local, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        DataCopyEx(scales01In, scales1Gm, tensor_local, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+
+        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
+
+        ComputeMeanVarRstd(xTensor, tmpTensor);
+
+        rowInQue.EnQue(scales01In);
+        auto scales01Tensor = rowInQue.template DeQue<T>();
+        ApplyGammaBeta(xTensor, tmpTensor, gammaLocal, betaLocal);
+        CopyOutLayernormRes(gm_offset);
+        PipeBarrier<PIPE_V>();
+
+        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
+        QuantizeY1(gm_offset, xTensor, tmpTensor, constsTensor, tensor_local, tensor_localY, scales01Tensor);
+        QuantizeY2(gm_offset, xTensor, tmpTensor, constsTensor, tensor_local, tensor_localY);
     }
 
     __aicore__ inline void CopyOutLayernormRes(uint32_t gm_offset)
@@ -432,14 +458,75 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyInAddSingleRowFp32(uint64_t gmOffset, LocalTensor<float> tmpTensors,
+        LocalTensor<T> biasIn, LocalTensor<T> tensor_local)
+    {
+        LocalTensor<float> x1Fp32 = tmpTensors[0];
+        LocalTensor<float> x2Fp32 = tmpTensors[this->numLastDimAligned];
+        Add(x1Fp32, x1Fp32, x2Fp32, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+            rowInQue.EnQue(biasIn);
+            auto biasTensor = rowInQue.template DeQue<T>();
+            Add(x1Fp32, x1Fp32, biasTensor, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            rowInQue.FreeTensor(biasTensor);
+        }
+        if (this->isXOut) {
+            auto xOutTensor = rowOutQue.template AllocTensor<T>();
+            Adds(xOutTensor, x1Fp32, ZERO, this->numLastDim);
+            rowOutQue.template EnQue<T>(xOutTensor);
+            auto xOut = rowOutQue.template DeQue<T>();
+            DataCopyEx(this->xGm[gmOffset], xOut, tensor_local, this->numLastDim);
+            event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+            WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+            rowOutQue.FreeTensor(xOut);
+        }
+    }
+
+    __aicore__ inline void CopyInAddSingleRowFp16(uint64_t gmOffset, LocalTensor<float> tmpTensors,
+        LocalTensor<T> x1In, LocalTensor<T> x2In, LocalTensor<T> biasIn, LocalTensor<T> tensor_local)
+    {
+        LocalTensor<float> xTensor = tmpTensors[0];
+        LocalTensor<float> yTensor = tmpTensors[this->numLastDimAligned];
+        LocalTensor<float> zTensor = tmpTensors[this->numLastDimAligned * 2];
+
+        Cast(yTensor, x1In, RoundMode::CAST_NONE, this->numLastDimAligned);
+        Cast(zTensor, x2In, RoundMode::CAST_NONE, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Add(yTensor, yTensor, zTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+            rowInQue.EnQue(biasIn);
+            auto biasTensor = rowInQue.template DeQue<T>();
+            Cast(xTensor, biasTensor, RoundMode::CAST_NONE, this->numLastDimAligned);
+            PipeBarrier<PIPE_V>();
+            Add(xTensor, xTensor, yTensor, this->numLastDim);
+            rowInQue.FreeTensor(biasTensor);
+        } else {
+            Adds(xTensor, yTensor, ZERO, this->numLastDim);
+        }
+        if (this->isXOut) {
+            auto xOutTensor = rowOutQue.template AllocTensor<T>();
+            PipeBarrier<PIPE_V>();
+            Cast(xOutTensor, xTensor, RoundMode::CAST_NONE, this->numLastDimAligned);
+            rowOutQue.template EnQue<T>(xOutTensor);
+            auto xOut = rowOutQue.template DeQue<T>();
+            DataCopyEx(this->xGm[gmOffset], xOut, tensor_local, this->numLastDim);
+            event_t eventMTE3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventMTE3V1);
+            WaitFlag<HardEvent::MTE3_V>(eventMTE3V1);
+            rowOutQue.FreeTensor(xOut);
+        }
+    }
+
     __aicore__ inline void CopyInAddSingleRow(uint64_t gmOffset)
     {
         LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
-
         LocalTensor<T> x1x2In = tmpTensors.ReinterpretCast<T>()[0];
         LocalTensor<T> x1In = x1x2In[0];
         LocalTensor<T> x2In = x1x2In[this->numLastDimAligned];
-
         LocalTensor<T> tensor_local = tensor_buf.Get<T>();
         DataCopyEx(x1In, this->x1Gm[gmOffset], tensor_local, this->numLastDim);
         DataCopyEx(x2In, this->x2Gm[gmOffset], tensor_local, this->numLastDim);
@@ -456,66 +543,100 @@ private:
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-        
 
         if constexpr (is_same<float, T>::value) {
-            LocalTensor<float> x1Fp32 = tmpTensors[0];
-            LocalTensor<float> x2Fp32 = tmpTensors[this->numLastDimAligned];
-            Add(x1Fp32, x1Fp32, x2Fp32, this->numLastDim);
-            PipeBarrier<PIPE_V>();
-            if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-                rowInQue.EnQue(biasIn);
-                auto biasTensor = rowInQue.template DeQue<T>();
-                Add(x1Fp32, x1Fp32, biasTensor, this->numLastDim);
-                PipeBarrier<PIPE_V>();
-                rowInQue.FreeTensor(biasTensor);
-            }
-            if (this->isXOut) {
-                auto xOutTensor = rowOutQue.template AllocTensor<T>();
-                Adds(xOutTensor, x1Fp32, ZERO, this->numLastDim);
-                rowOutQue.template EnQue<T>(xOutTensor);
-                auto xOut = rowOutQue.template DeQue<T>(); // set-wait
-                DataCopyEx(this->xGm[gmOffset], xOut, tensor_local, this->numLastDim);
-                event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-                SetFlag<HardEvent::MTE3_V>(eventMTE3V);
-                WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
-                rowOutQue.FreeTensor(xOut);
-            }
+            CopyInAddSingleRowFp32(gmOffset, tmpTensors, biasIn, tensor_local);
         } else {
-            LocalTensor<float> xTensor = tmpTensors[0];
-            LocalTensor<float> yTensor = tmpTensors[this->numLastDimAligned];
-            LocalTensor<float> zTensor = tmpTensors[this->numLastDimAligned * 2];
-
-            Cast(yTensor, x1In, RoundMode::CAST_NONE, this->numLastDimAligned);
-            Cast(zTensor, x2In, RoundMode::CAST_NONE, this->numLastDimAligned);
-            PipeBarrier<PIPE_V>();
-            Add(yTensor, yTensor, zTensor, this->numLastDim);
-            PipeBarrier<PIPE_V>();
-            if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-                rowInQue.EnQue(biasIn);
-                auto biasTensor = rowInQue.template DeQue<T>();
-                Cast(xTensor, biasTensor, RoundMode::CAST_NONE, this->numLastDimAligned);
-                PipeBarrier<PIPE_V>();
-                Add(xTensor, xTensor, yTensor, this->numLastDim);
-                rowInQue.FreeTensor(biasTensor);
-            }  else {
-                Adds(xTensor, yTensor, ZERO, this->numLastDim);
-            }
-            if (this->isXOut) {
-                auto xOutTensor = rowOutQue.template AllocTensor<T>();
-                PipeBarrier<PIPE_V>();
-                Cast(xOutTensor, xTensor, RoundMode::CAST_NONE, this->numLastDimAligned);
-                rowOutQue.template EnQue<T>(xOutTensor);
-                auto xOut = rowOutQue.template DeQue<T>();
-
-                DataCopyEx(this->xGm[gmOffset], xOut, tensor_local, this->numLastDim);
-                event_t eventMTE3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-                SetFlag<HardEvent::MTE3_V>(eventMTE3V1);
-                WaitFlag<HardEvent::MTE3_V>(eventMTE3V1);
-                rowOutQue.FreeTensor(xOut);
-            }
+            CopyInAddSingleRowFp16(gmOffset, tmpTensors, x1In, x2In, biasIn, tensor_local);
         }
         PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline float ComputeMeanVarRstd(LocalTensor<float> xTensor, LocalTensor<float> tmpTensor)
+    {
+        Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        float aveLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        Mul(tmpTensor, xTensor, xTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        float varLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
+        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        Muls(xTensor, xTensor, rstdLocalTemp, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        return rstdLocalTemp;
+    }
+
+    __aicore__ inline void ApplyGammaBeta(
+        LocalTensor<float> xTensor, LocalTensor<float> tmpTensor, LocalTensor<T> gammaTensor, LocalTensor<T> betaTensor)
+    {
+        CastToFloat<T>(tmpTensor, gammaTensor, this->numLastDimAligned);
+        Mul(xTensor, tmpTensor, xTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        CastToFloat<T>(tmpTensor, betaTensor, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Add(xTensor, tmpTensor, xTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void QuantizeToInt8(LocalTensor<float> floatTensor, LocalTensor<int8_t> yLocal)
+    {
+        Cast(floatTensor.ReinterpretCast<int32_t>(), floatTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        SetDeqScale((half)1.000000e+00f);
+        PipeBarrier<PIPE_V>();
+        Cast(
+            floatTensor.ReinterpretCast<half>(), floatTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
+            this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Cast(yLocal, floatTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDimAligned);
+    }
+
+    __aicore__ inline void ApplyScaleOffsetAndQuantize(uint64_t gmOffset, LocalTensor<float> xTensor,
+        LocalTensor<float> tmpTensor, LocalTensor<T> tensor_local)
+    {
+        LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
+        DataCopyEx(inTensor, scalesGm, tensor_local, this->numLastDim);
+        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
+
+        CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
+        PipeBarrier<PIPE_V>();
+        Mul(xTensor, xTensor, tmpTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+
+        event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        if (isOffsetExist) {
+            SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+            WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
+            DataCopyEx(inTensor, offsetsGm, tensor_local, this->numLastDim);
+            event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
+            WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
+            CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
+            PipeBarrier<PIPE_V>();
+            Add(xTensor, xTensor, tmpTensor, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+        }
+        rowOutQue.FreeTensor(inTensor);
+
+        LocalTensor<int8_t> yLocal = quantizeOutQue.template AllocTensor<int8_t>();
+        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
+        QuantizeToInt8(xTensor, yLocal);
+        SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+        WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
+        quantizeOutQue.EnQue(yLocal);
+        auto yOut = quantizeOutQue.template DeQue<int8_t>();
+        DataCopyEx(this->y1Gm[gmOffset], yOut, tensor_localY, this->numLastDim);
+        quantizeOutQue.FreeTensor(yOut);
     }
 
     __aicore__ inline void precision_compute_single_row(uint64_t gmOffset)
@@ -529,87 +650,16 @@ private:
         LocalTensor<T> betaTensor = gammaBetaTensor[this->numLastDimAligned];
         LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
-        Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        float aveLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
-        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim); // x - E(x)
-        PipeBarrier<PIPE_V>();
-        Mul(tmpTensor, xTensor, xTensor, this->numLastDim);  // (x - E(x)) ^ 2
-        PipeBarrier<PIPE_V>();
-        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim);  // (x - E(x)) ^ 2 / n
-        PipeBarrier<PIPE_V>();
-        float varLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim);
-        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps);  
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
-
-        Muls(xTensor, xTensor, rstdLocalTemp, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-
-        CastToFloat<T>(tmpTensor, gammaTensor, this->numLastDimAligned);
-        
-        Mul(xTensor, tmpTensor, xTensor, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        CastToFloat<T>(tmpTensor, betaTensor, this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        Add(xTensor, tmpTensor, xTensor, this->numLastDim);
-        PipeBarrier<PIPE_V>();
+        ComputeMeanVarRstd(xTensor, tmpTensor);
+        ApplyGammaBeta(xTensor, tmpTensor, gammaTensor, betaTensor);
 
         CopyOutLayernormRes(gmOffset);
         event_t eventMTE3MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
-        
         PipeBarrier<PIPE_V>();
 
-        LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
-        DataCopyEx(inTensor, scalesGm, tensor_local, this->numLastDim);
-        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventMTE2V);
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-
-        CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-
-        Mul(xTensor, xTensor, tmpTensor, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-
-        event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        if (isOffsetExist) {
-            SetFlag<HardEvent::V_MTE2>(eventVMTE2);
-            WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-            DataCopyEx(inTensor, offsetsGm, tensor_local, this->numLastDim);
-
-            event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-            SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
-            WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
-            CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
-            PipeBarrier<PIPE_V>();
-            Add(xTensor, xTensor, tmpTensor, this->numLastDim);
-            PipeBarrier<PIPE_V>();
-        }
-        rowOutQue.FreeTensor(inTensor);
-
-        LocalTensor<int8_t> yLocal = quantizeOutQue.template AllocTensor<int8_t>();
-        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
-
-        Cast(xTensor.ReinterpretCast<int32_t>(), xTensor, RoundMode::CAST_RINT, this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        Cast(
-            xTensor.ReinterpretCast<half>(), xTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            this->numLastDimAligned);
-        PipeBarrier<PIPE_V>();
-        Cast(yLocal, xTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDimAligned);
-        SetFlag<HardEvent::V_MTE2>(eventVMTE2);
-        WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-        quantizeOutQue.EnQue(yLocal);
-        auto yOut = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(this->y1Gm[row_idx * this->numLastDim], yOut, tensor_localY, this->numLastDim);
-        quantizeOutQue.FreeTensor(yOut);
+        ApplyScaleOffsetAndQuantize(gmOffset, xTensor, tmpTensor, tensor_local);
     }
 
     __aicore__ inline void CopyInBetaGammaBias()
