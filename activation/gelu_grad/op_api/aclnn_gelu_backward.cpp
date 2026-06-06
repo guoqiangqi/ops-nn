@@ -106,16 +106,10 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape b
     return self;
 }
 
-static aclnnStatus ComputeGeluGradRegbase(
-    const aclTensor* gradOutputContiguous, const aclTensor* selfContiguous, const aclTensor* gradInputCasted,
-    const aclTensor* gradInput, op::DataType promoteType, aclOpExecutor* executor)
+static aclnnStatus RunGeluGradAndCopy(
+    const aclTensor* gradOutputCasted, const aclTensor* selfCasted, const aclTensor* gradInputCasted,
+    const aclTensor* gradInput, aclOpExecutor* executor)
 {
-    auto selfCasted = l0op::Cast(selfContiguous, promoteType, executor);
-    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, executor);
-    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     auto GeluBackwardResult =
         l0op::GeluGrad(gradOutputCasted, selfCasted, gradOutputCasted, gradInputCasted, executor);
     CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -126,6 +120,19 @@ static aclnnStatus ComputeGeluGradRegbase(
     auto viewCopyResult = l0op::ViewCopy(castOut, gradInput, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ComputeGeluGradRegbase(
+    const aclTensor* gradOutputContiguous, const aclTensor* selfContiguous, const aclTensor* gradInputCasted,
+    const aclTensor* gradInput, op::DataType promoteType, aclOpExecutor* executor)
+{
+    auto selfCasted = l0op::Cast(selfContiguous, promoteType, executor);
+    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, executor);
+    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return RunGeluGradAndCopy(gradOutputCasted, selfCasted, gradInputCasted, gradInput, executor);
 }
 
 static aclnnStatus ComputeGeluGradBroadcast(
@@ -144,16 +151,7 @@ static aclnnStatus ComputeGeluGradBroadcast(
     auto gradOutputCasted = l0op::Cast(gradOutputBroadcast, promoteType, executor);
     CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto GeluBackwardResult =
-        l0op::GeluGrad(gradOutputCasted, selfCasted, gradOutputCasted, gradInputCasted, executor);
-    CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto castOut = l0op::Cast(GeluBackwardResult, gradInput->GetDataType(), executor);
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyResult = l0op::ViewCopy(castOut, gradInput, executor);
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
+    return RunGeluGradAndCopy(gradOutputCasted, selfCasted, gradInputCasted, gradInput, executor);
 }
 
 aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
