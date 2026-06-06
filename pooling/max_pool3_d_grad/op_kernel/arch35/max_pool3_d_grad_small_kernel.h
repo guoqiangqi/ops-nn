@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "max_pool3d_grad_struct.h"
+#include "max_pool3_d_grad_struct.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
 using namespace AscendC;

@@ -10,9 +10,9 @@
  
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
-#include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
-#include "arch35/max_pool3d_grad_simt_kernel.h"
+#include "max_pool3_d_grad_small_kernel_impl_scatter.h"
+#include "max_pool3_d_grad_small_kernel_impl_gather.h"
+#include "max_pool3_d_grad_simt_kernel.h"
 
 constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;
@@ -21,7 +21,7 @@ using namespace AscendC;
 using namespace MaxPool3DSmallKernelNameSpace;
 
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0, uint64_t USE_INT64_INDEX = 0>
-__global__ __aicore__ void max_pool3d_grad(
+__global__ __aicore__ void max_pool3_d_grad(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {

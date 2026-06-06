@@ -52,9 +52,7 @@ public:
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "max_pool_grad")
-            .ExtendCfgInfo("opInterface.value", "max_pool_grad");
+            .DynamicShapeSupportFlag(true);
 
         this->AICore().AddConfig("ascend950", aicore_config);
     }

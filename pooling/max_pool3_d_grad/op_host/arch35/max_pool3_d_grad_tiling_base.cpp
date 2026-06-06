@@ -14,7 +14,7 @@
  */
 
 #include "error_util.h"
-#include "max_pool3d_grad_tiling.h"
+#include "max_pool3_d_grad_tiling.h"
 
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"

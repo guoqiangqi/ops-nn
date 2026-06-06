@@ -10,10 +10,10 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/max_pool_grad_struct.h"
-#include "arch35/max_pool_grad_simt.h"
-#include "arch35/max_pool_grad_nchw_big_kernel.h"
-#include "arch35/max_pool_grad_nchw_small_kernel.h"
+#include "max_pool_grad_struct.h"
+#include "max_pool_grad_simt.h"
+#include "max_pool_grad_nchw_big_kernel.h"
+#include "max_pool_grad_nchw_small_kernel.h"
 
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
