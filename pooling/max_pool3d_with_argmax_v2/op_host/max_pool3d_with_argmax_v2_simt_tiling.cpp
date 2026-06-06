@@ -204,7 +204,18 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t threads = std::min(outputDataCount, DEFAULT_THREAD_NUM);
     isThreadNum512 = tilingData_->kSizeD * tilingData_->kSizeH * tilingData_->kSizeW >= KERNEL_SIZE_THRESHOLD && outputDataCount > MAX_THREAD_NUM * coreNum;
-    if(isThreadNum512) {
+    bool isFp32NoOverlap = (dtype == ge::DataType::DT_FLOAT);
+    if (isFp32NoOverlap) {
+        int64_t noOverlapCount = 0;
+        for (int64_t dim = 0; dim < DHW_DIMS; dim++) {
+            if (inputData.stride[dim] >= inputData.kernelSize[dim]) {
+                noOverlapCount++;
+            }
+        }
+        isFp32NoOverlap = (noOverlapCount == DHW_DIMS);
+    }
+    isThreadNum512 = isThreadNum512 || isFp32NoOverlap;
+    if (isThreadNum512) {
         threads = MAX_THREAD_NUM;
     }
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
@@ -281,5 +292,5 @@ void MaxPool3DWithArgmaxV2TilingSIMT::DumpTilingInfo()
     str += " ceilMode:" + std::to_string(tilingData_->ceilMode);
     OP_LOGI(context_, "%s", str.c_str());
 }
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2TilingSIMT, 3);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2TilingSIMT, 4);
 }  // namespace optiling

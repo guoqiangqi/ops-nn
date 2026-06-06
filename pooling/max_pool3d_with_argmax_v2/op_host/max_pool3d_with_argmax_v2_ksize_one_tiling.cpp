@@ -28,7 +28,7 @@
 #include "op_host/tiling_util.h"
 
 namespace optiling {
-static constexpr int64_t KSIZE_ONE_TILING_KEY = 500001;
+static constexpr int64_t KSIZE_ONE_TILING_KEY = 700001;
 static constexpr int64_t FLOAT16_OR_BF16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
