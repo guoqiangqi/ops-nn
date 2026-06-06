@@ -44,8 +44,8 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
-        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() &&
-        !(innerDim_ == 1 && inputOuterDim_ > 10000)) {
+        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && !(innerDim_ > 30) &&
+        !(innerDim_ == 1 && inputOuterDim_ < 10000)) {
         return true;
     }
     return false;
@@ -116,7 +116,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb();
-    if (rowsNumInUB <= 8) {
+    if (rowsNumInUB <= 0) {
         OP_LOGW(context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
     }

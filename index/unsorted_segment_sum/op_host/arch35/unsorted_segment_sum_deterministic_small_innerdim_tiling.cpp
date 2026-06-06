@@ -36,7 +36,7 @@ bool UnsortedSegmentSumDetermSmallInnerDimTiling::IsCapable()
         context_->GetNodeName(), "[UnsortedSegmentSum] DetermSmallInnerDim GetDeterministic state: %u",
         context_->GetDeterministic());
     if (context_->GetDeterministic() != 1 || dataShapeSize_ == 0 || innerDim_ != 1 ||
-        inputOuterDim_ <= INPUT_OUTER_DIM_THRESHOLD ||
+        inputOuterDim_ >= INPUT_OUTER_DIM_THRESHOLD ||
         deterministicSupportType.find(dataType_) == deterministicSupportType.end()) {
         return false;
     }
