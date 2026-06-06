@@ -24,6 +24,46 @@ using namespace Ops::NN::OpTiling;
 
 struct MaskedScatterCompileInfo {};
 
+constexpr int64_t MAX_VEC_PROCESS_NUM = 64;
+constexpr int64_t TASK_ALIGN = 4096;
+
+static int64_t MaskedScatterCeilDiv(int64_t a, int64_t b)
+{
+    return (a + b - 1) / b;
+}
+
+static int64_t MaskedScatterAlignDiv(int64_t a, int64_t b)
+{
+    return MaskedScatterCeilDiv(a, b) * b;
+}
+
+static int64_t GetTaskBlockSize(int64_t numElemX, int64_t coreNum)
+{
+    int64_t blockSizeAligned = MAX_VEC_PROCESS_NUM;
+    if (coreNum != 0) {
+        int64_t blockSize = numElemX / coreNum;
+        blockSizeAligned = MaskedScatterAlignDiv(blockSize, MAX_VEC_PROCESS_NUM);
+    }
+    if (numElemX >= coreNum * TASK_ALIGN) {
+        blockSizeAligned = TASK_ALIGN;
+    }
+    if (numElemX <= MAX_VEC_PROCESS_NUM) {
+        blockSizeAligned = MAX_VEC_PROCESS_NUM;
+    }
+    return blockSizeAligned;
+}
+
+static uint32_t GetActiveBlockDim(int64_t numElemX, int64_t coreNum)
+{
+    if (numElemX <= 0) {
+        return 1;
+    }
+    int64_t taskBlockSize = GetTaskBlockSize(numElemX, coreNum);
+    int64_t taskNum = MaskedScatterCeilDiv(numElemX, taskBlockSize);
+    int64_t activeBlockDim = taskNum < coreNum ? taskNum : coreNum;
+    return static_cast<uint32_t>(activeBlockDim);
+}
+
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum)
 {
@@ -125,7 +165,7 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     tiling->numElemUpdates = numElemUpdates;
     tiling->tilingCoreNum = coreNum;
 
-    context->SetBlockDim(static_cast<uint32_t>(coreNum));
+    context->SetBlockDim(GetActiveBlockDim(numElemX, coreNum));
     return ge::GRAPH_SUCCESS;
 }
 
