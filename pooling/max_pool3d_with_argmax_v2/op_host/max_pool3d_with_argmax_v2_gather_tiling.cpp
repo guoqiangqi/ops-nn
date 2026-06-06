@@ -352,47 +352,6 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
         return false;
     }
 
-    int64_t earlyNoOverlapCount = 0;
-    for (int64_t dim = 0; dim < DHW_DIMS; dim++) {
-        if (inputData.stride[dim] >= inputData.kernelSize[dim]) {
-            earlyNoOverlapCount++;
-        }
-    }
-    bool earlyAllNonOverlap = (earlyNoOverlapCount == DHW_DIMS);
-
-    int64_t degenerateCount = 0;
-    if (inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) {
-        degenerateCount++;
-    }
-    if (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) {
-        degenerateCount++;
-    }
-    if (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]) {
-        degenerateCount++;
-    }
-    bool wDegenerate = (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]);
-    int64_t kernelVolume = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
-
-    if (inputData.inputShape[W_DIM] <= 1) {
-        return false;
-    }
-    if (degenerateCount >= NUM_TWO_THRESHOLD && earlyAllNonOverlap) {
-        return false;
-    }
-    if (degenerateCount >= 1 && !wDegenerate && kernelVolume > BIG_KERNEL_DEGENERATE_THRESHOLD) {
-        if (dtype == ge::DataType::DT_FLOAT ||
-            (degenerateCount >= NUM_TWO_THRESHOLD && earlyNoOverlapCount <= 1)) {
-            return false;
-        }
-    }
-
-    InitializationVars();
-
-    int64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
-    int64_t conversionCost = baseData_.indexBytes / baseData_.inputBytes;
-    int64_t padPenalty = (inputData.ceilMode && baseData_.isPad == 1) ? PADDING_THRESHOLD : 1;
-    int64_t effectiveCost = conversionCost * padPenalty;
-
     int64_t noOverlapCount = 0;
     int64_t strictNoOverlap = 0;
     for (int64_t dim = 0; dim < DHW_DIMS; dim++) {
@@ -405,23 +364,53 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     }
     bool allNonOverlap = (noOverlapCount == DHW_DIMS);
 
-    int64_t smallKernelThreshold =
-        (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 : SMALL_KERNEL_THRESHOLD_FP32;
+    int64_t degenerateCount = 0;
+    if (inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) {
+        degenerateCount++;
+    }
+    if (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) {
+        degenerateCount++;
+    }
+    if (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]) {
+        degenerateCount++;
+    }
+    bool wDegenerate = (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]);
+    int64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+
+    if (inputData.inputShape[W_DIM] <= 1) {
+        return false;
+    }
+    if (degenerateCount >= NUM_TWO_THRESHOLD && allNonOverlap) {
+        return false;
+    }
+    if (degenerateCount >= 1 && !wDegenerate && kernelElements > BIG_KERNEL_DEGENERATE_THRESHOLD) {
+        if (dtype == ge::DataType::DT_FLOAT ||
+            (degenerateCount >= NUM_TWO_THRESHOLD && noOverlapCount <= 1)) {
+            return false;
+        }
+    }
+
+    InitializationVars();
+
+    int64_t conversionCost = baseData_.indexBytes / baseData_.inputBytes;
+    int64_t padPenalty = (inputData.ceilMode && baseData_.isPad == 1) ? PADDING_THRESHOLD : 1;
+    int64_t effectiveCost = conversionCost * padPenalty;
+    bool isFp16OrBf16 = (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE);
+
+    int64_t smallKernelThreshold = isFp16OrBf16 ? SMALL_KERNEL_THRESHOLD_FP16 : SMALL_KERNEL_THRESHOLD_FP32;
     bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
     bool sparseKernel = false;
-    if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
-        sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
+
+    int64_t sparseLimit = (!allNonOverlap && isFp16OrBf16 && degenerateCount == 0) ?
+                          OVERLAP_SPARSE_LIMIT : KERNEL_ELEMENTS_LIMIT;
+    if (isFp16OrBf16) {
+        sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < sparseLimit);
     } else {
         sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
     }
-    bool skipSmallKernelCheck = allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE);
-    if ((smallKernel || sparseKernel) && !skipSmallKernelCheck) {
-        return false;
-    }
 
-    if (!allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) &&
-        kernelElements < OVERLAP_SPARSE_LIMIT && strictNoOverlap >= NUM_TWO_THRESHOLD &&
-        degenerateCount == 0) {
+    bool skipSmallKernelCheck = allNonOverlap && isFp16OrBf16 && (strictNoOverlap < DHW_DIMS);
+    if ((smallKernel || sparseKernel) && !skipSmallKernelCheck) {
         return false;
     }
 
