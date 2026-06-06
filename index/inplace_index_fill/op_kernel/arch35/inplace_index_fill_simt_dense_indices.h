@@ -157,6 +157,16 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
     // 执行 Sort+Unique：返回去重后的唯一元素个数
     uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
 
+    // ===== DEBUG: 去重路径关键节点 =====
+    // 200: 排序结果（含前后哨兵区，确认 RadixSort 对负索引的排序顺序及边界元素）
+    DumpTensor(sortedOut, 200, 64);
+    // 210: 去重后的位置索引列表（uniqueIndicesAddr）
+    DumpTensor(uniqueIndicesOut, 210, 64);
+    // 220: uniqueNum 计数 与 本块 length
+    AscendC::printf("[NPU-220] block=%d uniqueNum=%u length=%ld\n",
+                    static_cast<int32_t>(blockIdx_), uniqueNum, length);
+    // ===== END DEBUG =====
+
     COM_T n = static_cast<COM_T>(tilingData_->n);
     // sortedOut 的实际数据起始地址需要跳过前哨兵区
     __local_mem__ INDEX_TYPE* actualSortOut =
