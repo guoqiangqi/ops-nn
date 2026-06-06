@@ -28,7 +28,8 @@ using namespace AscendC;
 constexpr int64_t BYTES_PER_BLOCK = 32;
 constexpr int64_t MAX_VEC_PROCESS_NUM = 64;
 constexpr int64_t TASK_ALIGN = 4096;
-constexpr int64_t COUNT_REDUCE_LEN = TASK_ALIGN * 2;
+constexpr int64_t COUNT_TASK_ALIGN = TASK_ALIGN * 2;
+constexpr int64_t COUNT_REDUCE_LEN = COUNT_TASK_ALIGN * 8;
 constexpr uint32_t GATHER_MASK_SRC0_REPEAT_STRIDE = 8;
 
 constexpr int64_t DTYPE_BYTES_FLOAT16 = 2;
@@ -62,9 +63,11 @@ private:
     __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b);
     __aicore__ inline int64_t AlignDiv(int64_t a, int64_t b);
     __aicore__ inline int64_t GetTaskBlockSize();
+    __aicore__ inline int64_t GetCountTaskAlign();
+    __aicore__ inline int64_t GetCountReduceLen();
     __aicore__ inline int64_t CalcUpdatesStart(int64_t numElemMask);
     __aicore__ inline int64_t CountMaskNonZero(AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen,
-        int64_t alignedLen);
+        int64_t countTaskAlign);
     __aicore__ inline int64_t Compute(int64_t inputOffset, int64_t updatesStart);
     __aicore__ inline int64_t GetDtypeBytesSize();
 
@@ -162,20 +165,19 @@ __aicore__ inline void MaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask, GM_AD
     pipe_.InitBuffer(yBuf_, TASK_ALIGN * dtypeBytesSize_);
     pipe_.InitBuffer(updatesBuf_, TASK_ALIGN * dtypeBytesSize_);
     pipe_.InitBuffer(boolBuf_, COUNT_REDUCE_LEN * DTYPE_BYTES_BOOL);
-    pipe_.InitBuffer(fp16Buf_, TASK_ALIGN * DTYPE_BYTES_FLOAT16);
-    pipe_.InitBuffer(fp32Buf_, TASK_ALIGN * DTYPE_BYTES_FLOAT32);
-    pipe_.InitBuffer(sumBuf_, TASK_ALIGN * DTYPE_BYTES_FLOAT32);
+    pipe_.InitBuffer(fp16Buf_, COUNT_TASK_ALIGN * DTYPE_BYTES_FLOAT16);
+    pipe_.InitBuffer(fp32Buf_, COUNT_TASK_ALIGN * DTYPE_BYTES_FLOAT32);
+    pipe_.InitBuffer(sumBuf_, COUNT_TASK_ALIGN * DTYPE_BYTES_FLOAT32);
 }
 
 template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
-    AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen, int64_t alignedLen)
+    AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen, int64_t countTaskAlign)
 {
-    (void)alignedLen;
     int64_t sumCount = 0;
     int64_t chunkOffset = 0;
     while (chunkOffset < dataLen) {
-        int64_t chunkLen = TASK_ALIGN;
+        int64_t chunkLen = countTaskAlign;
         if (chunkOffset + chunkLen > dataLen) {
             chunkLen = dataLen - chunkOffset;
         }
@@ -216,12 +218,55 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
 }
 
 template <typename DTYPE>
+__aicore__ inline int64_t MaskedScatter<DTYPE>::GetCountTaskAlign()
+{
+    if constexpr (IsSameType<DTYPE, int32_t>::value) {
+        if (numElemX_ > 100000) {
+            return COUNT_TASK_ALIGN;
+        }
+    }
+    if constexpr (IsSameType<DTYPE, uint8_t>::value) {
+        if (numElemX_ > 20000 && numElemX_ <= 100000) {
+            return COUNT_TASK_ALIGN;
+        }
+    }
+    if constexpr (IsSameType<DTYPE, int16_t>::value) {
+        if (numElemX_ > 100000) {
+            return COUNT_TASK_ALIGN;
+        }
+    }
+    if constexpr (IsSameType<DTYPE, int8_t>::value) {
+        if (numElemX_ > 100000 && numElemX_ <= 500000) {
+            return COUNT_TASK_ALIGN;
+        }
+    }
+    if constexpr (IsSameType<DTYPE, float>::value) {
+        if (numElemX_ > 80000 && numElemX_ <= 200000) {
+            return COUNT_TASK_ALIGN;
+        }
+    }
+    if (dtypeBytesSize_ == DTYPE_BYTES_FLOAT16 && numElemX_ > 20000 && numElemX_ <= 100000) {
+        return COUNT_TASK_ALIGN;
+    }
+    return TASK_ALIGN;
+}
+
+template <typename DTYPE>
+__aicore__ inline int64_t MaskedScatter<DTYPE>::GetCountReduceLen()
+{
+    if (GetCountTaskAlign() == TASK_ALIGN) {
+        return TASK_ALIGN * 2;
+    }
+    return COUNT_REDUCE_LEN;
+}
+
+template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElemMask)
 {
     int64_t sumCount = 0;
 
-    int64_t dataMoveLength = COUNT_REDUCE_LEN;
-    if (numElemMask < COUNT_REDUCE_LEN && numElemMask > 0) {
+    int64_t dataMoveLength = GetCountReduceLen();
+    if (numElemMask < dataMoveLength && numElemMask > 0) {
         dataMoveLength = numElemMask;
     }
     int64_t iters = CeilDiv(numElemMask, dataMoveLength);
@@ -247,8 +292,7 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElem
         SetFlag<HardEvent::MTE2_V>(eventMte2V);
         WaitFlag<HardEvent::MTE2_V>(eventMte2V);
 
-        int64_t alignedDataLen = curBurst * BYTES_PER_BLOCK / DTYPE_BYTES_BOOL;
-        sumCount += CountMaskNonZero(maskUb, curDataLen, alignedDataLen);
+        sumCount += CountMaskNonZero(maskUb, curDataLen, GetCountTaskAlign());
     }
 
     return sumCount;
