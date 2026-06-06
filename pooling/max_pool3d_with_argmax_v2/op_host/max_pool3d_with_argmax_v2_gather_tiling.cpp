@@ -434,7 +434,11 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
                         1 :
                         Ops::Base::CeilDiv(baseData_.wStride, baseData_.wKernel);
 
-    return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);
+    int64_t totalRate = MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate;
+    if (kernelElements >= KERNEL_ELEMENTS_LIMIT) {
+        totalRate = std::min(totalRate, static_cast<int64_t>(MIN_OUTPUT_THRESHOLD));
+    }
+    return splitData_.totalBufferSize <= baseData_.availableUb / totalRate;
 }
 
 uint64_t MaxPool3DWithArgmaxV2GatherTiling::GetTilingKey() const
