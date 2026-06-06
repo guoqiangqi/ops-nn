@@ -140,9 +140,9 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 
 #define BMMV3_IMPL_VECTOR_CLASS(templateClass)                                                                        \
     do {                                                                                                              \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false, LayoutMode::NORMAL>;             \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false, LayoutMode::NORMAL>;             \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;               \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, float, false, LayoutMode::NORMAL>;             \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, float, false, LayoutMode::NORMAL>;             \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, float, false, LayoutMode::NORMAL>;               \
         TPipe pipe;                                                                                                   \
         templateClass<aType, bType, cType> op;                                                                        \
         op.Init(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, &tilingData, &pipe);                                   \
