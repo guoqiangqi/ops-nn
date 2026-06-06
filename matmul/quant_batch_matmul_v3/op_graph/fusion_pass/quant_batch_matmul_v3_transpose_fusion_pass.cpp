@@ -610,4 +610,7 @@ Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPa
         isDynamic_, passContext);
 }
 
+REG_FUSION_PASS(QuantBatchMatmulV3TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(QuantBatchMatmulV3TransposeLimitFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+
 } // namespace ops
