@@ -68,7 +68,6 @@ struct BatchNormInferTilingDataForUt {
     int64_t tileBlockB1Len;
     int64_t tileBlockB1Tail;
     int64_t tileBlockAPaddingNum;
-    int64_t smallAB1Mode;
     float epsilon;
 };
 
@@ -420,7 +419,6 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_ncdhw_small_ab1_b0_boundary)
     EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len - 1);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
-    EXPECT_EQ(tilingData.smallAB1Mode, 0);
 
     gert::StorageShape b0BoundaryShape = {{minSmallAB1B0Len, 3, 1, 1, 2}, {minSmallAB1B0Len, 3, 1, 1, 2}};
     RunBatchNormInferTilingForTest(b0BoundaryShape, ge::FORMAT_NCDHW, 3, 940000, &tilingData);
@@ -429,7 +427,6 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_ncdhw_small_ab1_b0_boundary)
     EXPECT_EQ(tilingData.totalB1Len, 2);
     EXPECT_EQ(tilingData.b0Outer, 1);
     EXPECT_EQ(tilingData.tileBlockB0Len, minSmallAB1B0Len);
-    EXPECT_EQ(tilingData.smallAB1Mode, 1);
 }
 
 TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nchw_fp16_vector32_aligned_ub_arch35_test_0)

@@ -243,7 +243,7 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    isSmallLastChannel = fusedALen > 0 && fusedALen <= MAX_SMALL_A && fusedBLen >= MIN_SMALL_A_B_LEN;
+    isSmallLastChannel = fusedALen > 0 && fusedALen <= MAX_SMALL_A && fusedBLen > MIN_SMALL_A_B_LEN;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -327,7 +327,7 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 
     int64_t baseAOuter = GetBaseTilingAOuter();
     int64_t maxContinuousAOuter = dataType == ge::DT_FLOAT ? MAX_CONTINUOUS_A_OUTER : MAX_CONTINUOUS_A_OUTER_FP16;
-    isContinuousLastChannel = fusedALen > MIN_CONTINUOUS_A_LEN && fusedBLen >= MIN_SMALL_A_B_LEN && baseAOuter > 1 &&
+    isContinuousLastChannel = fusedALen > MIN_CONTINUOUS_A_LEN && fusedBLen > MIN_SMALL_A_B_LEN && baseAOuter > 1 &&
                               baseAOuter <= maxContinuousAOuter;
     if (isContinuousLastChannel) {
         int64_t paramAlignLen = alignUp(fusedALen, static_cast<int64_t>(vlFp32));

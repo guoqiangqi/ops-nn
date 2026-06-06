@@ -95,6 +95,13 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
         op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
                 &pipe);
         op.Process();
+    } else if (TILING_KEY_IS(TILINGKEY_INFER)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormInferTilingData, tiling_data_in, tiling);
+        const BatchNormInferTilingData* __restrict tilingData = &tiling_data_in;
+        BatchNormInfer<DTYPE_X, DTYPE_SCALE> op(tilingData);
+        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
+                &pipe);
+        op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_INFER_LAST_CHANNEL_SMALL_A)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormInferLastChannelTilingData, tiling_data_in, tiling);
         const BatchNormInferLastChannelTilingData* __restrict tilingData = &tiling_data_in;
@@ -106,13 +113,6 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
         GET_TILING_DATA_WITH_STRUCT(BatchNormInferLastChannelTilingData, tiling_data_in, tiling);
         const BatchNormInferLastChannelTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormInferLastChannelContinuousA<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE> op(tilingData);
-        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
-                &pipe);
-        op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_INFER)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchNormInferTilingData, tiling_data_in, tiling);
-        const BatchNormInferTilingData* __restrict tilingData = &tiling_data_in;
-        BatchNormInfer<DTYPE_X, DTYPE_SCALE> op(tilingData);
         op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
                 &pipe);
         op.Process();

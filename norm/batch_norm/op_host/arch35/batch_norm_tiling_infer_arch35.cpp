@@ -81,7 +81,6 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
     }
     // 切分A、B基本块， （B0,A,B1） -- >(b0Outer*aOuter*b1Outer, B0inner*Ainner*B1innerA(TileBase))
     int64_t aInner = 1;
-    int64_t smallAB1Mode = 0;
     int64_t b1Inner = 1;
     int64_t b1Outer = 1;
     int64_t b0Inner = 1;
@@ -92,8 +91,7 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
                                MIN_SMALL_AB1_B0_CORE_FACTOR;
 
     if (fusedALen_ > 0 && fusedB1Len_ > 0 && fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT &&
-        fusedB0Len_ >= minSmallAB1B0Len) {
-        smallAB1Mode = 1;
+        fusedB0Len_ > minSmallAB1B0Len) {
         isSmallAB1Mode_ = true;
         aInner = fusedALen_;
         b1Inner = 1;
@@ -164,7 +162,7 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
 
     int64_t tileBlockB0Tail = fusedB0Len_ - b0Inner * (b0Outer - 1);
     int64_t tileBlockATail = fusedALen_ - aInner * (aOuter - 1);
-    int64_t tileBlockB1Len = smallAB1Mode == 1 ? fusedB1Len_ : b1Inner * aTileBase_;
+    int64_t tileBlockB1Len = isSmallAB1Mode_ ? fusedB1Len_ : b1Inner * aTileBase_;
     int64_t tileBlockB1Tail = fusedB1Len_ - tileBlockB1Len * (b1Outer - 1);
 
     tilingData_.set_totalTiles(totalTiles);
@@ -183,7 +181,6 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
     tilingData_.set_tileBlockB1Len(tileBlockB1Len);
     tilingData_.set_tileBlockB1Tail(tileBlockB1Tail);
     tilingData_.set_tileBlockAPaddingNum(0);
-    tilingData_.set_smallAB1Mode(smallAB1Mode);
     tilingData_.set_epsilon(epsilon_);
 
     return ge::GRAPH_SUCCESS;
