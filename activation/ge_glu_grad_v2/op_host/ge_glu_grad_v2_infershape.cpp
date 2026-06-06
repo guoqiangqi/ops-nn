@@ -86,10 +86,12 @@ static ge::graphStatus CheckDimValuesConsistency(const gert::Shape* x_shape, con
         }
         if (split_dim == static_cast<int64_t>(i)) {
             auto status = CheckSplitDimValues(dim_value_x, dim_value_dy, dim_value_gelu);
-            OP_CHECK_IF(status != GRAPH_SUCCESS, return GRAPH_FAILED);
+            OP_CHECK_IF(status != GRAPH_SUCCESS,
+                OP_LOGE("GEGLUGRADV2", "CheckSplitDimValues failed at dim %zu.", i), return GRAPH_FAILED);
         } else {
             auto status = CheckNonSplitDimValues(dim_value_x, dim_value_dy, dim_value_gelu);
-            OP_CHECK_IF(status != GRAPH_SUCCESS, return GRAPH_FAILED);
+            OP_CHECK_IF(status != GRAPH_SUCCESS,
+                OP_LOGE("GEGLUGRADV2", "CheckNonSplitDimValues failed at dim %zu.", i), return GRAPH_FAILED);
         }
     }
     return GRAPH_SUCCESS;
@@ -138,7 +140,8 @@ static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context
         return GRAPH_FAILED);
 
     auto status = CheckDimValuesConsistency(x_shape, dy_shape, gelu_shape, split_dim);
-    OP_CHECK_IF(status != GRAPH_SUCCESS, return GRAPH_FAILED);
+    OP_CHECK_IF(status != GRAPH_SUCCESS,
+        OP_LOGE("GEGLUGRADV2", "CheckDimValuesConsistency failed."), return GRAPH_FAILED);
 
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }
