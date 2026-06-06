@@ -1759,7 +1759,6 @@ HPTG5@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/foreach/foreach_div_scalar_list/op_host/foreach_div_scalar_list_def.cpp
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_def.cpp
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_infershape.cpp
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_tiling.cpp
