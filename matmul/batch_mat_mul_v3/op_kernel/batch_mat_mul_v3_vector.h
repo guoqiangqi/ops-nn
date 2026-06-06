@@ -48,6 +48,7 @@ public:
     LocalTensor<B_T> bUb;
     LocalTensor<C_T> mulUb;
     LocalTensor<C_T> cUb;
+    LocalTensor<C_T> sharedTmpUb;
     DataCopyPadParams padParams{false, 0, 0, 0};
     int32_t totalKernelSize;
     int32_t dataEachBlock = 8;
@@ -120,6 +121,7 @@ private:
         bUb = bBuf.Get<B_T>();
         mulUb = mulBuf.Get<C_T>();
         cUb = cBuf.Get<C_T>();
+        sharedTmpUb = sharedTmpBuf.Get<C_T>();
         DataCopyParams copyParamsUb{1, (uint16_t)(tensorSize * dimSizeLast * sizeof(A_T)), 0, 0};
         DataCopyParams copyParamsC{1, (uint16_t)(tensorSize * sizeof(C_T)), 0, 0};
         DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsUb, padParams);
@@ -133,7 +135,7 @@ private:
         PipeBarrier<PIPE_ALL>();
         Mul(mulUb, aUb, bUb, tensorSize * dimSizeLast);
         PipeBarrier<PIPE_ALL>();
-        ReduceSum(cUb, mulUb, sharedTmpBuf, dimSizeLast);
+        ReduceSum(cUb, mulUb, sharedTmpUb, dimSizeLast);
         PipeBarrier<PIPE_ALL>();
         DataCopyPad(cGm[address], cUb, copyParamsC);
         PipeBarrier<PIPE_ALL>();
