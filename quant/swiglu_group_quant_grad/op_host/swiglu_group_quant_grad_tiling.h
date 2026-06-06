@@ -56,6 +56,9 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuantGrad, SwigluGroupQuantGradTilingData)
 
+struct CoreCompileInfo {
+};
+
 struct SwigluGroupQuantGradCompileInfo {
     uint32_t totalCore = 1;
     uint32_t ubSize = 0;

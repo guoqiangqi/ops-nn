@@ -10,7 +10,8 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclTensor, AclIntArray
 
 
-def generate_group_index(G, max_tokens):
+def generate_group_index(G, max_tokens, device):
+    np.random.seed(G + max_tokens)
     tokens_list = []
     remaining = max_tokens
     for i in range(G - 1):
@@ -18,12 +19,13 @@ def generate_group_index(G, max_tokens):
         val = np.random.randint(1, max_val + 1)
         tokens_list.append(val)
         remaining -= val
-    tokens_list.append(max(1, remaining))
+    # tokens_list.append(max(1, remaining))
+    tokens_list.append(np.random.randint(1, remaining))
     total = sum(tokens_list)
     if total > max_tokens:
         diff = total - max_tokens
         tokens_list[-1] -= diff
-    group_index = torch.tensor(tokens_list, dtype=torch.int64)
+    group_index = torch.tensor(tokens_list, dtype=torch.int64).to(device)
     return group_index
 
 
@@ -115,6 +117,7 @@ def swiglu_group_quant_backward(
 @register("function_aclnnSwigluGroupQuantGrad")
 class AclnnSwigluGroupQuantGradGoldenExecutor(BaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        # print("Enter function_aclnnSwigluGroupQuantGrad init_by_input_data \n")
         group_index = input_data.kwargs.get("group_index", None)
         if group_index is not None:
             G = group_index.shape[0]
@@ -125,9 +128,11 @@ class AclnnSwigluGroupQuantGradGoldenExecutor(BaseApi):
                 )
             else:
                 max_tokens = input_data.kwargs["grad_y"].shape[0]
-            input_data.kwargs["group_index"] = generate_group_index(G, max_tokens)
+            device = input_data.kwargs["grad_y"].device
+            input_data.kwargs["group_index"] = generate_group_index(G, max_tokens, device)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+        # print("Enter function_aclnnSwigluGroupQuantGrad call \n")
         grad_y = input_data.kwargs["grad_y"]
         x = input_data.kwargs["x"]
         weight = input_data.kwargs.get("weight", None)
@@ -144,12 +149,25 @@ class AclnnSwigluGroupQuantGradGoldenExecutor(BaseApi):
             clamp_limit=clamp_limit,
         )
 
+        # print(f"grad_y shape {grad_y.shape}")
+        # print(f"x shape {x.shape}")
+        # print(f"weight shape {None if weight is None else weight.shape}")
+        # print(f"y_origin shape {None if y_origin is None else y_origin.shape}")
+        # print(f"group_index shape {None if group_index is None else group_index.shape}")
+        # print(f"group_index value {None if group_index is None else group_index}")
+        # print(f"group_index value sum {None if group_index is None else group_index.sum()}")
+        # print(f"clamp_limit value {clamp_limit}")
+
+        # print(f"grad_x shape {grad_x.shape}")
+        # print(f"grad_weight shape {grad_weight.shape}")
+
         return grad_x, grad_weight
 
 
 @register("aclnnfunction_aclnnSwigluGroupQuantGrad")
 class AclnnSwigluGroupQuantGradExecutor(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        # print("Enter aclnnfunction_aclnnSwigluGroupQuantGrad init_by_input_data. \n")
         group_index = input_data.kwargs.get("group_index", None)
         if group_index is not None:
             G = group_index.shape[0]
@@ -160,7 +178,8 @@ class AclnnSwigluGroupQuantGradExecutor(AclnnBaseApi):
                 )
             else:
                 max_tokens = input_data.kwargs["grad_y"].shape[0]
-            input_data.kwargs["group_index"] = generate_group_index(G, max_tokens)
+            device = input_data.kwargs["grad_y"].device
+            input_data.kwargs["group_index"] = generate_group_index(G, max_tokens, device)
 
         input_args, output_packages = super().init_by_input_data(input_data)
 
@@ -171,6 +190,18 @@ class AclnnSwigluGroupQuantGradExecutor(AclnnBaseApi):
         AclTensorPtr = ctypes.POINTER(AclTensor)
         null_void_ptr = ctypes.c_void_p(None)
         null_tensor_ptr = ctypes.cast(null_void_ptr, AclTensorPtr)
+
+        # grad_y = input_data.kwargs["grad_y"]
+        # x = input_data.kwargs["x"]
+        # clamp_limit = input_data.kwargs.get("clamp_limit", 0.0)
+        # print(f"grad_y shape {grad_y.shape}")
+        # print(f"x shape {x.shape}")
+        # print(f"weight shape {None if weight is None else weight.shape}")
+        # print(f"y_origin shape {None if y_origin is None else y_origin.shape}")
+        # print(f"group_index shape {None if group_index is None else group_index.shape}")
+        # print(f"group_index value {None if group_index is None else group_index}")
+        # print(f"group_index value sum {None if group_index is None else group_index.sum()}")
+        # print(f"clamp_limit value {clamp_limit}")
 
         if weight is None:
             input_args[2] = null_tensor_ptr

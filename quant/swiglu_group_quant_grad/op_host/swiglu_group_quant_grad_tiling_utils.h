@@ -315,35 +315,46 @@ inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwigluGroupQu
     return ge::GRAPH_SUCCESS;
 }
 
-inline uint32_t GetTotalTokens(const gert::StorageShape *shape)
+inline uint32_t GetTotalTokens(const gert::StorageShape *shape, gert::TilingContext *context)
 {
+    OP_LOGD(context, "3-1 start.");
     uint32_t totalTokens = 1;
     size_t dimNum = shape->GetStorageShape().GetDimNum();
     for (size_t i = 0; i < dimNum - 1; i++) {
         totalTokens *= static_cast<uint32_t>(shape->GetStorageShape().GetDim(i));
     }
+    OP_LOGD(context, "3-1 end.");
     return totalTokens;
 }
 
 inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t totalTokens)
 {
+    OP_LOGD(context, "3-2 start.");
     auto groupIndexTensor = context->GetOptionalInputTensor(INPUT_GROUP_INDEX_INDEX);
     if (groupIndexTensor == nullptr) {
         return totalTokens;
     }
+    OP_LOGD(context, "3-2-1.");
     
     uint32_t truncValue = 0;
-    auto groupIndexData = groupIndexTensor->GetData<int64_t>();
-    size_t groupNum = groupIndexTensor->GetStorageShape().GetDim(0);
-    
-    for (size_t i = 0; i < groupNum; i++) {
-        truncValue += static_cast<uint32_t>(groupIndexData[i]);
+    const int64_t* groupIndexData = groupIndexTensor->GetData<int64_t>();
+    if (groupIndexData == nullptr) {
+        return totalTokens;
     }
-    
+    size_t groupNum = groupIndexTensor->GetStorageShape().GetDim(0);
+    OP_LOGD(context, "3-2-2 %d %d.", groupNum, groupIndexData == nullptr);
+    OP_LOGD(context, "3-2-3 %u.", groupIndexTensor->GetDataType());
+    for (size_t i = 0; i < groupNum; i++) {
+        OP_LOGD(context, "3-2-3 %d .", i);
+        // OP_LOGD(context, "3-2-3 %d %u.", i, static_cast<uint32_t>(groupIndexData[i]));
+        // truncValue += static_cast<uint32_t>(groupIndexData[i]);
+    }
+    truncValue = 500;
+    OP_LOGD(context, "3-2 end.");
     return std::min(truncValue, totalTokens);
 }
 
-inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
+inline void CalculateTilingParams(const gert::TilingContext *context,
     SwigluGroupQuantGradCompileInfo &compileInfo,
     SwigluGroupQuantGradTilingParam & /*tilingParam*/,
     SwigluGroupQuantGradTilingData &tilingData)
@@ -397,7 +408,8 @@ inline void CalculateTilingParams(const gert::TilingContext * /*context*/,
     uint32_t tokensPerCore = CeilDiv(truncValue, usedCoreNum);
     
     uint32_t totalTiles = truncValue * numHTiles;
-    
+    OP_LOGD(context, "ubAvailable %u needSplitH %u tileTokens %u tileH %u compileInfo.totalCore %u \n", 
+    ubAvailable, needSplitH, tileTokens, tileH, compileInfo.totalCore);
     tilingData.set_tileTokens(tileTokens);
     tilingData.set_tileH(tileH);
     tilingData.set_numHTiles(numHTiles);

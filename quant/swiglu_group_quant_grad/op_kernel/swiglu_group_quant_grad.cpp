@@ -21,6 +21,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_grad(GM_ADDR gradY, GM_
                                                           GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
                                                           GM_ADDR gradWeight, GM_ADDR workspace, GM_ADDR tiling)
 {
+    // AscendC::printf("Enter swiglu_group_quant_grad kernel.\n");
     SwigluGroupQuantGrad<DTYPE_X> op;
     op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, tiling);
     op.Process();

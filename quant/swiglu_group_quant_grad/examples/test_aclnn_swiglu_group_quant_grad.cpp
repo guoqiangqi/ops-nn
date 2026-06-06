@@ -217,7 +217,7 @@ int main() {
 
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
-  aclrtFinalize();
+  aclFinalize();
 
   return 0;
 }
