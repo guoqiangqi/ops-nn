@@ -57,15 +57,14 @@
          this->Attr("include_batch_in_index").AttrType(OPTIONAL).Bool(false);
          this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
  
-         OpAICoreConfig aiCoreConfig;
-         aiCoreConfig.DynamicCompileStaticFlag(true)
-             .DynamicFormatFlag(false)
-             .DynamicRankSupportFlag(true)
-             .DynamicShapeSupportFlag(true)
-             .NeedCheckSupportFlag(false)
-             .PrecisionReduceFlag(true)
-             .ExtendCfgInfo("opInterface.value", "max_pool_grad_with_argmax")
-             .ExtendCfgInfo("opFile.value", "max_pool_grad_with_argmax");
+OpAICoreConfig aiCoreConfig;
+          aiCoreConfig.DynamicCompileStaticFlag(true)
+              .DynamicFormatFlag(false)
+              .DynamicRankSupportFlag(true)
+              .DynamicShapeSupportFlag(true)
+              .NeedCheckSupportFlag(false)
+              .PrecisionReduceFlag(true)
+              .ExtendCfgInfo("opFile.value", "max_pool_grad_with_argmax_apt");
          this->AICore().AddConfig("ascend950", aiCoreConfig);
      }
  };
