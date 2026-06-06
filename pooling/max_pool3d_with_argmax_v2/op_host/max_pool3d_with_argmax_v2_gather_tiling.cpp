@@ -49,6 +49,8 @@ static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP32 = 3;
 static constexpr int64_t NUM_TWO_THRESHOLD = 2;
 static constexpr int64_t PADDING_THRESHOLD = 2;
 static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
+static constexpr int64_t BIG_KERNEL_DEGENERATE_THRESHOLD = 256;
+static constexpr int64_t OVERLAP_SPARSE_LIMIT = 64;
 static constexpr uint64_t NUM_TEN = 10;
 
 static constexpr int64_t NCDHW_DIMS = 5;
@@ -325,16 +327,16 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
     int64_t gmPlaneSize = baseData_.dInput * baseData_.hInput * baseData_.wInput;
     bool isFloat32 = (baseData_.inputBytes == FLOAT32_SIZE);
-    calIndexType_ = isFloat32 ? 0 : 1; // 0=int32, 1=int16
+    calIndexType_ = isFloat32 ? 0 : 1;
 
     if (calIndexType_ == 1 && gmPlaneSize > INT16_INDEX_MAX && gmPlaneSize <= INT32_INDEX_MAX) {
-        calIndexType_ = 0; // int16 insufficient, upgrade to int32
+        calIndexType_ = 0;
     } else if (calIndexType_ == 1 && gmPlaneSize > INT32_INDEX_MAX) {
         calIndexType_ = 2;
     }
 
     if (calIndexType_ == 0 && gmPlaneSize > INT32_INDEX_MAX) {
-        calIndexType_ = 2; // int32 insufficient, upgrade to int64
+        calIndexType_ = 2;
     }
 }
 
@@ -350,8 +352,14 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
         return false;
     }
 
-    // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
-    // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
+    int64_t earlyNoOverlapCount = 0;
+    for (int64_t dim = 0; dim < DHW_DIMS; dim++) {
+        if (inputData.stride[dim] >= inputData.kernelSize[dim]) {
+            earlyNoOverlapCount++;
+        }
+    }
+    bool earlyAllNonOverlap = (earlyNoOverlapCount == DHW_DIMS);
+
     int64_t degenerateCount = 0;
     if (inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) {
         degenerateCount++;
@@ -362,8 +370,20 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     if (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]) {
         degenerateCount++;
     }
-    if (degenerateCount >= NUM_TWO_THRESHOLD || inputData.inputShape[W_DIM] <= 1) {
+    bool wDegenerate = (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM]);
+    int64_t kernelVolume = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+
+    if (inputData.inputShape[W_DIM] <= 1) {
         return false;
+    }
+    if (degenerateCount >= NUM_TWO_THRESHOLD && earlyAllNonOverlap) {
+        return false;
+    }
+    if (degenerateCount >= 1 && !wDegenerate && kernelVolume > BIG_KERNEL_DEGENERATE_THRESHOLD) {
+        if (dtype == ge::DataType::DT_FLOAT ||
+            (degenerateCount >= NUM_TWO_THRESHOLD && earlyNoOverlapCount <= 1)) {
+            return false;
+        }
     }
 
     InitializationVars();
@@ -383,21 +403,25 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
             strictNoOverlap++;
         }
     }
+    bool allNonOverlap = (noOverlapCount == DHW_DIMS);
 
     int64_t smallKernelThreshold =
         (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 : SMALL_KERNEL_THRESHOLD_FP32;
     bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
-
     bool sparseKernel = false;
     if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
         sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
     } else {
         sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
     }
-    bool allNonOverlap = (noOverlapCount == DHW_DIMS);
-    bool skipSmallKernelCheck =
-        allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) && (kernelElements >= KERNEL_ELEMENTS_LIMIT);
+    bool skipSmallKernelCheck = allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE);
     if ((smallKernel || sparseKernel) && !skipSmallKernelCheck) {
+        return false;
+    }
+
+    if (!allNonOverlap && (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) &&
+        kernelElements < OVERLAP_SPARSE_LIMIT && strictNoOverlap >= NUM_TWO_THRESHOLD &&
+        degenerateCount == 0) {
         return false;
     }
 
@@ -481,7 +505,6 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        // V121
         if (inputElementCount > INT16_INDEX_MAX) {
             return false;
         }
