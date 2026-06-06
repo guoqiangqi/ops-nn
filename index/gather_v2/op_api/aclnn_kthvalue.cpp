@@ -140,6 +140,7 @@ static DataType GetSortIndicesType(const aclTensor *self) {
 }
 
 static bool CanKthValueNonLastAxisDirectly(const aclTensor *self, int64_t positiveDim) {
+  // Direct non-last-axis KthValue relies on the RegBase kernel support added for small axes.
   if (!Ops::NN::AclnnUtil::IsRegbase()) {
     return false;
   }
@@ -186,6 +187,8 @@ static bool CanKthValueNonLastAxisDirectly(const aclTensor *self, int64_t positi
   int64_t blockBytes = GetCurrentPlatformInfo().GetBlockSize();
   constexpr int64_t kSmallRowLargeOuterThreshold = 1024;
   int64_t blockElems = (blockBytes + dtypeSize - 1) / dtypeSize;
+  // If each GM row copy is smaller than one block, no-transpose pays heavy per-row padding/gather overhead.
+  // With many outer slices, that fixed cost can dominate the transpose traffic saved by the new path.
   if (innerSize < blockElems && outerSize >= kSmallRowLargeOuterThreshold) {
     return false;
   }
@@ -234,10 +237,12 @@ static aclIntArray *GetDimTransposeArray(int64_t dimNum, int64_t positiveDim,
 
 static std::tuple<const aclTensor*, const aclTensor*> DirectKthvalueCalculate(const aclTensor *x,
     int64_t k, int64_t dimNum, int64_t positiveDim, int64_t lastDim, aclOpExecutor *executor) {
+  // Use L0 KthValue directly for last-axis cases and for supported small non-last axes.
   if (positiveDim == lastDim || CanKthValueNonLastAxisDirectly(x, positiveDim)) {
     return l0op::KthValue(x, positiveDim, k, executor);
   }
 
+  // Otherwise keep the old layout strategy: move the target axis to the end, compute, then restore.
   aclIntArray *axes = GetDimTransposeArray(dimNum, positiveDim, lastDim, executor);
   if (axes == nullptr) {
     return std::make_tuple(nullptr, nullptr);
@@ -307,10 +312,12 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor *self, int64_t k, int6
   const aclTensor *values = nullptr;
   const aclTensor *indices = nullptr;
   if (Ops::NN::AclnnUtil::IsRegbase()) {
+    // RegBase has native KthValue, so avoid full Sort+Gather when possible.
     auto kthvalueResult = DirectKthvalueCalculate(selfReshape, k, dimNum, positiveDim, lastDim, uniqueExecutor.get());
     values = std::get<0>(kthvalueResult);
     indices = std::get<1>(kthvalueResult);
   } else {
+    // Older architectures still use the historical Sort+Gather implementation.
     bool descending = false;
     bool stable = true;
 
