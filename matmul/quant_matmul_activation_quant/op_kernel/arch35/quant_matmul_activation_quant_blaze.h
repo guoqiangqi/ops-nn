@@ -16,12 +16,24 @@
 
 namespace QuantMatmulActivationQuant {
 
-template <bool TransA, bool TransB, uint64_t BUFFER_NUM = 2UL>
+template <
+class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT,
+Blaze::Gemm::MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0>
 __global__ __aicore__ void QuantMatmulActivationQuantKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
     GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
     const QuantMatmulActivationQuantTilingData tilingData)
 {
+    // 定义矩阵的类型和布局
+    using AType = A_TYPE;
+    using BType = B_TYPE;
+    using BiasType = BIAS_TYPE;
+    using OutType = C_TYPE;
+    // layout 参考\ops-nn\matmul\mat_mul_v3\op_kernel\arch35\mat_mul_v3.cpp 103行
+    using LayoutA = A_LAYOUT;
+    using LayoutB = B_LAYOUT;
+    using LayoutC = AscendC::Te::NDExtLayoutPtn;
+
     using TypeA = typename std::conditional<
         tilingData.x1Dtype == 0, fp8_e4m3fn_t,
         typename std::conditional<
