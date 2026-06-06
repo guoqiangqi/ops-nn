@@ -167,7 +167,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
         inputShape.GetDim(d_dim) * inputShape.GetDim(h_dim) * inputShape.GetDim(w_dim) >
                 static_cast<int64_t>(std::numeric_limits<int32_t>::max()) &&
             indicesDtype != ge::DT_INT64,
-        OP_LOGE(
+        OP_LOGI(
             context_->GetNodeName(),
             "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"),
         return ge::GRAPH_FAILED);
@@ -271,7 +271,6 @@ bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
     if (inputData.stride[D_DIM] != 1 || inputData.stride[H_DIM] != 1 || inputData.stride[W_DIM] != 1) {
         return false;
     }
-    // 未加dilation=1的拦截，走该模板比simt模板性能好
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }

@@ -629,7 +629,6 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         MicroAPI::RegTensor<CAL_INDEXT> maxIndexConvertReg;
         MicroAPI::UnalignReg u1;
 
-
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
             divResultRegTep, divResultReg);
@@ -657,7 +656,6 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             maxIndexConvertReg);
         MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[1]);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-
 
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
@@ -756,7 +754,6 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 2 == sizeof(CAL_INDEXT)) {
-
         MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
         MicroAPI::RegTensor<CAL_INDEXT> maxIndexCalReg;
 
@@ -871,9 +868,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint16_t* v2Part, uint16_t totalElem)
 {
     uint16_t tmp = totalElem;
-    for (uint16_t i = 0; i < 4; i++, tmp -= vlT2_) {
-        if (tmp - vlT2_ > 0) {
+    for (uint16_t i = 0; i < 4; i++) {
+        if (tmp > vlT2_) {
             v2Part[i] = vlT2_;
+            tmp -= vlT2_;
         } else {
             v2Part[i] = tmp;
             break;
