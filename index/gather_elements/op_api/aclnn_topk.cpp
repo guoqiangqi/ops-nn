@@ -410,8 +410,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     // 2. 尾轴小于22 走aicpu性能更优
     // 3. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT64 || xDataType == op::DataType::DT_UINT64) && 
-         sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD && 
-         sortDimValue >= MIN_AICPU_CALC_REG_BASE_INT64_DIM) {
+         sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
         OP_LOGD("int64 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
@@ -511,6 +510,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto xDType = self->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
+    OP_LOGD("aclnn topk copy, positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
     TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
     // 获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
