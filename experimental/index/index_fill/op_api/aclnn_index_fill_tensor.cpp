@@ -24,6 +24,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
