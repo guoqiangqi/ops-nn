@@ -102,4 +102,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_index_fill](../index_fill_d/examples/test_aclnn_index_fill.cpp) | 通过[aclnnIndexFill](../index_fill_d/docs/aclnnIndexFill&aclnnInplaceIndexFill.md)接口方式调用IndexFill算子。 |
+| aclnn调用 | [test_aclnn_index_fill](../index_fill/examples/test_aclnn_index_fill.cpp) | 通过[aclnnIndexFill](../index_fill/docs/aclnnIndexFill&aclnnInplaceIndexFill.md)接口方式调用IndexFill算子。 |
