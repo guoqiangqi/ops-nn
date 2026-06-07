@@ -144,7 +144,7 @@ framework 默认假设 host 端只读输入张量的 shape / dtype；要让 fram
 1. **fp sum / mean 累加结合律**：严格不满足，工程上认了；二分树顺序差异可能造成 ULP 级误差。max/min/prod/any/all/int sum 严格满足结合律。
 2. **any/all 的 bool 存储**：CANN 中 bool = uint8 / 1B，BS_INPUT=32（不是 16/8）。
 
-### 1.5 Infershape
+### 1.4 Infershape
 
 详见 [[reduce-op-infershape-design]]。要点：
 
@@ -542,7 +542,7 @@ if (isTailR) {  // 偶数轴 pattern，tail 是 R
 ```cpp
 innerAProd      = 1;     // actual（未补）
 innerAProdAlign = 1;     // padded（含 LastA CeilAlign）
-aSplit = LastAAxisIdx();                              // 从最内 A 起步
+aSplit = LastAAxisIdx();                              // 最大偶数下标（合轴后 A 起头严格交替，偶=A，奇=R）
 while (axisShape[aSplit] * innerAProdAlign < atmp && 还有更外 A 轴):
     if (aSplit == LastAAxisIdx() && !isTailR):
         // 最内 A 整根纳入 + tail A：LastA 是 burst 尾轴，方向必须 block 对齐
@@ -583,7 +583,7 @@ int64_t r_i_max       = (ubAvailable - aOnlyBytes) / (aUnit * bytesPerRElem);  /
 // Step 2b：从最内 R 向外走，整根能装下就吸进 inner bundle
 innerRProd      = 1;
 innerRProdAlign = 1;
-rSplit = LastRAxisIdx();
+rSplit = LastRAxisIdx();                              // 最大奇数下标（合轴后 A 起头严格交替，偶=A，奇=R）
 while (axisShape[rSplit] * innerRProdAlign <= r_i_max && 还有更外 R 轴):
     if (rSplit == LastRAxisIdx() && isTailR):
         // 最内 R 纳入 + tail R：burst 尾轴方向，UB 行按 block 对齐
@@ -643,9 +643,12 @@ else:
 
 ```cpp
 if (rUbFactor == axisShape[rSplit] && 没有更外 R 轴):
-    // R 端总占用已固定，UB 剩余空间全给 A
-    // 把 r 部分代回预算，反解 aTotal = aUbFactorAlign × innerAProdAlign 的最大值
-    atmp_new = SolveAFromUbBudget(rUbFactor, innerRProdAlign);
+    // R 端占用已固定，将 rPaddedElems 代回 §5.0.3 不等式，对 aTotal 提公因式解上界
+    //   rPaddedElems = rUbFactorAlign × innerRProdAlign
+    //   coeff = rPaddedElems × ((DB×N_pre_reuse+N_pre_parallel)×sizeof(D_T) + 2×sizeof(float))
+    //         + (N_out+N_post_extra)×sizeof(D_T)
+    //   → aTotal ≤ ubAvailable / coeff                     // 向下取整
+    atmp_new = SolveAFromUbBudget(rUbFactorAlign, innerRProdAlign); // = ubAvailable / coeff
     atmp_new = min(atmp_new, ∏ 所有 A 轴 size);
     // ★ cacheBuf 硬约束（仅 needs_bisection=true 算子需要）：R 全载即 cacheCount=1，
     //   aTotal ≤ cacheBufUbSize / sizeof(float)。不钳制会 cacheBuf 溢出（详见下方注意事项 / [[reduce-design-pitfalls]] #12）
@@ -686,8 +689,7 @@ if (rUbFactor == axisShape[rSplit] && 没有更外 R 轴):
 注意：
 - 扩 A 时 aSplit 可能外移，`innerAProdAlign` 变大。**（仅 needs_bisection=true 算子）伪码 `★` 那步必须显式钳制 `atmp_new`**：把 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize`（见 [[reduce-ub-partition-rules]] §3.4）当成 `atmp_new` 的第三条上界；R 全载 cacheCount=1 简化为 `atmp_new ≤ cacheBufUbSize / sizeof(float)`（fp32 cacheBuf=16KB 时 = 4096 lane）。**不要依赖"innerAProdAlign 一般是 1"的直觉**——tail-A 深 pattern + 小 innerA 轴（如 ARA + A1=2 → CeilAlign(2, 8)=8）下 `innerAProdAlign` 会被 BS 对齐放大若干倍，aTotal 容易冲过单层上限；不显式钳制就会 cacheBuf 溢出，写到相邻 buffer 上，多核 reduce 结果错乱（典型现象：**每核 cacheBuf 前 4096 lane 对应的输出正确、后续全错**，详见 [[reduce-design-pitfalls]] #12）。
 - rUbFactor 不动，所以 R 的 MTE burst 不受影响。
-- **`FloorAlign` 仅作用于 burst-tail 切分轴**（tail-A 下 `aSplit==LastA` / tail-R 下 `rSplit==LastR`），是性能优化：避免 HW `rightPadding` 慢路径、避免 padded 行多算 `padValue` lane、保持 UB row stride 与 blockLen 一致；HW `DataCopyPad` 本身不强制此约束（支持任意 blockLen + rightPadding）。**非 burst-tail 切分轴**（中间 / 外层 A）`aUbFactor` 是 chunk 计数、不进 `blockLen`，**完全不需要 FloorAlign**——直接用反推的 `aTotalUb` 即可。无条件 FloorAlign 会在 `aTotalUb < bsElem` 时（典型：`atmp_new=460 / innerAProdAlign=64 = 7 < bs=8`，源自 LastA 被吸入 innerAProdAlign 后商落入 (0, bsElem) 区间）误判 TILING_FAIL 或留下 aUbFactor / aUbFactorAlign 不自洽的 part 状态，导致 unit 暴增 → UB 溢出 → MTE 越界。`atmp_new` 预算守护本身仍然按 §5.0.4 的 `FloorDiv` 反推完成，不会被 CeilAlign 冲破。
-
+- **`FloorAlign` 仅作用于 burst-tail 切分轴**（tail-A 下 `aSplit==LastA` / tail-R 下 `rSplit==LastR`），是性能优化：避免 HW `rightPadding` 慢路径、避免 padded 行多算 `padValue` lane、保持 UB row stride 与 blockLen 一致；HW `DataCopyPad` 本身不强制此约束（支持任意 blockLen + rightPadding）。**非 burst-tail 切分轴**（中间 / 外层 A）`aUbFactor` 是 chunk 计数、不进 `blockLen`，**完全不需要 FloorAlign**——直接用反推的 `aTotalUb` 即可。无条件 FloorAlign 会在 `aTotalUb < bsElem` 时（典型：`atmp_new=460 / innerAProdAlign=64 = 7 < bs=8`，源自 LastA 被吸入 innerAProdAlign 后商落入 (0, bsElem) 区间）误判 TILING_FAIL 或留下 aUbFactor / aUbFactorAlign 不自洽的 part 状态，导致 unit 暴增 → UB 溢出 → MTE 越界。
 > **⚠ 扩 A 与多核并行度的紧张关系**：
 >
 > 扩 A 把 `aUbFactor` 顶到 `min(a_max_ub, ∏totalA)` 后，`aSplitChunkCnt = CeilDiv(axisShape[aSplit], aUbFactor)` 会被压缩；
@@ -825,7 +827,7 @@ MTE / DataCopyPad 读写 GM 时**不要求 block 对齐**，GM 上可以按 1Byt
 
 ### 6.7 与 cache tree 的关系
 
-每个 aLoopIdx 对应一棵独立 cache tree——外层 A 不同 idx 之间，cache tree 必须重新初始化（needs_bisection=true 时 `ClearCacheTree`，false 时 `InitCacheBufFlat`）。"一个 aLoopIdx 一棵树"是自然结构，§5.0.2 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize` 公式中不出现外层 A 因子。
+每个 aLoopIdx 对应一棵独立 cache tree——外层 A 不同 idx 之间，cache tree 必须重新初始化（needs_bisection=true 时 `ClearCacheTree`（`__VEC_SCOPE__` 内 Duplicate(0.0f) + StoreAlign 清整块 cacheBuf），false 时 `InitCacheBufFlat`（Duplicate(identity) 仅覆盖前 aTotal 个 fp32 lane，剩余不动））。"一个 aLoopIdx 一棵树"是自然结构，§5.0.2 cacheBuf 硬约束 `cacheCount × aUbFactorAlign × innerAProdAlign × sizeof(float) ≤ cacheBufUbSize` 公式中不出现外层 A 因子。
 
 ---
 
@@ -898,9 +900,27 @@ PostElewise(result);
 CopyOut(result);
 ```
 
+`GetCacheRoot()` = `cacheBuf + (cacheCount-1) × levelStride`，fp32，形状 `a_len × innerAProd`。
+
 needs_bisection=false 路径见 §11.2 简化分支（cacheBuf 用作临时累加器，外层结构相同）。
 
 `rIdx → 多维索引` 用类似 unravel 的方式从外向内拆，stride 信息来自 tilingdata 的 axisStride。
+
+```cpp
+// rIdx → (外层 R 轴多维索引, rSplit chunk idx, rLen)
+// 与 §6.4 UnravelALoop 镜像：rIdx 线性编码 row-major，最内层是 rSplit chunk idx
+int64_t rChunkIdx = rIdx % rSplitChunkCnt;
+int64_t rem       = rIdx / rSplitChunkCnt;
+
+// 从 rSplit 的左邻 R 向外侧依次拆（k 取 R 轴位置=奇下标，步长 2 越过 A 轴）
+// 下标 0 必为 A（leading A 规则），R 轴最低下标为 1
+for (int32_t k = rSplitAxisIdx - 2; k >= 1; k -= 2) {
+    rOuterIdx[k] = rem % axisShape[k];
+    rem         /= axisShape[k];
+}
+
+int64_t rLen = min(rUbFactor, axisShape[rSplitAxisIdx] - rChunkIdx * rUbFactor);
+```
 
 ### 7.3 缓存树算法（GetCacheID + DoCaching）
 
@@ -1045,14 +1065,14 @@ Reduce 把 R 合掉之后，UB 上保留的 A_bundle 与 CopyIn 时的结构一�
 - **CopyIn**：GM 上 A/R 轴交错，bundle 转置需要分层 stride → 必须用 `blockCount + loop1Size + loop2Size`（甚至 host for）展开（§8.3）
 - **CopyOut**：GM 输出 = 纯 A 轴 dense，UB A_bundle 也是 row-major dense（除最内 A padding），**所有外层 A 轴的 stride 都是 "下一层乘积"，完全连续**——多轴外层 A 一口气合并成单个 `blockCount`
 
-### 字段映射按路径拆开
+##### 字段映射按路径拆开
 
 CopyOut 字段映射依 `isTailR` 与 `aSplit` 位置分**三条独立路径**，**不能合并为单一通用公式**。
 核心不对称：`innerAProdAlign` 在 tail-R climb 时不调 CeilAlign（== innerAProd），
 在 tail-A climb 经过 LastA 时调 `CeilAlign(LastA, bsElem)`。
 → tail-R UB outBuf 是 dense，tail-A 在 aSplit!=LastA 时 per-a0 含 padding。
 
-#### 路径 1：tail-R（isTailR=true）
+##### 路径 1：tail-R（isTailR=true）
 
 ```
 blockLen   = aLen × innerAProd × sizeof(D_T)   // 整段字节数
@@ -1064,7 +1084,7 @@ dstStride  = 0      // GM dense
 UB outBuf 与 GM 输出都 dense `(a0,...,LastA)` 排列，单 burst 一次搬完。
 不依赖 HW 的 32B 块间距与 UB 行间距匹配。
 
-#### 路径 2：tail-A + aSplit == LastA（inner A bundle 空）
+##### 路径 2：tail-A + aSplit == LastA（inner A bundle 空）
 
 ```
 blockLen   = aLen × sizeof(D_T)
@@ -1075,7 +1095,7 @@ dstStride  = 0
 
 aSplit 轴本身就是唯一的 A 轴，整段搬出。
 
-#### 路径 3：tail-A + aSplit != LastA（inner A bundle 含 LastA 与可选中间 A）
+##### 路径 3：tail-A + aSplit != LastA（inner A bundle 含 LastA 与可选中间 A）
 
 ```
 blockLen   = axisShape[LastA] × sizeof(D_T)
@@ -1092,9 +1112,9 @@ padding lane 被 HW 读出后丢弃（[[DataCopyPad_detail]] §6.3）。
 > 在 `LastA × sizeof < 32B` 时不是 32B 倍数，HW 32B 跨度会把 UB 数据起点错开成 2× 步长，
 > 每隔一个 a0 读到下一个 a0 的数据；后半 burst 越界读。详见 [[reduce-design-pitfalls]] CopyOut 段。
 
-### 典型例
+##### 典型例
 
-#### 典型例 1（路径 1，tail-R）
+##### 典型例 1（路径 1，tail-R）
 
 pattern `A0R0A1R1`，aSplit=A0，A_bundle = `[aUbFactor(A0), A1]`：
 
@@ -1107,7 +1127,7 @@ dstStride  = 0;
 
 UB outBuf：`(a0=0, a1=0..A1-1), (a0=1, a1=0..A1-1), …, (a0=aLen-1, …)` 紧密排列。
 
-#### 典型例 2（路径 2，tail-A 单 A 轴）
+##### 典型例 2（路径 2，tail-A 单 A 轴）
 
 pattern `A0R0A1`，aSplit=A1=LastA：
 
@@ -1116,7 +1136,7 @@ blockLen   = aLen * sizeof(D_T);
 blockCount = 1;
 ```
 
-#### 典型例 3（路径 3，tail-A 多 A 轴 / 2 根）
+##### 典型例 3（路径 3，tail-A 多 A 轴 / 2 根）
 
 pattern `A0R0A1R1A2`，aSplit=A0，A_bundle = `[aUbFactor(A0), A2]`：
 
@@ -1127,7 +1147,7 @@ srcStride  = 0;                            // HW 行间距 = CeilAlign(A2×sizeo
 dstStride  = 0;                            // GM dense
 ```
 
-#### 典型例 4（路径 3，tail-A 深 pattern / 3 根）
+##### 典型例 4（路径 3，tail-A 深 pattern / 3 根）
 
 pattern `A0R0A1R1A2R2A3R3A4`，aSplit=A0，A_bundle = `[aUbFactor(A0), A2, A4]`：
 
@@ -1292,6 +1312,95 @@ void DoCopyInTile(int64_t baseGmOff, int64_t aLen, int64_t rLen, LocalTensor<D_T
 - **`BuildUBAxes` 中 rSplit chunk 的 paddedSize**：bisection=true 算子（缓存树）用 constant `rUbFactorAlign`（on burst tail）/ `rUbFactor`（off burst tail）；bisection=false 算子（shrunk）改为 per-iter shrunk 值，见 §11.4.3。其余 axes paddedSize 两路一致。
 - 完整 stride 单位（byte vs datablock）与边界例见 [[DataCopyPad_detail]] §5.5 / §八。
 
+#### 8.3.5 `UBAxisDesc` 结构体与 `BuildUBAxes` 实现
+
+`BuildUBAxes` 根据 aSplit / rSplit / isTailR，从 **GM 最内层向外**构造 UB 轴列表。`out[0]` 为 burst 尾轴（UB 最内层），`out[K-1]` 为 UB 最外侧轴，返回值 `K` 是 UB 内总轴数（2 ≤ K ≤ axisNum）。
+
+```cpp
+// UBAxisDesc：UB 内单根轴的几何描述（用于 DataCopyPad 字段映射，§8.3.1）。
+struct UBAxisDesc {
+    int32_t gmIdx;         // 原 pattern 轴序号（0..axisNum-1），GM 偏移还原用
+    int64_t ubSize;        // actual 元素数 → blockLen / blockCount / loopSize
+    int64_t paddedSize;    // UB 行步距元素数 → dstStride / ubStride（burst tail 含 CeilAlign，其余 = ubSize）
+    int64_t gmStride;      // GM stride（元素，来自 axisStride → srcStride / loop*SrcStride）
+};
+
+template <typename DType, bool isTailR>
+__aicore__ inline int32_t BuildUBAxes(int64_t aLen, int64_t rLen, UBAxisDesc out[])
+{
+    int32_t k = 0;
+    const int32_t lastA = LastAAxis();
+    const int32_t lastR = LastRAxis();
+    const int64_t bsElem = static_cast<int64_t>(32) / static_cast<int64_t>(sizeof(DType));
+
+    if constexpr (isTailR) {
+        // 内 bundle = R bundle：从 GM 最内（大 idx）向外，覆盖 rSplit..lastR
+        for (int32_t i = axisNum_ - 1; i >= rSplit_; --i) {
+            if (i % 2 != 1) continue;                              // 跳过 A 轴
+            int64_t actual, padded;
+            if (i == rSplit_) {
+                actual = rLen;    padded = rUbFactorAlign_;        // split chunk
+            } else if (i == lastR) {
+                actual = axisShape_[i];
+                padded = (actual + bsElem - 1) / bsElem * bsElem;  // burst-tail 整根
+            } else {
+                actual = axisShape_[i];  padded = actual;          // 普通内层轴
+            }
+            out[k] = {i, actual, padded, axisStride_[i]}; ++k;
+        }
+        // 外 bundle = A bundle：aSplit..lastA（tail-R 下 A 轴非 burst tail，无 CeilAlign）
+        for (int32_t i = axisNum_ - 1; i >= aSplit_; --i) {
+            if (i % 2 != 0) continue;
+            out[k] = {i,
+                      (i == aSplit_) ? aLen : axisShape_[i],
+                      (i == aSplit_) ? aUbFactor_ : axisShape_[i],
+                      axisStride_[i]};
+            ++k;
+        }
+    } else {
+        // tail-A：内 bundle = A bundle（burst tail 可能在 LastA）
+        for (int32_t i = axisNum_ - 1; i >= aSplit_; --i) {
+            if (i % 2 != 0) continue;
+            int64_t actual, padded;
+            if (i == aSplit_) {
+                actual = aLen;
+                padded = (i == lastA) ? aUbFactorAlign_ : aUbFactor_; // aSplit==LastA 用 align
+            } else if (i == lastA) {
+                actual = axisShape_[i];
+                padded = (actual + bsElem - 1) / bsElem * bsElem;     // burst-tail 整根
+            } else {
+                actual = axisShape_[i];  padded = actual;
+            }
+            out[k] = {i, actual, padded, axisStride_[i]}; ++k;
+        }
+        // 外 bundle = R bundle（tail-A 下 R 轴非 burst tail）
+        for (int32_t i = axisNum_ - 1; i >= rSplit_; --i) {
+            if (i % 2 != 1) continue;
+            out[k] = {i,
+                      (i == rSplit_) ? rLen : axisShape_[i],
+                      (i == rSplit_) ? rUbFactorAlign_ : axisShape_[i],
+                      axisStride_[i]};
+            ++k;
+        }
+    }
+    return k;
+}
+```
+
+**要点**（6 条）：
+
+1. `out[0]` 的 `gmStride` 恒 = 1——从 GM 最内轴开始构造，DataCopyPad burst 方向天然连续；无需 §8.3.4 调用方额外做轴旋转或对齐修正。
+2. 内层轴按 GM 索引从大到小遍历（innermost-first），外 bundle 同样从大 idx 向外。
+3. `gmIdx` 记录原 axis 序号，供 GM 偏移还原或调试日志使用。
+4. **paddedSize 三态**：
+
+   | 轴位置 | ubSize | paddedSize |
+   |--------|--------|------------|
+   | split 轴（i==aSplit_ / rSplit_） | aLen / rLen | `*UbFactorAlign`（在 burst tail 上）/ `*UbFactor`（不在） |
+   | burst-tail 整根（i==LastA/LastR 且 i≠split） | axisShape[i] | `CeilAlign(axisShape[i], bsElem)` |
+   | 其他普通内层轴 | axisShape[i] | = ubSize（无 padding） |
+5. tail-R 下 UB 布局为 `[R_bundle (内), A_bundle (外)]`，tail-A 为 `[A_bundle (内), R_bundle (外)]`，与 §2.1 rule 1 一致。
+6. `K = axisNum_`：UB 内轴覆盖所有 axisNum_ 根合轴后轴。
 
 ---
 
@@ -1560,7 +1669,7 @@ ComputeR
   │      if (rLenTail < rUbFactor) ClearChunkExtensionVf(1, rLenTail)
   │      if (Generic && rSplit == LastR && rLenTail < rUbFactor)
   │          ClearInnerBurstTailPadVf(slot=1, validR=rLenTail)
-  │    MergeTmpBufVf()                                                            // 全段 padded UB tile
+  │    MergeTmpBufVf<Reducer>()                                                  // 全段 padded UB tile
   │    if (Generic && rSplit < LastR)
   │        ClearInnerBurstTailPadVf(validR=axisShape[LastR])                     // §11.3 multi-R 行 pad
   │    Reduce<Reducer>(tmpBuf[0]) → tmpBuf[1] 前 dimAAlign 个 lane
@@ -1610,6 +1719,8 @@ ComputeR
        <算子特定的 reduce 后 elewise>
        DataCopyPad(cacheBuf[0..aTotal) → GM via outBuf)
 ```
+
+`RLenOfChunk(idx)` = `min(rUbFactor, axisShape[rSplit] - (idx × rUbFactor))`。
 
 关键点：
 - **cacheBuf 物理上仍 16 KB**（与 needs_bisection=true 同 UB 分配，TilingData / 偏移计算完全一致），false 路径只读写前 `aTotal × 4B` lane
