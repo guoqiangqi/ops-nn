@@ -19,7 +19,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adam_apply_one_tiling_key.h"
 #include "adam_apply_one_tiling_data.h"
-#include "kernel_operator.h"
 namespace NsAdamApplyOne {
 
 using namespace AscendC;

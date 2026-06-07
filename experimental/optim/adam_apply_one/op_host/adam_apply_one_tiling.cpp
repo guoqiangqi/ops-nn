@@ -61,7 +61,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is <= 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -278,8 +278,8 @@ static ge::graphStatus AdamApplyOneTilingFunc(gert::TilingContext* context)
     SetTilingData(tiling, result);
     OP_LOGI(
         context,
-        "smallCoreDataNum: %d, bigCoreDataNum: %d, tileDataNum: %d, smallTailDataNum: %d, bigTailDataNum: %d, "
-        "finalSmallTileNum: %d, finalBigTileNum: %d, tailBlockNum: %d",
+        "smallCoreDataNum: %u, bigCoreDataNum: %u, tileDataNum: %u, smallTailDataNum: %u, bigTailDataNum: %u, "
+        "finalSmallTileNum: %u, finalBigTileNum: %u, tailBlockNum: %u",
         result.smallCoreDataNum, result.bigCoreDataNum, result.tileDataNum, result.smallTailDataNum,
         result.bigTailDataNum, result.finalSmallTileNum, result.finalBigTileNum, result.tailBlockNum);
     context->SetBlockDim(result.finalCoreNum);
