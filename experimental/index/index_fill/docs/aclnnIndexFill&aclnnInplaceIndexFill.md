@@ -324,7 +324,7 @@
         <td>输入</td>
         <td>指定填充的数据值。</td>
         <td>-</td>
-        <td>INT32、INT64</td>
+        <td>与selfRef一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

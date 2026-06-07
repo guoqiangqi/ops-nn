@@ -104,42 +104,10 @@ public:
             this->PIPE_MTE3_S();
         }
 
-        uint64_t mteTimes = this->nBlockLength / INT32_ALIGNED_NUM;
-        uint64_t left = this->nBlockLength - mteTimes * INT32_ALIGNED_NUM;
-        for (uint64_t i = 0; i <= mteTimes; i++) {
-            if (i == mteTimes && left == 0) {
-                break;
-            }
-            uint64_t mteLength = (i == mteTimes ? left * qCount : INT32_ALIGNED_NUM * qCount);
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(int32_t)), 0, 0, 0};
-            DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-            DataCopyPad(this->offsetLocal[i * INT32_ALIGNED_NUM * qCount], this->gatherGm, copyParams, padParams);
-            this->PIPE_MTE2_S();
+        this->ProcessOffsetGather(this->offsetLocal, this->nBlockLength, qCount);
 
-            uint32_t addsCalCount = this->AlignedToTarget(mteLength, COMPARE_ALIGNED);
-            Adds(this->offsetLocal[i * INT32_ALIGNED_NUM * qCount], this->offsetLocal[i * INT32_ALIGNED_NUM * qCount],
-                static_cast<int32_t>(i * INT32_ALIGNED_NUM * sizeof(half)), addsCalCount);
-            this->PIPE_V_S();
-        }
-        this->PIPE_MTE2_S();
-
-        // 为 8B 预分配并广播 valueTensor
-        this->valueTensorLocal = this->allUbLocal[this->valueTensorStart].template ReinterpretCast<T>();
         uint32_t alignedTotalElements = this->AlignedToTarget(this->nBlockLength, COMPARE_ALIGNED);
-        for (uint32_t i = 0; i < INT8_ALIGNED_NUM; i++) {
-            this->valueTensorLocal.SetValue(i, this->value);
-        }
-        this->PIPE_V_S();
-        
-        auto valFloat = this->valueTensorLocal.template ReinterpretCast<float>();
-        uint32_t totalFloats = alignedTotalElements * 2;
-        uint32_t baseFloats = INT8_ALIGNED_NUM * 2;
-        for (uint32_t i = baseFloats; i < totalFloats; i *= 2) {
-            uint32_t copyLen = (i * 2 > totalFloats) ? (totalFloats - i) : i;
-            DataCopy(valFloat[i], valFloat[0], copyLen);
-            PipeBarrier<PIPE_V>();
-        }
-        this->PIPE_V_S();
+        this->BroadcastValueTensor8B(this->valueTensorStart, alignedTotalElements);
     }
   }
 
@@ -166,35 +134,17 @@ public:
 
   __aicore__ inline void ProcessPN(uint64_t pId, uint64_t nId, uint64_t nNums) {
     uint64_t gmStartInt8 = (pId * this->N + nId) * sizeof(T);
-    this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, nNums * sizeof(T));
-    this->PIPE_MTE2_S();
-    
-    this->xLocal = this->allUbLocal[this->xLocalStart].template ReinterpretCast<T>();
-    
-    if constexpr (sizeof(T) == 1) {
-        uint32_t alignedOrigNums = this->AlignedToTarget(nNums, COMPARE_ALIGNED);
-        auto xLocalHalf = this->allUbLocal[this->xLocalHalfStart].template ReinterpretCast<half>();
-        Cast(xLocalHalf, this->xLocal, RoundMode::CAST_NONE, alignedOrigNums);
-        this->PIPE_V_S();
-        Select(xLocalHalf, this->compareMaskLocal, xLocalHalf, static_cast<half>(this->value), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedOrigNums);
-        this->PIPE_V_S();
-        Cast(this->xLocal, xLocalHalf, RoundMode::CAST_NONE, alignedOrigNums);
-        this->PIPE_V_S();
-    } else if constexpr (sizeof(T) == 8) {
-        uint32_t alignedQCount = this->AlignedToTarget(nNums * 2, COMPARE_ALIGNED);
-        auto xLocalFloat = this->xLocal.template ReinterpretCast<float>();
-        auto valueFloat = this->valueTensorLocal.template ReinterpretCast<float>();
-        Select(xLocalFloat, this->compareMaskLocal, xLocalFloat, valueFloat, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedQCount);
-        this->PIPE_V_S();
-    } else {
-        uint32_t alignedOrigNums = this->AlignedToTarget(nNums, COMPARE_ALIGNED);
-        Select(this->xLocal, this->compareMaskLocal, this->xLocal, this->value, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedOrigNums);
-        this->PIPE_V_S();
-    }
-    
-    // 仅搬出真实大小
-    this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, nNums * sizeof(T));
-    this->PIPE_MTE3_S();
+      this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, nNums * sizeof(T));
+      this->PIPE_MTE2_S();
+      
+      uint32_t alignedOrigNums = this->AlignedToTarget(nNums, COMPARE_ALIGNED);
+      uint32_t alignedQCount = this->AlignedToTarget(nNums * 2, COMPARE_ALIGNED);
+
+      // Use centralized select!
+      this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart, this->compareMaskLocal, alignedOrigNums, alignedQCount);
+      
+      this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, nNums * sizeof(T));
+      this->PIPE_MTE3_S();
   }
 
 protected:
