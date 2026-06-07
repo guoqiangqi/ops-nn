@@ -20,9 +20,11 @@ namespace optiling
     static ge::graphStatus TilingFunc(gert::TilingContext *context)
     {
         auto &x = context->GetInputShape(0)->GetStorageShape();
-        auto size = 1;
+        OP_CHECK_IF(x.GetDimNum() > 0 && x[x.GetDimNum() - 1] % 8 != 0, OP_LOGE(context->GetNodeName(), "the last dim of `x` must be multiple of 8."), return ge::GRAPH_FAILED);
+        long size = 1;
         for (auto i = 0; i < x.GetDimNum(); i++)
             size *= x[i];
+        OP_CHECK_IF(size > std::numeric_limits<int>::max() / 512 * 512, OP_LOGE(context->GetNodeName(), "shape size is too big."), return ge::GRAPH_FAILED);
 
         auto &tiling = *context->GetTilingData<ReluV3TilingData>();
         tiling.size = size;
