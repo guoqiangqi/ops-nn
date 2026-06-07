@@ -2008,7 +2008,7 @@ __aicore__ inline void ReduceMaxOnTmpBuf0(...) {
 | **src / dst 地址不可重叠** | 同一 ub 起点不能既作 src 又作 dst | 本骨架用 `src = tmpBuf[0]`、`dst = tmpBuf[1]`，两块独立 TBuf |
 | **sharedTmpBuffer 与 src/dst 不可重叠** | sharedTmpBuffer 是 API 内部 scratch | 本骨架走 `isReuseSource=true` + 自动分配重载（内部 PopStackBuffer），src 即 scratch、不需用户管。若改 `isReuseSource=false` 且要保留 src，必须传一块 ≥ srcTensor 的独立 fp32 buffer（与 src/dst 不重叠）→ tmpBuf 从 2 份变 3 份 |
 | **不处理累加溢出** | 大数值 / 长 R 累加可能 overflow | fp16/bf16 输入必须先 Cast 到 fp32 做 reduce；中间 tmpBuf 永远是 fp32 |
-| **`srcInnerPad` 参数** | true = 最内层轴数据按 32B 对齐填充 | tail R 路径必须传 `true`；**Generic + tail R** 还需按 §11.3 决策表调 `ClearInnerBurstTailPadVf` 清行 pad（Fast 算子不调）；tail A 路径可填 `true` 也可 `false`（最内 A 是输出方向、对齐 padding 不影响 reduce 结果） |
+| **`srcInnerPad` 参数** | true = 最内层轴数据按 32B 对齐填充 | 必须传 `true`，无论 tail-R 或 tail-A；**Generic + tail R** 还需按 §11.3 决策表调 `ClearInnerBurstTailPadVf` 清行 pad（Fast 算子不调） |
 
 > **`isReuseSource` 与 src 保留**：本骨架用 `isReuseSource=true`——API 把 src（tmpBuf[0]）当内部 scratch，**调用后 src 内容失效**。normal 模板下这没问题：下一轮 CopyIn → CastSquare 会重新覆盖 tmpBuf[0]，从不在 Reduce 之后复读 src。
 >
