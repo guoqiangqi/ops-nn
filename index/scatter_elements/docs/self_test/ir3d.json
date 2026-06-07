@@ -1,0 +1,48 @@
+[
+    {
+        "op": "MaxUnpool3d",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "self",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND"],
+                "type": ["bfloat16", "bfloat16", "float16", "float16", "float32", "int32", "int16", "int8", "uint8", "float32"]
+            },
+            {
+                "name": "indices",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND"],
+                "type": ["int32", "int64", "int32", "int64", "int64", "int32", "int64", "int32", "int64", "int32"]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "out",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND", "ND"],
+                "type": ["bfloat16", "bfloat16", "float16", "float16", "float32", "int32", "int16", "int8", "uint8", "float32"]
+            }
+        ],
+        "attr": [
+            {
+                "name": "outputSize",
+                "param_type": "optional",
+                "type": "list_int",
+                "default_value": [1, 1, 1]
+            },
+            {
+                "name": "stride",
+                "param_type": "optional",
+                "type": "list_int",
+                "default_value": [1, 1, 1]
+            },
+            {
+                "name": "padding",
+                "param_type": "optional",
+                "type": "list_int",
+                "default_value": [0, 0, 0]
+            }
+        ]
+    }
+]
