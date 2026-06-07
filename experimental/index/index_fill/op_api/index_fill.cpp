@@ -25,7 +25,6 @@
 
 using namespace op;
 namespace l0op {
-OP_TYPE_REGISTER(IndexFillD);
 OP_TYPE_REGISTER(IndexFill);
 OP_TYPE_REGISTER(InplaceIndexFill);
 
@@ -48,30 +47,6 @@ static bool IsAiCoreSupport(const aclTensor *self) {
     return CheckType(self->GetDataType(), AICORE_DTYPE_910B_SUPPORT_LIST);
   } else {
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
-  }
-}
-
-// AICORE算子kernel
-static const aclTensor *IndexFillDAiCore(const aclTensor *self, const aclTensor *assist1, const aclTensor *assist2,
-                                         int64_t dim, aclTensor *out, aclOpExecutor *executor) {
-  L0_DFX(IndexFillDAiCore, self, assist1, assist2);
-  // 使用框架宏 ADD_TO_LAUNCHER_LIST_AICORE，将indexfilld算子加入任务队列
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexFillD,
-                                         OP_INPUT(self, assist1, assist2),
-                                         OP_OUTPUT(out),
-                                         OP_ATTR(dim));
-  OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexFillDAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-    return nullptr);
-  return out;
-}
-
-const aclTensor *IndexFillD(const aclTensor *self, const aclTensor *assist1, const aclTensor *assist2,
-                            int64_t dim, aclOpExecutor *executor) {
-  auto out = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
-  if (IsAiCoreSupport(self)) {
-    return IndexFillDAiCore(self, assist1, assist2, dim, out, executor);
-  } else {
-    return nullptr;
   }
 }
 
