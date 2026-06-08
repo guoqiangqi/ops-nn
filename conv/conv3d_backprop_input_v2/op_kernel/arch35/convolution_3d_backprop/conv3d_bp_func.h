@@ -987,6 +987,7 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
             UpdateFullLoadL1Status<Intf>(self);
             if (unlikely(self->ctx.tiling_->hk == 1)) {
                 if (unlikely(hasBias)) {
+                    UpdateL1ComputeInfo<Intf>(self);
                     self->ctx.needComputeFlag_ = false;
                     Compute<Intf, true>(self);
                 }
