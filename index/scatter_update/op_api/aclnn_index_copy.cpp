@@ -346,6 +346,7 @@ static bool IsUseIndexPutV2(const aclTensor* selfRefReShape)
 {
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
 
+    OP_LOGI("xdxd print isAscend950:%d, detervalue:%d, dtype:%d.", isAscend950, GetDeterministicValue(), selfRefReShape->GetDataType() == DataType::DT_COMPLEX128);
     if (!isAscend950 || GetDeterministicValue() != 0 || selfRefReShape->GetDataType() == DataType::DT_COMPLEX128) {
         return false;
     }
