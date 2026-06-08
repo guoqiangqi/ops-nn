@@ -15,7 +15,6 @@
 #include "fused_matmul_asw_basic_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
-#include "../../../op_kernel/arch35/fused_mat_mul_tiling_data.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -67,7 +66,7 @@ inline uint64_t GetSmallNBaseK(const MatMulV3Args& args, uint64_t baseM, uint64_
     }
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
-        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(baseM, baseN), baseKAlignValue);
+        ops::FloorDiv(L0A_SIZE_2 / DB_SIZE / args.aDtypeSize, std::max(baseM, baseN)), baseKAlignValue);
     return std::min(kValueAlign, kValueMax);
 }
 // ------------------------------ CheckBatch -------------------------------------------//
@@ -136,7 +135,7 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
     return true;
 }
 
-void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt)
+void FusedMatMulAswBasicApiTiling::UpdateSmallNTailInfo(uint64_t tailCnt) const
 {
     runInfo_.tailInfo.mCnt = 1UL;
     runInfo_.tailInfo.nCnt = 1UL;
@@ -186,7 +185,7 @@ void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
     runInfo_.usedCoreNum = std::min(tileCnt, compileInfo_.aicNum);
 }
 
-void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
+void FusedMatMulAswBasicApiTiling::UpdateAswDepth() const
 {
     uint64_t remainSizeForAL1BL1 =
         args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
@@ -198,7 +197,7 @@ void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
-void FusedMatMulAswBasicApiTiling::UpdateBFullLoadDepth()
+void FusedMatMulAswBasicApiTiling::UpdateBFullLoadDepth() const
 {
     uint64_t kAligned = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_16);
     uint64_t nAligned = ops::CeilAlign(static_cast<uint64_t>(args_.nValue), BASIC_BLOCK_SIZE_16);

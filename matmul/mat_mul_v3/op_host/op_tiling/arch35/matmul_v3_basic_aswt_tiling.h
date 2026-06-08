@@ -39,7 +39,7 @@ protected:
     MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
 
 private:
-    void ResetFullLoadLoadBalance();
+    void ResetFullLoadLoadBalance() const;
 
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();

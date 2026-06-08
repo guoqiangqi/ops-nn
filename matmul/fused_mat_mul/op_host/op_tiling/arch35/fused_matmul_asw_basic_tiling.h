@@ -14,6 +14,9 @@
  */
 #pragma once
 
+#include <cstdint>
+#include "exe_graph/runtime/tiling_context.h"
+#include "mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_cfg.h"
 #include "mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
 
 namespace optiling {
@@ -36,9 +39,9 @@ protected:
 
 private:
     void AdjustSmallNTiling(std::string opType);
-    void UpdateSmallNTailInfo(uint64_t tailCnt);
-    void UpdateAswDepth();
-    void UpdateBFullLoadDepth();
+    void UpdateSmallNTailInfo(uint64_t tailCnt) const;
+    void UpdateAswDepth() const;
+    void UpdateBFullLoadDepth() const;
 };
 } // namespace fused_matmul
 } // namespace optiling
