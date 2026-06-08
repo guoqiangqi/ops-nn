@@ -58,7 +58,6 @@ const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900;
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
-const int64_t MIN_AICPU_CALC_REG_BASE_INT64_DIM = 22;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
