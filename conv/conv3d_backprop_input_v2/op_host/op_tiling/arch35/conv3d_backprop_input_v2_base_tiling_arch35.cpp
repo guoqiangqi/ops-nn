@@ -1009,6 +1009,13 @@ void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_ker
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
+    
+    dxt.hkWk = static_cast<uint64_t>(runInfo_.kernel_h) * static_cast<uint64_t>(runInfo_.kernel_w);
+    dxt.dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * dxt.hkWk;
+    dxt.hoWo = static_cast<uint64_t>(runInfo_.dedy_h) * static_cast<uint64_t>(runInfo_.dedy_w);
+    dxt.hiWi = static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w);
+    dxt.doHoWo = static_cast<uint64_t>(runInfo_.dedy_d) * dxt.hoWo;
+    dxt.diHiWi = static_cast<uint64_t>(runInfo_.dedx_d) * dxt.hiWi;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)

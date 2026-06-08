@@ -284,12 +284,11 @@ static __aicore__ inline void InitParamsForNormal(Intf *self)
 template <class Intf>
 __aicore__ inline void InitSingleShapeParams(Intf *self)
 {
-    // 初始化为0，避免decache功能开启后全局变量不会初始化为0，出现随机值导致未知问题
     self->ctx.singleShapeDin_ = 0;
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
+    self->ctx.hkWk_ = self->ctx.tiling_->hkWk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
@@ -317,11 +316,11 @@ __aicore__ inline void InitParams(Intf *self)
         InitParamsForNormal<Intf>(self);
     }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
-    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
-    self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
-    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
-    self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
+    self->ctx.dkHkWk_ = self->ctx.tiling_->dkHkWk;
+    self->ctx.hoWo_ = self->ctx.tiling_->hoWo;
+    self->ctx.doHoWo_ = self->ctx.tiling_->doHoWo;
+    self->ctx.hiWi_ = self->ctx.tiling_->hiWi;
+    self->ctx.diHiWi_ = self->ctx.tiling_->diHiWi;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
