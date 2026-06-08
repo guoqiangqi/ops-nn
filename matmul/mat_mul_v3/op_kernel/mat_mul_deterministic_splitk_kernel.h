@@ -652,7 +652,9 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
                 mmnk.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                 mmnk.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                 isBias && kIndex == 0 ? mmnk.SetBias(biasGlobal[outIndex * tiling.singleCoreN]) : mmnk.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                mmnk.IterateAll(cGlobal[offsetC], kIndex != index);
+                while (mmnk.Iterate()) {
+                    mmnk.GetTensorC(cGlobal[offsetC], kIndex != index);
+                }
             } else {
                 if (is33MK) {
                     mmmk_33.SetSingleShape(mCoreUse, nCoreUse, kCoreUse);
@@ -665,7 +667,9 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
                     mmmk.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmmk.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmmk.SetBias(biasGlobal[0]) : mmmk.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    mmmk.IterateAll(cGlobal[offsetC], kIndex != index);
+                    while (mmmk.Iterate()) {
+                        mmmk.GetTensorC(cGlobal[offsetC], kIndex != index);
+                    }
                 }
             }
         }
@@ -1266,13 +1270,17 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
                     mmNM.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmNM.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmNM.SetBias(biasGlobal[outIndex * tiling.singleCoreN]) : mmNM.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    mmNM.IterateAll(cGlobal[offsetC], kIndex != index);
+                    while (mmNM.Iterate()) {
+                        mmNM.GetTensorC(cGlobal[offsetC], kIndex != index);
+                    }
                 } else {
                     mmMN.SetSingleShape(mCoreUse, nCoreUse, kCoreUse);
                     mmMN.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmMN.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmMN.SetBias(biasGlobal[inIndex * tiling.singleCoreN]) : mmMN.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    mmMN.IterateAll(cGlobal[offsetC], kIndex != index);
+                    while (mmMN.Iterate()) {
+                        mmMN.GetTensorC(cGlobal[offsetC], kIndex != index);
+                    }
                 }
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
@@ -1313,7 +1321,7 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
     alignedN = alignedN > static_cast<uint64_t>(tiling.singleCoreN)? alignedN : static_cast<uint64_t>(tiling.singleCoreN);
 
     uint64_t vIndex = GetBlockIdx();
-    singleSize = alignedM * alignedN;
+    singleSize = static_cast<uint64_t>(tiling.singleCoreM) * static_cast<uint64_t>(tiling.singleCoreN);
     if (isL2cacheSplit) {
         if (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
             singleSize = static_cast<uint64_t>(tiling.singleCoreM) * static_cast<uint64_t>(tiling.singleCoreN);
