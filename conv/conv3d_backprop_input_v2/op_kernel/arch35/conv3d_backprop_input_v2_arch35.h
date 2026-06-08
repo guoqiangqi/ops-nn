@@ -19,6 +19,7 @@
 #include "conv3d_backprop_input_v2/conv3d_dx_rowc_block.h"
 #include "conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h"
 #include "conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
+#include "conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
 
 using namespace AscendC;
 
@@ -65,6 +66,17 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
         }
     }
 
+
+    if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
+                  isBasicBlockTiling == true && loadB1Condition == TPL_GM_TO_L1) {
+        if (tilingData.conv3DDxTiling.enableFullLoad == CONV3D_DX_SMALL_KERNEL_ENABLE) {
+            CONV3D_DX_INPUT_RUN_OP(Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
+                                                        FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                                                        loadB2Condition, kernelSplitMode, groupConvMode,
+                                                        loadB1Condition>);
+            return;
+        }
+    }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         CONV3D_DX_INPUT_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
