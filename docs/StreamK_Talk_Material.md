@@ -640,7 +640,160 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(
 
 策略优先级需要把 `MX_STREAMK` 放在 QBMM MX ASW 前面，让 StreamK 先尝试，失败后自然 fallback 到原有 ASW 模板。
 
-### 6.2 calculator 注册点
+### 6.2 Tiling 侧代码类图
+
+Host tiling 侧以 `QBMMV3StreamKTiling` 为流程编排入口。`QuantBatchMatmulV3TilingBase` 提供公共 shape、dtype、compile info 解析能力；StreamK 专属的 base block 和 L1 计算分别下沉到 calculator；最终结果写入 Basic API tiling data。
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction LR
+
+class QuantBatchMatmulV3TilingBase {
+  <<base tiling>>
+  #context_
+  #inputParams_
+  #compileInfo_
+  +GetPlatformInfo()
+  +GetShapeAttrsInfo()
+  +DoOpTiling()
+  +DoLibApiTiling()
+  +GetTilingKey()
+  +GetWorkspaceSize()
+  +PostTiling()
+  #IsCapable()
+  #CheckDtype()
+  #CheckShape()
+}
+
+class QBMMV3StreamKTiling {
+  <<StreamK tiling>>
+  -tilingDataSelf_
+  -tilingData_
+  -basicTiling_
+  -mCnt_
+  -nCnt_
+  -mnCnt_
+  -streamKCnt_
+  -kL1_
+  +DoOpTiling()
+  +DoLibApiTiling()
+  +GetTilingKey()
+  +GetWorkspaceSize()
+  #IsCapable()
+  -IsMxInput()
+  -CheckStreamKSKTiling()
+  -CheckStreamKDPSKTiling()
+  -CalcBaseBlock()
+  -CalcL1Tiling()
+  -SetTilingData()
+}
+
+class QuantBatchMatMulV3TilingUtil {
+  <<common util>>
+  +CheckDtype()
+  +CheckShape()
+  +SetCommonTilingData()
+  +SetBasicLibApiTiling()
+  +GetTilingKey()
+}
+
+class BaseBlockCalculator {
+  <<calculator>>
+  +Compute(BaseBlockMode)
+  +GetOutput()
+  -ComputeBaseBlockStreamK()
+}
+
+class L1TilingDataCalculator {
+  <<calculator>>
+  +Compute(L1TilingMode)
+  +GetOutput()
+  -ComputeL1TilingStreamK()
+}
+
+class QuantBatchMatmulV3BasicAPITilingData {
+  <<tiling data>>
+  +params
+  +matmulTiling
+  +adaptiveSlidingWin
+}
+
+class BasicRunInfoTiling {
+  <<intermediate result>>
+  +baseM/baseN/baseK
+  +singleCoreK
+  +kL1
+  +usedCoreNum
+}
+
+QuantBatchMatmulV3TilingBase <|-- QBMMV3StreamKTiling
+QBMMV3StreamKTiling --> QuantBatchMatMulV3TilingUtil : common checks/data fill
+QBMMV3StreamKTiling --> BaseBlockCalculator : BaseBlockMode::STREAMK
+QBMMV3StreamKTiling --> L1TilingDataCalculator : L1TilingMode::STREAMK
+QBMMV3StreamKTiling --> BasicRunInfoTiling : fill base/L1 result
+QBMMV3StreamKTiling --> QuantBatchMatmulV3BasicAPITilingData : write final tiling
+```
+
+Base block 与 L1 calculator 的枚举注册关系如下：
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction TB
+
+class BaseBlockMode {
+  <<enum>>
+  DEFAULT
+  PERBLOCK
+  MMAD_S8S4
+  STREAMK
+}
+
+class BaseBlockRes {
+  +baseM
+  +baseN
+  +baseK
+  +mCnt
+  +nCnt
+  +mnCnt
+  +streamKCnt
+  +singleCoreK
+}
+
+class L1TilingMode {
+  <<enum>>
+  DEFAULT
+  A_L1_FULL_LOAD
+  STREAMK
+}
+
+class L1TilingData {
+  +depthKa
+  +depthKb
+  +stepKa
+  +stepKb
+  +scaleFactorA
+  +scaleFactorB
+}
+
+class BaseBlockCalculator {
+  +Compute(BaseBlockMode)
+  -ComputeBaseBlockStreamK()
+}
+
+class L1TilingDataCalculator {
+  +Compute(L1TilingMode)
+  -ComputeL1TilingStreamK()
+}
+
+BaseBlockCalculator --> BaseBlockMode : select STREAMK
+BaseBlockCalculator --> BaseBlockRes : output
+L1TilingDataCalculator --> L1TilingMode : select STREAMK
+L1TilingDataCalculator --> L1TilingData : output
+```
+
+### 6.3 calculator 注册点
 
 base block 和 L1 计算注册到对应 calculator，`QBMMV3StreamKTiling` 只负责流程编排：
 
@@ -667,7 +820,7 @@ l1_tiling_data_calculator.h/.cpp
 
 这种组织方式可以降低 StreamK tiling 类的复杂度，也便于后续复用 base block 与 L1 计算规则。
 
-### 6.3 tiling data 与日志
+### 6.4 tiling data 与日志
 
 `BasicAPICubeTiling` 需要新增字段：
 
@@ -694,7 +847,151 @@ QBMM StreamK workspace size
 
 ## 7. Kernel 模块结构
 
-### 7.1 标准化结构
+### 7.1 过渡实现代码类图
+
+过渡实现中，ops-nn 侧 wrapper 解析 tiling data 后构造 `KernelQBmmStreamK::Params`，device 侧由独立的 `KernelQBmmStreamK` 模板串起 scheduler、MX block MMAD 和 epilogue。
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction TB
+
+class QbmmMxBasicApiKernel {
+  <<ops-nn wrapper>>
+  +parse QuantBatchMatmulV3BasicAPITilingData
+  +build QBMMStreamKParams
+  +build KernelQBmmStreamK::Params
+  +call MatmulKernel(params)
+}
+
+class KernelQBmmStreamK {
+  <<standalone kernel template>>
+  +operator()(Params)
+  -Init(Params)
+  -AIC main loop
+  -AIV epilogue path
+}
+
+class BlockSchedulerMatmulStreamK {
+  <<non-quant StreamK scheduler>>
+  +Params usedCore/base/singleCoreK/kL1
+  +GetTotalTileNum()
+  +GetTileL1Shape()
+  +GetTileL0Shape()
+  +GetMNKTileNum()
+  +GetCurKSingleCore(tileIdx)
+  +GetSingleCoreShape(tileIdx)
+  +GetSingleCoreCoord(tileIdx)
+  +CheckIsSkScene(tileIdx)
+}
+
+class BlockSchedulerQBmmStreamK {
+  <<QBMM scheduler>>
+  +Params : BlockSchedulerMatmulStreamK::Params
+  +batchA1..batchC4
+  +GetBatchCOffset(batchIdx)
+}
+
+QbmmMxBasicApiKernel --> KernelQBmmStreamK : MatmulKernel
+KernelQBmmStreamK --> BlockSchedulerQBmmStreamK : tile mapping
+BlockSchedulerMatmulStreamK <|-- BlockSchedulerQBmmStreamK : inherit StreamK mapping
+```
+
+AIC 计算侧由 MX StreamK block MMAD 完成 data/scale 搬运和 MMAD；SK partial 写入 workspace 后由 AIV epilogue 汇总。
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction TB
+
+class KernelQBmmStreamK {
+  <<standalone kernel template>>
+  +operator()(Params)
+  -AIC main loop
+  -AIV epilogue path
+}
+
+class BlockMmadMxStreamK {
+  <<BlockMmad specialization>>
+  +Init(problemShape, tileL0, l1Params, isBias, dbL0C)
+  +operator()(A,B,scaleA,scaleB,bias,C,workspace,...)
+  -CopyScalesInL1()
+  -CopyScalesL12L0()
+  -Iterate()
+  -Mmad(MmadTraitMX)
+}
+
+class BlockEpilogueQBmmStreamK {
+  <<epilogue template>>
+  +Init(params, problemShape, tileL1, mnkTileNum, usedCoreNum, isSK)
+  +operator()()
+  -reduce workspace partials
+  -write C
+}
+
+class WorkspacePartial {
+  <<GM workspace contract>>
+  +AIC writes splitK partial
+  +AIV reduces partials
+}
+
+class L0ScaleCopy {
+  <<MX scale path>>
+  +CopyL12L0ScaleA()
+  +CopyL12L0ScaleB()
+  +Location::L0ScaleA
+  +Location::L0ScaleB
+}
+
+KernelQBmmStreamK --> BlockMmadMxStreamK : AIC compute
+KernelQBmmStreamK --> BlockEpilogueQBmmStreamK : AIV reduce
+BlockMmadMxStreamK --> L0ScaleCopy : MX scale tiles
+BlockMmadMxStreamK --> WorkspacePartial : SK partial output
+WorkspacePartial --> BlockEpilogueQBmmStreamK : reduce contract
+```
+
+过渡实现中的模板分派关系如下。`BlockMmadMxStreamK` 绑定到 StreamK dispatch policy，可支撑功能验证；标准化结构会进一步引入 QBMM MX StreamK 专用 dispatch policy，避免与非量化 StreamK block 语义混用。
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+classDiagram
+direction LR
+
+class MatmulMultiBlockWithStreamK {
+  <<dispatch policy>>
+  +ScheduleType
+  +fixpOpti_
+}
+
+class KernelMultiBlockStreamK {
+  <<schedule tag>>
+}
+
+class BlockMmad {
+  <<primary template>>
+  +DispatchPolicy
+  +TypesAndLayouts
+}
+
+class BlockMmadMatmulStreamK {
+  <<non-quant specialization>>
+  +NonQuantStreamKMMAD
+}
+
+class BlockMmadMxStreamK {
+  <<QBMM MX specialization>>
+  +MxScaleL1L0Copy
+  +MmadTraitMX
+}
+
+MatmulMultiBlockWithStreamK --> KernelMultiBlockStreamK : ScheduleType
+BlockMmad <|.. BlockMmadMatmulStreamK : partial specialization
+BlockMmad <|.. BlockMmadMxStreamK : partial specialization
+MatmulMultiBlockWithStreamK --> BlockMmadMatmulStreamK : non-quant path
+MatmulMultiBlockWithStreamK --> BlockMmadMxStreamK : transition path
+```
+
+### 7.2 标准化目标结构
 
 kernel 侧的标准化结构如下：
 
@@ -768,7 +1065,7 @@ classDiagram
     "GemmUniversal<..., KernelMmadWithScaleMxStreamK>" --> "BlockEpilogueMatmulStreamK"
 ```
 
-### 7.2 kernel 侧文件组织
+### 7.3 kernel 侧文件组织
 
 kernel 侧文件组织：
 
@@ -791,7 +1088,7 @@ third_party/ops-tensor/include/blaze/epilogue/block_epilogue_streamk.h
 
 过渡实现中可能存在独立的 `KernelQBmmStreamK` 或 `BlockEpilogueQBmmStreamK`。标准化结构收敛到 `GemmUniversal` 偏特化，并复用非量化 StreamK epilogue。
 
-### 7.3 dispatch policy 的作用
+### 7.4 dispatch policy 的作用
 
 dispatch policy 是模板选择的类型标签。它把“同样叫 `BlockMmad` 或 `GemmUniversal` 的模板”分派到不同实现：
 
