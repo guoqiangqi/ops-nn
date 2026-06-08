@@ -309,7 +309,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
         int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
         if (scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
             scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
-            scaleX1ShapePtr->GetStorageShape().GetDim(2) != numGroup ||
+            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_TWO) != numGroup ||
             scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x1Scale", Ops::Base::ToString(scaleX1ShapePtr->GetStorageShape()).c_str(),

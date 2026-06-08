@@ -129,9 +129,8 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         if (dimNum < TWO_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
-                Ops::NN::FormatString(
-                    "When the format of %s is %s, the shape dim of %s must be at least %d", paramName, "ND", paramName,
-                    2)
+                Ops::NN::FormatString("When the format of %s is %s, the shape dim of %s must be at least %d", paramName,
+                                      "ND", paramName, TWO_BATCH_DIM)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -139,9 +138,8 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         if (dimNum < FOUR_BATCH_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
-                Ops::NN::FormatString(
-                    "When the format of %s is %s, the shape dim of %s must be at least %d", paramName, "FRACTAL_NZ",
-                    paramName, 4)
+                Ops::NN::FormatString("When the format of %s is %s, the shape dim of %s must be at least %d", paramName,
+                                      "FRACTAL_NZ", paramName, FOUR_BATCH_DIM)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -193,8 +191,8 @@ ge::graphStatus MatMulV3Tiling::CheckInputTranspose(int64_t (&dims)[TWO_BATCH_DI
     if (oriDimNum != THREE_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args_.opName, paramName, Ops::NN::FormatString("%zu", oriDimNum).c_str(),
-            Ops::NN::FormatString(
-                "In %s scene, the shape dim of %s must be %d", "non-contiguous transpose", paramName, 3)
+            Ops::NN::FormatString("In %s scene, the shape dim of %s must be %d", "non-contiguous transpose", paramName,
+                                  THREE_BATCH_DIM)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -341,7 +339,7 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     if (cDimNum < TWO_BATCH_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args_.opName, "out", Ops::NN::FormatString("%zu", cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dim of %s must be at least %d", "out", 2).c_str());
+            Ops::NN::FormatString("The shape dim of %s must be at least %d", "out", TWO_BATCH_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
