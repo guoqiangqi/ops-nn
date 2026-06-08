@@ -1389,12 +1389,7 @@ void MatmulV3BaseTiling::DoSmallShapeTiling()
 
 void MatmulV3BaseTiling::DoSelectTiling()
 {
-    default:
-        DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-        DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
-        break;
-
-    // switch (tilingSelect_) {
+    switch (tilingSelect_) {
     //     case TilingCalcSelect::ALL:
     //         DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
     //         DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
@@ -1414,9 +1409,11 @@ void MatmulV3BaseTiling::DoSelectTiling()
     //     case TilingCalcSelect::DETERMINISTIC_SPLIT_K:
     //         DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
     //         break;
-    //     default:
-    //         break;
-    // }
+        default:
+            DO_CACL_TILING_ENABLE(DoL2CacheTiling())
+            DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+            break;
+    }
 }
 
 void MatmulV3BaseTiling::FormulateBasicBlockDavid()
