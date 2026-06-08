@@ -1265,7 +1265,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量列表的每个张量进行x2次方运算。</td>
+    <td>对输入张量列表的每个张量进行幂运算（底数为x1，指数为x2）。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2606,7 +2606,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对张量x进行旋转变换，再执行对称动态量化。</td>
+    <td>对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类）。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -3168,6 +3168,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>RmsNorm的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。</td>
+  </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/rms_norm_grad_quant/README.md">rms_norm_grad_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNormGrad是用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度的算子。RmsNormGradQuant算子将RmsNormGrad和Quantize两个算子融合，RmsNormGrad计算完dx后进行quant计算，减少搬入搬出操作。</td>
   </tr>
   <tr>
     <td>norm</td>
