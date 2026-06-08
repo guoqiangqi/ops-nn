@@ -60,6 +60,14 @@ constexpr uint32_t U8_MAX = 255;
 
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
+__aicore__ inline uint32_t ROUND_UP32(uint32_t x)
+{
+    if (x % UB_AGLIN_VALUE != 0) {
+        return (x / UB_AGLIN_VALUE + 1) * UB_AGLIN_VALUE;
+    }
+    return x;
+}
+
 template <typename U>
 __simd_vf__ inline void ComputeUniqueIdNumDeterVf(
     __ubuf__ U* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, int64_t vfLen, uint16_t loopCnt, uint32_t counter)

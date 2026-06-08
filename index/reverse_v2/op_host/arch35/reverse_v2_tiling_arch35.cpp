@@ -113,7 +113,7 @@ ge::graphStatus ReverseV2Tiling::GetInputShape()
     dtypeSize_ = ge::GetSizeByDataType(dtype);
     if (dtypeSize_ <= 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_, "input", std::to_string(dtypeSize_).c_str(), "dtypeSize必须大于0");
+            context_->GetNodeName(), "input", std::to_string(dtypeSize_).c_str(), "dtypeSize必须大于0");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
