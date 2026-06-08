@@ -159,8 +159,6 @@ private:
 
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
-    AscendC::LocalTensor<CType> mmResPing_;
-    AscendC::LocalTensor<CType> mmResPong_;
 
     GM_ADDR xTensorPtr_;
     GM_ADDR wTensorPtr_;
