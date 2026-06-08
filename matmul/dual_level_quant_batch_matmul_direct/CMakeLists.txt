@@ -111,6 +111,7 @@ target_link_libraries(dlqbmm_direct PRIVATE
     register
     tiling_api
     runtime
+    m
 )
 
 # ============================================================================
