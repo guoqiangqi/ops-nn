@@ -12,7 +12,12 @@
  * \file fused_sgd.cpp
  * \brief
  */
-#include "fused_sgd.h"
+#include "kernel_operator_list_tensor_intf.h"
+#include "fused_sgd_f32.h"
+#include "fused_sgd_f16_bf16.h"
+
+using namespace AscendC;
+using namespace FusedSgd;
 
 #ifdef __CCE_UT_TEST__
 extern "C" __global__ __aicore__ void fused_sgd(
