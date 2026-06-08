@@ -80,8 +80,8 @@ ge::graphStatus RenormTiling::SetTilingData()
     uint64_t tilingKey;
     GEN_REDUCE_TILING_KEY(tilingKey, key_.reduceTiling, key_.templateNum);
     OP_LOGI(tilingContext_->GetNodeName(),
-            "patternID:%u, loopARCount:%u, loopInnerARCount:%u, isContiguous:%d, Tiling Key is:%lu, templateNum is: %u, p: %f, recp: %f, maxnorm: %f",
-            key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount, key_.reduceTiling.isContiguous, tilingKey,
+            "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu, templateNum is: %u, p: %f, recp: %f, maxnorm: %f",
+            key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount, tilingKey,
             key_.templateNum, p_, recp_, maxnorm_);
 
     tilingContext_->SetTilingKey(tilingKey);
