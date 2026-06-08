@@ -17,10 +17,9 @@
  * \file threshold_def.cpp
  * \brief Threshold 算子定义，声明输入输出和算子配置
  *
- * 语义：PyTorch torch.nn.functional.threshold(input, threshold, value)
- *   y = x if x > threshold else value
- * 注：与 reg_op.h 中老的 mask 化 Threshold（仅单 threshold attr）不同；
- * 本算子对应主仓 ThresholdV2/ThresholdV2D 双 scalar attr 语义。
+ * 语义：ops_legacy/threshold.py
+ *   y = 1 if x > threshold else 0
+ * 注：ThresholdV2/ThresholdV2D 是 replacement 语义，不属于本 OpDef。
  */
 #include "register/op_def_registry.h"
 
@@ -29,22 +28,21 @@ class Threshold : public OpDef {
 public:
     explicit Threshold(const char* name) : OpDef(name)
     {
-        this->Input("self")
+        this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Output("out")
+        this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // PyTorch F.threshold 双 scalar attr：threshold（阈值）、value（替换值）
+        // Caffe/ops_legacy Threshold：单 threshold attr，输出 0/1 mask。
         this->Attr("threshold").AttrType(OPTIONAL).Float(0.0f);
-        this->Attr("value").AttrType(OPTIONAL).Float(0.0f);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

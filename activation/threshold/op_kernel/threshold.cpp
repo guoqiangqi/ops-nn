@@ -22,19 +22,19 @@
  *   - BUFFER_MODE: 缓冲模式 (0=单缓冲, 1=双缓冲)
  *   - IS_BF16: 是否为 bf16 输入 (0=否, 1=是, 需 cast 到 float 计算)
  *
- * 注：threshold/value 作为 Attr 通过 TilingData 传递
+ * 注：threshold 作为 Attr 通过 TilingData 传递
  */
 
 #include "threshold.h"
 
 template <typename D_T, int BUFFER_MODE, int IS_BF16>
-__global__ __aicore__ void threshold(GM_ADDR self, GM_ADDR out,
+__global__ __aicore__ void threshold(GM_ADDR x, GM_ADDR y,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ThresholdTilingData);
     GET_TILING_DATA_WITH_STRUCT(ThresholdTilingData, tilingData, tiling);
 
     NsThreshold::Threshold<D_T, BUFFER_MODE, IS_BF16> op;
-    op.Init(self, out, &tilingData);
+    op.Init(x, y, &tilingData);
     op.Process();
 }

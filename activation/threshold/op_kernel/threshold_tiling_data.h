@@ -28,7 +28,6 @@ struct ThresholdTilingData {
     int64_t blockFactor = 0;  // 每个核处理的元素数量
     int64_t ubFactor = 0;     // 每次 UB 循环处理的元素数量（已256B对齐）
     float threshold = 0.0f;   // 阈值（host attr 下沉为 float）
-    float value = 0.0f;       // 替换值（host attr 下沉为 float）
 };
 
 #endif
