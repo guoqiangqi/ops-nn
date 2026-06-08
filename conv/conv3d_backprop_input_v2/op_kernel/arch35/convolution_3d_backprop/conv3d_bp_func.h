@@ -106,8 +106,8 @@ __aicore__ inline void InitStepKParams(Intf *self)
     // kernel拆分后，K方向去除无效计算
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         tmpSingleCoreK = self->ctx.tiling_->group == 1
-            ? static_cast<uint64_t>(self->ctx.tiling_->cout1) * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]
-            : static_cast<uint64_t>(self->ctx.tiling_->cout1G) * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
+            ? static_cast<uint64_t>(self->ctx.tiling_->cout1) * GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_)
+            : static_cast<uint64_t>(self->ctx.tiling_->cout1G) * GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_);
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             RecalcStepForKernelSplit<Intf>(self);   // 当pad大于0时，子kernel顺序会变化，stepka需要重新计算
         }
@@ -183,7 +183,7 @@ __aicore__ inline void InitFullLoadFlag(Intf *self)
         self->ctx.isA1FullLoadFlag_ = false;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
-                self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWkList_[0]) && self->ctx.isB1FullLoadFlag_ &&
+                self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWk0_) && self->ctx.isB1FullLoadFlag_ &&
                 (self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1);
         } else {
             self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
@@ -594,7 +594,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
         endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) - 1) *
             self->ctx.tiling_->dilationH);
     }
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
@@ -634,14 +634,14 @@ static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
     // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
     if (self->ctx.tiling_->backpropPadUp == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
-            if (self->ctx.subPadUpList_[splitIndex] < 0) {
+            if (GetSubPadUpByIdx(self->ctx, splitIndex) < 0) {
                 return true;
             }
         }
     }
     if (self->ctx.tiling_->backpropPadLeft == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
-            if (self->ctx.subPadLeftList_[splitIndex] < 0) {
+            if (GetSubPadLeftByIdx(self->ctx, splitIndex) < 0) {
                 return true;
             }
         }

@@ -28,10 +28,10 @@ template <class Intf>
 static __aicore__ inline void RecalcStepForKernelSplit(Intf *self)
 {
     self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]),
+        GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_)),
         static_cast<uint64_t>(self->ctx.tiling_->baseK));
     self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]), static_cast<uint64_t>(self->ctx.tiling_->baseK));
+        GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_)), static_cast<uint64_t>(self->ctx.tiling_->baseK));
     if (self->ctx.tiling_->stepKb % self->ctx.curStepKb_ == 0) {
         self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;   // 此时，子hk之间可以整除，因此可以增加stepkb
     }
@@ -56,13 +56,13 @@ __aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf *self, uint32_t mL1S
 template <class Intf>
 __aicore__ inline uint32_t CalFmapHForKernelSplit(Intf *self, uint32_t mL1Size)
 {
-    return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHkList_[self->ctx.splitIndex_]);
+    return CalFmapHForKernelSplitInner(self, mL1Size, GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_));
 }
 
 template <class Intf>
 __aicore__ inline uint32_t CalFmapHMaxForKernelSplit(Intf *self, uint32_t mL1Size)
 {
-    return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHkList_[0]); // 0: max sub kernel
+    return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHk0_); // 0: max sub kernel
 }
 
 static __aicore__ inline int32_t CalcSubKernelBackpadBegin(int32_t kernelSize,
@@ -107,30 +107,30 @@ static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf *self)
     }
 
     // 当前仅支持stride=2，简化计算公式
-    self->ctx.subPadLeftList_[0] = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
+    self->ctx.subPadLeft0_ = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
         self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 0);
-    self->ctx.subPadLeftList_[1] = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
+    self->ctx.subPadLeft1_ = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
         self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 1);
-    self->ctx.subPadLeftList_[2] = self->ctx.subPadLeftList_[0];
-    self->ctx.subPadLeftList_[3] = self->ctx.subPadLeftList_[1];
-    self->ctx.subPadRightList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
+    self->ctx.subPadLeft2_ = self->ctx.subPadLeft0_;
+    self->ctx.subPadLeft3_ = self->ctx.subPadLeft1_;
+    self->ctx.subPadRight0_ = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
         self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 0) + subKernel02PadRight;
-    self->ctx.subPadRightList_[1] = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
+    self->ctx.subPadRight1_ = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
         self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 1) + subKernel13PadRight;
-    self->ctx.subPadRightList_[2] = self->ctx.subPadRightList_[0];
-    self->ctx.subPadRightList_[3] = self->ctx.subPadRightList_[1];
-    self->ctx.subPadUpList_[0] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
+    self->ctx.subPadRight2_ = self->ctx.subPadRight0_;
+    self->ctx.subPadRight3_ = self->ctx.subPadRight1_;
+    self->ctx.subPadUp0_ = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 0);
-    self->ctx.subPadUpList_[1] = self->ctx.subPadUpList_[0];
-    self->ctx.subPadUpList_[2] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
+    self->ctx.subPadUp1_ = self->ctx.subPadUp0_;
+    self->ctx.subPadUp2_ = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 1);
-    self->ctx.subPadUpList_[3] = self->ctx.subPadUpList_[2];
-    self->ctx.subPadDownList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
+    self->ctx.subPadUp3_ = self->ctx.subPadUp2_;
+    self->ctx.subPadDown0_ = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 0);
-    self->ctx.subPadDownList_[1] = self->ctx.subPadDownList_[0];
-    self->ctx.subPadDownList_[2] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
+    self->ctx.subPadDown1_ = self->ctx.subPadDown0_;
+    self->ctx.subPadDown2_ = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 1);
-    self->ctx.subPadDownList_[3] = self->ctx.subPadDownList_[2];
+    self->ctx.subPadDown3_ = self->ctx.subPadDown2_;
 }
 
 template <class Intf>
@@ -147,18 +147,18 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
 
     // 0,1,2,3 sub kernel index, kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
-    self->ctx.splitWkList_[0] = DivCeil(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
-    self->ctx.splitWkList_[1] = self->ctx.tiling_->wk - self->ctx.splitWkList_[0];
-    self->ctx.splitWkList_[2] = self->ctx.splitWkList_[0];
-    self->ctx.splitWkList_[3] = self->ctx.splitWkList_[1];
-    self->ctx.splitHkList_[0] = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
-    self->ctx.splitHkList_[1] = self->ctx.splitHkList_[0];
-    self->ctx.splitHkList_[2] = self->ctx.tiling_->hk - self->ctx.splitHkList_[0];
-    self->ctx.splitHkList_[3] = self->ctx.splitHkList_[2];
+    self->ctx.splitWk0_ = DivCeil(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
+    self->ctx.splitWk1_ = self->ctx.tiling_->wk - self->ctx.splitWk0_;
+    self->ctx.splitWk2_ = self->ctx.splitWk0_;
+    self->ctx.splitWk3_ = self->ctx.splitWk1_;
+    self->ctx.splitHk0_ = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
+    self->ctx.splitHk1_ = self->ctx.splitHk0_;
+    self->ctx.splitHk2_ = self->ctx.tiling_->hk - self->ctx.splitHk0_;
+    self->ctx.splitHk3_ = self->ctx.splitHk2_;
 
     for (uint32_t i = 0; i < SUB_KERNEL_NUM; i++) {
-        self->ctx.splitHkWkList_[i] = self->ctx.splitWkList_[i] * self->ctx.splitHkList_[i];
-        self->ctx.splitHkWkC0List_[i] = self->ctx.splitHkWkList_[i] * self->ctx.tiling_->c0;
+        SetSplitHkWkByIdx(self->ctx, i, GetSplitWkByIdx(self->ctx, i) * GetSplitHkByIdx(self->ctx, i));
+        SetSplitHkWkC0ByIdx(self->ctx, i, GetSplitHkWkByIdx(self->ctx, i) * self->ctx.tiling_->c0);
     }
 
     self->ctx.splitWi_ = DivCeil(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
@@ -170,10 +170,10 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     if (self->ctx.kSCoutFullLoad_) {
         self->ctx.channelSize_ = alignedCout;
     } else {
-        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWkList_[0]; // 3: min sub_kernel size
+        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWk0_; // 3: min sub_kernel size
         self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
     }
-    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWk0_;
     self->ctx.curHoSize_ = CalFmapHForKernelSplit(self, self->ctx.tiling_->baseM);
     CalcSubKernelPadListForKernelSplit<Intf>(self);
 }
@@ -183,13 +183,13 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
 {
     self->ctx.splitIndex_ = 0;
     self->ctx.splitWi_ = self->ctx.tiling_->wi;
-    self->ctx.splitWkList_[0] = self->ctx.tiling_->wk;
-    self->ctx.splitHkList_[0] = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
-    self->ctx.splitHkWkList_[0] = self->ctx.splitHkList_[0] * self->ctx.tiling_->wk;
-    uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    self->ctx.splitWk0_ = self->ctx.tiling_->wk;
+    self->ctx.splitHk0_ = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
+    self->ctx.splitHkWk0_ = self->ctx.splitHk0_ * self->ctx.tiling_->wk;
+    uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWk0_;
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
-    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWk0_;
     uint32_t mL1Size = self->ctx.tiling_->baseM;
     mL1Size = mL1Size > self->ctx.tiling_->singleCoreM ? self->ctx.tiling_->singleCoreM : mL1Size;
     self->ctx.curHoSize_ = CalFmapH<Intf>(self, mL1Size);
@@ -200,7 +200,7 @@ static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf *self)
 {
     // hoidx和 baseUseM或子kernel发生变化，需要重新计算 curHoSize
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.splitWi_);
-    uint32_t endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
+    uint32_t endHoIdx = self->ctx.curHoIdx_ + (hiCal + (GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) - 1) *
         self->ctx.tiling_->dilationH);
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
 }
@@ -266,18 +266,18 @@ static __aicore__ inline bool IterateForKernelSplit(Intf *self)
     RecalcStepForKernelSplit<Intf>(self);
 
     uint32_t tmpSingleCoreK = self->ctx.tiling_->group == 1
-        ? self->ctx.tiling_->cout1 * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]
-        : self->ctx.tiling_->cout1G * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
+        ? self->ctx.tiling_->cout1 * GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_)
+        : self->ctx.tiling_->cout1G * GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_);
     self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
     self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
     self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
     self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
     self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
-    self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
-    self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
-    self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
-    self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
+    self->ctx.load3d_.filterW = GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_);
+    self->ctx.load3d_.filterH = GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_);
+    self->ctx.load3d_.filterSizeW = (GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
+    self->ctx.load3d_.filterSizeH = (GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
 
     return res;
 }
@@ -298,17 +298,19 @@ struct SetSingleShapeParams {
     static __aicore__ inline void call(Intf *self, uint32_t curSplitHk, int32_t curBackpropPadUp)
     {
         self->ctx.curBackPropPadUp_ = curBackpropPadUp;
-        self->ctx.splitHkList_[self->ctx.splitIndex_] = curSplitHk;
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_] = self->ctx.splitHkList_[self->ctx.splitIndex_] *
-            self->ctx.splitWkList_[self->ctx.splitIndex_];
-        self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] = self->ctx.splitHkWkList_[self->ctx.splitIndex_] *
-            self->ctx.tiling_->c0;
+        SetSplitHkByIdx(self->ctx, self->ctx.splitIndex_, curSplitHk);
+        SetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_,
+            GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) *
+            GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_));
+        SetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_,
+            GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_) *
+            self->ctx.tiling_->c0);
         RecalcStepForKernelSplit<Intf>(self);
 
-        self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
-        self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
-        self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
-        self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
+        self->ctx.load3d_.filterW = GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_);
+        self->ctx.load3d_.filterH = GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_);
+        self->ctx.load3d_.filterSizeW = (GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
+        self->ctx.load3d_.filterSizeH = (GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
     }
 };
 

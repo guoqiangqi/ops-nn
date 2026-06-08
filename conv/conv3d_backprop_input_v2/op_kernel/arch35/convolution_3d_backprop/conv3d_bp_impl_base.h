@@ -127,10 +127,24 @@ public:
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
         DEFINE_STUCT_FIELD(uint32_t, realMSize_);
 
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkC0List_, SUB_KERNEL_NUM);
+        // P1优化：结构体内慎用数组，动态下标访问会破坏编译器别名分析
+        // 将splitHkList_[4]拆为独立标量字段，消除动态下标对整个结构体的常量传播污染
+        DEFINE_STUCT_FIELD(uint32_t, splitHk0_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHk1_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHk2_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHk3_);
+        DEFINE_STUCT_FIELD(uint32_t, splitWk0_);
+        DEFINE_STUCT_FIELD(uint32_t, splitWk1_);
+        DEFINE_STUCT_FIELD(uint32_t, splitWk2_);
+        DEFINE_STUCT_FIELD(uint32_t, splitWk3_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWk0_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWk1_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWk2_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWk3_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWkC00_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWkC01_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWkC02_);
+        DEFINE_STUCT_FIELD(uint32_t, splitHkWkC03_);
         DEFINE_STUCT_FIELD(uint32_t, splitWi_);
         DEFINE_STUCT_FIELD(uint32_t, splitHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitWIndex_);
@@ -139,10 +153,22 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, rearrangeHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, rearrangeWIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitIndex_);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadLeftList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadRightList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadUpList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadDownList_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_FIELD(int32_t, subPadLeft0_);
+        DEFINE_STUCT_FIELD(int32_t, subPadLeft1_);
+        DEFINE_STUCT_FIELD(int32_t, subPadLeft2_);
+        DEFINE_STUCT_FIELD(int32_t, subPadLeft3_);
+        DEFINE_STUCT_FIELD(int32_t, subPadRight0_);
+        DEFINE_STUCT_FIELD(int32_t, subPadRight1_);
+        DEFINE_STUCT_FIELD(int32_t, subPadRight2_);
+        DEFINE_STUCT_FIELD(int32_t, subPadRight3_);
+        DEFINE_STUCT_FIELD(int32_t, subPadUp0_);
+        DEFINE_STUCT_FIELD(int32_t, subPadUp1_);
+        DEFINE_STUCT_FIELD(int32_t, subPadUp2_);
+        DEFINE_STUCT_FIELD(int32_t, subPadUp3_);
+        DEFINE_STUCT_FIELD(int32_t, subPadDown0_);
+        DEFINE_STUCT_FIELD(int32_t, subPadDown1_);
+        DEFINE_STUCT_FIELD(int32_t, subPadDown2_);
+        DEFINE_STUCT_FIELD(int32_t, subPadDown3_);
         DEFINE_STUCT_FIELD(uint64_t, curMStartIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint32_t, groupIterIdx_);
