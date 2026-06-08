@@ -8,16 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file dynamic_quant_apt.cpp
+ * \file dynamic_quant.cpp
  * \brief
  */
 #include "kernel_operator.h"
-#include "arch35/dynamic_quant_regbase_full_load.h"
-#include "arch35/dynamic_quant_regbase_moe_full_load.h"
-#include "arch35/dynamic_quant_regbase_large_shape_db.h"
-#include "arch35/dynamic_quant_regbase_moe_large_shape.h"
-#include "arch35/dynamic_quant_struct.h"
-#include "arch35/dynamic_quant_arch35_tilingdata.h"
+#include "dynamic_quant_regbase_full_load.h"
+#include "dynamic_quant_regbase_moe_full_load.h"
+#include "dynamic_quant_regbase_large_shape_db.h"
+#include "dynamic_quant_regbase_moe_large_shape.h"
+#include "dynamic_quant_struct.h"
+#include "dynamic_quant_arch35_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;

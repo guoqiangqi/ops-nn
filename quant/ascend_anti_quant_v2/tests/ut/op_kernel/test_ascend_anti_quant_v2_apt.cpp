@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "../../../op_kernel/ascend_anti_quant_v2_apt.cpp"
+#include "../../../op_kernel/arch35/ascend_anti_quant_v2.cpp"
 #include <cstdint>
 
 using namespace std;

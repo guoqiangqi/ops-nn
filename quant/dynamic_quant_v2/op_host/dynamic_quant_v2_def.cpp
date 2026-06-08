@@ -211,8 +211,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_quant_v2_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", config950);
     }
 };

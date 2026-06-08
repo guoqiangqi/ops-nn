@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file ascend_quant_v2_regbase_apt.cpp
+ * \file ascend_quant_v2.cpp
  * \brief ascend_quant_v2 kernel enter
  */
 
 #include "kernel_operator.h"
-#include "arch35/ascend_quant_v2_struct.h"
+#include "ascend_quant_v2_struct.h"
 #include "../quantize/arch35/quantize_per_channel_regbase.h"
 #include "../quantize/arch35/quantize_per_channel_no_offset_regbase.h"
 #include "../quantize/arch35/quantize_per_tensor_regbase.h"

@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "arch35/quant_max_per_tensor_regbase.h"
-#include "arch35/quant_max_tiling_data.h"
-#include "arch35/quant_max_struct.h"
+#include "quant_max_per_tensor_regbase.h"
+#include "quant_max_tiling_data.h"
+#include "quant_max_struct.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
