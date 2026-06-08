@@ -31,15 +31,15 @@ using AscendC::TPosition;
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                             \
     template <                                                                                                  \
         typename x1Type, typename x2Type, typename x1Level1ScaleType, typename x1Level0ScaleType,               \
-        typename x2Level1ScaleType, typename x2Level0ScaleType, typename yType, bool aTrans,                    \
-        bool bTrans>
+        typename x2Level1ScaleType, typename x2Level0ScaleType, typename biasType, typename yType, bool aTrans, \
+        bool bTrans, bool hasBias>
 
 #ifdef LOCAL_TEMPLATE_FUNC_PARAMS
 #undef LOCAL_TEMPLATE_FUNC_PARAMS
 #endif
 #define LOCAL_TEMPLATE_FUNC_PARAMS                                                                               \
-    x1Type, x2Type, x1Level1ScaleType, x1Level0ScaleType, x2Level1ScaleType, x2Level0ScaleType, yType,          \
-        aTrans, bTrans
+    x1Type, x2Type, x1Level1ScaleType, x1Level0ScaleType, x2Level1ScaleType, x2Level0ScaleType, biasType, yType, \
+        aTrans, bTrans, hasBias
 
 namespace DualLevelQuantBatchMatmul::Arch35 {
 
@@ -59,7 +59,7 @@ public:
     __aicore__ inline void Init(
         __gm__ x1Type* x1, __gm__ x2Type* x2, __gm__ x1Level0ScaleType* x1Level0Scale,
         __gm__ x1Level1ScaleType* x1Level1Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
-        __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ yType* y,
+        __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ biasType* bias, __gm__ yType* y,
         const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
 
     __aicore__ inline void SetAivToAic();
@@ -88,7 +88,7 @@ protected:
     static constexpr uint64_t C_TMP_FP32_UB_OFFSET = 64 * 128;
     LocalTensor<float> cTmpFp32Ub_{TPosition::VECIN, 0, 248 * 1024};
 
-    DualLevelQuantBatchMatmulVectorCompute<x1Level0ScaleType, x2Level0ScaleType, yType> vecCompute_;
+    DualLevelQuantBatchMatmulVectorCompute<x1Level0ScaleType, x2Level0ScaleType, biasType, yType, hasBias> vecCompute_;
     DualLevelQuantBatchMatmulCubeCompute<x1Type, x2Type, x1Level1ScaleType, x2Level1ScaleType, float> cubeCompute_;
 
     uint64_t cvLoopIdx_ = 0;
@@ -98,13 +98,13 @@ LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
     __gm__ x1Type* x1, __gm__ x2Type* x2, __gm__ x1Level0ScaleType* x1Level0Scale,
     __gm__ x1Level1ScaleType* x1Level1Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
-    __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ yType* y,
+    __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ biasType* bias, __gm__ yType* y,
     const DualLevelQuantBatchMatmulBasicTilingData* tilingData)
 {
     if ASCEND_IS_AIC {
         cubeCompute_.Init(x1, x2, x1Level1Scale, x2Level1Scale);
     } else {
-        vecCompute_.Init(x1Level0Scale, x2Level0Scale, y);
+        vecCompute_.Init(x1Level0Scale, x2Level0Scale, bias, y);
     }
 }
 
@@ -168,7 +168,7 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS
         vecCompute_.CopyX1Level0ScaleToUb(offsetParams, l0Params);
     }
     vecCompute_.WaitVToMte2ForX2();
-    vecCompute_.CopyX2Level0ScaleToUb(offsetParams, l0Params);
+    vecCompute_.CopyX2Level0ScaleAndBiasToUb(offsetParams, l0Params);
     vecCompute_.SetAndWaitMte2ToV();
     for (uint64_t nL1Offset = 0; nL1Offset < l0Params.nL1Size; nL1Offset += l0Params.nL0Size) {
         uint64_t cFp32BufId = nL1Offset / l0Params.nL0Size;

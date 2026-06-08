@@ -33,6 +33,22 @@ static constexpr MicroAPI::CastTrait B32_TO_B16_TRAIT_PART_ONE = {
     AscendC::RoundMode::CAST_RINT};
 static constexpr uint64_t VEC_MAX_ELEM_B32 = VECTOR_REG_WIDTH >> 2;
 
+__simd_vf__ inline void InitUbToBias(uint16_t count, __ubuf__ float* srcAddr, __ubuf__ float* dstAddr)
+{
+    RegTensor<float> biasReg1;
+    RegTensor<float> biasReg2;
+    constexpr uint64_t storeDataOffset = 64;
+    constexpr uint64_t biasStoreLen = 128;
+    MaskReg maskAll = MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
+    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(biasReg1, srcAddr);
+    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(biasReg2, srcAddr + VEC_MAX_ELEM_B32);
+    for (uint16_t idx = 0; idx < count; idx++) {
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM_B32>(dstAddr + idx * biasStoreLen, biasReg1, maskAll);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM_B32>(
+            dstAddr + storeDataOffset + idx * biasStoreLen, biasReg2, maskAll);
+    }
+}
+
 __simd_vf__ inline void InitUbToZero(uint16_t count, __ubuf__ int32_t* ubAddr)
 {
     RegTensor<int32_t> dupVreg;
