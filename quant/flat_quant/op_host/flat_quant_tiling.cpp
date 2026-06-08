@@ -69,10 +69,7 @@ public:
     ge::graphStatus RunBigKernelTiling();
 
 private:
-    bool CheckShapes();
-    bool CheckClipRatio() const;
-    bool CheckDstTypeMax() const;
-    bool CheckDstDtype() const;
+    ge::graphStatus ValidateAll();
     void GetKernelMode(int64_t aivNum);
     ge::graphStatus GetTCubeTiling();
     ge::graphStatus InitializeInputsAndAttributes();
@@ -117,6 +114,7 @@ ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
     // 获取输入的数据类型，输入Tensor的数据类型保持一致
     for (uint64_t i = 0; i < INPUT_TENSOR_NUM; i++) {
         auto temp = tilingContext_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, temp);
         if (dataType_ == ge::DT_UNDEFINED) {
             dataType_ = temp->GetDataType();
         } else if (dataType_ != temp->GetDataType()) {
@@ -124,9 +122,15 @@ ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
         }
     }
     // 获取输入的shape和属性
-    xShape_ = tilingContext_->GetInputShape(INDEX_ZERO)->GetOriginShape();
-    p1Shape_ = tilingContext_->GetInputShape(INDEX_ONE)->GetOriginShape();
-    p2Shape_ = tilingContext_->GetInputShape(INDEX_TWO)->GetOriginShape();
+    auto xShape = tilingContext_->GetInputShape(INDEX_ZERO);
+    auto p1Shape = tilingContext_->GetInputShape(INDEX_ONE);
+    auto p2Shape = tilingContext_->GetInputShape(INDEX_TWO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, p1Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, p2Shape);
+    xShape_ = xShape->GetOriginShape();
+    p1Shape_ = p1Shape->GetOriginShape();
+    p2Shape_ = p2Shape->GetOriginShape();
     hasP2_ = (p2Shape_.GetDim(INDEX_ZERO) > 0 && p2Shape_.GetDim(INDEX_ONE) > 0);
     clipRatio_ = attrs->GetAttrPointer<float>(INDEX_ZERO);
     dstDtype_ = attrs->GetAttrPointer<int64_t>(INDEX_ONE);
@@ -141,7 +145,7 @@ ge::graphStatus FlatQuantTiling::SetBasicTilingData()
     int64_t N = xShape_.GetDim(INDEX_TWO);
     nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
     mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
-    if (!CheckShapes() || !CheckClipRatio() || !CheckDstDtype() || (dstTypeMax_ != nullptr && !CheckDstTypeMax())) {
+    if (ValidateAll() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     // 设置基本的tiling数据
@@ -223,7 +227,9 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
-    auto outDtype = tilingContext_->GetOutputDesc(INDEX_ZERO)->GetDataType();
+    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
+    auto outDtype = outDesc->GetDataType();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
     // 使用soc和out_dtype区分 mxfp4和int的tiling
     if (outDtype == ge::DT_FLOAT4_E2M1) {
@@ -299,58 +305,57 @@ ge::graphStatus FlatQuantTiling::GetTCubeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool FlatQuantTiling::CheckShapes()
+ge::graphStatus FlatQuantTiling::ValidateAll()
 {
-    if (xShape_.GetDimNum() != DIM_THREE || p1Shape_.GetDimNum() != DIM_TWO ||
-        (hasP2_ && p2Shape_.GetDimNum() != DIM_TWO)) {
-        return false;
-    }
+    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
+    auto outDtype = outDesc->GetDataType();
+
+    OP_CHECK_IF(xShape_.GetDimNum() != DIM_THREE,
+        OP_LOGE(tilingContext_->GetNodeName(), "x shape dims must be 3, got %lu.", xShape_.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(p1Shape_.GetDimNum() != DIM_TWO,
+        OP_LOGE(tilingContext_->GetNodeName(), "p1 shape dims must be 2, got %lu.", p1Shape_.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(hasP2_ && p2Shape_.GetDimNum() != DIM_TWO,
+        OP_LOGE(tilingContext_->GetNodeName(), "p2 shape dims must be 2, got %lu.", p2Shape_.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
     int64_t K = xShape_.GetDim(INDEX_ZERO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t N = xShape_.GetDim(INDEX_TWO);
-    if (K > MAX_K_SIZE || M > MAX_MN_SIZE || N > MAX_MN_SIZE) {
-        return false;
-    }
-    if (p1Shape_.GetDim(INDEX_ZERO) != M || p1Shape_.GetDim(INDEX_ONE) != M) {
-        return false;
-    }
+    OP_CHECK_IF(K > MAX_K_SIZE || M > MAX_MN_SIZE || N > MAX_MN_SIZE,
+        OP_LOGE(tilingContext_->GetNodeName(), "K[%ld]/M[%ld]/N[%ld] exceeds limit %d/%d/%d.",
+                K, M, N, MAX_K_SIZE, MAX_MN_SIZE, MAX_MN_SIZE),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(p1Shape_.GetDim(INDEX_ZERO) != M || p1Shape_.GetDim(INDEX_ONE) != M,
+        OP_LOGE(tilingContext_->GetNodeName(), "p1 shape must be [%ld,%ld], got [%ld,%ld].",
+                M, M, p1Shape_.GetDim(INDEX_ZERO), p1Shape_.GetDim(INDEX_ONE)),
+        return ge::GRAPH_FAILED);
     bool isP2ZeroShape = (p2Shape_.GetDim(INDEX_ZERO) == 0 && p2Shape_.GetDim(INDEX_ONE) == 0);
     bool isP2NormalShape = (p2Shape_.GetDim(INDEX_ZERO) == N && p2Shape_.GetDim(INDEX_ONE) == N);
-    if (!isP2ZeroShape && !isP2NormalShape) {
-        return false;
+    OP_CHECK_IF(!isP2ZeroShape && !isP2NormalShape,
+        OP_LOGE(tilingContext_->GetNodeName(), "p2 shape must be [0,0] or [%ld,%ld], got [%ld,%ld].",
+                N, N, p2Shape_.GetDim(INDEX_ZERO), p2Shape_.GetDim(INDEX_ONE)),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(clipRatio_ == nullptr || *clipRatio_ <= ZERO_FLOAT || *clipRatio_ > ONE_FLOAT,
+        OP_LOGE(tilingContext_->GetNodeName(), "clip_ratio must be in (0, 1]."),
+        return ge::GRAPH_FAILED);
+
+    if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
+        OP_CHECK_IF(*dstDtype_ != ge::DT_FLOAT4_E2M1,
+            OP_LOGE(tilingContext_->GetNodeName(), "dst_dtype mismatch for FLOAT4 output."),
+            return ge::GRAPH_FAILED);
     }
-    return true;
-}
-
-bool FlatQuantTiling::CheckClipRatio() const
-{
-    return clipRatio_ != nullptr && *clipRatio_ > ZERO_FLOAT && *clipRatio_ <= ONE_FLOAT;
-}
-
-bool FlatQuantTiling::CheckDstDtype() const
-{
-    auto outDtype = tilingContext_->GetOutputDesc(INDEX_ZERO)->GetDataType();
-    if (dstDtype_ != nullptr) {
-        if (outDtype == ge::DT_FLOAT4_E2M1) {
-            return *dstDtype_ == ge::DT_FLOAT4_E2M1;
-        }
-    }
-    return true;
-}
-
-bool FlatQuantTiling::CheckDstTypeMax() const
-{
-    auto outDtype = tilingContext_->GetOutputDesc(0)->GetDataType();
-    if (outDtype == ge::DT_FLOAT4_E2M1) {
+    if (dstTypeMax_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
         float localDstTypeMax = *dstTypeMax_;
-        if ((localDstTypeMax != ZERO_FLOAT) && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT)) {
-            OP_LOGE(
-                tilingContext_->GetNodeName(), "The dst_type_max[%f] must be 0 or in range [6, 12], please check.",
-                localDstTypeMax);
-            return false;
-        }
+        OP_CHECK_IF(localDstTypeMax != ZERO_FLOAT && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT),
+            OP_LOGE(tilingContext_->GetNodeName(), "dst_type_max[%f] must be 0 or in range [6, 12].", localDstTypeMax),
+            return ge::GRAPH_FAILED);
     }
-    return true;
+
+    return ge::GRAPH_SUCCESS;
 }
 
 template <typename T1, typename T2>
@@ -365,6 +370,7 @@ inline auto FlatQuantTiling::CeilA2B(T1 a, T2 b) const -> T1
 
 static ge::graphStatus Tiling4FlatQuantTiling(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(context == nullptr, "FlatQuant context is null", return ge::GRAPH_FAILED);
     FlatQuantTiling tilingObject(context);
     return tilingObject.RunBigKernelTiling();
 }
