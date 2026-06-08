@@ -477,12 +477,12 @@ static const aclTensor* GetMatMulOp(
                        mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
     bool addmm16In32Out = enable16In32Out && (bias != nullptr || supportNdNz);
     
-    if (x1->GetStorageFormat() == op::Format::FORMAT_ND && x1->GetStorageFormat() == op::Format::FORMAT_ND) {
+    if (x1->GetStorageFormat() == op::Format::FORMAT_ND && x2->GetStorageFormat() == op::Format::FORMAT_ND) {
         OP_LOGD("call MatMulV3Nd!!");
         const aclTensor* mmOut =
             l0op::MatMulV3Nd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         return mmOut;
-    } else if (x1->GetStorageFormat() == op::Format::FORMAT_ND && x1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+    } else if (x1->GetStorageFormat() == op::Format::FORMAT_ND && x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGD("call MatMulV3Nd!!");
         x1 = l0op::ReFormat(x1, op::Format::FORMAT_ND);
         x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
