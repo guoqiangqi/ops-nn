@@ -476,7 +476,12 @@ static const aclTensor* GetMatMulOp(
     bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
                        mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
     bool addmm16In32Out = enable16In32Out && (bias != nullptr || supportNdNz);
-    
+    bool isFp32Out = mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT;	 
+    bool bothMatFp16Bf16 = (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&	 
+                            mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||	 
+                        (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&	 
+                            mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
+
     if (x1->GetStorageFormat() == op::Format::FORMAT_ND && x2->GetStorageFormat() == op::Format::FORMAT_ND) {
         OP_LOGD("call MatMulV3Nd!!");
         const aclTensor* mmOut =

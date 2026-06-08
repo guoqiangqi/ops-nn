@@ -1389,8 +1389,10 @@ void MatmulV3BaseTiling::DoSmallShapeTiling()
 
 void MatmulV3BaseTiling::DoSelectTiling()
 {
-    DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-    DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+    default:
+        DO_CACL_TILING_ENABLE(DoL2CacheTiling())
+        DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+        break;
 
     // switch (tilingSelect_) {
     //     case TilingCalcSelect::ALL:
