@@ -17,6 +17,8 @@ namespace AscendC {
 
 constexpr uint8_t CONV3D_DX_SMALL_KERNEL_ENABLE = 2;
 constexpr uint32_t CONV3D_DX_SMALL_L0C_ELEMS = (256 * 1024) / sizeof(float);
+constexpr uint32_t L0A_SIZE = 65536;
+constexpr uint32_t L0B_SIZE = 65536;
 constexpr uint32_t CONV3D_DX_SMALL_AL0_BUF_BYTES = L0A_SIZE / 2;
 constexpr uint32_t CONV3D_DX_SMALL_BL0_BUF_BYTES = L0B_SIZE / 2;
 
