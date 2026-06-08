@@ -397,9 +397,9 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode &node)
     std::vector<es::EsTensorHolder> outputs;
     if (!isDynamic) {
         std::vector<int32_t> strideVec = CalculateStride(info.xDims);
-        auto xStride = builder.CreateConst(strideVec, {static_cast<int64_t>(strideVec.size())}, DT_INT32, FORMAT_ND);
+        auto xStride = builder.CreateConst(strideVec, {static_cast<int64_t>(strideVec.size())});
         std::vector<int32_t> xShapeSizeVec = GetXShapeSize(info.xDims);
-        auto xShapeSize = builder.CreateConst(xShapeSizeVec, {static_cast<int64_t>(xShapeSizeVec.size())}, DT_INT32, FORMAT_ND);
+        auto xShapeSize = builder.CreateConst(xShapeSizeVec, {static_cast<int64_t>(xShapeSizeVec.size())});
         
         auto linearIndex = es::LinearIndexV2(rIndices, xStride, xShapeSize);
         auto [sortIndex, posIdx] = es::Sort(linearIndex, -1, false, true, DT_INT32);
