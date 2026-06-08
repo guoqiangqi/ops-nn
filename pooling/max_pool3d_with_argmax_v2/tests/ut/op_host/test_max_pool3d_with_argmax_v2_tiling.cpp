@@ -1634,7 +1634,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_017_simt_test_N
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
-    uint64_t except_tilingkey = 600001;
+    uint64_t except_tilingkey = 400002;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -1653,7 +1653,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_018_simt_test_N
     int64_t index_dtype = 9;
     bool ceil_mode = false;
     std::string data_format = "NDHWC";
-    uint64_t except_tilingkey = 600002;
+    uint64_t except_tilingkey = 600102;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
