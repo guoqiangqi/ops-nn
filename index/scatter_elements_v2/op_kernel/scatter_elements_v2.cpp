@@ -25,7 +25,7 @@ __aicore__ inline bool IsCacheOpTiling(const ScatterElementsV2TilingData* tiling
            tiling_data->updatesDim0 != 0 || tiling_data->updatesDim1 != 0;
 }
 
-template <typename T, typename U, uint32_t MODE, bool IsScalar>
+template <typename T, typename U, uint32_t MODE, bool IsScalar, bool INCLUDE_SELF>
 __aicore__ inline void ExecCacheScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                           ScatterElementsV2TilingData* tiling_data,
                                           AscendC::TPipe* pipe, GM_ADDR workspace) {
@@ -35,16 +35,16 @@ __aicore__ inline void ExecCacheScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR 
             return;
         }
     }
-    ScatterElementsV2NS::ExecTransposeAndScatterElements<T, U, MODE, IsScalar> op;
+    ScatterElementsV2NS::ExecTransposeAndScatterElements<T, U, MODE, IsScalar, INCLUDE_SELF> op;
     op.Init(var, indices, updates, tiling_data, pipe, GetUserWorkspace(workspace));
     op.Process();
 }
 
-template <typename T, typename U, uint32_t MODE>
+template <typename T, typename U, uint32_t MODE, bool INCLUDE_SELF>
 __aicore__ inline void ExecLegacyScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                            ScatterElementsV2TilingData* tiling_data,
                                            AscendC::TPipe* pipe) {
-    KernelScatterElementsV2<T, U, MODE> op;
+    KernelScatterElementsV2<T, U, MODE, INCLUDE_SELF> op;
     op.Init(tiling_data, pipe, var, indices, updates);
     if (tiling_data->modeFlag == SMALL_MODE) {
         op.ProcessSmall();
@@ -53,14 +53,25 @@ __aicore__ inline void ExecLegacyScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR
     }
 }
 
+template <typename T, typename U, uint32_t MODE, bool IsScalar, bool INCLUDE_SELF>
+__aicore__ inline void ExecScatterOpImpl(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                         ScatterElementsV2TilingData* tiling_data,
+                                         AscendC::TPipe* pipe, GM_ADDR workspace) {
+    if (IsCacheOpTiling(tiling_data)) {
+        ExecCacheScatterOp<T, U, MODE, IsScalar, INCLUDE_SELF>(var, indices, updates, tiling_data, pipe, workspace);
+    } else {
+        ExecLegacyScatterOp<T, U, MODE, INCLUDE_SELF>(var, indices, updates, tiling_data, pipe);
+    }
+}
+
 template <typename T, typename U, uint32_t MODE, bool IsScalar>
 __aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                      ScatterElementsV2TilingData* tiling_data,
                                      AscendC::TPipe* pipe, GM_ADDR workspace) {
-    if (IsCacheOpTiling(tiling_data)) {
-        ExecCacheScatterOp<T, U, MODE, IsScalar>(var, indices, updates, tiling_data, pipe, workspace);
+    if (tiling_data->includeSelf != 0) {
+        ExecScatterOpImpl<T, U, MODE, IsScalar, true>(var, indices, updates, tiling_data, pipe, workspace);
     } else {
-        ExecLegacyScatterOp<T, U, MODE>(var, indices, updates, tiling_data, pipe);
+        ExecScatterOpImpl<T, U, MODE, IsScalar, false>(var, indices, updates, tiling_data, pipe, workspace);
     }
 }
 #endif

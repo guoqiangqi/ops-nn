@@ -33,7 +33,7 @@ using namespace std;
  *  T: half/bfloat16 V: float
  *  other cases: T = V
  */
-template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar>
+template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar, const bool INCLUDE_SELF>
 class ScatterElementsCacheOp {
     static constexpr bool NEED_HIT_COUNT_LOCAL = (MODE >= 2 && MODE <= 6);
     static constexpr bool IS_MEAN_MODE_LOCAL = (MODE == 6);
@@ -84,10 +84,6 @@ public:
 
     __aicore__ inline void SetCoreNums(int32_t coreNums) {
         this->coreNums = coreNums;
-    }
-
-    __aicore__ inline void SetIncludeSelf(uint64_t includeSelf) {
-        this->includeSelf = includeSelf;
     }
 
     __aicore__ inline void Process() {
@@ -392,7 +388,7 @@ private:
                 if (hitCount == 0) {
                     continue;
                 }
-                int32_t divisor = this->includeSelf == 0 ? hitCount : hitCount + 1;
+                int32_t divisor = INCLUDE_SELF ? hitCount + 1 : hitCount;
                 this->xLocalTensor.SetValue(i, this->xLocalTensor.GetValue(i) / static_cast<V>(divisor));
             }
         }
@@ -405,7 +401,7 @@ private:
         } else {
             int32_t hitCount = *(hitCountAddress + indexValue);
             *(hitCountAddress + indexValue) = hitCount + 1;
-            bool useUpdateOnly = this->includeSelf == 0 && hitCount == 0;
+            bool useUpdateOnly = !INCLUDE_SELF && hitCount == 0;
             V inputValue = *(xUbAddress + indexValue);
             if constexpr (MODE == 2) {
                 *(xUbAddress + indexValue) = useUpdateOnly ? value : static_cast<V>(inputValue + value);
@@ -585,7 +581,6 @@ private:
 
     V updatesValue = 0;
     uint64_t xLocalLength = X_LOCAL_LENGTH;
-    uint64_t includeSelf = 1;
 };
 }
 #endif

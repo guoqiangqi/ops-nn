@@ -29,7 +29,7 @@ struct ScatterElementsUbType {
         T>::type;
 };
 
-template <typename T, typename U, const uint32_t MODE, const bool IsScalar>
+template <typename T, typename U, const uint32_t MODE, const bool IsScalar, const bool INCLUDE_SELF>
 class ScatterElements {
 public:
     __aicore__ inline ScatterElements() {}
@@ -62,20 +62,15 @@ public:
         this->updatesDim1 = updatesDim1;
     }
 
-    __aicore__ inline void SetIncludeSelf(uint64_t includeSelf) {
-        this->includeSelf = includeSelf;
-    }
-
     __aicore__ inline void Process() {
         if (this->xDim1 < X_LOCAL_LENGTH) {
             using V = typename ScatterElementsUbType<T, MODE>::Type;
-            ScatterElementsCacheOp<T, U, V, MODE, IsScalar> op;
+            ScatterElementsCacheOp<T, U, V, MODE, IsScalar, INCLUDE_SELF> op;
             op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
             op.SetXInfo(this->xDim0, this->xDim1);
             op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
             op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
             op.SetCoreNums(this->coreNums);
-            op.SetIncludeSelf(this->includeSelf);
             op.Process();
         }
     }
@@ -94,7 +89,6 @@ private:
     uint64_t updatesDim1 = 0;
     uint64_t indicesDim0 = 0;
     uint64_t indicesDim1 = 0;
-    uint64_t includeSelf = 1;
 };
 }
 #endif

@@ -39,7 +39,7 @@ constexpr int INT32_OFFSET = 31;
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint32_t SMALL_MODE = 1;
 
-template <typename T, typename U, const uint32_t MODE>
+template <typename T, typename U, const uint32_t MODE, const bool INCLUDE_SELF>
 class KernelScatterElementsV2
 {
 public:
@@ -77,7 +77,6 @@ public:
         lastIndicesEach = tiling_data->lastIndicesEach;
         lastIndicesLast = tiling_data->lastIndicesLast;
         oneTime = tiling_data->oneTime;
-        includeSelf = tiling_data->includeSelf;
 
         inputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(input), inputCount);
         indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices), indicesCount);
@@ -176,14 +175,22 @@ public:
             int hitCount = countLocal.GetValue(kIndex);
             countLocal.SetValue(kIndex, hitCount + 1);
             if constexpr (IS_CAST_FLOAT) {
-                if (includeSelf == 0 && hitCount == 0) {
-                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                if constexpr (!INCLUDE_SELF) {
+                    if (hitCount == 0) {
+                        inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                    } else {
+                        inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                    }
                 } else {
                     inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
                 }
             } else {
-                if (includeSelf == 0 && hitCount == 0) {
-                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                if constexpr (!INCLUDE_SELF) {
+                    if (hitCount == 0) {
+                        inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                    } else {
+                        inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                    }
                 } else {
                     inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
                 }
@@ -192,14 +199,22 @@ public:
             int hitCount = countLocal.GetValue(kIndex);
             countLocal.SetValue(kIndex, hitCount + 1);
             if constexpr (IS_CAST_FLOAT) {
-                if (includeSelf == 0 && hitCount == 0) {
-                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                if constexpr (!INCLUDE_SELF) {
+                    if (hitCount == 0) {
+                        inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                    } else {
+                        inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) * updatesTemp.GetValue(k));
+                    }
                 } else {
                     inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) * updatesTemp.GetValue(k));
                 }
             } else {
-                if (includeSelf == 0 && hitCount == 0) {
-                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                if constexpr (!INCLUDE_SELF) {
+                    if (hitCount == 0) {
+                        inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                    } else {
+                        inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) * updatesLocal.GetValue(k));
+                    }
                 } else {
                     inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) * updatesLocal.GetValue(k));
                 }
@@ -210,11 +225,19 @@ public:
             if constexpr (IS_CAST_FLOAT) {
                 auto inputValue = inputTemp.GetValue(kIndex);
                 auto updateValue = updatesTemp.GetValue(k);
-                inputTemp.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+                if constexpr (!INCLUDE_SELF) {
+                    inputTemp.SetValue(kIndex, hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+                } else {
+                    inputTemp.SetValue(kIndex, inputValue < updateValue ? inputValue : updateValue);
+                }
             } else {
                 auto inputValue = inputLocal.GetValue(kIndex);
                 auto updateValue = updatesLocal.GetValue(k);
-                inputLocal.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+                if constexpr (!INCLUDE_SELF) {
+                    inputLocal.SetValue(kIndex, hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+                } else {
+                    inputLocal.SetValue(kIndex, inputValue < updateValue ? inputValue : updateValue);
+                }
             }
         } else if constexpr (MODE == 5) {
             int hitCount = countLocal.GetValue(kIndex);
@@ -222,30 +245,42 @@ public:
             if constexpr (IS_CAST_FLOAT) {
                 auto inputValue = inputTemp.GetValue(kIndex);
                 auto updateValue = updatesTemp.GetValue(k);
-                inputTemp.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+                if constexpr (!INCLUDE_SELF) {
+                    inputTemp.SetValue(kIndex, hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+                } else {
+                    inputTemp.SetValue(kIndex, inputValue > updateValue ? inputValue : updateValue);
+                }
             } else {
                 auto inputValue = inputLocal.GetValue(kIndex);
                 auto updateValue = updatesLocal.GetValue(k);
-                inputLocal.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+                if constexpr (!INCLUDE_SELF) {
+                    inputLocal.SetValue(kIndex, hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+                } else {
+                    inputLocal.SetValue(kIndex, inputValue > updateValue ? inputValue : updateValue);
+                }
             }
         } else if constexpr (MODE == 6) {
             int hitCount = countLocal.GetValue(kIndex);
             countLocal.SetValue(kIndex, hitCount + 1);
             if constexpr (IS_CAST_FLOAT) {
-                if (includeSelf != 0) {
+                if constexpr (INCLUDE_SELF) {
                     inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
-                } else if (hitCount == 0) {
-                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
                 } else {
-                    inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                    if (hitCount == 0) {
+                        inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                    } else {
+                        inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                    }
                 }
             } else {
-                if (includeSelf != 0) {
+                if constexpr (INCLUDE_SELF) {
                     inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
-                } else if (hitCount == 0) {
-                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
                 } else {
-                    inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                    if (hitCount == 0) {
+                        inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                    } else {
+                        inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                    }
                 }
             }
         }
@@ -268,7 +303,7 @@ public:
                 if (hitCount == 0) {
                     continue;
                 }
-                int divisor = includeSelf == 0 ? hitCount : hitCount + 1;
+                int divisor = INCLUDE_SELF ? hitCount + 1 : hitCount;
                 if constexpr (IS_CAST_FLOAT) {
                     inputTemp.SetValue(i, inputTemp.GetValue(i) / static_cast<float>(divisor));
                 } else {
@@ -465,7 +500,6 @@ private:
     uint64_t lastIndicesEach;
     uint64_t lastIndicesLast;
     uint64_t oneTime;
-    uint64_t includeSelf;
     uint32_t dataAlign = 32;
 };
 #endif // SCATTER_ELEMENTS_V2_H
