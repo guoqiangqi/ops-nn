@@ -28,6 +28,11 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+namespace {
+constexpr uint32_t L0A_SIZE = 65536;
+constexpr uint32_t L0B_SIZE = 65536;
+} // namespace
+
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
@@ -62,6 +67,7 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
+
     // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
@@ -77,8 +83,16 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
+
+    if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
+        tilingRunInfo_.enableSmallKernel = true;
+    }
+
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
+        if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
+            SetSmallKernelScalarTiling();
+        }
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -110,8 +124,45 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
+    if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
+        SetSmallKernelScalarTiling();
+    }
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
+}
+
+void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
+{
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    dxt.al0Pbuffer = 1;
+    dxt.bl0Pbuffer = 1;
+    dxt.hiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
+    dxt.diHiWi = static_cast<uint64_t>(dxt.di) * dxt.hiWi;
+    uint64_t hoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
+    dxt.doHoWo = static_cast<uint64_t>(dxt.dout) * hoWo;
+    dxt.hoExpand = (static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1;
+    dxt.woExpand = (static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1;
+    dxt.hkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
+    dxt.coutAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(tilingRunInfo_.k0)));
+    uint32_t smallCinAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
+    dxt.kTotal = static_cast<uint32_t>(static_cast<uint64_t>(dxt.coutAlign) * dxt.hk * dxt.wk);
+    dxt.kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.kTotal, dxt.baseK));
+    dxt.mCnt = Ops::Base::CeilDiv(dxt.hiWi, dxt.singleCoreM);
+    dxt.nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
+    uint64_t smallTotalCnt = static_cast<uint64_t>(dxt.batch) * dxt.mCnt * dxt.nCnt;
+    dxt.usedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
+    dxt.calRound = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt / dxt.usedCoreNum;
+    dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt - dxt.calRound * dxt.usedCoreNum;
+    uint64_t localHoExpand = CalSmallKernelLocalHo(dxt.baseM, dxt.wi, dxt.hk, dxt.dilationH, dxt.hoExpand);
+    dxt.a1ElemCount = static_cast<uint32_t>(localHoExpand * dxt.woExpand * dxt.coutAlign);
+    dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
+    dxt.b1ElemCount = static_cast<uint32_t>(dxt.hkWk * dxt.coutAlign * smallCinAlign);
+    dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
+    dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
+    dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
+    tilingData_.params.coreNum = dxt.usedCoreNum;
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)
