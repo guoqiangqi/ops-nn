@@ -37,22 +37,22 @@ static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TRANS_ALIGN = 16;
 static constexpr int64_t INT16_MAX_LIMIT = 32767;
 
+static constexpr int64_t STRIDE_POS = 1;
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t KERNEL_POS = 0;
-static constexpr int64_t STRIDE_POS = 1;
-static constexpr int64_t PADDING_POS = 2;
-static constexpr int64_t DILATION_POS = 3;
 static constexpr int64_t CEIL_POS = 4;
 static constexpr int64_t FORMAT_POS = 5;
 static constexpr int64_t DTYPE_POS = 6;
+static constexpr int64_t PADDING_POS = 2;
+static constexpr int64_t DILATION_POS = 3;
 
+static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
+static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
 static const int32_t MP_MAX_3D_DIM_ZERO = 0;
 static const int32_t MP_MAX_3D_DIM_ONE = 1;
 static const int32_t MP_MAX_3D_DIM_TWO = 2;
 static const int32_t MP_MAX_3D_DIM_THREE = 3;
 static const int32_t MP_MAX_3D_DIM_FOUR = 4;
-static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
-static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
 
 static constexpr int64_t NC_TRANSPOSE_NO_PAD_KEY = 500001;
 // Kernel volume threshold: only enable NC transpose for small kernels
@@ -299,9 +299,9 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::InitializationVars()
         baseData_.isPad = 1;
     }
     if (inputData.ceilMode && baseData_.isPad == 0) {
-        if (((baseData_.wOutput - 1) * baseData_.wStride + baseData_.wKernel) != baseData_.wInput ||
+        if (((baseData_.dOutput - 1) * baseData_.dStride + baseData_.dKernel) != baseData_.dInput ||
             ((baseData_.hOutput - 1) * baseData_.hStride + baseData_.hKernel) != baseData_.hInput ||
-            ((baseData_.dOutput - 1) * baseData_.dStride + baseData_.dKernel) != baseData_.dInput) {
+            ((baseData_.wOutput - 1) * baseData_.wStride + baseData_.wKernel) != baseData_.wInput) {
             baseData_.isPad = 1;
         }
     }
