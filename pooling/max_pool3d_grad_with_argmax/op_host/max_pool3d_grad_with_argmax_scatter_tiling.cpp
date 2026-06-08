@@ -80,7 +80,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", 
-                         MaxPool3DGradWithArgmaxScatterTiling, 16);
+// REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", 
+//                          MaxPool3DGradWithArgmaxScatterTiling, 16);
 
 } // namespace optiling
