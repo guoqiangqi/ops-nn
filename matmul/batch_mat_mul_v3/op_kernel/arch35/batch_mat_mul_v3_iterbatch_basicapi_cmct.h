@@ -39,6 +39,11 @@ struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_
 };
 
 template <class OutType, class InType>
+struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_MUL> {
+    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionMul<OutType, InType>>;
+};
+
+template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_RELU> {
     using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::DefaultFusion<OutType, InType>>;
 };

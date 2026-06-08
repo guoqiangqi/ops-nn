@@ -35,7 +35,16 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu" && !opType.empty()) {
+    if (opType == "add" || opType == "mul") {
+        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
+            OP_LOGW(args_.opName, "FusedMatMul MatmulAct add/mul only supports aivNum == aicNum * 2");
+            return false;
+        }
+        if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
+            OP_LOGD(args_.opName, "FusedMatMul MatmulAct add/mul only supports ND format");
+            return false;
+        }
+    } else if (opType != "relu" && !opType.empty()) {
         return false;
     }
     return BatchMatMulV3AswBasicTiling::IsCapable();
@@ -48,6 +57,8 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
