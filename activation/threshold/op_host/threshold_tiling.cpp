@@ -22,7 +22,6 @@
  *   - UB 切分：ubSize / bufferNum / typeSize，256B 对齐
  *   - 双缓冲阈值：totalLength > 1024 → BUFFER_MODE=1
  *   - bf16 处理：TilingKey 用 D_T=bf16 + IS_BF16=1
- *   - 语义：输出 0/1 mask，value replacement 属于 ThresholdV2
  */
 
 #include "register/op_def_registry.h"
@@ -90,14 +89,19 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, ThresholdInput
     return ge::GRAPH_SUCCESS;
 }
 
-static void GetScalarAttrs(gert::TilingContext* context, float& threshold)
+static void GetScalarAttrs(gert::TilingContext* context, float& threshold, float& value)
 {
     threshold = 0.0f;
+    value = 0.0f;
     auto attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const float* tPtr = attrs->GetFloat(0);
         if (tPtr != nullptr) {
             threshold = *tPtr;
+        }
+        const float* vPtr = attrs->GetFloat(1);
+        if (vPtr != nullptr) {
+            value = *vPtr;
         }
     }
 }
@@ -127,11 +131,12 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 {
     int64_t mainBufBytesPerElem;
     if (isBf16) {
-        // bf16: inputQueue(bf16)*BM + outputQueue(bf16)*BM + tmpBuf(f32) + tmp2Buf(f32)
-        mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 2;
+        // bf16: inputQueue(bf16)*BM + outputQueue(bf16)*BM + valBuf(f32) + tmpBuf(f32) + tmp2Buf(f32)
+        // 注：fast path (threshold==value) 也复用同样大小的缓冲，但只用 tmp/tmp2
+        mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 3;
     } else {
-        // fp16/fp32: inputQueue*BM + outputQueue*BM; output tensor is reused as the 0/1 select source.
-        mainBufBytesPerElem = computeTypeSize * 2 * BM;
+        // fp16/fp32: inputQueue*BM + outputQueue*BM + valBuf + tmpBuf
+        mainBufBytesPerElem = computeTypeSize * 2 * BM + computeTypeSize * 2;
     }
     constexpr uint64_t MAX_UB_SIZE = 512 * 1024 * 1024ULL;
     OP_CHECK_IF(ubSize > MAX_UB_SIZE,
@@ -150,7 +155,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 static ge::graphStatus FillTilingAndSelect(gert::TilingContext* context,
                                             const ThresholdPlatInfo& platInfo,
                                             const ThresholdInputInfo& inputInfo,
-                                            float thresholdAttr)
+                                            float thresholdAttr, float valueAttr)
 {
     bool isBf16 = (inputInfo.dataType == ge::DT_BF16);
     int64_t computeTypeSize = (isBf16 || inputInfo.dataType == ge::DT_FLOAT) ? 4 : 2;
@@ -175,6 +180,7 @@ static ge::graphStatus FillTilingAndSelect(gert::TilingContext* context,
     if (ret != ge::GRAPH_SUCCESS) { return ret; }
     tiling->ubFactor = ubFactor;
     tiling->threshold = thresholdAttr;
+    tiling->value = valueAttr;
 
     context->SetBlockDim(usedCoreNum);
 
@@ -195,7 +201,8 @@ static ge::graphStatus ThresholdTilingFunc(gert::TilingContext* context)
     if (ret != ge::GRAPH_SUCCESS) { return ret; }
 
     float thresholdAttr = 0.0f;
-    GetScalarAttrs(context, thresholdAttr);
+    float valueAttr = 0.0f;
+    GetScalarAttrs(context, thresholdAttr, valueAttr);
 
     if (inputInfo.totalNum == 0) {
         return HandleEmptyTensor(context, inputInfo.dataType);
@@ -205,7 +212,7 @@ static ge::graphStatus ThresholdTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
-    return FillTilingAndSelect(context, platInfo, inputInfo, thresholdAttr);
+    return FillTilingAndSelect(context, platInfo, inputInfo, thresholdAttr, valueAttr);
 }
 
 static ge::graphStatus TilingParseForThreshold([[maybe_unused]] gert::TilingParseContext* context)
