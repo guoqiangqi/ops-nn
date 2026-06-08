@@ -1894,6 +1894,10 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.cpp
         - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.h
         - ops/ops-nn/pooling/avg_pool3_d/op_kernel/avg_pool3_d_apt.cpp
+        - ops/ops-nn/pooling/avg_pool/op_host/
+        - ops/ops-nn/pooling/avg_pool/op_kernel/
+        - ops/ops-nn/pooling/avg_pool_v2/op_host/
+        - ops/ops-nn/pooling/avg_pool_v2/op_kernel/
         - ops/ops-nn/pooling/max_pool3_d/op_host/
         - ops/ops-nn/pooling/max_pool3_d/op_kernel/
         - ops/ops-nn/pooling/max_pool_v2/op_host/
@@ -1954,10 +1958,18 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_v2/tests/
         ## max_pool_grad_with_argmax
         - ops/ops-nn/pooling/max_pool_grad_with_argmax/tests/
+        ## avg_pool
+        - ops/ops-nn/pooling/avg_pool/tests/
+        - ops/ops-nn/pooling/avg_pool/examples/
+        ## avg_pool_v2
+        - ops/ops-nn/pooling/avg_pool_v2/tests/
+        - ops/ops-nn/pooling/avg_pool_v2/examples/
         ## masked_scatter_with_position
         - ops/ops-nn/index/masked_scatter_with_position/tests/
         - ops/ops-nn/index/masked_scatter_with_position/examples/
-      non_delivery: null
+      non_delivery:
+        - ops/ops-nn/pooling/avg_pool/op_host/arch35/avg_pool_tiling_arch35.cpp
+        - ops/ops-nn/pooling/avg_pool_v2/op_host/arch35/avg_poolv2_tiling_arch35.cpp
       open_source: null
 
 VC8@ops-nn:
