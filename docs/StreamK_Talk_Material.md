@@ -645,105 +645,105 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(
 Host tiling 侧以 `QBMMV3StreamKTiling` 为流程编排入口。`QuantBatchMatmulV3TilingBase` 提供公共 shape、dtype、compile info 解析能力；StreamK 专属的 base block 和 L1 计算分别下沉到 calculator；最终结果写入 Basic API tiling data。
 
 ```mermaid
-%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
 classDiagram
 direction LR
 
 class QuantBatchMatmulV3TilingBase {
-  <<base tiling>>
-  #context_
-  #inputParams_
-  #compileInfo_
-  +GetPlatformInfo()
-  +GetShapeAttrsInfo()
-  +DoOpTiling()
-  +DoLibApiTiling()
-  +GetTilingKey()
-  +GetWorkspaceSize()
-  +PostTiling()
-  #IsCapable()
-  #CheckDtype()
-  #CheckShape()
+  base_tiling
+  context
+  inputParams
+  compileInfo
+  GetPlatformInfo
+  GetShapeAttrsInfo
+  DoOpTiling
+  DoLibApiTiling
+  GetTilingKey
+  GetWorkspaceSize
+  PostTiling
+  IsCapable
+  CheckDtype
+  CheckShape
 }
 
 class QBMMV3StreamKTiling {
-  <<StreamK tiling>>
-  -tilingDataSelf_
-  -tilingData_
-  -basicTiling_
-  -mCnt_
-  -nCnt_
-  -mnCnt_
-  -streamKCnt_
-  -kL1_
-  +DoOpTiling()
-  +DoLibApiTiling()
-  +GetTilingKey()
-  +GetWorkspaceSize()
-  #IsCapable()
-  -IsMxInput()
-  -CheckStreamKSKTiling()
-  -CheckStreamKDPSKTiling()
-  -CalcBaseBlock()
-  -CalcL1Tiling()
-  -SetTilingData()
+  StreamK_tiling
+  tilingDataSelf
+  tilingData
+  basicTiling
+  mCnt
+  nCnt
+  mnCnt
+  streamKCnt
+  kL1
+  DoOpTiling
+  DoLibApiTiling
+  GetTilingKey
+  GetWorkspaceSize
+  IsCapable
+  IsMxInput
+  CheckStreamKSKTiling
+  CheckStreamKDPSKTiling
+  CalcBaseBlock
+  CalcL1Tiling
+  SetTilingData
 }
 
 class QuantBatchMatMulV3TilingUtil {
-  <<common util>>
-  +CheckDtype()
-  +CheckShape()
-  +SetCommonTilingData()
-  +SetBasicLibApiTiling()
-  +GetTilingKey()
+  common_util
+  CheckDtype
+  CheckShape
+  SetCommonTilingData
+  SetBasicLibApiTiling
+  GetTilingKey
 }
 
 class BaseBlockCalculator {
-  <<calculator>>
-  +Compute(BaseBlockMode)
-  +GetOutput()
-  -ComputeBaseBlockStreamK()
+  calculator
+  Compute
+  GetOutput
+  ComputeBaseBlockStreamK
 }
 
 class L1TilingDataCalculator {
-  <<calculator>>
-  +Compute(L1TilingMode)
-  +GetOutput()
-  -ComputeL1TilingStreamK()
+  calculator
+  Compute
+  GetOutput
+  ComputeL1TilingStreamK
 }
 
 class QuantBatchMatmulV3BasicAPITilingData {
-  <<tiling data>>
-  +params
-  +matmulTiling
-  +adaptiveSlidingWin
+  tiling_data
+  params
+  matmulTiling
+  adaptiveSlidingWin
 }
 
 class BasicRunInfoTiling {
-  <<intermediate result>>
-  +baseM/baseN/baseK
-  +singleCoreK
-  +kL1
-  +usedCoreNum
+  intermediate_result
+  baseM
+  baseN
+  baseK
+  singleCoreK
+  kL1
+  usedCoreNum
 }
 
 QuantBatchMatmulV3TilingBase <|-- QBMMV3StreamKTiling
-QBMMV3StreamKTiling --> QuantBatchMatMulV3TilingUtil : common checks/data fill
-QBMMV3StreamKTiling --> BaseBlockCalculator : BaseBlockMode::STREAMK
-QBMMV3StreamKTiling --> L1TilingDataCalculator : L1TilingMode::STREAMK
-QBMMV3StreamKTiling --> BasicRunInfoTiling : fill base/L1 result
-QBMMV3StreamKTiling --> QuantBatchMatmulV3BasicAPITilingData : write final tiling
+QBMMV3StreamKTiling --> QuantBatchMatMulV3TilingUtil : common_checks
+QBMMV3StreamKTiling --> BaseBlockCalculator : base_block
+QBMMV3StreamKTiling --> L1TilingDataCalculator : l1_tiling
+QBMMV3StreamKTiling --> BasicRunInfoTiling : fill_result
+QBMMV3StreamKTiling --> QuantBatchMatmulV3BasicAPITilingData : write_tiling
 ```
 
 Base block 与 L1 calculator 的枚举注册关系如下：
 
 ```mermaid
-%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
 classDiagram
 direction TB
 
 class BaseBlockMode {
-  <<enum>>
+  enum
   DEFAULT
   PERBLOCK
   MMAD_S8S4
@@ -751,40 +751,40 @@ class BaseBlockMode {
 }
 
 class BaseBlockRes {
-  +baseM
-  +baseN
-  +baseK
-  +mCnt
-  +nCnt
-  +mnCnt
-  +streamKCnt
-  +singleCoreK
+  baseM
+  baseN
+  baseK
+  mCnt
+  nCnt
+  mnCnt
+  streamKCnt
+  singleCoreK
 }
 
 class L1TilingMode {
-  <<enum>>
+  enum
   DEFAULT
   A_L1_FULL_LOAD
   STREAMK
 }
 
 class L1TilingData {
-  +depthKa
-  +depthKb
-  +stepKa
-  +stepKb
-  +scaleFactorA
-  +scaleFactorB
+  depthKa
+  depthKb
+  stepKa
+  stepKb
+  scaleFactorA
+  scaleFactorB
 }
 
 class BaseBlockCalculator {
-  +Compute(BaseBlockMode)
-  -ComputeBaseBlockStreamK()
+  Compute
+  ComputeBaseBlockStreamK
 }
 
 class L1TilingDataCalculator {
-  +Compute(L1TilingMode)
-  -ComputeL1TilingStreamK()
+  Compute
+  ComputeL1TilingStreamK
 }
 
 BaseBlockCalculator --> BaseBlockMode : select STREAMK
