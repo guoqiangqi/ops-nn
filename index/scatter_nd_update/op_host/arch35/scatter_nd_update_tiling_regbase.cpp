@@ -107,7 +107,7 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(const gert::Tensor* var, 
     }
     if (outputShapeSize <= 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            opName, "var", std::to_string(outputShapeSize).c_str(), "outputShapeSize必须大于0");
+            opName, "var", std::to_string(outputShapeSize).c_str(), "varShapeSize must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
@@ -133,7 +133,7 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(
     indiceShapeSize = indices->GetShapeSize();
     if (indiceShapeSize < 0UL) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            opName, "indices", std::to_string(indiceShapeSize).c_str(), "shapeSize不能为负数");
+            opName, "indices", std::to_string(indiceShapeSize).c_str(), "indices shapeSize cannot be negative");
         return ge::GRAPH_FAILED;
     }
     auto indicesDesc = context_->GetInputDesc(INPUT_IDX_INDICES);
@@ -146,13 +146,13 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(
     rankSize_ = indiceShape.GetDim(indiceDims - 1);
     if (indiceDims < TWO) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            opName, "indices", std::to_string(indiceDims).c_str(), "维度数量必须>=2");
+            opName, "indices", std::to_string(indiceDims).c_str(), "The number of dimensions must be >= 2");
         return ge::GRAPH_FAILED;
     }
 
     if (RANK_MIN_VALUE > static_cast<uint16_t>(rankSize_) || static_cast<uint16_t>(rankSize_) > RANK_MAX_VALUE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            opName, "rankSize", std::to_string(rankSize_).c_str(), "rankSize必须在区间[1, 7]内");
+            opName, "rankSize", std::to_string(rankSize_).c_str(), "rankSize must be in the range [1, 7]");
         return ge::GRAPH_FAILED;
     }
 
@@ -166,7 +166,7 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(
     constexpr uint16_t MAX_INDICES_RANK_FOR_VIEW = 4;
     if (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            opName, "rankSize", std::to_string(rankSize_).c_str(), "非连续场景下rankSize必须<=4");
+            opName, "rankSize", std::to_string(rankSize_).c_str(), "In non-contiguous scenarios, rankSize must be <= 4.");
         return ge::GRAPH_FAILED;
     }
 
@@ -186,7 +186,7 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(
     }
 
     if (!nonIndexAxesContiguous) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", "non-contiguous strides", "非索引轴stride必须连续");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", "non-contiguous strides", "non-indexed axis strides must be contiguous");
         return ge::GRAPH_FAILED;
     }
 
@@ -214,7 +214,7 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* u
     updateShapeSize = updates->GetShapeSize();
     if (updateShapeSize < 0UL) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            opName, "updates", std::to_string(updateShapeSize).c_str(), "shapeSize不能为负数");
+            opName, "updates", std::to_string(updateShapeSize).c_str(), "updates shapeSize must not be negative.");
         return ge::GRAPH_FAILED;
     }
 
@@ -224,7 +224,7 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* u
     updateDtype_ = updateDesc->GetDataType();
     if (updateDtype_ != varDtype_) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            opName, "updates, var", Ops::Base::ToString(updateDtype_).c_str(), "updates和var的dtype必须相同");
+            opName, "updates, var", Ops::Base::ToString(updateDtype_).c_str(), "updates and var must have the same dtype");
         return ge::GRAPH_FAILED;
     }
 
@@ -236,7 +236,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
 {
     if (shapeRank_ < rankSize_) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            opName, "var", std::to_string(shapeRank_).c_str(), "维度数量必须>=rankSize");
+            opName, "var", std::to_string(shapeRank_).c_str(), "var dimension count must be >= rankSize.");
         return ge::GRAPH_FAILED;
     }
 
@@ -254,7 +254,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
 
     if (CheckScatterNdUpdateTensorShape(indiceShape, updateShape, varOriginShape)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            opName, "updates, output", "updates_shape, output_shape", "updateRank和outputRank的后轴维度数量必须一致");
+            opName, "updates, output", "updates_shape, output_shape", "The trailing dimension counts of updateRank and outputRank must match");
         return ge::GRAPH_FAILED;
     }
 

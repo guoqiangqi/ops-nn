@@ -99,7 +99,7 @@ ge::graphStatus ReverseV2Tiling::GetInputShape()
     size_t inputDimNum = inputShape.GetDimNum();
     if (inputDimNum > DIM8) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context_->GetNodeName(), "input", std::to_string(inputDimNum).c_str(), "维度数量必须<=8");
+            context_->GetNodeName(), "input", std::to_string(inputDimNum).c_str(), "input dim num must be less than or equal to 8");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < inputDimNum; i++) {
@@ -113,7 +113,7 @@ ge::graphStatus ReverseV2Tiling::GetInputShape()
     dtypeSize_ = ge::GetSizeByDataType(dtype);
     if (dtypeSize_ <= 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_->GetNodeName(), "input", std::to_string(dtypeSize_).c_str(), "dtypeSize必须大于0");
+            context_->GetNodeName(), "input", std::to_string(dtypeSize_).c_str(), "dtypeSize must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -167,14 +167,14 @@ ge::graphStatus ReverseV2Tiling::GetShapeAttrsInfo()
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context_->GetNodeName(), "axis", Ops::Base::ToString(axisDataType).c_str(),
-            "dtype必须在[DT_INT32, DT_INT64]内");
+            "[DT_INT32, DT_INT64]");
         return ge::GRAPH_FAILED;
     }
     // check axis if valid
     // 1. reversedDims_ cannot be duplicated
     std::set<int64_t> dimsSet(reversedDims_.begin(), reversedDims_.end());
     if (dimsSet.size() != reversedDims_.size()) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", "duplicated values", "axis值不允许重复");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", "duplicated values", "axis cannot be duplicated");
         return ge::GRAPH_FAILED;
     }
     std::vector<int64_t> dimsVec(dimsSet.begin(), dimsSet.end());
@@ -183,7 +183,7 @@ ge::graphStatus ReverseV2Tiling::GetShapeAttrsInfo()
     if (reversedDims_.size() > inputShape_.size() && !inputShape_.empty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             context_->GetNodeName(), "axis", std::to_string(reversedDims_.size()).c_str(),
-            "axis size必须<=input维度数量");
+            "axis size must be less than or equal to input shape dim num");
         return ge::GRAPH_FAILED;
     }
     auto axis = context_->GetInputTensor(INPUT_AXIS);
@@ -193,7 +193,7 @@ ge::graphStatus ReverseV2Tiling::GetShapeAttrsInfo()
     // 3. axis must be 1D
     if (axisDimNum != 1U) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context_->GetNodeName(), "axis", std::to_string(axisDimNum).c_str(), "维度数量必须为1");
+            context_->GetNodeName(), "axis", std::to_string(axisDimNum).c_str(), "axis dim num must be 1D");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -536,7 +536,7 @@ void CalcBlockFactor4ReverseV2(ReverseV2TilingParam &tilingParam, int64_t numel)
     }
 }
 
-static ge::graphStatus DoTiling4ReverseV2(const gert::TilingContext* context, ReverseV2TilingParam& tilingParam)
+static ge::graphStatus DoTiling4ReverseV2(const gert::TilingContext *context, ReverseV2TilingParam &tilingParam)
 {
     auto xShapePtr = context->GetInputShape(INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
@@ -614,8 +614,7 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
     tilingParam.totalCoreNum = compileInfo->totalCoreNum;
     tilingParam.ubSize = compileInfo->ubSize;
 
-    OP_CHECK_IF(
-        DoTiling4ReverseV2(context, tilingParam) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(DoTiling4ReverseV2(context, tilingParam) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Dotiling failed."), return ge::GRAPH_FAILED);
 
     // tilingkey由数据类型所占字节(1/2/4/8)*1000 表示
@@ -623,9 +622,9 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
 
     TensorMoveTilingData tilingData;
     SetTilingData4ReverseV2(tilingData, tilingParam);
-    OP_CHECK_IF(
-        ReverseV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "ReverseV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ReverseV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "ReverseV2SetTilingData set tiling data fail."), 
+        return ge::GRAPH_FAILED);
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t *workspaces = context->GetWorkspaceSizes(1);

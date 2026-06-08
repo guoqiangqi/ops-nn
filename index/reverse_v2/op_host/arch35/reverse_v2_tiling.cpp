@@ -36,7 +36,7 @@ bool GetAxisToReverseRunInfo(const gert::TilingContext* context, const gert::Sha
   const size_t input_x_rank = x_shape.GetDimNum();
   if (axes_num > input_x_rank) {
     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes",
-                    std::to_string(axes_num).c_str(), "axes数量不能大于input rank");
+                    std::to_string(axes_num).c_str(), "axes cannot greater then input rank");
     return false;
   }
   run_info.real_shape_size = input_x_rank;
@@ -57,7 +57,7 @@ bool GetAxisToReverseRunInfo(const gert::TilingContext* context, const gert::Sha
     OP_LOGD(context->GetNodeName(), "axes[%zu] = %ld", i, real_axes);
     if (run_info.reverse_status[real_axes]) {
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis",
-          "duplicated dims", "指定维度不能重复反转");
+          "axes is invalid", "a specified dim can not be reversed more than once!");
       return false;
     }
 
@@ -100,7 +100,7 @@ bool GetAxisToReverseRunInfo(const gert::TilingContext* context, const gert::Sha
     }
     default:
       OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "axis",
-      Ops::Base::ToString(axes_dtype).c_str(), "dtype必须在[DT_INT32, DT_INT64]内");
+      Ops::Base::ToString(axes_dtype).c_str(), "[DT_INT32, DT_INT64]");
       return false;
   }
 

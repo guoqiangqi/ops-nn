@@ -179,13 +179,12 @@ __aicore__ void IndexStatisticInt32(
 
 template <typename INDICE_CAST_TYPE>
 __aicore__ void IndexStatisticInt64(
-    LocalTensor<INDICE_CAST_TYPE>& srcLocal, LocalTensor<float>& dstLocal, float& maxScore, int64_t rowLen,
-    int64_t lastDim)
+    LocalTensor<INDICE_CAST_TYPE>& srcLocal, LocalTensor<float>& dstLocal, float& maxScore, int64_t rowLen, int64_t lastDim)
 {
     __local_mem__ uint64_t* srcLocalAddr = (__local_mem__ uint64_t*)srcLocal.GetPhyAddr();
     __local_mem__ uint64_t* srcM = srcLocalAddr;
     __local_mem__ float* dstLocalAddr = (__local_mem__ float*)dstLocal.GetPhyAddr();
-
+    
     int32_t lastDimSize = lastDim * sizeof(INDICE_CAST_TYPE);
     int64_t lastDimShift = 0;
     if (lastDimSize < LAST_DIM_SIZE_LIMIT) {
