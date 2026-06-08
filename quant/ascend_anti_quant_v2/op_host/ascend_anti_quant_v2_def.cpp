@@ -58,8 +58,7 @@ public:
         config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "ascend_anti_quant_v2_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", config);
     }
 };

@@ -12,8 +12,8 @@
  * \file flat_quant.cpp
  * \brief
  */
-#include "arch35/flat_quant_high_v2.h"
-#include "arch35/flat_quant_basic_cmct.h"
+#include "flat_quant_high_v2.h"
+#include "flat_quant_basic_cmct.h"
 #include "flat_quant_vec.h"
 #include "flat_quant_cube.h"
 #include "flat_quant_vec_one.h"

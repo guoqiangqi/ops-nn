@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file dequant_swiglu_quant_apt.cpp
+ * \file dequant_swiglu_quant.cpp
  * \brief
  */
 #if ASC_DEVKIT_MAJOR >= 9
@@ -17,11 +17,11 @@
 #else
     #include "kernel_operator.h"
 #endif
-#include "arch35/dequant_swiglu_quant.h"
-#include "arch35/dequant_swiglu_quant_nlast.h"
-#include "arch35/dequant_swiglu_quant_static.h"
-#include "arch35/dequant_swiglu_quant_dynamic_not_full.h"
-#include "arch35/dequant_swiglu_quant_static_not_full.h"
+#include "dequant_swiglu_quant.h"
+#include "dequant_swiglu_quant_nlast.h"
+#include "dequant_swiglu_quant_static.h"
+#include "dequant_swiglu_quant_dynamic_not_full.h"
+#include "dequant_swiglu_quant_static_not_full.h"
 
 #define ACT_TRUE_QUANT_TRUE_GROUPINDEX_TRUE     111
 #define ACT_TRUE_QUANT_TRUE_GROUPINDEX_FALSE    110
