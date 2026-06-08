@@ -236,7 +236,7 @@ static ge::graphStatus ParseForSigmoidCrossEntropyWithLogitsGradV2(gert::TilingP
 
   compile_info->dsl_compile_info = ParseAutoTiling(context, *parsed_object_cinfo);
   OP_CHECK_IF(compile_info->dsl_compile_info == nullptr,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Create AutoTilingHandler return nullptr."),
+                  OP_LOGE(context->GetNodeName(), "Create AutoTilingHandler return nullptr."),
                   return ge::GRAPH_FAILED);
 
   std::string dtype;
