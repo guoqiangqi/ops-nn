@@ -185,7 +185,7 @@ ge::graphStatus AvgPool3DNcdhwBigKernelTiling::GetShapeAttrsInfo()
     return GetAvgPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DNcdhwBigKernelTiling, 11);
+// REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DNcdhwBigKernelTiling, 11);
 
 //////////////////////////////// MaxPool3DNcdhwBigKernelTiling /////////////////////////////////
 ge::graphStatus MaxPool3DNcdhwBigKernelTiling::GetPlatformInfo()

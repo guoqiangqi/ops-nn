@@ -351,5 +351,5 @@ ge::graphStatus AdaptiveAvgPool3dParaPoolTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dParaPoolTiling, 0);
+//REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dParaPoolTiling, 0);
 } // namespace optiling
