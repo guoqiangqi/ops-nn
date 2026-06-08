@@ -247,7 +247,7 @@ __global__ __aicore__ void mat_mul_v3(
     //     );
     // } else if constexpr (
     //     LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K_GM_TO_L1 &&
-    //     FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
+    //     FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
     //     MMV3_IMPL_CLASS(
     //         MatMulUnAlignedSingleCoreSplitKKernelGmToL1, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK
     //     );
@@ -281,14 +281,12 @@ __global__ __aicore__ void mat_mul_v3(
     //     MMV3_IMPL_CLASS(
     //         MatmulBaseKernelAL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_MDL
     //     );
-    // } else 
     if constexpr (
         LOADMODE == MAT_MUL_V3_AL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS(
             MatMulSingleCoreSplitKAL1FullLoadKernel, format_x1, MatmulSingleCoreSplitKAL1FullLoadBlock, MM_CFG_NO_PRELOAD
         );
-    }
     // } else if constexpr (
     //     LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
     //     FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
@@ -341,6 +339,6 @@ __global__ __aicore__ void mat_mul_v3(
     //     MMV3_IMPL(
     //         MatMulUnAlignedKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT
     //     );
-    // }
+    }
 #endif
 }

@@ -2925,6 +2925,31 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     stepN = ops::FloorAlign(stepN, 2UL);
     if (stepN < 2) { stepN = 2; }
 
+    // innerBlockN = stepN * baseN must not exceed singleCoreN; when capped, prefer even stepN
+    // for 512B/256B-aligned inner-axis moves when singleCoreN is large enough.
+    uint64_t maxStepN = tmpRunInfo.singleCoreN / tmpRunInfo.baseN;
+    if (maxStepN >= 2UL) {
+        maxStepN = ops::FloorAlign(maxStepN, 2UL);
+    } else {
+        maxStepN = 1UL;
+    }
+    stepN = std::min(stepN, maxStepN);
+    if (stepN < 1UL) {
+        stepN = 1UL;
+    }
+
+    // stepN reduced: re-scale stepKb to use remaining B-side L1 depth (stepKa % stepKb == 0).
+    // uint64_t stepKbLimit = maxDepthB1 / stepN;
+    // stepKbLimit = ops::FloorAlign(stepKbLimit, 2UL);
+    // if (stepKbLimit >= 2UL) {
+    //     for (uint64_t candidate = stepKbLimit; candidate >= 2UL; candidate -= 2UL) {
+    //         if (stepKa % candidate == 0UL) {
+    //             stepKb = candidate;
+    //             break;
+    //         }
+    //     }
+    // }
+
     uint64_t depthA1 = stepM * stepKa;
     uint64_t depthB1 = stepN * stepKb; 
 
@@ -2945,7 +2970,7 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     uint64_t actualAL1Size = tmpRunInfo.baseM * tmpRunInfo.baseK * depthA1 * aDtypeSize_;
     uint64_t actualBL1Size = tmpRunInfo.baseN * tmpRunInfo.baseK * depthB1 * bDtypeSize_;
     uint64_t totalActualL1Size = actualAL1Size + actualBL1Size + biasL1Size;
-
+    OP_LOGI(args_.opName, "totalActualL1Size: %lu, totalL1Size: %lu, actualAL1Size: %lu, actualBL1Size: %lu, biasL1Size: %lu", totalActualL1Size, totalL1Size, actualAL1Size, actualBL1Size, biasL1Size);
     if (totalActualL1Size > totalL1Size) {
         OP_LOGI(args_.opName, "L1 size overflow, adjusting stepKa/stepKb");
         uint64_t adjustCnt = 0;
@@ -3006,6 +3031,18 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKAL1FullLoadTilingOk(const MatmulV3
     if (tmpRunInfo.depthA1 < 1 || tmpRunInfo.depthB1 < 1) {
         OP_LOGI(args_.opName, "depthA1=%lu or depthB1=%lu is invalid",
                 tmpRunInfo.depthA1, tmpRunInfo.depthB1);
+        return false;
+    }
+
+    if (tmpRunInfo.stepN * tmpRunInfo.baseN > tmpRunInfo.singleCoreN) {
+        OP_LOGI(args_.opName, "stepN*baseN=%lu > singleCoreN=%lu, invalid",
+                tmpRunInfo.stepN * tmpRunInfo.baseN, tmpRunInfo.singleCoreN);
+        return false;
+    }
+
+    if (tmpRunInfo.stepKa % tmpRunInfo.stepKb != 0UL) {
+        OP_LOGI(args_.opName, "stepKa=%lu not divisible by stepKb=%lu, invalid",
+                tmpRunInfo.stepKa, tmpRunInfo.stepKb);
         return false;
     }
 

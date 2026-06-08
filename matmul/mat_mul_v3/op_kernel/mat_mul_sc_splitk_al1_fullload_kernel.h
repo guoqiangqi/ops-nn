@@ -21,9 +21,9 @@
 using namespace AscendC;
 using namespace matmul;
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE = MatmulSingleCoreSplitKAL1FullLoadBlock,
-    const MatmulConfig &MM_CFG = MM_CFG_PRELOAD_MK>
+    const MatmulConfig &MM_CFG = MM_CFG_NO_PRELOAD>
 class MatMulBaseKernelSCSplitKAL1FullLoad {
 public:
     __aicore__ inline MatMulBaseKernelSCSplitKAL1FullLoad() {}
@@ -31,7 +31,7 @@ public:
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM, GM_ADDR biasGM,
         const MatmulTilingData *matmulTilingData, TPipe *pipe);
 
-    __aicore__ inline void Process();
+    __aicore__ inline void Process(GM_ADDR cGM, GM_ADDR srcAddr, TBuf<TPosition::VECCALC> &ubBuf);
 
     __aicore__ inline void End()
     {
@@ -42,7 +42,7 @@ protected:
     BLOCK_TYPE block_;
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
-    using C_T = typename L0C_TYPE::T;
+    using C_T = typename C_TYPE::T;
     using BiasT = typename BIAS_TYPE::T;
     using A_TYPE_NEW = MatmulType<AscendC::TPosition::TSCM, A_TYPE::format, A_T, A_TYPE::isTrans>;
     MatmulImpl<A_TYPE_NEW, B_TYPE, L0C_TYPE, BIAS_TYPE, MM_CFG> mm_;
@@ -58,50 +58,51 @@ private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM, GM_ADDR biasGM);
     __aicore__ inline void SetOrgShape();
     __aicore__ inline void CopyInAL1();
-    __aicore__ inline void ProcessKBlock(uint64_t kIndex);
+    __aicore__ inline void CastCurrentNBaseTile(GM_ADDR cGM, GM_ADDR srcAddr, TBuf<TPosition::VECCALC> &ubBuf);
+    __aicore__ inline void ProcessNInnerBlock(uint64_t kIndex, LocalTensor<A_T> &al1Local);
 };
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
     BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM, GM_ADDR biasGM,
     const MatmulTilingData *matmulTilingData, TPipe *pipe)
 {
-    block_.template Init<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE>(matmulTilingData);
+    block_.template Init<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(matmulTilingData);
+    pipe_ = pipe;
 
     if ASCEND_IS_AIV {
         return;
     }
+
     SetAtomicNone();
     if (GetCurrentBlockIdx() >= block_.matmulTilingData_->matmulTiling.usedCoreNum) {
         return;
     }
-    pipe_ = pipe;
     InitInputs(aGM, bGM, workspaceGM, biasGM);
 
     mm_.SetSubBlockIdx(0);
-    PRELOAD(4);
     mm_.Init(&block_.matmulTilingData_->matmulTiling, pipe_);
     SetOrgShape();
 
-    uint64_t innerAlignedBlock = BLOCK_BYTE_SIZE / sizeof(A_T);
-    uint64_t baseM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseM);
-    uint64_t baseK = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseK);
-    uint64_t stepKa = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.stepKa);
-    
-    uint64_t mAligned = A_TYPE::isTrans ?
-        MMV3CeilAlign(baseM, innerAlignedBlock) :
-        MMV3CeilAlign(baseM, BLOCK_SIZE);
-    uint64_t kAL1Aligned = A_TYPE::isTrans ?
-        MMV3CeilAlign(baseK * stepKa, BLOCK_SIZE) :
-        MMV3CeilAlign(baseK * stepKa, innerAlignedBlock);
+    const uint64_t innerAlignedBlock = BLOCK_BYTE_SIZE / sizeof(A_T);
+    const uint64_t mDim = static_cast<uint64_t>(
+        block_.matmulTilingData_->matmulTiling.baseM * block_.matmulTilingData_->matmulTiling.stepM);
+    const uint64_t kAL1Dim = block_.params_.kAL1FullLoadSize;
+
+    const uint64_t mAligned = A_TYPE::isTrans ?
+        MMV3CeilAlign(mDim, innerAlignedBlock) :
+        MMV3CeilAlign(mDim, static_cast<uint64_t>(BLOCK_SIZE));
+    const uint64_t kAL1Aligned = A_TYPE::isTrans ?
+        MMV3CeilAlign(kAL1Dim, static_cast<uint64_t>(BLOCK_SIZE)) :
+        MMV3CeilAlign(kAL1Dim, innerAlignedBlock);
     pipe_->InitBuffer(inQueueAL1_, 1, mAligned * kAL1Aligned * sizeof(A_T));
 }
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
     BLOCK_TYPE, MM_CFG>::InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM, GM_ADDR biasGM)
 {
     aGlobal_.SetGlobalBuffer((__gm__ A_T *)aGM,
@@ -117,9 +118,9 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
         block_.matmulTilingData_->matmulTiling.N);
 }
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
     BLOCK_TYPE, MM_CFG>::SetOrgShape()
 {
     if constexpr (A_TYPE::format == CubeFormat::NZ && B_TYPE::format == CubeFormat::NZ) {
@@ -142,9 +143,9 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     }
 }
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
     BLOCK_TYPE, MM_CFG>::CopyInAL1()
 {
     LocalTensor<A_T> al1Local = inQueueAL1_.AllocTensor<A_T>();
@@ -152,11 +153,9 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     uint64_t baseM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseM);
     uint64_t baseK = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseK);
     uint64_t stepM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.stepM);
-    uint64_t stepKa = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.stepKa);
 
     Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
-    // 单次搬入的 ND 子块：非转置 A[M,K] 为 (baseM*stepM) 行 × currentKBlockSize 列（与 SetSingleShape 的 K 一致）
     uint64_t nDim = A_TYPE::isTrans ?
         static_cast<uint64_t>(block_.params_.currentKBlockSize) :
         baseM * stepM;
@@ -186,18 +185,12 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     inQueueAL1_.EnQue(al1Local);
 }
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::ProcessKBlock(uint64_t kIndex)
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::ProcessNInnerBlock(uint64_t kIndex, LocalTensor<A_T> &al1Local)
 {
     if ASCEND_IS_AIC {
-        block_.UpdateBlockParamsK(kIndex);
-        CopyInAL1();
-        LocalTensor<A_T> al1Local = inQueueAL1_.DeQue<A_T>();
-
-        block_.template CalcGMOffset<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE>(kIndex);
-        // 输出仍为 M×curCoreN；K 维使用本条带实际载入 L1 的 K（非 tiling 中语义上的整条 singleCoreK）
         mm_.SetSingleShape(block_.matmulTilingData_->matmulTiling.M,
             block_.params_.curCoreN,
             block_.params_.currentKBlockSize);
@@ -213,37 +206,75 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
             block_.params_.atomicAddFlag = true;
         }
 
-        mm_.IterateAll(cTmpGlobal_[block_.offset_.offsetC], block_.params_.atomicAddFlag);
+        uint64_t actualOffsetC = block_.offset_.offsetC;
+        if constexpr (sizeof(C_T) == sizeof(float)) {
+            uint64_t alignedN = block_.params_.outNAlign;
+            uint64_t realN = block_.matmulTilingData_->matmulTiling.N;
+            if (alignedN != realN && alignedN != 0) {
+                uint64_t nOff = actualOffsetC % alignedN;
+                uint64_t mRow = actualOffsetC / alignedN;
+                actualOffsetC = mRow * realN + nOff;
+            }
+        }
+        mm_.IterateAll(cTmpGlobal_[actualOffsetC], block_.params_.atomicAddFlag);
         mm_.ClearBias();
-        AscendC::DumpTensor(al1Local, 0, 16);
-        AscendC::DumpTensor(bGlobal_[block_.offset_.offsetB], 0, 16);
-        AscendC::DumpTensor(cTmpGlobal_[block_.offset_.offsetC], 0, 16);
-        inQueueAL1_.FreeTensor(al1Local);
-
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
-        NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#endif
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::Process()
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::CastCurrentNBaseTile(GM_ADDR cGM, GM_ADDR srcAddr, TBuf<TPosition::VECCALC> &ubBuf)
+{
+    uint64_t offset = block_.params_.coreOffsetN;
+    uint64_t mRows = block_.matmulTilingData_->matmulTiling.M;
+    uint64_t cols = block_.params_.curCoreN;
+    uint64_t vMOffset = MMV3DivCeil(mRows, NUM_TWO);
+    if (GetBlockIdx() % NUM_TWO == 1) {
+        offset = offset + vMOffset * block_.matmulTilingData_->matmulTiling.N;
+        vMOffset = mRows - vMOffset;
+    }
+    uint64_t singleSize = vMOffset * cols;
+    Cast32to16V220(reinterpret_cast<__gm__ typename C_TYPE::T *>(cGM) + offset,
+        reinterpret_cast<__gm__ float *>(srcAddr) + offset,
+        singleSize,
+        static_cast<uint32_t>(cols),
+        block_.matmulTilingData_->matmulTiling.N,
+        ubBuf);
+    PipeBarrier<PIPE_ALL>();
+}
+
+template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
+    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::Process(GM_ADDR cGM, GM_ADDR srcAddr, TBuf<TPosition::VECCALC> &ubBuf)
 {
     block_.InitBlockIndex();
     if ASCEND_IS_AIC {
         mm_.SetHF32(block_.params_.isHf32, 1);
     }
-    for (uint64_t j = 0; j < block_.params_.nBaseTileItersThisCore; ++j) {
-        block_.UpdateBlockCnt();
+
+    if ASCEND_IS_AIC {
         for (uint64_t kIndex = 0; kIndex < block_.params_.kAL1LoopNum; ++kIndex) {
-            ProcessKBlock(kIndex);
+            block_.UpdateBlockParamsK(kIndex);
+            CopyInAL1();
+            LocalTensor<A_T> al1Local = inQueueAL1_.DeQue<A_T>();
+            block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(kIndex);
+            ProcessNInnerBlock(kIndex, al1Local);
+            inQueueAL1_.FreeTensor(al1Local);
         }
-        block_.AdvanceNBaseTileGlobalIdx();
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+        NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#endif
+        PipeBarrier<PIPE_ALL>();
     }
 
+    if ASCEND_IS_AIV {
+        WaitFlagDevLocal(AIC_SYNC_AIV_FLAG);
+        CastCurrentNBaseTile(cGM, srcAddr, ubBuf);
+    }
+
+    PipeBarrier<PIPE_ALL>();
     SetAtomicNone();
 
     if ASCEND_IS_AIC {
@@ -258,10 +289,6 @@ class MatMulSingleCoreSplitKAL1FullLoadKernel {
     struct InnerParams {
         GM_ADDR alignedworkspaceGM;
         GM_ADDR cGM;
-        uint64_t vIndex;
-        uint64_t alignedN;
-        uint64_t coreSizeNum;
-        uint64_t offset;
         bool n128Align = false;
     };
 
@@ -278,20 +305,16 @@ public:
 
 protected:
     using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
-    MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, cType, BIAS_TYPE, BLOCK_TYPE, MM_CFG> mmcBaseKernel_;
+    MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, cType, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG> mmcBaseKernel_;
 
     TPipe *pipe_;
     TBuf<> ubBuf_;
     const MatmulTilingData *matmulTilingData_;
     InnerParams innerParams_;
-    GlobalTensor<float> cTmpGlobal_;
-    GlobalTensor<float> matmulOutput_;
-    GlobalTensor<typename C_TYPE::T> castCGm_;
 
 private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
         GM_ADDR offsetWGM, GM_ADDR workspaceGM);
-    __aicore__ inline void ProcessRemovePaddingImpl();
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
@@ -307,9 +330,24 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
 
     InitInputs(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM);
 
+    if ASCEND_IS_AIV {
+        using C_T = typename C_TYPE::T;
+        if constexpr (sizeof(C_T) == sizeof(float)) {
+            return;
+        }
+        if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO) {
+            return;
+        }
+        pipe_->InitBuffer(ubBuf_, TOTAL_UB_SIZE);
+    }
+
     if ASCEND_IS_AIC {
         if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum) {
             return;
+        }
+        using C_T = typename C_TYPE::T;
+        if constexpr (sizeof(C_T) == sizeof(float)) {
+            innerParams_.alignedworkspaceGM = innerParams_.cGM;
         }
     }
 
@@ -325,70 +363,6 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
     innerParams_.alignedworkspaceGM = reinterpret_cast<GM_ADDR>(
         ((reinterpret_cast<uint64_t>(workspaceGM + MAX_BLOCK_NUM * DEFAULT_BLOCK_LEN * sizeof(int32_t)) + 511) / 512) * 512);
     innerParams_.cGM = cGM;
-
-    if ASCEND_IS_AIV {
-        using C_T = typename C_TYPE::T;
-        if constexpr (sizeof(C_T) == sizeof(float)) {
-            return;
-        }
-        innerParams_.vIndex = GetBlockIdx();
-        if (innerParams_.vIndex >= (matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO)) {
-            return;
-        }
-        uint64_t totalSize = static_cast<uint64_t>(matmulTilingData_->matmulTiling.M) *
-            static_cast<uint64_t>(matmulTilingData_->matmulTiling.N);
-        uint64_t coreSize = totalSize / (matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO);
-        innerParams_.coreSizeNum = coreSize;
-        innerParams_.offset = innerParams_.vIndex * coreSize;
-        if (innerParams_.vIndex == matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO - 1) {
-            innerParams_.coreSizeNum = totalSize -
-                (matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO - 1) * coreSize;
-        }
-        cTmpGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(innerParams_.alignedworkspaceGM), totalSize);
-        pipe_->InitBuffer(ubBuf_, TOTAL_UB_SIZE);
-        if (matmulTilingData_->matmulTiling.N * DATA_SIZE_FP32 % ALIGN_BYTE != 0) {
-            innerParams_.alignedN = MMV3DivCeil(matmulTilingData_->matmulTiling.N, 64) * 64;
-            matmulOutput_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(innerParams_.alignedworkspaceGM),
-                matmulTilingData_->matmulTiling.M * innerParams_.alignedN);
-            castCGm_.SetGlobalBuffer(reinterpret_cast<__gm__ typename C_TYPE::T *>(innerParams_.cGM),
-                matmulTilingData_->matmulTiling.M * matmulTilingData_->matmulTiling.N);
-        }
-    }
-}
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
-    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::ProcessRemovePaddingImpl()
-{
-    if (matmulTilingData_->matmulTiling.N * DATA_SIZE_FP32 % ALIGN_BYTE != 0) {
-        uint64_t splitM = matmulTilingData_->matmulTiling.M /
-            (matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO);
-        uint64_t coreMSize = splitM;
-        if (matmulTilingData_->matmulTiling.M <
-            (matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO)) {
-            splitM = 1;
-            if (innerParams_.vIndex * splitM >= matmulTilingData_->matmulTiling.M) {
-                PipeBarrier<PIPE_ALL>();
-                return;
-            }
-            coreMSize = splitM;
-        } else {
-            if (innerParams_.vIndex ==
-                matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO - 1) {
-                coreMSize = matmulTilingData_->matmulTiling.M - coreMSize * innerParams_.vIndex;
-            }
-        }
-        RemovePaddingImpl<float, typename C_TYPE::T>(
-            castCGm_[innerParams_.vIndex * splitM * matmulTilingData_->matmulTiling.N],
-            matmulOutput_[innerParams_.vIndex * splitM * innerParams_.alignedN],
-            coreMSize, innerParams_.alignedN, matmulTilingData_->matmulTiling.N, ubBuf_);
-    } else {
-        UnAlignedCast32to16V220(
-            reinterpret_cast<__gm__ typename C_TYPE::T *>(innerParams_.cGM) + innerParams_.offset,
-            reinterpret_cast<__gm__ float *>(innerParams_.alignedworkspaceGM) + innerParams_.offset,
-            0, innerParams_.coreSizeNum, ubBuf_);
-    }
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
@@ -404,9 +378,16 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
         if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO) {
             return;
         }
-        WaitFlagDevLocal(AIC_SYNC_AIV_FLAG);
-        ProcessRemovePaddingImpl();
         PipeBarrier<PIPE_ALL>();
+    }
+
+    if constexpr (sizeof(C_T) == sizeof(float)) {
+        if ASCEND_IS_AIC {
+            if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum) {
+                return;
+            }
+        }
+        mmcBaseKernel_.Process(innerParams_.cGM, innerParams_.alignedworkspaceGM, ubBuf_);
         return;
     }
 
@@ -414,8 +395,9 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
         if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum) {
             return;
         }
-        mmcBaseKernel_.Process();
     }
+
+    mmcBaseKernel_.Process(innerParams_.cGM, innerParams_.alignedworkspaceGM, ubBuf_);
 }
 
 #endif // __OP_KERNEL_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_KERNEL_H__
