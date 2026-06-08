@@ -510,8 +510,8 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 - 确定性计算：
   - 是否进入确定性路径取决于底层后端能力与上层 deterministic 配置。
-  - 在 `arch22` 上，当 `TilingContext::GetDeterministic()` 为真，且 SoC 为 `910B/910_93`、`reduce` 属于 `none/add/mul/min/max/mean` 时，会禁用 `NoTranspose` 和 `cache-op/low-memory`，收敛到 `ScatterElementsV2` legacy kernel 的单核调度路径。
-  - 在 `arch35` 上，deterministic 能力由独立的 tiling / kernel 分支承接，但不同 reduction 模式的支持范围与 `arch22` 并不完全一致。
+  - 在 `Atlas A2/Atlas A3` 上，当 `TilingContext::GetDeterministic()` 为真，`reduce` 属于 `none/add/mul/min/max/mean` 时，会禁用 `NoTranspose` 和 `cache-op/low-memory`，收敛到 `ScatterElementsV2` legacy kernel 的单核调度路径。
+  - 在 `Ascend 950PR` 上，deterministic 能力由独立的 tiling / kernel 分支承接，但不同 reduction 模式的支持范围与 `Atlas A2/Atlas A3` 并不完全一致。
 - 接口边界约束：
   - 本页接口显式透传 `includeSelf`，是规约 scatter 的统一公共入口。
   - 若只需要固定 `add` 语义且不想透传 `includeSelf`，可使用 `aclnnScatterAdd`。
