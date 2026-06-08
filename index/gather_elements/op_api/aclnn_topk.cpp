@@ -423,7 +423,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
         return true;
     }    
 
-    // 对于bf16和float16数据, 如果singleblock的单UB无法将尾轴全部装下，则sortAndTopk性能更好
+    // 1. 对于bf16和float16数据, 如果singleblock的单UB无法将尾轴全部装下，则sortAndTopk性能更好
     bool isBf16OrFp16Type = xDataType == op::DataType::DT_BF16 || xDataType == op::DataType::DT_FLOAT16;
     bool isInRange = sortDimValue > SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM && FLOAT16_MAX_LAST_AXIS_NUM >= sortDimValue;
     if (isBf16OrFp16Type && k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && isInRange) {
@@ -431,7 +431,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
         return true;
     }
 
-    // 对于float32类型, k值比较大SortAndTopk的性能较好
+    // 1. 对于float32类型, k值和尾轴都比较大的情况，SortAndTopk的性能实测较好
     if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT && 
         sortDimValue <= 100000 && k >= 10000) {
         OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
