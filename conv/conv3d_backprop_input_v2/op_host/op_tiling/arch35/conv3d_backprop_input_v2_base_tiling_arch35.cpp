@@ -945,13 +945,13 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
     
     dxt.mIter = Ops::Base::CeilDiv(static_cast<uint32_t>(tilingParams.singleCoreM), tilingParams.baseM);
     dxt.tailM = static_cast<uint32_t>(tilingParams.singleCoreM) - (dxt.mIter - 1) * tilingParams.baseM;
-    dxt.nIter = Ops::Base::CeilDiv(tilingParams.singleCoreCin, tilingParams.baseN);
+    dxt.nIter = Ops::Base::CeilDiv(static_cast<uint32_t>(tilingParams.singleCoreCin), tilingParams.baseN);
     dxt.tailN = tilingParams.singleCoreCin - (dxt.nIter - 1) * tilingParams.baseN;
     
     uint64_t tmpSingleCoreK = 0;
-    uint32_t singleShapeCout1 = Ops::Base::CeilDiv(tilingParams.singleCoreCout, blockSize_);
+    uint32_t singleShapeCout1 = Ops::Base::CeilDiv(tilingParams.singleCoreCout, static_cast<uint32_t>(blockSize_));
     tmpSingleCoreK = singleShapeCout1 * dxt.hkWk * blockSize_;
-    dxt.kIter = Ops::Base::CeilDiv(tmpSingleCoreK, tilingParams.baseK);
+    dxt.kIter = Ops::Base::CeilDiv(static_cast<uint32_t>(tmpSingleCoreK), tilingParams.baseK);
     dxt.tailK = static_cast<uint32_t>(tmpSingleCoreK) - (dxt.kIter - 1) * tilingParams.baseK;
     
     dxt.kIterStepKaTail = (Ops::Base::CeilDiv(dxt.kIter, tilingParams.stepKa) - 1) * tilingParams.stepKa;
