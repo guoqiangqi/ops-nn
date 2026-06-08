@@ -290,6 +290,7 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
     }
 
     OP_LOGD(opName_, "Enable c04 optimization");
+    OP_LOGD(opName_, "Enable c04 optimization");
     return true;
 }
 
