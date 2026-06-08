@@ -49,14 +49,13 @@ namespace ge {
 * @par Attributes
 * @li epsilon: An optional attribute. Describing the epsilon of the rmsnorm operation.
 *          The type is float. Defaults to 1e-6.
-* @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
-*               DT_FLOAT8_E4M3FN. Defaults to DT_INT8.
+* @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8. Defaults to DT_INT8.
 
 * @par Outputs
 * @li y1: A tensor. Describing the output of the first dynamic quantization.
-*                   Support dtype: int8/hifloat8/float8e5m2/float8e4m3fn, support format: ND.
+*                   Support dtype: int8, support format: ND.
 * @li y2: A tensor. Describing the output of the second dynamic quantization.
-*                   Support dtype: int8/hifloat8/float8e5m2/float8e4m3fn, support format: ND.
+*                   Support dtype: int8, support format: ND.
 * @li scale1: A tensor. Describing of the factor for the first dynamic quantization.
 *                  Support dtype: float32, support format: ND.
 * @li scale2: A tensor. Describing of the factor for the second dynamic quantization.
@@ -69,10 +68,10 @@ REG_OP(RmsNormDynamicQuant)
     .OPTIONAL_INPUT(smooth_scale1, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scale2, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y1, TensorType({DT_INT8, DT_HIFLOAT8, DT_FP8_E5M2, DT_FP8_E4M3FN, DT_INT4}))
-    .OUTPUT(y2, TensorType({DT_INT8, DT_HIFLOAT8, DT_FP8_E5M2, DT_FP8_E4M3FN, DT_INT4}))
-    .OUTPUT(scale1, TensorType({DT_FLOAT, DT_FLOAT}))
-    .OUTPUT(scale2, TensorType({DT_FLOAT, DT_FLOAT}))
+    .OUTPUT(y1, TensorType({DT_INT8}))
+    .OUTPUT(y2, TensorType({DT_INT8}))
+    .OUTPUT(scale1, TensorType({DT_FLOAT}))
+    .OUTPUT(scale2, TensorType({DT_FLOAT}))
     .ATTR(epsilon, Float, 1e-6)
     .ATTR(output_mask, ListBool, {})
     .ATTR(dst_type, Int, DT_INT8)
