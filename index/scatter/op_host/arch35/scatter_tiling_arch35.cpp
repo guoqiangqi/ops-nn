@@ -182,7 +182,7 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
   OP_CHECK_NULL_WITH_CONTEXT(context_, reducePtr);
   std::string reduce(reducePtr);
   if (reduce != "update" && reduce != "none" && reduce != "") {
-    OP_LOGE_FOR_INVALID_ATTR(context_->GetNodeName(), "reduce",
+    OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduce",
         reduce.c_str(), "'update', 'none' or empty");
     return ge::GRAPH_FAILED;
   }
@@ -190,7 +190,7 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
   const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(AXIS_INDEX);
   axis = (axisPtr == nullptr) ? 0 : *axisPtr;
   if (axis == 0) {
-    OP_LOGE_FOR_INVALID_ATTR(context_->GetNodeName(), "axis",
+    OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "axis",
         "0", "non-zero");
     return ge::GRAPH_FAILED;
   }
