@@ -17,6 +17,7 @@
 namespace ops {
 static constexpr int32_t DEFAULT_SCALE_ALG = 0;
 static constexpr float DEFAULT_DST_TYPE_MAX = 0.0;
+static constexpr uint32_t ATTR_VERSION = 2;
 class QuantMatmulActivationQuant : public OpDef {
 public:
     explicit QuantMatmulActivationQuant(const char* name) : OpDef(name)
