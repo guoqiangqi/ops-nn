@@ -74,7 +74,7 @@ private:
     ge::graphStatus CheckClipRatio();
     ge::graphStatus CheckDstDtype(ge::DataType outDtype);
     ge::graphStatus CheckDstTypeMax(ge::DataType outDtype);
-    void GetKernelMode(int64_t aivNum);
+    ge::graphStatus GetKernelMode(int64_t aivNum);
     ge::graphStatus GetTCubeTiling();
     ge::graphStatus InitializeInputsAndAttributes();
     ge::graphStatus SetBasicTilingData();
@@ -174,7 +174,9 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
     int64_t aicNum = compileInfo->coreNum;
     int64_t aivNum = compileInfo->aivNum;
-    GetKernelMode(aivNum);
+    if (GetKernelMode(aivNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (mmMode_ == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -225,7 +227,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void FlatQuantTiling::GetKernelMode(int64_t aivNum)
+ge::graphStatus FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
@@ -278,6 +280,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
             workspaces[0] = (K * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
         }
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus FlatQuantTiling::GetTCubeTiling()

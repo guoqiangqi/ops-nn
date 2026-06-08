@@ -34,7 +34,8 @@ static std::tuple<aclTensor*, aclTensor*> FlatQuantAICore(
 {
     L0_DFX(FlatQuantAICore, x, kroneckerP1, kroneckerP2, clipRatio, dst_dtype, dstTypeMax, out, quantScale);
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        FlatQuant, OP_INPUT(x, kroneckerP1, kroneckerP2), OP_OUTPUT(out, quantScale), OP_ATTR(clipRatio, dst_dtype, dstTypeMax));
+        FlatQuant, OP_INPUT(x, kroneckerP1, kroneckerP2), OP_OUTPUT(out, quantScale),
+        OP_ATTR(clipRatio, dst_dtype, dstTypeMax));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
         retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "FlatQuant add to aicore launch list failed.");
     return std::tie(out, quantScale);
