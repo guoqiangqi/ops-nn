@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file dynamic_quant_v2_regbase_apt.cpp
+ * \file dynamic_quant_v2.cpp
  * \brief dynamic_quant_v2 kernel enter
  */
 

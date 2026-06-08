@@ -147,8 +147,7 @@ public:
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
                 .DynamicRankSupportFlag(true)
-                .DynamicShapeSupportFlag(true)
-                .ExtendCfgInfo("opFile.value", "swiglu_mx_quant_apt");
+                .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };

@@ -111,8 +111,7 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "fake_quant_affine_cachemask_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicore_config_950);
     }
 };

@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_mx_quant_with_dual_axis_apt.cpp
+ * \file swiglu_mx_quant_with_dual_axis.cpp
  * \brief SwigluMxQuantWithDualAxis kernel entry (regbase mode)
  */
 
-#include "arch35/swiglu_mx_quant_with_dual_axis_regbase.h"
-#include "arch35/swiglu_mx_quant_with_dual_axis_tilingdata.h"
+#include "swiglu_mx_quant_with_dual_axis_regbase.h"
+#include "swiglu_mx_quant_with_dual_axis_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
