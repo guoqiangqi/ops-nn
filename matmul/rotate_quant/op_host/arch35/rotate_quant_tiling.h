@@ -25,12 +25,15 @@ namespace NN {
 namespace RotateQuant {
 
 struct RotateQuantAptCompileInfo {
+    uint64_t ubSize{0};
     uint64_t l1Size{0};
     uint64_t l2Size{0};
     uint64_t l0ASize{0};
     uint64_t l0BSize{0};
     uint64_t l0CSize{0};
     uint64_t aicNum{0};
+    uint64_t aivNum{0};
+    uint64_t cubeFreq{0};
 };
 
 struct RotateQuantAptInfo {
@@ -64,9 +67,9 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
 
 protected:
     void InitCompileInfo();

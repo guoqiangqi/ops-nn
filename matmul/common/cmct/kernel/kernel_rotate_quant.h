@@ -140,6 +140,9 @@ public:
 
     __aicore__ inline void Run(const Params& params)
     {
+        BlockMmadOp blockMmadOp;
+        BlockEpilogue epilogueOp;
+
         int64_t curBlockIdx = GetCurrentBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         if (blockNum <= 0) {
@@ -149,37 +152,50 @@ public:
 
         BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
         int64_t tileNum = bs.GetTileNum();
+        TupleShape tileL1 = bs.GetTileL1Shape();
+        TupleShape tileL0 = bs.GetTileL0Shape();
         int64_t realBlockNum = bs.GetBlockNum(blockNum);
         if (curBlockIdx >= realBlockNum) {
             return;
         }
 
-        BlockMmadOp blockMmadOp;
-        BlockEpilogue epilogueOp;
         if ASCEND_IS_AIC {
-            blockMmadOp.Init(problemShape_, bs.GetTileL1Shape(), bs.GetTileL0Shape());
+            blockMmadOp.Init(problemShape_, tileL1, tileL0);
         }
         if ASCEND_IS_AIV {
+            int64_t axis = bs.GetAxis();
+            int64_t round_mode = bs.GetRoundMode();
+            int64_t scale_alg = bs.GetScaleAlg();
+            float dstTypeMax = bs.GetDstTypeMax();
+            float invDstTypeMax = bs.GetInvDstTypeMax();
             epilogueOp.Init(
-                params.epilogueParams, problemShape_, alpha_, needClamp_, bs.GetAxis(), bs.GetRoundMode(),
-                bs.GetScaleAlg(), bs.GetDstTypeMax(), bs.GetInvDstTypeMax());
+                params.epilogueParams, problemShape_, alpha_, needClamp_, axis, round_mode, scale_alg, dstTypeMax,
+                invDstTypeMax);
         }
 
         auto ubLocal = epilogueOp.GetTensor();
-        for (int64_t tileIdx = curBlockIdx, roundIdx = 0; tileIdx < tileNum; tileIdx += blockNum, roundIdx++) {
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
+            uint64_t roundIdx = tileIdx / blockNum;
             int64_t offset = bs.GetOffset(tileIdx);
             int64_t rotOffset = bs.GetRotOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
-                        (roundIdx & 1) == 1 ? SYNC_AIV_AIC_FLAG : SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+                    if ((roundIdx & 1) == 1) {
+                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+                    } else {
+                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+                    }
                 }
+                int64_t offsetA = offset * k_;
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
-                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
-                    (roundIdx & 1) == 0 ? SYNC_AIC_AIV_FLAG : SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+                    ubLocal, aGlobal_[offsetA], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
+                if ((roundIdx & 1) == 0) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
+                } else {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+                }
             }
             if ASCEND_IS_AIV {
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {

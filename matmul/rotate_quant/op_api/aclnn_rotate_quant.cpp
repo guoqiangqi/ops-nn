@@ -270,10 +270,9 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 {
     auto yDtype = yOut->GetDataType();
     if (yDtype == op::DataType::DT_INT32 || yDtype == op::DataType::DT_INT8) {
-        OP_CHECK(
-            scaleAlg == 0,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 for int8/int4 output."), return false);
-    } else if (yDtype == op::DataType::DT_FLOAT4_E2M1) {
+        return true;
+    }
+    if (yDtype == op::DataType::DT_FLOAT4_E2M1) {
         OP_CHECK(
             scaleAlg == 0 || scaleAlg == 2,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 or 2 for MXFP4 output."), return false);
@@ -288,6 +287,9 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclTensor* yOut)
 {
     auto yDtype = yOut->GetDataType();
+    if (yDtype == op::DataType::DT_INT32 || yDtype == op::DataType::DT_INT8) {
+        return true;
+    }
     if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
         OP_CHECK(
             dstTypeMax >= SIX && dstTypeMax <= TWELVE,
@@ -299,7 +301,7 @@ static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclT
         OP_CHECK(
             dstTypeMax == ZERO,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is not 2, dstTypeMax [%f].",
+                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is 0 or 1, dstTypeMax [%f].",
                 dstTypeMax),
             return false);
     }
@@ -392,7 +394,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* yTensor = y;
-    if (yDtype == op::DataType::DT_INT4) {
+    if (yDtype == op::DataType::DT_INT32) {
         ret = Int42Int32PackedTensor(y, yTensor, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }

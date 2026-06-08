@@ -395,7 +395,7 @@ aclnnStatus aclnnFlatQuantV2GetWorkspaceSize(
 
     auto outputDtype = out->GetDataType();
     std::tuple<aclTensor*, aclTensor*> result = l0op::FlatQuant(
-        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, dstTypeMax, out,
+        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, static_cast<float>(dstTypeMax), out,
         quantScale, uniqueExecutor.get());
 
     const aclTensor* resultTensor = std::get<0>(result);
