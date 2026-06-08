@@ -157,6 +157,7 @@ static inline bool CheckDtypeHIFP8(
                 .c_str());
         return false;
     }
+    return true;
 }
 
 inline static bool CheckDtypeValid(
