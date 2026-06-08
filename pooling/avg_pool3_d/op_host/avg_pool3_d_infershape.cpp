@@ -140,6 +140,17 @@ static bool GetConv3DXShape(
     return true;
 }
 
+static void SetPads(
+    Conv3DAttrsForAvgPool3d& attrs, int64_t padf, int64_t padb, int64_t padu, int64_t padd, int64_t padl, int64_t padr)
+{
+    attrs.padf = padf;
+    attrs.padb = padb;
+    attrs.padu = padu;
+    attrs.padd = padd;
+    attrs.padl = padl;
+    attrs.padr = padr;
+}
+
 static bool GetConv3DPads(
     const InferShapeContext* context, const Conv3DInputShapesForAvgPool3d& shapes, size_t pads_idx, size_t padding_idx,
     Conv3DAttrsForAvgPool3d& attrs)

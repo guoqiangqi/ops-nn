@@ -37,7 +37,7 @@ static constexpr int64_t STORE_ADD_SIZE = 1024;
 
 ge::graphStatus AdaptiveAvgPool3dBigKernelTiling::CheckOutputDtypeInfo()
 {
-    auto opNodeName = context_->GetNodeName();
+    auto opNodeName = "AdaptiveAvgPool3d";
     OP_LOGD(opNodeName, "CheckOutputDtypeInfo begin.");
 
     auto outputShape = context_->GetOutputShape(0);
@@ -121,13 +121,13 @@ void AdaptiveAvgPool3dBigKernelTiling::SetTilingData()
 {
     AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData* tilingData =
         context_->GetTilingData<AdaptivePool3dBigKernelTilingData>();
-    tilingData->nc = input_.nIn * input_.cIn;
-    tilingData->dInDim = input_.dIn;
-    tilingData->hInDim = input_.hIn;
-    tilingData->wInDim = input_.wIn;
     tilingData->dOutDim = input_.dOut;
     tilingData->hOutDim = input_.hOut;
     tilingData->wOutDim = input_.wOut;
+    tilingData->dInDim = input_.dIn;
+    tilingData->hInDim = input_.hIn;
+    tilingData->wInDim = input_.wIn;
+    tilingData->nc = input_.nIn * input_.cIn;
     tilingData->blockFactor = avgBigKernelInfo.blockFactor;
     tilingData->blockTail = avgBigKernelInfo.blockTail;
     tilingData->totalIdx = avgBigKernelInfo.totalIdx;

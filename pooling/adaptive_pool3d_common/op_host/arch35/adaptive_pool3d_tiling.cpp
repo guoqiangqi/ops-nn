@@ -97,10 +97,11 @@ uint64_t AdaptivePool3dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint6
 ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
+    bool checkErrFlag = false;
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    auto nodeName = context_->GetNodeName();
+    auto nodeName = context_->GetNodeName() == nullptr ? "AdaptivePool3d" : context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
 
     if (npuArch != NpuArch::DAV_3510) {
@@ -167,12 +168,11 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
             realOutDims.push_back(xShape.GetDim(i + input_dim_num - OUTPUT_DIM_MAX));
         }
     }
-
-    if (outputSize[0] <= 0 || outputSize[1] <= 0 || outputSize[OUTPUTSIZE_DIMW] <= 0) {
+    if (realOutDims[0] <= 0 || realOutDims[1] <= 0 || realOutDims[OUTPUTSIZE_DIMW] <= 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             nodeName, "outputSize[0], outputSize[1], outputSize[2]",
-            (std::to_string(outputSize[0]) + ", " + std::to_string(outputSize[1]) + ", " +
-             std::to_string(outputSize[OUTPUTSIZE_DIMW]))
+            (std::to_string(realOutDims[0]) + ", " + std::to_string(realOutDims[1]) + ", " +
+             std::to_string(realOutDims[OUTPUTSIZE_DIMW]))
                 .c_str(),
             "each dimension must be > 0");
         return ge::GRAPH_FAILED;
@@ -180,15 +180,6 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     input_.dOut = realOutDims[0];
     input_.hOut = realOutDims[1];
     input_.wOut = realOutDims[OUTPUTSIZE_DIMW];
-    if (outputSize[0] <= 0 || outputSize[1] <= 0 || outputSize[OUTPUTSIZE_DIMW] <= 0) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            nodeName, "outputSize[0], outputSize[1], outputSize[2]",
-            (std::to_string(outputSize[0]) + ", " + std::to_string(outputSize[1]) + ", " +
-             std::to_string(outputSize[OUTPUTSIZE_DIMW]))
-                .c_str(),
-            "each dimension must be > 0");
-        return ge::GRAPH_FAILED;
-    }
 
     return ge::GRAPH_SUCCESS;
 }
