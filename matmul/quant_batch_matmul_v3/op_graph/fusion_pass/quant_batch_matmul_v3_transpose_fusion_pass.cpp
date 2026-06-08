@@ -482,13 +482,13 @@ void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNod
 }
 
 Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf16, bool supportMmadS8S4,
-    bool& isBitcastPattern, bool& isDynamic, bool limitPass, CustomPassContext& passContext)
+    bool& isDynamic, bool limitPass, CustomPassContext& passContext)
 {
     if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3)) {
         return GRAPH_NOT_CHANGED;
     }
 
-    isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
+    const bool isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
     if (supportMmadS8S4 && isBitcastPattern) {
         OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
         return GRAPH_NOT_CHANGED;
@@ -559,8 +559,7 @@ Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, bool supportL12btBf1
     return SUCCESS;
 }
 
-Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass, bool& supportL12btBf16,
-    bool& supportMmadS8S4, bool& isBitcastPattern, bool& isDynamic, CustomPassContext& passContext)
+Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass, CustomPassContext& passContext)
 {
     OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
     if (graph == nullptr || !graph->IsValid()) {
@@ -579,12 +578,15 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
         return GRAPH_NOT_CHANGED;
     }
 
+    bool supportL12btBf16 = false;
+    bool supportMmadS8S4 = false;
     GetPlatformSupport(supportL12btBf16, supportMmadS8S4);
     passContext.SetPassName(limitPass ? LIMIT_PASS_NAME : PASS_NAME);
+    bool isDynamic = false;
     bool changed = false;
     for (auto& nodeQuantBmmv3 : nodeQuantBmmv3List) {
-        auto status = Fusion(graph, nodeQuantBmmv3, supportL12btBf16, supportMmadS8S4, isBitcastPattern, isDynamic,
-            limitPass, passContext);
+        auto status = Fusion(graph, nodeQuantBmmv3, supportL12btBf16, supportMmadS8S4, isDynamic, limitPass,
+            passContext);
         if (status == SUCCESS) {
             changed = true;
             continue;
@@ -600,14 +602,12 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
 
 Status QuantBatchMatmulV3TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    return RunQuantBatchMatmulV3TransposeFusion(graph, false, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
-        isDynamic_, passContext);
+    return RunQuantBatchMatmulV3TransposeFusion(graph, false, passContext);
 }
 
 Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    return RunQuantBatchMatmulV3TransposeFusion(graph, true, supportL12btBf16_, supportMmadS8S4_, isBitcastPattern_,
-        isDynamic_, passContext);
+    return RunQuantBatchMatmulV3TransposeFusion(graph, true, passContext);
 }
 
 REG_FUSION_PASS(QuantBatchMatmulV3TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);

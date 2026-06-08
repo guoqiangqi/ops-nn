@@ -18,11 +18,6 @@ namespace ops {
 class __attribute__((visibility("default"))) QuantBatchMatmulV3TransposeFusionPass
     : public ge::fusion::FusionBasePass {
 protected:
-    bool supportL12btBf16_ = false;
-    bool supportMmadS8S4_ = false;
-    bool isBitcastPattern_ = false;
-    bool isDynamic_ = false;
-
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
 };
 
