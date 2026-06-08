@@ -60,6 +60,7 @@ __aicore__ inline void MatMulStreamKSplitKKernel(
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    AscendC::printf("gz print MatMulStreamKSplitKKernel");
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM, nullptr, workspaceGM},     // gm addr
@@ -67,6 +68,6 @@ __aicore__ inline void MatMulStreamKSplitKKernel(
         {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
          tilingData.kL1, tilingData.isHf32}}; // schedule params
     MatmulKernel mm;
-    mm(params);
+    // mm(params);
 }
 } // namespace MatmulV3Advanced
