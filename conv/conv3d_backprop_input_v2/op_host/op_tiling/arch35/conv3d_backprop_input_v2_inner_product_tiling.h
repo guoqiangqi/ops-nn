@@ -161,6 +161,10 @@ protected:
     void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
     bool isGetTilingFromRepo = false;
 
+    // for small kernel optimize
+    uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
+    bool CheckSmallKernelEnable();
+
     void PrintRunInfoData();
     void PrintTilingRunInfo();
     void PrintTilingData();
