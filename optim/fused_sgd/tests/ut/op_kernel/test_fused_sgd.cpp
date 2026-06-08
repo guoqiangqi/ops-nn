@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -70,14 +70,194 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     tilingData->tensorNum = 1;
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
-    // tilingData->isTensorList = 1;
-    // tilingData->frontCoreNum = 1;
-    // tilingData->tailCoreNum = 0;
-    // tilingData->coreCalcNum = numElements;
-    // tilingData->loopNum = 1;
     tilingData->coreCalcMax = numElements;
-    // tilingData->frontCalcExtra = numElements;
-    // tilingData->tailCalcExtra = numElements - 1;
+    tilingData->perTensorSizes[0] = numElements;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(0);
+    ICPU_RUN_KF(fused_sgd, blockDim,
+                paramsBuf, gradsBuf, momentumBuf,
+                gradScaleBuf, foundInfBuf,
+                paramsRefBuf, gradsRefBuf, momentumRefBuf,
+                workspace, tiling);
+
+    AscendC::GmFree(paramsBuf);
+    AscendC::GmFree(gradsBuf);
+    AscendC::GmFree(momentumBuf);
+    AscendC::GmFree(gradScaleBuf);
+    AscendC::GmFree(foundInfBuf);
+    AscendC::GmFree(paramsRefBuf);
+    AscendC::GmFree(gradsRefBuf);
+    AscendC::GmFree(momentumRefBuf);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(FusedSgdKernelTest, test_fp16_basic)
+{
+    constexpr size_t numElements = 256;
+    size_t dataSize = numElements * sizeof(half);
+    size_t tilingSize = sizeof(FusedSgdTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* paramsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    half* paramsPtr = reinterpret_cast<half*>(paramsBuf);
+    half* gradsPtr = reinterpret_cast<half*>(gradsBuf);
+    half* momentumPtr = reinterpret_cast<half*>(momentumBuf);
+    for (size_t i = 0; i < numElements; i++) {
+        paramsPtr[i] = half(static_cast<float>(i % 7) * 0.5f);
+        gradsPtr[i] = half(static_cast<float>(i % 5) * 0.1f - 0.2f);
+        momentumPtr[i] = half(static_cast<float>(i % 3) * 0.1f);
+    }
+
+    FusedSgdTilingData* tilingData = reinterpret_cast<FusedSgdTilingData*>(tiling);
+    tilingData->weightDecay = 0.01f;
+    tilingData->momentum = 0.9f;
+    tilingData->lr = 0.001f;
+    tilingData->dampening = 0.0f;
+    tilingData->nesterov = 0;
+    tilingData->maximize = 0;
+    tilingData->isFirstStep = 0;
+    tilingData->useGradScale = 0;
+    tilingData->useMomentum = 1;
+    tilingData->tensorNum = 1;
+    tilingData->tensorsPerCore = 1;
+    tilingData->usedCoreNum = 1;
+    tilingData->coreCalcMax = numElements;
+    tilingData->perTensorSizes[0] = numElements;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(0);
+    ICPU_RUN_KF(fused_sgd, blockDim,
+                paramsBuf, gradsBuf, momentumBuf,
+                gradScaleBuf, foundInfBuf,
+                paramsRefBuf, gradsRefBuf, momentumRefBuf,
+                workspace, tiling);
+
+    AscendC::GmFree(paramsBuf);
+    AscendC::GmFree(gradsBuf);
+    AscendC::GmFree(momentumBuf);
+    AscendC::GmFree(gradScaleBuf);
+    AscendC::GmFree(foundInfBuf);
+    AscendC::GmFree(paramsRefBuf);
+    AscendC::GmFree(gradsRefBuf);
+    AscendC::GmFree(momentumRefBuf);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(FusedSgdKernelTest, test_fp16_nesterov)
+{
+    constexpr size_t numElements = 64;
+    size_t dataSize = numElements * sizeof(half);
+    size_t tilingSize = sizeof(FusedSgdTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* paramsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    half* paramsPtr = reinterpret_cast<half*>(paramsBuf);
+    half* gradsPtr = reinterpret_cast<half*>(gradsBuf);
+    half* momentumPtr = reinterpret_cast<half*>(momentumBuf);
+    for (size_t i = 0; i < numElements; i++) {
+        paramsPtr[i] = half(static_cast<float>(i % 13) * 0.2f + 0.5f);
+        gradsPtr[i] = half(static_cast<float>(i % 7) * 0.05f - 0.15f);
+        momentumPtr[i] = half(static_cast<float>(i % 5) * 0.1f);
+    }
+
+    FusedSgdTilingData* tilingData = reinterpret_cast<FusedSgdTilingData*>(tiling);
+    tilingData->weightDecay = 0.01f;
+    tilingData->momentum = 0.9f;
+    tilingData->lr = 0.001f;
+    tilingData->dampening = 0.0f;
+    tilingData->nesterov = 1;
+    tilingData->maximize = 0;
+    tilingData->isFirstStep = 0;
+    tilingData->useGradScale = 0;
+    tilingData->useMomentum = 1;
+    tilingData->tensorNum = 1;
+    tilingData->tensorsPerCore = 1;
+    tilingData->usedCoreNum = 1;
+    tilingData->coreCalcMax = numElements;
+    tilingData->perTensorSizes[0] = numElements;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(0);
+    ICPU_RUN_KF(fused_sgd, blockDim,
+                paramsBuf, gradsBuf, momentumBuf,
+                gradScaleBuf, foundInfBuf,
+                paramsRefBuf, gradsRefBuf, momentumRefBuf,
+                workspace, tiling);
+
+    AscendC::GmFree(paramsBuf);
+    AscendC::GmFree(gradsBuf);
+    AscendC::GmFree(momentumBuf);
+    AscendC::GmFree(gradScaleBuf);
+    AscendC::GmFree(foundInfBuf);
+    AscendC::GmFree(paramsRefBuf);
+    AscendC::GmFree(gradsRefBuf);
+    AscendC::GmFree(momentumRefBuf);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(FusedSgdKernelTest, test_fp16_no_momentum)
+{
+    constexpr size_t numElements = 128;
+    size_t dataSize = numElements * sizeof(half);
+    size_t tilingSize = sizeof(FusedSgdTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* paramsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+    uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    half* paramsPtr = reinterpret_cast<half*>(paramsBuf);
+    half* gradsPtr = reinterpret_cast<half*>(gradsBuf);
+    for (size_t i = 0; i < numElements; i++) {
+        paramsPtr[i] = half(static_cast<float>(i % 11) * 0.3f - 1.0f);
+        gradsPtr[i] = half(static_cast<float>(i % 3) * 0.2f);
+    }
+
+    FusedSgdTilingData* tilingData = reinterpret_cast<FusedSgdTilingData*>(tiling);
+    tilingData->weightDecay = 0.0f;
+    tilingData->momentum = 0.0f;
+    tilingData->lr = 0.01f;
+    tilingData->dampening = 0.0f;
+    tilingData->nesterov = 0;
+    tilingData->maximize = 0;
+    tilingData->isFirstStep = 1;
+    tilingData->useGradScale = 0;
+    tilingData->useMomentum = 0;
+    tilingData->tensorNum = 1;
+    tilingData->tensorsPerCore = 1;
+    tilingData->usedCoreNum = 1;
+    tilingData->coreCalcMax = numElements;
     tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -138,14 +318,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_no_momentum)
     tilingData->tensorNum = 1;
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
-    // tilingData->isTensorList = 1;
-    // tilingData->frontCoreNum = 1;
-    // tilingData->tailCoreNum = 0;
-    // tilingData->coreCalcNum = numElements;
-    // tilingData->loopNum = 1;
     tilingData->coreCalcMax = numElements;
-    // tilingData->frontCalcExtra = numElements;
-    // tilingData->tailCalcExtra = numElements - 1;
     tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -208,14 +381,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_nesterov)
     tilingData->tensorNum = 1;
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
-    // tilingData->isTensorList = 1;
-    // tilingData->frontCoreNum = 1;
-    // tilingData->tailCoreNum = 0;
-    // tilingData->coreCalcNum = numElements;
-    // tilingData->loopNum = 1;
     tilingData->coreCalcMax = numElements;
-    // tilingData->frontCalcExtra = numElements;
-    // tilingData->tailCalcExtra = numElements - 1;
     tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
