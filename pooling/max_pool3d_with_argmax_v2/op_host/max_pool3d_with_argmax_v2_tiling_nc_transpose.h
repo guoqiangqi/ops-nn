@@ -31,23 +31,24 @@ struct MaxPool3DWithArgmaxV2NcTransposeBaseInfo {
     int64_t oneBlockNumT2 = 0;
     int64_t vlNumT1 = 0;
 
-    int64_t padFront = 0;
-    int64_t padTop = 0;
-    int64_t padLeft = 0;
-    int64_t dStride = 0;
-    int64_t hStride = 0;
-    int64_t wStride = 0;
     int64_t dKernel = 0;
     int64_t hKernel = 0;
     int64_t wKernel = 0;
+    int64_t padFront = 0;
+    int64_t padTop = 0;
+    int64_t padLeft = 0;
     int64_t dInput = 0;
     int64_t hInput = 0;
     int64_t wInput = 0;
+    int64_t dStride = 0;
+    int64_t hStride = 0;
+    int64_t wStride = 0;   
     int64_t dOutput = 0;
     int64_t hOutput = 0;
     int64_t wOutput = 0;
-    int64_t highAxisTotal = 0;
+
     int64_t isPad = 0;
+    int64_t highAxisTotal = 0;  
 };
 
 struct MaxPool3DWithArgmaxV2NcTransposeSplitInfo {
@@ -55,24 +56,24 @@ struct MaxPool3DWithArgmaxV2NcTransposeSplitInfo {
     int64_t ncTail = 0;
     int64_t ncOuter = 0;
 
+    int64_t hOutputOuter = 0;
+    int64_t wOutputInner = 0;
+    int64_t wOutputTail = 0;
+    int64_t wOutputOuter = 0;
     int64_t dOutputInner = 0;
     int64_t dOutputTail = 0;
     int64_t dOutputOuter = 0;
     int64_t hOutputInner = 0;
     int64_t hOutputTail = 0;
-    int64_t hOutputOuter = 0;
-    int64_t wOutputInner = 0;
-    int64_t wOutputTail = 0;
-    int64_t wOutputOuter = 0;
-
-    int64_t normalCoreProcessNum = 0;
-    int64_t tailCoreProcessNum = 0;
-    int64_t usedCoreNum = 0;
-    int64_t totalBaseBlockNum = 0;
-
     int64_t dInputInner = 0;
     int64_t hInputInner = 0;
     int64_t wInputInner = 0;
+    
+    int64_t totalBaseBlockNum = 0;
+    int64_t normalCoreProcessNum = 0;
+    int64_t tailCoreProcessNum = 0;
+    int64_t usedCoreNum = 0;
+    
     int64_t inputBufferSize = 0;
     int64_t transBufferSize = 0;
     int64_t maxValueBufferSize = 0;
