@@ -55,15 +55,15 @@ enum class BiasMode : uint32_t {
 
 // Blaze Tensor API kernel gate; must stay aligned with IS_BLAZE in quant_batch_matmul_v3.cpp.
 #if defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR)
-inline constexpr bool IsTensorapiCapable = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
+inline constexpr bool IsTensorApiCapable = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
 #else
-inline constexpr bool IsTensorapiCapable = false;
+inline constexpr bool IsTensorApiCapable = false;
 #endif
 
 // WeightNz + Blaze: use low-order BasicAPITilingData; otherwise fall back to Cube ASW high-order tiling.
 inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable;
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorApiCapable;
 }
 
 enum class QMMKernelType : uint32_t {
@@ -75,7 +75,9 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI = 5,
     NO_VEC_EPILOGUE_WITH_BMMAPI = 6,
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
+    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8,
+    NO_VEC_EPILOGUE_WITH_MMAPI_UNBATCHED = 9,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_UNBATCHED = 10
 };
 
 class QuantBatchMatMulV3TilingUtil {

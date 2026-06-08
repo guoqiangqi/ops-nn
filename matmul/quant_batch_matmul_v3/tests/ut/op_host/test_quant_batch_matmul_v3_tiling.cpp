@@ -44,9 +44,9 @@ using namespace optiling;
 
 // Blaze Tensor API kernel gate; must stay aligned with IS_BLAZE in quant_batch_matmul_v3.cpp.
 #if defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR)
-inline constexpr bool IsTensorapiCapable = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
+inline constexpr bool IsTensorApiCapable = (ASC_DEVKIT_MAJOR >= 9) && (ASC_DEVKIT_MINOR > 0);
 #else
-inline constexpr bool IsTensorapiCapable = false;
+inline constexpr bool IsTensorApiCapable = false;
 #endif
 
 class QuantBatchMatmulV3TilingTestParam {
@@ -682,7 +682,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
             << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         //  非 Blaze 不支持 weightNz BasicAPI 路径，跳过出参校验
-        if (tilingStub || (weightNz && !IsTensorapiCapable)) {
+        if (tilingStub || (weightNz && !IsTensorApiCapable)) {
             return;
         }
         ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey)
@@ -703,7 +703,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         // weightNz + Blaze 走 BasicAPITilingData；非 weightNz 时仍按 quantMode 等条件判断
         bool isUseBasicApiTilingData = (quantMode == 3 || quantMode == 4 || isMxfp8 || isMxfp4 ||
             (quantMode == 0 && !pertokenFlag) || (quantMode == 1 && (scaleDtype == ge::DT_UINT64 || yDtype == ge::DT_INT32))) &&
-            (!weightNz || IsTensorapiCapable);
+            (!weightNz || IsTensorApiCapable);
         if (isUseBasicApiTilingData) {
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& actualTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingContext->GetRawTilingData()->GetData());
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& expectTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingDataInt.data());
