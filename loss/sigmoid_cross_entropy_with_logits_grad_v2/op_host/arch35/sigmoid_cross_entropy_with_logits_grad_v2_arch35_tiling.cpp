@@ -235,7 +235,7 @@ ge::graphStatus TilingSwitchForSigmoidCrossEntropyWithLogitsGradV2(gert::TilingC
 {
     auto compile_info = static_cast<const SigmoidCrossEntropyWithLogitsGradV2CompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-    OP_LOGD(context->GetNodeName(), "SigmoidCrossEntropyWithLogitsGradV2 AscendC enter");
+    OP_LOGD(context->GetNodeName(), "SigmoidCrossEntropyWithLogitsGradV2 enter AscendC");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
