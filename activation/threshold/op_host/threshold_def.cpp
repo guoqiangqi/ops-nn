@@ -19,7 +19,7 @@
  *
  * 语义：ops_legacy/threshold.py
  *   y = 1 if x > threshold else 0
- * 注：ThresholdV2/ThresholdV2D 是 replacement 语义，不属于本 OpDef。
+ * 注：本 OpDef 只表达 0/1 mask 语义。
  */
 #include "register/op_def_registry.h"
 
@@ -50,7 +50,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
+            .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "threshold");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend910_93", aicoreConfig);

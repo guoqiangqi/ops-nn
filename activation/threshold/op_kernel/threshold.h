@@ -92,7 +92,6 @@ __aicore__ inline void Threshold<T, BUFFER_MODE, IS_BF16>::Init(
     }
     int64_t maskBytes = ((ubLength_ / 8) + 31) / 32 * 32;
     pipe.InitBuffer(cmpMaskBuf, maskBytes);
-
 }
 
 template <typename T, int BUFFER_MODE, int IS_BF16>

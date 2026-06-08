@@ -23,26 +23,18 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(ThresholdV2);
+OP_TYPE_REGISTER(Threshold);
 
-const aclTensor* Threshold(
-    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclOpExecutor* executor)
+const aclTensor* Threshold(const aclTensor* self, float threshold, aclOpExecutor* executor)
 {
-    L0_DFX(Threshold, self, threshold, value);
+    L0_DFX(Threshold, self, threshold);
 
     auto out = executor->AllocTensor(self->GetStorageShape(), self->GetDataType(), self->GetStorageFormat());
     CHECK_RET(out != nullptr, nullptr);
 
-    const aclTensor* thresholdTensor = executor->ConvertToTensor(threshold, self->GetDataType());
-    CHECK_RET(thresholdTensor != nullptr, nullptr);
-
-    const aclTensor* valueTensor = executor->ConvertToTensor(value, self->GetDataType());
-    CHECK_RET(valueTensor != nullptr, nullptr);
-
-    auto retAicore =
-        ADD_TO_LAUNCHER_LIST_AICORE(ThresholdV2, OP_INPUT(self, thresholdTensor, valueTensor), OP_OUTPUT(out));
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(Threshold, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(threshold));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
-        retAicore != ACLNN_SUCCESS, return nullptr, "ThresholdV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        retAicore != ACLNN_SUCCESS, return nullptr, "Threshold ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return out;
 }
 } // namespace l0op

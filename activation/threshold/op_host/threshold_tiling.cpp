@@ -22,7 +22,7 @@
  *   - UB 切分：ubSize / bufferNum / typeSize，256B 对齐
  *   - 双缓冲阈值：totalLength > 1024 → BUFFER_MODE=1
  *   - bf16 处理：TilingKey 用 D_T=bf16 + IS_BF16=1
- *   - 语义：输出 0/1 mask，value replacement 属于 ThresholdV2
+ *   - 语义：输出 0/1 mask
  */
 
 #include "register/op_def_registry.h"
