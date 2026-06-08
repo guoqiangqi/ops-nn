@@ -176,4 +176,150 @@ public                     \
     T FIELD[NUM];                               \
     constexpr static bool __CONST_TYPE_##FIELD = false
 
+// P1优化：结构体内慎用数组，以下inline accessor用于替代动态下标访问（xxxList_[splitIndex_]）
+// splitIndex 取值范围为 0~3（SUB_KERNEL_NUM=4），if-else链消除数组动态下标
+template <typename CtxT>
+static __aicore__ inline uint32_t GetSplitHkByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.splitHk0_; }
+    if (idx == 1) { return ctx.splitHk1_; }
+    if (idx == 2) { return ctx.splitHk2_; }
+    return ctx.splitHk3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSplitHkByIdx(CtxT &ctx, uint32_t idx, uint32_t val)
+{
+    if (idx == 0) { ctx.splitHk0_ = val; return; }
+    if (idx == 1) { ctx.splitHk1_ = val; return; }
+    if (idx == 2) { ctx.splitHk2_ = val; return; }
+    ctx.splitHk3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline uint32_t GetSplitWkByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.splitWk0_; }
+    if (idx == 1) { return ctx.splitWk1_; }
+    if (idx == 2) { return ctx.splitWk2_; }
+    return ctx.splitWk3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSplitWkByIdx(CtxT &ctx, uint32_t idx, uint32_t val)
+{
+    if (idx == 0) { ctx.splitWk0_ = val; return; }
+    if (idx == 1) { ctx.splitWk1_ = val; return; }
+    if (idx == 2) { ctx.splitWk2_ = val; return; }
+    ctx.splitWk3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline uint32_t GetSplitHkWkByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.splitHkWk0_; }
+    if (idx == 1) { return ctx.splitHkWk1_; }
+    if (idx == 2) { return ctx.splitHkWk2_; }
+    return ctx.splitHkWk3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSplitHkWkByIdx(CtxT &ctx, uint32_t idx, uint32_t val)
+{
+    if (idx == 0) { ctx.splitHkWk0_ = val; return; }
+    if (idx == 1) { ctx.splitHkWk1_ = val; return; }
+    if (idx == 2) { ctx.splitHkWk2_ = val; return; }
+    ctx.splitHkWk3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline uint32_t GetSplitHkWkC0ByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.splitHkWkC00_; }
+    if (idx == 1) { return ctx.splitHkWkC01_; }
+    if (idx == 2) { return ctx.splitHkWkC02_; }
+    return ctx.splitHkWkC03_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSplitHkWkC0ByIdx(CtxT &ctx, uint32_t idx, uint32_t val)
+{
+    if (idx == 0) { ctx.splitHkWkC00_ = val; return; }
+    if (idx == 1) { ctx.splitHkWkC01_ = val; return; }
+    if (idx == 2) { ctx.splitHkWkC02_ = val; return; }
+    ctx.splitHkWkC03_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline int32_t GetSubPadLeftByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.subPadLeft0_; }
+    if (idx == 1) { return ctx.subPadLeft1_; }
+    if (idx == 2) { return ctx.subPadLeft2_; }
+    return ctx.subPadLeft3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSubPadLeftByIdx(CtxT &ctx, uint32_t idx, int32_t val)
+{
+    if (idx == 0) { ctx.subPadLeft0_ = val; return; }
+    if (idx == 1) { ctx.subPadLeft1_ = val; return; }
+    if (idx == 2) { ctx.subPadLeft2_ = val; return; }
+    ctx.subPadLeft3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline int32_t GetSubPadRightByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.subPadRight0_; }
+    if (idx == 1) { return ctx.subPadRight1_; }
+    if (idx == 2) { return ctx.subPadRight2_; }
+    return ctx.subPadRight3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSubPadRightByIdx(CtxT &ctx, uint32_t idx, int32_t val)
+{
+    if (idx == 0) { ctx.subPadRight0_ = val; return; }
+    if (idx == 1) { ctx.subPadRight1_ = val; return; }
+    if (idx == 2) { ctx.subPadRight2_ = val; return; }
+    ctx.subPadRight3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline int32_t GetSubPadUpByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.subPadUp0_; }
+    if (idx == 1) { return ctx.subPadUp1_; }
+    if (idx == 2) { return ctx.subPadUp2_; }
+    return ctx.subPadUp3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSubPadUpByIdx(CtxT &ctx, uint32_t idx, int32_t val)
+{
+    if (idx == 0) { ctx.subPadUp0_ = val; return; }
+    if (idx == 1) { ctx.subPadUp1_ = val; return; }
+    if (idx == 2) { ctx.subPadUp2_ = val; return; }
+    ctx.subPadUp3_ = val;
+}
+
+template <typename CtxT>
+static __aicore__ inline int32_t GetSubPadDownByIdx(CtxT &ctx, uint32_t idx)
+{
+    if (idx == 0) { return ctx.subPadDown0_; }
+    if (idx == 1) { return ctx.subPadDown1_; }
+    if (idx == 2) { return ctx.subPadDown2_; }
+    return ctx.subPadDown3_;
+}
+
+template <typename CtxT>
+static __aicore__ inline void SetSubPadDownByIdx(CtxT &ctx, uint32_t idx, int32_t val)
+{
+    if (idx == 0) { ctx.subPadDown0_ = val; return; }
+    if (idx == 1) { ctx.subPadDown1_ = val; return; }
+    if (idx == 2) { ctx.subPadDown2_ = val; return; }
+    ctx.subPadDown3_ = val;
+}
+
 #endif

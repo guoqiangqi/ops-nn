@@ -34,10 +34,10 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
     self->ctx.load3d_.strideW = 1;
     self->ctx.load3d_.strideH = 1;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
-        self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
-        self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
-        self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
+        self->ctx.load3d_.filterW = GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_);
+        self->ctx.load3d_.filterH = GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_);
+        self->ctx.load3d_.filterSizeW = (GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
+        self->ctx.load3d_.filterSizeH = (GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) >> 8) & 255;
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.load3d_.filterW = self->ctx.tiling_->wk;
         self->ctx.load3d_.filterH = self->ctx.tiling_->hk;
@@ -127,7 +127,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
                     self->ctx.load2dv2_.srcStride = -self->ctx.blockBaseN_ * self->ctx.tiling_->strideW; // 逆序
                 }
                 self->ctx.dstB2Stride_ =
-                    self->ctx.blockBaseN_ * self->ctx.splitHkWkList_[self->ctx.splitIndex_] * blockSize;
+                    self->ctx.blockBaseN_ * GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_) * blockSize;
             } else {
                 self->ctx.load2dv2_.srcStride = -self->ctx.blockBaseN_; // 逆序
                 self->ctx.dstB2Stride_ = 0;
@@ -152,12 +152,12 @@ static __aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
 template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
-    uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
-    self->ctx.startAddrOffset_ = self->ctx.hkWk_ * kPos * kRepeat;                                   // 跳过多少个cout
-    self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
+    uint32_t kRepeat = self->ctx.tiling_->baseK / GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_);
+    self->ctx.startAddrOffset_ = self->ctx.hkWk_ * kPos * kRepeat;
+    self->ctx.load2dv2_.kStep = GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_);
     self->ctx.load2dv2_.mStartPosition =
-        ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideH * self->ctx.tiling_->wk +
-         (self->ctx.splitWkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideW +
+        ((GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_) - 1) * self->ctx.tiling_->strideH * self->ctx.tiling_->wk +
+         (GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_) - 1) * self->ctx.tiling_->strideW +
          (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_)) *
         self->ctx.blockBaseN_;
 }
@@ -186,7 +186,7 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(
     // kkkkk****  loop3: kStep=5
     uint32_t curHkWkSize = self->ctx.singleShapeHWk_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        curHkWkSize = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+        curHkWkSize = GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_);
     }
     uint32_t kStartPos = kPos * (self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB);
     uint32_t kEndPos = kStartPos + ((self->ctx.baseUseK_ + self->ctx.tiling_->c0 - 1) >> self->ctx.tiling_->c0BitsB);
@@ -223,14 +223,14 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(
         uint64_t curMPos = static_cast<uint64_t>(self->ctx.tiling_->wk) *
                            static_cast<uint64_t>(self->ctx.tiling_->strideH) *
                            static_cast<uint64_t>(self->ctx.blockBaseN_);
-        uint32_t dstStride = self->ctx.splitWkList_[self->ctx.splitIndex_] * self->ctx.blockBaseN_ * blockSize;
-        uint32_t curKRepeat = self->ctx.baseUseK_ / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
+        uint32_t dstStride = GetSplitWkByIdx(self->ctx, self->ctx.splitIndex_) * self->ctx.blockBaseN_ * blockSize;
+        uint32_t curKRepeat = self->ctx.baseUseK_ / GetSplitHkWkC0ByIdx(self->ctx, self->ctx.splitIndex_);
         curKRepeat = curKRepeat > 0 ? curKRepeat : 1;
         for (uint32_t i = 0; i < curKRepeat; i++) {
             self->ctx.load2dv2_.mStartPosition = firstMStartPosition;
             self->ctx.load2dv2_.kStartPosition = 0;
             srcB1Offset = (self->ctx.startAddrOffset_ + i * self->ctx.hkWk_) * self->ctx.blockBaseN_ * blockSize;
-            for (uint32_t j = 0; j < self->ctx.splitHkList_[self->ctx.splitIndex_]; j++) {
+            for (uint32_t j = 0; j < GetSplitHkByIdx(self->ctx, self->ctx.splitIndex_); j++) {
                 self->ctx.load2dv2_.mStartPosition -= j * curMPos;
                 dstB2Offset = j * dstStride + i * self->ctx.dstB2Stride_;
                 LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
