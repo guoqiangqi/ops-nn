@@ -216,7 +216,6 @@ private:
             mmadParams.k = curK;
             mmadParams.cmatrixInitVal = firstMmad;
             mmadParams.cmatrixSource = false;
-            mmadParams.unitFlag = (kIter + 1 == kIter_) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
             Mmad(c0, a0, b0, mmadParams);
             firstMmad = false;
             SetFlag<HardEvent::M_MTE1>(eventId);
