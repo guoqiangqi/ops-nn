@@ -438,12 +438,12 @@ static bool CanMedianDimUseKthValueDirectly(const aclTensor *self, int64_t realD
   int64_t innerSize = 1;
   for (int64_t i = 0; i < realDim; ++i) {
     int64_t dimSize = selfShape[i];
-    if (dimSize < 0) {
-      return false;
-    }
     if (dimSize == 0) {
       outerSize = 0;
       break;
+    }
+    if (dimSize < 0) {
+      return false;
     }
     if (ge::MulOverflow(outerSize, dimSize, outerSize)) {
       return false;
@@ -451,21 +451,21 @@ static bool CanMedianDimUseKthValueDirectly(const aclTensor *self, int64_t realD
   }
   for (int64_t i = realDim + 1; i < dimNum; ++i) {
     int64_t dimSize = selfShape[i];
-    if (dimSize < 0) {
-      return false;
-    }
     if (dimSize == 0) {
       innerSize = 0;
       break;
+    }
+    if (dimSize < 0) {
+      return false;
     }
     if (ge::MulOverflow(innerSize, dimSize, innerSize)) {
       return false;
     }
   }
 
+  constexpr int64_t kSmallRowLargeOuterThreshold = 1024;
   int64_t dtypeSize = static_cast<int64_t>(op::TypeSize(self->GetDataType()));
   int64_t blockBytes = GetCurrentPlatformInfo().GetBlockSize();
-  constexpr int64_t kSmallRowLargeOuterThreshold = 1024;
   int64_t blockElems = (blockBytes + dtypeSize - 1) / dtypeSize;
   // If each GM row copy is smaller than one block, no-transpose pays heavy per-row padding/gather overhead.
   // With many outer slices, that fixed cost can dominate the transpose traffic saved by the new path.
