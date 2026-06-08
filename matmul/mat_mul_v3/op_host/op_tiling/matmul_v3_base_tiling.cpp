@@ -1389,29 +1389,32 @@ void MatmulV3BaseTiling::DoSmallShapeTiling()
 
 void MatmulV3BaseTiling::DoSelectTiling()
 {
-    switch (tilingSelect_) {
-        case TilingCalcSelect::ALL:
-            DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
-            DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
-            DO_CACL_TILING_ENABLE(DoBL1FullLoadTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
-            DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
-            break;
-        case TilingCalcSelect::BASE:
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
-            break;
-        case TilingCalcSelect::SINGLE_CORE_SPLIT_K:
-            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
-            break;
-        case TilingCalcSelect::DETERMINISTIC_SPLIT_K:
-            DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
-            break;
-        default:
-            break;
-    }
+    DO_CACL_TILING_ENABLE(DoL2CacheTiling())
+    DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+
+    // switch (tilingSelect_) {
+    //     case TilingCalcSelect::ALL:
+    //         DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
+    //         DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
+    //         DO_CACL_TILING_ENABLE(DoBL1FullLoadTiling())
+    //         DO_CACL_TILING_ENABLE(DoL2CacheTiling())
+    //         DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
+    //         DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
+    //         DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+    //         break;
+    //     case TilingCalcSelect::BASE:
+    //         DO_CACL_TILING_ENABLE(DoL2CacheTiling())
+    //         DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+    //         break;
+    //     case TilingCalcSelect::SINGLE_CORE_SPLIT_K:
+    //         DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
+    //         break;
+    //     case TilingCalcSelect::DETERMINISTIC_SPLIT_K:
+    //         DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
+    //         break;
+    //     default:
+    //         break;
+    // }
 }
 
 void MatmulV3BaseTiling::FormulateBasicBlockDavid()
