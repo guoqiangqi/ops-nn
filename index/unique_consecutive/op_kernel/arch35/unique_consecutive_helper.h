@@ -394,7 +394,7 @@ __aicore__ inline void CastAndAddsOffsets(LocalTensor<int64_t>& dstIdx, LocalTen
 }
 
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCountAdjacentNe(__ubuf__ T* srcValueAddr, __ubuf__ int32_t* dstCountAddr,
+static __aicore__ inline void VFCountAdjacentNe(__ubuf__ int32_t* dstCountAddr, __ubuf__ T* srcValueAddr,
                                                 uint32_t repeatTimes, uint32_t totalNums)
 {
     MicroAPI::RegTensor<T> xPrev;
@@ -463,46 +463,43 @@ static __aicore__ inline void VFCountAdjacentNe(__ubuf__ T* srcValueAddr, __ubuf
 }
 
 template <int REP_LENGTH>
-static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* srcValueAddr, __ubuf__ int32_t* dstCountAddr,
+static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* dstCountAddr, __ubuf__ int64_t* srcValueAddr, 
                                                     uint32_t repeatTimes, uint32_t totalNums)
 {
-    MicroAPI::RegTensor<int32_t> xPrev;
-    MicroAPI::RegTensor<int32_t> xNext;
+    MicroAPI::RegTensor<int64_t> xPrev;
+    MicroAPI::RegTensor<int64_t> xNext;
     MicroAPI::UnalignReg uregIn;
     MicroAPI::UnalignReg uregOut;
     MicroAPI::MaskReg cmpRet;
     MicroAPI::MaskReg pregLoop;
 
-    MicroAPI::MaskReg maskHalf;
-
-    MicroAPI::RegTensor<int32_t> addReg, dstReg, oneReg, zeroReg, selectReg;
+    MicroAPI::RegTensor<int64_t> addReg, dstReg, oneReg, zeroReg, selectReg;
     MicroAPI::MaskReg addComReg;
 
     uint32_t sreg0 = totalNums;
-    uint32_t addSreg = GetVLEleNums<int32_t>();
+    uint32_t addSreg = GetVLEleNums<int64_t>();
 
-    MicroAPI::Duplicate(addReg, (int32_t)0);
-    MicroAPI::Duplicate(oneReg, (int32_t)1);
-    MicroAPI::Duplicate(zeroReg, (int32_t)0);
-    addComReg = MicroAPI::UpdateMask<int32_t>(addSreg);
+    MicroAPI::Duplicate(addReg, (int64_t)0);
+    MicroAPI::Duplicate(oneReg, (int64_t)1);
+    MicroAPI::Duplicate(zeroReg, (int64_t)0);
+    addComReg = MicroAPI::UpdateMask<int64_t>(addSreg);
 
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-        pregLoop = MicroAPI::UpdateMask<int32_t>(sreg0);
-        auto curtSrcAddr = srcValueAddr + REP_LENGTH * i + 2;
+        pregLoop = MicroAPI::UpdateMask<int64_t>(sreg0);
+        auto curtSrcAddr = srcValueAddr + REP_LENGTH * i + 1;
 
         DataCopy(xPrev, srcValueAddr + REP_LENGTH * i);
         MicroAPI::DataCopyUnAlignPre(uregIn, curtSrcAddr);
         MicroAPI::DataCopyUnAlign(xNext, uregIn, curtSrcAddr);
 
-        MicroAPI::Compare<int32_t, CMPMODE::NE>(cmpRet, xPrev, xNext, pregLoop);
-
-        MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpRet);
-        MicroAPI::Select<int32_t>(selectReg, oneReg, zeroReg, maskHalf);
+        MicroAPI::Compare<int64_t, CMPMODE::NE>(cmpRet, xPrev, xNext, pregLoop);
+        MicroAPI::Select<int64_t>(selectReg, oneReg, zeroReg, cmpRet);
         MicroAPI::Add(addReg, addReg, selectReg, addComReg);
     }
 
     MicroAPI::ReduceSum(dstReg, addReg, addComReg);
-    MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstCountAddr, dstReg, uregOut, 1);
+    MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        dstCountAddr, (MicroAPI::RegTensor<int32_t>&)dstReg, uregOut, 1);
     MicroAPI::DataCopyUnAlignPost(dstCountAddr, uregOut, 0);
 }
 
@@ -510,23 +507,16 @@ template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
 __aicore__ inline void CountAdjacentNe(LocalTensor<int32_t>& dstNums, LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums, uint64_t& rsvdCnt)
 {
     __local_mem__ int32_t* dstCountAddr = (__local_mem__ int32_t*)dstNums[0].GetPhyAddr();
+    __local_mem__ VALUE_TYPE* srcValueAddr = (__local_mem__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
+
+    constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
+    uint32_t totalNums = nums - 1;
+    uint32_t repTimes = CEIL_DIV(totalNums, repNums);
 
     if constexpr (is_same<VALUE_TYPE, int64_t>::value) {
-        __local_mem__ int32_t* srcValueAddr =
-            (__local_mem__ int32_t*)srcValue[0].template ReinterpretCast<int32_t>().GetPhyAddr();
-
-        constexpr uint32_t repNums = GetVLEleNums<int32_t>();
-        uint32_t totalNums = (nums - 1) * 2;
-        uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-        AscendC::VF_CALL<VFCountAdjacentNeB64<repNums>>(srcValueAddr, dstCountAddr, repTimes, totalNums);
+        AscendC::VF_CALL<VFCountAdjacentNeB64<repNums>>(dstCountAddr, srcValueAddr, repTimes, totalNums);
     } else {
-        __local_mem__ VALUE_TYPE* srcValueAddr = (__local_mem__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
-
-        constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
-        uint32_t totalNums = nums - 1;
-        uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-        AscendC::VF_CALL<VFCountAdjacentNe<VALUE_TYPE, INPUT_TYPE, repNums>>(srcValueAddr, dstCountAddr, repTimes,
-                                                                              totalNums);
+        AscendC::VF_CALL<VFCountAdjacentNe<VALUE_TYPE, INPUT_TYPE, repNums>>(dstCountAddr, srcValueAddr, repTimes, totalNums);
     }
 
     SimpleNativePipeSync<HardEvent::V_S>();
