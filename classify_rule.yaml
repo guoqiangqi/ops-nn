@@ -484,6 +484,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/
         - ops/ops-nn/pooling/avg_pool3_d/
         - ops/ops-nn/pooling/avg_pool3_d_grad/
+        - ops/ops-nn/pooling/avg_pool/
+        - ops/ops-nn/pooling/avg_pool_v2/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/docs/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_api/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_graph/
@@ -594,6 +596,10 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/pooling/avg_pool3_d/examples/
         - ops/ops-nn/pooling/avg_pool3_d_grad/tests/
         - ops/ops-nn/pooling/avg_pool3_d_grad/examples/
+        - ops/ops-nn/pooling/avg_pool/tests/
+        - ops/ops-nn/pooling/avg_pool/examples/
+        - ops/ops-nn/pooling/avg_pool_v2/tests/
+        - ops/ops-nn/pooling/avg_pool_v2/examples/
         - ops/ops-nn/pooling/max_pool_v3/tests/
         - ops/ops-nn/pooling/max_pool_v3/examples/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/tests/
