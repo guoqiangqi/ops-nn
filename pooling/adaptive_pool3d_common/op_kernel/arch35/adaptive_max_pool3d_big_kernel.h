@@ -476,6 +476,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
     // AdaptivePool3dBigKernel init
+    printf("come in Init");
     AdaptivePool3dBigKernel<T>::Init(x, y);
 
     // indices init
