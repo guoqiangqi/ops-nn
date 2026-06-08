@@ -38,17 +38,13 @@ public:
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
         GM_ADDR scale = nullptr)
     {
-        if (tilingData->conv3DDxTiling.enableFullLoad == CONV3D_DX_SMALL_KERNEL_ENABLE) {
-            InitSmallTiling(tilingData);
-            smallKernelEnabled_ = IsSmallKernelSupported();
-            if (smallKernelEnabled_) {
-                filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
-                dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
-                yGm_.SetGlobalBuffer((__gm__ yType *)y);
-                return;
-            }
-            const_cast<conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *>(tilingData)
-                ->conv3DDxTiling.enableFullLoad = static_cast<uint8_t>(0);
+        InitSmallTiling(tilingData);
+        smallKernelEnabled_ = IsSmallKernelSupported();
+        if (smallKernelEnabled_) {
+            filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
+            dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
+            yGm_.SetGlobalBuffer((__gm__ yType *)y);
+            return;
         }
         Base::Init(filter, dedy, y, workSpace, tilingData, bias, scale);
     }
