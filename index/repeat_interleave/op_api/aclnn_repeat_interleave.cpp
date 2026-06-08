@@ -501,8 +501,14 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
-    auto repeatInterleaveOut =
-        l0op::RepeatInterleaveV2(selfContiguous, repeatsContiguous, dim, outputSize, uniqueExecutor.get());
+    const aclTensor* repeatInterleaveOut = nullptr;
+    if (l0op::IsRepeatInterleaveV2Support(selfContiguous, repeatsContiguous, dim, outputSize)) {
+        repeatInterleaveOut =
+            l0op::RepeatInterleaveV2(selfContiguous, repeatsContiguous, dim, outputSize, uniqueExecutor.get());
+    } else {
+        repeatInterleaveOut =
+            l0op::RepeatInterleave(selfContiguous, repeatsContiguous, dim, outputSize, uniqueExecutor.get());
+    }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckRepeatresOutShape(repeatInterleaveOut, out), ACLNN_ERR_PARAM_INVALID);
 
@@ -626,8 +632,14 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum);
 
-    auto repeatInterleaveOut =
-        l0op::RepeatInterleaveV2(selfContiguous, repeatsTensor, dim, outputSize, uniqueExecutor.get());
+    const aclTensor* repeatInterleaveOut = nullptr;
+    if (l0op::IsRepeatInterleaveV2Support(selfContiguous, repeatsTensor, dim, outputSize)) {
+        repeatInterleaveOut =
+            l0op::RepeatInterleaveV2(selfContiguous, repeatsTensor, dim, outputSize, uniqueExecutor.get());
+    } else {
+        repeatInterleaveOut =
+            l0op::RepeatInterleave(selfContiguous, repeatsTensor, dim, outputSize, uniqueExecutor.get());
+    }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckRepeatresOutShape(repeatInterleaveOut, out), ACLNN_ERR_PARAM_INVALID);
 
