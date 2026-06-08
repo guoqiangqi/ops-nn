@@ -222,5 +222,49 @@ uint64_t SigmoidCrossEntropyWithLogitsGradV2Tiling::GetTilingKey() const
     return tilingKey_;
 }
 
+static ge::graphStatus ParseForSigmoidCrossEntropyWithLogitsGradV2(gert::TilingParseContext* context) {
+  auto compile_info = context->GetCompiledInfo<SigmoidCrossEntropyWithLogitsGradV2CompileInfo>();
+  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo = GetCompileInfoJson(context);
+  OP_CHECK_NULL_WITH_CONTEXT(context, parsed_object_cinfo);
+  const nlohmann::json& compile_info_json = (*parsed_object_cinfo)["_pattern"]; // old version has keyword "_pattern"
+  compile_info->is_ascend_c = compile_info_json.empty();
+  compile_info->is_regbase = IsRegbaseSocVersion(context);
+  if (compile_info->is_regbase) {
+    return ge::GRAPH_SUCCESS;
+  }
+
+  compile_info->dsl_compile_info = ParseAutoTiling(context, *parsed_object_cinfo);
+  OP_CHECK_IF(compile_info->dsl_compile_info == nullptr,
+                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Create AutoTilingHandler return nullptr."),
+                  return ge::GRAPH_FAILED);
+
+  std::string dtype;
+  compile_info->has_reduce_mean_cof_dtype = false;
+  // get reduce_mean_cof_dtype value
+  if (ReadCompileItem(*parsed_object_cinfo, "reduce_mean_cof_dtype", dtype)) {
+    compile_info->has_reduce_mean_cof_dtype = true;
+    compile_info->reduce_mean_cof_dtype = (dtype == "float16") ? ge::DT_FLOAT16 : ge::DT_FLOAT;
+  }
+
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingSwitchForSigmoidCrossEntropyWithLogitsGradV2(gert::TilingContext* context)
+{
+    auto compile_info = static_cast<const SigmoidCrossEntropyWithLogitsGradV2CompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+    if (compile_info->is_regbase) {
+        OP_LOGD(context->GetNodeName(), "SigmoidCrossEntropyWithLogitsGradV2 AscendC enter");
+        return TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
+    return TilingForSigmoidCrossEntropyWithLogitsGradV2(context);
+}
+
+// register tiling interface of the SigmoidCrossEntropyWithLogitsGradV2 op.
+IMPL_OP_OPTILING(SigmoidCrossEntropyWithLogitsGradV2)
+    .Tiling(TilingSwitchForSigmoidCrossEntropyWithLogitsGradV2)
+    .TilingParse<SigmoidCrossEntropyWithLogitsGradV2CompileInfo>(ParseForSigmoidCrossEntropyWithLogitsGradV2);
+
 REGISTER_OPS_TILING_TEMPLATE(SigmoidCrossEntropyWithLogitsGradV2, SigmoidCrossEntropyWithLogitsGradV2Tiling, 0);
 } // namespace optiling
