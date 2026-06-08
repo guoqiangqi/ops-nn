@@ -75,5 +75,5 @@ uint64_t MaxPool3DGradWithArgmaxTilingSimt::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isFull);
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxTilingSimt, 5);
+REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxTilingSimt, 0);
 }  // namespace optiling

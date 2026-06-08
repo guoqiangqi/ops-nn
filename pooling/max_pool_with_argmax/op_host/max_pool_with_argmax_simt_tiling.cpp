@@ -97,5 +97,5 @@ void MaxPoolWithArgmaxTilingSIMT::DumpTilingInfo()
 }
 
 
-REGISTER_TILING_TEMPLATE("MaxPoolWithArgmax", MaxPoolWithArgmaxTilingSIMT, 100);
+REGISTER_TILING_TEMPLATE("MaxPoolWithArgmax", MaxPoolWithArgmaxTilingSIMT, 0);
 } // namespace optiling
