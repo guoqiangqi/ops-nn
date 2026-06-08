@@ -56,7 +56,7 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "max_pool3d_grad_apt");
+            .ExtendCfgInfo("opFile.value", "max_pool3_d_grad_apt");
 
         this->AICore().AddConfig("ascend950", aicore_config);
     }
