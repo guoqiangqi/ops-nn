@@ -25,6 +25,10 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t SPLIT_NUM = 2;
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t ALIGN_NUM = 8;
+constexpr uint32_t CLAMP_BUFFER_INDEX = 2;
+constexpr uint32_t SILU_GRAD_BUFFER_INDEX = 4;
+constexpr uint32_t TMP_BUFFER_INDEX = 7;
+constexpr uint32_t GRAD_WEIGHT_ACCUM_BUFFER_INDEX = 1;
 
 template <typename T>
 class SwigluGroupQuantGrad {
@@ -51,12 +55,12 @@ private:
     __aicore__ inline void ComputeGradX(uint32_t computeSize);
     __aicore__ inline void ApplyClampMask(uint32_t computeSize);
     __aicore__ inline void AccumulateGradWeight(uint32_t currentTileTokens, uint32_t currentTileH, uint32_t hIdx);
-    __aicore__ inline void UpdateGradY(LocalTensor<float>& weightLocal, uint32_t currentTileTokens, uint32_t currentTileH);
+    __aicore__ inline void UpdateGradY(uint32_t currentTileTokens, uint32_t currentTileH);
     __aicore__ inline void CopyOutGradWeight(uint32_t tokenIdx, uint32_t currentTileTokens);
     __aicore__ inline void CopyOutGradX(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH);
     __aicore__ inline void ZeroOutTrunc();
 
-    __aicore__ inline void ProcessTile(LocalTensor<float>& weightLocal, uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH);
+    __aicore__ inline void ProcessTile(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH);
     
     __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y);
     __aicore__ inline uint32_t AlignUp(uint32_t num, uint32_t div);
@@ -118,6 +122,30 @@ private:
     
     uint32_t tileLength = 0;
     uint32_t tileDataSize = 0;
+
+    LocalTensor<T> gradYTLocalTensor;
+    LocalTensor<T> xTLocalTensor;
+    LocalTensor<float> gradYFloatLocalTensor;
+    LocalTensor<float> xFloatLocalTensor;
+    LocalTensor<float> x0FloatLocalTensor;
+    LocalTensor<float> x1FloatLocalTensor;
+    
+    LocalTensor<float> x0TruncatedLocalTensor;
+    LocalTensor<float> x1TruncatedLocalTensor;
+
+    LocalTensor<float> sigmoidX0LocalTensor;
+    LocalTensor<float> siluX0LocalTensor;
+    LocalTensor<float> siluGradX0LocalTensor;
+    LocalTensor<float> tmpLocalTensor;
+
+    LocalTensor<float> weightLocalTensor;
+    LocalTensor<T> yOriginTLocalTensor;
+    LocalTensor<float> yOriginFloatLocalTensor;
+
+    LocalTensor<float> gradWeightAccumLocalTensor;
+
+    LocalTensor<float> gradX0FloatLocalTensor;
+    LocalTensor<float> gradX1FloatLocalTensor;
 };
 
 template <typename T>
@@ -149,7 +177,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ParseTilingData(GM_ADDR tiling)
     dim2H = tilingData.dim2H;
     groupNum = tilingData.groupNum;
     truncValue = tilingData.truncValue;
-    tileTokens = tilingData.tileTokens;
+    tileTokens = 3; // tilingData.tileTokens;
     tileH = tilingData.tileH;
     numHTiles = tilingData.numHTiles;
     usedCoreNum = tilingData.usedCoreNum;
@@ -173,22 +201,24 @@ template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::InitBuffer()
 {
     pipe.InitBuffer(gradYQueue, BUFFER_NUM, tileTokens * tileH * sizeof(float));
-    pipe.InitBuffer(xQueue, BUFFER_NUM, tileTokens * tileH * SPLIT_NUM * sizeof(float));
+    // split x0 x1: +2 hasClampLimit: +2 silu/siluGrad: +3 tmp: +3(+1 hasClampLimit +2)
+    pipe.InitBuffer(xQueue, BUFFER_NUM, tileTokens * tileH * 10 * sizeof(float));
     
-    pipe.InitBuffer(x0Buf, tileDataSize);
-    pipe.InitBuffer(x1Buf, tileDataSize);
-    pipe.InitBuffer(sigmoidX0Buf, tileDataSize);
-    pipe.InitBuffer(siluX0Buf, tileDataSize);
-    pipe.InitBuffer(siluGradX0Buf, tileDataSize);
-    pipe.InitBuffer(gradY0Buf, tileDataSize);
-    pipe.InitBuffer(tmpBuf, tileDataSize);
+    // pipe.InitBuffer(x0Buf, tileDataSize);
+    // pipe.InitBuffer(x1Buf, tileDataSize);
+    // pipe.InitBuffer(sigmoidX0Buf, tileDataSize);
+    // pipe.InitBuffer(siluX0Buf, tileDataSize);
+    // pipe.InitBuffer(siluGradX0Buf, tileDataSize);
+    // pipe.InitBuffer(gradY0Buf, tileDataSize);
+    // pipe.InitBuffer(tmpBuf, tileDataSize);
     
     if (hasWeight) {
-        pipe.InitBuffer(weightQueue, BUFFER_NUM, tileTokens * sizeof(float));
+        // gradWeightAccum: +1
+        pipe.InitBuffer(weightQueue, BUFFER_NUM, AlignUp(tileTokens, uint32_t(8)) * sizeof(float) + tileDataSize);
         pipe.InitBuffer(yOriginQueue, BUFFER_NUM, tileDataSize);
-        pipe.InitBuffer(yOriginBuf, tileDataSize);
-        pipe.InitBuffer(gradWeightQueue, 1, tileTokens * sizeof(float));
-        pipe.InitBuffer(gradWeightAccumBuf, tileDataSize);
+        // pipe.InitBuffer(yOriginBuf, tileDataSize);
+        // pipe.InitBuffer(gradWeightQueue, 1, tileTokens * sizeof(float));
+        // pipe.InitBuffer(gradWeightAccumBuf, tileDataSize);
     }
     
     pipe.InitBuffer(gradX0Queue, 1, tileDataSize);
@@ -200,19 +230,19 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::InitBuffer()
     // }
     // pipe.InitBuffer(zeroOutBuf, zeroOutBufSize);
 
-    if (truncValue < totalTokens) {
-        uint32_t zeroOutBufSize = (AlignUp(dim2H, ALIGN_NUM) + ALIGN_NUM) * sizeof(float);
-        pipe.InitBuffer(zeroQueue, BUFFER_NUM, zeroOutBufSize);
-    }
+    // if (truncValue < totalTokens) {
+    //     uint32_t zeroOutBufSize = (AlignUp(dim2H, ALIGN_NUM) + ALIGN_NUM) * sizeof(float);
+    //     pipe.InitBuffer(zeroQueue, BUFFER_NUM, zeroOutBufSize);
+    // }
     
-    if (hasClampLimit) {
-        pipe.InitBuffer(x0TruncatedBuf, tileDataSize);
-        pipe.InitBuffer(x1TruncatedBuf, tileDataSize);
-        pipe.InitBuffer(maskX0Buf, tileDataSize);
-        pipe.InitBuffer(maskX1LeftBuf, tileDataSize);
-        pipe.InitBuffer(maskX1RightBuf, tileDataSize);
-        pipe.InitBuffer(maskX1Buf, tileDataSize);
-    }
+    // if (hasClampLimit) {
+    //     pipe.InitBuffer(x0TruncatedBuf, tileDataSize);
+    //     pipe.InitBuffer(x1TruncatedBuf, tileDataSize);
+    //     pipe.InitBuffer(maskX0Buf, tileDataSize);
+    //     pipe.InitBuffer(maskX1LeftBuf, tileDataSize);
+    //     pipe.InitBuffer(maskX1RightBuf, tileDataSize);
+    //     pipe.InitBuffer(maskX1Buf, tileDataSize);
+    // }
 }
 
 template <typename T>
@@ -227,7 +257,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Init(GM_ADDR gradY, GM_ADDR x, G
     if (blockIdx > 0) {
         return;
     }
-    AscendC::printf("Enter swiglu_group_quant_grad kernel Init.\n");
+    // AscendC::printf("Enter swiglu_group_quant_grad kernel Init.\n");
     ParseTilingData(tiling);
     
     gradYGm.SetGlobalBuffer((__gm__ T *)gradY, totalTokens * dimH);
@@ -253,321 +283,257 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Init(GM_ADDR gradY, GM_ADDR x, G
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInGradY(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t computeSize)
 {
-    LocalTensor<T> gradYTmpLocal = gradYQueue.AllocTensor<T>();
     uint32_t gmOffset = tokenIdx * dimH + hTileIdx * tileH;
-    
     DataCopyParams gradYCopyParams;
     gradYCopyParams.blockCount = 1;
     gradYCopyParams.blockLen = computeSize * sizeof(T);
     gradYCopyParams.srcStride = 0;
     gradYCopyParams.dstStride = 0;
     DataCopyPadParams padParams{false, 0, 0, 0};
-    DataCopyPad(gradYTmpLocal, gradYGm[gmOffset], gradYCopyParams, padParams);
-    // AscendC::DumpTensor(gradYTmpLocal, 0, computeSize);
-
     if constexpr (std::is_same_v<T, float>) {
-        gradYQueue.EnQue<T>(gradYTmpLocal);
+        gradYFloatLocalTensor = gradYTLocalTensor;
+        DataCopyPad(gradYFloatLocalTensor, gradYGm[gmOffset], gradYCopyParams, padParams);
+        gradYQueue.EnQue<float>(gradYFloatLocalTensor);
+        gradYFloatLocalTensor = gradYQueue.DeQue<float>();
     } else {
-        gradYQueue.EnQue<T>(gradYTmpLocal);
-        gradYTmpLocal = gradYQueue.DeQue<T>();
-        LocalTensor<float> gradYLocal = gradYTmpLocal.template ReinterpretCast<float>();
-        Cast(gradYLocal, gradYTmpLocal, RoundMode::CAST_NONE, computeSize);
-        // AscendC::DumpTensor(gradYLocal, 1, computeSize);
-        gradYQueue.EnQue<float>(gradYLocal);
+        DataCopyPad(gradYTLocalTensor, gradYGm[gmOffset], gradYCopyParams, padParams);
+        gradYQueue.EnQue<T>(gradYTLocalTensor);
+        gradYTLocalTensor = gradYQueue.DeQue<T>();
+        gradYFloatLocalTensor = gradYTLocalTensor.template ReinterpretCast<float>();
+        Cast(gradYFloatLocalTensor, gradYTLocalTensor, RoundMode::CAST_NONE, computeSize);
+        PipeBarrier<PIPE_V>();
     }
-
-    LocalTensor<float> gradYLocal = gradYQueue.DeQue<float>();
-    LocalTensor<float> gradY0Local = gradY0Buf.Get<float>();
-    Copy(gradY0Local, gradYLocal, computeSize);
-    PipeBarrier<PIPE_V>();
-    gradYQueue.FreeTensor(gradYLocal);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInX(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH)
 {
-    LocalTensor<float> xLocal = xQueue.AllocTensor<float>();
     uint32_t copySize = currentTileTokens * currentTileH;
-    
     DataCopyParams copyParams;
     copyParams.blockCount = currentTileTokens;
     copyParams.blockLen = currentTileH * sizeof(T);
     copyParams.srcStride = (dim2H - currentTileH) * sizeof(T);
     copyParams.dstStride = 0;
     DataCopyPadParams padParams{false, 0, 0, 0};
-    
+    LocalTensor<T> x0TLocalTensor;
+    LocalTensor<T> x1TLocalTensor;
     if constexpr (std::is_same_v<T, float>) {
+        xFloatLocalTensor = xTLocalTensor;
+        x0FloatLocalTensor = xFloatLocalTensor;
+        x1FloatLocalTensor = xFloatLocalTensor[copySize];
         uint32_t x0GmOffset = tokenIdx * dim2H + hTileIdx * tileH;
-        DataCopyPad(xLocal, xGm[x0GmOffset], copyParams, padParams); 
+        DataCopyPad(x0FloatLocalTensor, xGm[x0GmOffset], copyParams, padParams); 
         uint32_t x1GmOffset = tokenIdx * dim2H + dimH + hTileIdx * tileH;
-        DataCopyPad(xLocal[copySize], xGm[x1GmOffset], copyParams, padParams);
+        DataCopyPad(x1FloatLocalTensor, xGm[x1GmOffset], copyParams, padParams);
+        xQueue.EnQue<float>(xFloatLocalTensor);
+        xFloatLocalTensor = xQueue.DeQue<float>();
     } else {
-        LocalTensor<T> x0TmpLocal = x0Buf.Get<T>();
-        LocalTensor<T> x1TmpLocal = x1Buf.Get<T>();
+        x0TLocalTensor = xTLocalTensor;
+        x1TLocalTensor = xTLocalTensor[copySize * sizeof(float) / sizeof(T)];
         uint32_t x0GmOffset = tokenIdx * dim2H + hTileIdx * tileH;
-        DataCopyPad(x0TmpLocal, xGm[x0GmOffset], copyParams, padParams);
+        DataCopyPad(x0TLocalTensor, xGm[x0GmOffset], copyParams, padParams); 
         uint32_t x1GmOffset = tokenIdx * dim2H + dimH + hTileIdx * tileH;
-        DataCopyPad(x1TmpLocal, xGm[x1GmOffset], copyParams, padParams);
-
-        event_t mte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(mte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(mte2ToV);
-        
-        Cast(xLocal, x0TmpLocal, RoundMode::CAST_NONE, copySize);
+        DataCopyPad(x1TLocalTensor, xGm[x1GmOffset], copyParams, padParams);
+        xQueue.EnQue<T>(xTLocalTensor);
+        xTLocalTensor = xQueue.DeQue<T>();
+        x0TLocalTensor = xTLocalTensor;
+        x1TLocalTensor = xTLocalTensor[copySize * sizeof(float) / sizeof(T)];
+        xFloatLocalTensor = xTLocalTensor.template ReinterpretCast<float>();
+        x0FloatLocalTensor = x0TLocalTensor.template ReinterpretCast<float>();
+        x1FloatLocalTensor = x1TLocalTensor.template ReinterpretCast<float>();
+        Cast(x0FloatLocalTensor, x0TLocalTensor, RoundMode::CAST_NONE, copySize);
+        Cast(x1FloatLocalTensor, x1TLocalTensor, RoundMode::CAST_NONE, copySize);
         PipeBarrier<PIPE_V>();
-        Cast(xLocal[copySize], x1TmpLocal, RoundMode::CAST_NONE, copySize);
-        // AscendC::DumpTensor(xLocal, 1, copySize * SPLIT_NUM);
     }
-    xQueue.EnQue<float>(xLocal);
-
-    xLocal = xQueue.DeQue<float>();
-    LocalTensor<float> x0Local = x0Buf.Get<float>();
-    LocalTensor<float> x1Local = x1Buf.Get<float>();
-    Copy(x0Local, xLocal, copySize);
-    Copy(x1Local, xLocal[copySize], copySize);
-    xQueue.FreeTensor(xLocal);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::ClampX(uint32_t computeSize)
 {
-    LocalTensor<float> x0TruncatedLocal = x0TruncatedBuf.Get<float>();
-    LocalTensor<float> x1TruncatedLocal = x1TruncatedBuf.Get<float>();
+    x0TruncatedLocalTensor = xFloatLocalTensor[tileLength * CLAMP_BUFFER_INDEX];
+    x1TruncatedLocalTensor = xFloatLocalTensor[tileLength * CLAMP_BUFFER_INDEX + computeSize];
+    Copy(x0TruncatedLocalTensor, x0FloatLocalTensor, computeSize);
+    PipeBarrier<PIPE_V>();
+    Copy(x1TruncatedLocalTensor, x1FloatLocalTensor, computeSize);
+    PipeBarrier<PIPE_V>();
 
-    LocalTensor<float> x0Local = x0Buf.Get<float>();
-    LocalTensor<float> x1Local = x1Buf.Get<float>();
-
-    Copy(x0TruncatedLocal, x0Local, computeSize);
-    Copy(x1TruncatedLocal, x1Local, computeSize);
+    Mins(x0FloatLocalTensor, x0FloatLocalTensor, clampLimit, computeSize);
     PipeBarrier<PIPE_V>();
-    
-    Mins(x0Local, x0Local, clampLimit, computeSize);
+    Maxs(x1FloatLocalTensor, x1FloatLocalTensor, -clampLimit, computeSize);
     PipeBarrier<PIPE_V>();
-    Maxs(x1Local, x1Local, -clampLimit, computeSize);
-    PipeBarrier<PIPE_V>();
-    Mins(x1Local, x1Local, clampLimit, computeSize);
+    Mins(x1FloatLocalTensor, x1FloatLocalTensor, clampLimit, computeSize);
     PipeBarrier<PIPE_V>();
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInTopkWeight(uint32_t tokenIdx, uint32_t currentTileTokens)
 {
-    LocalTensor<float> weightLocal = weightQueue.AllocTensor<float>();
     DataCopyParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = currentTileTokens * sizeof(float);
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
     DataCopyPadParams padParams{false, 0, 0, 0};
-    DataCopyPad(weightLocal, weightGm[tokenIdx], copyParams, padParams);
-    weightQueue.EnQue(weightLocal);
+    DataCopyPad(weightLocalTensor, weightGm[tokenIdx], copyParams, padParams);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInYOrigin(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t computeSize)
 {
-    LocalTensor<T> yOriginTmpLocal = yOriginQueue.AllocTensor<T>();
     uint32_t gmOffset = tokenIdx * dimH + hTileIdx * tileH;
-    
     DataCopyParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = computeSize * sizeof(T);
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
     DataCopyPadParams padParams{false, 0, 0, 0};
-    DataCopyPad(yOriginTmpLocal, yOriginGm[gmOffset], copyParams, padParams);
 
     if constexpr (std::is_same_v<T, float>) {
-        yOriginQueue.EnQue<T>(yOriginTmpLocal);
+        yOriginFloatLocalTensor = yOriginTLocalTensor;
+        DataCopyPad(yOriginFloatLocalTensor, yOriginGm[gmOffset], copyParams, padParams);
+        yOriginQueue.EnQue<float>(yOriginFloatLocalTensor);
+        yOriginFloatLocalTensor = yOriginQueue.DeQue<float>();
     } else {
-        yOriginQueue.EnQue<T>(yOriginTmpLocal);
-        yOriginTmpLocal = yOriginQueue.DeQue<T>();
-        LocalTensor<float> yOriginLocal = yOriginTmpLocal.template ReinterpretCast<float>();
-        Cast(yOriginLocal, yOriginTmpLocal, RoundMode::CAST_NONE, computeSize);
-        yOriginQueue.EnQue<float>(yOriginLocal);
+        DataCopyPad(yOriginTLocalTensor, yOriginGm[gmOffset], copyParams, padParams);
+        yOriginQueue.EnQue<T>(yOriginTLocalTensor);
+        yOriginTLocalTensor = yOriginQueue.DeQue<T>();
+        LocalTensor<float> yOriginFloatLocalTensor = yOriginTLocalTensor.template ReinterpretCast<float>();
+        Cast(yOriginFloatLocalTensor, yOriginTLocalTensor, RoundMode::CAST_NONE, computeSize);
+        PipeBarrier<PIPE_V>();
     }
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::ComputeSiLUGrad(uint32_t computeSize)
 {
-    LocalTensor<float> x0Local = x0Buf.Get<float>();
-    LocalTensor<float> sigmoidX0Local = sigmoidX0Buf.Get<float>();
-    LocalTensor<float> siluX0Local = siluX0Buf.Get<float>();
-    LocalTensor<float> siluGradX0Local = siluGradX0Buf.Get<float>();
-    LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
+    sigmoidX0LocalTensor = xFloatLocalTensor[tileLength * SILU_GRAD_BUFFER_INDEX];
+    siluX0LocalTensor = xFloatLocalTensor[tileLength * (SILU_GRAD_BUFFER_INDEX + 1)];
+    siluGradX0LocalTensor = xFloatLocalTensor[tileLength * (SILU_GRAD_BUFFER_INDEX + 2)];
+    tmpLocalTensor = xFloatLocalTensor[tileLength * TMP_BUFFER_INDEX];
 
-    // AscendC::DumpTensor(x0Local, 1, computeSize);
-
-    Exp(tmpLocal, x0Local, computeSize);
+    Exp(tmpLocalTensor, x0FloatLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    Copy(sigmoidX0Local, tmpLocal, computeSize);
+    Copy(sigmoidX0LocalTensor, tmpLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    Adds(tmpLocal, tmpLocal, 1.0f, computeSize);
+    Adds(tmpLocalTensor, tmpLocalTensor, 1.0f, computeSize);
     PipeBarrier<PIPE_V>();
-    Div(sigmoidX0Local, sigmoidX0Local, tmpLocal, computeSize);
+    Div(sigmoidX0LocalTensor, sigmoidX0LocalTensor, tmpLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
     
-    Mul(siluX0Local, x0Local, sigmoidX0Local, computeSize);
+    Mul(siluX0LocalTensor, x0FloatLocalTensor, sigmoidX0LocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
     
-    Subs(tmpLocal, (float)1.0, sigmoidX0Local, computeSize);
+    Subs(tmpLocalTensor, (float)1.0, sigmoidX0LocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    Mul(tmpLocal, tmpLocal, x0Local, computeSize);
+    Mul(tmpLocalTensor, tmpLocalTensor, x0FloatLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    Adds(tmpLocal, tmpLocal, 1.0f, computeSize);
+    Adds(tmpLocalTensor, tmpLocalTensor, 1.0f, computeSize);
     PipeBarrier<PIPE_V>();
-    Mul(siluGradX0Local, sigmoidX0Local, tmpLocal, computeSize);
+    Mul(siluGradX0LocalTensor, sigmoidX0LocalTensor, tmpLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-
-    // AscendC::DumpTensor(siluX0Local, 2, computeSize);
-    // AscendC::DumpTensor(siluGradX0Local, 3, computeSize);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::ComputeGradX(uint32_t computeSize)
 {
-    LocalTensor<float> gradY0Local = gradY0Buf.Get<float>();
-    LocalTensor<float> x1Local = x1Buf.Get<float>();
-    LocalTensor<float> siluGradX0Local = siluGradX0Buf.Get<float>();
-    LocalTensor<float> siluX0Local = siluX0Buf.Get<float>();
-    LocalTensor<float> gradX0Local = gradX0Queue.AllocTensor<float>();
-    LocalTensor<float> gradX1Local = gradX1Queue.AllocTensor<float>();
-    
-    Mul(gradX0Local, gradY0Local, x1Local, computeSize);
+    // update x0 to x0Grad
+    Mul(x0FloatLocalTensor, gradYFloatLocalTensor, x1FloatLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    Mul(gradX0Local, gradX0Local, siluGradX0Local, computeSize);
+    Mul(x0FloatLocalTensor, x0FloatLocalTensor, siluGradX0LocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    
-    Mul(gradX1Local, gradY0Local, siluX0Local, computeSize);
+    // update x1 to x1Grad
+    Mul(x1FloatLocalTensor, gradYFloatLocalTensor, siluX0LocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
-    
-    // AscendC::DumpTensor(gradX0Local, 1, computeSize);
-    // AscendC::DumpTensor(gradX1Local, 2, computeSize);
-    gradX0Queue.EnQue(gradX0Local);
-    gradX1Queue.EnQue(gradX1Local);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::ApplyClampMask(uint32_t computeSize)
 {
-    LocalTensor<float> x0TruncatedLocal = x0TruncatedBuf.Get<float>();
-    LocalTensor<float> x1TruncatedLocal = x1TruncatedBuf.Get<float>();
-    LocalTensor<float> gradX0Local = gradX0Queue.DeQue<float>();
-    LocalTensor<float> gradX1Local = gradX1Queue.DeQue<float>();
-    LocalTensor<uint8_t> maskX0U8Local = maskX0Buf.Get<uint8_t>();
-    LocalTensor<uint8_t> maskX1LeftU8Local = maskX1LeftBuf.Get<uint8_t>();
-    LocalTensor<uint8_t> maskX1RightU8Local = maskX1RightBuf.Get<uint8_t>();
-    LocalTensor<uint8_t> maskX1U8Local = maskX1Buf.Get<uint8_t>();
-    LocalTensor<float> maskX0Local = maskX0Buf.Get<float>();
-    LocalTensor<float> maskX1Local = maskX1Buf.Get<float>();
+    LocalTensor<uint8_t> maskX0U8Local = tmpLocalTensor.template ReinterpretCast<uint8_t>();
+    LocalTensor<uint8_t> maskX1LeftU8Local = tmpLocalTensor[tileLength].template ReinterpretCast<uint8_t>();
+    LocalTensor<uint8_t> maskX1RightU8Local = tmpLocalTensor[tileLength * 2].template ReinterpretCast<uint8_t>();
+    LocalTensor<uint8_t> maskX1U8Local = maskX1LeftU8Local;
+
+    // reuse x0TruncatedLocalTensor/x1TruncatedLocalTensor
+    LocalTensor<float> maskX0Local = x0TruncatedLocalTensor;
+    LocalTensor<float> maskX1Local = x1TruncatedLocalTensor;
     
-    CompareScalar(maskX0U8Local, x0TruncatedLocal, clampLimit, CMPMODE::LT, computeSize);
+    CompareScalar(maskX0U8Local, x0TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
     PipeBarrier<PIPE_V>();
-    
-    CompareScalar(maskX1LeftU8Local, x1TruncatedLocal, -clampLimit, CMPMODE::GT, computeSize);
+    CompareScalar(maskX1LeftU8Local, x1TruncatedLocalTensor, -clampLimit, CMPMODE::GT, computeSize);
     PipeBarrier<PIPE_V>();
-    CompareScalar(maskX1RightU8Local, x1TruncatedLocal, clampLimit, CMPMODE::LT, computeSize);
+    CompareScalar(maskX1RightU8Local, x1TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
     PipeBarrier<PIPE_V>();
     And(maskX1U8Local, maskX1LeftU8Local, maskX1RightU8Local, computeSize);
     PipeBarrier<PIPE_V>();
 
-    // AscendC::DumpTensor(x0TruncatedLocal, 1, computeSize);
-    // AscendC::DumpTensor(x1TruncatedLocal, 2, computeSize);
-
-    // AscendC::DumpTensor(maskX0U8Local, 3, computeSize);
-    // AscendC::DumpTensor(maskX1U8Local, 4, computeSize);
-
-    LocalTensor<float> onesTensor = tmpBuf.Get<float>();
+    LocalTensor<float> onesTensor = tmpLocalTensor[tileLength * 2];
     Duplicate(onesTensor, (float)1.0, computeSize);
     PipeBarrier<PIPE_V>();
-    // for (uint32_t i = 0; i < CeilDiv(computeSize, (uint32_t)256); i++) {
-    //     uint32_t currentCount = 256;
-    //     if (i * 256 > computeSize) {
-    //         currentCount = computeSize - i * 256;
-    //     }
-    //     Select(maskX0Local[i * 256], maskX0U8Local[i * 32], static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentCount);
-    //     PipeBarrier<PIPE_V>();
-    //     Select(maskX1Local[i * 256], maskX1U8Local[i * 32], static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentCount);
-    //     PipeBarrier<PIPE_V>();
-    // }
+
+    AscendC::DumpTensor(maskX0U8Local, 11, computeSize);
+    AscendC::DumpTensor(maskX1U8Local, 12, computeSize);
 
     Select(maskX0Local, maskX0U8Local, onesTensor, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, computeSize);
     PipeBarrier<PIPE_V>();
     Select(maskX1Local, maskX1U8Local, onesTensor, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, computeSize);
     PipeBarrier<PIPE_V>();
 
-    // AscendC::DumpTensor(onesTensor, 5, computeSize);
-    // AscendC::DumpTensor(maskX0Local, 6, computeSize);
-    // AscendC::DumpTensor(maskX1Local, 7, computeSize);
-
-    Mul(gradX0Local, gradX0Local, maskX0Local, computeSize);
+    Mul(x0FloatLocalTensor, x0FloatLocalTensor, maskX0Local, computeSize);
     PipeBarrier<PIPE_V>();
-    Mul(gradX1Local, gradX1Local, maskX1Local, computeSize);
-    
-    // AscendC::DumpTensor(gradX0Local, 8, computeSize);
-    // AscendC::DumpTensor(gradX1Local, 9, computeSize);
-
-    gradX0Queue.EnQue(gradX0Local);
-    gradX1Queue.EnQue(gradX1Local);
+    Mul(x1FloatLocalTensor, x1FloatLocalTensor, maskX1Local, computeSize);
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::AccumulateGradWeight(uint32_t currentTileTokens, uint32_t currentTileH, uint32_t hIdx)
 {
-    LocalTensor<float> yOriginLocal = yOriginQueue.DeQue<float>();
-    LocalTensor<float> gradY0Local = gradY0Buf.Get<float>();
-    LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
-    LocalTensor<float> gradWeightAccumLocal = gradWeightAccumBuf.Get<float>();
-    
+    gradWeightAccumLocalTensor = weightLocalTensor[AlignUp(tileTokens, uint32_t(8))];
     uint32_t computeSize = currentTileTokens * currentTileH;
-    
-    Mul(tmpLocal, gradY0Local, yOriginLocal, computeSize);
+    AscendC::DumpTensor(gradYFloatLocalTensor, 8, currentTileTokens * currentTileH);
+    Mul(yOriginFloatLocalTensor, yOriginFloatLocalTensor, gradYFloatLocalTensor, computeSize);
     PipeBarrier<PIPE_V>();
     
     if (hIdx == 0) {
-        Copy(gradWeightAccumLocal, tmpLocal, computeSize);
+        Copy(gradWeightAccumLocalTensor, yOriginFloatLocalTensor, computeSize);
         PipeBarrier<PIPE_V>();
     } else {
-        Add(gradWeightAccumLocal, gradWeightAccumLocal, tmpLocal, computeSize);
+        Add(gradWeightAccumLocalTensor, gradWeightAccumLocalTensor, yOriginFloatLocalTensor, computeSize);
         PipeBarrier<PIPE_V>();
     }
 
     if (hIdx == numHTiles - 1) {
         for (uint32_t t = 0; t < currentTileTokens; t++) {
-            ReduceSum<float>(gradWeightAccumLocal[t * currentTileH], gradWeightAccumLocal[t * currentTileH], tmpLocal, currentTileH);
+            // TODO reducesum 实际累加长度
+            ReduceSum<float>(gradWeightAccumLocalTensor[t * currentTileH], gradWeightAccumLocalTensor[t * currentTileH], yOriginFloatLocalTensor, currentTileH);
             PipeBarrier<PIPE_V>();
         }
     }
-    yOriginQueue.FreeTensor(yOriginLocal);
+    AscendC::DumpTensor(gradYFloatLocalTensor, 9, currentTileTokens * currentTileH);
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantGrad<T>::UpdateGradY(LocalTensor<float>& weightLocal, uint32_t currentTileTokens, uint32_t currentTileH)
+__aicore__ inline void SwigluGroupQuantGrad<T>::UpdateGradY(uint32_t currentTileTokens, uint32_t currentTileH)
 {
-    LocalTensor<float> gradY0Local = gradY0Buf.Get<float>();
+    // AscendC::DumpTensor(gradYFloatLocalTensor, 8, currentTileTokens * currentTileH);
     for (uint32_t t = 0; t < currentTileTokens; t++) {
-        float weightVal = weightLocal.GetValue(t);
-        Muls(gradY0Local[t * currentTileH], gradY0Local[t * currentTileH], weightVal, currentTileH);
+        float weightVal = weightLocalTensor.GetValue(t);
+        Muls(gradYFloatLocalTensor[t * currentTileH], gradYFloatLocalTensor[t * currentTileH], weightVal, currentTileH);
+        PipeBarrier<PIPE_V>();
     }
-    PipeBarrier<PIPE_V>();
+    // AscendC::DumpTensor(gradYFloatLocalTensor, 9, currentTileTokens * currentTileH);
 }
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyOutGradWeight(uint32_t tokenIdx, uint32_t currentTileTokens)
 {
-    event_t vToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(vToMte3);
-    WaitFlag<HardEvent::V_MTE3>(vToMte3);
-    
-    LocalTensor<float> gradWeightAccumLocal = gradWeightAccumBuf.Get<float>();
     DataCopyParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = 1 * sizeof(float);
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
     for (uint32_t t = 0; t < currentTileTokens; t++) {
-        DataCopyPad(gradWeightGm[tokenIdx + t], gradWeightAccumLocal[t * tileH], copyParams);
+        DataCopyPad(gradWeightGm[tokenIdx + t], gradWeightAccumLocalTensor[t * tileH], copyParams);
     }
 }
 
@@ -610,18 +576,15 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ZeroOutTrunc()
 template <typename T>
 __aicore__ inline void SwigluGroupQuantGrad<T>::CopyOutGradX(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH)
 {
-    LocalTensor<float> gradX0Local = gradX0Queue.DeQue<float>();
-    LocalTensor<float> gradX1Local = gradX1Queue.DeQue<float>();
-    
     uint32_t gmOffset0 = tokenIdx * dim2H + hTileIdx * tileH;
     uint32_t gmOffset1 = tokenIdx * dim2H + dimH + hTileIdx * tileH;
     uint32_t currentTileLength = currentTileTokens * currentTileH;
-    
-    // Cast(gradX0Local, gradX0Local, RoundMode::CAST_RINT, currentTileLength);
-    // PipeBarrier<PIPE_V>();
-    // Cast(gradX1Local, gradX1Local, RoundMode::CAST_RINT, currentTileLength);
-    // PipeBarrier<PIPE_V>();
-    
+
+    Copy(gradX0FloatLocalTensor, x0FloatLocalTensor, currentTileLength);
+    PipeBarrier<PIPE_V>();
+    Copy(gradX1FloatLocalTensor, x1FloatLocalTensor, currentTileLength);
+    PipeBarrier<PIPE_V>();
+
     DataCopyParams outCopyParams;
     outCopyParams.blockCount = currentTileTokens;
     outCopyParams.blockLen = currentTileH * sizeof(T);
@@ -629,70 +592,97 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyOutGradX(uint32_t tokenIdx, 
     outCopyParams.dstStride = (dim2H - currentTileH) * sizeof(T);
     
     if constexpr (std::is_same_v<T, float>) {
-        DataCopyPad(gradXGm[gmOffset0], gradX0Local, outCopyParams);
-        DataCopyPad(gradXGm[gmOffset1], gradX1Local, outCopyParams);
+        gradX0Queue.EnQue<float>(gradX0FloatLocalTensor);
+        gradX0FloatLocalTensor = gradX0Queue.DeQue<float>();
+        DataCopyPad(gradXGm[gmOffset0], gradX0FloatLocalTensor, outCopyParams);
+        gradX1Queue.EnQue<float>(gradX1FloatLocalTensor);
+        gradX1FloatLocalTensor = gradX1Queue.DeQue<float>();
+        DataCopyPad(gradXGm[gmOffset1], gradX1FloatLocalTensor, outCopyParams);
     } else {
-        LocalTensor<T> gradX0TLocal = gradX0Local.template ReinterpretCast<T>();
-        Cast(gradX0TLocal, gradX0Local, RoundMode::CAST_RINT, currentTileLength);
+        LocalTensor<T> gradX0TLocalTensor = gradX0FloatLocalTensor.template ReinterpretCast<T>();
+        Cast(gradX0TLocalTensor, gradX0FloatLocalTensor, RoundMode::CAST_RINT, currentTileLength);
         PipeBarrier<PIPE_V>();
-        LocalTensor<T> gradX1TLocal = gradX1Local.template ReinterpretCast<T>();
-        Cast(gradX1TLocal, gradX1Local, RoundMode::CAST_RINT, currentTileLength);
+        LocalTensor<T> gradX1TLocalTensor = gradX1FloatLocalTensor.template ReinterpretCast<T>();
+        Cast(gradX1TLocalTensor, gradX1FloatLocalTensor, RoundMode::CAST_RINT, currentTileLength);
         PipeBarrier<PIPE_V>();
-
-        // AscendC::DumpTensor(gradX0TLocal, 10, currentTileLength);
-        // AscendC::DumpTensor(gradX1TLocal, 11, currentTileLength);
-
-        gradX0Queue.EnQue<T>(gradX0TLocal);
-        gradX1Queue.EnQue<T>(gradX1TLocal);
-        gradX0TLocal = gradX0Queue.DeQue<T>();
-        gradX1TLocal = gradX1Queue.DeQue<T>();
-
-        DataCopyPad(gradXGm[gmOffset0], gradX0TLocal, outCopyParams);
-        DataCopyPad(gradXGm[gmOffset1], gradX1TLocal, outCopyParams);
+        gradX0Queue.EnQue<T>(gradX0TLocalTensor);
+        gradX1Queue.EnQue<T>(gradX1TLocalTensor);
+        gradX0TLocalTensor = gradX0Queue.DeQue<T>();
+        gradX1TLocalTensor = gradX1Queue.DeQue<T>();
+        DataCopyPad(gradXGm[gmOffset0], gradX0TLocalTensor, outCopyParams);
+        DataCopyPad(gradXGm[gmOffset1], gradX1TLocalTensor, outCopyParams);
     }
-    
-    // AscendC::DumpTensor(gradXGm[gmOffset0], 12, currentTileLength * 2);
-    gradX0Queue.FreeTensor(gradX0Local);
-    gradX1Queue.FreeTensor(gradX1Local);
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantGrad<T>::ProcessTile(LocalTensor<float>& weightLocal, uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH)
+__aicore__ inline void SwigluGroupQuantGrad<T>::ProcessTile(uint32_t tokenIdx, uint32_t hTileIdx, uint32_t currentTileTokens, uint32_t currentTileH)
 {
     uint32_t computeSize = currentTileTokens * currentTileH;
     uint32_t copySize = currentTileTokens * tileH;
-    AscendC::printf("tokenIdx %d hTileIdx %d currentTileTokens %d currentTileH %d .\n",
-    tokenIdx, hTileIdx, currentTileTokens, currentTileH);
+
+    gradYTLocalTensor = gradYQueue.AllocTensor<T>();
+    xTLocalTensor = xQueue.AllocTensor<T>();
+    // AscendC::printf("tokenIdx %d hTileIdx %d currentTileTokens %d currentTileH %d .\n",
+    // tokenIdx, hTileIdx, currentTileTokens, currentTileH);
 
     // 1.copy in grad_y, x
     CopyInGradY(tokenIdx, hTileIdx, computeSize);
     CopyInX(tokenIdx, hTileIdx, currentTileTokens, currentTileH);
+
+    // AscendC::DumpTensor(gradYFloatLocalTensor, 1, computeSize);
+    // AscendC::DumpTensor(x0FloatLocalTensor, 2, computeSize);
+    // AscendC::DumpTensor(x1FloatLocalTensor, 3, computeSize);
 
     // 2.clamp x0 x1
     if (hasClampLimit) {
         ClampX(computeSize);
     }
 
-    // 3.compute silugrad 
+    // AscendC::DumpTensor(x0FloatLocalTensor, 4, computeSize);
+    // AscendC::DumpTensor(x1FloatLocalTensor, 5, computeSize);
+    // AscendC::DumpTensor(x0TruncatedLocalTensor, 6, computeSize);
+    // AscendC::DumpTensor(x1TruncatedLocalTensor, 7, computeSize);
+
+    // 3.compute silugrad
     ComputeSiLUGrad(computeSize);
-    
+    // AscendC::DumpTensor(siluX0LocalTensor, 8, computeSize);
+    // AscendC::DumpTensor(siluGradX0LocalTensor, 9, computeSize);
+    // AscendC::DumpTensor(gradYFloatLocalTensor, 7, computeSize);
     // 4.update grad_y with weight and compute grad_weight
     if (hasWeight) {
+        yOriginTLocalTensor = yOriginQueue.AllocTensor<T>();
         CopyInYOrigin(tokenIdx, hTileIdx, computeSize);
-        AccumulateGradWeight(currentTileTokens, currentTileH, hTileIdx);
-        UpdateGradY(weightLocal, currentTileTokens, currentTileH);
+        // AccumulateGradWeight(currentTileTokens, currentTileH, hTileIdx);
+        UpdateGradY(currentTileTokens, currentTileH);
     }
 
     // 5.compute grad_x
     ComputeGradX(computeSize);
+
+    // AscendC::DumpTensor(gradYFloatLocalTensor, 10, computeSize);
+    // AscendC::DumpTensor(x0FloatLocalTensor, 11, computeSize);
+    // AscendC::DumpTensor(x1FloatLocalTensor, 12, computeSize);
 
     // 6.grad_x clamp mask
     if (hasClampLimit) {
         ApplyClampMask(computeSize);
     }
 
+    AscendC::DumpTensor(x0FloatLocalTensor, 13, computeSize);
+    AscendC::DumpTensor(x1FloatLocalTensor, 14, computeSize);
+
     // 7.copy out grad_x
+    gradX0FloatLocalTensor = gradX0Queue.AllocTensor<float>();
+    gradX1FloatLocalTensor = gradX1Queue.AllocTensor<float>();
     CopyOutGradX(tokenIdx, hTileIdx, currentTileTokens, currentTileH);
+
+    if (hasWeight) {
+        yOriginQueue.FreeTensor<float>(yOriginFloatLocalTensor);
+    }
+    gradYQueue.FreeTensor<float>(gradYFloatLocalTensor);
+    xQueue.FreeTensor<float>(xFloatLocalTensor);
+    gradX0Queue.FreeTensor<float>(gradX0FloatLocalTensor);
+    gradX1Queue.FreeTensor<float>(gradX1FloatLocalTensor);
 }
 
 template <typename T>
@@ -709,7 +699,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
     if (blockIdx > 0) {
         return;
     }
-    AscendC::printf("Enter swiglu_group_quant_grad kernel Process.\n");
+    // AscendC::printf("Enter swiglu_group_quant_grad kernel Process.\n");
     
     uint32_t tokenEnd = tokenStart + tokensPerCore;
     if (tokenEnd > truncValue) {
@@ -721,11 +711,12 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
         if (tokenIdx + tileTokens > tokenEnd) {
             currentTileTokens = tokenEnd - tokenIdx;
         }
-        
-        LocalTensor<float> weightLocal;
+
         if (hasWeight) {
+            weightLocalTensor = weightQueue.AllocTensor<float>();
             CopyInTopkWeight(tokenIdx, currentTileTokens);
-            weightLocal = weightQueue.DeQue<float>();
+            weightQueue.EnQue<float>(weightLocalTensor);
+            weightLocalTensor = weightQueue.DeQue<float>();
         }
 
         for (uint32_t hTileIdx = 0; hTileIdx < numHTiles; hTileIdx++) {
@@ -733,12 +724,12 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
             if (hTileIdx == numHTiles - 1) {
                 currentTileH = dimH - hTileIdx * tileH;
             }
-            // ProcessTile(weightLocal, tokenIdx, hTileIdx, currentTileTokens, currentTileH);
+            ProcessTile(tokenIdx, hTileIdx, currentTileTokens, currentTileH);
         }
         
         if (hasWeight) {
             CopyOutGradWeight(tokenIdx, currentTileTokens);
-            weightQueue.FreeTensor(weightLocal);
+            weightQueue.FreeTensor(weightLocalTensor);
         }
         
         tokenIdx += currentTileTokens;
@@ -746,7 +737,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
     }
 
     SyncAll();
-    ZeroOutTrunc();
+    // ZeroOutTrunc();
 }
 
 } // namespace SwigluGroupQuantGradOp
