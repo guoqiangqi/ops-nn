@@ -53,6 +53,8 @@ ops-nn:
       - "loss/mse_loss_grad/*"
       - "pooling/max_pool_with_argmax_v3/*"
       - "pooling/max_pool_grad_with_argmax_v3/*"
+      - "pooling/avg_pool/*"
+      - "pooling/avg_pool_v2/*"
       - "quant/dynamic_mx_quant/*"
       - conv/common/op_host/op_tiling/arch35/*
       - conv/conv2d_v2/op_host/op_tiling/conv2d_tiling.cpp
