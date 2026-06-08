@@ -742,6 +742,7 @@ private:
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
             // foreach_add_scalar/add_scalar_list/expm1/sqrt/zero_inplace
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
+            // Currently, only foreach_add_scalar supports int16, int8, and uint8.
             if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
