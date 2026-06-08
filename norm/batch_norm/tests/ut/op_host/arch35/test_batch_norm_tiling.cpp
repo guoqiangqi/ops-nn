@@ -427,6 +427,12 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_ncdhw_small_ab1_b0_boundary)
     EXPECT_EQ(tilingData.totalB1Len, 2);
 }
 
+TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nd_small_ab1)
+{
+    gert::StorageShape targetShape = {{65536, 1, 16}, {65536, 1, 16}};
+    RunBatchNormInferTilingForTest(targetShape, ge::FORMAT_ND, 1, 911000);
+}
+
 TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nchw_fp16_vector32_aligned_ub_arch35_test_0)
 {
     dlog_setlevel(0, 0, 0);
@@ -548,6 +554,9 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_last_channel_small_a_b_bound
 
     gert::StorageShape boundaryShape = {{65536, 8, 1, 1}, {65536, 8, 1, 1}};
     RunBatchNormInferTilingForTest(boundaryShape, ge::FORMAT_NCHW, 8, 900000);
+
+    gert::StorageShape targetShape = {{65537, 8, 1, 1}, {65537, 8, 1, 1}};
+    RunBatchNormInferTilingForTest(targetShape, ge::FORMAT_NCHW, 8, 902000);
 }
 
 TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_nhwc_continuous_a)

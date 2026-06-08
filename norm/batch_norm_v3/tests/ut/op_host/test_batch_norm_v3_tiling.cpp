@@ -4292,6 +4292,9 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab_b_lower_bound)
 
     gert::StorageShape boundaryShape = {{65536, 8, 1, 1}, {65536, 8, 1, 1}};
     RunBatchNormV3InferTilingForTest(boundaryShape, ge::FORMAT_NCHW, 8, 900000);
+
+    gert::StorageShape targetShape = {{65537, 8, 1, 1}, {65537, 8, 1, 1}};
+    RunBatchNormV3InferTilingForTest(targetShape, ge::FORMAT_NCHW, 8, 902000);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nhwc_continuous_a)
