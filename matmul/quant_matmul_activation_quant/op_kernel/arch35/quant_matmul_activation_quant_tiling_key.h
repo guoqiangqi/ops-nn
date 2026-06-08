@@ -16,14 +16,14 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-namespace QuantBatchMatmulInplaceAddArch35TilingKey {
+namespace QuantMatmulActivationQuantArch35TilingKey {
 
 // Kernel Type - MX quantization path
 #define TPL_NO_VEC_EPILOGUE_WITH_MMAPI 0
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI 1
 
 ASCENDC_TPL_ARGS_DECL(
-    QuantBatchMatmulInplaceAdd, ASCENDC_TPL_UINT_DECL(ATRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
+    QuantMatmulActivationQuant, ASCENDC_TPL_UINT_DECL(ATRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
     ASCENDC_TPL_UINT_DECL(BTRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
     ASCENDC_TPL_UINT_DECL(
         KERNELTYPE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_NO_VEC_EPILOGUE_WITH_MMAPI,
@@ -34,4 +34,4 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
     ASCENDC_TPL_UINT_SEL(
         KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_NO_VEC_EPILOGUE_WITH_MMAPI,
         TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI)));
-} // namespace QuantBatchMatmulInplaceAddArch35TilingKey
+} // namespace QuantMatmulActivationQuantArch35TilingKey
