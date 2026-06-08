@@ -224,26 +224,32 @@ private:
         CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
     }
 
+    template <typename srcType>
+    __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor)
+    {
+        uint32_t len = tensor.GetSize() * sizeof(srcType);
+        if constexpr (sizeof(srcType) == 1) {
+            InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
+                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0)});
+        } else {
+            AscendC::InitConstValueParams<srcType> initParams;
+            initParams.repeatTimes = 1;
+            initParams.blockNum = len / ONE_BLK_SIZE;
+            initParams.dstGap = 0;
+            initParams.initValue = static_cast<srcType>(0);
+            InitConstValue(tensor, initParams);
+        }
+        PipeBarrier<PIPE_MTE2>();
+    }
+
     __aicore__ inline void InitL1ZeroDedy(const LocalTensor<dedyType>& tensor)
     {
-        AscendC::InitConstValueParams<dedyType> initParams;
-        initParams.repeatTimes = 1;
-        initParams.blockNum = a1ElemCount_ * sizeof(dedyType) / ONE_BLK_SIZE;
-        initParams.dstGap = 0;
-        initParams.initValue = static_cast<dedyType>(0);
-        InitConstValue(tensor, initParams);
-        PipeBarrier<PIPE_MTE2>();
+        InitL1ZeroValue(tensor);
     }
 
     __aicore__ inline void InitL1ZeroFilter(const LocalTensor<filterType>& tensor)
     {
-        AscendC::InitConstValueParams<filterType> initParams;
-        initParams.repeatTimes = 1;
-        initParams.blockNum = b1ElemCount_ * sizeof(filterType) / ONE_BLK_SIZE;
-        initParams.dstGap = 0;
-        initParams.initValue = static_cast<filterType>(0);
-        InitConstValue(tensor, initParams);
-        PipeBarrier<PIPE_MTE2>();
+        InitL1ZeroValue(tensor);
     }
 
     __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx)
