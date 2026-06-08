@@ -20,7 +20,7 @@ using namespace ge;
 namespace
 {
 constexpr int64_t TILINGKEY_INFER = 910000;
-constexpr int64_t TILINGKEY_INFER_SMALL_AB1 = 940000;
+constexpr int64_t TILINGKEY_INFER_SMALL_AB1 = 911000;
 constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
 constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
 constexpr int64_t SMALL_AB1_FACTOR_LIMIT = 32;
