@@ -151,6 +151,8 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
                                  !(inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64);
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
+    bool isMxUnbatched =
+        inputParams.isMxPerGroup && inputParams.batchC == 1UL && !isBFullLoad && !isABFullLoad;
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
@@ -159,6 +161,10 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
         }
     } else if (!isVecPostProcess && isABFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
+    } else if (!isVecPostProcess && isMxUnbatched && isAFullLoad) {
+        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_UNBATCHED);
+    } else if (!isVecPostProcess && isMxUnbatched) {
+        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_UNBATCHED);
     } else if (!isVecPostProcess && !isAFullLoad && !isBFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
     } else if (!isVecPostProcess && isAFullLoad) {
