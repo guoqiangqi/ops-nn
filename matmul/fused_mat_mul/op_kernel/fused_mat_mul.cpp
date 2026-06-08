@@ -518,11 +518,11 @@ __global__ __aicore__ void fused_mat_mul(
                 if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
                     MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        OP_TYPE_GELU_ERF>(x1GM, x2GM, biasGM, yGM, user, tilingData);
+                        OP_TYPE_GELU_ERF>(x1GM, x2GM, biasGM, yGM, tilingData);
                 } else {
                     MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        OP_TYPE_GELU_TANH>(x1GM, x2GM, biasGM, yGM, user, tilingData);
+                        OP_TYPE_GELU_TANH>(x1GM, x2GM, biasGM, yGM, tilingData);
                 }
             } else {
                 // 不支持非Basic
