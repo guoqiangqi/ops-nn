@@ -248,11 +248,11 @@ uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
         SIMT_NCDHW_TILING_KEY_INT32_T256,  // ncdhw, int32, 256
         SIMT_NCDHW_TILING_KEY_INT32_T512,  // ncdhw, int32, 512
         SIMT_NCDHW_TILING_KEY_INT64_T256,  // ncdhw, int64, 256
-        SIMT_NCDHW_TILING_KEY_INT64_T512,  // ncdhw, int64, 512
+        SIMT_NCDHW_TILING_KEY_INT64_T256,  // ncdhw, int64, 256
         SIMT_NDHWC_TILING_KEY_INT32_T256,  // ndhwc, int32, 256
         SIMT_NDHWC_TILING_KEY_INT32_T512,  // ndhwc, int32, 512
         SIMT_NDHWC_TILING_KEY_INT64_T256,  // ndhwc, int64, 256
-        SIMT_NDHWC_TILING_KEY_INT64_T512   // ndhwc, int64, 512
+        SIMT_NDHWC_TILING_KEY_INT64_T256   // ndhwc, int64, 256
     };
 
     return keyTable[idx];
