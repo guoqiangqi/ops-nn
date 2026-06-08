@@ -222,11 +222,12 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     bool isSplitSingcoreK = std::string_view(context_->GetNodeType()) == "MatMulV3" &&
-                          (runInfo_.singleCoreK > SK_SPLITK_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32);
-    OP_LOGI(args_.opName, "gz print isSplitSingcoreK:%d", isSplitSingcoreK);
+                            (runInfo_.singleCoreK >= 2 * SK_SPLITK_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32);
+    // bool isSplitSingcoreK = false;
+    // OP_LOGI(args_.opName, "gz print isSplitSingcoreK:%d", isSplitSingcoreK);
     // fusedMatMul do not checkout to tensor api
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul";
-    OP_LOGI(args_.opName, "gz print basicApi:%d", basicApi);
+    // OP_LOGI(args_.opName, "gz print basicApi:%d", basicApi);
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(isSplitSingcoreK ? MatMulV3Model::SK_SPLIT_K : MatMulV3Model::STREAM_K)
         .SetL0C2Out(l0C2Out_)
