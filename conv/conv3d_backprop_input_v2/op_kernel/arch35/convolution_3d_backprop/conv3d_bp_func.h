@@ -90,8 +90,8 @@ __aicore__ inline void CheckTiling(Intf *self)
 template <class Intf>
 __aicore__ inline void InitStepMParams(Intf *self)
 {
-    self->ctx.mIter_ = DivCeil(self->ctx.singleShapeM_, self->ctx.tiling_->baseM);
-    self->ctx.tailM_ = self->ctx.singleShapeM_ - (self->ctx.mIter_ - 1) * self->ctx.tiling_->baseM;
+    self->ctx.mIter_ = self->ctx.tiling_->mIter;
+    self->ctx.tailM_ = self->ctx.tiling_->tailM;
 #ifdef __CCE_KT_TEST__
     ascendc_assert((self->ctx.mIter_ > 0),
         "self->ctx.mIter_ is %d , which should be larger than 0", self->ctx.mIter_);
@@ -118,12 +118,13 @@ __aicore__ inline void InitStepKParams(Intf *self)
             tmpSingleCoreK = singleShapeCout1 * self->ctx.singleShapeHWk_ * self->ctx.tiling_->c0;
         }
     }
-    self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
-    self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
-    self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
-    self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
-    self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
-    self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+    
+    self->ctx.kIter_ = self->ctx.tiling_->kIter;
+    self->ctx.tailK_ = self->ctx.tiling_->tailK;
+    self->ctx.kIterStepKaTail = self->ctx.tiling_->kIterStepKaTail;
+    self->ctx.kIterStepKbTail = self->ctx.tiling_->kIterStepKbTail;
+    self->ctx.stepKaTail = self->ctx.tiling_->stepKaTail;
+    self->ctx.stepKbTail = self->ctx.tiling_->stepKbTail;
 #ifdef __CCE_KT_TEST__
     ascendc_assert((self->ctx.kIter_ > 0),
         "self->ctx.kIter_ is %d , which should be larger than 0", self->ctx.kIter_);
@@ -133,8 +134,8 @@ __aicore__ inline void InitStepKParams(Intf *self)
 template <class Intf>
 __aicore__ inline void InitStepNParams(Intf *self)
 {
-    self->ctx.nIter_ = DivCeil(self->ctx.singleShapeCin_, self->ctx.tiling_->baseN);
-    self->ctx.tailN_ = self->ctx.singleShapeCin_ - (self->ctx.nIter_ - 1) * self->ctx.tiling_->baseN;
+    self->ctx.nIter_ = self->ctx.tiling_->nIter;
+    self->ctx.tailN_ = self->ctx.tiling_->tailN;
 #ifdef __CCE_KT_TEST__
     ascendc_assert((self->ctx.nIter_ > 0),
         "self->ctx.nIter_ is %d , which should be larger than 0", self->ctx.nIter_);
@@ -289,7 +290,7 @@ __aicore__ inline void InitSingleShapeParams(Intf *self)
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
+    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hkWk);
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
@@ -317,16 +318,16 @@ __aicore__ inline void InitParams(Intf *self)
         InitParamsForNormal<Intf>(self);
     }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
-    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
-    self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
-    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
-    self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
+    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dkHkWk);
+    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->hoWo);
+    self->ctx.doHoWo_ = self->ctx.tiling_->doHoWo;
+    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hiWi);
+    self->ctx.diHiWi_ = self->ctx.tiling_->diHiWi;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
 #endif
-    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }

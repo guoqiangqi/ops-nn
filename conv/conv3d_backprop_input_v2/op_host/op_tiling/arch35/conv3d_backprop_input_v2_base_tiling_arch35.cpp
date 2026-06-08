@@ -942,6 +942,22 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
     c0DbFlag_ = tilingParams.cl0Pbuffer == DB_ON;
     SetGroupConvMode(dxt);
     SetLoadB2Condition(tilingParams);
+    
+    dxt.mIter = Ops::Base::CeilDiv(static_cast<uint32_t>(tilingParams.singleCoreM), tilingParams.baseM);
+    dxt.tailM = static_cast<uint32_t>(tilingParams.singleCoreM) - (dxt.mIter - 1) * tilingParams.baseM;
+    dxt.nIter = Ops::Base::CeilDiv(tilingParams.singleCoreCin, tilingParams.baseN);
+    dxt.tailN = tilingParams.singleCoreCin - (dxt.nIter - 1) * tilingParams.baseN;
+    
+    uint64_t tmpSingleCoreK = 0;
+    uint32_t singleShapeCout1 = Ops::Base::CeilDiv(tilingParams.singleCoreCout, blockSize_);
+    tmpSingleCoreK = singleShapeCout1 * dxt.hkWk * blockSize_;
+    dxt.kIter = Ops::Base::CeilDiv(tmpSingleCoreK, tilingParams.baseK);
+    dxt.tailK = static_cast<uint32_t>(tmpSingleCoreK) - (dxt.kIter - 1) * tilingParams.baseK;
+    
+    dxt.kIterStepKaTail = (Ops::Base::CeilDiv(dxt.kIter, tilingParams.stepKa) - 1) * tilingParams.stepKa;
+    dxt.kIterStepKbTail = (Ops::Base::CeilDiv(dxt.kIter, tilingParams.stepKb) - 1) * tilingParams.stepKb;
+    dxt.stepKaTail = dxt.kIter - dxt.kIterStepKaTail;
+    dxt.stepKbTail = dxt.kIter - dxt.kIterStepKbTail;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
@@ -1039,6 +1055,14 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
     dxt.offsetX = runInfo_.offsetX;
+    
+    dxt.hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    dxt.dkHkWk = static_cast<uint32_t>(runInfo_.kernel_d) * dxt.hkWk;
+    dxt.hoWo = static_cast<uint32_t>(runInfo_.dedy_h) * runInfo_.dedy_w;
+    dxt.doHoWo = static_cast<uint32_t>(runInfo_.dedy_d) * dxt.hoWo;
+    dxt.hiWi = static_cast<uint32_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    dxt.diHiWi = static_cast<uint32_t>(runInfo_.dedx_d) * dxt.hiWi;
+    dxt.hoExpand = static_cast<uint32_t>((runInfo_.dedy_h - 1) * runInfo_.stride_h + 1);
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()

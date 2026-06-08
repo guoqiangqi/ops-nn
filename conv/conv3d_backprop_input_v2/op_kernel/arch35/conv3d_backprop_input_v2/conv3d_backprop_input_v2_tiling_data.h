@@ -89,6 +89,27 @@ struct TConv3DInputV2Tiling {
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;
+    
+    uint32_t mIter = 1;
+    uint32_t nIter = 1;
+    uint32_t kIter = 1;
+    uint32_t tailM = 1;
+    uint32_t tailN = 1;
+    uint32_t tailK = 1;
+    uint32_t hkWk = 1;
+    uint32_t dkHkWk = 1;
+    uint32_t hoWo = 1;
+    uint32_t doHoWo = 1;
+    uint32_t hiWi = 1;
+    uint32_t diHiWi = 1;
+    uint32_t hoExpand = 1;
+    uint32_t kIterStepKaTail = 1;
+    uint32_t kIterStepKbTail = 1;
+    uint32_t stepKaTail = 1;
+    uint32_t stepKbTail = 1;
+    uint32_t aMatrixByteSize = 1;
+    uint32_t bMatrixByteSize = 1;
+    uint32_t alignedChannelSize = 1;
 };
 
 struct Conv3DBackpropInputV2Params {
