@@ -19,9 +19,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_rotate_quant.h"
-#include "cmct/epilogue/block_epilogue_rotate_quant.h"
 #include "block_scheduler_rotate_quant.h"
-#include "rotate_quant_tiling_data.h"
 
 namespace RotateQuantNS {
 using namespace Cmct;
@@ -29,17 +27,15 @@ using namespace Cmct::Gemm;
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
 __aicore__ inline void RotateQuantCmctKernel(
     GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM, GM_ADDR workspaceGM,
-    const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
+    const RotateQuantBasicTilingData& tilingData)
 {
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
     using L0TileShape = AscendC::Shape<_0, _0, _0>;
 
     using AType = X_TYPE;
     using BType = X_TYPE;
-    using CType = bfloat16_t;
-    using BiasType = X_TYPE;
+    using BiasType = SCALE_TYPE;
     using OutType = Y_TYPE;
-    using ScaleType = SCALE_TYPE;
 
     using LayoutA = C_LAYOUT;
     using LayoutB = C_LAYOUT;
@@ -49,19 +45,19 @@ __aicore__ inline void RotateQuantCmctKernel(
 
     using DispatchPolicy = MatmulRotateQuant<>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, CType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
-    using FusionOp = Block::DefaultFusion<OutType, CType>;
+    using FusionOp = Block::DefaultFusion<OutType, OutType>;
 
-    using BlockEpilogue = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueRotateQuant<AType, OutType, BiasType, DispatchPolicy>;
 
     using ProblemShape = MatmulShape;
 
     using MatmulKernel = Kernel::KernelRotateQuant<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, {xGM, rotGM, alphaGM}, {yGM, scaleGM}, {&tilingData}};
+        {tilingData.M, tilingData.N, tilingData.K, 1}, {xGM, rotGM, alphaGM}, {yGM, scaleGM}, {&tilingData}};
 
     MatmulKernel mm;
     mm(params);
