@@ -53,7 +53,7 @@
 #endif
 
 #if IS_BLAZE
-#include "tensor_api/tensor.h"
+#include "include/tensor_api/tensor.h"
 #include "qbmm_cube_tensor_api_blaze.h"
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
