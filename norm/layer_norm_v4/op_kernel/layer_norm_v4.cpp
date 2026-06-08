@@ -13,6 +13,11 @@
  * \brief
  */
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102)
+#define LAYER_NORM_V4_USE_ACC_VAL_IMPL
+#define get_acc_val() GetAccValImpl<int64_t>()
+#endif
+
 #include "kernel_operator.h"
 #if __CCE_AICORE__ == 200
 #include "layer_norm_v4_transpose_310p.h"
@@ -30,6 +35,11 @@
 #include "subblock/sub_block_empty.h"
 #include "tile/tile_copy.h"
 #include "tile/tile_copy_out.h"
+#endif
+
+#ifdef LAYER_NORM_V4_USE_ACC_VAL_IMPL
+#undef get_acc_val
+#undef LAYER_NORM_V4_USE_ACC_VAL_IMPL
 #endif
 
 using namespace LayerNormV4;
@@ -127,6 +137,9 @@ extern "C" __global__ __aicore__ void layer_norm_v4(
     if (g_coreType == AIC) {
         return;
     }
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+#endif
 #endif
     if (TILING_KEY_IS(100)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(float, float);
