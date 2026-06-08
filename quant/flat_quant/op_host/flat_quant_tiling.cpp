@@ -70,6 +70,10 @@ public:
 
 private:
     ge::graphStatus ValidateAll();
+    ge::graphStatus CheckShapes();
+    ge::graphStatus CheckClipRatio();
+    ge::graphStatus CheckDstDtype(ge::DataType outDtype);
+    ge::graphStatus CheckDstTypeMax(ge::DataType outDtype);
     void GetKernelMode(int64_t aivNum);
     ge::graphStatus GetTCubeTiling();
     ge::graphStatus InitializeInputsAndAttributes();
@@ -305,12 +309,8 @@ ge::graphStatus FlatQuantTiling::GetTCubeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FlatQuantTiling::ValidateAll()
+ge::graphStatus FlatQuantTiling::CheckShapes()
 {
-    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
-    auto outDtype = outDesc->GetDataType();
-
     OP_CHECK_IF(xShape_.GetDimNum() != DIM_THREE,
         OP_LOGE(tilingContext_->GetNodeName(), "x shape dims must be 3, got %lu.", xShape_.GetDimNum()),
         return ge::GRAPH_FAILED);
@@ -339,22 +339,58 @@ ge::graphStatus FlatQuantTiling::ValidateAll()
                 N, N, p2Shape_.GetDim(INDEX_ZERO), p2Shape_.GetDim(INDEX_ONE)),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(clipRatio_ == nullptr || *clipRatio_ <= ZERO_FLOAT || *clipRatio_ > ONE_FLOAT,
-        OP_LOGE(tilingContext_->GetNodeName(), "clip_ratio must be in (0, 1]."),
-        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus FlatQuantTiling::CheckClipRatio()
+{
+    OP_CHECK_IF(clipRatio_ == nullptr,
+        OP_LOGE(tilingContext_->GetNodeName(), "clip_ratio attribute is null."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*clipRatio_ <= ZERO_FLOAT || *clipRatio_ > ONE_FLOAT,
+        OP_LOGE(tilingContext_->GetNodeName(), "clip_ratio must be in (0, 1], got %f.", *clipRatio_),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FlatQuantTiling::CheckDstDtype(ge::DataType outDtype)
+{
     if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
         OP_CHECK_IF(*dstDtype_ != ge::DT_FLOAT4_E2M1,
             OP_LOGE(tilingContext_->GetNodeName(), "dst_dtype mismatch for FLOAT4 output."),
             return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype)
+{
     if (dstTypeMax_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
         float localDstTypeMax = *dstTypeMax_;
         OP_CHECK_IF(localDstTypeMax != ZERO_FLOAT && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT),
             OP_LOGE(tilingContext_->GetNodeName(), "dst_type_max[%f] must be 0 or in range [6, 12].", localDstTypeMax),
             return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus FlatQuantTiling::ValidateAll()
+{
+    if (CheckShapes() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckClipRatio() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
+    auto outDtype = outDesc->GetDataType();
+    if (CheckDstDtype(outDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckDstTypeMax(outDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
