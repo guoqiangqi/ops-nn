@@ -7,13 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_ACTIVATION_THRESHOLD_OG_OP_API_H_
-#define OPS_NN_ACTIVATION_THRESHOLD_OG_OP_API_H_
+#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_THRESHOLD_H_
+#define PTA_NPU_OP_API_INC_LEVEL0_OP_THRESHOLD_H_
 
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* Threshold(const aclTensor* self, float threshold, aclOpExecutor* executor);
+const aclTensor* Threshold(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclOpExecutor* executor);
 }
 
-#endif // OPS_NN_ACTIVATION_THRESHOLD_OG_OP_API_H_
+#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_THRESHOLD_H_

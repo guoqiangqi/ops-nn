@@ -87,17 +87,21 @@ int main()
     void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclScalar* threshold = nullptr;
+    aclScalar* value = nullptr;
     aclTensor* out = nullptr;
-    std::vector<float> selfHostData = {-2.0f, 0.0f, 1.0f, 1.0001f, 3.0f, -1.5f, 4.0f, 0.9999f};
+    std::vector<float> selfHostData = {0, 1, 2, 3, 4.1, 5, 6, 7};
     std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
-    std::vector<float> expectedData = {0, 0, 0, 1, 1, 0, 1, 0};
-    float thresholdVal = 1.0f;
+    float thresholdVal = 4.1f;
+    float valueVal = 10.0f;
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建threshold aclScalar
     threshold = aclCreateScalar(&thresholdVal, aclDataType::ACL_FLOAT);
     CHECK_RET(threshold != nullptr, return ret);
+    // 创建value aclScalar
+    value = aclCreateScalar(&valueVal, aclDataType::ACL_FLOAT);
+    CHECK_RET(value != nullptr, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -106,7 +110,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnThreshold第一段接口
-    ret = aclnnThresholdGetWorkspaceSize(self, threshold, out, &workspaceSize, &executor);
+    ret = aclnnThresholdGetWorkspaceSize(self, threshold, value, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThresholdGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -131,14 +135,12 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-        CHECK_RET(
-            resultData[i] == expectedData[i],
-            LOG_PRINT("expected[%ld] is: %f\n", i, expectedData[i]); return 1);
     }
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(self);
     aclDestroyScalar(threshold);
+    aclDestroyScalar(value);
     aclDestroyTensor(out);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改

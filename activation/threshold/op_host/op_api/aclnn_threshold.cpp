@@ -21,7 +21,6 @@
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
-#include "op_api/level2_base.h"
 #include "activation/common/op_api/threshold.h"
 #include "aclnn_threshold.h"
 
@@ -31,27 +30,30 @@ extern "C" {
 #endif
 
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, op::DataType::DT_INT16, op::DataType::DT_INT64};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-
-static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, op::DataType::DT_INT16, op::DataType::DT_INT64,   op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return ASCEND950_DTYPE_SUPPORT_LIST;
+    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+        return ASCEND910B_DTYPE_SUPPORT_LIST;
+    } else {
+        return ASCEND910_DTYPE_SUPPORT_LIST;
     }
-    return GetDtypeSupportListV1(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
 }
 
-static bool CheckNotNull(const aclTensor* self, const aclScalar* threshold, const aclTensor* out)
+static bool CheckNotNull(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(out, return false);
     OP_CHECK_NULL(threshold, return false);
+    OP_CHECK_NULL(value, return false);
     return true;
 }
 
@@ -61,14 +63,9 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     auto supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
 
-    // OG Threshold 输出为同 dtype 的 0/1 mask，不做 dtype 推导。
-    if (self->GetDataType() != out->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Threshold self dtype must be equal to out dtype.");
-        return false;
-    }
-    if (self->GetStorageFormat() != out->GetStorageFormat()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Threshold self format must be equal to out format.");
-        return false;
+    // 检查self的数据类型能否转换为输出的数据类型
+    if (GetCurrentPlatformInfo().GetCurNpuArch() < NpuArch::DAV_3510) {
+        OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     }
 
     return true;
@@ -84,14 +81,14 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* threshold, const aclTensor* out)
+static aclnnStatus CheckParams(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, threshold, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(self, threshold, value, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_RESULT_DTYPE_CAST_FAILED(threshold->GetDataType(), op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self和out的shape
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
@@ -100,14 +97,14 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* threshold
 }
 
 aclnnStatus ExecThresholdGetWorkspaceSize(
-    const aclTensor* self, const aclScalar* threshold, aclTensor* out, uint64_t* workspaceSize,
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 固定写法，参数检查
-    auto ret = CheckParams(self, threshold, out);
+    auto ret = CheckParams(self, threshold, value, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
@@ -121,12 +118,22 @@ aclnnStatus ExecThresholdGetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    const aclTensor* selfCast = selfContiguous;
+    if (selfContiguous->GetDataType() == op::DataType::DT_INT16) {
+        selfCast = l0op::Cast(selfContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+    }
+    CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // 调用threshold计算
-    auto thresholdOut = l0op::Threshold(selfContiguous, threshold->ToFloat(), uniqueExecutor.get());
+    auto thresholdOut = l0op::Threshold(selfCast, threshold, value, uniqueExecutor.get());
     CHECK_RET(thresholdOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 固定写法，将计算结果转换成输出out的数据类型
+    auto castOut = l0op::Cast(thresholdOut, out->GetDataType(), uniqueExecutor.get());
+    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(thresholdOut, out, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
@@ -136,13 +143,13 @@ aclnnStatus ExecThresholdGetWorkspaceSize(
 }
 
 aclnnStatus aclnnThresholdGetWorkspaceSize(
-    const aclTensor* self, const aclScalar* threshold, aclTensor* out, uint64_t* workspaceSize,
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnThreshold, DFX_IN(self, threshold), DFX_OUT(out));
-    return ExecThresholdGetWorkspaceSize(self, threshold, out, workspaceSize, executor);
+    L2_DFX_PHASE_1(aclnnThreshold, DFX_IN(self, threshold, value), DFX_OUT(out));
+    return ExecThresholdGetWorkspaceSize(self, threshold, value, out, workspaceSize, executor);
 }
 
 aclnnStatus aclnnThreshold(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
@@ -153,12 +160,13 @@ aclnnStatus aclnnThreshold(void* workspace, uint64_t workspaceSize, aclOpExecuto
 }
 
 aclnnStatus aclnnInplaceThresholdGetWorkspaceSize(
-    aclTensor* selfRef, const aclScalar* threshold, uint64_t* workspaceSize, aclOpExecutor** executor)
+    aclTensor* selfRef, const aclScalar* threshold, const aclScalar* value, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnInplaceThreshold, DFX_IN(selfRef, threshold), DFX_OUT(selfRef));
-    return ExecThresholdGetWorkspaceSize(selfRef, threshold, selfRef, workspaceSize, executor);
+    L2_DFX_PHASE_1(aclnnInplaceThreshold, DFX_IN(selfRef, threshold, value), DFX_OUT(selfRef));
+    return ExecThresholdGetWorkspaceSize(selfRef, threshold, value, selfRef, workspaceSize, executor);
 }
 
 aclnnStatus aclnnInplaceThreshold(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
