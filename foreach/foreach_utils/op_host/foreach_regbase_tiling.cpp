@@ -790,6 +790,25 @@ ge::graphStatus ForeachRegbaseTilingBinary::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+// Shared UB-split tail: convert per-element UB bytes into inputsTensorUbSize and store it.
+// Self-guards its divisors (ubSizePerNumber, sizePerElem) so the divisions stay divide-by-zero safe;
+// blockSize from GetUbBlockSize is a fixed 32 and FloorAlign itself returns 0 when the align is 0.
+// Currently used by ForeachRegbaseTilingBinary; the pre-existing UnaryScalar/UnaryScalarList/
+// UnaryScalarList2 paths keep their inline copies and can adopt this helper in a later pass.
+ge::graphStatus ForeachRegbaseTiling::SetInputsTensorUbSize(int64_t ubSizePerNumber)
+{
+    int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
+    int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
+    OP_CHECK_IF(
+        ubSizePerNumber <= 0 || sizePerElem <= 0,
+        OP_LOGE(context_, "Invalid UB divisor: ubSizePerNumber=%ld, sizePerElem=%ld.", ubSizePerNumber, sizePerElem),
+        return ge::GRAPH_FAILED);
+    int64_t inputsTensorUbSize = aicoreParams_.ubSize / ubSizePerNumber;
+    inputsTensorUbSize = Ops::Base::FloorAlign(inputsTensorUbSize * sizePerElem, blockSize) / sizePerElem;
+    foreachSoloTilingData_.set_inputsTensorUbSize(inputsTensorUbSize);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ForeachRegbaseTilingBinary::DoOpTiling()
 {
     OP_CHECK_IF(
@@ -798,7 +817,6 @@ ge::graphStatus ForeachRegbaseTilingBinary::DoOpTiling()
     OP_CHECK_IF(
         ForeachRegbaseTiling::CheckOutput() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check output info failed."),
         return ge::GRAPH_FAILED);
-    int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
     OP_CHECK_IF(
         sizePerElem <= 0, OP_LOGE(context_, "The datatype size is neg: %ld.", sizePerElem), return ge::GRAPH_FAILED);
@@ -808,10 +826,9 @@ ge::graphStatus ForeachRegbaseTilingBinary::DoOpTiling()
     if (dataType_ == ge::DT_BF16 || dataType_ == ge::DT_FLOAT16) {
         ubSizePerNumber += static_cast<int64_t>(sizeof(float)) * TWO_INPUTS;
     }
-    int64_t ubSizeCanUse = aicoreParams_.ubSize;
-    int64_t inputsTensorUbSize = ubSizeCanUse / ubSizePerNumber;
-    inputsTensorUbSize = Ops::Base::FloorAlign(inputsTensorUbSize * sizePerElem, blockSize) / sizePerElem;
-    foreachSoloTilingData_.set_inputsTensorUbSize(inputsTensorUbSize);
+    OP_CHECK_IF(
+        SetInputsTensorUbSize(ubSizePerNumber) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_, "Set inputsTensorUbSize failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

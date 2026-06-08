@@ -46,6 +46,9 @@ protected:
     }
     // 检查output shape
     ge::graphStatus CheckOutput();
+    // Finalize UB split: given per-element UB bytes, compute and store inputsTensorUbSize.
+    // Returns GRAPH_FAILED if a divisor (ubSizePerNumber / sizePerElem) is non-positive.
+    ge::graphStatus SetInputsTensorUbSize(int64_t ubSizePerNumber);
     // check scalar shape and dtype
     ge::graphStatus CheckScalar(int64_t scalarIdx);
     ge::graphStatus CheckScalarList(int64_t scalarIdx);

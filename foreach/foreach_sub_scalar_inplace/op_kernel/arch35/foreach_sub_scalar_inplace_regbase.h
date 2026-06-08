@@ -16,52 +16,23 @@
 #ifndef FOREACH_SUB_SCALAR_INPLACE_REGBASE_H
 #define FOREACH_SUB_SCALAR_INPLACE_REGBASE_H
 
-#include "../../foreach_utils/arch35/foreach_regbase_unary.h"
+#include "../../foreach_utils/arch35/foreach_unary_scalar_cast_inplace.h"
 
 namespace ForeachSubScalarInplace {
 using namespace AscendC;
-// In-place foreach mul-scalar: reuses the shared ForeachRegbaseUnary base; the apt entry feeds x
-// as both inputs and outputs. Compute mirrors the shipped foreach_sub_scalar regbase (standard
-// vector API): half/bfloat16 compute in float via Cast, float/int32 multiply directly.
+// In-place foreach sub-scalar: x = x - scalar, implemented as Adds(x, -scalar). half/bfloat16 compute
+// in float via Cast, float/int32 subtract directly. Scalar read / cast buffer / dispatch shared by base.
 template <typename T, typename ScalarT, typename Tiling>
 class ForeachSubScalarInplaceRegbase
-    : public ForeachRegbaseUnary<T, Tiling, ForeachSubScalarInplaceRegbase<T, ScalarT, Tiling>>
+    : public ForeachUnaryScalarCastInplaceRegbase<T, ScalarT, Tiling,
+          ForeachSubScalarInplaceRegbase<T, ScalarT, Tiling>>
 {
 public:
-    using Base = ForeachRegbaseUnary<T, Tiling, ForeachSubScalarInplaceRegbase<T, ScalarT, Tiling>>;
-    using Base::Process;
-    __aicore__ inline ForeachSubScalarInplaceRegbase() : Base(*this){};
-    __aicore__ inline void Init(
-        GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, const Tiling* tilingData, TPipe* tPipe)
+    template <typename U>
+    __aicore__ inline void ApplyScalarOp(LocalTensor<U> dst, LocalTensor<U> src, U scalar, int64_t dataCount)
     {
-        Base::Init(inputs, outputs, workspace, tilingData, tPipe);
-        inScalarGM_.SetGlobalBuffer((__gm__ ScalarT*)scalar, 1);
-        if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-            scalarVal_ = inScalarGM_.GetValue(0);
-            tPipe->InitBuffer(castBuf_, tilingData->inputsTensorUbSize * sizeof(float));
-            castLocal_ = castBuf_.Get<float>();
-        } else {
-            scalarVal_ = T(inScalarGM_.GetValue(0));
-        }
+        Adds(dst, src, -scalar, dataCount);
     }
-
-    __aicore__ inline void Compute(LocalTensor<T> inLocal, LocalTensor<T> outLocal, int64_t dataCount)
-    {
-        // y = x - scalar, implemented as Adds(x, -scalar)
-        if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-            Cast(this->castLocal_, inLocal, RoundMode::CAST_NONE, dataCount);
-            Adds(this->castLocal_, this->castLocal_, -float(this->scalarVal_), dataCount);
-            Cast(outLocal, this->castLocal_, RoundMode::CAST_RINT, dataCount);
-        } else {
-            Adds(outLocal, inLocal, (T)(-this->scalarVal_), dataCount);
-        }
-    }
-
-private:
-    GlobalTensor<ScalarT> inScalarGM_;
-    TBuf<TPosition::VECCALC> castBuf_;
-    LocalTensor<float> castLocal_;
-    ScalarT scalarVal_ = 0;
 };
 } // namespace ForeachSubScalarInplace
 
