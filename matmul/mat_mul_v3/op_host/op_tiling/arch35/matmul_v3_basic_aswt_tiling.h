@@ -25,6 +25,7 @@ public:
     MatMulV3BasicAswtTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
         : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
+    void CheckFp32SplitK();
     void CheckTensorApiSupport();
 
 protected:
