@@ -19,7 +19,6 @@
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
-#include "conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 #ifndef DTYPE_BIAS
@@ -71,7 +70,7 @@ class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
+                                const Conv3DBackpropInputArch35TilingData &tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
         InitTilingData(tilingData);
@@ -99,7 +98,7 @@ public:
             hasBias_ = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        dedx_.Init(&(tilingData->conv3DDxTiling), hasBias_);
+        dedx_.Init(tilingData, hasBias_);
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
@@ -248,13 +247,11 @@ protected:
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
 
-    const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
-    const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
+    const Conv3DBackpropInputArch35TilingData* tiling_;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData &tilingData)
     {
-        tiling_ = &(tilingData->conv3DDxTiling);
-        params_ = &(tilingData->params);
+        tiling_ = &(tilingData);
     }
 
     __aicore__ inline void InitBlockStride()
@@ -457,12 +454,12 @@ protected:
     __aicore__ inline void CalSingleCoreShape()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        kCoreIdx_ = blockIdx % params_->kDim;
-        nCoreIdx_ = (blockIdx / params_->kDim) % params_->nDim;
-        mCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim)) % params_->mDim;
-        batchCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim)) % params_->batchDim;
-        dCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim)) % params_->dDim;
-        groupCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim * params_->dDim)) % params_->groupDim;
+        kCoreIdx_ = blockIdx % tiling_->kDim;
+        nCoreIdx_ = (blockIdx / tiling_->kDim) % tiling_->nDim;
+        mCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim)) % tiling_->mDim;
+        batchCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim)) % tiling_->batchDim;
+        dCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim * tiling_->batchDim)) % tiling_->dDim;
+        groupCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim * tiling_->batchDim * tiling_->dDim)) % tiling_->groupDim;
         // 放大后的绝对坐标
         uint32_t backpropPadUp = tiling_->backpropPadUp;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -512,7 +509,7 @@ protected:
         }
 
         uint64_t blockIdx = GetAicBlockIdx();
-        nCoreIdx_ = (blockIdx / params_->kDim) % params_->nDim;
+        nCoreIdx_ = (blockIdx / tiling_->kDim) % tiling_->nDim;
         if (nTail <= nCoreIdx_ * tiling_->singleCoreCin) {
             singleShapeNInGroup_ = 0;
             return;
