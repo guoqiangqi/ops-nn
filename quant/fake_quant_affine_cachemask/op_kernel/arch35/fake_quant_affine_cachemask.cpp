@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file fake_quant_affine_cachemask_apt.cpp
+ * \file fake_quant_affine_cachemask.cpp
  * \brief Kernel 入口（arch35）
  *
  * 模板参数（与 fake_quant_affine_cachemask_tiling_key.h 一致顺序）：
@@ -19,7 +19,7 @@
  *   HAS_ZP : 0/1
  */
 
-#include "arch35/fake_quant_affine_cachemask.h"
+#include "fake_quant_affine_cachemask.h"
 
 template <typename D_T_X, typename D_T_ZP, int MODE, int HAS_ZP>
 __global__ __aicore__ void fake_quant_affine_cachemask(
