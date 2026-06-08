@@ -463,6 +463,7 @@ static inline void GetDtype(const gert::TilingContext &context, optiling::matmul
     args.bType = context.GetInputDesc(1)->GetDataType();
     args.cType = context.GetOutputDesc(0)->GetDataType();
     if (args.hasBias) {
+        OPS_CHECK_NULL_WITH_CONTEXT(*context, context.GetInputDesc(BIAS_IDX));
         args.biasType = context.GetInputDesc(BIAS_IDX)->GetDataType();
     }
 }
@@ -591,6 +592,8 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     size_t idx = 0;
     aPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     bPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, aPermList_);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, bPermList_);
 
     OP_TILING_CHECK(GetShapeMKN(aShape, bShape) != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName,
                     "get m/k/n failed"), return ge::GRAPH_FAILED);
