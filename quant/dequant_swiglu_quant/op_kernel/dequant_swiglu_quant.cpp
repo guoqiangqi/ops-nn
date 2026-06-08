@@ -430,4 +430,4 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Process();
   }
 #endif
-} 
+}
