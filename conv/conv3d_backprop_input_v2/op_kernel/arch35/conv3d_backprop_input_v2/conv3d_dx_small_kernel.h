@@ -38,7 +38,7 @@ public:
     {
         if (tilingData->conv3DDxTiling.enableFullLoad == CONV3D_DX_SMALL_KERNEL_ENABLE) {
             InitSmallTiling(tilingData);
-            smallKernelEnabled_ = IsSmallKernelSupported(tilingData->conv3DDxTiling);
+            smallKernelEnabled_ = IsSmallKernelSupported();
             if (smallKernelEnabled_) {
                 filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
                 dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
@@ -80,11 +80,9 @@ private:
     uint64_t diHiWi_ = 0;
     uint64_t hoWo_ = 0;
     uint64_t doHoWo_ = 0;
-    uint64_t dkHkWk_ = 0;
     uint64_t hkWk_ = 0;
     uint64_t mCnt_ = 0;
     uint64_t nCnt_ = 0;
-    uint64_t dinCnt_ = 0;
     uint64_t totalCnt_ = 0;
     uint64_t usedCoreNum_ = 0;
     uint64_t calRound_ = 0;
@@ -97,36 +95,14 @@ private:
     uint32_t b1OffBytes_ = 0;
     uint32_t b1ElemCount_ = 0;
 
-    __aicore__ inline bool IsSmallKernelSupported(const conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling) const
+    __aicore__ inline bool IsSmallKernelSupported() const
     {
         if constexpr (GetFormat(filterFormat) != Convolution3DBackprop::CubeFormat::NDHWC ||
                       GetFormat(dedyFormat) != Convolution3DBackprop::CubeFormat::NCDHW ||
                       GetFormat(yFormat) != Convolution3DBackprop::CubeFormat::NCDHW) {
             return false;
         }
-        return tiling.group == 1 &&
-               tiling.singleCoreBatch == 1 &&
-               tiling.singleCoreDin == 1 &&
-               tiling.enableVecTrans == 0 &&
-               tiling.enableSplitK == 0 &&
-               tiling.useUbAccumForSplitK == 0 &&
-               tiling.quantMode == 0 &&
-               tiling.strideD == 1 &&
-               tiling.strideH == 1 &&
-               tiling.strideW == 1 &&
-               tiling.padFront >= static_cast<int64_t>(tiling.dk - 1) * tiling.dilationD &&
-               static_cast<int64_t>(tiling.di - 1) + tiling.padFront < tiling.dout &&
-               tiling.backpropPadUp >= static_cast<int64_t>(tiling.hk - 1) * tiling.dilationH &&
-               static_cast<int64_t>(tiling.hi - 1) + tiling.backpropPadUp < tiling.ho &&
-               tiling.backpropPadLeft >= static_cast<int64_t>(tiling.wk - 1) * tiling.dilationW &&
-               static_cast<int64_t>(tiling.wi - 1) + tiling.backpropPadLeft < tiling.wo &&
-               tiling.backpropPadUp >= 0 &&
-               tiling.backpropPadLeft >= 0 &&
-               tiling.backpropPadRight >= 0 &&
-               tiling.backpropPadUp <= 255 &&
-               tiling.backpropPadLeft <= 255 &&
-               tiling.backpropPadRight <= 255 &&
-               kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+        return kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                b2Condition == TPL_REVERSE_ONLY &&
                b1Condition == TPL_GM_TO_L1 &&
                !enableC04Flag;
@@ -141,15 +117,13 @@ private:
         hoWo_ = static_cast<uint64_t>(tiling_->ho) * tiling_->wo;
         doHoWo_ = static_cast<uint64_t>(tiling_->dout) * hoWo_;
         hkWk_ = static_cast<uint64_t>(tiling_->hk) * tiling_->wk;
-        dkHkWk_ = static_cast<uint64_t>(tiling_->dk) * hkWk_;
         coutAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->cout);
         cinAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin);
         kTotal_ = coutAlign_ * tiling_->hk * tiling_->wk;
         kIter_ = DivCeil(kTotal_, tiling_->baseK);
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
         nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
-        dinCnt_ = tiling_->di;
-        totalCnt_ = static_cast<uint64_t>(tiling_->batch) * dinCnt_ * mCnt_ * nCnt_;
+        totalCnt_ = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
         usedCoreNum_ = totalCnt_ < GetBlockNum() ? totalCnt_ : GetBlockNum();
         calRound_ = usedCoreNum_ == 0 ? 0 : totalCnt_ / usedCoreNum_;
         tailCnt_ = usedCoreNum_ == 0 ? 0 : totalCnt_ - calRound_ * usedCoreNum_;
@@ -169,30 +143,26 @@ private:
         uint64_t basicIdx = blockIdx;
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t batchIdx = 0;
-            uint32_t dinIdx = 0;
             uint32_t mIdx = 0;
             uint32_t nIdx = 0;
-            CalSmallBlockIdx(basicIdx, batchIdx, dinIdx, mIdx, nIdx);
+            CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
             basicIdx += usedCoreNum_;
-            CalSmallBlockCore(batchIdx, dinIdx, mIdx, nIdx);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx);
         }
     }
 
     __aicore__ inline void CalSmallBlockIdx(
-        uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& dinIdx, uint32_t& mIdx, uint32_t& nIdx)
+        uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& mIdx, uint32_t& nIdx)
     {
         uint64_t mnCnt = mCnt_ * nCnt_;
-        uint64_t depthMNCnt = dinCnt_ * mnCnt;
-        batchIdx = basicBlockIdx / depthMNCnt;
-        basicBlockIdx -= static_cast<uint64_t>(batchIdx) * depthMNCnt;
-        dinIdx = basicBlockIdx / mnCnt;
-        basicBlockIdx -= static_cast<uint64_t>(dinIdx) * mnCnt;
+        batchIdx = basicBlockIdx / mnCnt;
+        basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
         mIdx = basicBlockIdx / nCnt_;
         basicBlockIdx -= static_cast<uint64_t>(mIdx) * nCnt_;
         nIdx = basicBlockIdx;
     }
 
-    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t dinIdx, uint32_t mIdx, uint32_t nIdx)
+    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
         uint32_t nStart = nIdx * tiling_->singleCoreCin;
@@ -221,45 +191,40 @@ private:
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-        for (uint32_t kdIdx = 0; kdIdx < tiling_->dk; ++kdIdx) {
-            uint32_t doutIdx = static_cast<uint32_t>(
-                static_cast<int64_t>(dinIdx) + tiling_->padFront - static_cast<int64_t>(kdIdx) * tiling_->dilationD);
-            LoadDedyL1(a1, batchIdx, doutIdx);
-            LoadWeightL1(b1, nStart, curN, curNAlign, kdIdx);
-            SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-            WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        LoadDedyL1(a1, batchIdx);
+        LoadWeightL1(b1, nStart, curN, curNAlign);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
 
-            for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
-                uint32_t kOff = kIter * tiling_->baseK;
-                uint32_t curK = tiling_->baseK;
-                if (kOff + curK > kTotal_) {
-                    curK = kTotal_ - kOff;
-                }
-                uint32_t buf = kIter & 1;
-                event_t eventId = static_cast<event_t>(buf);
-                LocalTensor<dedyType> a0(TPosition::A2, buf * CONV3D_DX_SMALL_AL0_BUF_BYTES,
-                    CONV3D_DX_SMALL_AL0_BUF_BYTES / sizeof(dedyType));
-                LocalTensor<filterType> b0(TPosition::B2, buf * CONV3D_DX_SMALL_BL0_BUF_BYTES,
-                    CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
-                WaitFlag<HardEvent::M_MTE1>(eventId);
-                LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
-                LoadBL0(b0, b1, kOff, curK, curNAlign);
-                SetFlag<HardEvent::MTE1_M>(eventId);
-                WaitFlag<HardEvent::MTE1_M>(eventId);
-                mmadParams.k = curK;
-                mmadParams.cmatrixInitVal = firstMmad;
-                mmadParams.cmatrixSource = false;
-                mmadParams.unitFlag = (kdIdx + 1 == tiling_->dk && kIter + 1 == kIter_) ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                                 UNIT_FLAG_ENABLE_ONLY;
-                Mmad(c0, a0, b0, mmadParams);
-                firstMmad = false;
-                SetFlag<HardEvent::M_MTE1>(eventId);
+        for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
+            uint32_t kOff = kIter * tiling_->baseK;
+            uint32_t curK = tiling_->baseK;
+            if (kOff + curK > kTotal_) {
+                curK = kTotal_ - kOff;
             }
+            uint32_t buf = kIter & 1;
+            event_t eventId = static_cast<event_t>(buf);
+            LocalTensor<dedyType> a0(TPosition::A2, buf * CONV3D_DX_SMALL_AL0_BUF_BYTES,
+                CONV3D_DX_SMALL_AL0_BUF_BYTES / sizeof(dedyType));
+            LocalTensor<filterType> b0(TPosition::B2, buf * CONV3D_DX_SMALL_BL0_BUF_BYTES,
+                CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
+            WaitFlag<HardEvent::M_MTE1>(eventId);
+            LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
+            LoadBL0(b0, b1, kOff, curK, curNAlign);
+            SetFlag<HardEvent::MTE1_M>(eventId);
+            WaitFlag<HardEvent::MTE1_M>(eventId);
+            mmadParams.k = curK;
+            mmadParams.cmatrixInitVal = firstMmad;
+            mmadParams.cmatrixSource = false;
+            mmadParams.unitFlag = (kIter + 1 == kIter_) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+            Mmad(c0, a0, b0, mmadParams);
+            firstMmad = false;
+            SetFlag<HardEvent::M_MTE1>(eventId);
         }
 
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        CopyOut(c0, batchIdx, dinIdx, mStart, nStart, curM, curMAlign, curN);
+        CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
     }
 
     __aicore__ inline void InitL1ZeroDedy(const LocalTensor<dedyType>& tensor)
@@ -284,7 +249,7 @@ private:
         PipeBarrier<PIPE_MTE2>();
     }
 
-    __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t doutIdx)
+    __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx)
     {
         InitL1ZeroDedy(a1);
         Dn2NzParams params;
@@ -296,13 +261,12 @@ private:
         params.dstNzC0Stride = static_cast<uint32_t>(hoWo_);
         params.dstNzNStride = 1;
         params.dstNzMatrixStride = 0;
-        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
-                             static_cast<uint64_t>(doutIdx) * hoWo_;
+        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_;
         DataCopy(a1, dedyGm_[srcOffset], params);
     }
 
     __aicore__ inline void LoadWeightL1(
-        const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign, uint32_t kdIdx)
+        const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign)
     {
         InitL1ZeroFilter(b1);
         Dn2NzParams params;
@@ -310,11 +274,11 @@ private:
         params.dValue = tiling_->cout;
         params.nValue = curN;
         params.srcDnMatrixStride = tiling_->cin;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(dkHkWk_);
+        params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
         params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
         params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
         params.dstNzNStride = 1;
-        uint64_t srcOffset = static_cast<uint64_t>(nStart) + static_cast<uint64_t>(kdIdx) * hkWk_ * tiling_->cin;
+        uint64_t srcOffset = static_cast<uint64_t>(nStart);
         DataCopy(b1, filterGm_[srcOffset], params);
     }
 
@@ -394,8 +358,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(const LocalTensor<float>& c0, uint32_t batchIdx, uint32_t dinIdx,
-        uint32_t mStart, uint32_t nStart, uint32_t curM, uint32_t curMAlign, uint32_t curN)
+    __aicore__ inline void CopyOut(const LocalTensor<float>& c0, uint32_t batchIdx, uint32_t mStart,
+        uint32_t nStart, uint32_t curM, uint32_t curMAlign, uint32_t curN)
     {
         FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
         params.params.dnNum = 1;
@@ -408,8 +372,7 @@ private:
         params.dstStride = diHiWi_;
         SetFixpipeQuant(params);
         uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
-        uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ +
-                             static_cast<uint64_t>(dinIdx) * hiWi_ + mStart;
+        uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
         Fixpipe<yType, float, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
     }
 };
