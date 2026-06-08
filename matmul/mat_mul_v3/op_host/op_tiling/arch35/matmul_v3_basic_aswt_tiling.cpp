@@ -288,12 +288,8 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    uint64_t fp32SplitKThreshold =
-        args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
-    bool isSplitK = false;
-    // 连续且非全载场景才支持切K
-    // OP_LOGI(args_.opName, "gz print CheckFp32SplitK.");
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+    // 连续且非全载场景才支持切K, 2表示k轴至少存在2份才切k
+    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= 2 * FP32_SPLIT_K_THRESHOLD1) &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         // OP_LOGI(args_.opName, "gz print BASIC_SPLIT_K.");
         kernelModel_ = MatMulV3Model::BASIC_SPLIT_K;
