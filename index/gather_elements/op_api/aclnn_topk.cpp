@@ -58,6 +58,8 @@ const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900;
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
+const int32_t SORD_AND_TOPK_FP32_MAX_LAST_AXIS_NUM = 100000;
+const int32_t SORD_AND_TOPK_FP32_MIN_K = 10000;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
@@ -431,7 +433,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
 
     // 1. 对于float32类型, k值和尾轴都比较大的情况，SortAndTopk的性能实测较好
     if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT && 
-        sortDimValue <= 100000 && k >= 10000) {
+        sortDimValue <= SORD_AND_TOPK_FP32_MAX_LAST_AXIS_NUM && k >= SORD_AND_TOPK_FP32_MIN_K) {
         OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
         return true;
     }
