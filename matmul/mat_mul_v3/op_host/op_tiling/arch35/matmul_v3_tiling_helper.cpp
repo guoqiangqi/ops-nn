@@ -311,6 +311,10 @@ bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* c
     // 获得stride 然后根据stride判断
     auto viewShape = context->GetInputShape(idx)->GetOriginShape();
     auto viewStride = context->GetInputStride(idx);
+    if (viewStride == nullptr) {
+        OP_LOGE(context->GetNodeName(), "viewStride is null");
+        return false;
+    }
     int64_t dimNum = viewStride->GetDimNum();
     StrideIndexPairs strideIndexPairs;
     strideIndexPairs.reserve(dimNum);
