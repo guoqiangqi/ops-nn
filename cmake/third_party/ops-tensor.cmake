@@ -64,7 +64,7 @@ else()
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY https://gitcode.com/liuyufan0725/ops-tensor.git
+    GIT_REPOSITORY https://gitcode.com/szhexin/ops-tensor.git
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
