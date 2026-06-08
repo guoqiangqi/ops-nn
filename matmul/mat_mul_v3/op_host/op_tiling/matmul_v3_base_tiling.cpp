@@ -2719,6 +2719,13 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
         tilingData_.matmulTiling.stepKb = static_cast<uint32_t>(runInfo_.stepKb);
         tilingData_.matmulTiling.iterateOrder = static_cast<uint32_t>(runInfo_.iterateOrder);
         tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(runInfo_.dbL0c);
+        if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::AL1_FULL_LOAD &&
+            tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
+            // 暂不开 L0 double buffer，覆盖 matmul lib 默认的 dbL0A/dbL0B=2
+            tilingData_.matmulTiling.dbL0A = static_cast<uint32_t>(DB_OFF_SIZE);
+            tilingData_.matmulTiling.dbL0B = static_cast<uint32_t>(DB_OFF_SIZE);
+            tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(DB_OFF_SIZE);
+        }
         if (!compileInfo_.supportL0c2out) {
             tilingData_.matmulTiling.transLength = static_cast<uint32_t>(L0C_SIZE_256_KB / NUM_HALF);
             tilingData_.matmulTiling.shareUbSize = 0;
