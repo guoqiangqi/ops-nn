@@ -45,4 +45,4 @@ extern "C" __global__ __aicore__ void top_k_top_p_sample_v2(
     } else {
         return;
     }
-}
+} 
