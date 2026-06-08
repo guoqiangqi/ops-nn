@@ -17,27 +17,31 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_MAX_POOL2D_TILING_BASE_H_
 
 #include <array>
+#include <cstdint>
+#include <limits>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
+#include "../op_kernel/arch35/adaptive_max_pool2d_tiling_key.h"
 
 using namespace std;
 
 namespace optiling {
-using Ops::NN::Optiling::TilingBaseClass;    
-const int HW_DIMS = 2;
-const uint32_t H_DIM = 0;
-const uint32_t W_DIM = 1;
-const uint32_t MAX_DIV = 2;
-const uint32_t NCHW_CONV_ADDR_LIST_SIZE = 16;
-const uint32_t MIN_TRANSPOSE_ROWS = 16;
-const uint32_t INT64_FP32 = 2;
-const uint32_t BINARY_SEARCH_COEFF = 2;
-const uint32_t BLOCK_LEN_FP32 = 8;
-const uint32_t BLOCK_LEN_FP16 = 16;
+using Ops::NN::Optiling::TilingBaseClass;
+using Ops::NN::Optiling::TilingRegistry;
+
+constexpr uint32_t HW_DIMS = 2;
+constexpr uint32_t H_DIM = 0;
+constexpr uint32_t W_DIM = 1;
+constexpr uint32_t MAX_DIV = 2;
+constexpr uint32_t NCHW_CONV_ADDR_LIST_SIZE = 16;
+constexpr uint32_t MIN_TRANSPOSE_ROWS = 16;
+constexpr uint32_t INT64_FP32 = 2;
+constexpr uint32_t BINARY_SEARCH_COEFF = 2;
+constexpr uint32_t BLOCK_LEN_FP32 = 8;
+constexpr uint32_t BLOCK_LEN_FP16 = 16;
 
 struct AdaptiveMaxPool2dCompileInfo {
     uint64_t coreNum = 0;
@@ -76,36 +80,8 @@ struct CalculateInfo {
     uint64_t kernelWMax{0};
 };
 
-BEGIN_TILING_DATA_DEF(AdaptiveMaxPool2dTilingData)
-TILING_DATA_FIELD_DEF(int64_t, N);
-TILING_DATA_FIELD_DEF(int64_t, C);
-TILING_DATA_FIELD_DEF(int64_t, Hi);
-TILING_DATA_FIELD_DEF(int64_t, Wi);
-TILING_DATA_FIELD_DEF(int64_t, Ho);
-TILING_DATA_FIELD_DEF(int64_t, Wo);
-TILING_DATA_FIELD_DEF(int64_t, coreNums);
-TILING_DATA_FIELD_DEF(int64_t, useCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, totalIdx);
-TILING_DATA_FIELD_DEF(int64_t, blockFactor);
-TILING_DATA_FIELD_DEF(int64_t, blockTail);
-TILING_DATA_FIELD_DEF(int64_t, ncFactor);
-TILING_DATA_FIELD_DEF(int64_t, hoFactor);
-TILING_DATA_FIELD_DEF(int64_t, woFactor);
-TILING_DATA_FIELD_DEF(int64_t, ncOuter);
-TILING_DATA_FIELD_DEF(int64_t, hoOuter);
-TILING_DATA_FIELD_DEF(int64_t, woOuter);
-TILING_DATA_FIELD_DEF(int64_t, ncTail);
-TILING_DATA_FIELD_DEF(int64_t, hoTail);
-TILING_DATA_FIELD_DEF(int64_t, woTail);
-
-TILING_DATA_FIELD_DEF(int64_t, threadNums);
-TILING_DATA_FIELD_DEF(int64_t, blockNums);
-TILING_DATA_FIELD_DEF(int64_t, kMaxSizeH);
-TILING_DATA_FIELD_DEF(int64_t, kMaxSizeW);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(AdaptiveMaxPool2d, AdaptiveMaxPool2dTilingData);
-
+constexpr uint64_t TEMPLATE_MODE_SIMT = 0;
+constexpr uint64_t TEMPLATE_MODE_REGBASE = 1;
 
 class AdaMaxPool2dBaseTiling : public TilingBaseClass {
 public:
@@ -117,16 +93,16 @@ public:
 
 protected:
     bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override final;
+    ge::graphStatus GetShapeAttrsInfo() override final;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    uint64_t CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize);
 
 public:
-    ge::DataType dtype = ge::DataType::DT_FLOAT;
     size_t sysWorkspaceSize_ = 0;
     InputInfo input_;
     CalculateInfo calInfo_;
