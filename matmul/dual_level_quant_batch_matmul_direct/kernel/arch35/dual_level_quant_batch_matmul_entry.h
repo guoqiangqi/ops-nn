@@ -22,12 +22,12 @@
 using DualLevelQuantBatchMatmul::Arch35::DualLevelQuantBatchMatmulBasicBlockController;
 
 // ============================================================================
-// Entry: MxFP4 x MxFP4, transA=false, transB=true, no bias, weight NZ, output fp16
+// Entry: MxFP4 x MxFP4, transA=false, transB=true, weight NZ, output fp16
 // ============================================================================
 __global__ __aicore__ void dual_level_quant_batch_matmul_fp16(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale,
     GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+    GM_ADDR y, GM_ADDR workspace,
     const DualLevelQuantBatchMatmulBasicTilingData tilingData)
 {
 #if !defined(__NPU_HOST__)
@@ -42,21 +42,21 @@ __global__ __aicore__ void dual_level_quant_batch_matmul_fp16(
         fp4x2_e2m1_t, fp4x2_e2m1_t,
         AscendC::fp8_e8m0_t, float,
         AscendC::fp8_e8m0_t, float,
-        float, half,
-        false, true, false>
+        half,
+        false, true>
         op;
-    op.Init(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, bias, y, &tilingData);
+    op.Init(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, y, &tilingData);
     op.Process();
 #endif
 }
 
 // ============================================================================
-// Entry: MxFP4 x MxFP4, transA=false, transB=true, no bias, weight NZ, output bf16
+// Entry: MxFP4 x MxFP4, transA=false, transB=true, weight NZ, output bf16
 // ============================================================================
 __global__ __aicore__ void dual_level_quant_batch_matmul_bf16(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale,
     GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+    GM_ADDR y, GM_ADDR workspace,
     const DualLevelQuantBatchMatmulBasicTilingData tilingData)
 {
 #if !defined(__NPU_HOST__)
@@ -71,10 +71,10 @@ __global__ __aicore__ void dual_level_quant_batch_matmul_bf16(
         fp4x2_e2m1_t, fp4x2_e2m1_t,
         AscendC::fp8_e8m0_t, float,
         AscendC::fp8_e8m0_t, float,
-        float, bfloat16_t,
-        false, true, false>
+        bfloat16_t,
+        false, true>
         op;
-    op.Init(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, bias, y, &tilingData);
+    op.Init(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, y, &tilingData);
     op.Process();
 #endif
 }

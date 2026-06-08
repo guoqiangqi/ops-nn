@@ -452,7 +452,7 @@ bool OptimizeEdgeBasicBlock(AdaptiveSlidingWindow& asw, uint64_t mSize, uint64_t
 // ============================================================================
 DualLevelQuantBatchMatmulBasicTilingData ComputeDualLevelQuantBatchMatmulTiling(
     uint64_t mSize, uint64_t kSize, uint64_t nSize,
-    bool transA, bool transB, bool hasBias,
+    bool transA, bool transB,
     uint64_t level0GroupSize,
     uint64_t& blockDim)
 {
@@ -502,7 +502,6 @@ DualLevelQuantBatchMatmulBasicTilingData ComputeDualLevelQuantBatchMatmulTiling(
 
     DualLevelQuantBatchMatmulBasicTilingData tilingData{};
     tilingData.l1BufferNum = DB_SIZE;
-    tilingData.hasBias = hasBias;
     tilingData.l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
     tilingData.usedCoreNum = usedCoreNum;
     tilingData.mSize = static_cast<uint32_t>(mSize);

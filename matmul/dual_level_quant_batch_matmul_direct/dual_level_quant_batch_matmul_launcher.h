@@ -20,7 +20,7 @@ void launch_dual_level_quant_batch_matmul_fp16(
     uint8_t* x1, uint8_t* x2,
     uint8_t* x1Level0Scale, uint8_t* x1Level1Scale,
     uint8_t* x2Level0Scale, uint8_t* x2Level1Scale,
-    uint8_t* bias, uint8_t* y,
+    uint8_t* y,
     uint8_t* workspace,
     const DualLevelQuantBatchMatmulBasicTilingData& tilingData,
     uint32_t blockDim, void* stream);

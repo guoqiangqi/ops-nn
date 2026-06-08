@@ -148,7 +148,7 @@ __aicore__ inline void LoadBAndScaleL1ToL0(
 }
 
 /**
- * @brief 不带Bias的Mmad计算
+ * @brief Mmad矩阵乘计算
  *
  * @param cL0Tensor L0C tensor
  * @param aL0Tensor L0A tensor

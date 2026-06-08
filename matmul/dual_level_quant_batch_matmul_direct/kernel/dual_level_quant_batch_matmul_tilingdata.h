@@ -23,7 +23,6 @@ enum class L2CacheMode : std::uint32_t
 #pragma pack(push, 8)
 struct DualLevelQuantBatchMatmulBasicTilingData {
     uint8_t l1BufferNum = 2;
-    bool hasBias = false;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
     uint32_t usedCoreNum = 0;
     uint32_t mSize = 0;

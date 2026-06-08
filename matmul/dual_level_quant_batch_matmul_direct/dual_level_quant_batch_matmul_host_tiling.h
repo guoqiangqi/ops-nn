@@ -21,14 +21,13 @@
  * @param nSize     N dimension
  * @param transA    Whether x1 is transposed (currently only false supported)
  * @param transB    Whether x2 is transposed (currently only true supported)
- * @param hasBias   Whether bias input is present
  * @param level0GroupSize  Level-0 quantization group size (typically 512)
  * @param blockDim  [out] Number of cores to launch
  * @return          TilingData struct for kernel consumption
  */
 DualLevelQuantBatchMatmulBasicTilingData ComputeDualLevelQuantBatchMatmulTiling(
     uint64_t mSize, uint64_t kSize, uint64_t nSize,
-    bool transA, bool transB, bool hasBias,
+    bool transA, bool transB,
     uint64_t level0GroupSize,
     uint64_t& blockDim);
 

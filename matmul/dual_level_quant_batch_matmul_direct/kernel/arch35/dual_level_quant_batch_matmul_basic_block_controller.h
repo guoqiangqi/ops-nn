@@ -35,7 +35,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale, GM_ADDR x2Level0Scale,
-        GM_ADDR x2Level1Scale, GM_ADDR bias, GM_ADDR y, const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
+        GM_ADDR x2Level1Scale, GM_ADDR y, const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
 
     __aicore__ inline void Process();
 
@@ -47,7 +47,7 @@ private:
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void DualLevelQuantBatchMatmulBasicBlockController<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale, GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale,
-    GM_ADDR bias, GM_ADDR y, const DualLevelQuantBatchMatmulBasicTilingData* tilingData)
+    GM_ADDR y, const DualLevelQuantBatchMatmulBasicTilingData* tilingData)
 {
     uint64_t blockIdx = GetBlockIdx();
     if ASCEND_IS_AIV {
@@ -59,7 +59,7 @@ __aicore__ inline void DualLevelQuantBatchMatmulBasicBlockController<LOCAL_TEMPL
         reinterpret_cast<__gm__ x1Level0ScaleType*>(x1Level0Scale),
         reinterpret_cast<__gm__ x1Level1ScaleType*>(x1Level1Scale),
         reinterpret_cast<__gm__ x2Level0ScaleType*>(x2Level0Scale),
-        reinterpret_cast<__gm__ x2Level1ScaleType*>(x2Level1Scale), reinterpret_cast<__gm__ biasType*>(bias),
+        reinterpret_cast<__gm__ x2Level1ScaleType*>(x2Level1Scale),
         reinterpret_cast<__gm__ yType*>(y), tilingData);
 }
 

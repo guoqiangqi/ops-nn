@@ -20,13 +20,13 @@ typedef __gm__ uint8_t* GM_ADDR;
 __global__ __aicore__ void dual_level_quant_batch_matmul_fp16(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale,
     GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+    GM_ADDR y, GM_ADDR workspace,
     const DualLevelQuantBatchMatmulBasicTilingData tilingData);
 
 __global__ __aicore__ void dual_level_quant_batch_matmul_bf16(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale,
     GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+    GM_ADDR y, GM_ADDR workspace,
     const DualLevelQuantBatchMatmulBasicTilingData tilingData);
 
 #endif // DUAL_LEVEL_QUANT_BATCH_MATMUL_KERNEL_DECL_H

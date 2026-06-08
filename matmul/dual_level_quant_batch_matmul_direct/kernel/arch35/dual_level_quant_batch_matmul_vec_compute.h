@@ -27,10 +27,10 @@ using AscendC::WaitFlag;
 namespace DualLevelQuantBatchMatmul::Arch35 {
 
 #define DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM \
-    template <typename x1Level0ScaleType, typename x2Level0ScaleType, typename biasType, typename yType, bool hasBias>
+    template <typename x1Level0ScaleType, typename x2Level0ScaleType, typename yType>
 
 #define DLQBMM_VEC_COMPUTE_CLASS \
-    DualLevelQuantBatchMatmulVectorCompute<x1Level0ScaleType, x2Level0ScaleType, biasType, yType, hasBias>
+    DualLevelQuantBatchMatmulVectorCompute<x1Level0ScaleType, x2Level0ScaleType, yType>
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 class DualLevelQuantBatchMatmulVectorCompute {
@@ -38,11 +38,11 @@ public:
     __aicore__ inline DualLevelQuantBatchMatmulVectorCompute(){};
 
     __aicore__ inline void Init(
-        __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale, __gm__ biasType* bias,
+        __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
         __gm__ yType* y);
     __aicore__ inline void CopyX1Level0ScaleToUb(
         const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
-    __aicore__ inline void CopyX2Level0ScaleAndBiasToUb(
+    __aicore__ inline void CopyX2Level0ScaleToUb(
         const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
     __aicore__ inline void InitUb(uint64_t cFp32BufId, uint64_t nL1Offset);
     __aicore__ inline void AntiQuantCompute(
@@ -80,7 +80,6 @@ private:
     static constexpr uint64_t EVENT_V_MTE3_ID = 0;
     static constexpr uint64_t EVENT_MTE2_V_ID = 0;
 
-    static constexpr uint64_t BIAS_B32_OFFSET = 256;
     static constexpr uint64_t B_SCALE_B32_OFFSET = 256;
     static constexpr uint64_t X1_SCALE_B32_OFFSET = 128 * 32;
     static constexpr uint64_t C_B32_OFFSET = 128 * 128; // n方向循环将累加存储区域切为两块，每一块的size为128 * 128
@@ -92,23 +91,20 @@ private:
 
     GlobalTensor<float> x1Level0ScaleB32Gm_;
     GlobalTensor<float> x2Level0ScaleB32Gm_;
-    GlobalTensor<float> biasB32Gm_;
     GlobalTensor<yType> yGm_;
 
     LocalTensor<float> x1Level0ScaleB32Ub_{TPosition::VECIN, 84 * 1024, 32 * 1024}; // shape(128,32) * 2 , 16KB * 2;
     LocalTensor<float> x2Level0ScaleB32Ub_{TPosition::VECIN, 116 * 1024, 2 * 1024}; // shape(256,) * 2 , 1k* 2;
-    LocalTensor<float> biasB32Ub_{TPosition::VECIN, 118 * 1024, 2 * 1024};          // shape(256,) * 2 , 1k* 2;
     LocalTensor<float> cFp32Ub_{TPosition::VECIN, 120 * 1024, 128 * 1024};          // shape(128, 256) * 2 , 128KB;
 };
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::Init(
-    __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale, __gm__ biasType* bias,
+    __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
     __gm__ yType* y)
 {
     x1Level0ScaleB32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x1Level0Scale));
     x2Level0ScaleB32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x2Level0Scale));
-    biasB32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(bias));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(y));
 
     for (uint64_t i = 0; i < DOUBLE_BUFFER_NUM; i++) {
@@ -234,7 +230,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUbForTileKDi
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
-__aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX2Level0ScaleAndBiasToUb(
+__aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX2Level0ScaleToUb(
     const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params)
 {
     uint64_t ubX2ScaleBlockLen = Ops::Base::CeilDiv(l0Params.kL1Size, basicBlockParam.level0GroupSize);
@@ -244,38 +240,16 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX2Level0ScaleAndBiasToUb(
             [Ops::Base::CeilDiv(basicBlockParam.kGmOffset, basicBlockParam.level0GroupSize) * basicBlockParam.nSize +
              basicBlockParam.nGmOffset],
         ubX2ScaleBlockLen, l0Params.nL1Size, basicBlockParam.nSize, B_SCALE_B32_OFFSET);
-
-    if constexpr (hasBias) {
-        if (basicBlockParam.kGmOffset != 0) {
-            return;
-        }
-        // BIAS 的 N 轴的搬运量
-        DataCopyPad2D<float>(
-            biasB32Ub_[mte2BufIdx_ % DOUBLE_BUFFER_NUM * BIAS_B32_OFFSET], biasB32Gm_[basicBlockParam.nGmOffset], 1,
-            l0Params.nL1Size, BIAS_B32_OFFSET, l0Params.nL1Size);
-    }
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::InitUb(uint64_t cFp32BufId, uint64_t nL1Offset)
 {
-    if constexpr (hasBias) {
-        // cFp32BufId是一个用于确定是左侧块还是右侧块的索引，以基本块为（256, 256）例，每一块的大小是(128,128)
-        //  左侧           右侧
-        //  (64,128)    (64,128)
-        //  (64,128)    (64,128)
-        // 4:bias的每个数据为4 byte; 512:每次处理(128 * 4)byte的数据
-        InitUbToBias(
-            C_B32_OFFSET * 4 / 512,
-            (__ubuf__ float*)biasB32Ub_.GetPhyAddr(mte2BufIdx_ % DOUBLE_BUFFER_NUM * BIAS_B32_OFFSET + nL1Offset),
-            (__ubuf__ float*)cFp32Ub_.GetPhyAddr(cFp32BufId * C_B32_OFFSET));
-    } else {
-        // 没有bias全填充成0
-        // 4:bias的每个数据为4 byte; 256:每次处理(64 * 4)byte的数据
-        InitUbToZero(
-            C_B32_OFFSET * 4 / 256,
-            (__ubuf__ int32_t*)cFp32Ub_.template ReinterpretCast<int32_t>().GetPhyAddr(cFp32BufId * C_B32_OFFSET));
-    }
+    // 没有bias全填充成0
+    // 4:每个数据为4 byte; 256:每次处理(64 * 4)byte的数据
+    InitUbToZero(
+        C_B32_OFFSET * 4 / 256,
+        (__ubuf__ int32_t*)cFp32Ub_.template ReinterpretCast<int32_t>().GetPhyAddr(cFp32BufId * C_B32_OFFSET));
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM

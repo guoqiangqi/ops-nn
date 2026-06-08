@@ -54,7 +54,6 @@ constexpr int64_t LEVEL0_GROUP_SIZE = 512;
 constexpr int64_t LEVEL1_GROUP_SIZE = 32;
 constexpr bool TRANS_A = false;
 constexpr bool TRANS_B = true;
-constexpr bool HAS_BIAS = false;
 
 // fp4 1.0 = 0b0010, two fp4 per byte
 constexpr uint8_t FP4_ONE = 0b0010'0010;
@@ -297,7 +296,7 @@ void RunTest(int32_t deviceId, aclrtStream stream)
     // ========================================================================
     uint64_t blockDim = 0;
     auto tilingData = ComputeDualLevelQuantBatchMatmulTiling(
-        M, K, N, TRANS_A, TRANS_B, HAS_BIAS, LEVEL0_GROUP_SIZE, blockDim);
+        M, K, N, TRANS_A, TRANS_B, LEVEL0_GROUP_SIZE, blockDim);
     printf("Tiling computed: blockDim=%lu\n", blockDim);
 
     // ========================================================================
@@ -331,7 +330,6 @@ void RunTest(int32_t deviceId, aclrtStream stream)
         (uint8_t*)x1L1ScaleDev,
         (uint8_t*)x2L0ScaleDev,
         (uint8_t*)x2L1ScaleDev,
-        nullptr, // no bias
         (uint8_t*)outDev,
         (uint8_t*)workspaceDev,
         tilingData,
