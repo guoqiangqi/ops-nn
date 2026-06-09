@@ -38,7 +38,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         auto res = pass.Run(graph, passContex);
         if (CONV_DEBUG) {
@@ -58,7 +57,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         GNode convNode = testGraphBuilder.GetNode("Conv2D");
         ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
@@ -82,7 +80,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         GNode convNode = testGraphBuilder.GetNode("Conv2D");
         ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
@@ -797,7 +794,6 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
         graph->DumpToFile(Graph::DumpFormat::kOnnx, "print_graph_structure_test_before");
     }
     CustomPassContext passContex;
-    passContex.SetPassName("print_graph_structure_test_before");
     Conv2DPostCubeToExtendConv2DFusionPass pass;
     GNode convNode = testGraphBuilder.GetNode("Conv2D");
     ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
