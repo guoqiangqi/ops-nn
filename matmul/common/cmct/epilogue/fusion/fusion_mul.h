@@ -42,6 +42,7 @@ public:
 
     static constexpr uint16_t ZERO_FLAG = 0;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<DataTypeOut> inputCastLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<DataTypeIn> inputGlobal_;
     int64_t stageSize_{0};
     int64_t ubCalcM_{0};
@@ -52,20 +53,27 @@ public:
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
                                 int64_t& ubOffset, int64_t& stageSize)
     {
-        static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr));
-        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
+        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeOut);
         ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(DataTypeIn)), {
             KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(DataTypeIn));
         });
-        stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
-        inputLocal_ = ubTensor[ubOffset];
-        ubOffset += stageSize_;
+        static constexpr int64_t perElemBytes =
+            sizeof(DataTypeIn) + sizeof(DataTypeOut) +
+            (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value ? 0 : sizeof(DataTypeOut));
+        stageSize_ = AscendC::Std::min(static_cast<int64_t>(lastUBSize / perElemBytes / ubCalcN * ubCalcN),
+            ubCalcM * ubCalcN);
+        inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<DataTypeIn>();
+        ubOffset += (stageSize_ * sizeof(DataTypeIn) + sizeof(DataTypeOut) - 1) / sizeof(DataTypeOut);
+        if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            inputCastLocal_ = ubTensor[ubOffset];
+            ubOffset += stageSize_;
+        }
         stageSize = stageSize_;
     }
 
-    __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
+    template <typename SrcType>
+    __aicore__ inline void operator()(const AscendC::LocalTensor<SrcType>& srcLocal,
                                       AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int strideN, int64_t stageSize)
     {
@@ -74,14 +82,20 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
-                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeOut)),
+                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeIn)),
                                      static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn)), 0, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{true, 0, 0, 0};
         AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
+        if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
+        } else {
+            AscendC::Cast(inputCastLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(outputLocal, inputCastLocal_, srcLocal, stageSize);
+        }
         AscendC::PipeBarrier<PIPE_V>();
     }
 
