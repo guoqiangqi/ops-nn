@@ -24,15 +24,15 @@ template <class Intf>
 static __aicore__ inline void CalOut2B1ParamsBaseNUndivided(Intf* self, Out2L1ScalarParams& params)
 {
     // 计算L1上cin起始idx, 去掉cin1HkWkCin里的HkWk
-    uint64_t b1SrCin = (self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+    uint64_t b1SrCin = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
                        (self->ctx.hwK_ * self->ctx.curSingleCoreDk_ * self->ctx.tiling_->n0);
     if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
         params.out2B1SrcAddr = static_cast<uint64_t>(b1SrCin) * self->ctx.tiling_->n0 * self->ctx.dhwI_ +
-                               (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_;
+                               (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_;
     } else {
         params.out2B1SrcAddr =
             static_cast<uint64_t>(b1SrCin) * self->ctx.tiling_->n0 +
-            (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_ * self->ctx.tiling_->cin;
+            (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwI_ * self->ctx.tiling_->cin;
     }
 
     uint64_t bL1N =
@@ -61,14 +61,14 @@ template <class Intf>
 static __aicore__ inline void CalOut2B1Params(Intf* self, Out2L1ScalarParams& params)
 {
     // 计算L1上cin起始idx, 去掉cin1HkWkCin里的HkWk
-    uint64_t b1SrCin = (self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+    uint64_t b1SrCin = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
                        (self->ctx.hwK_ * self->ctx.curSingleCoreDk_);
     if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
         params.out2B1SrcAddr =
             static_cast<uint64_t>(b1SrCin) * self->ctx.dhwI_ +
-            (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) * self->ctx.curSingleCoreDk_ * self->ctx.hwI_;
+            (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.curSingleCoreDk_ * self->ctx.hwI_;
     } else {
-        params.out2B1SrcAddr = static_cast<uint64_t>(b1SrCin) + (self->ctx.curNL1Idx_ / self->ctx.cinHkWkLoop_) *
+        params.out2B1SrcAddr = static_cast<uint64_t>(b1SrCin) + (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) *
                                                                     self->ctx.curSingleCoreDk_ * self->ctx.hwI_ *
                                                                     self->ctx.tiling_->cin;
     }

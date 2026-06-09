@@ -106,8 +106,8 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
             uint32_t kbIdx = 0;
             uint64_t kaStepIdx = 0;
             uint64_t kbStepIdx = 0;
-            uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curML1Idx_;
-            uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNL1Idx_;
+            uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
+            uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
 
             bool skipCurrentHiCompute = false;
             for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
@@ -231,10 +231,10 @@ struct Compute {
     static __aicore__ inline void call(Intf* self, Out2L1ScalarParams& out2L1Params)
     {
         self->ctx.baseUseM_ =
-            (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+            (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
         // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
         self->ctx.baseUseN_ =
-            ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+            ((self->ctx.curNIdx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
