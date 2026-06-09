@@ -214,7 +214,6 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         return;
     }
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
-    constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
     constexpr bool aTrans = (TRANS == QUANT_BATCH_MATMUL_V3_A_TRANS || TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS) ? true : false;
     constexpr bool bTrans = (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS || TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS) ? true : false;
 // 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
