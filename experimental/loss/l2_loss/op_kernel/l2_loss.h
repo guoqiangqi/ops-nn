@@ -145,7 +145,8 @@ __aicore__ inline void L2Loss<T, schMode>::CopyIn(int32_t progress)
     if (progress == (int32_t)(tileNum - 1)) {
         // 最后一个 tile 使用 DataCopyPad，按有效元素字节数搬运，硬件自动 pad 零
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->lastTileValidLen * sizeof(T)), 0, 0, 0};
-        AscendC::DataCopyPad(xLocal, xGm[gmOffset], copyParams);
+        AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, static_cast<T>(0)};
+        AscendC::DataCopyPad(xLocal, xGm[gmOffset], copyParams, padParams);
     } else {
         AscendC::DataCopy(xLocal, xGm[gmOffset], tileDataNum);
     }
