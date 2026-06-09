@@ -170,7 +170,29 @@ uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{
         : static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     return GET_TPL_TILING_KEY(TPL_MODE_TEMPLATE_SIMD, dtypeMode);
 }
- 
+
+// mask 方案需要 workspace 上 N 字节存放位图, 且 InitMaskZero/MaskFill 后有 SyncAll 核间同步
+ge::graphStatus InplaceIndexFillTilingSimd::GetWorkspaceSize()
+{
+    size_t sysWorkspaceSize = SYS_WORKSPACE_SIZE;
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = (inputData.dimSize * sizeof(int8_t)) + sysWorkspaceSize;
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InplaceIndexFillTilingSimd::PostTiling()
+{
+    context_->SetBlockDim(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
+
 REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimd, 1);
 }
 #endif
