@@ -260,10 +260,40 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
     uint32_t l0bKIdx = 0;
 
     // ========== Prologue (kIdx=0): 初始化参数 ==========
-    self->ctx.curLoadKbl1_ = curStepKb * baseK;
-    self->ctx.baseUseK_ = baseK;
-    self->ctx.load3d_.kExtension = baseK;
-    self->ctx.mmad_.k = baseK;
+    // kIter==1时首迭代也是尾迭代，需使用tailK而非baseK；
+    // 同时需处理kIterStepKaTail==0 / kIterStepKbTail==0的边界切换
+    if (kIter == 1) {
+        if (unlikely(0 == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely(0 == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        } else {
+            self->ctx.curLoadKbl1_ = curStepKb * baseK;
+        }
+        self->ctx.baseUseK_ = tailK;
+        self->ctx.load3d_.kExtension = tailK;
+        if constexpr (Intf::conv3dConfig.enableC04Flag) {
+            self->ctx.mmad_.k = AlignUp(tailK, tiling->c0);
+        } else {
+            self->ctx.mmad_.k = tailK;
+        }
+    } else {
+        // kIter>1时，kIdx=0也可能命中kIterStepKaTail==0或kIterStepKbTail==0的边界
+        // 原始逻辑先设curLoadKbl1_=curStepKb*baseK，再在边界处覆写
+        self->ctx.curLoadKbl1_ = curStepKb * baseK;
+        self->ctx.baseUseK_ = baseK;
+        self->ctx.load3d_.kExtension = baseK;
+        self->ctx.mmad_.k = baseK;
+        if (unlikely(0 == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely(0 == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        }
+    }
 
     ComputeL1A<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
     ComputeL1B<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
@@ -304,10 +334,10 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         uint64_t nextStepKbBoundary = kIterStepKbTail;
         for (; kIdx < kIter - 1; kIdx++) {
             // 仅在边界点切换stepKa/stepKb，绝大多数迭代无分支
-            if unlikely(kIdx == nextStepKaBoundary) {
+            if (unlikely(kIdx == nextStepKaBoundary)) {
                 curStepKa = stepKaTail;
             }
-            if unlikely(kIdx == nextStepKbBoundary) {
+            if (unlikely(kIdx == nextStepKbBoundary)) {
                 curStepKb = stepKbTail;
                 self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
             }
@@ -345,8 +375,17 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         }
     }
 
-    // ========== Epilogue (kIdx=kIter-1): 尾块参数 ==========
+    // ========== Epilogue (kIdx=kIter-1): 尾块参数 + stepKa/stepKb边界切换 ==========
     if (kIter > 1) {
+        // 尾迭代可能同时命中stepKa/stepKb边界，与原始UpdateL1KParams行为一致
+        if (unlikely((kIter - 1) == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely((kIter - 1) == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        }
+
         self->ctx.baseUseK_ = tailK;
         self->ctx.load3d_.kExtension = tailK;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
