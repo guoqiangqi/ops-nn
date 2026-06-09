@@ -52,6 +52,7 @@ public:
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
                                 int64_t& ubOffset, int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
     {
+        // Keep the Init signature aligned with FusionAdd for BlockEpilogueIterbatch.
         (void)m;
         (void)needNdDma;
         static constexpr int64_t stageNum = 2;
