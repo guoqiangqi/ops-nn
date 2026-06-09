@@ -302,7 +302,7 @@ bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
     return true;
 }
 
-bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
+bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
     const ge::DataType filterDtype, const ge::DataType yDtype) const
 {
     if (!IsSocVersionFuse(context_)) {
@@ -1872,11 +1872,10 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DIn
 void Conv3DDXV2InnerProductTiling::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
-    conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
     conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << " coreNum: " << params.coreNum
+    ss << " coreNum: " << tiling.coreNum
        << " al0Pbuffer: " << static_cast<uint32_t>(tiling.al0Pbuffer)
        << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.bl0Pbuffer)
        << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.cl0Pbuffer)
