@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "acl/acl.h"
@@ -21,10 +23,22 @@
         }                            \
     } while (0)
 
-#define LOG_PRINT(message, ...)      \
-    do {                             \
+#define LOG_PRINT(message, ...)         \
+    do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
+
+struct ScatterAddCase {
+    std::string name;
+    int64_t dim;
+    std::vector<int64_t> selfShape;
+    std::vector<int64_t> indexShape;
+    std::vector<int64_t> srcShape;
+    std::vector<float> selfData;
+    std::vector<int32_t> indexData;
+    std::vector<float> srcData;
+    std::vector<float> expectData;
+};
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -68,6 +82,83 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return ACL_SUCCESS;
 }
 
+void CleanupTensor(aclTensor* tensor, void* deviceAddr)
+{
+    if (tensor != nullptr) {
+        aclDestroyTensor(tensor);
+    }
+    if (deviceAddr != nullptr) {
+        aclrtFree(deviceAddr);
+    }
+}
+
+int RunCase(const ScatterAddCase& testCase, aclrtStream stream)
+{
+    void* selfDeviceAddr = nullptr;
+    void* indexDeviceAddr = nullptr;
+    void* srcDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    void* workspaceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* index = nullptr;
+    aclTensor* src = nullptr;
+    aclTensor* out = nullptr;
+
+    std::vector<float> outData(static_cast<size_t>(GetShapeSize(testCase.selfShape)), 0.0F);
+    auto ret = CreateAclTensor(testCase.selfData, testCase.selfShape, ACL_FLOAT, &selfDeviceAddr, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(testCase.indexData, testCase.indexShape, ACL_INT32, &indexDeviceAddr, &index);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(testCase.srcData, testCase.srcShape, ACL_FLOAT, &srcDeviceAddr, &src);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(outData, testCase.selfShape, ACL_FLOAT, &outDeviceAddr, &out);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnScatterAddGetWorkspaceSize(self, testCase.dim, index, src, out, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("%s aclnnScatterAddGetWorkspaceSize failed. ERROR: %d\n", testCase.name.c_str(), ret);
+              return ret);
+
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("%s allocate workspace failed. ERROR: %d\n", testCase.name.c_str(), ret);
+                  return ret);
+    }
+
+    ret = aclnnScatterAdd(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("%s aclnnScatterAdd failed. ERROR: %d\n", testCase.name.c_str(), ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("%s aclrtSynchronizeStream failed. ERROR: %d\n", testCase.name.c_str(), ret); return ret);
+
+    std::vector<float> resultData(static_cast<size_t>(GetShapeSize(testCase.selfShape)), 0.0F);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(float), outDeviceAddr,
+                      resultData.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("%s copy result from device to host failed. ERROR: %d\n", testCase.name.c_str(), ret);
+              return ret);
+
+    for (size_t i = 0; i < resultData.size(); ++i) {
+        CHECK_RET(std::fabs(resultData[i] - testCase.expectData[i]) <= 1e-5F,
+                  LOG_PRINT("%s mismatch at %zu, expect: %f, got: %f\n", testCase.name.c_str(), i,
+                            testCase.expectData[i], resultData[i]);
+                  return ACL_ERROR_FAILURE);
+    }
+    LOG_PRINT("%s success, output elements: %zu\n", testCase.name.c_str(), resultData.size());
+
+    CleanupTensor(self, selfDeviceAddr);
+    CleanupTensor(index, indexDeviceAddr);
+    CleanupTensor(src, srcDeviceAddr);
+    CleanupTensor(out, outDeviceAddr);
+    if (workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    return ACL_SUCCESS;
+}
+
 int main()
 {
     int32_t deviceId = 0;
@@ -75,63 +166,37 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    std::vector<int64_t> varShape = {4, 2};
-    std::vector<int64_t> indicesShape = {4};
-    std::vector<int64_t> updatesShape = {4, 2};
-    std::vector<float> varHostData = {1.0F, 1.0F, 2.0F, 2.0F, 3.0F, 3.0F, 4.0F, 4.0F};
-    std::vector<int32_t> indicesHostData = {1, 1, 3, 0};
-    std::vector<float> updatesHostData = {0.5F, 1.5F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F};
+    std::vector<ScatterAddCase> testCases = {
+        {"dim0_nd_slice", 0, {4, 2}, {4}, {4, 2},
+         {1.0F, 1.0F, 2.0F, 2.0F, 3.0F, 3.0F, 4.0F, 4.0F},
+         {1, 1, 3, 0},
+         {0.5F, 1.5F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F},
+         {7.0F, 8.0F, 4.5F, 6.5F, 3.0F, 3.0F, 8.0F, 9.0F}},
+        {"dim1_2d", 1, {2, 4}, {2, 3}, {2, 3},
+         {1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F},
+         {0, 2, 1, 3, 1, 1},
+         {10.0F, 20.0F, 30.0F, 40.0F, 50.0F, 60.0F},
+         {11.0F, 32.0F, 23.0F, 4.0F, 5.0F, 116.0F, 7.0F, 48.0F}},
+        {"negative_dim", -1, {2, 4}, {2, 3}, {2, 3},
+         {1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F},
+         {0, 2, 1, 3, 1, 1},
+         {10.0F, 20.0F, 30.0F, 40.0F, 50.0F, 60.0F},
+         {11.0F, 32.0F, 23.0F, 4.0F, 5.0F, 116.0F, 7.0F, 48.0F}},
+        {"dim1_3d", 1, {2, 3, 2}, {2, 2, 2}, {2, 2, 2},
+         {1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F, 9.0F, 10.0F, 11.0F, 12.0F},
+         {0, 2, 1, 1, 2, 0, 1, 2},
+         {10.0F, 20.0F, 30.0F, 40.0F, 50.0F, 60.0F, 70.0F, 80.0F},
+         {11.0F, 2.0F, 33.0F, 44.0F, 5.0F, 26.0F, 7.0F, 68.0F, 79.0F, 10.0F, 61.0F, 92.0F}},
+    };
 
-    void* varDeviceAddr = nullptr;
-    void* indicesDeviceAddr = nullptr;
-    void* updatesDeviceAddr = nullptr;
-    aclTensor* varRef = nullptr;
-    aclTensor* indices = nullptr;
-    aclTensor* updates = nullptr;
-
-    ret = CreateAclTensor(varHostData, varShape, ACL_FLOAT, &varDeviceAddr, &varRef);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(indicesHostData, indicesShape, ACL_INT32, &indicesDeviceAddr, &indices);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(updatesHostData, updatesShape, ACL_FLOAT, &updatesDeviceAddr, &updates);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    ret = aclnnScatterAddGetWorkspaceSize(varRef, indices, updates, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterAddGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
-    void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    for (const auto& testCase : testCases) {
+        ret = RunCase(testCase, stream);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
 
-    ret = aclnnScatterAdd(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterAdd failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
-    std::vector<float> resultData(static_cast<size_t>(GetShapeSize(varShape)), 0.0F);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(float), varDeviceAddr,
-                      resultData.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-
-    for (size_t i = 0; i < resultData.size(); ++i) {
-        LOG_PRINT("result[%zu] is: %f\n", i, resultData[i]);
-    }
-
-    aclDestroyTensor(varRef);
-    aclDestroyTensor(indices);
-    aclDestroyTensor(updates);
-    aclrtFree(varDeviceAddr);
-    aclrtFree(indicesDeviceAddr);
-    aclrtFree(updatesDeviceAddr);
-    if (workspaceAddr != nullptr) {
-        aclrtFree(workspaceAddr);
-    }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
+    LOG_PRINT("Run test_aclnn_scatter_add success.\n");
     return ACL_SUCCESS;
 }

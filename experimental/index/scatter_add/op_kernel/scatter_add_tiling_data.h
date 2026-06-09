@@ -16,6 +16,13 @@
 struct ScatterAddTilingData {
     uint64_t varRows;
     uint64_t sliceSize;
+    uint64_t varShape[8];
+    uint64_t indexShape[8];
+    uint64_t varStride[8];
+    uint64_t indexStride[8];
+    uint64_t srcStride[8];
+    uint64_t rank;
+    uint64_t dim;
     uint64_t indicesNum;
     uint64_t varNum;
     uint64_t tileElems;

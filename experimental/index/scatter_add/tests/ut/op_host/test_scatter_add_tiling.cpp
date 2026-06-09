@@ -34,6 +34,7 @@ protected:
 struct ScatterAddParam {
     ge::DataType varDtype;
     ge::DataType indicesDtype;
+    int64_t dim;
     gert::StorageShape varShape;
     gert::StorageShape indicesShape;
     gert::StorageShape updatesShape;
@@ -80,6 +81,7 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
                       .NodeInputTd(1, param.indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, param.varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Attr("dim", param.dim)
                       .DeterministicInfo(0)
                       .TilingData(tilingData.get())
                       .Workspace(wsSize)
@@ -104,31 +106,38 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
 
 TEST_F(ScatterAddTiling, fp32_int32_indices_success)
 {
-    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}};
+    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 0, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}};
     RunTilingCase(param, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterAddTiling, fp16_int64_indices_success)
 {
-    ScatterAddParam param{ge::DT_FLOAT16, ge::DT_INT64, {{8, 3, 2}, {8, 3, 2}}, {{2, 2}, {2, 2}},
+    ScatterAddParam param{ge::DT_FLOAT16, ge::DT_INT64, 0, {{8, 3, 2}, {8, 3, 2}}, {{2, 2}, {2, 2}},
                           {{2, 2, 3, 2}, {2, 2, 3, 2}}};
     RunTilingCase(param, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterAddTiling, int32_int64_indices_success)
 {
-    ScatterAddParam param{ge::DT_INT32, ge::DT_INT64, {{3, 5}, {3, 5}}, {{2}, {2}}, {{2, 5}, {2, 5}}};
+    ScatterAddParam param{ge::DT_INT32, ge::DT_INT64, 0, {{3, 5}, {3, 5}}, {{2}, {2}}, {{2, 5}, {2, 5}}};
+    RunTilingCase(param, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ScatterAddTiling, dim1_success)
+{
+    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 1, {{2, 4}, {2, 4}}, {{2, 3}, {2, 3}},
+                          {{2, 3}, {2, 3}}};
     RunTilingCase(param, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterAddTiling, updates_rank_mismatch_failed)
 {
-    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4}, {4}}};
+    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 0, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4}, {4}}};
     RunTilingCase(param, ge::GRAPH_FAILED);
 }
 
 TEST_F(ScatterAddTiling, updates_suffix_mismatch_failed)
 {
-    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 3}, {4, 3}}};
+    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 0, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 3}, {4, 3}}};
     RunTilingCase(param, ge::GRAPH_FAILED);
 }

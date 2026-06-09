@@ -24,14 +24,17 @@ namespace l0op {
 
 OP_TYPE_REGISTER(ScatterAdd);
 
-const aclTensor *ScatterAdd(const aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
-                            bool useLocking, aclOpExecutor *executor)
+const aclTensor *ScatterAdd(const aclTensor *selfRef, int64_t dim, const aclTensor *index, const aclTensor *src,
+                            aclOpExecutor *executor)
 {
-    L0_DFX(ScatterAdd, varRef, indices, updates, useLocking);
+    L0_DFX(ScatterAdd, selfRef, dim, index, src);
+    auto selfOut = const_cast<aclTensor*>(selfRef);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ScatterAdd, OP_INPUT(varRef, indices, updates), OP_OUTPUT(varRef), OP_ATTR(useLocking));
-    CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
-    return varRef;
+        ScatterAdd, OP_INPUT(selfRef, index, src), OP_OUTPUT(selfOut), OP_ATTR(dim));
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAdd ADD_TO_LAUNCHER_LIST_AICORE failed, ret=%d.", ret),
+             return nullptr);
+    return selfOut;
 }
 
 }  // namespace l0op

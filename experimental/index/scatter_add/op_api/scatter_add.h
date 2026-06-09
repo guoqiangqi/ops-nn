@@ -14,8 +14,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor *ScatterAdd(const aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
-                            bool useLocking, aclOpExecutor *executor);
+const aclTensor *ScatterAdd(const aclTensor *selfRef, int64_t dim, const aclTensor *index, const aclTensor *src,
+                            aclOpExecutor *executor);
 
 }  // namespace l0op
 

@@ -16,12 +16,20 @@
 #include "scatter_add.h"
 
 template <uint32_t schMode>
+__aicore__ inline void scatter_add_impl(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out, GM_ADDR workspace,
+                                        GM_ADDR tiling)
+{
+    (void)workspace;
+    REGISTER_TILING_DEFAULT(ScatterAddTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ScatterAddTilingData, tilingData, tiling);
+    NsScatterAdd::ScatterAdd<DTYPE_SELF, DTYPE_INDEX> op;
+    op.Init(var, indices, updates, out, &tilingData);
+    op.Process();
+}
+
+template <uint32_t schMode>
 __global__ __aicore__ void scatter_add(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out, GM_ADDR workspace,
                                        GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ScatterAddTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ScatterAddTilingData, tilingData, tiling);
-    NsScatterAdd::ScatterAdd<DTYPE_VAR, DTYPE_INDICES> op;
-    op.Init(var, indices, updates, out, &tilingData);
-    op.Process();
+    scatter_add_impl<schMode>(var, indices, updates, out, workspace, tiling);
 }

@@ -17,11 +17,11 @@
 namespace ge {
 
 REG_OP(ScatterAdd)
-    .INPUT(var, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .INPUT(indices, TensorType({DT_INT32, DT_INT32, DT_INT32, DT_INT64, DT_INT64, DT_INT64}))
-    .INPUT(updates, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .OUTPUT(var, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .ATTR(use_locking, Bool, false)
+    .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .INPUT(index, TensorType({DT_INT32, DT_INT32, DT_INT32, DT_INT64, DT_INT64, DT_INT64}))
+    .INPUT(src, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .OUTPUT(out, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .REQUIRED_ATTR(dim, Int)
     .OP_END_FACTORY_REG(ScatterAdd)
 
 }  // namespace ge

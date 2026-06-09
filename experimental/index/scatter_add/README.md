@@ -10,18 +10,18 @@
 
 - 算子功能：
 
-  将输入 Tensor `updates` 中的数据，按照 `indices` 指定的 `var` 第 0 维位置，累加到输入 Tensor `var` 对应切片上，输出更新后的 `var`。
+  将输入 Tensor `src` 中的数据，按照 `index` 指定的位置，沿 `dim` 维逐元素累加到输入 Tensor `self` 上，输出更新后的 `self`。
 
 - 计算公式：
 
-  给定 `var`、`indices` 和 `updates`，`ScatterAdd` 的计算逻辑如下：
+  给定 `self`、`dim`、`index` 和 `src`，`ScatterAdd` 的计算逻辑如下：
 
   ```text
-  out = var
-  flat_indices = flatten(indices)
-  update_slices = reshape(updates, [numel(indices)] + var.shape[1:])
-  for i in range(numel(indices)):
-      out[flat_indices[i], ...] += update_slices[i, ...]
+  out = self
+  for each coordinate coord in index:
+      target = coord
+      target[dim] = index[coord]
+      out[target] += src[coord]
   ```
 
 ## 参数说明
@@ -43,43 +43,54 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>var</td>
-      <td>输入/输出</td>
-      <td>被更新的Tensor，计算结果写回该Tensor。</td>
+      <td>self</td>
+      <td>输入</td>
+      <td>被更新的Tensor。</td>
       <td>FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>indices</td>
+      <td>dim</td>
+      <td>属性</td>
+      <td>指定scatter add的维度，支持负数维度。</td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>index</td>
       <td>输入</td>
-      <td>更新目标在var第0维上的索引。</td>
+      <td>更新目标在self指定dim维上的索引。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>updates</td>
+      <td>src</td>
       <td>输入</td>
-      <td>待累加的数据，shape需要满足indices.shape + var.shape[1:]。</td>
+      <td>待累加的数据。</td>
       <td>FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>use_locking</td>
-      <td>属性</td>
-      <td>是否启用锁语义，默认false。</td>
-      <td>BOOL</td>
-      <td>-</td>
+      <td>out</td>
+      <td>输出</td>
+      <td>计算结果，shape和数据类型需要与self一致。</td>
+      <td>FLOAT16、FLOAT、INT32</td>
+      <td>ND</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
 - 仅支持ND数据格式。
-- `var`与`updates`的数据类型必须一致。
-- `indices`仅支持INT32、INT64。
-- `updates`的前缀shape必须等于`indices.shape`。
-- `updates`的后缀shape必须等于`var.shape[1:]`。
-- 当`var.shape[0]`为0时，`indices`必须为空。
+- `self`、`src`与`out`的数据类型必须一致。
+- `index`仅支持INT32、INT64。
+- `self`、`index`、`src`、`out`均为1-8维。
+- `out`的shape必须与`self`一致。
+- `dim`必须在`[-self.dim(), self.dim() - 1]`范围内。
+- `index`和`src`需要与`self`同rank。
+- `index`各维shape必须小于等于`src`对应维shape；非`dim`维上，`index`各维shape必须小于等于`self`对应维shape。
+- 兼容dim为0的ND slice输入：`src.shape = index.shape + self.shape[1:]`。
+- 当`self.shape[dim]`为0时，`index`必须为空。
 - 暂不支持广播。
 
 ## 调用说明

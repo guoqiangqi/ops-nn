@@ -10,12 +10,12 @@
 
 /*!
  * \file scatter_add_tiling.cpp
- * \brief ScatterAdd tiling for Atlas A2.
+ * \brief ScatterAdd tiling for Atlas A2/910B.
  */
 
 #include "log/log.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "../op_kernel/scatter_add_tiling_data.h"
 #include "../op_kernel/scatter_add_tiling_key.h"
 
@@ -25,9 +25,11 @@ constexpr uint64_t BLOCK_BYTES = 32;
 constexpr uint64_t RESERVED_UB_BYTES = 8 * 1024;
 constexpr uint64_t INDEX_TILE_NUM = 1024;
 constexpr uint32_t MIN_CORE_NUM = 1;
-constexpr uint32_t MODE_ROW_PARTITION = 0;
+constexpr uint64_t MAX_RANK = 8;
+constexpr size_t ATTR_DIM_IDX = 0;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
-constexpr uint32_t MODE_ROW_CACHE = 2;
+constexpr uint32_t MODE_GENERIC = 3;
+constexpr uint64_t MAX_GENERIC_TILE_NUM = 16384;
 
 struct ScatterAddCompileInfo {};
 
@@ -40,6 +42,8 @@ uint64_t GetDtypeSize(ge::DataType dtype)
             return sizeof(float);
         case ge::DT_INT32:
             return sizeof(int32_t);
+        case ge::DT_INT64:
+            return sizeof(int64_t);
         default:
             return sizeof(float);
     }
@@ -53,25 +57,168 @@ uint64_t AlignUp(uint64_t value, uint64_t align)
     return (value + align - 1) / align * align;
 }
 
-bool CheckScatterAddShape(gert::TilingContext* context, const gert::Shape& varShape, const gert::Shape& indicesShape,
-                          const gert::Shape& updatesShape)
+uint64_t GetShapeSize(const gert::Shape& shape)
+{
+    uint64_t size = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        size *= static_cast<uint64_t>(shape.GetDim(i));
+    }
+    return size;
+}
+
+void FillContiguousStride(const gert::Shape& shape, uint64_t* stride)
+{
+    if (shape.GetDimNum() == 0) {
+        return;
+    }
+    stride[shape.GetDimNum() - 1] = 1;
+    for (int64_t i = static_cast<int64_t>(shape.GetDimNum()) - 2; i >= 0; --i) {
+        stride[i] = stride[i + 1] * static_cast<uint64_t>(shape.GetDim(static_cast<size_t>(i + 1)));
+    }
+}
+
+bool IsDim0NdSliceShape(const gert::Shape& varShape, const gert::Shape& indicesShape, const gert::Shape& updatesShape,
+                        int64_t dim)
+{
+    if (dim != 0 || varShape.GetDimNum() == 0 || indicesShape.GetDimNum() == 0) {
+        return false;
+    }
+    const size_t varDimNum = varShape.GetDimNum();
+    const size_t indicesDimNum = indicesShape.GetDimNum();
+    const size_t updatesDimNum = updatesShape.GetDimNum();
+    if (updatesDimNum != indicesDimNum + varDimNum - 1) {
+        return false;
+    }
+    for (size_t i = 0; i < indicesDimNum; ++i) {
+        if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
+            return false;
+        }
+    }
+    for (size_t i = 1; i < varDimNum; ++i) {
+        if (updatesShape.GetDim(indicesDimNum + i - 1) != varShape.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool CheckScatterAddShape(gert::TilingContext* context, int64_t dim, const gert::Shape& varShape,
+                          const gert::Shape& indicesShape, const gert::Shape& updatesShape)
 {
     const size_t varDimNum = varShape.GetDimNum();
     const size_t indicesDimNum = indicesShape.GetDimNum();
     const size_t updatesDimNum = updatesShape.GetDimNum();
-    OP_CHECK_IF(varDimNum == 0 || indicesDimNum == 0,
-                OP_LOGE(context, "var and indices must be at least 1-D."), return false);
-    OP_CHECK_IF(updatesDimNum != indicesDimNum + varDimNum - 1,
-                OP_LOGE(context, "updates dim num must equal indices dim num + var dim num - 1."), return false);
-    for (size_t i = 0; i < indicesDimNum; ++i) {
-        OP_CHECK_IF(updatesShape.GetDim(i) != indicesShape.GetDim(i),
-                    OP_LOGE(context, "updates prefix shape must equal indices shape."), return false);
+    OP_CHECK_IF(varDimNum == 0 || indicesDimNum == 0 || updatesDimNum == 0,
+                OP_LOGE(context, "var, indices and updates must be at least 1-D."), return false);
+    OP_CHECK_IF(varDimNum > MAX_RANK || indicesDimNum > MAX_RANK || updatesDimNum > MAX_RANK,
+                OP_LOGE(context, "var, indices and updates must be no more than 8-D."), return false);
+    if (IsDim0NdSliceShape(varShape, indicesShape, updatesShape, dim)) {
+        return true;
     }
-    for (size_t i = 1; i < varDimNum; ++i) {
-        OP_CHECK_IF(updatesShape.GetDim(indicesDimNum + i - 1) != varShape.GetDim(i),
-                    OP_LOGE(context, "updates suffix shape must equal var.shape[1:]."), return false);
+    OP_CHECK_IF(varDimNum != indicesDimNum || indicesDimNum != updatesDimNum,
+                OP_LOGE(context, "var, indices and updates must have same rank."), return false);
+    OP_CHECK_IF(dim < 0 || dim >= static_cast<int64_t>(varDimNum),
+                OP_LOGE(context, "dim is out of range."), return false);
+    for (size_t i = 0; i < varDimNum; ++i) {
+        OP_CHECK_IF(indicesShape.GetDim(i) > updatesShape.GetDim(i),
+                    OP_LOGE(context, "indices shape must be less than or equal to updates shape."), return false);
+        if (i != static_cast<size_t>(dim)) {
+            OP_CHECK_IF(indicesShape.GetDim(i) > varShape.GetDim(i),
+                        OP_LOGE(context, "indices shape must be less than or equal to var shape except dim."),
+                        return false);
+        }
     }
     return true;
+}
+
+void FillDim0NdSliceTiling(gert::TilingContext* context, ScatterAddTilingData* tiling, const gert::Shape& varShape,
+                           const gert::Shape& indicesShape, const gert::Shape& updatesShape,
+                           ge::DataType varDtype, ge::DataType indicesDtype, uint32_t coreNum)
+{
+    const uint64_t dtypeSize = GetDtypeSize(varDtype);
+    const uint64_t indicesDtypeSize = GetDtypeSize(indicesDtype);
+
+    uint64_t sliceSize = 1;
+    for (size_t i = 1; i < varShape.GetDimNum(); ++i) {
+        sliceSize *= static_cast<uint64_t>(varShape.GetDim(i));
+    }
+    const uint64_t indicesNum = GetShapeSize(indicesShape);
+    const uint64_t varRows = static_cast<uint64_t>(varShape.GetDim(0));
+
+    auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint64_t ubBytes = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    const uint64_t usableUb = ubBytes > RESERVED_UB_BYTES ? ubBytes - RESERVED_UB_BYTES : ubBytes / 2;
+
+    uint64_t elemsPerBlock = BLOCK_BYTES / dtypeSize;
+    if (elemsPerBlock == 0) {
+        elemsPerBlock = 1;
+    }
+    uint64_t tileElems = usableUb / dtypeSize / 4;
+    tileElems = AlignUp(tileElems == 0 ? elemsPerBlock : tileElems, elemsPerBlock);
+    if (sliceSize != 0 && tileElems > sliceSize) {
+        tileElems = AlignUp(sliceSize, elemsPerBlock);
+    }
+
+    tiling->varRows = varRows;
+    tiling->sliceSize = sliceSize;
+    tiling->indicesNum = indicesNum;
+    tiling->varNum = GetShapeSize(varShape);
+    tiling->rank = static_cast<uint64_t>(varShape.GetDimNum());
+    tiling->dim = 0;
+    for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
+        tiling->varShape[i] = static_cast<uint64_t>(varShape.GetDim(i));
+    }
+    for (size_t i = 0; i < indicesShape.GetDimNum(); ++i) {
+        tiling->indexShape[i] = static_cast<uint64_t>(indicesShape.GetDim(i));
+    }
+    FillContiguousStride(varShape, tiling->varStride);
+    FillContiguousStride(indicesShape, tiling->indexStride);
+    FillContiguousStride(updatesShape, tiling->srcStride);
+
+    const uint64_t indexBytes = INDEX_TILE_NUM * indicesDtypeSize;
+    const uint64_t updateBytes = AlignUp(tileElems, elemsPerBlock) * dtypeSize;
+
+    uint32_t atomicCoreNum = static_cast<uint32_t>(indicesNum < coreNum && indicesNum > 0 ? indicesNum : coreNum);
+    if (atomicCoreNum == 0) {
+        atomicCoreNum = MIN_CORE_NUM;
+    }
+    const uint64_t indicesPerAtomicCore = (indicesNum + atomicCoreNum - 1) / atomicCoreNum;
+    const uint64_t atomicRowStride = AlignUp(sliceSize, elemsPerBlock);
+    uint64_t atomicBatchElems = 0;
+    uint32_t atomicBufferNum = 1;
+    if (sliceSize > 0 && atomicRowStride > 0 && usableUb > indexBytes + updateBytes) {
+        uint64_t atomicBatchRows = (usableUb - indexBytes - updateBytes) / dtypeSize / atomicRowStride;
+        if (atomicBatchRows > INDEX_TILE_NUM) {
+            atomicBatchRows = INDEX_TILE_NUM;
+        }
+        if (atomicBatchRows > indicesPerAtomicCore) {
+            atomicBatchRows = indicesPerAtomicCore;
+        }
+        if (usableUb > updateBytes + 2 * indexBytes) {
+            uint64_t doubleBufferRows = (usableUb - updateBytes - 2 * indexBytes) / dtypeSize / 2 / atomicRowStride;
+            if (doubleBufferRows > INDEX_TILE_NUM) {
+                doubleBufferRows = INDEX_TILE_NUM;
+            }
+            if (doubleBufferRows > indicesPerAtomicCore) {
+                doubleBufferRows = indicesPerAtomicCore;
+            }
+            if (doubleBufferRows > 0 && indicesPerAtomicCore > doubleBufferRows) {
+                atomicBatchRows = doubleBufferRows;
+                atomicBufferNum = 2;
+            }
+        }
+        atomicBatchElems = atomicBatchRows * atomicRowStride;
+    }
+
+    tiling->tileElems = tileElems;
+    tiling->cacheElems = atomicBatchElems;
+    tiling->mode = MODE_ATOMIC_BATCH;
+    tiling->bufferNum = atomicBufferNum;
+    tiling->usedCoreNum = static_cast<uint32_t>(indicesNum < coreNum && indicesNum > 0 ? indicesNum : coreNum);
+    if (tiling->usedCoreNum == 0) {
+        tiling->usedCoreNum = MIN_CORE_NUM;
+    }
 }
 
 ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
@@ -94,118 +241,95 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShapePtr);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesShapePtr);
 
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto dimPtr = attrs->GetAttrPointer<int64_t>(ATTR_DIM_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dimPtr);
+
     const auto& varShape = varShapePtr->GetStorageShape();
     const auto& indicesShape = indicesShapePtr->GetStorageShape();
     const auto& updatesShape = updatesShapePtr->GetStorageShape();
-    OP_CHECK_IF(!CheckScatterAddShape(context, varShape, indicesShape, updatesShape),
+    int64_t dim = *dimPtr;
+    const int64_t rank = static_cast<int64_t>(varShape.GetDimNum());
+    if (dim < 0) {
+        dim += rank;
+    }
+
+    OP_CHECK_IF(!CheckScatterAddShape(context, dim, varShape, indicesShape, updatesShape),
                 OP_LOGE(context, "ScatterAdd shape check failed."), return ge::GRAPH_FAILED);
 
-    auto varDesc = context->GetInputDesc(0);
-    auto indicesDesc = context->GetInputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
-    const uint64_t dtypeSize = GetDtypeSize(varDesc->GetDataType());
-    const uint64_t indicesDtypeSize = GetDtypeSize(indicesDesc->GetDataType());
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context, "dtype size is zero."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesDtypeSize == 0, OP_LOGE(context, "indices dtype size is zero."), return ge::GRAPH_FAILED);
-
-    uint64_t varRows = static_cast<uint64_t>(varShape.GetDim(0));
-    uint64_t sliceSize = 1;
-    for (size_t i = 1; i < varShape.GetDimNum(); ++i) {
-        sliceSize *= static_cast<uint64_t>(varShape.GetDim(i));
-    }
-    const uint64_t indicesNum = static_cast<uint64_t>(indicesShape.GetShapeSize());
-    const uint64_t varNum = static_cast<uint64_t>(varShape.GetShapeSize());
-
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint64_t ubBytes = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
     uint32_t coreNum = platform.GetCoreNumAiv();
     if (coreNum == 0) {
         coreNum = MIN_CORE_NUM;
-    }
-
-    const uint64_t usableUb = ubBytes > RESERVED_UB_BYTES ? ubBytes - RESERVED_UB_BYTES : ubBytes / 2;
-    uint64_t tileElems = usableUb / dtypeSize / 4;
-    uint64_t elemsPerBlock = BLOCK_BYTES / dtypeSize;
-    if (elemsPerBlock == 0) {
-        elemsPerBlock = 1;
-    }
-    tileElems = AlignUp(tileElems == 0 ? elemsPerBlock : tileElems, elemsPerBlock);
-    if (sliceSize != 0 && tileElems > sliceSize) {
-        tileElems = AlignUp(sliceSize, elemsPerBlock);
     }
 
     ScatterAddTilingData* tiling = context->GetTilingData<ScatterAddTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ScatterAddTilingData), 0, sizeof(ScatterAddTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    tiling->varRows = varRows;
+
+    auto varDesc = context->GetInputDesc(0);
+    auto indicesDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+
+    if (IsDim0NdSliceShape(varShape, indicesShape, updatesShape, dim)) {
+        FillDim0NdSliceTiling(context, tiling, varShape, indicesShape, updatesShape, varDesc->GetDataType(),
+                              indicesDesc->GetDataType(), coreNum);
+        OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "ScatterAdd workspace size setup failed."), return ge::GRAPH_FAILED);
+        context->SetBlockDim(tiling->usedCoreNum);
+        context->SetTilingKey(SCATTER_ADD_TPL_MODE_0);
+        OP_LOGD(context->GetNodeName(), "ScatterAdd dim0 nd-slice tiling end.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const uint64_t indicesNum = GetShapeSize(indicesShape);
+    const uint64_t varNum = GetShapeSize(varShape);
+    const uint64_t dtypeSize = GetDtypeSize(varDesc->GetDataType());
+    const uint64_t indicesDtypeSize = GetDtypeSize(indicesDesc->GetDataType());
+    uint64_t elemsPerBlock = BLOCK_BYTES / dtypeSize;
+    if (elemsPerBlock == 0) {
+        elemsPerBlock = 1;
+    }
+    uint64_t ubBytes = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    const uint64_t usableUb = ubBytes > RESERVED_UB_BYTES ? ubBytes - RESERVED_UB_BYTES : ubBytes / 2;
+    const uint64_t bytesPerGenericElem = dtypeSize + indicesDtypeSize;
+    uint64_t tileElems = bytesPerGenericElem == 0 ? INDEX_TILE_NUM : usableUb / bytesPerGenericElem;
+    if (tileElems == 0) {
+        tileElems = elemsPerBlock;
+    }
+    if (tileElems > MAX_GENERIC_TILE_NUM) {
+        tileElems = MAX_GENERIC_TILE_NUM;
+    }
+    tileElems = AlignUp(tileElems, elemsPerBlock);
+    uint64_t sliceSize = 1;
+    for (size_t i = static_cast<size_t>(dim) + 1; i < varShape.GetDimNum(); ++i) {
+        sliceSize *= static_cast<uint64_t>(varShape.GetDim(i));
+    }
+    tiling->varRows = static_cast<uint64_t>(varShape.GetDim(static_cast<size_t>(dim)));
     tiling->sliceSize = sliceSize;
+    tiling->rank = static_cast<uint64_t>(rank);
+    tiling->dim = static_cast<uint64_t>(dim);
     tiling->indicesNum = indicesNum;
     tiling->varNum = varNum;
-    const uint64_t rowsPerCoreForCache = (varRows + coreNum - 1) / coreNum;
-    const uint64_t cacheElems = rowsPerCoreForCache * sliceSize;
-    const uint64_t cacheBytes = AlignUp(cacheElems, elemsPerBlock) * dtypeSize;
-    const uint64_t indexBytes = INDEX_TILE_NUM * indicesDtypeSize;
-    const uint64_t updateBytes = AlignUp(tileElems, elemsPerBlock) * dtypeSize;
-
-    uint64_t parallelUnitNum = indicesNum;
-    uint32_t atomicCoreNum = static_cast<uint32_t>(parallelUnitNum < coreNum && parallelUnitNum > 0 ? parallelUnitNum : coreNum);
-    if (atomicCoreNum == 0) {
-        atomicCoreNum = MIN_CORE_NUM;
-    }
-    const uint64_t indicesPerAtomicCore = (indicesNum + atomicCoreNum - 1) / atomicCoreNum;
-    const uint64_t atomicRowStride = AlignUp(sliceSize, elemsPerBlock);
-    uint64_t atomicBatchElems = 0;
-    uint32_t atomicBufferNum = 1;
-    if (sliceSize > 0 && atomicRowStride > 0 && usableUb > indexBytes + updateBytes) {
-        uint64_t batchBudgetElems = (usableUb - indexBytes - updateBytes) / dtypeSize;
-        uint64_t atomicBatchRows = batchBudgetElems / atomicRowStride;
-        if (atomicBatchRows > INDEX_TILE_NUM) {
-            atomicBatchRows = INDEX_TILE_NUM;
-        }
-        if (atomicBatchRows > indicesPerAtomicCore) {
-            atomicBatchRows = indicesPerAtomicCore;
-        }
-
-        if (usableUb > updateBytes + 2 * indexBytes) {
-            const uint64_t doubleBufferBudgetElems = (usableUb - updateBytes - 2 * indexBytes) / dtypeSize / 2;
-            uint64_t doubleBufferRows = doubleBufferBudgetElems / atomicRowStride;
-            if (doubleBufferRows > INDEX_TILE_NUM) {
-                doubleBufferRows = INDEX_TILE_NUM;
-            }
-            if (doubleBufferRows > indicesPerAtomicCore) {
-                doubleBufferRows = indicesPerAtomicCore;
-            }
-            if (doubleBufferRows > 0 && indicesPerAtomicCore > doubleBufferRows) {
-                atomicBatchRows = doubleBufferRows;
-                atomicBufferNum = 2;
-            }
-        }
-        atomicBatchElems = atomicBatchRows * atomicRowStride;
-    }
-
     tiling->tileElems = tileElems;
-    tiling->cacheElems = 0;
-    if (varDesc->GetDataType() == ge::DT_FLOAT || varDesc->GetDataType() == ge::DT_FLOAT16 ||
-        varDesc->GetDataType() == ge::DT_INT32) {
-        tiling->mode = MODE_ATOMIC_BATCH;
-        tiling->cacheElems = atomicBatchElems;
-        tiling->bufferNum = atomicBufferNum;
-    } else if (sliceSize % elemsPerBlock == 0 && cacheElems > 0 && cacheBytes + indexBytes + updateBytes <= usableUb) {
-        tiling->mode = MODE_ROW_CACHE;
-        tiling->cacheElems = cacheElems;
-        tiling->bufferNum = 1;
-    } else {
-        tiling->mode = MODE_ROW_PARTITION;
-        tiling->bufferNum = 1;
+    for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
+        tiling->varShape[i] = static_cast<uint64_t>(varShape.GetDim(i));
+        tiling->indexShape[i] = static_cast<uint64_t>(indicesShape.GetDim(i));
     }
-    parallelUnitNum = tiling->mode == MODE_ATOMIC_BATCH ? indicesNum : varRows;
-    tiling->usedCoreNum = static_cast<uint32_t>(parallelUnitNum < coreNum && parallelUnitNum > 0 ? parallelUnitNum : coreNum);
+    FillContiguousStride(varShape, tiling->varStride);
+    FillContiguousStride(indicesShape, tiling->indexStride);
+    FillContiguousStride(updatesShape, tiling->srcStride);
+
+    tiling->usedCoreNum = static_cast<uint32_t>(indicesNum < coreNum && indicesNum > 0 ? indicesNum : coreNum);
     if (tiling->usedCoreNum == 0) {
         tiling->usedCoreNum = MIN_CORE_NUM;
     }
+    tiling->mode = MODE_GENERIC;
+    tiling->bufferNum = 1;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "ScatterAdd workspace size setup failed."), return ge::GRAPH_FAILED);
@@ -221,5 +345,7 @@ static ge::graphStatus TilingParseForScatterAdd([[maybe_unused]] gert::TilingPar
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ScatterAdd).Tiling(ScatterAddTilingFunc).TilingParse<ScatterAddCompileInfo>(TilingParseForScatterAdd);
+IMPL_OP_OPTILING(ScatterAdd)
+    .Tiling(ScatterAddTilingFunc)
+    .TilingParse<ScatterAddCompileInfo>(TilingParseForScatterAdd);
 }  // namespace optiling
