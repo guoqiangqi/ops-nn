@@ -15,9 +15,9 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "arch35/swiglu_mx_quant_tiling_data.h"
-#include "arch35/swiglu_mx_quant_common.h"
-#include "arch35/swiglu_mx_quant_last_last.h"
+#include "swiglu_mx_quant_tiling_data.h"
+#include "swiglu_mx_quant_common.h"
+#include "swiglu_mx_quant_last_last.h"
 
 #define SWIGLU_MX_QUANT_LAST_LAST_NO_GROUP_INDEX       1000
 #define SWIGLU_MX_QUANT_LAST_LAST_GROUP_INDEX_INT32    1100

@@ -9,23 +9,23 @@
  */
 
 /*!
- * \file ascend_anti_quant_v2_apt.cpp
+ * \file ascend_anti_quant_v2.cpp
  * \brief ascend_anti_quant_v2 kernel enter
  */
 
 #include "kernel_operator.h"
-#include "arch35/ascend_anti_quant_v2_struct.h"
-#include "arch35/ascend_anti_quant_v2_tilingdata.h"
-#include "arch35/ascend_anti_quant_v2_per_channel_no_offset_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_channel_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_tensor_no_offset_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_tensor_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_head_no_offset_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_head_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_channel_nddma_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_channel_nddma_no_offset_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_head_nddma_regbase.h"
-#include "arch35/ascend_anti_quant_v2_per_head_nddma_no_offset_regbase.h"
+#include "ascend_anti_quant_v2_struct.h"
+#include "ascend_anti_quant_v2_tilingdata.h"
+#include "ascend_anti_quant_v2_per_channel_no_offset_regbase.h"
+#include "ascend_anti_quant_v2_per_channel_regbase.h"
+#include "ascend_anti_quant_v2_per_tensor_no_offset_regbase.h"
+#include "ascend_anti_quant_v2_per_tensor_regbase.h"
+#include "ascend_anti_quant_v2_per_head_no_offset_regbase.h"
+#include "ascend_anti_quant_v2_per_head_regbase.h"
+#include "ascend_anti_quant_v2_per_channel_nddma_regbase.h"
+#include "ascend_anti_quant_v2_per_channel_nddma_no_offset_regbase.h"
+#include "ascend_anti_quant_v2_per_head_nddma_regbase.h"
+#include "ascend_anti_quant_v2_per_head_nddma_no_offset_regbase.h"
 
 using namespace AscendC;
 using namespace AscendAntiQuantV2;

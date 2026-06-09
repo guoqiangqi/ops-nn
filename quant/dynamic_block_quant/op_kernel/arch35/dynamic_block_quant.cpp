@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file dynamic_block_quant_apt.cpp
+ * \file dynamic_block_quant.cpp
  * \brief
  */
-#include "arch35/dynamic_block_quant_single_row_kernel.h"
-#include "arch35/dynamic_block_quant_large_blocksize_kernel.h"
-#include "arch35/dynamic_block_quant_small_blocksize_kernel.h"
+#include "dynamic_block_quant_single_row_kernel.h"
+#include "dynamic_block_quant_large_blocksize_kernel.h"
+#include "dynamic_block_quant_small_blocksize_kernel.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
