@@ -332,8 +332,14 @@ static ge::graphStatus TilingFuncAdam(gert::TilingContext* context)
     AdamTiling adamTiling(context);
     auto ret = adamTiling.RunTiling();
     if (ret != GRAPH_SUCCESS) return ret;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    OP_CHECK_IF(
+        (sysWorkspaceSize == 0),
+        OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than zero"),
+        return ge::GRAPH_FAILED);
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = 16 * 1024 * 1024;  // 16MB
+    workspaces[0] = sysWorkspaceSize;
     return GRAPH_SUCCESS;
 }
 
