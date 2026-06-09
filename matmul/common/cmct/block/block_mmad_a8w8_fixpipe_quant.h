@@ -49,10 +49,12 @@ template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class A
           class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class ScaleType_>
 class BlockMmadA8W8FixpipeQuant<DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_,
                     BiasType_, LayoutBias_, ScaleType_,
-                    AscendC::Std::enable_if_t<
+AscendC::Std::enable_if_t<
                         AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
                         AscendC::Std::is_base_of_v<MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>,
-                                                   DispatchPolicy_>>> {
+                                                    DispatchPolicy_> ||
+                        AscendC::Std::is_base_of_v<MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE>,
+                                                    DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -149,7 +151,7 @@ public:
         if (isBias_) {
             biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
         }
-        if constexpr (DispatchPolicy::fullLoadMode != 0) {
+        if constexpr (DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE) {
             kBL1_ = kBL1;
             kAL1_ = kBL1_;
             kL1_ = kBL1;
@@ -157,6 +159,15 @@ public:
             uint64_t kAlign = Cmct::Gemm::Align(k_, transA ? BLOCK_CUBE : C0_SIZE);
             aL1OneBuffer_ = mAlign * kAlign;
             bL1OneBuffer_ = baseN_ * kL1_;
+            kL1Iter_ = CeilDiv(k_, kL1_);
+        } else if constexpr (DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE) {
+            kAL1_ = kAL1;
+            kBL1_ = kAL1_;
+            kL1_ = kAL1;
+            uint64_t nAlign = Cmct::Gemm::Align(baseN_, transB ? BLOCK_CUBE : C0_SIZE);
+            uint64_t kAlign = Cmct::Gemm::Align(k_, transB ? C0_SIZE : BLOCK_CUBE);
+            bL1OneBuffer_ = nAlign * kAlign;
+            aL1OneBuffer_ = baseM_ * kL1_;
             kL1Iter_ = CeilDiv(k_, kL1_);
         } else {
             if (l1BufferNum == AB_L1_TWO_BUFFER) {
@@ -238,8 +249,6 @@ private:
     {
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
              for (uint16_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
-                 // 2 buffer: L1 space is : A0|B0|Scale0|bias0|...|A1|B1|Scale1|bias1|...
-                 // 4 buffer: L1 space is : A0A2|B0B2|Scale0|bias0|...|A1A3|B1B3|Scale1|bias1|...
                  uint64_t l1Offset = (AscendC::TOTAL_L1_SIZE >> 1) * (bufferId & 1);
                  l1BufferAOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (bufferId >> 1);
                  l1BufferBOffset_[bufferId] =
@@ -249,12 +258,10 @@ private:
                  l1BufferX2ScaleOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
                  l1BufferBiasOffset_[bufferId] = l1BufferX2ScaleOffset_[bufferId] + x2ScaleL1OneBuffer_;
              }
-         } else {
+         } else if constexpr (DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE) {
              uint64_t mAlign = Cmct::Gemm::Align(baseM_, transA ? C0_SIZE : BLOCK_CUBE);
              uint64_t kAlign = Cmct::Gemm::Align(k_, transA ? BLOCK_CUBE : C0_SIZE);
              aL1OneBuffer_ = mAlign * kAlign;
-             // 2 buffer: L1 space is : B0|Scale0|bias0|A|...|B1|Scale1|bias1|
-             // 4 buffer: L1 space is : B0B2|Scale0|bias0|A|...|B1B3|Scale1|bias1|...
              l1BufferAOffset_[0] = bL1OneBuffer_ * (l1BufNum_ >> 1) + x2ScaleL1OneBuffer_ + biasL1OneBuffer_;
              uint64_t b1Offset = l1BufferAOffset_[0] + aL1OneBuffer_ >= (AscendC::TOTAL_L1_SIZE >> 1)
                                  ? l1BufferAOffset_[0] + aL1OneBuffer_ : (AscendC::TOTAL_L1_SIZE >> 1);
@@ -263,6 +270,20 @@ private:
              }
              for (uint16_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
                  l1BufferX2ScaleOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+                 l1BufferBiasOffset_[bufferId] = l1BufferX2ScaleOffset_[bufferId] + x2ScaleL1OneBuffer_;
+             }
+         } else if constexpr (DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE) {
+             uint64_t nAlign = Cmct::Gemm::Align(baseN_, transB ? BLOCK_CUBE : C0_SIZE);
+             uint64_t kAlign = Cmct::Gemm::Align(k_, transB ? C0_SIZE : BLOCK_CUBE);
+             bL1OneBuffer_ = nAlign * kAlign;
+             l1BufferBOffset_[0] = aL1OneBuffer_ * (l1BufNum_ >> 1) + x2ScaleL1OneBuffer_ + biasL1OneBuffer_;
+             uint64_t a1Offset = l1BufferBOffset_[0] + bL1OneBuffer_ >= (AscendC::TOTAL_L1_SIZE >> 1)
+                                 ? l1BufferBOffset_[0] + bL1OneBuffer_ : (AscendC::TOTAL_L1_SIZE >> 1);
+             for (uint16_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
+                 l1BufferAOffset_[bufferId] = a1Offset * (bufferId & 1) + aL1OneBuffer_ * (bufferId >> 1);
+             }
+             for (uint16_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
+                 l1BufferX2ScaleOffset_[bufferId] = l1BufferAOffset_[bufferId] + aL1OneBuffer_ * (l1BufNum_ >> 1);
                  l1BufferBiasOffset_[bufferId] = l1BufferX2ScaleOffset_[bufferId] + x2ScaleL1OneBuffer_;
              }
          }
@@ -286,11 +307,11 @@ private:
         AscendC::DataCopy(aL1Local_[offsetAL1], aGlobal[offsetA], nd2nzParams);
     }
 
-    __aicore__ inline void CopyAInL1(AscendC::GlobalTensor<AType> aGlobal, uint64_t curML1, uint64_t curKL1,
+__aicore__ inline void CopyAInL1(AscendC::GlobalTensor<AType> aGlobal, uint64_t curML1, uint64_t curKL1,
                                      uint64_t l1Iter, uint16_t l1BufId)
     {
         uint64_t offsetA = transA ? l1Iter * kAL1_ * m_ : l1Iter * kAL1_;
-        if constexpr (DispatchPolicy::fullLoadMode == 0) {
+        if constexpr (DispatchPolicy::fullLoadMode == 0 || DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE) {
             uint64_t offsetAL1 = l1BufferAOffset_[l1BufId];
             DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
         } else {
@@ -303,22 +324,43 @@ private:
     }
 
     __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, uint64_t curNL1, uint64_t curKL1,
-                                     uint64_t l1Iter, uint16_t l1BufId)
+                                      uint64_t l1Iter, uint16_t l1BufId)
     {
         uint64_t offsetB = transB ? l1Iter * kBL1_ : l1Iter * kBL1_ * n_;
-        AscendC::Nd2NzParams nd2nzParams;
-        nd2nzParams.ndNum = 1;
-        uint64_t nDim = transB ? curNL1 : curKL1;
-        uint64_t dDim = transB ? curKL1 : curNL1;
+        if constexpr (DispatchPolicy::fullLoadMode == 0 || DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE) {
+            AscendC::Nd2NzParams nd2nzParams;
+            nd2nzParams.ndNum = 1;
+            uint64_t nDim = transB ? curNL1 : curKL1;
+            uint64_t dDim = transB ? curKL1 : curNL1;
 
-        nd2nzParams.nValue = nDim;
-        nd2nzParams.dValue = dDim;
-        nd2nzParams.srcNdMatrixStride = 1;
-        nd2nzParams.srcDValue = transB ? k_ : n_;
-        nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilAlign(transB ? curNL1 : curKL1, BLOCK_CUBE);
-        nd2nzParams.dstNzNStride = 1;
-        nd2nzParams.dstNzMatrixStride = 1;
-        AscendC::DataCopy(bL1Local_[l1BufferBOffset_[l1BufId]], bGlobal[offsetB], nd2nzParams);
+            nd2nzParams.nValue = nDim;
+            nd2nzParams.dValue = dDim;
+            nd2nzParams.srcNdMatrixStride = 1;
+            nd2nzParams.srcDValue = transB ? k_ : n_;
+            nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilAlign(transB ? curNL1 : curKL1, BLOCK_CUBE);
+            nd2nzParams.dstNzNStride = 1;
+            nd2nzParams.dstNzMatrixStride = 1;
+            AscendC::DataCopy(bL1Local_[l1BufferBOffset_[l1BufId]], bGlobal[offsetB], nd2nzParams);
+        } else {
+            if (abL1LoopCnt_ < kL1Iter_) {
+                uint64_t nAlign = Cmct::Gemm::Align(curNL1, transB ? BLOCK_CUBE : C0_SIZE);
+                uint64_t kAlign = Cmct::Gemm::Align(k_, transB ? C0_SIZE : BLOCK_CUBE);
+                uint64_t offsetBL1 = l1BufferBOffset_[0] + l1Iter * kL1_ * Cmct::Gemm::CeilAlign(curNL1, transB ? BLOCK_CUBE : C0_SIZE);
+                AscendC::Nd2NzParams nd2nzParams;
+                nd2nzParams.ndNum = 1;
+                uint64_t nDim = transB ? curNL1 : curKL1;
+                uint64_t dDim = transB ? curKL1 : curNL1;
+
+                nd2nzParams.nValue = nDim;
+                nd2nzParams.dValue = dDim;
+                nd2nzParams.srcNdMatrixStride = 1;
+                nd2nzParams.srcDValue = transB ? k_ : n_;
+                nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilAlign(transB ? curNL1 : curKL1, BLOCK_CUBE);
+                nd2nzParams.dstNzNStride = 1;
+                nd2nzParams.dstNzMatrixStride = 1;
+                AscendC::DataCopy(bL1Local_[offsetBL1], bGlobal[offsetB], nd2nzParams);
+            }
+        }
     }
 
     __aicore__ inline void CopyBiasInL1(const AscendC::GlobalTensor<BiasType> &biasGlobal,
@@ -466,7 +508,7 @@ private:
     {
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, baseK_);
         uint64_t offsetAL1 = 0;
-        if constexpr (DispatchPolicy::fullLoadMode == 0) {
+        if constexpr (DispatchPolicy::fullLoadMode == 0 || DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE) {
             uint64_t kBL1Multiple = kAL1_ >= kBL1_ ? (l1Iter % (kAL1_ / kBL1_)) * kBL1_ *
                                                          (transA ? C0_SIZE : Cmct::Gemm::CeilAlign(curML1, BLOCK_CUBE))
                                                    : 0;
@@ -476,11 +518,14 @@ private:
                 l1BufferAOffset_[0] + l1Iter * kL1_ * Cmct::Gemm::CeilAlign(curML1, transA ? C0_SIZE : BLOCK_CUBE);
         }
         uint64_t offsetBL1 = l1BufferBOffset_[bL1BufId];
-        if constexpr (DispatchPolicy::fullLoadMode == 0) {
+        if constexpr (DispatchPolicy::fullLoadMode == 0 || DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE) {
             uint64_t kAL1Multiple = kBL1_ >= kAL1_ ? (l1Iter % (kBL1_ / kAL1_)) * kAL1_ *
                                                          (transB ? Cmct::Gemm::CeilAlign(curNL1, BLOCK_CUBE) : C0_SIZE)
                                                    : 0;
             offsetBL1 += kAL1Multiple;
+        } else {
+            offsetBL1 =
+                l1BufferBOffset_[0] + l1Iter * kL1_ * Cmct::Gemm::CeilAlign(curNL1, transB ? BLOCK_CUBE : C0_SIZE);
         }
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;

@@ -29,6 +29,9 @@ constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
+constexpr uint64_t CACHE_LINE_512B = 512UL;
+constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64 * 1024UL;
+constexpr uint64_t MAX_STEPK_WITH_BL1_FULL = 8UL;
 
 uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 {
@@ -50,12 +53,17 @@ L1TilingDataCalculator::L1TilingDataCalculator(
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
 {
     l1TilingData_ = L1TilingData();
+    currentMode_ = mode;
     if (!ValidateInput() || !InitLeftL1Size()) {
         return false;
     }
     switch (mode) {
         case L1TilingMode::A_L1_FULL_LOAD:
             return ComputeL1TilingAL1FullLoad();
+        case L1TilingMode::B_L1_FULL_LOAD:
+            return ComputeL1TilingBL1FullLoad();
+        case L1TilingMode::MMAD_S8S4:
+            return ComputeL1TilingMmadS8S4();
         case L1TilingMode::DEFAULT:
         default:
             return ComputeL1TilingDefault();
@@ -206,6 +214,9 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
         l1TilingData_.stepKb_ =
             l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ : l1TilingData_.depthKb_ / DB_SIZE;
     }
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, baseK_);
+    PostCacheLinePass(maxStepK);
+    l1TilingData_.depthKb_ = l1TilingData_.stepKb_ * DB_SIZE;
     return true;
 }
 
@@ -420,6 +431,253 @@ uint64_t L1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) con
         }
     }
     return scaleFactorB;
+}
+
+bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
+{
+    l1TilingData_.stepKb_ = ops::CeilDiv(inputParams_.kSize, baseK_);
+    l1TilingData_.depthKb_ = l1TilingData_.stepKb_;
+
+    uint64_t singleCoreBSize = GetSizeWithDataType(baseN_ * inputParams_.kSize, inputParams_.bDtype);
+    uint64_t alignedSingleCoreBSize = ops::CeilAlign(singleCoreBSize, L1_ALIGN_SIZE);
+    OP_TILING_CHECK(
+        leftL1Size_ < alignedSingleCoreBSize,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreBSize(%lu).", leftL1Size_,
+            alignedSingleCoreBSize),
+        return false);
+    uint64_t leftL1SizeAfterFullB = leftL1Size_ - alignedSingleCoreBSize;
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    if (inputParams_.isMxPerGroup) {
+        uint64_t singleCoreScaleBSize = GetSizeWithDataType(
+            std::min(inputParams_.nSize, baseN_) *
+                ops::CeilAlign(ops::CeilDiv(inputParams_.kSize, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
+            inputParams_.perTokenScaleDtype);
+        uint64_t alignedSingleCoreScaleBSize = ops::CeilAlign(singleCoreScaleBSize, L1_ALIGN_SIZE);
+        l1TilingData_.scaleFactorB_ = 1UL;
+        OP_TILING_CHECK(
+            leftL1SizeAfterFullB < alignedSingleCoreScaleBSize,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "Subtraction underflow: leftL1SizeAfterFullB(%lu) - alignedSingleCoreScaleBSize(%lu).",
+                leftL1SizeAfterFullB, alignedSingleCoreScaleBSize),
+            return false);
+        leftL1SizeAfterFullB -= alignedSingleCoreScaleBSize;
+        l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
+        l1TilingData_.stepKa_ =
+            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
+        uint64_t alignedASize = ops::CeilAlign(l1TilingData_.depthKa_ * baseASize, L1_ALIGN_SIZE);
+        OP_TILING_CHECK(
+            leftL1SizeAfterFullB < alignedASize,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName, "Subtraction underflow: leftL1SizeAfterFullB(%lu) - alignedASize(%lu).",
+                leftL1SizeAfterFullB, alignedASize),
+            return false);
+        l1TilingData_.scaleFactorA_ = GetScaleFactorBAfullLoad(leftL1SizeAfterFullB - alignedASize);
+    } else {
+        l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
+        l1TilingData_.stepKa_ =
+            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
+    }
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, baseK_);
+    PostCacheLinePass(maxStepK);
+    l1TilingData_.depthKa_ = l1TilingData_.stepKa_ * DB_SIZE;
+    return true;
+}
+
+uint64_t L1TilingDataCalculator::GetDepthA1BfullLoad(uint64_t leftSize) const
+{
+    uint64_t stepKaBase = 1UL;
+    if (inputParams_.transA) {
+        uint64_t singleBaseKSize = GetSizeWithDataType(baseK_, inputParams_.aDtype);
+        if (singleBaseKSize != 0UL && singleBaseKSize < L2_ALIGN_SIZE) {
+            stepKaBase = ops::CeilDiv(L2_ALIGN_SIZE, singleBaseKSize);
+        }
+    }
+
+    uint64_t scaleABaseK =
+        inputParams_.isMxPerGroup ? ops::CeilAlign(ops::CeilDiv(baseK_, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE) : 0UL;
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * (baseK_ + scaleABaseK) * stepKaBase, inputParams_.aDtype);
+    if (baseASize == 0UL) {
+        return DB_SIZE;
+    }
+    uint64_t stepKaBaseScale = 1UL;
+    if (leftSize >= MTE2_MIN_LOAD_SIZE * DB_SIZE) {
+        stepKaBaseScale = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, baseASize);
+    } else {
+        stepKaBaseScale = ops::CeilDiv(leftSize / DB_SIZE, baseASize);
+    }
+    stepKaBase *= stepKaBaseScale;
+
+    uint64_t refinedStepKa = 2UL;
+    if (stepKaBase == 1UL && inputParams_.kSize > baseK_ && leftSize > baseASize * refinedStepKa) {
+        stepKaBase = refinedStepKa;
+    }
+    return stepKaBase * DB_SIZE;
+}
+
+bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4()
+{
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, baseK_);
+    l1TilingData_.stepKa_ = 1UL;
+    l1TilingData_.stepKb_ = 1UL;
+    l1TilingData_.depthKa_ = 1UL;
+    l1TilingData_.depthKb_ = 1UL;
+    if (maxStepK <= 1UL) {
+        return true;
+    }
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+    if (baseASize == 0UL || baseBSize == 0UL) {
+        return false;
+    }
+    uint64_t tempStepKa = ops::CeilDiv(leftL1Size_ / NUM_HALF, baseASize);
+    uint64_t tempStepKb = ops::CeilDiv(leftL1Size_ / NUM_HALF, baseBSize);
+    tempStepKa = std::min(tempStepKa, maxStepK);
+    tempStepKb = std::min(tempStepKb, maxStepK);
+
+    constexpr uint64_t MIN_CARRY_DATA_SIZE = 32 * 1024UL;
+    uint64_t carryStepKa = ops::CeilDiv(MIN_CARRY_DATA_SIZE, baseASize);
+    uint64_t carryStepKb = ops::CeilDiv(MIN_CARRY_DATA_SIZE, baseBSize);
+    carryStepKa = std::min(carryStepKa, maxStepK);
+    carryStepKb = std::min(carryStepKb, maxStepK);
+
+    uint64_t carryASize = carryStepKa * baseASize * DB_SIZE;
+    uint64_t carryBSize = carryStepKb * baseBSize * DB_SIZE;
+    if (leftL1Size_ >= carryASize + carryBSize) {
+        tempStepKa = carryStepKa;
+        tempStepKb = carryStepKb;
+    } else if (leftL1Size_ >= carryASize) {
+        tempStepKa = carryStepKa;
+        tempStepKb = ops::CeilDiv(leftL1Size_ - carryASize, baseBSize * DB_SIZE);
+        tempStepKb = std::min(tempStepKb, maxStepK);
+    } else if (leftL1Size_ >= carryBSize) {
+        tempStepKb = carryStepKb;
+        tempStepKa = ops::CeilDiv(leftL1Size_ - carryBSize, baseASize * DB_SIZE);
+        tempStepKa = std::min(tempStepKa, maxStepK);
+    }
+
+    if (tempStepKa > tempStepKb && tempStepKa % tempStepKb == 0UL) {
+        uint64_t bestStepKb = tempStepKa;
+        for (; bestStepKb >= tempStepKb; --bestStepKb) {
+            if (tempStepKa % bestStepKb == 0UL && leftL1Size_ >= tempStepKa * baseASize * DB_SIZE + bestStepKb * baseBSize * DB_SIZE) {
+                break;
+            }
+        }
+        tempStepKb = bestStepKb;
+    } else if (tempStepKb > tempStepKa && tempStepKb % tempStepKa == 0UL) {
+        uint64_t bestStepKa = tempStepKb;
+        for (; bestStepKa >= tempStepKa; --bestStepKa) {
+            if (tempStepKb % bestStepKa == 0UL && leftL1Size_ >= bestStepKa * baseASize * DB_SIZE + tempStepKb * baseBSize * DB_SIZE) {
+                break;
+            }
+        }
+        tempStepKa = bestStepKa;
+    }
+
+    uint64_t biggerStepK = std::max(tempStepKa, tempStepKb);
+    if (leftL1Size_ >= biggerStepK * baseASize * DB_SIZE + biggerStepK * baseBSize * DB_SIZE) {
+        tempStepKa = biggerStepK;
+        tempStepKb = biggerStepK;
+    }
+
+    l1TilingData_.stepKa_ = static_cast<uint64_t>(tempStepKa);
+    l1TilingData_.stepKb_ = static_cast<uint64_t>(tempStepKb);
+
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, baseK_);
+    PostCacheLinePass(maxStepK);
+
+    l1TilingData_.depthKa_ = l1TilingData_.stepKa_ * DB_SIZE;
+    l1TilingData_.depthKb_ = l1TilingData_.stepKb_ * DB_SIZE;
+    return true;
+}
+
+bool L1TilingDataCalculator::CheckL1Size(uint64_t tempStepKa, uint64_t tempStepKb) const
+{
+    uint64_t singleCoreASize =
+        tempStepKa * GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) * DB_SIZE;
+    uint64_t singleCoreBSize =
+        tempStepKb * GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype) * DB_SIZE;
+
+    if (currentMode_ == L1TilingMode::A_L1_FULL_LOAD) {
+        uint64_t fullLoadASize = GetSizeWithDataType(baseM_ * inputParams_.kSize, inputParams_.aDtype);
+        singleCoreASize = ops::CeilAlign(fullLoadASize, L1_ALIGN_SIZE);
+    } else if (currentMode_ == L1TilingMode::B_L1_FULL_LOAD) {
+        uint64_t fullLoadBSize = GetSizeWithDataType(baseN_ * inputParams_.kSize, inputParams_.bDtype);
+        singleCoreBSize = ops::CeilAlign(fullLoadBSize, L1_ALIGN_SIZE);
+    }
+    return leftL1Size_ >= singleCoreASize + singleCoreBSize;
+}
+
+void L1TilingDataCalculator::L1FullLoadCacheLinePass(
+    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine, uint64_t maxStepK)
+{
+    constexpr uint64_t maxStepKWithSmallCase = 4UL * DB_SIZE;
+    if (maxStepK < maxStepKWithSmallCase) {
+        return;
+    }
+    bool isEnableA = CACHE_LINE_512B % aCacheLine == 0UL;
+    bool isEnableB = CACHE_LINE_512B % bCacheLine == 0UL;
+    if (currentMode_ == L1TilingMode::A_L1_FULL_LOAD) {
+        if (inputParams_.transB && isEnableB && (baseN_ * bCacheLine <= FULL_LOAD_DATA_SIZE_64K)) {
+            tempStepKb *= (CACHE_LINE_512B / bCacheLine);
+        }
+    } else if (currentMode_ == L1TilingMode::B_L1_FULL_LOAD) {
+        if (maxStepK < MAX_STEPK_WITH_BL1_FULL) {
+            return;
+        }
+        if (!inputParams_.transA && isEnableA && (baseM_ * aCacheLine <= FULL_LOAD_DATA_SIZE_64K)) {
+            tempStepKa *= (CACHE_LINE_512B / aCacheLine);
+        }
+    }
+}
+
+void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(
+    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
+{
+    bool isEnableA = CACHE_LINE_512B % aCacheLine == 0UL;
+    bool isEnableB = CACHE_LINE_512B % bCacheLine == 0UL;
+    uint64_t aDataSize =
+        GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) * tempStepKa;
+    uint64_t bDataSize =
+        GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype) * tempStepKb;
+    uint64_t factor = 1UL;
+    if (inputParams_.transA && inputParams_.transB) {
+        factor = isEnableB ? CACHE_LINE_512B / bCacheLine : 1UL;
+    } else if (!inputParams_.transA && !inputParams_.transB) {
+        factor = isEnableA ? CACHE_LINE_512B / aCacheLine : 1UL;
+    } else {
+        if (aDataSize > bDataSize && aCacheLine > bCacheLine && isEnableA) {
+            factor = CACHE_LINE_512B / aCacheLine;
+        } else if (aDataSize < bDataSize && aCacheLine < bCacheLine && isEnableB) {
+            factor = CACHE_LINE_512B / bCacheLine;
+        }
+    }
+    tempStepKa *= factor;
+    tempStepKb *= factor;
+}
+
+void L1TilingDataCalculator::PostCacheLinePass(uint64_t maxStepK)
+{
+    if (inputParams_.transA && !inputParams_.transB) {
+        return;
+    }
+    uint64_t tempStepKa = l1TilingData_.stepKa_;
+    uint64_t tempStepKb = l1TilingData_.stepKb_;
+    uint64_t aCacheLine = GetSizeWithDataType(baseK_, inputParams_.aDtype) * tempStepKa;
+    uint64_t bCacheLine = GetSizeWithDataType(baseK_, inputParams_.bDtype) * tempStepKb;
+
+    if (currentMode_ == L1TilingMode::A_L1_FULL_LOAD || currentMode_ == L1TilingMode::B_L1_FULL_LOAD) {
+        L1FullLoadCacheLinePass(tempStepKa, tempStepKb, aCacheLine, bCacheLine, maxStepK);
+    } else {
+        NONL1FullLoadCacheLinePass(tempStepKa, tempStepKb, aCacheLine, bCacheLine);
+    }
+
+    if (!CheckL1Size(tempStepKa, tempStepKb) || tempStepKa > maxStepK || tempStepKb > maxStepK) {
+        return;
+    }
+    l1TilingData_.stepKa_ = tempStepKa;
+    l1TilingData_.stepKb_ = tempStepKb;
 }
 
 } // namespace optiling

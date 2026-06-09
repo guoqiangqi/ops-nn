@@ -32,6 +32,7 @@ private:
     void Reset();
     void CalculateNBufferNum4Cube();
     void UpdateAFullLoadStatus();
+    void UpdateBFullLoadStatus();
 
 protected:
     bool IsCapable() override;

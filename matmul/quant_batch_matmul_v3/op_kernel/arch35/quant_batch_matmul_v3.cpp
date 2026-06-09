@@ -479,6 +479,65 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 }
             }
 #endif
+#if CUBE_TEMPLATE_ND && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0; non-full-load
+                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
+                        0);
+                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, 0);
+                }
+            }
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1; A full-load
+                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
+                        Cmct::Gemm::A_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
+                }
+            }
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI) { // Kernel Type = 8; B full-load
+                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
+                        Cmct::Gemm::B_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::B_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::B_FULL_LOAD_MODE);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::B_FULL_LOAD_MODE);
+                }
+            }
+#endif
 #else
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     #if IS_BLAZE

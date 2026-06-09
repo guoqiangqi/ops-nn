@@ -26,14 +26,9 @@
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
-constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint32_t NUM_HALF = 2;
-constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32 * 1024UL;
-constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64 * 1024UL;
-constexpr uint64_t CACHE_LINE_512B = 512UL;
-constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
 
 const std::vector<int32_t> supportedNpuArch = {
     static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_RESV)};
@@ -145,23 +140,24 @@ bool AdaptiveSlidingWindowCubeTiling::CalL1TilingMmadS8S4()
     if (!IsCalL1TilingDepth4MmadS8S4()) {
         return CalL1Tiling3510();
     }
-    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
-    uint64_t scaleDtypeSize = ge::GetSizeByDataType(inputParams_.scaleDtype);
-    if (inputParams_.cDtype == ge::DT_INT32) {
-        scaleDtypeSize = 0;
+    L1TilingMode mode = L1TilingMode::DEFAULT;
+    if (isAFullLoad_) {
+        mode = L1TilingMode::A_L1_FULL_LOAD;
+    } else if (isBFullLoad_) {
+        mode = L1TilingMode::B_L1_FULL_LOAD;
+    } else {
+        mode = L1TilingMode::MMAD_S8S4;
     }
-    uint64_t singleCoreBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0UL;
-    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
-    OP_TILING_CHECK(
-        aicoreParams_.l1Size < singleCoreBiasSize ||
-            aicoreParams_.l1Size - singleCoreBiasSize < singleCoreScaleSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "L1 size is insufficient after reserving bias and scale. L1Size: %lu, BiasSize: %lu, ScaleSize: %lu.",
-            aicoreParams_.l1Size, singleCoreBiasSize, singleCoreScaleSize),
-        return false);
-    uint64_t leftL1Size = aicoreParams_.l1Size - singleCoreBiasSize - singleCoreScaleSize;
-    CalL1TilingDepth4MmadS8S4(leftL1Size);
+    L1TilingDataCalculator l1Calculator(
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    if (!l1Calculator.Compute(mode)) {
+        return false;
+    }
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
+    basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
+    basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
+    basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
     return true;
 }
 
@@ -335,225 +331,6 @@ void AdaptiveSlidingWindowCubeTiling::CalcTailBasicBlock4MmadS8S4()
     }
     adaptiveWin_.mTailTile = mTile;
     adaptiveWin_.nTailTile = nTile;
-}
-
-bool AdaptiveSlidingWindowCubeTiling::CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const
-{
-    uint64_t singleCoreASize =
-        tempStepKa *
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseK, inputParams_.aDtype) *
-        DB_SIZE;
-    uint64_t singleCoreBSize =
-        tempStepKb *
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype) *
-        DB_SIZE;
-
-    if (isAFullLoad_) {
-        singleCoreASize = singleCoreASizeWithFullLoad_;
-    } else if (isBFullLoad_) {
-        singleCoreBSize = singleCoreBSizeWithFullLoad_;
-    }
-    return leftL1Size >= singleCoreASize + singleCoreBSize;
-}
-
-void AdaptiveSlidingWindowCubeTiling::AdjustStepK(
-    uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb, bool isStepKa) const
-{
-    uint64_t oneBaseADataSize =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseK, inputParams_.aDtype) *
-        DB_SIZE;
-    uint64_t oneBaseBDataSize =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype) *
-        DB_SIZE;
-    if (isStepKa) {
-        uint64_t singleCoreBSize = tempStepKb * oneBaseBDataSize;
-        if (isBFullLoad_) {
-            singleCoreBSize = singleCoreBSizeWithFullLoad_;
-        }
-        if (leftL1Size < singleCoreBSize + oneBaseADataSize) {
-            return;
-        }
-        tempStepKa = (leftL1Size - singleCoreBSize) / oneBaseADataSize;
-    } else {
-        uint64_t singleCoreASize = tempStepKa * oneBaseADataSize;
-        if (isAFullLoad_) {
-            singleCoreASize = singleCoreASizeWithFullLoad_;
-        }
-        if (leftL1Size < singleCoreASize + oneBaseBDataSize) {
-            return;
-        }
-        tempStepKb = (leftL1Size - singleCoreASize) / oneBaseBDataSize;
-    }
-}
-
-void AdaptiveSlidingWindowCubeTiling::CarryDataSizePass(uint64_t leftL1Size, uint64_t maxStepK)
-{
-    uint64_t tempStepKa = static_cast<uint64_t>(basicTiling_.stepKa);
-    uint64_t tempStepKb = static_cast<uint64_t>(basicTiling_.stepKb);
-    if (!isAFullLoad_) {
-        tempStepKa = ops::CeilDiv(
-            MIN_CARRY_DATA_SIZE_32K,
-            GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseK, inputParams_.aDtype));
-        tempStepKa = std::min(tempStepKa, maxStepK);
-        if (!CheckL1Size(leftL1Size, tempStepKa, tempStepKb)) {
-            AdjustStepK(leftL1Size, tempStepKa, tempStepKb, true);
-        }
-    }
-    if (!isBFullLoad_) {
-        tempStepKb = ops::CeilDiv(
-            MIN_CARRY_DATA_SIZE_32K,
-            GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype));
-        tempStepKb = std::min(tempStepKb, maxStepK);
-        if (!CheckL1Size(leftL1Size, tempStepKa, tempStepKb)) {
-            AdjustStepK(leftL1Size, tempStepKa, tempStepKb, false);
-        }
-    }
-
-    if (tempStepKa < static_cast<uint64_t>(basicTiling_.stepKa) ||
-        tempStepKb < static_cast<uint64_t>(basicTiling_.stepKb)) {
-        return;
-    }
-    basicTiling_.stepKa = static_cast<uint32_t>(tempStepKa);
-    basicTiling_.stepKb = static_cast<uint32_t>(tempStepKb);
-    OP_LOGD(inputParams_.opName, "CarryDataSizePass: stepKa stepKb %u %u", basicTiling_.stepKa, basicTiling_.stepKb);
-}
-
-void AdaptiveSlidingWindowCubeTiling::BalanceStepKPass(uint64_t leftL1Size)
-{
-    if (isAFullLoad_ || isBFullLoad_) {
-        return;
-    }
-    if (basicTiling_.stepKa == basicTiling_.stepKb) {
-        return;
-    }
-    uint64_t biggerStepK = static_cast<uint64_t>(std::max(basicTiling_.stepKa, basicTiling_.stepKb));
-    if (CheckL1Size(leftL1Size, biggerStepK, biggerStepK)) {
-        basicTiling_.stepKa = biggerStepK;
-        basicTiling_.stepKb = biggerStepK;
-        return;
-    }
-
-    uint64_t tempStepKa = static_cast<uint64_t>(basicTiling_.stepKa);
-    uint64_t tempStepKb = static_cast<uint64_t>(basicTiling_.stepKb);
-    if (tempStepKa > tempStepKb && tempStepKa % tempStepKb == 0UL) {
-        uint64_t bestStepKb = tempStepKa;
-        for (; bestStepKb >= tempStepKb; --bestStepKb) {
-            if (tempStepKa % bestStepKb == 0UL && CheckL1Size(leftL1Size, tempStepKa, bestStepKb)) {
-                break;
-            }
-        }
-        tempStepKb = bestStepKb;
-    } else if (tempStepKb > tempStepKa && tempStepKb % tempStepKa == 0UL) {
-        uint64_t bestStepKa = tempStepKb;
-        for (; bestStepKa >= tempStepKa; --bestStepKa) {
-            if (tempStepKb % bestStepKa == 0UL && CheckL1Size(leftL1Size, bestStepKa, tempStepKb)) {
-                break;
-            }
-        }
-        tempStepKa = bestStepKa;
-    } else {
-        return;
-    }
-    basicTiling_.stepKa = static_cast<uint32_t>(tempStepKa);
-    basicTiling_.stepKb = static_cast<uint32_t>(tempStepKb);
-    OP_LOGD(inputParams_.opName, "BalanceStepKPass: stepKa stepKb %u %u", basicTiling_.stepKa, basicTiling_.stepKb);
-}
-
-void AdaptiveSlidingWindowCubeTiling::L1FullLoadCacheLinePass(
-    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
-{
-    uint32_t maxStepKWithSmallCase = 4U * DB_SIZE;
-    if (ops::CeilDiv(basicTiling_.singleCoreK, basicTiling_.baseK) < maxStepKWithSmallCase) {
-        return;
-    }
-    bool isEnableA = CACHE_LINE_512B % aCacheLine == 0;
-    bool isEnableB = CACHE_LINE_512B % bCacheLine == 0;
-    if (isAFullLoad_) {
-        if (inputParams_.transB && isEnableB && (basicTiling_.baseN * bCacheLine <= FULL_LOAD_DATA_SIZE_64K)) {
-            tempStepKb *= (CACHE_LINE_512B / bCacheLine);
-        }
-    } else {
-        if (ops::CeilDiv(basicTiling_.singleCoreK, basicTiling_.baseK) < MAX_STEPK_With_BL1_FULL) {
-            return;
-        }
-        if (!inputParams_.transA && isEnableA && (basicTiling_.baseM * aCacheLine <= FULL_LOAD_DATA_SIZE_64K)) {
-            tempStepKa *= (CACHE_LINE_512B / aCacheLine);
-        }
-    }
-}
-
-void AdaptiveSlidingWindowCubeTiling::NONL1FullLoadCacheLinePass(
-    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
-{
-    bool isEnableA = CACHE_LINE_512B % aCacheLine == 0;
-    bool isEnableB = CACHE_LINE_512B % bCacheLine == 0;
-    uint64_t aDataSize =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseK, inputParams_.aDtype) *
-        tempStepKa;
-    uint64_t bDataSize =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype) *
-        tempStepKb;
-    uint64_t factor = 1UL;
-    if (inputParams_.transA && inputParams_.transB) {
-        factor = isEnableB ? CACHE_LINE_512B / bCacheLine : 1UL;
-    } else if (!inputParams_.transA && !inputParams_.transB) {
-        factor = isEnableA ? CACHE_LINE_512B / aCacheLine : 1UL;
-    } else {
-        if (aDataSize > bDataSize && aCacheLine > bCacheLine && isEnableA) {
-            factor = CACHE_LINE_512B / aCacheLine;
-        } else if (aDataSize < bDataSize && aCacheLine < bCacheLine && isEnableB) {
-            factor = CACHE_LINE_512B / bCacheLine;
-        }
-    }
-    tempStepKa *= factor;
-    tempStepKb *= factor;
-}
-
-void AdaptiveSlidingWindowCubeTiling::PostCacheLinePass(uint64_t leftL1Size, uint64_t maxStepK)
-{
-    if (inputParams_.transA && !inputParams_.transB) {
-        return;
-    }
-    uint64_t tempStepKa = static_cast<uint64_t>(basicTiling_.stepKa);
-    uint64_t tempStepKb = static_cast<uint64_t>(basicTiling_.stepKb);
-    uint64_t aCacheLine =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseK), inputParams_.aDtype) * tempStepKa;
-    uint64_t bCacheLine =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseK), inputParams_.bDtype) * tempStepKb;
-
-    if (isAFullLoad_ || isBFullLoad_) {
-        L1FullLoadCacheLinePass(tempStepKa, tempStepKb, aCacheLine, bCacheLine);
-    } else {
-        NONL1FullLoadCacheLinePass(tempStepKa, tempStepKb, aCacheLine, bCacheLine);
-    }
-
-    if (!CheckL1Size(leftL1Size, tempStepKa, tempStepKb) || tempStepKa > maxStepK || tempStepKb > maxStepK) {
-        return;
-    }
-    basicTiling_.stepKa = static_cast<uint32_t>(tempStepKa);
-    basicTiling_.stepKb = static_cast<uint32_t>(tempStepKb);
-    OP_LOGD(inputParams_.opName, "PostCacheLinePass: stepKa stepKb %u %u", basicTiling_.stepKa, basicTiling_.stepKb);
-}
-
-void AdaptiveSlidingWindowCubeTiling::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size)
-{
-    basicTiling_.stepKa = 1U;
-    basicTiling_.stepKb = 1U;
-    basicTiling_.depthA1 = 1U;
-    basicTiling_.depthB1 = 1U;
-    if (isABFullLoad_) {
-        return;
-    }
-
-    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
-    CarryDataSizePass(leftL1Size, maxStepK);
-    BalanceStepKPass(leftL1Size);
-    PostCacheLinePass(leftL1Size, maxStepK);
-
-    basicTiling_.stepKa = isAFullLoad_ ? 1U : basicTiling_.stepKa;
-    basicTiling_.depthA1 = isAFullLoad_ ? basicTiling_.stepKa : basicTiling_.stepKa * DB_SIZE;
-    basicTiling_.stepKb = isBFullLoad_ ? 1U : basicTiling_.stepKb;
-    basicTiling_.depthB1 = isBFullLoad_ ? basicTiling_.stepKb : basicTiling_.stepKb * DB_SIZE;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
