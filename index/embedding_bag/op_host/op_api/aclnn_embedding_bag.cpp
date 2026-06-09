@@ -367,15 +367,22 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
         CHECK_RET(perSampleWeightsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    const aclTensor* indicesCast = nullptr;
+    const aclTensor* offsetsCast = nullptr;
     // indices、offsets类型转换。
-    auto indicesCast = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-    auto offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        indicesCast = indicesContiguous;
+        offsetsCast = offsetsContiguous;
+    }else {
+        indicesCast = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+        offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+    }
     CHECK_RET(indicesCast != nullptr && offsetsCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     static const std::string modeStr[] = {"sum", "mean"};
     static const std::string modeMax = "max";
     auto result = l0op::EmbeddingBag(
-        weightContiguous, indicesCast, offsetsCast, scaleGradByFreq, (mode != 0 && mode != 1) ? modeMax : modeStr[mode],
+        weightContiguous, indicesContiguous, offsetsContiguous, scaleGradByFreq, (mode != 0 && mode != 1) ? modeMax : modeStr[mode],
         sparse, perSampleWeightsContiguous, includeLastOffset, paddingIdx, uniqueExecutor.get());
     CHECK_RET(
         std::get<0>(result) != nullptr && std::get<1>(result) != nullptr && std::get<BAG_SIZE_DIM>(result) != nullptr &&
