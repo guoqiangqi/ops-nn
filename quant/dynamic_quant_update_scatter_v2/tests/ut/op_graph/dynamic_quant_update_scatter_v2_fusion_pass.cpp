@@ -614,3 +614,114 @@ TEST_F(dynamic_quant_update_scatter_v2_test, test_5)
         "DynamicQuantUpdateScatterV2FusionPass", fe::BUILT_IN_GRAPH_PASS, *graph);
     EXPECT_EQ(ret, fe::NOT_CHANGED);
 }
+
+/**
+ * Negative test: x dtype is DT_FLOAT (not FP16/BF16) -> fusion should NOT happen
+ */
+TEST_F(dynamic_quant_update_scatter_v2_test, test_wrong_x_dtype)
+{
+    std::cout << "DynamicQuantUpdateScatterV2FusionPass test_wrong_x_dtype" << std::endl;
+
+    std::vector<int64_t> dims_x{192, 1, 128};
+    std::vector<int64_t> dims_indices{192};
+    std::vector<int64_t> dims_input0{192, 1024, 1, 16};
+    std::vector<int64_t> dims_input1{192, 1024};
+    std::vector<int64_t> dims_input2{192, 1024};
+    Shape shape_x(dims_x);
+    Shape shape_indices(dims_indices);
+    Shape shape_input0(dims_input0);
+    Shape shape_input1(dims_input1);
+    Shape shape_input2(dims_input2);
+
+    dlog_setlevel(-1, 0, 0);
+    auto graph_builder = es::EsGraphBuilder("test_wrong_x_dtype");
+    auto x = graph_builder.CreateInput(0, "x1", DT_FLOAT, FORMAT_ND, shape_x.GetDims());
+    auto indices = graph_builder.CreateInput(1, "indices", DT_INT32, FORMAT_ND, shape_x.GetDims());
+    auto input0 = graph_builder.CreateInput(2, "input0", DT_INT32, FORMAT_ND, shape_input0.GetDims());
+    auto input1 = graph_builder.CreateInput(3, "input1", DT_FLOAT, FORMAT_ND, shape_input1.GetDims());
+    auto input2 = graph_builder.CreateInput(4, "input2", DT_FLOAT, FORMAT_ND, shape_input2.GetDims());
+
+    auto dynamic_quant_v2 = BuildDynamicQuantV2Node(graph_builder, x);
+    auto reshape0 = BuildReshapeNode(graph_builder, dynamic_quant_v2.y, BuildConstNode(graph_builder));
+    auto bitcast0 = BuildBitcastNode(graph_builder, reshape0, DT_INT32);
+    auto reshape1 = BuildReshapeNode(graph_builder, bitcast0, BuildConstNode(graph_builder));
+    auto scatter0 = BuildScatterNode(graph_builder, input0, indices, reshape1, "update");
+    auto reshape2 = BuildReshapeNode(graph_builder, scatter0, BuildConstNode(graph_builder));
+    auto bitcast1 = BuildBitcastNode(graph_builder, reshape2, DT_INT4);
+    auto reshape3 = BuildReshapeNode(graph_builder, bitcast1, BuildConstNode(graph_builder));
+
+    auto scatter1 = BuildScatterNode(graph_builder, input1, indices, dynamic_quant_v2.scale, "update");
+    auto unsqueeze0 = BuildUnsqueezeNode(graph_builder, scatter1);
+
+    auto neg = BuildNegNode(graph_builder, dynamic_quant_v2.offset);
+    auto scatter2 = BuildScatterNode(graph_builder, input2, indices, neg, "update");
+    auto unsqueeze1 = BuildUnsqueezeNode(graph_builder, scatter2);
+
+    // x - use DT_FLOAT (wrong dtype, should be FP16 or BF16)
+    TensorDesc dynamicquantv2_input_0_desc;
+    dynamic_quant_v2.y.GetProducer()->GetInputDesc(0, dynamicquantv2_input_0_desc);
+    dynamicquantv2_input_0_desc.SetDataType(DT_FLOAT);
+    dynamicquantv2_input_0_desc.SetShape(shape_x);
+    dynamic_quant_v2.y.GetProducer()->UpdateInputDesc(0, dynamicquantv2_input_0_desc);
+
+    // indices
+    TensorDesc scatter0_input_1_desc;
+    scatter0.GetProducer()->GetInputDesc(1, scatter0_input_1_desc);
+    scatter0_input_1_desc.SetDataType(DT_INT32);
+    scatter0_input_1_desc.SetShape(shape_indices);
+    scatter0.GetProducer()->UpdateInputDesc(1, scatter0_input_1_desc);
+
+    TensorDesc scatter1_input_1_desc;
+    scatter1.GetProducer()->GetInputDesc(1, scatter1_input_1_desc);
+    scatter1_input_1_desc.SetDataType(DT_INT32);
+    scatter1_input_1_desc.SetShape(shape_indices);
+    scatter1.GetProducer()->UpdateInputDesc(1, scatter1_input_1_desc);
+
+    TensorDesc scatter2_input_1_desc;
+    scatter2.GetProducer()->GetInputDesc(1, scatter2_input_1_desc);
+    scatter2_input_1_desc.SetDataType(DT_INT32);
+    scatter2_input_1_desc.SetShape(shape_indices);
+    scatter2.GetProducer()->UpdateInputDesc(1, scatter2_input_1_desc);
+
+    // input0
+    TensorDesc scatter0_input_0_desc;
+    scatter0.GetProducer()->GetInputDesc(0, scatter0_input_0_desc);
+    scatter0_input_0_desc.SetDataType(DT_INT32);
+    scatter0_input_0_desc.SetShape(shape_input0);
+    scatter0.GetProducer()->UpdateInputDesc(0, scatter0_input_0_desc);
+
+    // input1
+    TensorDesc scatter1_input_0_desc;
+    scatter1.GetProducer()->GetInputDesc(0, scatter1_input_0_desc);
+    scatter1_input_0_desc.SetDataType(DT_FLOAT);
+    scatter1_input_0_desc.SetShape(shape_input1);
+    scatter1.GetProducer()->UpdateInputDesc(0, scatter1_input_0_desc);
+
+    // input2
+    TensorDesc scatter2_input_0_desc;
+    scatter2.GetProducer()->GetInputDesc(0, scatter2_input_0_desc);
+    scatter2_input_0_desc.SetDataType(DT_FLOAT);
+    scatter2_input_0_desc.SetShape(shape_input2);
+    scatter2.GetProducer()->UpdateInputDesc(0, scatter2_input_0_desc);
+
+    std::vector<es::EsTensorHolder> graph_outputs;
+    graph_outputs.emplace_back(std::move(reshape3));
+    graph_outputs.emplace_back(std::move(unsqueeze0));
+    graph_outputs.emplace_back(std::move(unsqueeze1));
+    std::shared_ptr<Graph> graph = graph_builder.Build(graph_outputs);
+    CustomPassContext pass_context;
+
+    ops::DynamicQuantUpdateScatterV2FusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+
+    bool findDynamicQuantUpdateScatterV2 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "DynamicQuantUpdateScatterV2") {
+            findDynamicQuantUpdateScatterV2 = true;
+        }
+    }
+    EXPECT_EQ(findDynamicQuantUpdateScatterV2, false);
+}
