@@ -1062,10 +1062,55 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
-                while (self->template Iterate<sync>(false, hasBias)) {
+                // P1优化：将while(Iterate())状态机改为显式嵌套for循环
+                // 原AdvanceIterIndices为M→N→Din三级进位链，现拆为三层for
+                // for回跳走专用循环硬件，不进分支预测器；状态机每次Tile切换触发3-5次连续mispredict
+                InitFirstIterState<Intf>(self);
+                for (uint32_t dinIdx = 0; dinIdx < self->ctx.singleShapeDin_; dinIdx++) {
+                    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_ + dinIdx;
+                    self->ctx.curDkIdx_ = 0;
+                    if (dinIdx > 0) {
+                        self->ctx.curMIdx_ = 0;
+                        self->ctx.curNIdx_ = 0;
+                        self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+                    }
+                    UpdateL1ComputeInfo<Intf>(self);
+                    if (unlikely(hasBias)) {
+                        Compute<Intf, true>(self);
+                    } else {
+                        Compute<Intf, false>(self);
+                    }
                     self->template VecPreProcess<sync>(output, enAtomic);
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
+
+                    for (uint64_t nIdx = 1; nIdx < self->ctx.nIter_; nIdx++) {
+                        self->ctx.curNIdx_ = nIdx;
+                        self->ctx.curMIdx_ = 0;
+                        self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+                        UpdateL1ComputeInfo<Intf>(self);
+                        if (unlikely(hasBias)) {
+                            Compute<Intf, true>(self);
+                        } else {
+                            Compute<Intf, false>(self);
+                        }
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+
+                        for (uint64_t mIdx = 1; mIdx < self->ctx.mIter_; mIdx++) {
+                            self->ctx.curMIdx_ = mIdx;
+                            UpdateL1ComputeInfo<Intf>(self);
+                            if (unlikely(hasBias)) {
+                                Compute<Intf, true>(self);
+                            } else {
+                                Compute<Intf, false>(self);
+                            }
+                            self->template VecPreProcess<sync>(output, enAtomic);
+                            self->template GetTensorC<sync>(output, enAtomic);
+                            self->template VecPostProcess<sync>(output, enAtomic);
+                        }
+                    }
                 }
             }
         } else {
