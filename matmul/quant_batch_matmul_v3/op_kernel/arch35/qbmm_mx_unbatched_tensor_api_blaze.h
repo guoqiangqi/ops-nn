@@ -35,12 +35,11 @@ __aicore__ inline void QbmmMxUnbatchedTensorApiKernel(
     using BlockScheduler =
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, false>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
-    using MatmulKernel =
-        Blaze::Gemm::Kernel::QuantMmUnbatchedMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& quantBmmTilingData =
         *static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
