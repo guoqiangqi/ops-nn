@@ -3347,7 +3347,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>执行 Adam 优化器的一次参数更新，10 输入 3 输出，支持 broadcast。</td>
+    <td>执行Adam优化器的一次参数更新，10输入3输出，支持broadcast。</td>
   </tr>
   <tr>
     <td>optim</td>
