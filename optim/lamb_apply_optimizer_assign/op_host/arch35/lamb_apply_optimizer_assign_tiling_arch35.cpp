@@ -303,7 +303,7 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape,
         return true;
     }
 
-    int64_t num_cores  = std::min(total_tiles, max_cores);
+    int64_t num_cores  = std::max<int64_t>(1, std::min(total_tiles, max_cores));
     int64_t tiles_main = total_tiles / num_cores;
     int64_t cores_tail = total_tiles % num_cores;
 

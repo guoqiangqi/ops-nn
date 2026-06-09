@@ -105,8 +105,8 @@ __aicore__ inline void LambWaFlatToEffectiveCoord(
     int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
 {
     for (int64_t d = 0; d < rank; d++) eff_coord[d] = 0;
-    int64_t a_o_off = flat % a_o;
-    int64_t outer   = flat / a_o;
+    int64_t a_o_off = (a_o == 0) ? 0 : flat % a_o;
+    int64_t outer   = (a_o == 0) ? 0 : flat / a_o;
     for (int64_t d = split_axis - 1; d >= 0; d--) {
         eff_coord[d] = outer % max_bro_shape[d];
         outer       /= max_bro_shape[d];
