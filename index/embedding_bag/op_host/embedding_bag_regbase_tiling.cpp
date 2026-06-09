@@ -512,7 +512,7 @@ uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
         tilingKey = TILING_KEY_SIMT_EMPTY;
         tilingKey += (offsetsType_ == indicesType_) ? 0 : OFFSET_DIFF_TYPE_LARGE;
         auto computeSize = std::max(indicesNumel_, numBags_);
-        if (computeSize > UINT32_MAX) {
+        if (computeSize > INT32_MAX) {
             tilingKey += 1;
         }
         return tilingKey;
@@ -520,7 +520,7 @@ uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
     if (isSimt_ == 1) {
         tilingKey = (isNeedOffset_ == 1 ? TILING_KEY_SIMT_1D : TILING_KEY_SIMT_2D);
 
-        if (weightShapeSize_ <= UINT32_MAX) {
+        if (weightShapeSize_ <= INT32_MAX) {
             tilingKey += (offsetsType_ == indicesType_) ? 0 : OFFSET_DIFF_TYPE_SMALL;
         } else {
             tilingKey += (offsetsType_ == indicesType_) ? 1 : OFFSET_DIFF_TYPE_LARGE;
