@@ -143,13 +143,31 @@ void* AllocAndCopy(const std::vector<T>& hostData)
 
 std::vector<uint8_t> ConvertNdToNz(const std::vector<uint8_t>& ndData, int rows, int cols_fp4)
 {
-    int K_w = cols_fp4 / 2;
-    int stripSizeBytes = rows * 32;
-    int totalBytes = (cols_fp4 / 64) * stripSizeBytes;
-    std::vector<uint8_t> nzData(totalBytes, 0);
-    for (int n = 0; n < rows; n++)
-        for (int kw = 0; kw < K_w; kw++)
-            nzData[(kw / 32) * stripSizeBytes + n * 32 + (kw % 32)] = ndData[n * K_w + kw];
+    // NZ requires K aligned to 64 (strip size) and N aligned to 16 (block size)
+    int K_pad = ((cols_fp4 + 63) / 64) * 64;  // CeilAlign to 64
+    int N_pad = ((rows + 15) / 16) * 16;      // CeilAlign to 16
+
+    int K_w = K_pad / 2;  // bytes per row in NZ (padded)
+    int K_w_orig = cols_fp4 / 2;  // bytes per row in ND (original)
+    int stripSizeBytes = N_pad * 32;  // bytes per K-strip (padded N)
+    int numStrips = K_pad / 64;
+    int totalBytes = numStrips * stripSizeBytes;
+
+    std::vector<uint8_t> nzData(totalBytes, 0);  // Initialize with zeros (padding)
+
+    // Copy actual data from ND to NZ
+    for (int n = 0; n < rows; n++) {
+        for (int kw = 0; kw < K_w_orig; kw++) {
+            int srcIdx = n * K_w_orig + kw;
+            int kStrip = kw / 32;
+            int kwInStrip = kw % 32;
+            int dstIdx = kStrip * stripSizeBytes + n * 32 + kwInStrip;
+            nzData[dstIdx] = ndData[srcIdx];
+        }
+    }
+
+    printf("    ND→NZ: (%d,%d) → (%d,%d) padded, %d bytes\n",
+           rows, cols_fp4, N_pad, K_pad, totalBytes);
     return nzData;
 }
 
@@ -229,8 +247,8 @@ int RunTest(int32_t deviceId, aclrtStream stream, const TestCase& tc, uint32_t s
     printf("--- %s: M=%d, K=%d, N=%d, %s, %s, seed=%u ---\n",
            tc.desc, tc.m, tc.k, tc.n, tc.hasBias ? "bias" : "nobias", tc.isBf16 ? "bf16" : "fp16", seed);
 
-    int l0Groups = tc.k / LEVEL0_GROUP_SIZE;
-    int l1ScalePairs = tc.k / LEVEL1_GROUP_SIZE / 2;
+    int l0Groups = (tc.k + LEVEL0_GROUP_SIZE - 1) / LEVEL0_GROUP_SIZE;  // CeilDiv
+    int l1ScalePairs = (tc.k + LEVEL1_GROUP_SIZE * 2 - 1) / (LEVEL1_GROUP_SIZE * 2);  // CeilDiv(K/64)
     int outSize = tc.m * tc.n;
 
     auto x1Host = GenerateRandomFp4(tc.m, tc.k, rng);
@@ -263,11 +281,36 @@ int RunTest(int32_t deviceId, aclrtStream stream, const TestCase& tc, uint32_t s
     }
     auto x2NzHost = ConvertNdToNz(x2NdHost, tc.n, tc.k);
 
+    // Debug: print scale info for K not aligned to 512
+    bool debugK = (tc.k % 512 != 0) && !skipGolden;
+    if (debugK) {
+        printf("    DEBUG: K=%d not aligned to 512, l0Groups=%d, l1ScalePairs=%d\n",
+               tc.k, l0Groups, l1ScalePairs);
+        printf("    DEBUG: x1L0Scale[0,0]=%.4f x1L0Scale[0,1]=%.4f\n",
+               x1L0ScaleHost[0], x1L0ScaleHost[1]);
+        printf("    DEBUG: x2L0Scale[0,0]=%.4f x2L0Scale[1,0]=%.4f\n",
+               x2L0ScaleHost[0], x2L0ScaleHost[tc.n]);
+    }
+
     std::vector<float> golden;
     if (!skipGolden) {
         golden = ComputeGolden(tc.m, tc.k, tc.n, tc.hasBias,
                                 x1Float, x2Float, x1L1ScaleHost, x2L1ScaleHost,
                                 x1L0ScaleHost, x2L0ScaleHost, biasFloat);
+    }
+
+    if (debugK && !golden.empty()) {
+        // Compute partial sums for element [0,0]
+        float sumL0g0 = 0.0f, sumL0g1 = 0.0f;
+        for (int k = 0; k < std::min(tc.k, (int)LEVEL0_GROUP_SIZE); k++)
+            sumL0g0 += x1Float[k] * x2Float[k];
+        for (int k = LEVEL0_GROUP_SIZE; k < tc.k; k++)
+            sumL0g1 += x1Float[k] * x2Float[k];
+        printf("    DEBUG: [0,0] rawSum_l0g0=%.4f rawSum_l0g1=%.4f\n", sumL0g0, sumL0g1);
+        printf("    DEBUG: [0,0] golden=%.4f (l0g0_contrib=%.4f + l0g1_contrib=%.4f)\n",
+               golden[0],
+               sumL0g0 * x1L0ScaleHost[0] * x2L0ScaleHost[0],
+               sumL0g1 * x1L0ScaleHost[1] * x2L0ScaleHost[tc.n]);
     }
 
     uint64_t blockDim = 0;
@@ -368,37 +411,58 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == 0, LOG_PRINT("Init failed. ERROR: %d\n", ret); return ret);
 
-    // All feasible shapes from CSV (K%64==0 AND K%512==0)
+    // All 50 test cases from CSV
     TestCase cases[] = {
-        // decode_net nobias cases
-        {   32,  7168,  8192, false, true,  "decode_net M32_K7168_N8192 bf16" },
-        {   32,  7168,  2048, false, false, "decode_net M32_K7168_N2048 fp16" },
-        {   64,  7168,  8192, false, true,  "decode_net M64_K7168_N8192 bf16" },
-        {  128,  9216,  7168, false, false, "decode_net M128_K9216_N7168 fp16" },
-        {  128,  7168,   512, false, true,  "decode_net M128_K7168_N512 bf16" },
-        { 1024, 25600,  5120, false, true,  "decode_net M1024_K25600_N5120 bf16" },
-        { 1024,  1024,  5120, false, false, "decode_net M1024_K1024_N5120 fp16" },
-        { 1024,  7168,  8192, false, true,  "decode_net M1024_K7168_N8192 bf16" },
-        {    1,  1024,  5120, false, false, "decode_net M1_K1024_N5120 fp16" },
-        {    1,  9216,  7168, false, false, "decode_net M1_K9216_N7168 fp16" },
-        // multimode_net bias cases
-        { 9450,  5120,  5120, true,  true,  "multimode_net M9450_K5120_N5120 bf16 bias" },
-        { 9450, 13824,  5120, true,  true,  "multimode_net M9450_K13824_N5120 bf16 bias" },
-        { 9450,  5120, 13824, true,  false, "multimode_net M9450_K5120_N13824 fp16 bias" },
-        {14850,  3072,  3072, true,  true,  "multimode_net M14850_K3072_N3072 bf16 bias" },
-        {14850, 12288,  3072, true,  false, "multimode_net M14850_K12288_N3072 fp16 bias" },
-        {14850,  3072, 12288, true,  true,  "multimode_net M14850_K3072_N12288 bf16 bias" },
-        {14850,  9216,  3072, true,  true,  "multimode_net M14850_K9216_N3072 bf16 bias" },
-        {  128,  1024,  4096, true,  true,  "multimode_net M128_K1024_N4096 bf16 bias" },
-        { 1024,  1024,  4096, true,  true,  "multimode_net M1024_K1024_N4096 bf16 bias" },
-        { 1024,  4096, 12288, true,  true,  "multimode_net M1024_K4096_N12288 bf16 bias" },
-        // menkan nobias cases (K%512==0)
-        { 1152,  1024,   926, false, true,  "menkan M1152_K1024_N926 bf16" },
-        { 1152,  4096,   926, false, false, "menkan M1152_K4096_N926 fp16" },
-        {12288,  1024,   926, false, true,  "menkan M12288_K1024_N926 bf16" },
-        // decode_net extra from CSV
-        {   64,  7168,  2304, false, true,  "decode_net M64_K7168_N2304 bf16" },
-        {   32,  7168,   512, false, true,  "decode_net M32_K7168_N512 bf16" },
+        {   32,   576,  7168, false, true,  "1. decode_net M32_K576_N7168 bf16" },
+        {   32,  7168,  8192, false, true,  "2. decode_net M32_K7168_N8192 bf16" },
+        {   32,  7168,  2048, false, false, "3. decode_net M32_K7168_N2048 fp16" },
+        {   64,   576,  7168, false, true,  "4. decode_net M64_K576_N7168 bf16" },
+        {   64,  7168,  8192, false, true,  "5. decode_net M64_K7168_N8192 bf16" },
+        {  128,  9216,  7168, false, false, "6. decode_net M128_K9216_N7168 fp16" },
+        {  128,  7168,   512, false, true,  "7. decode_net M128_K7168_N512 bf16" },
+        { 1024, 25600,  5120, false, true,  "8. decode_net M1024_K25600_N5120 bf16" },
+        { 1024,  1024,  5120, false, false, "9. decode_net M1024_K1024_N5120 fp16" },
+        { 1024,  7168,  8192, false, true,  "10. decode_net M1024_K7168_N8192 bf16" },
+        { 9450,  5120,  5120, true,  true,  "11. multimode_net M9450_K5120_N5120 bf16 bias" },
+        { 9450, 13824,  5120, true,  true,  "12. multimode_net M9450_K13824_N5120 bf16 bias" },
+        { 9450,  5120, 13824, true,  false, "13. multimode_net M9450_K5120_N13824 fp16 bias" },
+        {14850,  3072,  3072, true,  true,  "14. multimode_net M14850_K3072_N3072 bf16 bias" },
+        {14850, 12288,  3072, true,  false, "15. multimode_net M14850_K12288_N3072 fp16 bias" },
+        {14850,  3072, 12288, true,  true,  "16. multimode_net M14850_K3072_N12288 bf16 bias" },
+        {14850,  9216,  3072, true,  true,  "17. multimode_net M14850_K9216_N3072 bf16 bias" },
+        {    1,  1024,  5120, false, false, "18. decode_net M1_K1024_N5120 fp16" },
+        {   32,  3456,  1152, true,  true,  "19. multimode_net M32_K3456_N1152 bf16 bias" },
+        {  128,  1024,  4096, true,  true,  "20. multimode_net M128_K1024_N4096 bf16 bias" },
+        {  128,  1152,  1152, true,  false, "21. multimode_net M128_K1152_N1152 fp16 bias" },
+        { 1024,  1024,  4096, true,  true,  "22. multimode_net M1024_K1024_N4096 bf16 bias" },
+        { 1024,  4096, 12288, true,  true,  "23. multimode_net M1024_K4096_N12288 bf16 bias" },
+        { 1024,  1152,  1152, true,  false, "24. multimode_net M1024_K1152_N1152 fp16 bias" },
+        { 1036,  1444,  3645, false, true,  "25. menkan M1036_K1444_N3645 bf16" },
+        {11552,  1864,    51, true,  true,  "26. menkan M11552_K1864_N51 bf16 bias" },
+        {    1,  9216,  7168, false, false, "27. decode_net M1_K9216_N7168 fp16" },
+        { 1438,   798,   751, false, true,  "28. menkan M1438_K798_N751 bf16" },
+        { 1486,   528,  1953, true,  true,  "29. menkan M1486_K528_N1953 bf16 bias" },
+        {   32,  7168,   512, false, true,  "30. decode_net M32_K7168_N512 bf16" },
+        {16491,  3890,   581, false, true,  "31. menkan M16491_K3890_N581 bf16" },
+        {   64,  2112,  7168, false, false, "32. decode_net M64_K2112_N7168 fp16" },
+        { 2197,    58, 33708, true,  true,  "33. menkan M2197_K58_N33708 bf16 bias" },
+        { 2197,  9522,  8957, true,  true,  "34. menkan M2197_K9522_N8957 bf16 bias" },
+        { 3547, 18448,   124, false, true,  "35. menkan M3547_K18448_N124 bf16" },
+        { 4463,   750,  3231, true,  true,  "36. menkan M4463_K750_N3231 bf16 bias" },
+        { 5843,   904,  1682, true,  true,  "37. menkan M5843_K904_N1682 bf16 bias" },
+        {   62,  1456,  7226, false, true,  "38. menkan M62_K1456_N7226 bf16" },
+        { 6521,  1924,   758, false, true,  "39. menkan M6521_K1924_N758 bf16" },
+        {   64,  7168,  2304, false, true,  "40. decode_net M64_K7168_N2304 bf16" },
+        {   71,  1528,  6687, true,  true,  "41. menkan M71_K1528_N6687 bf16 bias" },
+        {  721,    78, 39505, false, true,  "42. menkan M721_K78_N39505 bf16" },
+        {  758,  2308,  1846, true,  true,  "43. menkan M758_K2308_N1846 bf16 bias" },
+        {  869, 17268,  7144, true,  true,  "44. menkan M869_K17268_N7144 bf16 bias" },
+        { 9052,   810,   922, true,  true,  "45. menkan M9052_K810_N922 bf16 bias" },
+        {  927, 48806,   784, false, true,  "46. menkan M927_K48806_N784 bf16" },
+        { 9609,   906,  5470, false, true,  "47. menkan M9609_K906_N5470 bf16" },
+        { 1152,  1024,   926, false, true,  "48. menkan M1152_K1024_N926 bf16" },
+        { 1152,  4096,   926, false, false, "49. menkan M1152_K4096_N926 fp16" },
+        {12288,  1024,   926, false, true,  "50. menkan M12288_K1024_N926 bf16" },
     };
 
     int passCount = 0, failCount = 0, totalCount = 0;
