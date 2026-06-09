@@ -172,7 +172,7 @@ void MatMulV3BasicAswtTiling::CalcTailBasicBlockAL1Full()
      runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
  }
 
-void MatMulV3BasicAswtTiling::DoAL1FullLoad()
+void MatMulV3BasicAswtTiling::DoAL1FullLoad(uint64_t bBatchDimAll, uint64_t biasBatchDimAll)
 {
    MatMulV3TilingHelper::ResetFullLoadLoadBalance(runInfo_); 
      OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoAL1FullLoad."); 
@@ -265,7 +265,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(const uint64_t kAlignedVal
      runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * dtypeSize <= compileInfo_.ubSize ? DB_SIZE : 1UL; 
  }
 
-void MatMulV3BasicAswtTiling::DoBL1FullLoad()
+void MatMulV3BasicAswtTiling::DoBL1FullLoad(uint64_t aBatchDimAll, uint64_t biasBatchDimAll)
 {
     // 负载均衡屏蔽全载模板
     MatMulV3TilingHelper::ResetFullLoadLoadBalance(runInfo_);	 
@@ -313,7 +313,7 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
 {
-    MatMulV3AswTiling::DoNormOpTiling()
+    MatMulV3AswTiling::DoNormOpTiling();
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     FullLoadPre();
     if (CheckAL1FullLoad()) {
