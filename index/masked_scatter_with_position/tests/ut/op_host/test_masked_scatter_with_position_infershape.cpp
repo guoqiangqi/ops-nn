@@ -8,22 +8,38 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h>
-#include <iostream>
-#include "../../../op_graph/masked_scatter_with_position_graph_infer.cpp"
-#include "infershape_test_util.h"
-#include "ut_op_common.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "gtest/gtest.h"
+#include "kernel_run_context_facker.h"
+#include "log/log.h"
+#include "register/op_impl_registry.h"
 
-using namespace ge;
-class MaskedScatterWithPositionProtoTest : public testing::Test {
+class MaskedScatterWithPositionInferShape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaskedScatterWithPositionProtoTest SetUpTestCase" << std::endl;
-    }
-
-    static void TearDownTestCase()
-    {
-        std::cout << "MaskedScatterWithPositionProtoTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaskedScatterWithPositionInferShape SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "MaskedScatterWithPositionInferShape TearDown" << std::endl; }
 };
+
+TEST_F(MaskedScatterWithPositionInferShape, infer_shape_success)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("MaskedScatterWithPosition");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = {3, 4};
+    gert::Shape yShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    auto* outShape = context->GetOutputShape(0);
+    ASSERT_NE(outShape, nullptr);
+    EXPECT_EQ(outShape->GetDimNum(), xShape.GetShapeSize());
+}
