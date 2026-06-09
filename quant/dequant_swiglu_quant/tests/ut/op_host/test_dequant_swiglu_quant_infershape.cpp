@@ -94,3 +94,30 @@ TEST_F(DequantSwigluQuant, DequantSwigluQuant_inferdtype) {
   EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
 }
 
+// topkweight (input index 7) does not affect output shapes (infershape only uses x).
+TEST_F(DequantSwigluQuant, DequantSwigluQuant_infershape_with_topkweight) {
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("DequantSwigluQuant"), nullptr);
+  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DequantSwigluQuant")->infer_shape;
+  ASSERT_NE(inferShapeFunc, nullptr);
+
+  gert::StorageShape xShape = {{32, 128}, {32, 128}};
+  gert::StorageShape topkWeightShape = {{32, 1}, {32, 1}};
+  gert::StorageShape out0Shape;
+  gert::StorageShape out1Shape;
+
+  auto holder = gert::InferShapeContextFaker()
+      .NodeIoNum(8, 2)
+      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+      .InputShapes({&xShape, &xShape, &xShape, &xShape, &xShape, &xShape, &xShape, &topkWeightShape})
+      .OutputShapes({&out0Shape, &out1Shape})
+      .NodeAttrs({})
+      .Build();
+
+  ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+  auto output0 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+  auto output1 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+
+  ASSERT_EQ(Ops::Base::ToString(*output0), "[32, 64]");
+  ASSERT_EQ(Ops::Base::ToString(*output1), "[32]");
+}
+

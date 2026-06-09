@@ -44,7 +44,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale, GM_ADDR bias, GM_ADDR quantScale, GM_ADDR quantOffset,
-        GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scale, const DequantSwigluQuantBaseTilingData* tilingData);
+        GM_ADDR groupIndex, GM_ADDR topkweight, GM_ADDR y, GM_ADDR scale, const DequantSwigluQuantBaseTilingData* tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ComputeReduceMax(const LocalTensor<float>& tempRes, int32_t calCount);
     __aicore__ inline void ProcessSingleGroup(int64_t groupIdx, int64_t realCount, int64_t globalOffset);
@@ -84,6 +84,7 @@ protected:
     GlobalTensor<TQuantScale> quantScaleGm_;
     GlobalTensor<TQuantScale> quantOffsetGm_;
     GlobalTensor<TGroup> groupIndexGm_;
+    GlobalTensor<float> topkWeightGm_;
 
     // output global mem
     GlobalTensor<int8_t> yGm_;
@@ -102,6 +103,7 @@ protected:
     TQue<QuePosition::VECIN, 1> inScaleQueue_;
     TQue<QuePosition::VECIN, 1> weightScaleQueue_;
     TQue<QuePosition::VECIN, 1> biasQueue_;
+    TQue<QuePosition::VECIN, 1> topkWeightQueue_;
     TQue<QuePosition::VECOUT, 1> outQueue_;
 
     TBuf<TPosition::VECCALC> tmpBuf1_;
@@ -127,7 +129,7 @@ protected:
 TEMPLATE_DSQ_DECLARE
 __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::Init(
     GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale, GM_ADDR bias, GM_ADDR quantScale, GM_ADDR quantOffset,
-    GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scale, const DequantSwigluQuantBaseTilingData* tilingData)
+    GM_ADDR groupIndex, GM_ADDR topkweight, GM_ADDR y, GM_ADDR scale, const DequantSwigluQuantBaseTilingData* tilingData)
 {
     tl_ = tilingData;
     xGm_.SetGlobalBuffer((__gm__ TXGm*)x);
@@ -144,6 +146,9 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::Init(
     }
     yGm_.SetGlobalBuffer((__gm__ int8_t*)y);
     scaleGm_.SetGlobalBuffer((__gm__ float*)scale);
+    if (tl_->hasTopkWeight == 1) {
+        topkWeightGm_.SetGlobalBuffer((__gm__ float*)topkweight);
+    }
 
     UbSingleOutSize_ = static_cast<uint32_t>(tl_->UbFactorDimx * tl_->outDimy);
     TBufActSclInOfs_ = static_cast<uint32_t>(tl_->UbFactorDimx * tl_->inDimy);
@@ -168,6 +173,9 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::Init(
 
     if (tl_->hasBias == 1) {
         pipe_->InitBuffer(biasQueue_, 1, tl_->inDimy * sizeof(float));
+    }
+    if (tl_->hasTopkWeight == 1) {
+        pipe_->InitBuffer(topkWeightQueue_, 1, tl_->UbFactorDimx * BLOCK_ELEM * sizeof(float));
     }
     pipe_->InitBuffer(outQueue_, 1, UbSingleOutSize_ * sizeof(int8_t) + tl_->UbFactorDimx * sizeof(float) + BLOCK_SIZE);
 
@@ -339,6 +347,18 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::CopyInXAct(int
         DataCopyPad(xActLocalF32[TBufActSclInOfs_], activationScaleGm_[xDimxOffset], dataCopyActScaleParams, padParams);
     }
     xActQueue_.EnQue(xActLocal);
+
+    // copy topkweight: [proDimsx,1] per-row scalar, same row offset as act scale (xDimxOffset)
+    if (tl_->hasTopkWeight == 1) {
+        LocalTensor<float> topkWeightLocal = topkWeightQueue_.AllocTensor<float>();
+        DataCopyParams dataCopyTopkWeightParams;
+        dataCopyTopkWeightParams.blockCount = proDimsx;
+        dataCopyTopkWeightParams.blockLen = sizeof(float);
+        dataCopyTopkWeightParams.srcStride = 0;
+        dataCopyTopkWeightParams.dstStride = 0;
+        DataCopyPad(topkWeightLocal, topkWeightGm_[xDimxOffset], dataCopyTopkWeightParams, padParams);
+        topkWeightQueue_.EnQue(topkWeightLocal);
+    }
 }
 
 TEMPLATE_DSQ_DECLARE
@@ -427,7 +447,21 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeSwiGLU(
         SetMaskNorm();
         ResetMask();
         PipeBarrier<PIPE_V>();
-        Muls(xLocalF32, tmpUbF32Act, static_cast<float>(-1.0), calEleNum);
+		if (tl_->swigluMode == 0) {
+        	Muls(xLocalF32, tmpUbF32Act, static_cast<float>(-1.0), calEleNum);
+		} else {
+			// tmpUbF32Gate
+            Mins(tmpUbF32Gate, tmpUbF32Gate, tl_->clampLimit, calEleNum);
+            PipeBarrier<PIPE_V>();
+            Maxs(tmpUbF32Gate, tmpUbF32Gate, -(tl_->clampLimit), calEleNum);
+            PipeBarrier<PIPE_V>();
+            Adds(tmpUbF32Gate, tmpUbF32Gate, tl_->gluBias, calEleNum);
+            PipeBarrier<PIPE_V>();
+            // tmpUbF32Act
+            Mins(tmpUbF32Act, tmpUbF32Act, tl_->clampLimit, calEleNum);
+            PipeBarrier<PIPE_V>();
+            Muls(xLocalF32, tmpUbF32Act, -(tl_->gluAlpha), calEleNum);
+		}
         PipeBarrier<PIPE_V>();
         Exp(xLocalF32, xLocalF32, calEleNum);
         PipeBarrier<PIPE_V>();
@@ -437,6 +471,20 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeSwiGLU(
         PipeBarrier<PIPE_V>();
         Mul(tmpUbF32Act, tmpUbF32Gate, tmpUbF32Act, calEleNum);
         PipeBarrier<PIPE_V>();
+        // mode2 only: multiply each row of SwiGLU output by topkweight[row] (broadcast along H), before quant.
+        // hasTopkWeight is set by tiling only when swiglu_mode == 2 && topkweight exists, so this never
+        // triggers for mode0. tmpUbF32Gate is the gate intermediate which is no longer needed here, so it is
+        // reused as broadcast scratch.
+        if (tl_->hasTopkWeight == 1) {
+            LocalTensor<float> topkWeightLocal = topkWeightQueue_.DeQue<float>();
+            // broadcast [proDimsx,8] -> [proDimsx,H] into tmpUbF32Gate (srcBlkStride=0 -> broadcast scalar per row)
+            CopyReshape<float>(tmpUbF32Gate, topkWeightLocal, proDimsx, tl_->UbFactorDimy,
+                {1, 0, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM), 1});
+            PipeBarrier<PIPE_V>();
+            Mul(tmpUbF32Act, tmpUbF32Act, tmpUbF32Gate, calEleNum);
+            PipeBarrier<PIPE_V>();
+            topkWeightQueue_.FreeTensor(topkWeightLocal);
+        }
     }
     // x compute done, free
     xActQueue_.FreeTensor(xLocalF32);

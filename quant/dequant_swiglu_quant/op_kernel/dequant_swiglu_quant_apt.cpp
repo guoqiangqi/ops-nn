@@ -191,7 +191,8 @@ using namespace AscendC;
 
 extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale,
                                                            GM_ADDR bias, GM_ADDR quantScale, GM_ADDR quantOffset,
-                                                           GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scale,
+                                                           GM_ADDR groupIndex, GM_ADDR topkweight,
+                                                           GM_ADDR y, GM_ADDR scale,
                                                            GM_ADDR workspace, GM_ADDR tiling) {
   if (g_coreType != AIV) {
     return;
