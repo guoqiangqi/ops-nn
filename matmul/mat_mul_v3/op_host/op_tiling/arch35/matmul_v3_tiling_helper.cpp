@@ -250,9 +250,6 @@ static uint64_t GetMaxBaseWithLimit(
     // 输入shape约束
     maxBaseBlock =
         std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
-    if (shapeValue < baseAlignUnit) {
-        maxBaseBlock = std::min(maxBaseBlock, ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16));
-    }
     return maxBaseBlock;
 }
 
@@ -300,19 +297,6 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
     }
 }
 
-bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                      const MatMulV3RunInfo& runInfo)
-{
-    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
-    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t al1Size = mAlignedValue * kAlignedValue * args.aDtypeSize;
-    uint64_t bl1Size = nAlignedValue * kAlignedValue * args.bDtypeSize;
-    uint64_t biasSize = args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0;
-    // 全载数据不超过3/4 L1 Buffer
-    return al1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL ||
-        bl1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL;
-}
 }  // namespace
 
 namespace optiling {
@@ -485,18 +469,22 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double computePower = singleCoreComputePower * compileInfo.aicNum;
 
     // 切K场景，要求输出size同时小于L0C和UB
-    uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ? compileInfo.l0CSize :
-                                 std::min(compileInfo.l0CSize, compileInfo.ubSize);
+    uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ?	 
+                                      compileInfo.l0CSize :	 
+                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
 
     uint64_t batchNum = args.batchInfo == nullptr ? 1 : args.batchInfo->batchA;
     double l2CacheUsage =
-        std::max(static_cast<double>(batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize) /
-                compileInfo.l2Size, 1.0);
+        sstd::max(static_cast<double>(batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize) /	 
+                      compileInfo.l2Size,	 
+                  1.0);
     runInfo.cubeBoundEdge =
         (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue;
     uint64_t baseMBest = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_256);
-    uint64_t baseNBest = std::max(BASIC_BLOCK_SIZE_16, std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
-                         ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16)));
+    uint64_t baseNBest = 
+        std::max(BASIC_BLOCK_SIZE_16,	 
+                  std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16), 
+                           ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16)));
     double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
     bool isMemoryBound = cubeBoundParamBest > runInfo.cubeBoundEdge;
     uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;

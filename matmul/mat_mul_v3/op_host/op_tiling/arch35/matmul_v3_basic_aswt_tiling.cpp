@@ -211,7 +211,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(const uint64_t kAlignedVal
          return false; 
      } 
      return true; 
- } 
+ }
  
  
  bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const 
