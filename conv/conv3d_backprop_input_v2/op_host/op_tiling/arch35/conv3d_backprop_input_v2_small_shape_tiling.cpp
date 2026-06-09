@@ -139,6 +139,16 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.smallA1ElemCount = static_cast<uint32_t>(dxt.smallHoWo * dxt.smallCoutAlign);
     dxt.smallB1OffBytes = dxt.smallA1ElemCount * dtypeByteL0a_;
     dxt.smallB1ElemCount = static_cast<uint32_t>(dxt.smallHkWk * dxt.smallCoutAlign * smallCinAlign);
+    dxt.smallSingleCoreMAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(dxt.singleCoreM, static_cast<uint64_t>(BLOCK_CUBE)));
+    dxt.smallTailM = static_cast<uint32_t>(dxt.smallHiWi - (dxt.smallMCnt - 1) * dxt.singleCoreM);
+    dxt.smallTailMAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.smallTailM), static_cast<uint64_t>(BLOCK_CUBE)));
+    dxt.smallMAlignedToWi = static_cast<uint8_t>(dxt.singleCoreM % dxt.wi == 0);
+    dxt.smallMHoStep = dxt.smallMAlignedToWi ? static_cast<uint32_t>(dxt.singleCoreM / dxt.wi) : 0;
+    dxt.smallHiCal = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallSingleCoreMAlign, dxt.wi));
+    dxt.smallTailHiCal = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallTailMAlign, dxt.wi));
+    dxt.smallHkDilationSpan = (dxt.hk - 1) * dxt.dilationH;
     tilingData_.params.coreNum = dxt.smallUsedCoreNum;
 }
 

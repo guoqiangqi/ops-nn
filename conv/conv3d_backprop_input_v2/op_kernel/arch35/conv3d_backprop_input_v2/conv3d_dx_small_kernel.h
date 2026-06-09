@@ -138,10 +138,8 @@ private:
         if (mStart >= hiWi_ || nStart >= tiling_->cin) {
             return;
         }
-        uint32_t curM = tiling_->singleCoreM;
-        if (mStart + curM > hiWi_) {
-            curM = hiWi_ - mStart;
-        }
+        bool isTailM = static_cast<uint64_t>(mIdx) + 1 == mCnt_;
+        uint32_t curM = isTailM ? tiling_->smallTailM : static_cast<uint32_t>(tiling_->singleCoreM);
         uint32_t curN = tiling_->singleCoreCin;
         if (nStart + curN > tiling_->cin) {
             curN = tiling_->cin - nStart;
@@ -150,7 +148,7 @@ private:
         LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<float> c0(TPosition::CO1, 0, CONV3D_DX_SMALL_L0C_ELEMS);
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
+        uint32_t curMAlign = isTailM ? tiling_->smallTailMAlign : tiling_->smallSingleCoreMAlign;
         uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
         MmadParams mmadParams;
         mmadParams.m = curMAlign;
@@ -165,6 +163,17 @@ private:
         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
         WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
 
+        uint32_t a1Offset = 0;
+        uint32_t l1H = tiling_->ho;
+        uint8_t padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
+        uint32_t mStartPt = mStart;
+        if (!CalcHSkipParams(mIdx, isTailM, mStart, curMAlign, a1Offset, l1H, padUp, mStartPt)) {
+            a1Offset = 0;
+            l1H = tiling_->ho;
+            padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
+            mStartPt = mStart;
+        }
+
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
             uint32_t curK = tiling_->baseK;
@@ -178,7 +187,7 @@ private:
             LocalTensor<filterType> b0(TPosition::B2, buf * CONV3D_DX_SMALL_BL0_BUF_BYTES,
                 CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
+            LoadAL0(a0, a1, a1Offset, l1H, padUp, mStartPt, curMAlign, kOff, curK);
             LoadBL0(b0, b1, kOff, curK, curNAlign);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
@@ -256,14 +265,22 @@ private:
         DataCopy(b1, filterGm_[srcOffset], params);
     }
 
-    __aicore__ inline bool CalcHSkipParams(uint32_t mStart, uint32_t curMAlign, uint32_t& a1Offset,
-        uint32_t& l1H, uint8_t& padUp, uint32_t& mStartPt)
+    __aicore__ inline bool CalcHSkipParams(uint32_t mIdx, bool isTailM, uint32_t mStart, uint32_t curMAlign,
+        uint32_t& a1Offset, uint32_t& l1H, uint8_t& padUp, uint32_t& mStartPt)
     {
-        uint32_t curHiIdx = mStart / tiling_->wi;
-        uint32_t curWiIdx = mStart - curHiIdx * tiling_->wi;
+        uint32_t curHiIdx = 0;
+        uint32_t curWiIdx = 0;
+        uint32_t hiCal = 0;
+        if (tiling_->smallMAlignedToWi != 0) {
+            curHiIdx = mIdx * tiling_->smallMHoStep;
+            hiCal = isTailM ? tiling_->smallTailHiCal : tiling_->smallHiCal;
+        } else {
+            curHiIdx = mStart / tiling_->wi;
+            curWiIdx = mStart - curHiIdx * tiling_->wi;
+            hiCal = DivCeil(curMAlign + curWiIdx, tiling_->wi);
+        }
         int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - tiling_->backpropPadUp;
-        uint32_t hiCal = DivCeil(curMAlign + curWiIdx, tiling_->wi);
-        int32_t endHoIdx = curHoIdx + static_cast<int32_t>(hiCal + (tiling_->hk - 1) * tiling_->dilationH);
+        int32_t endHoIdx = curHoIdx + static_cast<int32_t>(hiCal + tiling_->smallHkDilationSpan);
         if (curHoIdx >= static_cast<int32_t>(tiling_->ho) || endHoIdx <= 0) {
             return false;
         }
@@ -283,19 +300,9 @@ private:
     }
 
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
-        uint32_t mStart, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
+        uint32_t a1Offset, uint32_t l1H, uint8_t padUp, uint32_t mStartPt, uint32_t curMAlign, uint32_t kOff,
+        uint32_t curK)
     {
-        uint32_t a1Offset = 0;
-        uint32_t l1H = tiling_->ho;
-        uint8_t padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
-        uint32_t mStartPt = mStart;
-        if (!CalcHSkipParams(mStart, curMAlign, a1Offset, l1H, padUp, mStartPt)) {
-            a1Offset = 0;
-            l1H = tiling_->ho;
-            padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
-            mStartPt = mStart;
-        }
-
         LoadData3DParamsV2<dedyType> params;
         params.filterW = tiling_->wk;
         params.filterH = tiling_->hk;
