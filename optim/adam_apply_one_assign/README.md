@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：执行 Adam 优化器的一次参数更新，10 输入 3 输出，支持 broadcast。
+- 算子功能：执行Adam优化器的一次参数更新，10输入3输出，支持broadcast。
 
 - 计算公式：
 
@@ -29,7 +29,7 @@ $$
 out\_input3 = input3 - out\_input2 / (sqrt(out\_input1) + add2\_y) × input4
 $$
 
-- 支持 broadcast：所有输入 shape 需满足 broadcast 关系，输出 shape 为广播后的最大值 shape。
+- 支持broadcast：所有输入shape需满足broadcast关系，输出shape为广播后的最大值shape。
 
 ## 参数说明
 
@@ -144,7 +144,7 @@ $$
 
 ## 约束说明
 
-- 输入 shape 维度最大为 8。
+- 输入shape维度最大为8。
 - 所有输入和输出的数据类型必须一致。
 
 ## 调用说明

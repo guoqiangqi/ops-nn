@@ -182,7 +182,7 @@ int main(int argc, char* argv[])
     for (int i = 0; i < (int)output.size(); i++) {
         auto& t = output[i];
         int64_t sz = t.GetTensorDesc().GetShape().GetShapeSize();
-        float* data = reinterpret_cast<float*>(t.GetData());
+        float* data = static_cast<float*>(t.GetData());
         printf("output[%d] (size=%ld): ", i, sz);
         for (int64_t j = 0; j < sz && j < 8; j++) printf("%f ", data[j]);
         printf("\n");
@@ -197,9 +197,9 @@ int main(int argc, char* argv[])
 
     bool pass = true;
     if (output.size() >= 3) {
-        float* d0 = reinterpret_cast<float*>(output[0].GetData());
-        float* d1 = reinterpret_cast<float*>(output[1].GetData());
-        float* d2 = reinterpret_cast<float*>(output[2].GetData());
+        float* d0 = static_cast<float*>(output[0].GetData());
+        float* d1 = static_cast<float*>(output[1].GetData());
+        float* d2 = static_cast<float*>(output[2].GetData());
         if (std::abs(d0[0] - cpu_o0) > 1e-4f) { printf("input1_out mismatch: NPU=%f CPU=%f\n", d0[0], cpu_o0); pass = false; }
         if (std::abs(d1[0] - cpu_o1) > 1e-4f) { printf("input2_out mismatch: NPU=%f CPU=%f\n", d1[0], cpu_o1); pass = false; }
         if (std::abs(d2[0] - cpu_o2) > 1e-4f) { printf("input3_out mismatch: NPU=%f CPU=%f\n", d2[0], cpu_o2); pass = false; }

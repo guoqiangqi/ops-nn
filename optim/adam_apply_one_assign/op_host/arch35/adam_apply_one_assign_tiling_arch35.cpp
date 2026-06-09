@@ -179,7 +179,7 @@ AdamTiling::AdamTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
 ge::graphStatus AdamTiling::GetShapeInfo()
 {
-    auto compileInfo = reinterpret_cast<const AdamCompileInfo*>(ctx_->GetCompileInfo());
+    auto compileInfo = static_cast<const AdamCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
         auto shape = ctx_->GetInputShape(i); OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
@@ -221,7 +221,7 @@ ge::graphStatus AdamTiling::DoTilingAndSet()
     auto* tiling = ctx_->GetTilingData<AdamTilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-    auto* compileInfo = reinterpret_cast<const AdamCompileInfo*>(
+    auto* compileInfo = static_cast<const AdamCompileInfo*>(
         ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
@@ -332,8 +332,11 @@ static ge::graphStatus TilingFuncAdam(gert::TilingContext* context)
     AdamTiling adamTiling(context);
     auto ret = adamTiling.RunTiling();
     if (ret != GRAPH_SUCCESS) return ret;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = 16 * 1024 * 1024;  // 16MB
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = sysWorkspaceSize;
     return GRAPH_SUCCESS;
 }
 
