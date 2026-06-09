@@ -70,6 +70,7 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
+    using BiasType = typename BlockMmadBuilder::BiasType;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -79,6 +80,7 @@ public:
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
     AscendC::GlobalTensor<CType> x3Global_;
+    AscendC::GlobalTensor<BiasType> biasGlobal_;
     AscendC::LocalTensor<CType> fusionUbLocal_{
         AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(CType)};
     // Shape
@@ -87,6 +89,7 @@ public:
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
+    bool isBias_{false};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -121,6 +124,10 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams.cGmAddr));
+        if (blockMmadParams.biasGmAddr != nullptr) {
+            isBias_ = true;
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType*>(blockMmadParams.biasGmAddr));
+        }
         if (params.x3GmAddr != nullptr) {
             x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(params.x3GmAddr));
         }
@@ -196,13 +203,22 @@ public:
 
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::AuxGetC0Size<CType>()));
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
-        int64_t stageRows = ubElems / NUM_TWO / nAlign;
+        int64_t biasCastElems = isBias_ ? nAlign : 0;
+        int64_t biasTmpElems = 0;
+        if constexpr (!AscendC::IsSameType<CType, BiasType>::value) {
+            biasTmpElems = isBias_ ? CeilDiv(nAlign * static_cast<int64_t>(sizeof(BiasType)),
+                static_cast<int64_t>(sizeof(CType))) : 0;
+        }
+        int64_t stageRows = (ubElems - biasCastElems - biasTmpElems) / NUM_TWO / nAlign;
         if (stageRows <= 0) {
             return;
         }
 
         AscendC::LocalTensor<CType> yLocal = fusionUbLocal_;
         AscendC::LocalTensor<CType> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::LocalTensor<CType> biasLocal = fusionUbLocal_[NUM_TWO * stageRows * nAlign];
+        AscendC::LocalTensor<BiasType> biasTmpLocal =
+            fusionUbLocal_[NUM_TWO * stageRows * nAlign + biasCastElems].template ReinterpretCast<BiasType>();
         AscendC::DataCopyPadExtParams<CType> padParams{false, 0, 0, 0};
         uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(CType) / UB_ALIGN_SIZE);
         int64_t offset = offsetC + rowBegin * n_;
@@ -218,8 +234,32 @@ public:
                 0};
             AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
             AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+            if (isBias_) {
+                AscendC::DataCopyExtParams biasCopyParams{
+                    1,
+                    static_cast<uint32_t>(n_ * sizeof(BiasType)),
+                    0,
+                    static_cast<uint32_t>((nAlign - n_) * sizeof(BiasType) / UB_ALIGN_SIZE),
+                    0};
+                AscendC::DataCopyPadExtParams<BiasType> biasPadParams{false, 0, 0, 0};
+                if constexpr (AscendC::IsSameType<CType, BiasType>::value) {
+                    AscendC::DataCopyPad(biasLocal, biasGlobal_, biasCopyParams, biasPadParams);
+                } else {
+                    AscendC::DataCopyPad(biasTmpLocal, biasGlobal_, biasCopyParams, biasPadParams);
+                }
+            }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
+            if (isBias_) {
+                if constexpr (!AscendC::IsSameType<CType, BiasType>::value) {
+                    AscendC::Cast(biasLocal, biasTmpLocal, AscendC::RoundMode::CAST_RINT, nAlign);
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
+                for (int64_t rowIdx = 0; rowIdx < curRows; ++rowIdx) {
+                    AscendC::Add(yLocal[rowIdx * nAlign], yLocal[rowIdx * nAlign], biasLocal, nAlign);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+            }
             if constexpr (BlockMmadOp::DispatchPolicy::enableAdd) {
                 AscendC::Add(yLocal, yLocal, x3Local, curCount);
             } else {
