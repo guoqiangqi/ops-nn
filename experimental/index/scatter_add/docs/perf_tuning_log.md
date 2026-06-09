@@ -212,3 +212,41 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - fp16 不能简单启用当前 row cache。问题不是性能调参，也不是 custom 未命中，而是 half row cache 的标量 `GetValue/SetValue` 读改写模型在该路径下不可靠。
 - 当前正确版本继续保持 fp16 走 generic atomic 路径，作为后续优化的回退基线。
 - 下一步需要避开 half 标量 row cache：优先参考成熟 `index/scatter_elements_v2` / `index/scatter_add` 中 fp16 scatter-add 的 SIMT/atomic 或 workspace cast 路线，或实现 fp16 专用的向量化/分块策略。
+
+## fp16-simt-probe-v5
+
+日期：2026-06-09
+
+### 变更
+
+- 临时新增 `MODE_LAST_DIM_SIMT`，只让 fp16 last-dim case 走 `AscendC::Simt::AtomicAdd` 单元素写回，目标是去掉 generic 路径每个元素 32B atomic block 的写放大。
+- 该探针在 910B 上能编译、能运行、profile 仍显示 custom kernel，但 fp16 正确性失败；代码已回退，不保留到稳定实现。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_simt_probe \
+  -r result_perf_dim_sml_custom_simt_probe.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_simt_probe -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_simt_probe.csv`：fp32/int32 仍通过，fp16 small/medium/large 均正确性失败。profile kernel 均为 `ScatterAdd_exp_*_high_performance_0`，确认不是 built-in 截胡。
+
+| Case | Custom us | Correctness | 备注 |
+| --- | ---: | --- | --- |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 2.52 | FAIL | 误差比例约 47.22%，输出接近 self |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 7.18 | FAIL | 误差比例约 39.04%，输出接近 self |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 8.46 | FAIL | 误差比例约 21.92%，输出接近 self |
+
+### 当前判断
+
+- 910B 编译器接受 SIMT 写法，但 `Simt::AtomicAdd<half>` 在该 custom kernel 路径下没有形成正确 fp16 scatter-add 结果，不能作为优化路线。
+- 低耗时来自实际累加缺失或大量累加未生效，不是可用性能数据。
+- 后续 fp16 仍应走 AIV 路线：避免 half 标量 row cache，优先尝试 fp16 输入转 float cache 累加后 cast 回 half，或只对大 fp16 case 做更少 block flush 的分组策略。
