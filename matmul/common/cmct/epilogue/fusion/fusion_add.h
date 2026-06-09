@@ -21,6 +21,7 @@
 #endif
 #include "../../utils/common_utils.h"
 #include "../../utils/device_utils.h"
+#include "../../utils/precision_utils.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -45,6 +46,7 @@ public:
     static const int32_t SECOND_DIM = 1;
     static const int32_t THIRD_DIM = 2;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<DataTypeOut> inputCastLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<DataTypeIn> inputGlobal_; // add的输入x3Gm
     int64_t stageSize_ = 0;
 
@@ -61,9 +63,11 @@ public:
     {
         static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr)); // get x3 from gm
-        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
+        // When fp32 intermediate is needed, reserve extra UB for Cast buffer (DataTypeOut=float is larger than DataTypeIn=half/bf16)
+        int64_t castFactor = AscendC::IsSameType<DataTypeOut, DataTypeIn>::value ? 1 : (sizeof(DataTypeOut) / sizeof(DataTypeIn));
+        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeOut);
         stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+            static_cast<int64_t>(lastUBSize / stageNum / (sizeof(DataTypeOut) * castFactor) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
         needNdDma_ = needNdDma;
         if (needNdDma_) {
             int64_t batchSize = m * ubCalcN;
@@ -72,13 +76,17 @@ public:
         if (m > 0) {
             fixp1v2_ = true;
         }
-        inputLocal_ = ubTensor[ubOffset]; // get y from ub
+        inputLocal_ = ubTensor[ubOffset]; // get x3 from ub (DataTypeIn=original dtype)
         ubOffset += stageSize_;
+        if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            inputCastLocal_ = ubTensor[ubOffset]; // Cast destination buffer: DataTypeIn→DataTypeOut
+            ubOffset += stageSize_;
+        }
         stageSize = stageSize_;
     }
 
     __aicore__ inline void operator()(
-        const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
+        const AscendC::LocalTensor<DataTypeOut>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
         int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
         int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
@@ -86,13 +94,13 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
-            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
+            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeIn));
             uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));
             uint32_t dstSrtide =
-                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
+                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeIn) / UB_ALIGN_SIZE) : 0;
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
             AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-            // x3Gm -> x3local
+            // x3Gm -> x3local (DataTypeIn=original dtype)
             AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
         } else {
             // NDdma
@@ -118,9 +126,20 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-        // yLocal + x3Local -> outputLocal
-        AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
-        AscendC::PipeBarrier<PIPE_V>();
+        // Conditional fp32 intermediate precision:
+        // When DataTypeOut != DataTypeIn (e.g. float vs half), Cast x3 to fp32 first, then Add in fp32.
+        // When DataTypeOut == DataTypeIn (e.g. both half), Add directly in original dtype.
+        if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            // Same dtype: yLocal + x3Local -> outputLocal (no Cast needed)
+            AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        } else {
+            // fp32 intermediate: Cast x3 up to fp32, then Add in fp32
+            AscendC::Cast(inputCastLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(outputLocal, inputCastLocal_, srcLocal, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
     }
 
     __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR /* workspaceGm */)

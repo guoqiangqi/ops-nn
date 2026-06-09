@@ -27,6 +27,7 @@
 #include "fusion/fusion_add.h"
 #include "fusion/fusion_mul.h"
 #include "../utils/common_utils.h"
+#include "../utils/precision_utils.h"
 #include "../utils/status_utils.h"
 namespace Cmct {
 namespace Gemm {
@@ -68,7 +69,9 @@ public:
     AscendC::LocalTensor<DataTypeIn> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::LocalTensor<DataTypeIn> ubLocalTmp_;
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
-    AscendC::GlobalTensor<DataTypeIn> x3Global_;
+    AscendC::GlobalTensor<DataTypeOut> x3Global_;
+    AscendC::LocalTensor<DataTypeIn> x3CastLocal_;
+    AscendC::LocalTensor<DataTypeOut> mmLocalOut_;
 
     // attribute
     ProblemShape problemShape_;
@@ -78,7 +81,7 @@ public:
     {
         problemShape_ = problemShape;
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut *>(params.outGmAddr));
-        x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn *>(params.fusionParams.inputGmAddr));
+        x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut *>(params.fusionParams.inputGmAddr));
         ASCENDC_ASSERT(sizeof(DataTypeIn) >= sizeof(DataTypeOut),
             { KERNEL_LOG(KERNEL_EORROR, "Unsupport dtype size %zu, %zu!", sizeof(DataTypeIn), sizeof(DataTypeOut)); });
     }
@@ -102,8 +105,19 @@ public:
         }
         int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
         int64_t ubTotalElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
-        int64_t x3StageElems = ubTotalElems - ubBaseOffset_ - resultCount;
-        int64_t stageRows = x3StageElems / blockShapeNAlign;
+        int64_t castBufferElems = 0;
+        if constexpr (!AscendC::IsSameType<DataTypeIn, DataTypeOut>::value) {
+            castBufferElems = resultCount; // Cast destination buffer for x3 upcast (DataTypeOut→DataTypeIn)
+        }
+        int64_t x3StageElems = ubTotalElems - ubBaseOffset_ - resultCount - castBufferElems;
+        int64_t stageRows;
+        if constexpr (AscendC::IsSameType<DataTypeIn, DataTypeOut>::value) {
+            stageRows = x3StageElems / blockShapeNAlign;
+        } else {
+            int64_t availableBytes = x3StageElems * sizeof(DataTypeIn);
+            int64_t perRowBytes = blockShapeNAlign * (sizeof(DataTypeIn) + sizeof(DataTypeOut));
+            stageRows = availableBytes / perRowBytes;
+        }
         ASCENDC_ASSERT(stageRows > 0,
             { KERNEL_LOG(KERNEL_EORROR, "Unsupport fixpipe fusion UB size %ld, %ld, %ld!",
                   ubTotalElems - ubBaseOffset_, resultCount, blockShapeNAlign); });
@@ -117,10 +131,14 @@ public:
     __aicore__ inline void ProcessFusionStages(int64_t blockShapeM, int64_t blockShapeN,
         int64_t blockShapeNAlign, int64_t N, int64_t offset, int64_t resultCount, int64_t stageRows)
     {
-        AscendC::LocalTensor<DataTypeIn> x3Local = ubLocalTmp_[resultCount];
-        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+        AscendC::LocalTensor<DataTypeOut> x3Local = ubLocalTmp_[resultCount].template ReinterpretCast<DataTypeOut>();
+        if constexpr (!AscendC::IsSameType<DataTypeIn, DataTypeOut>::value) {
+            x3CastLocal_ = ubLocalTmp_[resultCount + stageRows * blockShapeNAlign];
+            mmLocalOut_ = x3CastLocal_.template ReinterpretCast<DataTypeOut>();
+        }
+        AscendC::DataCopyPadExtParams<DataTypeOut> padParams{false, 0, 0, 0};
         uint32_t x3DstStride =
-            static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeIn) / UB_ALIGN_SIZE);
+            static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
         uint32_t outSrcStride =
             static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
 
@@ -132,8 +150,8 @@ public:
 
             AscendC::DataCopyExtParams x3CopyParams{
                 static_cast<uint16_t>(curRows),
-                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeIn)),
-                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeIn)),
+                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
+                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)),
                 x3DstStride, 0};
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
@@ -141,21 +159,43 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-            if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
-                AscendC::Add(mmLocal, mmLocal, x3Local, curCount);
-            } else {
-                AscendC::Mul(mmLocal, mmLocal, x3Local, curCount);
-            }
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            if constexpr (AscendC::IsSameType<DataTypeIn, DataTypeOut>::value) {
+                if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
+                    AscendC::Add(mmLocal, mmLocal, x3Local, curCount);
+                } else {
+                    AscendC::Mul(mmLocal, mmLocal, x3Local, curCount);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
 
-            AscendC::DataCopyExtParams outCopyParams{
-                static_cast<uint16_t>(curRows),
-                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
-                outSrcStride,
-                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
-            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], mmLocal, outCopyParams);
+                AscendC::DataCopyExtParams outCopyParams{
+                    static_cast<uint16_t>(curRows),
+                    static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
+                    outSrcStride,
+                    static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+                AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], mmLocal, outCopyParams);
+            } else {
+                AscendC::Cast(x3CastLocal_, x3Local, AscendC::RoundMode::CAST_NONE, curCount);
+                AscendC::PipeBarrier<PIPE_V>();
+                if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
+                    AscendC::Add(mmLocal, mmLocal, x3CastLocal_, curCount);
+                } else {
+                    AscendC::Mul(mmLocal, mmLocal, x3CastLocal_, curCount);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Cast(mmLocalOut_, mmLocal, AscendC::RoundMode::CAST_RINT, curCount);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+
+                AscendC::DataCopyExtParams outCopyParams{
+                    static_cast<uint16_t>(curRows),
+                    static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
+                    outSrcStride,
+                    static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+                AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], mmLocalOut_, outCopyParams);
+            }
         }
     }
 

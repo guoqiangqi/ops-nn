@@ -21,6 +21,7 @@
 #endif
 #include "../../utils/common_utils.h"
 #include "../../utils/device_utils.h"
+#include "../../utils/precision_utils.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -42,6 +43,7 @@ public:
 
     static constexpr uint16_t ZERO_FLAG = 0;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<DataTypeOut> inputCastLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<DataTypeIn> inputGlobal_;
     int64_t stageSize_{0};
     int64_t ubCalcM_{0};
@@ -54,18 +56,23 @@ public:
     {
         static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr));
-        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
-        ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(DataTypeIn)), {
-            KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(DataTypeIn));
+        int64_t castFactor = AscendC::IsSameType<DataTypeOut, DataTypeIn>::value ? 1 : (sizeof(DataTypeOut) / sizeof(DataTypeIn));
+        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeOut);
+        ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(DataTypeOut)), {
+            KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(DataTypeOut));
         });
         stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+            static_cast<int64_t>(lastUBSize / stageNum / (sizeof(DataTypeOut) * castFactor) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
         inputLocal_ = ubTensor[ubOffset];
         ubOffset += stageSize_;
+        if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            inputCastLocal_ = ubTensor[ubOffset]; // Cast destination buffer: DataTypeIn→DataTypeOut
+            ubOffset += stageSize_;
+        }
         stageSize = stageSize_;
     }
 
-    __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
+    __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeOut>& srcLocal,
                                       AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int strideN, int64_t stageSize)
     {
@@ -74,15 +81,26 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
-                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeOut)),
+                                     static_cast<uint32_t>(curAivN * sizeof(DataTypeIn)),
                                      static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn)), 0, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{true, 0, 0, 0};
         AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
-        AscendC::PipeBarrier<PIPE_V>();
+
+        // Conditional fp32 intermediate precision:
+        // When DataTypeOut != DataTypeIn (e.g. float vs half), Cast x3 up to fp32 first, then Mul in fp32.
+        // When DataTypeOut == DataTypeIn (e.g. both half), Mul directly in original dtype.
+        if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            AscendC::Mul(outputLocal, inputLocal_, srcLocal, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        } else {
+            AscendC::Cast(inputCastLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(outputLocal, inputCastLocal_, srcLocal, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
     }
 
     __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR /* workspaceGm */)

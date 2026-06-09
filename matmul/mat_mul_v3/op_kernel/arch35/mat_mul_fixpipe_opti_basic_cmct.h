@@ -23,6 +23,7 @@
 #include "cmct/epilogue/fusion/fusion_mul.h"
 #include "cmct/epilogue/fusion/default_fusion_op.h"
 #include "block_scheduler_aswt.h"
+#include "cmct/utils/precision_utils.h"
 namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -36,12 +37,12 @@ struct FusionOpSelector {
 
 template<class OutType>
 struct FusionOpSelector<OP_TYPE_ADD, OutType> {
-    using type = Block::FusionAdd<OutType, OutType>;
+    using type = Block::FusionAdd<typename MmadOutType_t<OutType>::type, OutType>;
 };
 
 template<class OutType>
 struct FusionOpSelector<OP_TYPE_MUL, OutType> {
-    using type = Block::FusionMul<OutType, OutType>;
+    using type = Block::FusionMul<typename MmadOutType_t<OutType>::type, OutType>;
 };
 
 // BlockEpilogueSelector: ADD/MUL use BlockEpilogueFixpipeFusion, others use BlockEpilogueFixpipe
@@ -52,12 +53,14 @@ struct BlockEpilogueSelector {
 
 template<class L0TileShape, class OutType, class DispatchPolicy, class FusionOp>
 struct BlockEpilogueSelector<OP_TYPE_ADD, L0TileShape, OutType, DispatchPolicy, FusionOp> {
-    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, OutType, DispatchPolicy, FusionOp>;
+    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, typename MmadOutType_t<OutType>::type,
+        DispatchPolicy, FusionOp>;
 };
 
 template<class L0TileShape, class OutType, class DispatchPolicy, class FusionOp>
 struct BlockEpilogueSelector<OP_TYPE_MUL, L0TileShape, OutType, DispatchPolicy, FusionOp> {
-    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, OutType, DispatchPolicy, FusionOp>;
+    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, typename MmadOutType_t<OutType>::type,
+        DispatchPolicy, FusionOp>;
 };
 } // namespace FixpipeInternal
 
@@ -77,6 +80,7 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+    using MmadOutType = typename MmadOutType_t<OutType>::type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
@@ -92,7 +96,7 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
     // 定义MMAD类型
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
     // 定义BlockEpilogue类型: ADD/MUL用BlockEpilogueFixpipeFusion, 其他用BlockEpilogueFixpipe
