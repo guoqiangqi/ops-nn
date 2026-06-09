@@ -2718,13 +2718,9 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
         tilingData_.matmulTiling.stepKa = static_cast<uint32_t>(runInfo_.stepKa);
         tilingData_.matmulTiling.stepKb = static_cast<uint32_t>(runInfo_.stepKb);
         tilingData_.matmulTiling.iterateOrder = static_cast<uint32_t>(runInfo_.iterateOrder);
-        tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(runInfo_.dbL0c);
-        if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::AL1_FULL_LOAD &&
-            tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
-            // 暂不开 L0 double buffer，覆盖 matmul lib 默认的 dbL0A/dbL0B=2
-            tilingData_.matmulTiling.dbL0A = static_cast<uint32_t>(DB_OFF_SIZE);
-            tilingData_.matmulTiling.dbL0B = static_cast<uint32_t>(DB_OFF_SIZE);
-            tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(DB_OFF_SIZE);
+        if (tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::AL1_FULL_LOAD ||
+            tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
+            tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(runInfo_.dbL0c);
         }
         if (!compileInfo_.supportL0c2out) {
             tilingData_.matmulTiling.transLength = static_cast<uint32_t>(L0C_SIZE_256_KB / NUM_HALF);
@@ -2848,6 +2844,37 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+namespace {
+bool IsL0BlockFitWithDb(uint64_t blockBytes, uint64_t l0Size)
+{
+    return blockBytes > 0 && blockBytes * DB_SIZE <= l0Size;
+}
+
+uint64_t GetAL1FullLoadDefaultBaseN(ge::DataType aType)
+{
+    return aType == ge::DT_FLOAT ? BASIC_BLOCK_SIZE_64 : BASIC_BLOCK_SIZE_128;
+}
+
+uint64_t CalcMaxBaseKForL0Db(uint64_t l0ASize, uint64_t l0BSize, uint64_t baseM, uint64_t baseN,
+    uint64_t aDtypeSize, uint64_t bDtypeSize)
+{
+    if (baseM == 0 || baseN == 0) {
+        return 0;
+    }
+    uint64_t maxKa = ops::FloorDiv(l0ASize, DB_SIZE * aDtypeSize * baseM);
+    uint64_t maxKb = ops::FloorDiv(l0BSize, DB_SIZE * bDtypeSize * baseN);
+    return ops::FloorAlign(std::min(maxKa, maxKb), BASIC_ALIGN_16);
+}
+
+bool CheckAL1FullLoadL0BlockFit(const MatmulV3RunInfo &runInfo, uint64_t l0ASize, uint64_t l0BSize,
+    uint64_t aDtypeSize, uint64_t bDtypeSize)
+{
+    uint64_t blockABytes = runInfo.baseM * runInfo.baseK * aDtypeSize;
+    uint64_t blockBBytes = runInfo.baseN * runInfo.baseK * bDtypeSize;
+    return IsL0BlockFitWithDb(blockABytes, l0ASize) && IsL0BlockFitWithDb(blockBBytes, l0BSize);
+}
+} // namespace
+
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 {
     if (!compileInfo_.supportL0c2out) {
@@ -2896,12 +2923,24 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     MatmulV3RunInfo tmpRunInfo = runInfo_;
 
     constexpr uint64_t DEFAULT_BASE_K = 64;
-    constexpr uint64_t DEFAULT_BASE_N_WITH_BIAS = 128;
-    constexpr uint64_t DEFAULT_BASE_N_NO_BIAS = 256;
-    tmpRunInfo.baseK = DEFAULT_BASE_K;
-
     tmpRunInfo.baseM = ops::CeilAlign(args_.mValue, BASIC_ALIGN_16);
-    tmpRunInfo.baseN = args_.hasBias ? DEFAULT_BASE_N_WITH_BIAS : DEFAULT_BASE_N_NO_BIAS;
+    tmpRunInfo.baseN = GetAL1FullLoadDefaultBaseN(args_.aType);
+
+    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compileInfo_.l0ASize, compileInfo_.l0BSize, tmpRunInfo.baseM,
+        tmpRunInfo.baseN, aDtypeSize_, bDtypeSize_);
+    if (maxBaseK < BASIC_ALIGN_16) {
+        OP_LOGI(args_.opName, "maxBaseK=%lu too small for L0 db, baseM=%lu baseN=%lu",
+            maxBaseK, tmpRunInfo.baseM, tmpRunInfo.baseN);
+        return false;
+    }
+    tmpRunInfo.baseK = std::min(DEFAULT_BASE_K, maxBaseK);
+
+    OP_LOGI(args_.opName,
+        "AL1FullLoad L0 db block: baseM=%lu baseN=%lu baseK=%lu "
+        "l0A_block=%lu l0B_block=%lu (db=%lu)",
+        tmpRunInfo.baseM, tmpRunInfo.baseN, tmpRunInfo.baseK,
+        tmpRunInfo.baseM * tmpRunInfo.baseK * aDtypeSize_,
+        tmpRunInfo.baseN * tmpRunInfo.baseK * bDtypeSize_, DB_SIZE);
 
     uint64_t baseBlockASize = tmpRunInfo.baseM * tmpRunInfo.baseK * aDtypeSize_;
     uint64_t baseBlockBSize = tmpRunInfo.baseN * tmpRunInfo.baseK * bDtypeSize_;
@@ -2922,6 +2961,18 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     stepKa = ops::FloorAlign(stepKa, 2UL);
     if (stepKa < 2) { stepKa = 2; }
 
+    // innerBlockKa = stepKa * baseK must not exceed K; same rule as stepN * baseN <= singleCoreN.
+    uint64_t maxStepKa = args_.kValue / tmpRunInfo.baseK;
+    if (maxStepKa >= 2UL) {
+        maxStepKa = ops::FloorAlign(maxStepKa, 2UL);
+    } else {
+        maxStepKa = 1UL;
+    }
+    stepKa = std::min(stepKa, maxStepKa);
+    if (stepKa < 1UL) {
+        stepKa = 1UL;
+    }
+
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, tmpRunInfo.baseN);
     uint64_t usedCoreNum = std::min(nCnt, compileInfo_.aicNum);
     tmpRunInfo.usedCoreNum = usedCoreNum;
@@ -2934,7 +2985,7 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
 
     // innerBlockN = stepN * baseN must not exceed singleCoreN; when capped, prefer even stepN
     // for 512B/256B-aligned inner-axis moves when singleCoreN is large enough.
-    uint64_t maxStepN = tmpRunInfo.singleCoreN / tmpRunInfo.baseN;
+    uint64_t maxStepN = singleCoreN / tmpRunInfo.baseN;
     if (maxStepN >= 2UL) {
         maxStepN = ops::FloorAlign(maxStepN, 2UL);
     } else {
@@ -3047,9 +3098,24 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKAL1FullLoadTilingOk(const MatmulV3
         return false;
     }
 
+    if (tmpRunInfo.stepKa * tmpRunInfo.baseK > tmpRunInfo.singleCoreK) {
+        OP_LOGI(args_.opName, "stepKa*baseK=%lu > singleCoreK=%lu, invalid",
+                tmpRunInfo.stepKa * tmpRunInfo.baseK, tmpRunInfo.singleCoreK);
+        return false;
+    }
+
     if (tmpRunInfo.stepKa % tmpRunInfo.stepKb != 0UL) {
         OP_LOGI(args_.opName, "stepKa=%lu not divisible by stepKb=%lu, invalid",
                 tmpRunInfo.stepKa, tmpRunInfo.stepKb);
+        return false;
+    }
+
+    if (!CheckAL1FullLoadL0BlockFit(tmpRunInfo, compileInfo_.l0ASize, compileInfo_.l0BSize,
+            aDtypeSize_, bDtypeSize_)) {
+        OP_LOGI(args_.opName,
+            "L0 block overflow with db: baseM=%lu baseN=%lu baseK=%lu l0A=%lu l0B=%lu",
+            tmpRunInfo.baseM, tmpRunInfo.baseN, tmpRunInfo.baseK,
+            compileInfo_.l0ASize, compileInfo_.l0BSize);
         return false;
     }
 
