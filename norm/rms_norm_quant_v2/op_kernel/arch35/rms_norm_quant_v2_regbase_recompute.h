@@ -132,16 +132,16 @@ public:
 
     __aicore__ inline void Process()
     {
-        uint32_t mCnt = CeilDiv(mCurCore_, baseM_);
+        int64_t mCnt = CeilDiv(mCurCore_, baseM_);
         for (int64_t i = 0; i < mCnt; ++i) {
-            uint32_t curM = (i == mCnt - 1) ? (mCurCore_ - (mCnt - 1) * baseM_) : baseM_;
+            int64_t curM = (i == mCnt - 1) ? (mCurCore_ - (mCnt - 1) * baseM_) : baseM_;
             LocalTensor<float> rstdLocal;
             if (rstdFlag_ != 0) {
                 rstdLocal = outQueueRstd_.AllocTensor<float>();
             } else {
                 rstdLocal = rstdBuf_.Get<float>();
             }
-            for (uint32_t j = 0; j < curM; ++j) {
+            for (int64_t j = 0; j < curM; ++j) {
                 // 逐行 ub间二分累加
                 int64_t xGmOffset = (i * baseM_ + j) * numN_;
                 ComputeOneLineXSquareSum(rstdLocal, xGmOffset, j);
@@ -178,8 +178,8 @@ public:
                 }
             }
 
-            for (uint32_t j = 0; j < nUbLoops_; ++j) { // 先循环 r 轴
-                uint32_t curN = (j == nUbLoops_ - 1) ? (numN_ - (nUbLoops_ - 1) * baseN_) : baseN_;
+            for (int64_t j = 0; j < nUbLoops_; ++j) {
+                int64_t curN = (j == nUbLoops_ - 1) ? (numN_ - (nUbLoops_ - 1) * baseN_) : baseN_;
                 CopyInRPattern<T_X>(inQueueGamma_, gammaGm_, j * baseN_, curN);
                 if (!isNeedBrc_) {
                     CopyInQuant(j * baseN_, curN);
@@ -207,7 +207,7 @@ public:
                 }
                 for (int64_t k = 0; k < curM; ++k) {
                     int64_t xGmOffset = (i * baseM_ + k) * numN_ + j * baseN_;
-                    xDataCopyParams.blockLen = curN * sizeof(T_X);
+                    xDataCopyParams.blockLen = static_cast<uint32_t>(curN * sizeof(T_X));
                     LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
                     DataCopyPad(xLocal, xGm_[xGmOffset], xDataCopyParams, padParams);
                     inQueueX_.EnQue<T_X>(xLocal);
@@ -325,7 +325,7 @@ public:
         }
     }
 
-    __aicore__ inline void ComputeOneLineXSquareSum(LocalTensor<float>& rstdLocal, int64_t offset, uint32_t rowIndex)
+    __aicore__ inline void ComputeOneLineXSquareSum(LocalTensor<float>& rstdLocal, int64_t offset, int64_t rowIndex)
     {
         DataCopyPadParams padParams{false, 0, 0, 0};
         DataCopyParams xDataCopyParams;
@@ -344,14 +344,14 @@ public:
             int64_t xGmOffset1 = offset + baseN_ * r;
             int64_t xGmOffset2 = offset + baseN_ * (r + powerSplit_);
 
-            xDataCopyParams.blockLen = baseN_ * sizeof(T_X);
+            xDataCopyParams.blockLen = static_cast<uint32_t>(baseN_ * sizeof(T_X));
             LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
             DataCopyPad(xLocal, xGm_[xGmOffset1], xDataCopyParams, padParams);
             inQueueX_.EnQue<T_X>(xLocal);
 
             xLocal = inQueueX_.DeQue<T_X>();
             if (r < mainFoldCount_) {
-                xFoldDataCopyParams.blockLen = baseN_ * sizeof(T_X);
+                xFoldDataCopyParams.blockLen = static_cast<uint32_t>(baseN_ * sizeof(T_X));
                 LocalTensor<T_X> xFoldLocal = inQueueXFold_.AllocTensor<T_X>();
                 DataCopyPad(xFoldLocal, xGm_[xGmOffset2], xFoldDataCopyParams, padParams);
                 inQueueXFold_.EnQue<T_X>(xFoldLocal);
@@ -359,7 +359,7 @@ public:
                 FoldBlockVF(xLocal, xFoldLocal, xFp32Tmp, baseN_, baseN_);
                 inQueueXFold_.FreeTensor(xFoldLocal);
             } else if (r == mainFoldCount_ && foldTail_ > 0) {
-                xFoldDataCopyParams.blockLen = foldTail_ * sizeof(T_X);
+                xFoldDataCopyParams.blockLen = static_cast<uint32_t>(foldTail_ * sizeof(T_X));
                 LocalTensor<T_X> xFoldLocal = inQueueXFold_.AllocTensor<T_X>();
                 DataCopyPad(xFoldLocal, xGm_[xGmOffset2], xFoldDataCopyParams, padParams);
                 inQueueXFold_.EnQue<T_X>(xFoldLocal);
@@ -398,8 +398,8 @@ public:
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheId,
         const int64_t stride)
     {
-        uint16_t innerLoopTimes = cacheId;
-        uint32_t innerLoopStride = stride;
+        int64_t innerLoopTimes = cacheId;
+        int64_t innerLoopStride = stride;
         __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
         __local_mem__ float* cache = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
         __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
@@ -410,7 +410,7 @@ public:
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             DataCopy(aReg, (__local_mem__ float*)src);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            for (int64_t j = 0; j < innerLoopTimes; ++j) {
                 DataCopy(bReg, dst + j * innerLoopStride);
                 Add(aReg, aReg, bReg, pregOne);
             }
@@ -423,7 +423,7 @@ public:
         LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
         LocalTensor<T_SCALES>& scales1Local, LocalTensor<T_SCALES>& scales2Local,
         LocalTensor<T_ZEROPOINTS>& zeroPoints1Local, LocalTensor<T_ZEROPOINTS>& zeroPoints2Local,
-        LocalTensor<T_X>& betaLocal, int64_t gmOffset, uint32_t curN, uint32_t mIdx)
+        LocalTensor<T_X>& betaLocal, int64_t gmOffset, int64_t curN, int64_t mIdx)
     {
         LocalTensor<yCopyDtype> y1Local = outQueueY1_.AllocTensor<yCopyDtype>();
         LocalTensor<yCopyDtype> y2Local;
@@ -463,11 +463,11 @@ public:
         LocalTensor<yCopyDtype>& y1Local, LocalTensor<yCopyDtype>& y2Local, LocalTensor<T_X>& xLocal,
         LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal, LocalTensor<T_SCALES>& scales1Local,
         LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
-        LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, LocalTensor<T_X>& betaLocal, uint32_t rstdOffset, uint32_t count)
+        LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, LocalTensor<T_X>& betaLocal, int64_t rstdOffset, int64_t count)
     {
         SetOverflowMode<T_Y>(0);
-        uint32_t sreg = (uint32_t)count;
-        uint16_t repeatTimes = CeilDivision(count, VL_FP32);
+        uint32_t sreg = static_cast<uint32_t>(count);
+        uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(count, VL_FP32));
         __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__local_mem__ T_X*)gammaLocal.GetPhyAddr();
@@ -614,9 +614,9 @@ public:
 
 private:
     __aicore__ inline void CopyOutY(
-        TQue<QuePosition::VECOUT, 1>& outQueue, GlobalTensor<yCopyDtype>& tGm, int64_t offset, uint32_t len)
+        TQue<QuePosition::VECOUT, 1>& outQueue, GlobalTensor<yCopyDtype>& tGm, int64_t offset, int64_t len)
     {
-        uint32_t copySize = len * sizeof(yCopyDtype);
+        int64_t copySize = len * sizeof(yCopyDtype);
         if constexpr (IsSameType<T_Y, int4b_t>::value) {
             copySize /= 2;
             offset /= 2;
@@ -635,7 +635,7 @@ private:
 
     template <typename T>
     __aicore__ inline void CopyInRPattern(
-        TQue<QuePosition::VECIN, 1>& inQueue, GlobalTensor<T>& tGm, int64_t offset, uint32_t len)
+        TQue<QuePosition::VECIN, 1>& inQueue, GlobalTensor<T>& tGm, int64_t offset, int64_t len)
     {
         LocalTensor<T> localValue = inQueue.AllocTensor<T>();
         DataCopyExtParams copyParams{
@@ -665,21 +665,21 @@ private:
     }
 
     __aicore__ inline void FoldBlockVF(
-        LocalTensor<T_X>& xLocal, LocalTensor<T_X>& xFoldLocal, LocalTensor<float> xFp32Tmp, uint32_t tailCount,
-        uint32_t count)
+        LocalTensor<T_X>& xLocal, LocalTensor<T_X>& xFoldLocal, LocalTensor<float> xFp32Tmp, int64_t tailCount,
+        int64_t count)
     {
         __local_mem__ T_X* xInUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* xFp32TmpBuf = (__local_mem__ float*)xFp32Tmp.GetPhyAddr();
         __local_mem__ T_X* xFoldInUb = (__local_mem__ T_X*)xFoldLocal.GetPhyAddr();
 
-        uint16_t loops = (count + VL_FP32 - 1) / VL_FP32;
-        uint16_t tailLoops = (tailCount + VL_FP32 - 1) / VL_FP32;
+        uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
+        uint16_t tailLoops = static_cast<uint16_t>((tailCount + VL_FP32 - 1) / VL_FP32);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg, xFoldReg, sum;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
-            uint32_t sregTail = tailCount;
+            uint32_t sregTail = static_cast<uint32_t>(tailCount);
             for (uint16_t i = 0; i < tailLoops; ++i) {
                 pregLoop = UpdateMask<float>(sregTail);
                 uint32_t offset = i * VL_FP32;
@@ -704,11 +704,11 @@ private:
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheId,
         const int64_t stride, const int64_t count)
     {
-        uint16_t outerLoopTimes =
+        int64_t outerLoopTimes =
             ops::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
-        uint16_t innerLoopTimes = cacheId;
-        uint32_t outerLoopStride = VL_FP32;
-        uint32_t innerLoopStride = stride;
+        int64_t innerLoopTimes = cacheId;
+        int64_t outerLoopStride = VL_FP32;
+        int64_t innerLoopStride = stride;
 
         __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
         __local_mem__ float* cache = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
@@ -719,10 +719,10 @@ private:
             uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::RegTensor<float> aReg, bReg;
             AscendC::MicroAPI::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            for (int64_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
                 AscendC::MicroAPI::DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                for (int64_t j = 0; j < innerLoopTimes; ++j) {
                     AscendC::MicroAPI::DataCopy(
                         bReg, (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
                     AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
