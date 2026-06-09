@@ -219,7 +219,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>mxscale1Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 -1 轴每个分组对应的量化尺度，对应公式中的 mxscale1。</td>
-      <td><ul><li>shape 为 [M, (ceil(N/32)+2-1)/2, 2]，需进行偶数 pad，pad 填充值为 0。</li></ul></td>
+      <td><ul><li>shape 为 [M, ceil(N/64), 2]，需进行偶数 pad，pad 填充值为 0。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
