@@ -14,6 +14,8 @@
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
 #include "arch35/add_rms_norm_quant_v2_regbase.h"
+#include "arch35/add_rms_norm_quant_v2_regbase_perf.h"
+#include "arch35/add_rms_norm_quant_v2_regbase_split_reduce.h"
 #else
 #include "../add_rms_norm_quant/add_rms_norm_quant.h"
 #include "../add_rms_norm_quant/add_rms_norm_quant_split_d.h"
@@ -55,10 +57,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2000> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2001)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2001> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2001> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2002)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2002> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2002> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -67,10 +69,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2100> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2101)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2101> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2101> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2102)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2102> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2102> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -79,10 +81,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2010> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2011)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2011> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2011> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2012)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2012> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2012> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -91,10 +93,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2110> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2111)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2111> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2111> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2112)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2112> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2112> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -103,10 +105,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2040> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2041)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2041> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2041> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2042)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2042> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2042> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -115,10 +117,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2140> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2141)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2141> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2141> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2142)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2142> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2142> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -127,10 +129,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2050> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2051)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2051> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2051> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2052)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2052> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2052> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -139,10 +141,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2150> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2151)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2151> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2151> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2152)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2152> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2152> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -151,10 +153,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2020> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2021)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2021> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2021> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2022)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2022> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2022> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -163,10 +165,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2120> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2121)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2121> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2121> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2122)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2122> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2122> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -175,10 +177,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2030> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2031)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2031> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2031> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2032)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2032> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2032> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -187,10 +189,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2130> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2131)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2131> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2131> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2132)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2132> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2132> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -199,10 +201,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2060> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2061)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2061> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2061> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2062)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2062> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2062> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -211,10 +213,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2160> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2161)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2161> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2161> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2162)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2162> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2162> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -223,10 +225,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2070> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2071)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2071> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2071> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2072)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2072> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2072> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
@@ -235,10 +237,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2170> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2171)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2171> op(&pipe);
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2171> op(&pipe);
             INIT_AND_PROCESS_V2;
         } else if (TILING_KEY_IS(2172)) {
-            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2172> op(&pipe);
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2172> op(&pipe);
             INIT_AND_PROCESS_V2;
         }
     #endif
