@@ -63,6 +63,8 @@ struct DtypeFlags {
     bool f16flag = false;
     bool f32flag = false;
     bool int8flag = false;
+    bool a16w8flag = false;
+    bool f16int8flag = false;
 };
 
 constexpr int32_t NUM_THREE = 3;

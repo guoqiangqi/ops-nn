@@ -26,7 +26,7 @@
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "runtime_kb_api.h"
-#include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "tbe_tiling_api.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
@@ -277,7 +277,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
+bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
 {
     size_t aMatrixIndex = OUTPUT_BP_INDEX;
     size_t bMatrixIndex = FILTER_INDEX;
@@ -380,26 +380,23 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
 
     DtypeFlags flags = ComputeDtypeFlags(outputBackpropDtype, filterDtype, yDtype);
     if (IsSocVersionFuse(context_)) {
-        OP_TILING_CHECK(!AnalyzeFuseDtype(flags.f16flag, outputBackpropDtype, filterDtype, yDtype),
+        OP_TILING_CHECK(!AnalyzeFuseDtype(flags, outputBackpropDtype, filterDtype, yDtype),
             CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
     } else {
         OP_TILING_CHECK(
         !flags.hif8flag && !flags.fp8e4m3flag && !flags.bf16flag && !flags.f16flag && !flags.f32flag && !flags.int8flag,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the dtype of outputBackprop, filter, y only supports DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT/DT_INT8,"
-            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "out_backprop, filter and y",   
+            (ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype) + ", " +
+            ge::TypeUtils::DataTypeToSerialString(filterDtype) + " and " +
+            ge::TypeUtils::DataTypeToSerialString(yDtype)).c_str(),
+            "The dtypes of out_backprop, filter and y must be within the range {DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT8}"),
         return false);
     }
 
     OP_TILING_CHECK(
         (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
-        CUBE_INNER_ERR_REPORT(
-            opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "input_size", ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str(), 
+            "The dtype of input_size must be within the range {DT_INT32, DT_INT64}"),
         return false);
     if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, flags.hif8flag, flags.fp8e4m3flag)) {
         return false;
@@ -703,13 +700,6 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.singleCoreGroup = 1;
     dxt.singleCoreDin = coreParams.singleCoreDin;
 
-    tilingData_.params.batchDim = 1;
-    tilingData_.params.groupDim = 1;
-    tilingData_.params.mDim = 1;
-    tilingData_.params.kDim = 1;
-    tilingData_.params.nDim = 1;
-    tilingData_.params.dDim = 1;
-
     dxt.singleCoreM = coreParams.singleCoreM;
     dxt.singleCoreCout = coreParams.singleCoreCout;
     dxt.singleCoreCin = coreParams.singleCoreCin;
@@ -760,7 +750,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
         uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
-    tilingData_.params.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
+    tilingData_.conv3DDxTiling.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
@@ -938,7 +928,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.singleCoreBatch = tunerTiling->singleCoreBatch;
     tilingData_.conv3DDxTiling.singleCoreM = tunerTiling->singleCoreM;
     tilingData_.conv3DDxTiling.enRelu = tunerTiling->enRelu;
-    tilingData_.params.coreNum = tunerTiling->coreNum;
+    tilingData_.conv3DDxTiling.coreNum = tunerTiling->coreNum;
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunerTiling->kSCoutFullLoad;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;
 }
@@ -1029,7 +1019,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
             static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
             static_cast<uint64_t>(tilingRunInfo_.m0));
         uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
-        uint64_t usrSpaceSizeForSplitK = tilingData_.params.coreNum * singleCoreUsrSpaceSize;
+        uint64_t usrSpaceSizeForSplitK = tilingData_.conv3DDxTiling.coreNum * singleCoreUsrSpaceSize;
         workspaces[0] += usrSpaceSizeForSplitK;
         OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
     }
@@ -1056,7 +1046,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
     uint32_t dstStride = tilingData_.conv3DDxTiling.baseM / blockSize_; // 为load3d的dstStride做截断保护
     OP_TILING_CHECK(
         dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"), return ge::GRAPH_FAILED);
-    context_->SetBlockDim(tilingData_.params.coreNum);
+    context_->SetBlockDim(tilingData_.conv3DDxTiling.coreNum);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            &tilingData_, sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
     if (ret != EOK) {
@@ -1908,7 +1898,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
     PrintInputsAttrs(tiling);
 }
 
-void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
+void Conv3DDXV2InnerProductTiling::PrintRunInfoData() {
     std::stringstream ss;
     ss << "batch_n: " << runInfo_.batch_n << " groups: " << runInfo_.groups << " real_g: " << runInfo_.real_g
        << " dedx_cin: " << runInfo_.dedx_cin << " dedx_cin_g: " << runInfo_.dedx_cin_g
@@ -1940,7 +1930,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
-void Conv3DBackpropInputV2TilingArch35::PrintTilingRunInfo()
+void Conv3DDXV2InnerProductTiling::PrintTilingRunInfo()
 {
     std::stringstream ss;
     ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
