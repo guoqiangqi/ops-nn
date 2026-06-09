@@ -672,7 +672,7 @@ bool CheckArchIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, b
     return iter(self, mat2, adjX1, adjX2);
 }
 
-static inline int64_t ProcessEqual1Cases(
+int64_t ProcessEqual1Cases(
     const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
     bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor, bool& ifKEqual1)
 {
