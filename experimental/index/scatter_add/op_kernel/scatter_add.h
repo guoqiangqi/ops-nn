@@ -29,6 +29,7 @@ constexpr uint64_t INDEX_TILE_NUM = 1024;
 constexpr uint64_t MAX_RANK = 8;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
 constexpr uint32_t MODE_GENERIC = 3;
+constexpr uint32_t MODE_LAST_DIM_CACHE = 4;
 
 template <typename T, typename INDEX_T>
 class ScatterAdd {
@@ -64,9 +65,11 @@ private:
                                                           uint64_t rowStrideElems);
     __aicore__ inline void ProcessGeneric();
     __aicore__ inline void ProcessGenericInnerSliceFastPath();
+    __aicore__ inline void ProcessLastDimCache();
     __aicore__ inline bool IsSrcSameAsIndexShape();
     __aicore__ inline bool IsLinearOffsetFastPath(bool srcSameAsIndexShape);
     __aicore__ inline bool IsInnerSliceFastPath(bool linearOffsetFastPath);
+    __aicore__ inline bool IsLastDimCacheFastPath(bool linearOffsetFastPath);
     __aicore__ inline void CopyInSrcTile(LocalTensor<T> dst, uint64_t start, uint64_t count);
     __aicore__ inline void GetOffsetsWithIndex(uint64_t linearIdx, int64_t indexValue, uint64_t& varOffset,
                                                uint64_t& srcOffset);
@@ -155,6 +158,12 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::Init(GM_ADDR var, GM_ADDR indices
     }
     if (mode_ == MODE_GENERIC) {
         pipe_.InitBuffer(varBuf_, elemsPerBlock_ * sizeof(T));
+        pipe_.InitBuffer(updateBuf_, tileElemsAligned_ * sizeof(T));
+        pipe_.InitBuffer(indicesBuf_, tileElemsAligned_ * sizeof(INDEX_T));
+        return;
+    }
+    if (mode_ == MODE_LAST_DIM_CACHE) {
+        pipe_.InitBuffer(varBuf_, cacheElemsAligned_ * sizeof(T));
         pipe_.InitBuffer(updateBuf_, tileElemsAligned_ * sizeof(T));
         pipe_.InitBuffer(indicesBuf_, tileElemsAligned_ * sizeof(INDEX_T));
         return;
@@ -499,6 +508,18 @@ __aicore__ inline bool ScatterAdd<T, INDEX_T>::IsInnerSliceFastPath(bool linearO
 }
 
 template <typename T, typename INDEX_T>
+__aicore__ inline bool ScatterAdd<T, INDEX_T>::IsLastDimCacheFastPath(bool linearOffsetFastPath)
+{
+    if (!linearOffsetFastPath || tilingData_->dim >= tilingData_->rank) {
+        return false;
+    }
+    if (tilingData_->indexStride[tilingData_->dim] != 1 || tilingData_->varStride[tilingData_->dim] != 1) {
+        return false;
+    }
+    return tilingData_->varShape[tilingData_->dim] != 0 && tilingData_->indexShape[tilingData_->dim] != 0;
+}
+
+template <typename T, typename INDEX_T>
 __aicore__ inline void ScatterAdd<T, INDEX_T>::CopyInSrcTile(LocalTensor<T> dst, uint64_t start, uint64_t count)
 {
     CopyInData(dst, updatesGm_[start], count);
@@ -554,7 +575,14 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::GetLinearFastOffsets(uint64_t lin
 template <typename T, typename INDEX_T>
 __aicore__ inline void ScatterAdd<T, INDEX_T>::AtomicAddOne(uint64_t dstOffset, LocalTensor<T> valueLocal)
 {
-    CopyOutData(varGm_[dstOffset], valueLocal, 1);
+    const uint64_t blockBase = dstOffset / elemsPerBlock_ * elemsPerBlock_;
+    const uint64_t blockLane = dstOffset - blockBase;
+    LocalTensor<T> atomicLocal = varBuf_.Get<T>();
+    Duplicate(atomicLocal, static_cast<T>(0), elemsPerBlock_);
+    PipeVToMte3();
+    atomicLocal.SetValue(blockLane, valueLocal.GetValue(0));
+    CopyOutData(varGm_[blockBase], atomicLocal, elemsPerBlock_);
+    PipeMte3ToS();
 }
 
 template <typename T, typename INDEX_T>
@@ -608,6 +636,7 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessGenericInnerSliceFastPath(
             uint64_t varOffset = 0;
             GetLinearFastOffsets(linearBase, firstIndexValue, varOffset);
             CopyOutData(varGm_[varOffset], srcLocal, innerSize);
+            PipeMte3ToS();
         } else {
             for (uint64_t innerIdx = 0; innerIdx < innerSize; ++innerIdx) {
                 const uint64_t linearIdx = linearBase + innerIdx;
@@ -694,8 +723,92 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessGeneric()
 }
 
 template <typename T, typename INDEX_T>
+__aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
+{
+    if (tilingData_->varNum == 0 || tilingData_->indicesNum == 0 || tilingData_->dim >= tilingData_->rank) {
+        return;
+    }
+
+    const uint64_t varDimSize = tilingData_->varShape[tilingData_->dim];
+    const uint64_t indexDimSize = tilingData_->indexShape[tilingData_->dim];
+    if (varDimSize == 0 || indexDimSize == 0 || cacheElemsAligned_ < varDimSize) {
+        return;
+    }
+
+    const uint64_t groupCount = tilingData_->indicesNum / indexDimSize;
+    uint64_t groupsPerCore = CeilDiv(groupCount, static_cast<uint64_t>(coreNum_));
+    uint64_t groupStart = static_cast<uint64_t>(coreId_) * groupsPerCore;
+    uint64_t groupEnd = groupStart + groupsPerCore;
+    if (groupEnd > groupCount) {
+        groupEnd = groupCount;
+    }
+    if (groupStart >= groupEnd) {
+        return;
+    }
+
+    LocalTensor<T> rowCache = varBuf_.Get<T>();
+    LocalTensor<T> srcLocal = updateBuf_.Get<T>();
+    LocalTensor<T> atomicLocal = updateBuf_.Get<T>();
+    LocalTensor<INDEX_T> indicesLocal = indicesBuf_.Get<INDEX_T>();
+
+    SetAtomicAdd<T>();
+    bool needMte3ToMte2 = false;
+    for (uint64_t group = groupStart; group < groupEnd; ++group) {
+        for (uint64_t cacheIdx = 0; cacheIdx < cacheElemsAligned_; ++cacheIdx) {
+            rowCache.SetValue(cacheIdx, static_cast<T>(0));
+        }
+
+        const uint64_t indexBase = group * indexDimSize;
+        for (uint64_t dimBase = 0; dimBase < indexDimSize; dimBase += tileElems_) {
+            uint64_t curCount = tileElems_;
+            if (dimBase + curCount > indexDimSize) {
+                curCount = indexDimSize - dimBase;
+            }
+            if (needMte3ToMte2) {
+                PipeMte3ToMte2();
+                needMte3ToMte2 = false;
+            }
+            CopyInIndicesTo(indicesLocal, indexBase + dimBase, curCount);
+            CopyInSrcTile(srcLocal, indexBase + dimBase, curCount);
+            PipeMte2ToS();
+
+            for (uint64_t localIdx = 0; localIdx < curCount; ++localIdx) {
+                int64_t indexValue = GetIndexValueFrom(indicesLocal, localIdx);
+                if (indexValue < 0) {
+                    indexValue += static_cast<int64_t>(varDimSize);
+                }
+                const uint64_t cacheOffset = static_cast<uint64_t>(indexValue);
+                const T oldValue = rowCache.GetValue(cacheOffset);
+                rowCache.SetValue(cacheOffset, oldValue + srcLocal.GetValue(localIdx));
+            }
+        }
+        const uint64_t varBase = group * varDimSize;
+        const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
+        const uint64_t varEnd = varBase + varDimSize;
+        for (uint64_t blockBase = firstBlockBase; blockBase < varEnd; blockBase += elemsPerBlock_) {
+            for (uint64_t lane = 0; lane < elemsPerBlock_; ++lane) {
+                atomicLocal.SetValue(lane, static_cast<T>(0));
+            }
+            for (uint64_t lane = 0; lane < elemsPerBlock_; ++lane) {
+                const uint64_t gmOffset = blockBase + lane;
+                if (gmOffset >= varBase && gmOffset < varEnd) {
+                    atomicLocal.SetValue(lane, rowCache.GetValue(gmOffset - varBase));
+                }
+            }
+            CopyOutData(varGm_[blockBase], atomicLocal, elemsPerBlock_);
+            needMte3ToMte2 = true;
+        }
+    }
+    SetAtomicNone();
+}
+
+template <typename T, typename INDEX_T>
 __aicore__ inline void ScatterAdd<T, INDEX_T>::Process()
 {
+    if (mode_ == MODE_LAST_DIM_CACHE) {
+        ProcessLastDimCache();
+        return;
+    }
     if (mode_ == MODE_GENERIC) {
         ProcessGeneric();
         return;

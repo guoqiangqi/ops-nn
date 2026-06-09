@@ -29,6 +29,7 @@ constexpr uint64_t MAX_RANK = 8;
 constexpr size_t ATTR_DIM_IDX = 0;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
 constexpr uint32_t MODE_GENERIC = 3;
+constexpr uint32_t MODE_LAST_DIM_CACHE = 4;
 constexpr uint64_t MAX_GENERIC_TILE_NUM = 16384;
 
 struct ScatterAddCompileInfo {};
@@ -100,6 +101,30 @@ bool IsDim0NdSliceShape(const gert::Shape& varShape, const gert::Shape& indicesS
         }
     }
     return true;
+}
+
+bool IsLastDimCacheShape(const gert::Shape& varShape, const gert::Shape& indicesShape,
+                         const gert::Shape& updatesShape, int64_t dim)
+{
+    const size_t rank = varShape.GetDimNum();
+    if (rank == 0 || dim < 0 || dim >= static_cast<int64_t>(rank)) {
+        return false;
+    }
+    if (indicesShape.GetDimNum() != rank || updatesShape.GetDimNum() != rank) {
+        return false;
+    }
+    if (static_cast<size_t>(dim) != rank - 1) {
+        return false;
+    }
+    for (size_t axis = 0; axis < rank; ++axis) {
+        if (updatesShape.GetDim(axis) != indicesShape.GetDim(axis)) {
+            return false;
+        }
+        if (axis != static_cast<size_t>(dim) && indicesShape.GetDim(axis) != varShape.GetDim(axis)) {
+            return false;
+        }
+    }
+    return varShape.GetDim(static_cast<size_t>(dim)) > 0 && indicesShape.GetDim(static_cast<size_t>(dim)) > 0;
 }
 
 bool CheckScatterAddShape(gert::TilingContext* context, int64_t dim, const gert::Shape& varShape,
@@ -324,11 +349,33 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     FillContiguousStride(indicesShape, tiling->indexStride);
     FillContiguousStride(updatesShape, tiling->srcStride);
 
-    tiling->usedCoreNum = static_cast<uint32_t>(indicesNum < coreNum && indicesNum > 0 ? indicesNum : coreNum);
+    bool useLastDimCache = false;
+    uint64_t lastDimGroupCount = 0;
+    if (varDesc->GetDataType() != ge::DT_FLOAT16 &&
+        IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
+        const uint64_t varDimSize = static_cast<uint64_t>(varShape.GetDim(static_cast<size_t>(dim)));
+        const uint64_t indexDimSize = static_cast<uint64_t>(indicesShape.GetDim(static_cast<size_t>(dim)));
+        const uint64_t cacheElems = AlignUp(varDimSize, elemsPerBlock);
+        const uint64_t cacheBytes = cacheElems * dtypeSize;
+        uint64_t rowTileElems = AlignUp(indexDimSize, elemsPerBlock);
+        if (rowTileElems > tileElems) {
+            rowTileElems = tileElems;
+        }
+        const uint64_t rowTileBytes = rowTileElems * (dtypeSize + indicesDtypeSize);
+        if (cacheElems >= varDimSize && rowTileElems > 0 && usableUb > cacheBytes + rowTileBytes) {
+            useLastDimCache = true;
+            lastDimGroupCount = indicesNum / indexDimSize;
+            tiling->tileElems = rowTileElems;
+            tiling->cacheElems = cacheElems;
+        }
+    }
+
+    const uint64_t parallelUnits = useLastDimCache ? lastDimGroupCount : indicesNum;
+    tiling->usedCoreNum = static_cast<uint32_t>(parallelUnits < coreNum && parallelUnits > 0 ? parallelUnits : coreNum);
     if (tiling->usedCoreNum == 0) {
         tiling->usedCoreNum = MIN_CORE_NUM;
     }
-    tiling->mode = MODE_GENERIC;
+    tiling->mode = useLastDimCache ? MODE_LAST_DIM_CACHE : MODE_GENERIC;
     tiling->bufferNum = 1;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
@@ -345,7 +392,7 @@ static ge::graphStatus TilingParseForScatterAdd([[maybe_unused]] gert::TilingPar
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ScatterAdd)
+IMPL_OP_OPTILING(ScatterAddExp)
     .Tiling(ScatterAddTilingFunc)
     .TilingParse<ScatterAddCompileInfo>(TilingParseForScatterAdd);
 }  // namespace optiling

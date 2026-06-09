@@ -16,13 +16,13 @@
 
 namespace ge {
 
-REG_OP(ScatterAdd)
+REG_OP(ScatterAddExp)
     .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
     .INPUT(index, TensorType({DT_INT32, DT_INT32, DT_INT32, DT_INT64, DT_INT64, DT_INT64}))
     .INPUT(src, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
     .OUTPUT(out, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_FLOAT16, DT_FLOAT, DT_INT32}))
     .REQUIRED_ATTR(dim, Int)
-    .OP_END_FACTORY_REG(ScatterAdd)
+    .OP_END_FACTORY_REG(ScatterAddExp)
 
 }  // namespace ge
 

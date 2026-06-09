@@ -70,7 +70,7 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
     gert::StorageShape indicesShape = param.indicesShape;
     gert::StorageShape updatesShape = param.updatesShape;
     auto holder = gert::TilingContextFaker()
-                      .SetOpType("ScatterAdd")
+                      .SetOpType("ScatterAddExp")
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&varShape, &indicesShape, &updatesShape})
@@ -95,7 +95,7 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAdd")->tiling;
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddExp")->tiling;
     ASSERT_NE(tilingFunc, nullptr);
     EXPECT_EQ(tilingFunc(tilingContext), expectedStatus);
     if (expectedStatus == ge::GRAPH_SUCCESS) {

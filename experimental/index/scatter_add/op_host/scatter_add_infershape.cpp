@@ -43,5 +43,5 @@ static ge::graphStatus InferShape4ScatterAdd(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterAdd).InferShape(InferShape4ScatterAdd).InferDataType(InferDataType4ScatterAdd);
+IMPL_OP_INFERSHAPE(ScatterAddExp).InferShape(InferShape4ScatterAdd).InferDataType(InferDataType4ScatterAdd);
 }  // namespace ops

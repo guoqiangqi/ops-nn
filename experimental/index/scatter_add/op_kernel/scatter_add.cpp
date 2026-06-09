@@ -33,3 +33,10 @@ __global__ __aicore__ void scatter_add(GM_ADDR var, GM_ADDR indices, GM_ADDR upd
 {
     scatter_add_impl<schMode>(var, indices, updates, out, workspace, tiling);
 }
+
+template <uint32_t schMode>
+__global__ __aicore__ void scatter_add_exp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out,
+                                           GM_ADDR workspace, GM_ADDR tiling)
+{
+    scatter_add_impl<schMode>(var, indices, updates, out, workspace, tiling);
+}

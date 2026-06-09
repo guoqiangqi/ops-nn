@@ -1,0 +1,72 @@
+# ScatterAdd 性能调优记录
+
+## stable-last-dim-cache-v1
+
+日期：2026-06-09
+
+### 当前状态
+
+- aclnn 入口保持 `aclnnScatterAdd`，内部 custom 算子名使用 `ScatterAddExp`，用于避免被内置 ScatterAdd 直接命中。
+- dim=0 的 ND slice 路径保留原 `MODE_ATOMIC_BATCH`。
+- 同 rank 且 dim 为最后一维的 fp32/int32 case 增加 `MODE_LAST_DIM_CACHE`：按非 dim 维分组，在 UB 内累加 row cache，再以 32B 对齐块做 atomic add 回写。
+- fp16 暂不启用 last-dim cache，当前继续走 generic 路径，优先保证正确性。
+- 当前 perf 集合 10 个 case 均通过正确性；中小 case 满足性能目标，大 case 仍需继续优化。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/ops-nn_6454
+bash build.sh --ops=scatter_add --experimental --soc=ascend910b --vendor_name=custom --pkg -j8
+bash build_out/cann-ops-nn-custom-linux.aarch64.run --quiet --install-path=/home/developer/Ascend/cann-8.5.2/opp
+source /home/developer/Ascend/cann-8.5.2/set_env.sh
+source /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/bin/set_env.bash
+printf 'load_priority=custom_nn\n' > /home/developer/Ascend/cann-8.5.2/opp/vendors/config.ini
+```
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_stable \
+  -r result_perf_dim_sml_custom_stable.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_stable -k ScatterAdd
+```
+
+### custom 与 TBE 对比
+
+性能规则：
+
+- custom <= 10 us：允许 custom <= TBE + 3 us。
+- custom > 10 us：要求 custom <= TBE / 0.95。
+
+| Case | Custom us | TBE us | Custom/TBE | 结论 |
+| --- | ---: | ---: | ---: | --- |
+| SA_PERF_SMALL_FP32_DIM1_4X5_IDX3 | 3.02 | 11.88 | 0.25 | PASS |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 6.72 | 11.62 | 0.58 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM1_16X64_IDX32 | 8.94 | 15.68 | 0.57 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM2_R3_8X8X64_IDX32 | 17.48 | 22.16 | 0.79 | PASS |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 24.50 | 24.40 | 1.00 | PASS |
+| SA_PERF_MEDIUM_INT32_DIM1_16X64_IDX32 | 8.40 | 15.26 | 0.55 | PASS |
+| SA_PERF_LARGE_FP32_DIM1_64X257_IDX129 | 42.78 | 28.28 | 1.51 | FAIL |
+| SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128 | 377.84 | 81.62 | 4.63 | FAIL |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 449.86 | 88.66 | 5.07 | FAIL |
+| SA_PERF_LARGE_FP32_DIM2_IRREGULAR_7X33X257_IDX129 | 108.40 | 45.22 | 2.40 | FAIL |
+
+### 已踩坑记录
+
+- 单元素直接 atomic 写 `CopyOutData(varGm_[dstOffset], valueLocal, 1)` 会触发运行时或同步问题；当前保留 32B 对齐整块 atomic 回写。
+- last-dim cache 直接整行 `CopyOutData(varGm_[varBase], rowCache, varDimSize)` 在部分大 fp32 case 上较快，但小 shape 和不规则行会错，暂不启用。
+- fp16 row cache 的 half/float UB 累加路径都出现过正确性问题，当前禁用 fp16 cache。
+- 在 block flush 前额外插入 `Duplicate` 和 `PipeVToMte3` 曾导致正确性回退，当前稳定实现使用标量清零、标量填充、32B 对齐块回写。
+
+### 下一步
+
+- 优先处理大 case：
+  - `SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128`
+  - `SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256`
+  - `SA_PERF_LARGE_FP32_DIM2_IRREGULAR_7X33X257_IDX129`
+- 继续查 AscendC 标量写 UB 后 MTE3 bulk copy 的正确同步方式，确认能否恢复可靠整行 flush。
+- 如果整行 flush 不可靠，改为减少 32B block flush 次数或按 index 分布做分组聚合。
+- 每次形成可回退版本后更新本文档并提交 git commit。

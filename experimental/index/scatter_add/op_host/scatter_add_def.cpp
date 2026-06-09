@@ -15,9 +15,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ScatterAdd : public OpDef {
+class ScatterAddExp : public OpDef {
 public:
-    explicit ScatterAdd(const char* name) : OpDef(name)
+    explicit ScatterAddExp(const char* name) : OpDef(name)
     {
         this->Input("self")
             .ParamType(REQUIRED)
@@ -57,5 +57,5 @@ public:
     }
 };
 
-OP_ADD(ScatterAdd);
+OP_ADD(ScatterAddExp);
 }  // namespace ops

@@ -1,5 +1,5 @@
 {
-  "op_type": "ScatterAdd",
+  "op_type": "ScatterAddExp",
   "op_list": [
     {
       "bin_filename": "ScatterAdd_exp_int32_int64",
