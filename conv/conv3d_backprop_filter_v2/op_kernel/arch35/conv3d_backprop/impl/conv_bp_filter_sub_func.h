@@ -117,7 +117,6 @@ __aicore__ inline void InitTque(Intf *self)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间
     self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
-<<<<<<< HEAD
 #endif
     if ASCEND_IS_AIC {
         uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);
@@ -359,6 +358,7 @@ __aicore__ inline bool UpdateMNIdxOrderN(Intf *self, Out2L1ScalarParams& out2L1P
         }
         out2L1Params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
     }
+<<<<<<< HEAD
 
     out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
     out2L1Params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
@@ -387,6 +387,12 @@ __aicore__ inline bool UpdateMNIdxOrderM(Intf *self, Out2L1ScalarParams& out2L1P
     if (unlikely((self->ctx.curNIdx_ == self->ctx.nIter_ - 1) && (self->ctx.curMIdx_ == self->ctx.mIter_ - 1))) {
         out2L1Params.isFreeAL1 = true; // OrderM, M轴最后一次循环，需要释放AL1
     }
+<<<<<<< HEAD
+=======
+    if (unlikely(self->ctx.curNIdx_ == self->ctx.nIter_ - 1)) {
+        out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
+    }
+>>>>>>> 42bd5bed8 (scalar opt: conv3d_backprop_filter_v2 arch35 kernel refactor)
     return true;
 }
 
