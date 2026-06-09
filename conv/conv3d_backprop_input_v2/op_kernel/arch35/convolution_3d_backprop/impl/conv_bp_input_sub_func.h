@@ -34,12 +34,13 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void InitMmadParams(Intf* self)
 {
+    // P2优化：缓存tiling成员到局部变量
+    const uint32_t baseK = self->ctx.tiling_->baseK;
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     if (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) {
-        // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
-    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+    self->ctx.mmad_.k = baseK;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;

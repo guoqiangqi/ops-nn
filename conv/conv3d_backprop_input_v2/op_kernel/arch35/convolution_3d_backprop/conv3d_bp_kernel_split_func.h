@@ -27,13 +27,13 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void RecalcStepForKernelSplit(Intf *self)
 {
-    self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ *
-        GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_)),
-        static_cast<uint64_t>(self->ctx.tiling_->baseK));
-    self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ *
-        GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_)), static_cast<uint64_t>(self->ctx.tiling_->baseK));
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t splitHkWk = GetSplitHkWkByIdx(self->ctx, self->ctx.splitIndex_);
+    self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ * splitHkWk),
+        static_cast<uint64_t>(baseK));
+    self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ * splitHkWk), static_cast<uint64_t>(baseK));
     if (self->ctx.tiling_->stepKb % self->ctx.curStepKb_ == 0) {
-        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;   // 此时，子hk之间可以整除，因此可以增加stepkb
+        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     }
 }
 

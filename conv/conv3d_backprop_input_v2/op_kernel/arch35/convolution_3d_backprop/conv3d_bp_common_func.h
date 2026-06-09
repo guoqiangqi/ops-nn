@@ -238,12 +238,50 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
     uint64_t curInnerKdIdx, int64_t curDoutIdx, bool isFirstDk, uint8_t &l0PingPongFlag)
 {
-    uint32_t curStepKa = self->ctx.curStepKa_;
-    uint32_t curStepKb = self->ctx.curStepKb_;
+    // P2优化：缓存频繁访问的tiling和ctx成员到局部变量，消除双指针解引用和别名Load
+    const auto *tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
+    const uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint64_t kIterStepKaTail = self->ctx.kIterStepKaTail;
+    const uint64_t kIterStepKbTail = self->ctx.kIterStepKbTail;
+    const uint32_t stepKaTail = self->ctx.stepKaTail;
+    const uint32_t stepKbTail = self->ctx.stepKbTail;
+    const uint32_t tailK = self->ctx.tailK_;
+    const uint32_t curStepKaInit = self->ctx.curStepKa_;
+    const uint32_t curStepKbInit = self->ctx.curStepKb_;
+    const uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
+
+    uint32_t curStepKa = curStepKaInit;
+    uint32_t curStepKb = curStepKbInit;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
-        UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
+        // UpdateL1KParams — 内联展开，用局部变量避免反复读写ctx成员
+        if (unlikely(kIdx == 0)) {
+            self->ctx.curLoadKbl1_ = curStepKb * baseK;
+            self->ctx.baseUseK_ = baseK;
+            self->ctx.load3d_.kExtension = baseK;
+            self->ctx.mmad_.k = baseK;
+        }
+        if (unlikely(kIdx + 1 == kIter)) {
+            self->ctx.baseUseK_ = tailK;
+            self->ctx.load3d_.kExtension = tailK;
+            if constexpr (Intf::conv3dConfig.enableC04Flag) {
+                self->ctx.mmad_.k = AlignUp(tailK, tiling->c0);
+            } else {
+                self->ctx.mmad_.k = tailK;
+            }
+        }
+        if (unlikely(kIdx == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely(kIdx == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        }
+
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
@@ -257,11 +295,10 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPingPongAddr];
+                l0b = l0b[l0bPingPongAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-            // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
@@ -277,7 +314,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
