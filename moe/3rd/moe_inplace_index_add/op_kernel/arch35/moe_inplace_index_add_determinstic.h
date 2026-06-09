@@ -102,6 +102,7 @@ private:
     int64_t sumWsSize_{0};
     int64_t shiftOffset_{0};
     int64_t rValueWsSize_{0};
+    int64_t varRowCount_{0};
 
     int64_t curPreAxisCount_{0};
     int64_t curCoreIndexCount_{0};
@@ -135,6 +136,7 @@ __aicore__ inline void MoeInplaceIndexAddDeterminstic<VAR_T, IDX_T>::Init(
     sumWsSize_ = tilingData_.eachCoreIndexCount * tilingData_.afterAxis;
     /* one more col to store counter */
     int64_t varRowCount = tilingData_.preAxis * tilingData_.varInAxis;
+    varRowCount_ = varRowCount;
     rValueWsSize_ = varNumel_ + varRowCount;
 
     /* init workspace for multi cores */
@@ -424,7 +426,12 @@ __aicore__ inline void MoeInplaceIndexAddDeterminstic<VAR_T, IDX_T>::CopySumAndR
     WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
     for (int64_t i = 0; i < rowLen; i++) {
         int64_t sumIdx = preAxisIdx * tilingData_.varInAxis + sumIdxLocal(i);
-        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(sameIdxCountWsGm_[sumIdx]);
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(sameIdxCountWsGm_[sumIdx]);
+    }
+
+    for (int64_t i = 0; i < rowLen; i++) {
+        int64_t sumIdx = preAxisIdx * tilingData_.varInAxis + sumIdxLocal(i);
         uint32_t count = sameIdxCountWsGm_(sumIdx);
         int64_t rowOfset = sumIdx * tilingData_.afterAxis;
         int64_t localOfset = i * afterAxisAlignFp32_;
@@ -544,9 +551,14 @@ __aicore__ inline void MoeInplaceIndexAddDeterminstic<VAR_T, IDX_T>::CopyRValueA
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
 
     for (int64_t i = 0; i < rowLen; i++) {
+        uint64_t gmOfset = rowOfset + i;
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(sameIdxCountWsGm_[gmOfset]);
+    }
+
+    for (int64_t i = 0; i < rowLen; i++) {
         int64_t localOfset = i * afterAxisAlignFp32_;
         uint64_t gmOfset = rowOfset + i;
-        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(sameIdxCountWsGm_[gmOfset]);
         uint32_t count = sameIdxCountWsGm_(gmOfset);
         AscendC::Muls(rValueLocal[localOfset], rValueLocal[localOfset], static_cast<float>(count), colLen);
     }
