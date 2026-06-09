@@ -50,6 +50,10 @@ public:
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
+    const static int16_t AIC_SYNC_AIV_FLAG = 8;
+    const static int16_t FLAG_ID_MAX = 16;
+    const static int16_t COUNT_ID_MAX = 15;
+    const static int16_t COUNT_FLAG = 3;
     // schedulerOp
     using BlockSchedulerOp =
         typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
