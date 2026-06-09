@@ -48,8 +48,9 @@
  	     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulFullLoad<ProblemShape, FULL_LOAD_MODE>;
  	 
  	     // 定义MMAD类型
- 	     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFullLoad<FULL_LOAD_MODE, FUSED_OP_TYPE>;
- 	     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
+         using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFullLoad<
+             FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockAFullLoad>;
+         using BlockMmad = Blaze::Gemm::Block::BlockMmad<
  	         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
  	 
  	     // 定义BlockEpilogue类型
