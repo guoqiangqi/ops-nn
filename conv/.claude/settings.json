@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "ops-direct-invoke-skills@cannbot": true,
+    "ops-direct-invoke@cannbot": true
+  }
+}
