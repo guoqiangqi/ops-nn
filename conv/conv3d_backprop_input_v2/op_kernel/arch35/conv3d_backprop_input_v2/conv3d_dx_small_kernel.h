@@ -89,6 +89,30 @@ private:
     uint32_t b1ElemCount_ = 0;
     uint32_t biasL1OffBytes_ = 0;
     uint32_t scaleL1OffBytes_ = 0;
+    uint32_t cin_ = 0;
+    uint32_t cout_ = 0;
+    uint32_t singleCoreCin_ = 0;
+    uint32_t singleCoreM_ = 0;
+    uint32_t singleCoreCinAlign_ = 0;
+    uint32_t singleCoreMAlign_ = 0;
+    uint32_t singleCoreBlockBaseN_ = 0;
+    uint32_t baseK_ = 0;
+    uint32_t kTail_ = 0;
+    uint32_t c0_ = 0;
+    uint32_t c0BitsB_ = 0;
+    uint32_t blockSizeB_ = 0;
+    uint32_t wk_ = 0;
+    uint32_t hk_ = 0;
+    uint32_t filterSizeW_ = 0;
+    uint32_t filterSizeH_ = 0;
+    uint32_t ho_ = 0;
+    uint32_t wo_ = 0;
+    uint32_t dilationW_ = 0;
+    uint32_t dilationH_ = 0;
+    uint8_t backpropPadLeft_ = 0;
+    uint8_t backpropPadRight_ = 0;
+    uint8_t backpropPadUp_ = 0;
+    bool vectorQuant_ = false;
 
     __aicore__ inline void InitSmallTiling(
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
@@ -110,9 +134,33 @@ private:
         a1ElemCount_ = tiling_->smallA1ElemCount;
         b1OffBytes_ = tiling_->smallB1OffBytes;
         b1ElemCount_ = tiling_->smallB1ElemCount;
+        cin_ = tiling_->cin;
+        cout_ = tiling_->cout;
+        singleCoreCin_ = tiling_->singleCoreCin;
+        singleCoreM_ = static_cast<uint32_t>(tiling_->singleCoreM);
+        singleCoreCinAlign_ = Convolution3DBackpropFunc::AlignUp16(singleCoreCin_);
+        singleCoreMAlign_ = Convolution3DBackpropFunc::AlignUp16(singleCoreM_);
+        singleCoreBlockBaseN_ = DivCeil(singleCoreCinAlign_, 16);
+        baseK_ = tiling_->baseK;
+        kTail_ = kIter_ == 0 ? 0 : kTotal_ - (kIter_ - 1) * baseK_;
+        c0_ = tiling_->c0;
+        c0BitsB_ = tiling_->c0BitsB;
+        blockSizeB_ = c0_ << 4;
+        wk_ = tiling_->wk;
+        hk_ = tiling_->hk;
+        filterSizeW_ = (wk_ >> 8) & 255;
+        filterSizeH_ = (hk_ >> 8) & 255;
+        ho_ = tiling_->ho;
+        wo_ = tiling_->wo;
+        dilationW_ = tiling_->dilationW;
+        dilationH_ = tiling_->dilationH;
+        backpropPadLeft_ = static_cast<uint8_t>(tiling_->backpropPadLeft);
+        backpropPadRight_ = static_cast<uint8_t>(tiling_->backpropPadRight);
+        backpropPadUp_ = static_cast<uint8_t>(tiling_->backpropPadUp);
+        vectorQuant_ = tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
         uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
         biasL1OffBytes_ = (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-        uint32_t afterBias = hasBias_ ? biasL1OffBytes_ + tiling_->singleCoreCin * sizeof(biasType) : biasL1OffBytes_;
+        uint32_t afterBias = hasBias_ ? biasL1OffBytes_ + singleCoreCin_ * sizeof(biasType) : biasL1OffBytes_;
         scaleL1OffBytes_ = (afterBias + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
@@ -148,25 +196,22 @@ private:
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx)
     {
-        uint32_t mStart = mIdx * tiling_->singleCoreM;
-        uint32_t nStart = nIdx * tiling_->singleCoreCin;
-        if (mStart >= hiWi_ || nStart >= tiling_->cin) {
+        uint32_t mStart = mIdx * singleCoreM_;
+        uint32_t nStart = nIdx * singleCoreCin_;
+        if (mStart >= hiWi_ || nStart >= cin_) {
             return;
         }
-        uint32_t curM = tiling_->singleCoreM;
-        if (mStart + curM > hiWi_) {
-            curM = hiWi_ - mStart;
-        }
-        uint32_t curN = tiling_->singleCoreCin;
-        if (nStart + curN > tiling_->cin) {
-            curN = tiling_->cin - nStart;
-        }
+        bool fullM = mStart + singleCoreM_ <= hiWi_;
+        bool fullN = nStart + singleCoreCin_ <= cin_;
+        uint32_t curM = fullM ? singleCoreM_ : hiWi_ - mStart;
+        uint32_t curN = fullN ? singleCoreCin_ : cin_ - nStart;
 
         LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
-        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
+        uint32_t curMAlign = fullM ? singleCoreMAlign_ : Convolution3DBackpropFunc::AlignUp16(curM);
+        uint32_t curNAlign = fullN ? singleCoreCinAlign_ : Convolution3DBackpropFunc::AlignUp16(curN);
+        uint32_t blockBaseN = fullN ? singleCoreBlockBaseN_ : DivCeil(curNAlign, 16);
         MmadParams biasMmadParams;
         biasMmadParams.m = curMAlign;
         biasMmadParams.n = curNAlign;
@@ -187,18 +232,16 @@ private:
             LoadBiasToBT(curN);
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            if (vectorQuant_) {
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(3));
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(3));
             }
         }
+        SetupLoadDataRepeat(curMAlign);
 
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
-            uint32_t kOff = kIter * tiling_->baseK;
-            uint32_t curK = tiling_->baseK;
-            if (kOff + curK > kTotal_) {
-                curK = kTotal_ - kOff;
-            }
+            uint32_t kOff = kIter * baseK_;
+            uint32_t curK = (kIter + 1 == kIter_) ? kTail_ : baseK_;
             uint32_t buf = kIter & 1;
             event_t eventId = static_cast<event_t>(buf);
             LocalTensor<dedyType> a0(TPosition::A2, buf * CONV3D_DX_SMALL_AL0_BUF_BYTES,
@@ -207,7 +250,7 @@ private:
                 CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
             LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
-            LoadBL0(b0, b1, kOff, curK, curNAlign);
+            LoadBL0(b0, b1, kOff, curK, blockBaseN);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
             if (firstMmad && hasBias_) {
@@ -268,13 +311,13 @@ private:
         Dn2NzParams params;
         params.dnNum = 1;
         params.nValue = static_cast<uint32_t>(hoWo_);
-        params.dValue = tiling_->cout;
+        params.dValue = cout_;
         params.srcDnMatrixStride = 0;
         params.srcDValue = static_cast<uint32_t>(doHoWo_);
         params.dstNzC0Stride = static_cast<uint32_t>(hoWo_);
         params.dstNzNStride = 1;
         params.dstNzMatrixStride = 0;
-        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_;
+        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * cout_ * doHoWo_;
         DataCopy(a1, dedyGm_[srcOffset], params);
     }
 
@@ -284,11 +327,11 @@ private:
         InitL1ZeroFilter(b1);
         Dn2NzParams params;
         params.dnNum = static_cast<uint32_t>(hkWk_);
-        params.dValue = tiling_->cout;
+        params.dValue = cout_;
         params.nValue = curN;
-        params.srcDnMatrixStride = tiling_->cin;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
-        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+        params.srcDnMatrixStride = cin_;
+        params.srcDValue = cin_ * static_cast<uint32_t>(hkWk_);
+        params.dstNzMatrixStride = curNAlign << c0BitsB_;
         params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
         params.dstNzNStride = 1;
         uint64_t srcOffset = static_cast<uint64_t>(nStart);
@@ -311,12 +354,12 @@ private:
     __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     {
         if (hasBias_) {
-            LocalTensor<biasType> biasL1(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCin);
+            LocalTensor<biasType> biasL1(TPosition::A1, biasL1OffBytes_, singleCoreCin_);
             LoadChannelWiseL1<biasType>(biasL1, biasGm_[nStart], curN);
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                LocalTensor<scaleType> scaleL1(TPosition::A1, scaleL1OffBytes_, tiling_->singleCoreCin);
+            if (vectorQuant_) {
+                LocalTensor<scaleType> scaleL1(TPosition::A1, scaleL1OffBytes_, singleCoreCin_);
                 LoadChannelWiseL1<scaleType>(scaleL1, scaleGm_[nStart], curN);
             }
         }
@@ -325,28 +368,39 @@ private:
     __aicore__ inline void LoadBiasToBT(uint32_t curN)
     {
         LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
-        LocalTensor<biasType> biasL1(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCin);
+        LocalTensor<biasType> biasL1(TPosition::A1, biasL1OffBytes_, singleCoreCin_);
         uint32_t blockCnt = (curN * sizeof(biasType) + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE;
         DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
         DataCopy(biasBT, biasL1, dataCopyParams);
+    }
+
+    __aicore__ inline void SetupLoadDataRepeat(uint32_t curMAlign)
+    {
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+        LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
+        SetLoadDataRepeatWithStride(repeatParam);
+#else
+        LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
+        SetLoadDataRepeat(repeatParam);
+#endif
     }
 
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
         uint32_t mStart, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
     {
         LoadData3DParamsV2<dedyType> params;
-        params.filterW = tiling_->wk;
-        params.filterH = tiling_->hk;
-        params.filterSizeW = (tiling_->wk >> 8) & 255;
-        params.filterSizeH = (tiling_->hk >> 8) & 255;
-        params.dilationFilterW = tiling_->dilationW;
-        params.dilationFilterH = tiling_->dilationH;
+        params.filterW = wk_;
+        params.filterH = hk_;
+        params.filterSizeW = filterSizeW_;
+        params.filterSizeH = filterSizeH_;
+        params.dilationFilterW = dilationW_;
+        params.dilationFilterH = dilationH_;
         params.channelSize = coutAlign_;
-        params.l1H = tiling_->ho;
-        params.l1W = tiling_->wo;
-        params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
-        params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
-        params.padList[2] = static_cast<uint8_t>(tiling_->backpropPadUp);
+        params.l1H = ho_;
+        params.l1W = wo_;
+        params.padList[0] = backpropPadLeft_;
+        params.padList[1] = backpropPadRight_;
+        params.padList[2] = backpropPadUp_;
         params.padList[3] = 255;
         params.strideW = 1;
         params.strideH = 1;
@@ -357,29 +411,23 @@ private:
         params.enTranspose = 0;
         params.fMatrixCtrl = 0;
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-        LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
-        SetLoadDataRepeatWithStride(repeatParam);
         LoadDataWithStride(a0, a1, params);
 #else
-        LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
-        SetLoadDataRepeat(repeatParam);
         LoadData(a0, a1, params);
 #endif
     }
 
     __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1,
-        uint32_t kOff, uint32_t curK, uint32_t curNAlign)
+        uint32_t kOff, uint32_t curK, uint32_t blockBaseN)
     {
-        uint32_t blockBaseN = DivCeil(curNAlign, 16);
-        uint32_t blockSize = tiling_->c0 << 4;
         LoadData2DParamsV2 params;
         params.ifTranspose = 0;
         params.srcStride = -static_cast<int32_t>(blockBaseN);
         params.mStep = blockBaseN;
         params.dstStride = blockBaseN;
         uint32_t hkWk = static_cast<uint32_t>(hkWk_);
-        uint32_t kStartPos = kOff >> tiling_->c0BitsB;
-        uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
+        uint32_t kStartPos = kOff >> c0BitsB_;
+        uint32_t kEndPos = kStartPos + DivCeil(curK, c0_);
         uint32_t hwKStartIdx = kStartPos / hkWk;
         uint32_t hwKEndIdx = DivCeil(kEndPos, hkWk);
         uint32_t dstB2Offset = 0;
@@ -392,7 +440,7 @@ private:
             params.kStartPosition = curHWkStart;
             params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
             LoadData(b0[dstB2Offset], b1, params);
-            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
+            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSizeB_;
         }
     }
 
@@ -402,7 +450,7 @@ private:
             params.quantPre = QuantMode_t::F322BF16;
         } else if constexpr (std::is_same<yType, half>::value && std::is_same<L0cT, int32_t>::value) {
             if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                if (vectorQuant_) {
                     params.quantPre = QuantMode_t::VDEQF16;
                 } else {
                     params.quantPre = QuantMode_t::DEQF16;
@@ -416,7 +464,7 @@ private:
             params.quantPre = QuantMode_t::F322F16;
         } else if constexpr (std::is_same<yType, int8_t>::value) {
             if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                if (vectorQuant_) {
                     params.quantPre = QuantMode_t::VREQ8;
                 } else {
                     params.quantPre = QuantMode_t::REQ8;
@@ -444,11 +492,11 @@ private:
         params.srcStride = curMAlign;
         params.dstStride = diHiWi_;
         SetFixpipeQuant(params);
-        uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
+        uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * cin_ * diHiWi_;
         uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                LocalTensor<scaleType> scaleL1(TPosition::A1, scaleL1OffBytes_, tiling_->singleCoreCin);
+            if (vectorQuant_) {
+                LocalTensor<scaleType> scaleL1(TPosition::A1, scaleL1OffBytes_, singleCoreCin_);
                 Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
             } else {
                 Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
