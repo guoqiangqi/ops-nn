@@ -75,6 +75,8 @@ private:
     ge::graphStatus CheckDstDtype(ge::DataType outDtype);
     ge::graphStatus CheckDstTypeMax(ge::DataType outDtype);
     ge::graphStatus GetKernelMode(int64_t aivNum);
+    uint8_t DetermineMmMode(ge::DataType outDtype);
+    ge::graphStatus CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
     ge::graphStatus GetTCubeTiling();
     ge::graphStatus InitializeInputsAndAttributes();
     ge::graphStatus SetBasicTilingData();
@@ -227,60 +229,77 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FlatQuantTiling::GetKernelMode(int64_t aivNum)
+uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype)
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
-    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
-    auto outDtype = outDesc->GetDataType();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
-    // 使用soc和out_dtype区分 mxfp4和int的tiling
+    if (outDtype == ge::DT_FLOAT4_E2M1) {
+        if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
+            return MM_HIGH_MODE_ALIGN;
+        }
+        return MM_HIGH_MODE;
+    }
+
+    if (M == 1 && N % NUM_EIGHT == 0) {
+        return MM_ONE_MODE;
+    }
+    if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && K > 1) {
+        return MM_DOUBLE_MODE;
+    }
+    if (mAlign_ * mAlign_ + nAlign_ * nAlign_ + FACTOR_TWO * FACTOR_TWO * mAlign_ * nAlign_ > L1_SIZE / BYTE_LEN_2) {
+        return MM_HIGH_MODE;
+    }
+    if (mAlign_ > BASE_SIZE || nAlign_ > BASE_SIZE) {
+        return MM_SPLIT_MODE;
+    }
+    return MM_BASE_MODE;
+}
+
+ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
+{
+    int64_t N = xShape_.GetDim(INDEX_TWO);
+    int64_t M = xShape_.GetDim(INDEX_ONE);
+    int64_t K = xShape_.GetDim(INDEX_ZERO);
+
+    size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
+
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         if (IsRegbaseSocVersion(tilingContext_)) {
-            mmMode_ = MM_HIGH_MODE;
-            if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
-                mmMode_ = MM_HIGH_MODE_ALIGN;
-            }
-            size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
             int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
             workspaces[0] =
                 useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
                 WORK_SPACE_SIZE_APT;
         }
-    } else {
-        if (M == 1 && N % NUM_EIGHT == 0) {
-            mmMode_ = MM_ONE_MODE;
-        } else if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && K > 1) {
-            mmMode_ = MM_DOUBLE_MODE;
-        } else if (
-            mAlign_ * mAlign_ + nAlign_ * nAlign_ + FACTOR_TWO * FACTOR_TWO * mAlign_ * nAlign_ >
-            L1_SIZE / BYTE_LEN_2) {
-            mmMode_ = MM_HIGH_MODE;
-        } else if (mAlign_ > BASE_SIZE || nAlign_ > BASE_SIZE) {
-            mmMode_ = MM_SPLIT_MODE;
-        } else {
-            mmMode_ = MM_BASE_MODE;
-        }
+        return ge::GRAPH_SUCCESS;
+    }
 
-        size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
-        if (mmMode_ == MM_HIGH_MODE) {
-            int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
-            workspaces[0] =
-                useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
-                WORK_SPACE_SIZE;
-        } else if (mmMode_ == MM_DOUBLE_MODE) {
-            K += (K % FACTOR_TWO);
-            workspaces[0] = (K * mAlign_ * N + mAlign_ * mAlign_) * BYTE_LEN_2 + WORK_SPACE_SIZE;
-        } else if (mmMode_ == MM_ONE_MODE) {
-            workspaces[0] = K * mAlign_ * nAlign_ * BYTE_LEN_2 + WORK_SPACE_SIZE;
-        } else {
-            workspaces[0] = (K * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
-        }
+    int64_t alignedK = K;
+    if (mmMode_ == MM_HIGH_MODE) {
+        int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
+        workspaces[0] =
+            useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
+            WORK_SPACE_SIZE;
+    } else if (mmMode_ == MM_DOUBLE_MODE) {
+        alignedK += (alignedK % FACTOR_TWO);
+        workspaces[0] = (alignedK * mAlign_ * N + mAlign_ * mAlign_) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+    } else if (mmMode_ == MM_ONE_MODE) {
+        workspaces[0] = alignedK * mAlign_ * nAlign_ * BYTE_LEN_2 + WORK_SPACE_SIZE;
+    } else {
+        workspaces[0] = (alignedK * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FlatQuantTiling::GetKernelMode(int64_t aivNum)
+{
+    auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
+    auto outDtype = outDesc->GetDataType();
+
+    mmMode_ = DetermineMmMode(outDtype);
+    return CalculateWorkspace(aivNum, outDtype);
 }
 
 ge::graphStatus FlatQuantTiling::GetTCubeTiling()
