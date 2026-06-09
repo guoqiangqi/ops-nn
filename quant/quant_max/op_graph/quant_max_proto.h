@@ -48,6 +48,7 @@ namespace ge {
 REG_OP(QuantMax)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))
     .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(amax, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(round_mode, String, "rint")
