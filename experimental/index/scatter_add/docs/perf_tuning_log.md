@@ -128,3 +128,49 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - 剩余性能缺口集中在：
   - `SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128`：正确但 96.58 us，目标约 85.92 us。
   - `SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256`：仍走 generic 路径，458 us，需单独优化 fp16 last-dim。
+
+## row-read-write-cache-v3
+
+日期：2026-06-09
+
+### 变更
+
+- 对整行 32B 对齐的 last-dim cache case，先把 self row 读入 UB，在 UB 内累加后普通写回，避免无冲突行仍使用 atomic add。
+- 非整行对齐 case 保持 v2 的 block-aligned row cache + atomic add 写回，继续覆盖 `varDim=257` 这类非对齐行。
+- atomic add 只在非对齐分支打开，整行对齐分支显式使用普通写回。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_rowrw_probe \
+  -r result_perf_dim_sml_custom_rowrw_probe.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_rowrw_probe -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_rowrw_probe.csv`：10/10 correctness PASS。profile kernel 均为 `ScatterAdd_exp_*_high_performance_0`，确认命中 custom kernel。
+
+| Case | Custom us | TBE total us | Custom/TBE | 结论 |
+| --- | ---: | ---: | ---: | --- |
+| SA_PERF_SMALL_FP32_DIM1_4X5_IDX3 | 2.78 | 11.88 | 0.234 | PASS |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 6.24 | 11.62 | 0.537 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM1_16X64_IDX32 | 6.06 | 15.68 | 0.386 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM2_R3_8X8X64_IDX32 | 10.68 | 22.16 | 0.482 | PASS |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 23.34 | 24.40 | 0.957 | PASS |
+| SA_PERF_MEDIUM_INT32_DIM1_16X64_IDX32 | 5.96 | 15.26 | 0.391 | PASS |
+| SA_PERF_LARGE_FP32_DIM1_64X257_IDX129 | 20.32 | 28.28 | 0.719 | PASS |
+| SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128 | 71.42 | 81.62 | 0.875 | PASS |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 457.10 | 88.66 | 5.156 | FAIL |
+| SA_PERF_LARGE_FP32_DIM2_IRREGULAR_7X33X257_IDX129 | 43.84 | 45.22 | 0.969 | PASS |
+
+### 当前判断
+
+- `SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128` 已达标。之前 v2 的 96.58 us 来自 atomic 写回；rowrw 后 custom 单 kernel 71.42 us，TBE 多 kernel 合计 81.62 us。
+- 剩余唯一不达标项是 fp16 large last-dim。当前 tiling 仍排除 fp16 last-dim cache，因此该 case 走 generic 单元素 atomic 路径。
+- 下一步验证 fp16 是否可以复用 rowrw 的整行对齐普通写回分支；旧 fp16 cache probe 失败发生在 v2 atomic cache 路径，不能直接代表 rowrw 分支。

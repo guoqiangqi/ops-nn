@@ -759,15 +759,29 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
     LocalTensor<T> srcLocal = updateBuf_.Get<T>();
     LocalTensor<INDEX_T> indicesLocal = indicesBuf_.Get<INDEX_T>();
 
-    SetAtomicAdd<T>();
     bool needMte3ToMte2 = false;
+    bool atomicEnabled = false;
     for (uint64_t group = groupStart; group < groupEnd; ++group) {
         if (needMte3ToMte2) {
             PipeMte3ToMte2();
             needMte3ToMte2 = false;
         }
-        for (uint64_t cacheIdx = 0; cacheIdx < cacheElemsAligned_; ++cacheIdx) {
-            rowCache.SetValue(cacheIdx, static_cast<T>(0));
+        const uint64_t varBase = group * varDimSize;
+        const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
+        const uint64_t cacheLead = varBase - firstBlockBase;
+        const bool fullRowAligned = cacheLead == 0 && varDimSize % elemsPerBlock_ == 0;
+
+        if (fullRowAligned) {
+            if (atomicEnabled) {
+                SetAtomicNone();
+                atomicEnabled = false;
+            }
+            CopyInData(rowCache, varGm_[varBase], varDimSize);
+            PipeMte2ToS();
+        } else {
+            for (uint64_t cacheIdx = 0; cacheIdx < cacheElemsAligned_; ++cacheIdx) {
+                rowCache.SetValue(cacheIdx, static_cast<T>(0));
+            }
         }
 
         const uint64_t indexBase = group * indexDimSize;
@@ -789,25 +803,25 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
                 if (indexValue < 0) {
                     indexValue += static_cast<int64_t>(varDimSize);
                 }
-                const uint64_t varBase = group * varDimSize;
-                const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
-                const uint64_t cacheLead = varBase - firstBlockBase;
                 const uint64_t cacheOffset = cacheLead + static_cast<uint64_t>(indexValue);
                 const T oldValue = rowCache.GetValue(cacheOffset);
                 rowCache.SetValue(cacheOffset, oldValue + srcLocal.GetValue(localIdx));
             }
         }
-        const uint64_t varBase = group * varDimSize;
-        const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
-        const uint64_t cacheLead = varBase - firstBlockBase;
         const uint64_t varEnd = varBase + varDimSize;
         const uint64_t copyElems = AlignUp(cacheLead + varDimSize, elemsPerBlock_);
         (void)varEnd;
+        if (!fullRowAligned && !atomicEnabled) {
+            SetAtomicAdd<T>();
+            atomicEnabled = true;
+        }
         PipeSToMte3();
         CopyOutData(varGm_[firstBlockBase], rowCache, copyElems);
         needMte3ToMte2 = true;
     }
-    SetAtomicNone();
+    if (atomicEnabled) {
+        SetAtomicNone();
+    }
 }
 
 template <typename T, typename INDEX_T>
