@@ -30,6 +30,6 @@ struct FusedSgdTilingData {
     uint64_t tensorsPerCore;
     uint64_t usedCoreNum;
     uint64_t coreCalcMax;
-    uint64_t perTensorSizes[64];
+    // uint64_t perTensorSizes[64];
 };
 #endif

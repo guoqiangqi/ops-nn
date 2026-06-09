@@ -41,20 +41,6 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t FP16_BF16_DTYPE_SIZE = 2;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
 
-std::string FusedSgdTiling::PerTensorSizesVectorDataToString() const
-{
-    std::string result = "[";
-    for (size_t i = 0; i < tensorNum_; ++i) {
-        result += std::to_string(perTensorSizes_[i]); // long unsigned int 对应 to_string(unsigned long long)
-        if (i != tensorNum_ - 1) {
-            result += ", ";
-        }
-    }
-    result += "]";
-    return result;
-
-}
-
 std::string FusedSgdTiling::TilingDataToString() const
 {
     return "weightDecay = " + std::to_string(weightDecay_) + \
@@ -68,8 +54,7 @@ std::string FusedSgdTiling::TilingDataToString() const
            ", useMomentum = " + std::to_string(useMomentum_) + \
            ", tensorNum = " + std::to_string(tensorNum_) + \
            ", tensorsPerCore = " + std::to_string(tensorsPerCore_) + \
-           ", usedCoreNum = " + std::to_string(usedCoreNum_) + \
-           ", perTensorSizes = " + PerTensorSizesVectorDataToString();
+           ", usedCoreNum = " + std::to_string(usedCoreNum_);
 }
 
 // 获取硬件信息
@@ -239,17 +224,16 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     usedCoreNum_ = tensorNum_ < static_cast<uint64_t>(coreNum_) ? tensorNum_ : static_cast<uint64_t>(coreNum_);
     tensorsPerCore_ = static_cast<uint32_t>((tensorNum_ + usedCoreNum_ - 1) / usedCoreNum_);
 
-    uint64_t maxDataNum = 0;
-    for (uint64_t i = 0; i < tensorNum_; i++) {
-        auto shapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
-        uint64_t tensorDataNum = static_cast<uint64_t>(shapePtr->GetStorageShape().GetShapeSize());
-        perTensorSizes_[i] = tensorDataNum;
-        if (tensorDataNum > maxDataNum) {
-            maxDataNum = tensorDataNum;
-        }
-    }
+    // uint64_t maxDataNum = 0;
+    // for (uint64_t i = 0; i < tensorNum_; i++) {
+    //     auto shapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
+    //     uint64_t tensorDataNum = static_cast<uint64_t>(shapePtr->GetStorageShape().GetShapeSize());
+    //     if (tensorDataNum > maxDataNum) {
+    //         maxDataNum = tensorDataNum;
+    //     }
+    // }
 
-    uint64_t totalDataNum = maxDataNum;
+    // uint64_t totalDataNum = maxDataNum;
     dtypeSize_ = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0)->GetDataType() == ge::DT_FLOAT ? FP32_DTYPE_SIZE : FP16_BF16_DTYPE_SIZE;
     // uint64_t tBuffersize = BUFFER_NUM * TBUFFER_NUM * BYTE_ONE_BLK * 5;
     uint64_t tBuffersize = BUFFER_NUM * BYTE_ONE_BLK; // uint64_t tBuffersize = TBUFFER_NUM * BYTE_ONE_BLK;
@@ -280,9 +264,9 @@ void FusedSgdTiling::SetTilingData(FusedSgdTilingData* tilingData) {
     tilingData->tensorsPerCore = tensorsPerCore_;
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->coreCalcMax = coreCalcMax_;
-    for(int i=0; i<tensorNum_; i++) {
-        tilingData->perTensorSizes[i] = perTensorSizes_[i];
-    }
+    // for(int i=0; i<tensorNum_; i++) {
+    //     tilingData->perTensorSizes[i] = perTensorSizes_[i];
+    // }
 
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;

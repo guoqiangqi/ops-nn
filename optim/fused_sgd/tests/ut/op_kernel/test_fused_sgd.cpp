@@ -71,7 +71,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -134,7 +134,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_basic)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -197,7 +197,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_nesterov)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -258,7 +258,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_no_momentum)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -319,7 +319,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_no_momentum)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -382,7 +382,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_nesterov)
     tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
     tilingData->coreCalcMax = numElements;
-    tilingData->perTensorSizes[0] = numElements;
+    // tilingData->perTensorSizes[0] = numElements;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
