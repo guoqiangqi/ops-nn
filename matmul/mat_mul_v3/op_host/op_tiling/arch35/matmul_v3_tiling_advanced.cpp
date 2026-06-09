@@ -90,9 +90,9 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "mat1, mat2, out, self",
-            Ops::NN::FormatString(
-                "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
+            Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
+                                  Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
             Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
@@ -104,9 +104,8 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "self, mat2, out",
-            Ops::NN::FormatString(
-                "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-                Ops::Base::ToString(args.cType).c_str())
+            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
             Ops::NN::FormatString(
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
