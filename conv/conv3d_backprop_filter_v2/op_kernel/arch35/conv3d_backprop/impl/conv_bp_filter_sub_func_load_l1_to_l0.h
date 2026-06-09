@@ -61,7 +61,7 @@ __aicore__ inline void CalcParamsL12L0b(Intf* self)
     // 当存在dk循环，且tailN不等于baseN时，如果curNL1Idx_不对self->ctx.cinHkWkLoop_取余，则会精度不对
     // 当dk循环第二次，cinhkwk第一次循环，kStartPt应为0
     uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
-    self->ctx.load3d_.kStartPt = ((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16;
+    self->ctx.load3d_.kStartPt = ((self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16;
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
         self->ctx.load3d_.channelSize =
             Ceil(self->ctx.load3d_.kStartPt + self->ctx.baseUseN_, hkwk16) * self->ctx.tiling_->n0;
@@ -112,7 +112,7 @@ __aicore__ inline void LoadL12L0bFp32(
     // 当前计算的kStart是c0连续的情况，c0不连续时，跳过已计算的数据为kStart需除以k_repeat，kStart为src跳过的地址
     uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
     self->ctx.load3d_.kStartPt =
-        (((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16) / DOUBLE;
+        (((self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16) / DOUBLE;
 
     // 先加载c0上的数据， 使用k_repeat方式来加载c1上的8个数， 从而凑齐16个数
     uint16_t repeatStride = (self->ctx.tiling_->singleCoreCin <= 8) ?

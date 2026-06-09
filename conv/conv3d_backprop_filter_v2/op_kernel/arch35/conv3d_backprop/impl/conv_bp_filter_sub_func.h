@@ -93,10 +93,8 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.baseUseN_ = 0;
     self->ctx.baseUseK_ = 0;
 
-    self->ctx.curML0Idx_ = 0;
-    self->ctx.curNL0Idx_ = 0;
-    self->ctx.curML1Idx_ = 0;
-    self->ctx.curNL1Idx_ = 0;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
 
     self->ctx.mIter_ = 0;
     self->ctx.nIter_ = 0;
@@ -334,10 +332,8 @@ __aicore__ inline void InitStepNParams(Intf *self)
 template <class Intf>
 __aicore__ inline void UpdateMNIdxFirstIterate(Intf *self, Out2L1ScalarParams& out2L1Params)
 {
-    self->ctx.curML0Idx_ = 0;
-    self->ctx.curNL0Idx_ = 0;
-    self->ctx.curML1Idx_ = 0;
-    self->ctx.curNL1Idx_ = 0;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
     self->ctx.isFirstIter_ = false;
 
     out2L1Params.isLoad2L1A = true;
@@ -361,34 +357,20 @@ __aicore__ inline void UpdateMNIdxFirstIterate(Intf *self, Out2L1ScalarParams& o
 template <class Intf>
 __aicore__ inline bool UpdateMNIdxOrderN(Intf *self, Out2L1ScalarParams& out2L1Params)
 {
-    if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + 1) {
-        self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-        if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + 1) {
-            self->ctx.curML1Idx_++;
-            if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                return false;
-            }
-            if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                self->ctx.curML1Idx_ = 0;
-                self->ctx.curNL1Idx_++;
-            }
-
-            self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-            self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-
-            if (self->ctx.curML0Idx_ == 0) {
-                out2L1Params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
-            }
+    if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+        self->ctx.curMIdx_ = 0;
+        if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+            self->ctx.curNIdx_ = 0;
+            return false;
         }
-        out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
+        out2L1Params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
     }
-    if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
-        self->ctx.curML0Idx_ == self->ctx.curML1Idx_) {
+    out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
+
+    if (unlikely(self->ctx.curMIdx_ == self->ctx.mIter_ - 1)) { // yuxin: 这里的unlikely待商榷
         out2L1Params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
     }
-    if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) &&
-        (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
-        self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_)) {
+    if (unlikely((self->ctx.curMIdx_ == self->ctx.mIter_ - 1) && (self->ctx.curNIdx_ == self->ctx.nIter_ - 1))) {
         out2L1Params.isFreeBL1 = true; // OrderN, N轴最后一次循环，需要释放BL1
     }
     return true;
@@ -397,34 +379,20 @@ __aicore__ inline bool UpdateMNIdxOrderN(Intf *self, Out2L1ScalarParams& out2L1P
 template <class Intf>
 __aicore__ inline bool UpdateMNIdxOrderM(Intf *self, Out2L1ScalarParams& out2L1Params)
 {
-    if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + 1) {
-        self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-        if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + 1) {
-            self->ctx.curNL1Idx_++;
-            if (self->ctx.curML0Idx_ >= self->ctx.mIter_ && self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                return false;
-            }
-            if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                self->ctx.curNL1Idx_ = 0;
-                self->ctx.curML1Idx_++;
-            }
-
-            self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-            self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-
-            if (self->ctx.curNL0Idx_ == 0) {
-                out2L1Params.isLoad2L1A = true; // OrderM, M轴循环结束，需要置换AL1
-            }
+    if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+        self->ctx.curNIdx_ = 0;
+        if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+            self->ctx.curMIdx_ = 0;
+            return false;
         }
-        out2L1Params.isLoad2L1B = true; // OrderM, N轴循环结束，需要置换BL1
+        out2L1Params.isLoad2L1A = true; // OrderM, M轴循环结束，需要置换AL1
     }
-    if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) &&
-        (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
-        self->ctx.curML0Idx_ == self->ctx.curML1Idx_)) {
+    out2L1Params.isLoad2L1B = true; // OrderM, N轴循环结束，需要置换BL1
+
+    if (unlikely((self->ctx.curNIdx_ == self->ctx.nIter_ - 1) && (self->ctx.curMIdx_ == self->ctx.mIter_ - 1))) {
         out2L1Params.isFreeAL1 = true; // OrderM, M轴最后一次循环，需要释放AL1
     }
-    if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
-        self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_) {
+    if (unlikely(self->ctx.curNIdx_ == self->ctx.nIter_ - 1)) {
         out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
     }
     return true;

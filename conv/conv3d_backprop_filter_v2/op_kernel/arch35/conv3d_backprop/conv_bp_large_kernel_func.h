@@ -103,119 +103,10 @@ __aicore__ inline void initParasSplitKernelHW(Intf* self)
 }
 
 template <class Intf>
-__aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0cT> &l0c) {
-    LocalTensor<typename Intf::SrcT> l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();
-    LocalTensor<typename Intf::SrcT> l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
-
-    constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
-    constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
-
-    if (self->ctx.l0aPingPongFlag_) {
-        l0a = l0a[l0aPingPongAddr];
-        l0b = l0b[l0bPingPongAddr];
-    }
-    
-    LocalTensor<typename Intf::SrcT> useB1Buf = self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>();
-    InitZeroValue(self, useB1Buf);
-    self->ctx.b1Ping_.EnQue(useB1Buf);
-
-    LocalTensor<typename Intf::SrcT> useA1Buf = self->ctx.a1Ping_.template AllocTensor<typename Intf::SrcT>();
-    InitZeroValue(self, useA1Buf);
-    self->ctx.a1Ping_.EnQue(useA1Buf);
-
-    self->ctx.cacheB1BufPing_ = self->ctx.b1Ping_.template DeQue<typename Intf::SrcT>();
-    self->ctx.cacheA1BufPing_ = self->ctx.a1Ping_.template DeQue<typename Intf::SrcT>();
-
-    WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
-
-    using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
-    LoadData3DParamsV2SrcT load3d_;
-    load3d_.padList[0] = 0;
-    load3d_.padList[1] = 0;
-    load3d_.padList[2] = 0;
-    load3d_.padList[3] = 255;
-    load3d_.l1W = 1;
-    load3d_.l1H = 1;
-    load3d_.channelSize = Ceil(self->ctx.tiling_->baseN, self->ctx.tiling_->n0) * self->ctx.tiling_->n0;
-    load3d_.kStartPt = 0;
-    load3d_.mStartPt = 0;
-    load3d_.kExtension = self->ctx.tiling_->baseN;
-    load3d_.mExtension = 16;
-    load3d_.strideW = 1;
-    load3d_.strideH = 1;
-    load3d_.filterH = 1;
-    load3d_.filterW = 1;
-    load3d_.dilationFilterW = 1;
-    load3d_.dilationFilterH = 1;
-
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0,
-        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
-    SetLoadDataRepeatWithStride(repeatParam);
-    LoadDataWithStride(l0b[0], self->ctx.cacheB1BufPing_, load3d_);
-#else
-    LoadDataRepeatParam repeatParam = {0, 1, 0,
-        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
-    SetLoadDataRepeat(repeatParam);
-    LoadData(l0b[0], self->ctx.cacheB1BufPing_, load3d_);
-#endif
-
-    LoadData2DParamsV2 load2dv2_;
-    load2dv2_.mStartPosition = 0;
-    load2dv2_.kStartPosition = 0;
-    load2dv2_.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
-    if (IsSameType<typename Intf::SrcT, float>::value) {
-        load2dv2_.kStep = 2;    //fp32类型，kstep一定是2的倍数
-    } else {
-        load2dv2_.kStep = 1;
-    }
-    load2dv2_.srcStride = load2dv2_.mStep;
-    load2dv2_.dstStride = load2dv2_.kStep;
-    load2dv2_.ifTranspose = 1;
-    LoadData(l0a[0], self->ctx.cacheA1BufPing_, load2dv2_);
-    FreeB1Tensor(self, 1);
-    FreeA1Tensor(self, 1);
-    MmadParams mmad_;
-    mmad_.m = self->ctx.tiling_->baseM;
-    mmad_.n = self->ctx.tiling_->baseN;
-    mmad_.k = 16;
-    mmad_.cmatrixInitVal = true;
-
-    SetFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
-    WaitFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
-
-    Mmad(l0c[0], l0a[0], l0b[0], mmad_);
-    if (mmad_.m * mmad_.n <2560) {
-        PipeBarrier<PIPE_M>();
-    }
-
-    SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
-    self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
-}
-
-template <class Intf>
 __aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkIdx, uint64_t& wkIdx)
 {
     hkIdx = hwkLoopIdx / self->ctx.tiling_->wk;
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
-}
-
-__aicore__ inline void UpdateIdx(
-    bool isLastStepKa, bool isLastStepKb, uint32_t& kaIdx, uint32_t& kbIdx,
-    uint64_t& kaStepIdx, uint64_t& kbStepIdx)
-{
-    if (isLastStepKa) {
-        ++kaStepIdx;
-        kaIdx = 0;
-    } else {
-        ++kaIdx;
-    }
-    if (isLastStepKb) {
-        ++kbStepIdx;
-        kbIdx = 0;
-    } else {
-        ++kbIdx;
-    }
 }
 
 /*
@@ -397,7 +288,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     CalOut2L1ScalarParams(self, out2L1Params);
     bool isFirstMmad = true;
     uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
-    uint64_t usedN = self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN; //基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
+    uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN; //基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
     uint64_t hkIdx = 0;
@@ -444,8 +335,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                 uint32_t kbIdx = 0;
                 uint64_t kaStepIdx = 0;
                 uint64_t kbStepIdx = 0;
-                uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curML1Idx_;
-                uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNL1Idx_;
+                uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
+                uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
 
                 bool skipCurrentHiCompute = false;
                 for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
