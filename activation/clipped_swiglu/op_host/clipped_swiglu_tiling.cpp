@@ -13,6 +13,7 @@
  * \brief
  */
 #include "clipped_swiglu_tiling.h"
+#include "op_host/tiling_util.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 // using namespace AscendC;
@@ -298,6 +299,10 @@ REGISTER_TILING_TEMPLATE("ClippedSwiglu", ClippedSwigluTiling, 20000);
 
 ge::graphStatus TilingForClippedSwiglu(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        OP_LOGD(context, "enter TilingForClippedSwigluRegbase");
+        return TilingForClippedSwigluRegbase(context);
+    }
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 

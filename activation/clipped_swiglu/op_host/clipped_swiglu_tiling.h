@@ -95,5 +95,10 @@ private:
     int64_t groupNum_ = 0;
 };
 
+// ============================================================================
+// 910d (Ascend950, arch35) regbase tiling entry
+// ============================================================================
+ge::graphStatus TilingForClippedSwigluRegbase(gert::TilingContext* context);
+
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_CLIPPED_SWIGLU_H_
