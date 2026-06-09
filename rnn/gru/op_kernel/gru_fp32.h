@@ -18,7 +18,7 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
-
+#include <type_traits>
 using namespace AscendC;
 
 constexpr int64_t GRU_GATE_SIZE = 3;
@@ -251,18 +251,18 @@ private:
 
         //  绑定输出
         this->outputGm.outYGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y),
-                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+                                this->tiling->totalSteps * this->tiling->hiddenSize);
         this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output_h),
                                 this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
         if (this->tiling->isTraining == 1) {
             this->outputGm.outRGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(r),
-                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+                                this->tiling->totalSteps * this->tiling->hiddenSize);
             this->outputGm.outZGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(z),
-                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+                                this->tiling->totalSteps * this->tiling->hiddenSize);
             this->outputGm.outNGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(n),
-                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+                                this->tiling->totalSteps * this->tiling->hiddenSize);
             this->outputGm.outNHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(n_h),
-                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+                                this->tiling->totalSteps * this->tiling->hiddenSize);
         }
 
         int64_t totalMMSize = this->tiling->totalSteps * GRU_GATE_SIZE * this->tiling->hiddenSize;
@@ -588,6 +588,7 @@ private:
 
         //  输出偏移
         auto baseOut = tIdx * this->tiling->batch * this->tiling->hiddenSize + allStartM * this->tiling->hiddenSize + allStartN;
+        auto compactBaseOut = inputMMRow * this->tiling->hiddenSize + allStartN;
         if (this->tiling->direction == 1) {
             baseOut = (this->tiling->timeStep - tIdx - 1) * this->tiling->batch * this->tiling->hiddenSize +
                         allStartM * this->tiling->hiddenSize + allStartN;
@@ -609,7 +610,7 @@ private:
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);   //  r = sigmoid(i_r + h_r)  Ub3
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outRGm, ubResetGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -625,7 +626,7 @@ private:
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);   // z = sigmoid(i_z + h_z)  Ub4
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outZGm, ubUpdateGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -639,7 +640,7 @@ private:
         PipeBarrier<PIPE_ALL>();
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outNHGm, ubHiddenN, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -647,13 +648,13 @@ private:
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);          //  n = tanh(i_n + r * h_n) Ub5
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outNGm, ubNewGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
         //  h_t
         auto ubHPrev = this->ubLocal3;
-        CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, workspaceRowLen);
+        CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
         PipeBarrier<PIPE_ALL>();
 
         auto ubHt = this->ubLocal1;
@@ -670,7 +671,7 @@ private:
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        CopyToOutput(this->outputGm.outYGm, ubHt, baseOut, calcM, calcN, outputRowLen);
+        CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
     } 
 
     __aicore__ inline void ProcessVectorInitH(int64_t mIdx, int64_t nIdx, int64_t vecMIndx, int64_t vecNIndx) {
@@ -729,6 +730,8 @@ private:
             tIdx = this->tiling->timeStep - 1;
         }
         auto baseOut = tIdx * this->tiling->batch * this->tiling->hiddenSize + allStartM * this->tiling->hiddenSize + allStartN;
+        auto compactBaseOut = inputMMRow * this->tiling->hiddenSize + allStartN;
+
         auto outputRowLen = this->tiling->hiddenSize;
         PipeBarrier<PIPE_V>();
 
@@ -749,7 +752,7 @@ private:
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outRGm, ubResetGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -770,7 +773,7 @@ private:
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outZGm, ubUpdateGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -788,7 +791,7 @@ private:
         PipeBarrier<PIPE_ALL>();
 
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outNHGm, ubHiddenN, baseOut,calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
         
@@ -797,7 +800,7 @@ private:
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);
         PipeBarrier<PIPE_V>();
         if (this->tiling->isTraining == 1) {
-            CopyToOutput(this->outputGm.outNGm, ubNewGate, baseOut, calcM, calcN, outputRowLen);
+            CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -811,7 +814,7 @@ private:
         PipeBarrier<PIPE_V>();
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        CopyToOutput(this->outputGm.outYGm, ubHt, baseOut, calcM, calcN, outputRowLen);
+        CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
     }
 
     __aicore__ inline void ProcessVector(int64_t tIdx) {

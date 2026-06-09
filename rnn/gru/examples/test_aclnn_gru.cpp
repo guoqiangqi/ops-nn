@@ -246,7 +246,7 @@ int main()
         isTraining ? zOut : nullptr, 
         isTraining ? nOut : nullptr, 
         isTraining ? hnOut : nullptr, 
-        isTraining ? nOut : nullptr, 
+        isTraining ? hOut : nullptr, 
         &workspaceSize, &executor);
 
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);

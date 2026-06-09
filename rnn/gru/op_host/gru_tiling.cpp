@@ -37,7 +37,7 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
     auto whTensor = context->GetInputShape(2);
     OPS_CHECK_NULL_WITH_CONTEXT(context, whTensor);
     auto whShape = whTensor->GetStorageShape();
-    gruParams.hiddenSize = static_cast<int64_t>(whShape.GetDim(0)) / 3;
+    gruParams.hiddenSize = static_cast<int64_t>(whShape.GetDim(1)) / 3;
 
     // get seq_length, init_h
     auto inithShape = context->GetOptionalInputShape(6);
@@ -49,18 +49,18 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
         gruParams.timeStep = static_cast<int64_t>(xShape.GetDim(0));
         gruParams.batch = static_cast<int64_t>(xShape.GetDim(1));
         gruParams.inputSize = static_cast<int64_t>(xShape.GetDim(2));
-        gruParams.totalSteps = gruParams.timeStep * gruParams.batch;
+        gruParams.totalSteps = gruParams.timeStep * gruParams.batch;    // T*B
     } else if (xDimNum == 2) {
         //  不定长：(total_step, I)
         gruParams.isSeqLength = 1;
         gruParams.inputSize = static_cast<int64_t>(xShape.GetDim(1));
         //  读取batch_size
-        gruParams.totalSteps = static_cast<int64_t>(xShape.GetDim(0));
-        auto batchSizeShape = context->GetInputShape(5)->GetStorageShape();
+        gruParams.totalSteps = static_cast<int64_t>(xShape.GetDim(0));  // sum(batch_size)
+        auto batchSizeShape = context->GetOptionalInputShape(5)->GetStorageShape();
         gruParams.timeStep = batchSizeShape.GetDim(0);
         
-        auto yShape = context->GetOutputShape(0)->GetStorageShape();
-        gruParams.batch = static_cast<int64_t>(yShape.GetDim(0)) / gruParams.timeStep;
+        auto outputHShape = context->GetOutputShape(1)->GetStorageShape();   //  [T*B,H]
+        gruParams.batch = outputHShape.GetDim(0) / gruParams.timeStep;
         
     } else {
         OP_LOGE(context->GetNodeName(), "input_x only support 2D or 3D.");
