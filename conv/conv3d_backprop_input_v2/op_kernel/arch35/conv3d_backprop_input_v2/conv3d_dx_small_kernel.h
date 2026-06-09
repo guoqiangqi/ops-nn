@@ -15,7 +15,6 @@
 
 namespace AscendC {
 
-constexpr uint8_t CONV3D_DX_SMALL_KERNEL_ENABLE = 2;
 constexpr uint32_t CONV3D_DX_SMALL_L0C_ELEMS = (256 * 1024) / sizeof(float);
 constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
@@ -79,10 +78,6 @@ private:
     uint32_t b1OffBytes_ = 0;
     uint32_t b1ElemCount_ = 0;
 
-    bool enableHkSkip_ = false;
-    bool validHk_[3] = {true, true, true};
-    uint32_t validHkCount_ = 0;
-
     __aicore__ inline void InitSmallTiling(
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
@@ -135,40 +130,6 @@ private:
         nIdx = basicBlockIdx;
     }
 
-    // Pre-calculate which hk positions contribute to the current M block.
-    // Called once per CalSmallBlockCore to decide if the full computation can be skipped.
-    __aicore__ inline void PreCalcValidHK(uint32_t mStart, uint32_t curM)
-    {
-        if (tiling_->strideH == 1 || tiling_->hk == 1) {
-            enableHkSkip_ = false;
-            return;
-        }
-        enableHkSkip_ = true;
-        uint32_t hoExpand = (tiling_->ho - 1) * tiling_->strideH + 1;
-        int32_t curHoStart = static_cast<int32_t>(mStart / tiling_->wi) - tiling_->backpropPadUp;
-        int32_t wiOffset = static_cast<int32_t>(mStart % tiling_->wi);
-
-        validHkCount_ = 0;
-        for (uint32_t h = 0; h < tiling_->hk; ++h) {
-            int32_t curHoIdx = curHoStart + static_cast<int32_t>((tiling_->hk - 1 - h) * tiling_->dilationH);
-            int32_t endHoIdx = curHoIdx + static_cast<int32_t>(DivCeil(
-                static_cast<uint64_t>(curM) + static_cast<uint64_t>(wiOffset),
-                static_cast<uint64_t>(tiling_->wi)));
-            if (curHoIdx >= static_cast<int32_t>(hoExpand) || endHoIdx <= 0) {
-                validHk_[h] = false;
-            } else if (curHoIdx > 0 && curHoIdx % static_cast<int32_t>(tiling_->strideH) != 0 &&
-                static_cast<uint32_t>(DivCeil(static_cast<int64_t>(curHoIdx),
-                    static_cast<int64_t>(tiling_->strideH))) ==
-                static_cast<uint32_t>(DivCeil(static_cast<int64_t>(endHoIdx),
-                    static_cast<int64_t>(tiling_->strideH)))) {
-                validHk_[h] = false;
-            } else {
-                validHk_[h] = true;
-                ++validHkCount_;
-            }
-        }
-    }
-
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
@@ -183,12 +144,6 @@ private:
         uint32_t curN = tiling_->singleCoreCin;
         if (nStart + curN > tiling_->cin) {
             curN = tiling_->cin - nStart;
-        }
-
-        // Skip entire core computation when no hk position contributes to this M block.
-        PreCalcValidHK(mStart, curM);
-        if (enableHkSkip_ && validHkCount_ == 0) {
-            return;
         }
 
         LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElemCount_);
