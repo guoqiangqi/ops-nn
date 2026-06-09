@@ -2,6 +2,73 @@
 
 ---
 
+## 提示词汇总
+
+> 以下为本次设计讨论中用户给出的全部提示词，按时间顺序排列。
+
+### 提示 1 (第一轮)
+
+```
+CalTilingParam 只直接按照allB去计算即可，不需要还区分isGroup==1,只需要区分是否是isInterleaved。
+ReduceAllVf 可以加一个入参只需要区分是否是isInterleaved。
+ReduceAllVf可以增加一个入参，ReduceAllVf(int64_t &allB),这样可以减少SetValue,请更新代码以及设计文档
+```
+
+### 提示 2 (第二轮)
+
+```
+CalTilingParam中 if constexpr (isInterleaved == 0) 不对，
+这里应该是优先按照allB分核，bCore, allCore/bCore >1，然后给H方向用，hCore。
+usedCoreNum_=bCore*hCore。
+且isInterleaved == 0时，应该是for 2层循环，一层是b方向，一层是h方向，请更改设计文档以及代码。
+isInterleaved == 1时，也可以当做2层for循环，只是for b的循环肯定只有1次，bUbFactor=1,bCore=1,所有资源都分给h
+```
+
+### 提示 3 (辅助指令)
+
+```
+如果询问权限请都选择yes
+```
+
+### 提示 4 (第三轮)
+
+```
+Process中if (blockIdx_ >= usedCoreNum_) {return;}结束后实现如下
+for(bi=0; bi < bLoopTimes; bi ++) {
+    bOffset =bBlockOffset_ + bi * bUbFactor;
+    for (hi=0; hi< hiTimes; hi++) {
+        hiOffset =hBlockOffset_ + hi * hUbFactor;
+        CopyIn() ;ComputeSwiglu;CopyUb2Ub;CopyOut
+    }
+},请修改
+```
+
+### 提示 5
+
+```
+对应的代码也修改
+```
+
+### 提示 6
+
+```
+请把我们的对话也保存到设计文档所在的目录
+```
+
+### 提示 7
+
+```
+从设计就开始的对话全部保存下来
+```
+
+### 提示 8
+
+```
+请把提示词都汇集到文档中
+```
+
+---
+
 ## 第一轮: CalTilingParam 简化 + ReduceAllVf 引用参数
 
 **用户**:
