@@ -44,8 +44,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
-    const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, bool scaleGradByFreq, int64_t mode,
-    bool sparse, const aclTensor* perSampleWeights, bool includeLastOffset, int64_t paddingIdx, aclTensor* output,
+    const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights, 
+    bool scaleGradByFreq, int64_t mode,
+    bool sparse, bool includeLastOffset, int64_t paddingIdx, aclTensor* output,
     aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
