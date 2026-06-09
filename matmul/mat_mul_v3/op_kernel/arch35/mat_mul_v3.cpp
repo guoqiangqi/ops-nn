@@ -34,7 +34,6 @@
 #include "mat_mul_pingpong_basic.h"
 #include "mat_mul_streamk.h"
 #include "mat_mul_full_load_tensorapi.h"
-#include "mat_mul_fixpipe_opti_tensorapi.h"
 #endif
 #endif
 
@@ -180,7 +179,7 @@ __global__ __aicore__ void mat_mul_v3(
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载基础API
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
 #if IS_BLAZE
-        MatmulV3Advanced::MatMulFullLoadTensorKernel<
+        MatmulV3Advanced::MatMulAFullLoadTensorKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #else
