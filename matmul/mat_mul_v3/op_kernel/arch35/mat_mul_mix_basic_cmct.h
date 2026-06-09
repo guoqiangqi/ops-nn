@@ -90,6 +90,15 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
         {yGM, {x3GM}},                                     // epilogue and fusion args
         {&tilingData}};
 
+    if constexpr ((FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) &&
+        AscendC::IsSameType<X3Type, half>::value && AscendC::IsSameType<EpilogueInType, float>::value &&
+        AscendC::IsSameType<OutType, half>::value) {
+        if (AscendC::GetBlockIdx() == 0) {
+            printf("[FusedMatMul][16in32out] op=%llu x3=fp16 epilogue=fp32 y=fp16 m=%u n=%u k=%u\n",
+                static_cast<unsigned long long>(FUSED_OP_TYPE), tilingData.m, tilingData.n, tilingData.k);
+        }
+    }
+
     MatmulKernel mm;
     mm(params);
 }

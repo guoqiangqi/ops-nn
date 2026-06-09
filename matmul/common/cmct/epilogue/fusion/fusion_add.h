@@ -130,6 +130,9 @@ public:
         if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
             AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
         } else {
+            if (offset == 0 && AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0) {
+                printf("[FusedMatMul][FusionAdd] cast x3 fp16 -> fp32, stageSize=%ld\n", stageSize);
+            }
             AscendC::Cast(inputCastLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(outputLocal, inputCastLocal_, srcLocal, stageSize);
