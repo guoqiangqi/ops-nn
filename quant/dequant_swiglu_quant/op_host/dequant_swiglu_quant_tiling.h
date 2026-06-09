@@ -58,6 +58,7 @@ TILING_DATA_FIELD_DEF(int64_t, swigluMode);
 TILING_DATA_FIELD_DEF(float, clampLimit);
 TILING_DATA_FIELD_DEF(float, gluAlpha);
 TILING_DATA_FIELD_DEF(float, gluBias);
+TILING_DATA_FIELD_DEF(int64_t, hasTopkWeight);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100000000, DequantSwigluQuantBaseTilingData)
@@ -276,6 +277,7 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   bool hasQuantOffset_ = false;
   bool hasGroupIndex_ = false;
   bool speGroupType_ = false;
+  bool hasTopkWeight_ = false;
 
   // variable for SwiGLU used by GPT-OSS
   int64_t swigluMode_ = 0;
@@ -297,6 +299,7 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   ge::graphStatus CheckBias();
   ge::graphStatus CheckWeightScale();
   ge::graphStatus CheckActivationScale();
+  ge::graphStatus CheckTopkWeight();
   ge::graphStatus CheckXAndGroupIndexDtype();
   ge::graphStatus CheckForDequant();
   ge::graphStatus CheckForQuant();

@@ -22,14 +22,15 @@ namespace ge {
 * @brief Combine Dequant + Swiglu + Quant.
 
 * @par Inputs:
-* Seven inputs, including:
+* Eight inputs, including:
 * @li x: A tensor. Shape is (X..., H), dim must > 2, and H must be even. Type is int32, float16, bfloat16.
 * @li weight_scale: Dequantization scale of weight. An optional tensor. Type is float32. Shape is (1..., H).
 * @li activation_scale: Dequantization scale of activation. An optional tensor. Type is float32. Shape is  (X..., 1).
 * @li bias: Bias for matmul. An optional tensor. Type is float16/bfloat16/int32/float32. Shape is (X..., H).
 * @li quant_scale: Quantized scale. An optional tensor. Type is float16/bfloat16/float32. Shape is (1..., H).
 * @li quant_offset: Quantized offset. An optional tensor. Type is float16/bfloat16/float32. Shape is (1..., H).
-* @li group_index: Mean group index. An optional tensor. Type is int32/int64. Shape is (1,). \n
+* @li group_index: Mean group index. An optional tensor. Type is int32/int64. Shape is (1,).
+* @li topkweight: An optional tensor. Type is float32. Shape is (X...,1). Only effective when swiglu_mode == 2. \n
 
 * @par Outputs:
 * @li y: A tensor. Type is int8/fp8_e5m2/fp8_e4m3fn/fp4x2_e2m1/fp4x2_e1m2/hifloat8.
@@ -79,6 +80,7 @@ REG_OP(DequantSwigluQuant)
     .OPTIONAL_INPUT(quant_scale, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OPTIONAL_INPUT(quant_offset, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
+    .OPTIONAL_INPUT(topkweight, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_INT8, DT_FP8_E4M3FN, DT_FP8_E5M2, DT_FP4X2_E2M1, DT_FP4X2_E1M2, DT_HIFLOAT8}))
     .OUTPUT(scale, TensorType({DT_FLOAT}))
     .ATTR(activate_left, Bool, false)

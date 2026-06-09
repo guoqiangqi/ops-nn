@@ -47,6 +47,11 @@ params_info = {
     "test_dequant_swiglu_quant_7": [128, 2048, 1024, 4, 1024, 32, 32, 1, 0, 0, 4, 8, 1, 0, 1, 1, 0, 0, 0, 0],
     "test_dequant_swiglu_quant_bias_and_swiglugate": [128, 2048, 1024, 4, 1024, 32, 32, 1, 0, 0, 4, 8, 1, 0, 0, 0, 1, 7.0, 1.702, 1.0],
     "test_dequant_swiglu_quant_more_expert_fewer_tokens": [128, 2048, 1024, 6, 1024, 48, 48, 32, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0],
+    # NOTE: swiglu_mode==2 + topkweight is NOT driven from here. gen_tiling.py packs
+    # every field as int64, which cannot represent the float fields
+    # (clampLimit/gluAlpha/gluBias); a non-zero clampLimit is required for the
+    # topkweight test to be meaningful. That tiling is built as a struct directly in
+    # test_dequant_swiglu_quant.cpp (test_dequant_swiglu_quant_topkweight_mode2).
 }
 
 def main():
