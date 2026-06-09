@@ -19,7 +19,6 @@ constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
 constexpr uint32_t CONV3D_DX_SMALL_AL0_BUF_BYTES = L0A_SIZE / 2;
 constexpr uint32_t CONV3D_DX_SMALL_BL0_BUF_BYTES = L0B_SIZE / 2;
-constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -84,6 +83,7 @@ private:
     uint32_t coutAlign_ = 0;
     uint32_t kTotal_ = 0;
     uint32_t kIter_ = 0;
+    uint32_t lastKIter_ = 0;
     uint32_t a1ElemCount_ = 0;
     uint32_t b1OffBytes_ = 0;
     uint32_t b1ElemCount_ = 0;
@@ -98,9 +98,12 @@ private:
     uint32_t singleCoreBlockBaseN_ = 0;
     uint32_t baseK_ = 0;
     uint32_t kTail_ = 0;
+    uint32_t baseKStep_ = 0;
+    uint32_t kTailStep_ = 0;
     uint32_t c0_ = 0;
     uint32_t c0BitsB_ = 0;
     uint32_t blockSizeB_ = 0;
+    uint32_t hkWk32_ = 0;
     uint32_t wk_ = 0;
     uint32_t hk_ = 0;
     uint32_t filterSizeW_ = 0;
@@ -112,6 +115,9 @@ private:
     uint8_t backpropPadLeft_ = 0;
     uint8_t backpropPadRight_ = 0;
     uint8_t backpropPadUp_ = 0;
+    uint8_t smallFixpipeQuantPre_ = static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::NO_QUANT);
+    uint64_t smallFixpipeDeqScalar_ = 0;
+    bool smallFixpipeUseScalarScale_ = false;
     bool vectorQuant_ = false;
 
     __aicore__ inline void InitSmallTiling(
@@ -131,6 +137,7 @@ private:
         coutAlign_ = tiling_->smallCoutAlign;
         kTotal_ = tiling_->smallKTotal;
         kIter_ = tiling_->smallKIter;
+        lastKIter_ = kIter_ == 0 ? 0 : kIter_ - 1;
         a1ElemCount_ = tiling_->smallA1ElemCount;
         b1OffBytes_ = tiling_->smallB1OffBytes;
         b1ElemCount_ = tiling_->smallB1ElemCount;
@@ -145,9 +152,12 @@ private:
         kTail_ = kIter_ == 0 ? 0 : kTotal_ - (kIter_ - 1) * baseK_;
         c0_ = tiling_->c0;
         c0BitsB_ = tiling_->c0BitsB;
+        baseKStep_ = DivCeil(baseK_, c0_);
+        kTailStep_ = DivCeil(kTail_, c0_);
         blockSizeB_ = c0_ << 4;
         wk_ = tiling_->wk;
         hk_ = tiling_->hk;
+        hkWk32_ = static_cast<uint32_t>(hkWk_);
         filterSizeW_ = (wk_ >> 8) & 255;
         filterSizeH_ = (hk_ >> 8) & 255;
         ho_ = tiling_->ho;
@@ -157,7 +167,12 @@ private:
         backpropPadLeft_ = static_cast<uint8_t>(tiling_->backpropPadLeft);
         backpropPadRight_ = static_cast<uint8_t>(tiling_->backpropPadRight);
         backpropPadUp_ = static_cast<uint8_t>(tiling_->backpropPadUp);
-        vectorQuant_ = tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+        smallFixpipeQuantPre_ = tiling_->smallFixpipeQuantPre;
+        smallFixpipeDeqScalar_ = tiling_->smallFixpipeDeqScalar;
+        smallFixpipeUseScalarScale_ = tiling_->smallFixpipeUseScalarScale != 0;
+        vectorQuant_ = smallFixpipeQuantPre_ ==
+            static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::VDEQF16) ||
+            smallFixpipeQuantPre_ == static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::VREQ8);
         uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
         biasL1OffBytes_ = (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
         uint32_t afterBias = hasBias_ ? biasL1OffBytes_ + singleCoreCin_ * sizeof(biasType) : biasL1OffBytes_;
@@ -238,10 +253,15 @@ private:
             }
         }
         SetupLoadDataRepeat(curMAlign);
+        LoadData3DParamsV2<dedyType> al0Params;
+        SetupLoadAL0Base(al0Params, mStart, curMAlign);
+        LoadData2DParamsV2 bl0Params;
+        SetupLoadBL0Base(bl0Params, blockBaseN);
 
-        for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
-            uint32_t kOff = kIter * baseK_;
-            uint32_t curK = (kIter + 1 == kIter_) ? kTail_ : baseK_;
+        for (uint32_t kIter = 0, kOff = 0; kIter < kIter_; ++kIter, kOff += baseK_) {
+            bool isLastK = kIter == lastKIter_;
+            uint32_t curK = isLastK ? kTail_ : baseK_;
+            uint32_t curKStep = isLastK ? kTailStep_ : baseKStep_;
             uint32_t buf = kIter & 1;
             event_t eventId = static_cast<event_t>(buf);
             LocalTensor<dedyType> a0(TPosition::A2, buf * CONV3D_DX_SMALL_AL0_BUF_BYTES,
@@ -249,8 +269,8 @@ private:
             LocalTensor<filterType> b0(TPosition::B2, buf * CONV3D_DX_SMALL_BL0_BUF_BYTES,
                 CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
-            LoadBL0(b0, b1, kOff, curK, blockBaseN);
+            LoadAL0(a0, a1, al0Params, kOff, curK);
+            LoadBL0(b0, b1, bl0Params, kOff, curKStep, blockBaseN);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
             if (firstMmad && hasBias_) {
@@ -385,10 +405,8 @@ private:
 #endif
     }
 
-    __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
-        uint32_t mStart, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
+    __aicore__ inline void SetupLoadAL0Base(LoadData3DParamsV2<dedyType>& params, uint32_t mStart, uint32_t curMAlign)
     {
-        LoadData3DParamsV2<dedyType> params;
         params.filterW = wk_;
         params.filterH = hk_;
         params.filterSizeW = filterSizeW_;
@@ -406,10 +424,15 @@ private:
         params.strideH = 1;
         params.mStartPt = mStart;
         params.mExtension = curMAlign;
-        params.kStartPt = kOff;
-        params.kExtension = curK;
         params.enTranspose = 0;
         params.fMatrixCtrl = 0;
+    }
+
+    __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
+        LoadData3DParamsV2<dedyType>& params, uint32_t kOff, uint32_t curK)
+    {
+        params.kStartPt = kOff;
+        params.kExtension = curK;
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
         LoadDataWithStride(a0, a1, params);
 #else
@@ -417,23 +440,25 @@ private:
 #endif
     }
 
-    __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1,
-        uint32_t kOff, uint32_t curK, uint32_t blockBaseN)
+    __aicore__ inline void SetupLoadBL0Base(LoadData2DParamsV2& params, uint32_t blockBaseN)
     {
-        LoadData2DParamsV2 params;
         params.ifTranspose = 0;
         params.srcStride = -static_cast<int32_t>(blockBaseN);
         params.mStep = blockBaseN;
         params.dstStride = blockBaseN;
-        uint32_t hkWk = static_cast<uint32_t>(hkWk_);
+    }
+
+    __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1,
+        LoadData2DParamsV2& params, uint32_t kOff, uint32_t curKStep, uint32_t blockBaseN)
+    {
         uint32_t kStartPos = kOff >> c0BitsB_;
-        uint32_t kEndPos = kStartPos + DivCeil(curK, c0_);
-        uint32_t hwKStartIdx = kStartPos / hkWk;
-        uint32_t hwKEndIdx = DivCeil(kEndPos, hkWk);
+        uint32_t kEndPos = kStartPos + curKStep;
+        uint32_t hwKStartIdx = kStartPos / hkWk32_;
+        uint32_t hwKEndIdx = DivCeil(kEndPos, hkWk32_);
         uint32_t dstB2Offset = 0;
         for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
-            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
-            uint32_t curHWkEnd = curHWkStart + hkWk;
+            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk32_;
+            uint32_t curHWkEnd = curHWkStart + hkWk32_;
             uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
             uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
             params.kStep = kStepEnd - kStepStart;
@@ -444,38 +469,37 @@ private:
         }
     }
 
+    __aicore__ inline QuantMode_t GetSmallFixpipeQuantPre() const
+    {
+        switch (smallFixpipeQuantPre_) {
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::F322BF16):
+                return QuantMode_t::F322BF16;
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::F322F16):
+                return QuantMode_t::F322F16;
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::VDEQF16):
+                return QuantMode_t::VDEQF16;
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::DEQF16):
+                return QuantMode_t::DEQF16;
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::VREQ8):
+                return QuantMode_t::VREQ8;
+            case static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::REQ8):
+                return QuantMode_t::REQ8;
+            default:
+                return QuantMode_t::NoQuant;
+        }
+    }
+
     __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params)
     {
-        if constexpr (std::is_same<yType, bfloat16_t>::value) {
-            params.quantPre = QuantMode_t::F322BF16;
-        } else if constexpr (std::is_same<yType, half>::value && std::is_same<L0cT, int32_t>::value) {
-            if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (vectorQuant_) {
-                    params.quantPre = QuantMode_t::VDEQF16;
-                } else {
-                    params.quantPre = QuantMode_t::DEQF16;
-                    params.deqScalar = scaleGm_.GetValue(0);
-                }
-            } else {
-                params.quantPre = QuantMode_t::DEQF16;
-                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
+        params.quantPre = GetSmallFixpipeQuantPre();
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (smallFixpipeUseScalarScale_) {
+                params.deqScalar = scaleGm_.GetValue(0);
+                return;
             }
-        } else if constexpr (std::is_same<yType, half>::value) {
-            params.quantPre = QuantMode_t::F322F16;
-        } else if constexpr (std::is_same<yType, int8_t>::value) {
-            if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (vectorQuant_) {
-                    params.quantPre = QuantMode_t::VREQ8;
-                } else {
-                    params.quantPre = QuantMode_t::REQ8;
-                    params.deqScalar = scaleGm_.GetValue(0);
-                }
-            } else {
-                params.quantPre = QuantMode_t::REQ8;
-                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
-            }
-        } else {
-            params.quantPre = QuantMode_t::NoQuant;
+        }
+        if (smallFixpipeDeqScalar_ != 0) {
+            params.deqScalar = smallFixpipeDeqScalar_;
         }
     }
 

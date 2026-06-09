@@ -41,6 +41,7 @@ protected:
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     void SetSmallKernelScalarTiling();
+    void SetSmallKernelFixpipeQuantTiling();
 };
 
 } // namespace Conv

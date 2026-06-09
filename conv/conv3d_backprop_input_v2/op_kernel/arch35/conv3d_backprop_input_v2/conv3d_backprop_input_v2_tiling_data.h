@@ -16,6 +16,16 @@
 #define CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ADVANCE_H
 
 namespace conv_bp_v2_kernel {
+enum class SmallFixpipeQuantPre : uint8_t {
+    NO_QUANT = 0,
+    F322BF16,
+    F322F16,
+    VDEQF16,
+    DEQF16,
+    VREQ8,
+    REQ8,
+};
+
 struct TConv3DInputV2Tiling {
     uint8_t al0Pbuffer = 1;
     uint8_t bl0Pbuffer = 1;
@@ -102,6 +112,9 @@ struct TConv3DInputV2Tiling {
     uint32_t smallA1ElemCount = 0;
     uint32_t smallB1OffBytes = 0;
     uint32_t smallB1ElemCount = 0;
+    uint8_t smallFixpipeQuantPre = static_cast<uint8_t>(SmallFixpipeQuantPre::NO_QUANT);
+    uint8_t smallFixpipeUseScalarScale = 0;
+    uint64_t smallFixpipeDeqScalar = 0;
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;

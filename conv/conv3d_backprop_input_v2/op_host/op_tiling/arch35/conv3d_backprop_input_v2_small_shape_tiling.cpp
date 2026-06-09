@@ -28,6 +28,10 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+namespace {
+constexpr uint64_t SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
+}
+
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
@@ -79,6 +83,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable small shape tiling");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
+        SetSmallKernelScalarTiling();
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -139,7 +144,54 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.smallA1ElemCount = static_cast<uint32_t>(dxt.smallHoWo * dxt.smallCoutAlign);
     dxt.smallB1OffBytes = dxt.smallA1ElemCount * dtypeByteL0a_;
     dxt.smallB1ElemCount = static_cast<uint32_t>(dxt.smallHkWk * dxt.smallCoutAlign * smallCinAlign);
+    SetSmallKernelFixpipeQuantTiling();
     tilingData_.params.coreNum = dxt.smallUsedCoreNum;
+}
+
+void Conv3DDXV2SmallShapeTiling::SetSmallKernelFixpipeQuantTiling()
+{
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    dxt.smallFixpipeQuantPre =
+        static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::NO_QUANT);
+    dxt.smallFixpipeUseScalarScale = 0;
+    dxt.smallFixpipeDeqScalar = 0;
+
+    const ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+    const size_t dedyIndex =
+        (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) ?
+            TRANSPOSE_X_INDEX : OUTPUT_BP_INDEX;
+    const ge::DataType dedyDtype = context_->GetInputDesc(dedyIndex)->GetDataType();
+    const bool l0cInt32 =
+        dedyDtype == ge::DT_INT8 || (IsSocVersionFuse(context_) && dedyDtype == ge::DT_FLOAT16);
+    const bool vectorQuant =
+        hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+    const bool scalarQuant =
+        hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
+
+    if (yDtype == ge::DT_BF16) {
+        dxt.smallFixpipeQuantPre =
+            static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::F322BF16);
+    } else if (yDtype == ge::DT_FLOAT16 && l0cInt32) {
+        dxt.smallFixpipeQuantPre = static_cast<uint8_t>(
+            vectorQuant ? conv_bp_v2_kernel::SmallFixpipeQuantPre::VDEQF16 :
+                          conv_bp_v2_kernel::SmallFixpipeQuantPre::DEQF16);
+    } else if (yDtype == ge::DT_FLOAT16) {
+        dxt.smallFixpipeQuantPre =
+            static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::F322F16);
+    } else if (yDtype == ge::DT_INT8) {
+        dxt.smallFixpipeQuantPre = static_cast<uint8_t>(
+            vectorQuant ? conv_bp_v2_kernel::SmallFixpipeQuantPre::VREQ8 :
+                          conv_bp_v2_kernel::SmallFixpipeQuantPre::REQ8);
+    }
+
+    const bool scalarDeq =
+        dxt.smallFixpipeQuantPre == static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::DEQF16) ||
+        dxt.smallFixpipeQuantPre == static_cast<uint8_t>(conv_bp_v2_kernel::SmallFixpipeQuantPre::REQ8);
+    if (scalarQuant && scalarDeq) {
+        dxt.smallFixpipeUseScalarScale = 1;
+    } else if (scalarDeq) {
+        dxt.smallFixpipeDeqScalar = SMALL_DQ_SCALAR_QF_ONE;
+    }
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)
