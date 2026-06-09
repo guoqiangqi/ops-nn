@@ -38,78 +38,66 @@ constexpr uint64_t TILING_KEY_FP16 = 101UL;
 constexpr uint64_t TILING_KEY_BF16 = 102UL;
 constexpr uint64_t TILING_KEY_FP32 = 103UL;
 
-static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
+static ge::graphStatus DoTilingByDtype(gert::TilingContext* context, ge::DataType dtype,
+                                       SoftsignTilingData* tilingData, uint64_t& tilingKey)
 {
-    // 1. 获取输入 dtype
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dtype = inputDesc->GetDataType();
-
-    // 2. 获取输入 shape，展平为 dim0
-    auto inputShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-    auto storageShape = inputShape->GetStorageShape();
-    int64_t dim0 = storageShape.GetShapeSize();
-
-    // rank=0 标量处理：视为 1 个元素
-    if (storageShape.GetDimNum() == 0) {
-        dim0 = 1;
-    }
-
-    // 3. Workspace 预留（ElementwiseSch 需要 workspace 存放中间结果）
-    constexpr uint64_t WORKSPACE_RESERVE_BYTE = 16UL * 1024 * 1024; // 16MB
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WORKSPACE_RESERVE_BYTE;
-
-    // 4. 空 Tensor 快速返回
-    if (dim0 == 0) {
-        context->SetBlockDim(1);
-        context->SetTilingKey(TILING_KEY_FP32);
-        OP_LOGI(context, "Softsign: empty tensor, skip tiling");
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 4. 按 dtype 选择 DAG 模板并执行 ElewiseBaseTiling
-    ge::graphStatus ret;
-    uint64_t tilingKey = 0;
-    auto tilingData = context->GetTilingData<SoftsignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
     ElewiseBaseTiling eleTiling(context);
-
+    ge::graphStatus ret;
     if (dtype == ge::DT_FLOAT) {
         using OpDag = SoftsignOp::GraphSoftsign<float, float>::OpDag;
         ret = eleTiling.DoTiling<OpDag>(tilingData->baseTiling);
-        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "Softsign: ElewiseBaseTiling DoTiling failed for FP32"),
-                    return ret);
         tilingKey = TILING_KEY_FP32;
     } else if (dtype == ge::DT_FLOAT16) {
         using OpDag = SoftsignOp::GraphSoftsign<half, float>::OpDag;
         ret = eleTiling.DoTiling<OpDag>(tilingData->baseTiling);
-        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "Softsign: ElewiseBaseTiling DoTiling failed for FP16"),
-                    return ret);
         tilingKey = TILING_KEY_FP16;
     } else if (dtype == ge::DT_BF16) {
         using OpDag = SoftsignOp::GraphSoftsign<bfloat16_t, float>::OpDag;
         ret = eleTiling.DoTiling<OpDag>(tilingData->baseTiling);
-        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "Softsign: ElewiseBaseTiling DoTiling failed for BF16"),
-                    return ret);
         tilingKey = TILING_KEY_BF16;
     } else {
         OP_LOGE(context, "Softsign: unsupported dtype=%d", static_cast<int>(dtype));
         return ge::GRAPH_FAILED;
     }
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Softsign: DoTiling failed for dtype=%d", static_cast<int>(dtype)),
+                return ret);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 5. 设置 TilingKey + BlockDim
+static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
+{
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dtype = inputDesc->GetDataType();
+
+    auto inputShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    auto storageShape = inputShape->GetStorageShape();
+    int64_t dim0 = storageShape.GetShapeSize();
+    if (storageShape.GetDimNum() == 0) {
+        dim0 = 1;
+    }
+
+    constexpr uint64_t WORKSPACE_RESERVE_BYTE = 16UL * 1024 * 1024;
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WORKSPACE_RESERVE_BYTE;
+
+    if (dim0 == 0) {
+        context->SetBlockDim(1);
+        context->SetTilingKey(TILING_KEY_FP32);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    uint64_t tilingKey = 0;
+    auto tilingData = context->GetTilingData<SoftsignTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    auto ret = DoTilingByDtype(context, dtype, tilingData, tilingKey);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, return ret);
+
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(tilingData->baseTiling.blockNum);
-
-    OP_LOGI(context, "Softsign: Tiling success, tilingKey=%llu, dim0=%lld, dtype=%d",
-            static_cast<unsigned long long>(tilingKey),
-            static_cast<long long>(dim0), static_cast<int>(dtype));
     return ge::GRAPH_SUCCESS;
 }
 
