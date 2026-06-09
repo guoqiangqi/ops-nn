@@ -32,6 +32,7 @@ constexpr int64_t BIAS_INDEX = 3;
 constexpr int64_t QUANT_SCALE_INDEX = 4;
 constexpr int64_t QUANT_OFFSET_INDEX = 5;
 constexpr int64_t INPUT_GROUP_INDEX = 6;
+constexpr int64_t TOPK_WEIGHT_INDEX = 7;
 constexpr int64_t Y_INDEX = 0;
 // attr index for SwiGLU used by GPT-OSS
 constexpr int64_t SWIGLU_MODE_INDEX = 5;
@@ -224,6 +225,35 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckActivationScale() {
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus DequantSwigluQuantDskTiling::CheckTopkWeight() {
+  auto topkWeightShapePtr = context_->GetOptionalInputShape(TOPK_WEIGHT_INDEX);
+  if (CheckOptionalShapeExisting(topkWeightShapePtr)) {
+    auto topkWeightDescPtr = context_->GetOptionalInputDesc(TOPK_WEIGHT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, topkWeightDescPtr);
+    auto topkWeightDtype = topkWeightDescPtr->GetDataType();
+    OP_CHECK_IF(topkWeightDtype != ge::DT_FLOAT,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "topkweight",
+                        ge::TypeUtils::DataTypeToSerialString(topkWeightDtype).c_str(), "float32"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, topkWeightShapePtr);
+    auto topkWeightShape = topkWeightShapePtr->GetStorageShape();
+    int64_t topkWeightNum = topkWeightShape.GetShapeSize();
+    OP_CHECK_IF(
+        topkWeightNum != inDimx_,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "topkweight num(%ld) must be equal to the tokens num(%ld), please check.",
+            topkWeightNum, inDimx_),
+        return ge::GRAPH_FAILED);
+    hasTopkWeight_ = true;
+  }
+  else {
+    hasTopkWeight_ = false;
+  }
+
+  return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus DequantSwigluQuantDskTiling::CheckForDequant() {
   // check weight scale, activation scale and bias
   auto xPtr = context_->GetInputDesc(X_INDEX);
@@ -381,10 +411,10 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetAttr() {
   gluAlpha_ = gluAlpha == nullptr ? GLU_ALPHA_DEFAULT : *gluAlpha;
   gluBias_ = gluBias == nullptr ? GLU_BIAS_DEFAULT : *gluBias;
 
-  OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1,
+  OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1 && swigluMode_ != 2,
                   OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                       context_->GetNodeName(), "swigluMode",
-                      std::to_string(swigluMode_).c_str(), "swigluMode only support 0 or 1"),
+                      std::to_string(swigluMode_).c_str(), "swigluMode only support 0, 1 or 2"),
                   return ge::GRAPH_FAILED);
 
   return ge::GRAPH_SUCCESS;
@@ -534,6 +564,10 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner() {
                 OP_LOGE(context_->GetNodeName(), "get attr failed."),
                 return ge::GRAPH_FAILED);
 
+  OP_CHECK_IF(CheckTopkWeight() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "check topkweight failed."),
+                return ge::GRAPH_FAILED);
+
   OP_CHECK_IF(CheckForDequant() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "check for dequant failed."),
                 return ge::GRAPH_FAILED);
@@ -612,8 +646,8 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx) 
   int64_t biasBufferY = hasBias_ == false ? 0 : static_cast<int64_t>(SWI_FACTOR * sizeof(float));
   int64_t biasBufferX = hasBias_ == false ? 0 : outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float));
 
-  int64_t SweiGLUBufferY = swigluMode_ == 0 ? 0 : static_cast<int64_t>(sizeof(int8_t) + sizeof(int32_t));
-  int64_t SweiGLUBufferX = swigluMode_ == 0 ? 0 : outDimy_ * static_cast<int64_t>(sizeof(int8_t)) + outDimy_ * static_cast<int64_t>(sizeof(int32_t));
+  int64_t SweiGLUBufferY = swigluMode_ == 1 ? static_cast<int64_t>(sizeof(int8_t) + sizeof(int32_t)) : 0;
+  int64_t SweiGLUBufferX = swigluMode_ == 1 ? outDimy_ * static_cast<int64_t>(sizeof(int8_t)) + outDimy_ * static_cast<int64_t>(sizeof(int32_t)) : 0;
 
   int64_t quantOffsetSpace = quantMode_ == QUANT_MODE_DYNAMIC ? 0 : static_cast<int64_t>(sizeof(float));
 
@@ -635,14 +669,19 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx) 
   quantOffsetSpace = quantMode_ == QUANT_MODE_DYNAMIC ? 0 : outDimy_ * sizeof(float);
   numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE - outDimy_ * static_cast<int64_t>(sizeof(float)) - BLOCK_SIZE - SWI_FACTOR * outDimy_ * static_cast<int64_t>(sizeof(float)) - biasBufferX - quantOffsetSpace;
 
+  // topkweight uses a per-row [UbFactorDimx, BLOCK_ELEM] fp32 queue (depth 1, no double buffer);
+  // only effective in mode2 with topkweight present.
+  int64_t topkWeightBufferX = (hasTopkWeight_ && swigluMode_ == 2) ?
+      BLOCK_ELEM * static_cast<int64_t>(sizeof(float)) : 0;
+
   denominator = db * (outDimy_ * SWI_FACTOR + BLOCK_ELEM) * static_cast<int64_t>(sizeof(float)) + outDimy_ * static_cast<int64_t>(sizeof(int8_t)) + static_cast<int64_t>(sizeof(float)) +
-                outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + SweiGLUBufferX;
+                outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + SweiGLUBufferX + topkWeightBufferX;
   ubFactorDimx  = static_cast<int64_t>(numerator / denominator);
   ubFactorDimx = std::min(ubFactorDimx, inDimx_);
   OP_LOGI(context_->GetNodeName(), "Get ubFactorDimx[%ld]", ubFactorDimx);
 
   // special ub cut for 2048 4096
-  if (swigluMode_ == 0 && hasBias_ == false) {
+  if ((swigluMode_ == 0 || swigluMode_ == 2) && hasBias_ == false) {
       ubFactorDimx =
       (inDimy_ == PERFORMANCE_H_2048 || inDimy_ == PERFORMANCE_H_4096) ? PERFORMANCE_UB_FACTOR / inDimy_ : ubFactorDimx;
   }
@@ -685,6 +724,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::DoOpTiling() {
   tilingData_.set_clampLimit(clampLimit_);
   tilingData_.set_gluAlpha(gluAlpha_);
   tilingData_.set_gluBias(gluBias_);
+  tilingData_.set_hasTopkWeight((hasTopkWeight_ && swigluMode_ == 2) ? 1 : 0);
   return ge::GRAPH_SUCCESS;
 }
 
@@ -706,6 +746,7 @@ void DequantSwigluQuantDskTiling::DumpTilingInfo() {
   info << ", clampLimit: " << tilingData_.get_clampLimit();
   info << ", gluAlpha: " << tilingData_.get_gluAlpha();
   info << ", gluBias: " << tilingData_.get_gluBias();
+  info << ", hasTopkWeight: " << tilingData_.get_hasTopkWeight();
 
   OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }

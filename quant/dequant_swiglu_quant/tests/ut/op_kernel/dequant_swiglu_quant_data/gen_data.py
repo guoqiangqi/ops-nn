@@ -11,7 +11,14 @@
 import sys
 import numpy as np
 import torch
-import tensorflow as tf
+# tensorflow is only needed to emit bfloat16 inputs. Import lazily so that
+# fp32/int32-only cases (e.g. the topkweight golden case) can run without it.
+try:
+    import tensorflow as tf
+    _HAS_TF = True
+except Exception:
+    tf = None
+    _HAS_TF = False
 
 
 def do_golden(x, weight_scale, act_scale, bias, quant_scale, quant_offset, group_num, act_left, quant_mode):
@@ -47,8 +54,45 @@ def do_golden(x, weight_scale, act_scale, bias, quant_scale, quant_offset, group
     out = out.to(torch.int8)
     return out, scale_out
 
+def do_golden_mode2(data_x, weight_scale, act_scale, topkweight,
+                    clamp_limit, glu_alpha, glu_bias, act_right):
+    """Bit-faithful golden for swiglu_mode==2 + topkweight, dynamic quant,
+    needSmoothScale==0 (no smooth quant_scale). Mirrors op_kernel/dequant_swiglu_quant.h
+    ComputeDequant -> ComputeSwiGLU(mode2 + topkweight) -> DynamicQuant.
+    Returns (y_int8 [X,H], scale_fp32 [X])."""
+    x = data_x.to(torch.float32)
+    # dequant: x * weight_scale[1,2H] * act_scale[X,1]
+    deq = x * weight_scale.to(torch.float32) * act_scale.to(torch.float32)
+    h = deq.shape[-1] // 2
+    out = torch.chunk(deq, 2, dim=-1)
+    # actOffset_ = actRight * H ; gateOffset_ = H - actOffset_
+    if act_right:
+        act, gate = out[1], out[0]
+    else:
+        act, gate = out[0], out[1]
+    # gate path: clamp to [-cl, cl] then + glu_bias
+    gate_c = torch.clamp(gate, -clamp_limit, clamp_limit) + glu_bias
+    # act path: upper-clamp only (kernel uses Mins on act, no lower bound)
+    act_c = torch.minimum(act, torch.tensor(clamp_limit, dtype=torch.float32))
+    # silu with alpha: act_c / (1 + exp(-alpha * act_c))
+    silu = act_c / (1.0 + torch.exp(-glu_alpha * act_c))
+    swiglu = gate_c * silu
+    # mode2: multiply each row by topkweight (broadcast along H)
+    val = swiglu * topkweight.to(torch.float32)
+    # dynamic quant: per-row absmax, scale = absmax/127, y = round(val/scale)
+    absmax = torch.amax(torch.abs(val), dim=-1)
+    scale = absmax / 127.0
+    y = torch.round(val / scale.unsqueeze(-1))
+    y = torch.clamp(y, -128, 127).to(torch.int8)
+    return y, scale
+
+
 def gen_golden_data_simple(params_list):
-    # np.random.seed(1)
+    # topkweight golden case must be deterministic so the kernel output can be
+    # compared against the python golden written here.
+    if params_list.get("has_topkweight", False):
+        torch.manual_seed(2025)
+        np.random.seed(2025)
     x_shape = params_list["x_shape"]
     data_x = torch.randint(-10, 10, x_shape, dtype=torch.int32)
     data_x = data_x.cpu().numpy()
@@ -64,6 +108,24 @@ def gen_golden_data_simple(params_list):
 
     data_group_index = torch.tensor([x_shape[0]], dtype=torch.int64)
     data_group_index.cpu().numpy().tofile("./input_group_index.bin")
+
+    # topkweight: optional per-row fp32 scalar, only used in swiglu_mode == 2.
+    # Use a controlled, mixed-sign, non-unit-magnitude pattern so the multiply is
+    # observable: |topkweight|!=1 makes the dynamic-quant scale depend linearly on
+    # topkweight (catches removal/wrong magnitude); negative rows flip y's sign.
+    if params_list.get("has_topkweight", False):
+        pattern = torch.tensor([0.5, 2.0, -1.5, 1.25, -0.75, 3.0, -2.5, 0.8],
+                               dtype=torch.float32)
+        reps = (x_shape[0] + pattern.numel() - 1) // pattern.numel()
+        data_topkweight = pattern.repeat(reps)[:x_shape[0]].reshape(x_shape[0], 1)
+        data_topkweight.cpu().numpy().tofile("./input_topkweight.bin")
+        # emit golden y / scale aligned with the kernel's mode2 dynamic-quant path
+        golden_y, golden_scale = do_golden_mode2(
+            torch.from_numpy(data_x), data_weight, data_act_scale, data_topkweight,
+            clamp_limit=params_list["clamp_limit"], glu_alpha=params_list["glu_alpha"],
+            glu_bias=params_list["glu_bias"], act_right=params_list.get("act_right", 0))
+        golden_y.cpu().numpy().astype(np.int8).tofile("./golden_y.bin")
+        golden_scale.cpu().numpy().astype(np.float32).tofile("./golden_scale.bin")
 
     data_quant_scale = torch.randint(-10, 10, (1, x_shape[-1] // 2), dtype=torch.int32)
     data_quant_scale = data_quant_scale.cpu().numpy()
@@ -112,6 +174,7 @@ params_info = {
     "test_dequant_swiglu_quant_18": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.bfloat16, "bias_dtype": torch.bfloat16},
     "test_dequant_swiglu_quant_19": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.bfloat16},
     "test_dequant_swiglu_quant_20": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.bfloat16, "bias_shape": [32, 2048]},
+    "test_dequant_swiglu_quant_topkweight": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float32, "bias_dtype": None, "has_topkweight": True, "clamp_limit": 7.0, "glu_alpha": 1.702, "glu_bias": 1.0, "act_right": 0},
 }
 
 if __name__ == "__main__":
