@@ -13,7 +13,7 @@
 ## 需求概述
 
 在 AddRmsNormQuant (V1) 算子基础上：
-- **输入新增**: `output_res` 字段（通过 `betaOptional` 和 `rmsNormOut` 的组合隐式控制）
+- **输入新增**: `output_res` 字段（通过 `rmsNormOut` 是否为空隐式控制）
 - **输出新增**: `res_out` (rmsNormOut)，可选输出，量化前的 RmsNorm 结果（不含 beta）
 - **Kernel 实现**: 继承 V1 实现，增加量化前的 rmsnorm 输出（不含 beta 计算）
 - **仅实现 arch35**（RegBase 架构）
