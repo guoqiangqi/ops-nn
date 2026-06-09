@@ -49,6 +49,7 @@ private:
     __aicore__ inline void PipeVToMte2();
     __aicore__ inline void PipeMte3ToMte2();
     __aicore__ inline void PipeMte3ToS();
+    __aicore__ inline void PipeSToMte3();
     __aicore__ inline void CopyInIndices(uint64_t start, uint64_t count);
     __aicore__ inline void CopyInIndicesTo(LocalTensor<INDEX_T> dst, uint64_t start, uint64_t count);
     __aicore__ inline int64_t GetIndexValue(uint64_t localOffset);
@@ -227,6 +228,14 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::PipeMte3ToS()
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
     SetFlag<HardEvent::MTE3_S>(eventId);
     WaitFlag<HardEvent::MTE3_S>(eventId);
+}
+
+template <typename T, typename INDEX_T>
+__aicore__ inline void ScatterAdd<T, INDEX_T>::PipeSToMte3()
+{
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(eventId);
+    WaitFlag<HardEvent::S_MTE3>(eventId);
 }
 
 template <typename T, typename INDEX_T>
@@ -748,12 +757,15 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
 
     LocalTensor<T> rowCache = varBuf_.Get<T>();
     LocalTensor<T> srcLocal = updateBuf_.Get<T>();
-    LocalTensor<T> atomicLocal = updateBuf_.Get<T>();
     LocalTensor<INDEX_T> indicesLocal = indicesBuf_.Get<INDEX_T>();
 
     SetAtomicAdd<T>();
     bool needMte3ToMte2 = false;
     for (uint64_t group = groupStart; group < groupEnd; ++group) {
+        if (needMte3ToMte2) {
+            PipeMte3ToMte2();
+            needMte3ToMte2 = false;
+        }
         for (uint64_t cacheIdx = 0; cacheIdx < cacheElemsAligned_; ++cacheIdx) {
             rowCache.SetValue(cacheIdx, static_cast<T>(0));
         }
@@ -777,27 +789,23 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
                 if (indexValue < 0) {
                     indexValue += static_cast<int64_t>(varDimSize);
                 }
-                const uint64_t cacheOffset = static_cast<uint64_t>(indexValue);
+                const uint64_t varBase = group * varDimSize;
+                const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
+                const uint64_t cacheLead = varBase - firstBlockBase;
+                const uint64_t cacheOffset = cacheLead + static_cast<uint64_t>(indexValue);
                 const T oldValue = rowCache.GetValue(cacheOffset);
                 rowCache.SetValue(cacheOffset, oldValue + srcLocal.GetValue(localIdx));
             }
         }
         const uint64_t varBase = group * varDimSize;
         const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
+        const uint64_t cacheLead = varBase - firstBlockBase;
         const uint64_t varEnd = varBase + varDimSize;
-        for (uint64_t blockBase = firstBlockBase; blockBase < varEnd; blockBase += elemsPerBlock_) {
-            for (uint64_t lane = 0; lane < elemsPerBlock_; ++lane) {
-                atomicLocal.SetValue(lane, static_cast<T>(0));
-            }
-            for (uint64_t lane = 0; lane < elemsPerBlock_; ++lane) {
-                const uint64_t gmOffset = blockBase + lane;
-                if (gmOffset >= varBase && gmOffset < varEnd) {
-                    atomicLocal.SetValue(lane, rowCache.GetValue(gmOffset - varBase));
-                }
-            }
-            CopyOutData(varGm_[blockBase], atomicLocal, elemsPerBlock_);
-            needMte3ToMte2 = true;
-        }
+        const uint64_t copyElems = AlignUp(cacheLead + varDimSize, elemsPerBlock_);
+        (void)varEnd;
+        PipeSToMte3();
+        CopyOutData(varGm_[firstBlockBase], rowCache, copyElems);
+        needMte3ToMte2 = true;
     }
     SetAtomicNone();
 }

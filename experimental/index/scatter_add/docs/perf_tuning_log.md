@@ -70,3 +70,61 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - 继续查 AscendC 标量写 UB 后 MTE3 bulk copy 的正确同步方式，确认能否恢复可靠整行 flush。
 - 如果整行 flush 不可靠，改为减少 32B block flush 次数或按 index 分布做分组聚合。
 - 每次形成可回退版本后更新本文档并提交 git commit。
+
+## aligned-row-cache-v2
+
+日期：2026-06-09
+
+### 变更
+
+- 修正 last-dim cache 的非对齐行写回：row cache 改为按 GM 32B block 边界布局，`cacheLead = varBase - firstBlockBase`，累加和回写都使用同一偏移。
+- host tiling 中 `cacheElems` 预留最多一个 block 的前导 padding，避免 `varDim=257` 且 row 起点非 32B 对齐时 UB 越界。
+- 删除未验证的非对齐 middle bulk 写回路径。该路径会从非 block 对齐的 UB 地址批量 MTE3 写回，曾导致 dim2/不规则 case 正确性失败。
+- 在 row cache 复用前保留 `MTE3_MTE2` 同步，避免上一组 MTE3 写回尚未完成时下一组开始清零。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/ops-nn_6454
+bash build.sh --ops=scatter_add --experimental --soc=ascend910b --vendor_name=custom --pkg -j8
+/mnt/workspace/ops-nn_6454/build_out/cann-ops-nn-custom-linux.aarch64.run --quiet --install-path=/home/developer/Ascend/cann-8.5.2/opp
+source /home/developer/Ascend/cann-8.5.2/set_env.sh
+source /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/bin/set_env.bash
+printf 'load_priority=custom_nn\n' > /home/developer/Ascend/cann-8.5.2/opp/vendors/config.ini
+```
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_alignedcache \
+  -r result_perf_dim_sml_custom_alignedcache.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_alignedcache -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_alignedcache.csv`：10/10 correctness PASS。profile kernel 均为 `ScatterAdd_exp_*_high_performance_0`，确认命中 custom kernel。
+
+| Case | Custom us | TBE total us | Custom/TBE | 结论 |
+| --- | ---: | ---: | ---: | --- |
+| SA_PERF_SMALL_FP32_DIM1_4X5_IDX3 | 2.70 | 11.88 | 0.227 | PASS |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 6.44 | 11.62 | 0.554 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM1_16X64_IDX32 | 6.38 | 15.68 | 0.407 | PASS |
+| SA_PERF_MEDIUM_FP32_DIM2_R3_8X8X64_IDX32 | 12.24 | 22.16 | 0.552 | PASS |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 25.20 | 24.40 | 1.033 | PASS |
+| SA_PERF_MEDIUM_INT32_DIM1_16X64_IDX32 | 6.02 | 15.26 | 0.394 | PASS |
+| SA_PERF_LARGE_FP32_DIM1_64X257_IDX129 | 19.58 | 28.28 | 0.692 | PASS |
+| SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128 | 96.58 | 81.62 | 1.183 | FAIL |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 458.00 | 88.66 | 5.166 | FAIL |
+| SA_PERF_LARGE_FP32_DIM2_IRREGULAR_7X33X257_IDX129 | 43.34 | 45.22 | 0.958 | PASS |
+
+### 当前判断
+
+- 之前“不对”的主因不是 built-in 截胡；ascendoptest profile 已确认命中 `ScatterAdd_exp_*` custom kernel。
+- 真正的错误来自非对齐行写回模型：row cache 按 row 起点布局，但 bulk `DataCopy` 需要 block 对齐源/目的布局。aligned row cache 后该问题消失。
+- 剩余性能缺口集中在：
+  - `SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128`：正确但 96.58 us，目标约 85.92 us。
+  - `SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256`：仍走 generic 路径，458 us，需单独优化 fp16 last-dim。

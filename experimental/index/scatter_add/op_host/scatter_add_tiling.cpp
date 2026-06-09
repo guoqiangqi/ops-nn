@@ -355,7 +355,7 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
         IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
         const uint64_t varDimSize = static_cast<uint64_t>(varShape.GetDim(static_cast<size_t>(dim)));
         const uint64_t indexDimSize = static_cast<uint64_t>(indicesShape.GetDim(static_cast<size_t>(dim)));
-        const uint64_t cacheElems = AlignUp(varDimSize, elemsPerBlock);
+        const uint64_t cacheElems = AlignUp(varDimSize + elemsPerBlock - 1, elemsPerBlock);
         const uint64_t cacheBytes = cacheElems * dtypeSize;
         uint64_t rowTileElems = AlignUp(indexDimSize, elemsPerBlock);
         if (rowTileElems > tileElems) {
