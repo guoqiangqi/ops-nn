@@ -182,23 +182,28 @@ std::vector<float> ComputeGolden(
     const std::vector<float>& x1L0Scale, const std::vector<float>& x2L0Scale,
     const std::vector<float>& biasFloat)
 {
-    int l1GroupsPerRow = kSize / LEVEL1_GROUP_SIZE;
-    int l1ScalePairs = l1GroupsPerRow / 2;
-    int l0GroupsPerRow = kSize / LEVEL0_GROUP_SIZE;
+    int l1GroupsPerRow = (kSize + LEVEL1_GROUP_SIZE - 1) / LEVEL1_GROUP_SIZE;  // CeilDiv
+    int l1ScalePairs = (l1GroupsPerRow + 1) / 2;  // CeilDiv(l1GroupsPerRow, 2)
+    int l0GroupsPerRow = (kSize + LEVEL0_GROUP_SIZE - 1) / LEVEL0_GROUP_SIZE;  // CeilDiv
     std::vector<float> golden(mSize * nSize, 0.0f);
     for (int m = 0; m < mSize; m++) {
         for (int n = 0; n < nSize; n++) {
             float accL0 = hasBias ? biasFloat[n] : 0.0f;
             for (int l0g = 0; l0g < l0GroupsPerRow; l0g++) {
-                int kStart = l0g * LEVEL0_GROUP_SIZE;
+                int kStart = l0g * (int)LEVEL0_GROUP_SIZE;
+                int kEnd = std::min((l0g + 1) * (int)LEVEL0_GROUP_SIZE, kSize);
                 float accL1 = 0.0f;
-                for (int l1g = kStart / LEVEL1_GROUP_SIZE; l1g < (kStart + LEVEL0_GROUP_SIZE) / LEVEL1_GROUP_SIZE; l1g++) {
+                int l1Start = kStart / LEVEL1_GROUP_SIZE;
+                int l1End = (kEnd + LEVEL1_GROUP_SIZE - 1) / LEVEL1_GROUP_SIZE;
+                for (int l1g = l1Start; l1g < l1End; l1g++) {
                     int pairIdx = l1g / 2;
                     int whichInPair = l1g % 2;
                     float x1S = DecodeFp8E8M0(x1L1Scale[m * l1ScalePairs * 2 + pairIdx * 2 + whichInPair]);
                     float x2S = DecodeFp8E8M0(x2L1Scale[n * l1ScalePairs * 2 + pairIdx * 2 + whichInPair]);
                     float rawSum = 0.0f;
-                    for (int k = l1g * LEVEL1_GROUP_SIZE; k < (l1g + 1) * LEVEL1_GROUP_SIZE; k++)
+                    int lkStart = l1g * LEVEL1_GROUP_SIZE;
+                    int lkEnd = std::min((l1g + 1) * (int)LEVEL1_GROUP_SIZE, kEnd);
+                    for (int k = lkStart; k < lkEnd; k++)
                         rawSum += x1Float[m * kSize + k] * x2Float[n * kSize + k];
                     accL1 += rawSum * x1S * x2S;
                 }
@@ -281,16 +286,10 @@ int RunTest(int32_t deviceId, aclrtStream stream, const TestCase& tc, uint32_t s
     }
     auto x2NzHost = ConvertNdToNz(x2NdHost, tc.n, tc.k);
 
-    // Debug: print scale info for K not aligned to 512
-    bool debugK = (tc.k % 512 != 0) && !skipGolden;
-    if (debugK) {
-        printf("    DEBUG: K=%d not aligned to 512, l0Groups=%d, l1ScalePairs=%d\n",
-               tc.k, l0Groups, l1ScalePairs);
-        printf("    DEBUG: x1L0Scale[0,0]=%.4f x1L0Scale[0,1]=%.4f\n",
-               x1L0ScaleHost[0], x1L0ScaleHost[1]);
-        printf("    DEBUG: x2L0Scale[0,0]=%.4f x2L0Scale[1,0]=%.4f\n",
-               x2L0ScaleHost[0], x2L0ScaleHost[tc.n]);
-    }
+    // Compute tiling FIRST (needed for golden + kernel launch)
+    uint64_t blockDim = 0;
+    auto tilingData = ComputeDualLevelQuantBatchMatmulTiling(
+        tc.m, tc.k, tc.n, TRANS_A, TRANS_B, LEVEL0_GROUP_SIZE, blockDim);
 
     std::vector<float> golden;
     if (!skipGolden) {
@@ -298,24 +297,6 @@ int RunTest(int32_t deviceId, aclrtStream stream, const TestCase& tc, uint32_t s
                                 x1Float, x2Float, x1L1ScaleHost, x2L1ScaleHost,
                                 x1L0ScaleHost, x2L0ScaleHost, biasFloat);
     }
-
-    if (debugK && !golden.empty()) {
-        // Compute partial sums for element [0,0]
-        float sumL0g0 = 0.0f, sumL0g1 = 0.0f;
-        for (int k = 0; k < std::min(tc.k, (int)LEVEL0_GROUP_SIZE); k++)
-            sumL0g0 += x1Float[k] * x2Float[k];
-        for (int k = LEVEL0_GROUP_SIZE; k < tc.k; k++)
-            sumL0g1 += x1Float[k] * x2Float[k];
-        printf("    DEBUG: [0,0] rawSum_l0g0=%.4f rawSum_l0g1=%.4f\n", sumL0g0, sumL0g1);
-        printf("    DEBUG: [0,0] golden=%.4f (l0g0_contrib=%.4f + l0g1_contrib=%.4f)\n",
-               golden[0],
-               sumL0g0 * x1L0ScaleHost[0] * x2L0ScaleHost[0],
-               sumL0g1 * x1L0ScaleHost[1] * x2L0ScaleHost[tc.n]);
-    }
-
-    uint64_t blockDim = 0;
-    auto tilingData = ComputeDualLevelQuantBatchMatmulTiling(
-        tc.m, tc.k, tc.n, TRANS_A, TRANS_B, LEVEL0_GROUP_SIZE, blockDim);
 
     void* x1Dev = AllocAndCopy(x1Host);
     void* x2Dev = AllocAndCopy(x2NzHost);
