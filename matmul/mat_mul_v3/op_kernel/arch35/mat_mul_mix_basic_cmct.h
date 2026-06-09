@@ -23,26 +23,27 @@ namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
-template<uint64_t OpType, class OutType>
+template<uint64_t OpType, class OutType, class X3Type = OutType>
 struct FusionOpSelector;
 
-template<class OutType>
-struct FusionOpSelector<OP_TYPE_MUL, OutType> {
-    using type = Block::FusionMul<OutType, OutType>;
+template<class OutType, class X3Type>
+struct FusionOpSelector<OP_TYPE_MUL, OutType, X3Type> {
+    using type = Block::FusionMul<OutType, X3Type>;
 };
 
-template<class OutType>
-struct FusionOpSelector<OP_TYPE_ADD, OutType> {
-    using type = Block::FusionAdd<OutType, OutType>;
+template<class OutType, class X3Type>
+struct FusionOpSelector<OP_TYPE_ADD, OutType, X3Type> {
+    using type = Block::FusionAdd<OutType, X3Type>;
 };
 
-template<class OutType>
-struct FusionOpSelector<0, OutType> {
+template<class OutType, class X3Type>
+struct FusionOpSelector<0, OutType, X3Type> {
     using type = Block::DefaultFusion<OutType, OutType>;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
-          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
+          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
+          class X3_TYPE = C_TYPE, class EPILOGUE_IN_TYPE = C_TYPE>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
@@ -55,6 +56,8 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+    using X3Type = X3_TYPE;
+    using EpilogueInType = EPILOGUE_IN_TYPE;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
@@ -66,14 +69,14 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     // 定义MMAD类型
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
-        DispatchPolicy>;
+        AType, LayoutA, BType, LayoutB, EpilogueInType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
+        BlockScheduler, DispatchPolicy>;
 
     // 定义Fusion类型
-    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
+    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, EpilogueInType, X3Type>::type;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, EpilogueInType, FusionOp>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
