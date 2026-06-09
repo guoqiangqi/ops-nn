@@ -48,7 +48,7 @@ constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 
 constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
-constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
+constexpr uint64_t MTE2_CACHELINE_SIZE = 128;     // MTE2 cacheline size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
 
 struct AswPlatformInfoCache {
