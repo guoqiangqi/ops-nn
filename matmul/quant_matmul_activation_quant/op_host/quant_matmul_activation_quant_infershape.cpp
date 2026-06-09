@@ -24,8 +24,12 @@ namespace {
 constexpr uint32_t X1_INDEX = 0;
 constexpr uint32_t X2_INDEX = 1;
 constexpr uint32_t X1_SCALE_INDEX = 2;
-constexpr uint32_t YREF_INDEX = 3;
-constexpr uint32_t X2_SCALE_INDEX = 4;
+constexpr uint32_t X2_SCALE_INDEX = 3;
+constexpr uint32_t BIAS_INDEX = 4;
+constexpr int64_t ALIGN_NUM = 2;
+constexpr uint32_t SHAPE_DIM_ZERO = 0;
+constexpr uint32_t SHAPE_DIM_ONE = 0;
+constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr size_t QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE = 2;
 constexpr const char *OP_NAME = "QuantMatmulActivationQuant";
 
@@ -41,20 +45,86 @@ const char *GetValidOpName(gert::InferShapeContext *context)
     return OP_NAME;
 }
 
+// 暂不校验
 static ge::graphStatus IsInputTensorNull(gert::InferShapeContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_SCALE_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_SCALE_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOptionalInputShape(BIAS_INDEX));
     return ge::GRAPH_SUCCESS;
 }
 
 // 暂时不做
 static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeContext* context)
 {
+    OP_LOGI(context, "Begin to do InferShape4QuantMatmulActivationQuant");
+
+    // 参数基础检查
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    const char *opName = GetValidOpName(context);
+    
+    // 张量非空检查
+    OP_CHECK_IF(
+        IsInputTensorNull(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName, "x1, x2, x1Scale, x2Scale, bias", "null",
+            "x1, x2, x1Scale, x2Scale and bias can not be null"),
+        return ge::GRAPH_FAILED);
+
+    auto shape_x1 = context->GetInputShape(X1_INDEX);
+    auto shape_x2 = context->GetInputShape(X2_INDEX);
+    auto dim_a = shape_x1->GetDimNum();
+    auto dim_b = shape_x2->GetDimNum();
+    bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
+    if (!any_unknow_rank &&
+        (dim_a != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x1, x2",
+            Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
+            "the shape dims of x1 and x2 must be 2");
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(
+        opName, "x1_shape: %s", "x2_shape: %s",
+        Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
+
+    // Output Shapes
+    auto out_shape = context->GetOutputShape(Y_OUTPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    auto out_scale_shape = context->GetOutputShape(Y_SCALE_OUTPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, out_scale_shape);
+
+    int64_t N = shape_x2->GetDim(SHAPE_DIM_ZERO);
+    int64_t dimSize = 0;
+    dimSize = (N + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
+    dimSize = (dimSize + ALIGN_NUM - 1) / ALIGN_NUM;
+
+    // y shape: [M,N]
+    *out_shape = *shape_x1;
+    out_shape->SetDim(SHAPE_DIM_ONE, N);
+    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(Y_OUTPUT_INDEX))).c_str());
+
+    // y_scale shape: [M, CeilDiv(N, 32), 2]
+    *out_scale_shape = context->GetOutputShape(Y_SCALE_OUTPUT_INDEX);
+    out_scale_shape->AppendDim(ALIGN_NUM);
+    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(Y_OUTPUT_INDEX))).c_str());
+
+    OP_LOGI(context, "End InferShape4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
 }
 
 // 暂时不做
 static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataTypeContext *context) 
 {
+    OP_LOGD(context, "Begin to do InferDataType4QuantMatmulActivationQuant");
+    
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    context->SetOutputDataType(Y_OUTPUT_INDEX, context->GetInputDataType(X1_INDEX));
+    context->SetOutputDataType(Y_SCALE_OUTPUT_INDEX, ge::DT_FLOAT8_E8M0);
+
+    OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
