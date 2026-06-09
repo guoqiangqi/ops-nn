@@ -37,9 +37,6 @@ protected:
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
-
-    void CalcTailBasicBlock();
-
 private: 
     struct CalcParams { 
          uint64_t baseStart; 
@@ -50,7 +47,6 @@ private:
          uint64_t baseN; 
          uint64_t baseK; 
      }; 
- 
  
     void CalcBasicBlock(); 
     void FormulateBasicBlock(); 
