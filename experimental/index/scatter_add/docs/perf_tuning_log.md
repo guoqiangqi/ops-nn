@@ -250,3 +250,42 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - 910B 编译器接受 SIMT 写法，但 `Simt::AtomicAdd<half>` 在该 custom kernel 路径下没有形成正确 fp16 scatter-add 结果，不能作为优化路线。
 - 低耗时来自实际累加缺失或大量累加未生效，不是可用性能数据。
 - 后续 fp16 仍应走 AIV 路线：避免 half 标量 row cache，优先尝试 fp16 输入转 float cache 累加后 cast 回 half，或只对大 fp16 case 做更少 block flush 的分组策略。
+
+## fp16-float-cache-probe-v6
+
+日期：2026-06-09
+
+### 变更
+
+- 临时新增 `MODE_LAST_DIM_FLOAT_CACHE`，只让 fp16 last-dim same-rank case 走 float row cache。
+- 路径为：self half 行读入 UB，`Cast` 到 float row cache，按 index 标量累加 half src，最后 cast 回 half 并整行写回。
+- 该探针在 910B 上能编译、能运行、profile 仍显示 custom kernel，但 fp16 正确性失败；代码已回退，不保留到稳定实现。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_fp16_floatcache_probe \
+  -r result_perf_dim_sml_custom_fp16_floatcache_probe.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_fp16_floatcache_probe -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_fp16_floatcache_probe.csv`：fp32/int32 仍通过，fp16 small/medium/large 均正确性失败。profile kernel 均为 `ScatterAdd_exp_*_high_performance_0`，确认不是 built-in 截胡。
+
+| Case | Custom us | Correctness | 错误比例 | 备注 |
+| --- | ---: | --- | ---: | --- |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 2.70 | FAIL | 44.44% | 输出接近 self，部分 index 未累加 |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 7.28 | FAIL | 39.36% | 输出接近 self，部分 index 未累加 |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 8.40 | FAIL | 22.08% | 输出接近 self，低耗时不可作为有效性能 |
+
+### 当前判断
+
+- fp16 float row cache 与 half row cache、SIMT probe 表现一致：耗时很低，但累加没有可靠进入最终输出。
+- 910B 上当前 scalar `GetValue/SetValue` 操作 row cache 后再 vector cast/writeback 的模型不可靠，不能作为可保留路线。
+- 后续优化需要避免 fp16 UB row cache 的标量读改写，优先考虑减少 generic 路径的 32B atomic 写放大，或复用成熟 scatter kernel 中的 AIV/MicroAPI 分组累加模式。
