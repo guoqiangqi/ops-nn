@@ -44,7 +44,12 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "MergeBatch model only supports add, mul, relu or empty op type in FusedMatMul");
         return false;
     }
+    bool savedHasBias = args_.hasBias;
+    if ((opType == "add" || opType == "mul") && args_.hasBias) {
+        args_.hasBias = false;
+    }
     bool status = BatchMatMulV3MergeBatchBasicApiTiling::IsCapable();
+    args_.hasBias = savedHasBias;
     if (!status) {
         OP_LOGD(args_.opName, "MergeBatch model is not supported for this shape");
         return false;

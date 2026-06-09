@@ -55,8 +55,11 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
 
-    if (biasGM != nullptr) {
-        return;
+    if constexpr (!(FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL) ||
+                  FIXPIPE_OPT != MERGE_BATCH_FIXPIPE_1V2) {
+        if (biasGM != nullptr) {
+            return;
+        }
     }
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInMergeBatchScheduler;
