@@ -166,12 +166,12 @@ private:
         uint32_t a1Offset = 0;
         uint32_t l1H = tiling_->ho;
         uint8_t padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
-        uint32_t mStartPt = mStart;
-        if (!CalcHSkipParams(mIdx, isTailM, mStart, curMAlign, a1Offset, l1H, padUp, mStartPt)) {
+        uint32_t mStartPt = 0;
+        if (!CalcHSkipParams(mIdx, isTailM, a1Offset, l1H, padUp)) {
             a1Offset = 0;
             l1H = tiling_->ho;
             padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
-            mStartPt = mStart;
+            mStartPt = 0;
         }
 
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
@@ -265,20 +265,11 @@ private:
         DataCopy(b1, filterGm_[srcOffset], params);
     }
 
-    __aicore__ inline bool CalcHSkipParams(uint32_t mIdx, bool isTailM, uint32_t mStart, uint32_t curMAlign,
-        uint32_t& a1Offset, uint32_t& l1H, uint8_t& padUp, uint32_t& mStartPt)
+    __aicore__ inline bool CalcHSkipParams(
+        uint32_t mIdx, bool isTailM, uint32_t& a1Offset, uint32_t& l1H, uint8_t& padUp)
     {
-        uint32_t curHiIdx = 0;
-        uint32_t curWiIdx = 0;
-        uint32_t hiCal = 0;
-        if (tiling_->smallMAlignedToWi != 0) {
-            curHiIdx = mIdx * tiling_->smallMHoStep;
-            hiCal = isTailM ? tiling_->smallTailHiCal : tiling_->smallHiCal;
-        } else {
-            curHiIdx = mStart / tiling_->wi;
-            curWiIdx = mStart - curHiIdx * tiling_->wi;
-            hiCal = DivCeil(curMAlign + curWiIdx, tiling_->wi);
-        }
+        uint32_t curHiIdx = mIdx * tiling_->smallMHoStep;
+        uint32_t hiCal = isTailM ? tiling_->smallTailHiCal : tiling_->smallHiCal;
         int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - tiling_->backpropPadUp;
         int32_t endHoIdx = curHoIdx + static_cast<int32_t>(hiCal + tiling_->smallHkDilationSpan);
         if (curHoIdx >= static_cast<int32_t>(tiling_->ho) || endHoIdx <= 0) {
@@ -295,7 +286,6 @@ private:
         a1Offset = realStartHo * tiling_->wo;
         l1H = realEndHoIdx - realStartHo;
         padUp = curHoIdx < 0 ? static_cast<uint8_t>(-curHoIdx) : 0;
-        mStartPt = curWiIdx;
         return true;
     }
 

@@ -109,7 +109,6 @@ struct TConv3DInputV2Tiling {
     uint32_t smallHiCal = 0;
     uint32_t smallTailHiCal = 0;
     uint32_t smallHkDilationSpan = 0;
-    uint8_t smallMAlignedToWi = 0;
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;

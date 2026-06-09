@@ -144,8 +144,7 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.smallTailM = static_cast<uint32_t>(dxt.smallHiWi - (dxt.smallMCnt - 1) * dxt.singleCoreM);
     dxt.smallTailMAlign = static_cast<uint32_t>(
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.smallTailM), static_cast<uint64_t>(BLOCK_CUBE)));
-    dxt.smallMAlignedToWi = static_cast<uint8_t>(dxt.singleCoreM % dxt.wi == 0);
-    dxt.smallMHoStep = dxt.smallMAlignedToWi ? static_cast<uint32_t>(dxt.singleCoreM / dxt.wi) : 0;
+    dxt.smallMHoStep = static_cast<uint32_t>(dxt.singleCoreM / dxt.wi);
     dxt.smallHiCal = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallSingleCoreMAlign, dxt.wi));
     dxt.smallTailHiCal = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallTailMAlign, dxt.wi));
     dxt.smallHkDilationSpan = (dxt.hk - 1) * dxt.dilationH;
@@ -213,6 +212,10 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
         }
     }
     AdjustBaseMNK(l0Params, tilingRunInfo_);
+    coreParams.singleCoreM = std::max(static_cast<uint64_t>(l0Params.baseM) / runInfo_.dedx_w, ONE_U64) *
+                             runInfo_.dedx_w;
+    l0Params.baseM = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
     coreParams.singleCoreCin = l0Params.baseN;
     coreParams.singleCoreDin = ONE_U32;
 }
