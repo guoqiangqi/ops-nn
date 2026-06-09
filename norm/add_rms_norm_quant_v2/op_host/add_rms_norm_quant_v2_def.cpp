@@ -116,7 +116,7 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Input("bias")
+        this->Input("beta")
             .ParamType(OPTIONAL)
             .DataType(DTYPE_X)
             .Format(FORMAT)
@@ -196,7 +196,7 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config310P.Input("bias")
+        config310P.Input("beta")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
@@ -265,7 +265,7 @@ public:
             .DataType(zeroPointsDataTypeRegbase)
             .Format(formatRegbase)
             .UnknownShapeFormat(formatRegbase);
-        configRegbase.Input("bias")
+        configRegbase.Input("beta")
             .ParamType(OPTIONAL)
             .DataType(xDataTypeRegbase)
             .Format(formatRegbase)

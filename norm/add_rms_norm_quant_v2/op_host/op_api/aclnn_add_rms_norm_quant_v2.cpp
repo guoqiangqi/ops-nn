@@ -47,7 +47,6 @@ struct AddRmsNormQuantV2InputTensor {
     const aclTensor* x1;
     const aclTensor* x2;
     const aclTensor* gamma;
-    const aclTensor* betaOptional;
     const aclTensor* scales1;
     const aclTensor* scales2Optional;
     const aclTensor* zeroPoints1Optional;
@@ -115,14 +114,11 @@ static bool CheckInputDtypeValid(
 }
 
 static bool CheckXDtypeValid910BC(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* betaOptional, const aclTensor* xOut)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* xOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-    if (nullptr != betaOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-    }
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     return true;
 }
@@ -148,8 +144,7 @@ static bool CheckScalesZerosDtypeValid910BC(
 }
 
 static bool CheckOptionalParamDtypeValid(
-    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-    const aclTensor* betaOptional)
+    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
 {
     if (nullptr != zeroPoints2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
@@ -162,9 +157,6 @@ static bool CheckOptionalParamDtypeValid(
         OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
 
-    if (nullptr != betaOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    }
     return true;
 }
 
@@ -204,8 +196,7 @@ static bool CheckInputShapeDim(
 }
 
 static bool CheckOptionalParamShapeDim(
-    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-    const aclTensor* betaOptional)
+    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
 {
     if (nullptr != zeroPoints2Optional) {
         OP_CHECK_MAX_DIM(zeroPoints2Optional, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -221,11 +212,6 @@ static bool CheckOptionalParamShapeDim(
         OP_CHECK_MAX_DIM(scales2Optional, MAX_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_MIN_DIM(scales2Optional, MIN_SUPPORT_DIMS_NUMS, return false);
         CHECK_RET(CheckDims(scales2Optional), false);
-    }
-    if (nullptr != betaOptional) {
-        OP_CHECK_MAX_DIM(betaOptional, MAX_SUPPORT_DIMS_NUMS, return false);
-        OP_CHECK_MIN_DIM(betaOptional, MIN_SUPPORT_DIMS_NUMS, return false);
-        CHECK_RET(CheckDims(betaOptional), false);
     }
     return true;
 }
@@ -336,7 +322,7 @@ static aclnnStatus CheckParams(
     // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckInputShapeDim(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1),
     ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckOptionalParamShapeDim(inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, inputTensor.betaOptional),
+    CHECK_RET(CheckOptionalParamShapeDim(inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional),
     ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOutputShapeDim(outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut),
     ACLNN_ERR_PARAM_INVALID);
@@ -344,22 +330,19 @@ static aclnnStatus CheckParams(
     if(IsSocVersion910BC_310P()) {
         // 3. 检查输入/输出的数据类型是否合法
         CHECK_RET(CheckScalesZerosDtypeValid910BC(inputTensor.scales1, inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional), ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(CheckXDtypeValid910BC(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, outputTensor.xOut), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckXDtypeValid910BC(inputTensor.x1, inputTensor.x2, inputTensor.gamma, outputTensor.xOut), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckOutputDtypeValid910BC(outputTensor.y1Out, outputTensor.y2Out), ACLNN_ERR_PARAM_INVALID);
 
         // 4. 检查输入输出shape的一致性
         CHECK_RET(CheckShapeSameWithX(inputTensor.x1, inputTensor.x2, outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckShapeSameWithGamma(inputTensor.gamma, inputTensor.scales1, inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional), ACLNN_ERR_PARAM_INVALID);
-        if(nullptr != inputTensor.betaOptional) {
-            OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.gamma, inputTensor.betaOptional, return ACLNN_ERR_PARAM_INVALID);
-        }
         // 检查x和gamma的shape关系
         CHECK_RET(CheckShapeGammaX(inputTensor.x1, inputTensor.gamma), ACLNN_ERR_PARAM_INVALID);
     } else {
         // 2. 检查输入/输出的数据类型是否合法
         CHECK_RET(CheckInputDtypeValid(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1),
         ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(CheckOptionalParamDtypeValid(inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, inputTensor.betaOptional),
+        CHECK_RET(CheckOptionalParamDtypeValid(inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional),
         ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckOutputDtypeValid(outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut),
         ACLNN_ERR_PARAM_INVALID);
@@ -390,7 +373,7 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor, 
     aclTensor* y1KernelOut = nullptr;
     bool hasY2 = (nullptr != inputTensor.scales2Optional);
     auto addRmsNormQuantRes = l0op::AddRmsNormQuant(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1, inputTensor.scales2Optional,
-                                                    inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional,inputTensor.betaOptional,
+                                                    inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, nullptr,
                                                     paramStruct.axis, paramStruct.epsilon, paramStruct.divMode, executor);
 
     y2KernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_1>(addRmsNormQuantRes);
@@ -423,9 +406,6 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_SCALE, return false);
-    if (nullptr != inputTensor.betaOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-    }
     if (nullptr != inputTensor.zeroPoints1Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
@@ -450,9 +430,6 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
     OP_CHECK_MAX_DIM(inputTensor.x2, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.gamma, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.scales1, MAX_SUPPORT_DIMS_NUMS, return false);
-    if (nullptr != inputTensor.betaOptional) {
-        OP_CHECK_MAX_DIM(inputTensor.betaOptional, MAX_SUPPORT_DIMS_NUMS, return false);
-    }
     if (nullptr != inputTensor.zeroPoints1Optional) {
         OP_CHECK_MAX_DIM(inputTensor.zeroPoints1Optional, MAX_SUPPORT_DIMS_NUMS, return false);
     }
@@ -469,9 +446,9 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
 {
-    if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
+    if(outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
         mode = 1;
-    } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
+    } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr) {
         mode = 0;
     } else {
         CHECK_RET(false, ACLNN_ERR_PARAM_NULLPTR);
@@ -502,10 +479,6 @@ aclnnStatus SelfPreDealData(
         auto gammaReshape = l0op::Reshape(inputTensor.gamma, {inputTensor.gamma->GetViewShape()[1]}, executor);
         inputTensor.gamma = gammaReshape;
     }
-    if (inputTensor.betaOptional != nullptr && inputTensor.betaOptional->GetViewShape().GetDimNum() == DIM_TWO) {
-        auto biasReshape = l0op::Reshape(inputTensor.betaOptional, {inputTensor.betaOptional->GetViewShape()[1]}, executor);
-        inputTensor.betaOptional = biasReshape;
-    }
     return ACLNN_SUCCESS;
 }
 
@@ -519,7 +492,7 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
     aclTensor* resComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
 
-    auto AddRmsNormQuantV2Outs = l0op::AddRmsNormQuantV2(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1, inputTensor.scales2Optional,
+    auto AddRmsNormQuantV2Outs = l0op::AddRmsNormQuantV2(inputTensor.x1, inputTensor.x2, inputTensor.gamma, nullptr, inputTensor.scales1, inputTensor.scales2Optional,
                                                     inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, outputTensor.xOut, outputTensor.resOut,
                                                     mode, paramStruct.epsilon, paramStruct.divMode, executor);
     y1ComputeOut = std::get<IDX_0>(AddRmsNormQuantV2Outs);
@@ -566,9 +539,9 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
-    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
+    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 &&
             outputTensor.resOut == nullptr) {
-        OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
+        OP_LOGD("Go addRmsNormQuantV1 because gamma/rmsNormOut are not supported.");
         return false;
     }
     bool isGammaOk = ((
@@ -584,13 +557,11 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    bool isBetaOk = (inputTensor.betaOptional == nullptr && 
-                     outputTensor.resOut != nullptr && 
-                     outputTensor.xOut == nullptr) || 
-                    (inputTensor.betaOptional != nullptr && 
-                     outputTensor.resOut == nullptr && 
-                     outputTensor.xOut != nullptr
-                    );
+    bool isBetaOk = (outputTensor.resOut != nullptr && 
+                      outputTensor.xOut == nullptr) || 
+                     (outputTensor.resOut == nullptr && 
+                      outputTensor.xOut != nullptr
+                     );
     if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
         return true;
     }
@@ -612,7 +583,7 @@ void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* 
 aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
     const aclTensor* scales1, const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
-    const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
+    const aclTensor* zeroPoints2Optional,
     int64_t axis, double epsilon, bool divMode,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -620,7 +591,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     OP_LOGD("Enter aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormQuantV2,
                    DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
-                          betaOptional, axis, epsilon, divMode),
+                          axis, epsilon, divMode),
                    DFX_OUT(y1Out, y2Out, xOut, rmsNormOut));
 
     // 创建OpExecutor
@@ -628,7 +599,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     CHECK_RET(uniqueExecutorForV2.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数检查
-    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensorOri = {x1, x2, gamma, betaOptional, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
+    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensorOri = {x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
    
@@ -650,13 +621,12 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     CHECK_RET(x2Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto biasCont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(betaOptional, uniqueExecutorForV2.get());
     auto s1Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(inputTensorOri.scales1, uniqueExecutorForV2.get());
     auto s2Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(scales2Optional, uniqueExecutorForV2.get());
     auto z1Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(inputTensorOri.zeroPoints1Optional, uniqueExecutorForV2.get());
     auto z2Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(zeroPoints2Optional, uniqueExecutorForV2.get());
 
-    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensor = {x1Cont, x2Cont, gammaCont, biasCont, s1Cont, s2Cont, z1Cont, z2Cont};
+    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensor = {x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, z1Cont, z2Cont};
     AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode};
     if (AddRmsNormQuantV2ACLNN::CheckSupportV2(inputTensor, outputTensor, paramStruct)) {
         OP_LOGD("Enter ComputeAddRmsNormQuantV2 ...");

@@ -15,7 +15,7 @@
 
 ## 功能描述
 
-- 接口功能：RmsNorm是大模型常用的标准化操作，相比LayerNorm，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。AddRmsNormQuantV2算子相较于AddRmsNormQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的`beta`。
+- 接口功能：RmsNorm是大模型常用的标准化操作，相比LayerNorm，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。AddRmsNormQuantV2算子相较于AddRmsNormQuant新增了可选输出`rmsNormOut`，用于输出量化前的RmsNorm归一化结果（不含偏置项）。
 
 - 计算公式：
 
@@ -24,7 +24,7 @@
   $$
 
   $$
-  y_i=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * gamma_i + beta, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
+  y_i=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * gamma_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   $$
@@ -64,7 +64,6 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
   const aclTensor *scales2Optional,
   const aclTensor *zeroPoints1Optional,
   const aclTensor *zeroPoints2Optional,
-  const aclTensor *betaOptional,
   int64_t          axis,
   double           epsilon,
   bool             divMode,
@@ -181,16 +180,6 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>betaOptional（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
-      <td>FLOAT16、BFLOAT16</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>axis（int64_t）</td>
       <td>输入</td>
       <td>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入`x1`的维度数。</td>
@@ -283,7 +272,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
   </tbody>
   </table>
   
-  - <term>Atlas 推理系列产品</term>：参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`xOut`、`rmsNormOut`的数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`xOut`、`rmsNormOut`的数据类型不支持BFLOAT16。
 
 - **返回值**
 
@@ -361,23 +350,23 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 ## 约束说明
 
-- <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
+- <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 
-- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、divMode、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
+- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、divMode、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
-    | gamma | scales1 | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | betaOptional | divMode | y1Out | y2Out | xOut | rmsNormOut |
-    | --------| --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
-    | shape为[x1的最后一维]或[1, x1的最后一维] | shape为[1] | 空指针 | 必传，shape为[1] | 空指针 | 必传且shape与gamma保持一致 |True | 必传 | 输出无效 | 必传 | 空指针 |
-    | shape为[x1的最后一维]或[1, x1的最后一维] | shape为[1] | 空指针 | 必传，shape为[1] | 空指针 | 空指针 |True | 必传 | 输出无效 | 空指针 | 必传 |
-    | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
+    | gamma | scales1 | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | divMode | y1Out | y2Out | xOut | rmsNormOut |
+    | --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
+    | shape为[x1的最后一维]或[1, x1的最后一维] | shape为[1] | 空指针 | 必传，shape为[1] | 空指针 |True | 必传 | 输出无效 | 必传 | 空指针 |
+    | shape为[x1的最后一维]或[1, x1的最后一维] | shape为[1] | 空指针 | 必传，shape为[1] | 空指针 |True | 必传 | 输出无效 | 空指针 | 必传 |
+    | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
 
   - <term>Atlas 推理系列产品</term>：
 
-    | gamma | scales1 | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | betaOptional | divMode | y1Out | y2Out | xOut | rmsNormOut |
-    | --------| --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
-    | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
+    | gamma | scales1 | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | divMode | y1Out | y2Out | xOut | rmsNormOut |
+    | --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
+    | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
 
 - 边界值场景说明：
 
@@ -386,7 +375,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 - 维度的边界说明：
 
-  参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的shape中每一维大小都不大于INT32的最大值2147483647。
+  参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的shape中每一维大小都不大于INT32的最大值2147483647。
   
 - 数据格式说明：
 
@@ -395,14 +384,14 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 - 各产品型号支持数据类型说明：
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
-     | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2Optional数据类型 | zeroPoints1Optional数据类型 | zeroPoints2Optional数据类型 | betaOptional数据类型 | y1Out数据类型 | y2Out数据类型 | xOut数据类型 | rmsNormOut数据类型 |
-     | - | - | - | - | - | - | - | - | - | - | - | - |
-     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 | FLOAT16 | INT8 | INT8 | FLOAT16 | FLOAT16 |
-     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | INT8 | INT8 | BFLOAT16 | BFLOAT16 |
+     | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2Optional数据类型 | zeroPoints1Optional数据类型 | zeroPoints2Optional数据类型 | y1Out数据类型 | y2Out数据类型 | xOut数据类型 | rmsNormOut数据类型 |
+     | - | - | - | - | - | - | - | - | - | - | - |
+     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 | INT8 | INT8 | FLOAT16 | FLOAT16 |
+     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | INT8 | INT8 | BFLOAT16 | BFLOAT16 |
 
   - <term>Atlas 推理系列产品</term>：
 
-    | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2Optional数据类型 | zeroPoints1Optional数据类型 | zeroPoints2Optional数据类型 | betaOptional数据类型 | y1Out数据类型 | y2Out数据类型 | xOut数据类型 | rmsNormOut数据类型 |
+    | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2Optional数据类型 | zeroPoints1Optional数据类型 | zeroPoints2Optional数据类型 | y1Out数据类型 | y2Out数据类型 | xOut数据类型 | rmsNormOut数据类型 |
     | - | - | - | - | - | - | - | - | - | - | - | - |
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 | FLOAT16 | INT8 | INT8 | FLOAT16 | FLOAT16 |
 
@@ -498,7 +487,6 @@ int main()
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
     void* gammaDeviceAddr = nullptr;
-    void* betaDeviceAddr = nullptr;
     void* scales1DeviceAddr = nullptr;
     void* zeroPoints1DeviceAddr = nullptr;
     void* y1DeviceAddr = nullptr;
@@ -507,7 +495,6 @@ int main()
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* gamma = nullptr;
-    aclTensor* beta = nullptr;
     aclTensor* scales1 = nullptr;
     aclTensor* zeroPoints1 = nullptr;
     aclTensor* y1 = nullptr;
@@ -516,7 +503,6 @@ int main()
     std::vector<int16_t> x1HostData(xShapeSize, 0);
     std::vector<int16_t> x2HostData(xShapeSize, 0);
     std::vector<int16_t> gammaHostData(gammaShapeSize, 0);
-    std::vector<int16_t> betaHostData(gammaShapeSize, 0);
     std::vector<float> scales1HostData(gammaShapeSize, 1);
     std::vector<int32_t> zeroPoints1HostData(gammaShapeSize, 100);
     std::vector<int8_t> y1HostData(xShapeSize, 0);
@@ -533,9 +519,6 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gamma aclTensor
     ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT16, &gamma);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建beta aclTensor
-    ret = CreateAclTensor(betaHostData, gammaShape, &betaDeviceAddr, aclDataType::ACL_FLOAT16, &beta);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建scales1 aclTensor
     ret = CreateAclTensor(scales1HostData, gammaShape, &scales1DeviceAddr, aclDataType::ACL_FLOAT, &scales1);
@@ -558,7 +541,7 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnAddRmsNormQuantV2第一段接口
     ret = aclnnAddRmsNormQuantV2GetWorkspaceSize(
-        x1, x2, gamma, scales1, nullptr, zeroPoints1, nullptr, beta, axis, epsilon, divMode, y1, y2, x, nullptr,
+        x1, x2, gamma, scales1, nullptr, zeroPoints1, nullptr, axis, epsilon, divMode, y1, y2, x, nullptr,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddRmsNormQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
@@ -589,7 +572,6 @@ int main()
     aclDestroyTensor(x1);
     aclDestroyTensor(x2);
     aclDestroyTensor(gamma);
-    aclDestroyTensor(beta);
     aclDestroyTensor(scales1);
     aclDestroyTensor(zeroPoints1);
     aclDestroyTensor(y1);
@@ -600,7 +582,6 @@ int main()
     aclrtFree(x1DeviceAddr);
     aclrtFree(x2DeviceAddr);
     aclrtFree(gammaDeviceAddr);
-    aclrtFree(betaDeviceAddr);
     aclrtFree(scales1DeviceAddr);
     aclrtFree(zeroPoints1DeviceAddr);
     aclrtFree(y1DeviceAddr);
