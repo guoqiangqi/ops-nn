@@ -260,11 +260,7 @@ main() {
     if [ "$key_mode_default" != "" ]; then
       key_mode=${key_mode_default}
     else
-      if [ "$ascendc_op_conf" != "" ]; then
-        key_mode=0
-      else
-        key_mode="None"
-      fi
+      key_mode=0
     fi
   fi
 
@@ -326,9 +322,6 @@ main() {
           cmd="asc_opc ${op_python_path} --main_func=${op_func} --input_param=${new_file} --soc_version=${opc_soc_version} --output=${binary_bin_path} --impl_mode=${impl_mode_default} ${simplified_key_param} --op_mode=dynamic"
         else
           cmd="asc_opc ${op_python_path} --main_func=${op_func} --input_param=${new_file} --soc_version=${opc_soc_version} --output=${binary_bin_path} --impl_mode=${impl_mode} ${simplified_key_param} --op_mode=dynamic"
-        fi
-        if [ "${cmake_build_type}" = "Debug" ]; then
-          cmd="${cmd} -g"
         fi
         if [[ -n "$bisheng_flags" ]]; then
           echo "bisheng_flags is: ${bisheng_flags}"

@@ -30,6 +30,38 @@
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
+constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF = 2;
+constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF_FOUR = 4;
+
+inline int64_t GetBatchNormV3BinaryQuotient(int64_t factor, int64_t threshold)
+{
+    int64_t binaryQuotient = threshold;
+    while (binaryQuotient < factor) {
+        binaryQuotient *= BATCH_NORM_V3_BINARY_ADD_COEF;
+    }
+    return binaryQuotient / BATCH_NORM_V3_BINARY_ADD_COEF;
+}
+
+inline bool GetBatchNormV3BinaryAddParam(const int64_t binaryAddNum, int64_t& binaryAddK, int64_t& binaryAddLast)
+{
+    binaryAddK = 0;
+    int64_t curBinaryAddNum = 1;
+    while (curBinaryAddNum < binaryAddNum) {
+        binaryAddK++;
+        curBinaryAddNum *= BATCH_NORM_V3_BINARY_ADD_COEF_FOUR;
+    }
+    if (curBinaryAddNum == binaryAddNum) {
+        binaryAddLast = 0;
+        return true;
+    }
+    if (curBinaryAddNum == binaryAddNum * BATCH_NORM_V3_BINARY_ADD_COEF) {
+        binaryAddK--;
+        binaryAddLast = 1;
+        return true;
+    }
+    return false;
+}
+
 BEGIN_TILING_DATA_DEF(BatchNormV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, patternR1);
 TILING_DATA_FIELD_DEF(int64_t, patternR0);
@@ -269,6 +301,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_910000, BatchNormV3InferTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_911000, BatchNormV3InferTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormV3InferLastChannelTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
@@ -286,6 +319,8 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_900000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_902000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_901000, BatchNormV3InferLastChannelTilingData);
 
 struct ParamsBatchNormV3 {
     uint64_t coreNum = 0;

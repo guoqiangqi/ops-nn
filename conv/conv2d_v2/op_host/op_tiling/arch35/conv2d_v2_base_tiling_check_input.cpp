@@ -27,12 +27,7 @@ ge::graphStatus Conv2dBaseTiling::CheckOptionalInputLeagal()
     if (CheckExtendScaleLegal() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (CheckExtendReluWeightLegal() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckExtendClipValueLegal() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -78,8 +73,9 @@ ge::graphStatus Conv2dBaseTiling::GetDisContinuousFlag()
         }
     }
     if (!legalStride) {
-        OP_LOGE_FOR_INVALID_STRIDE(context_->GetNodeType(), "x", VectorToString(realStride, IntToString<int64_t>, "[",
-            "]").c_str(), VectorToString(expectStride, IntToString<int64_t>, "[", "]").c_str());
+        OP_LOGE_FOR_INVALID_STRIDE(context_->GetNodeType(), "x",
+            VectorToString(realStride, IntToString<int64_t>).c_str(),
+            VectorToString(expectStride, IntToString<int64_t>).c_str());
         return ge::GRAPH_FAILED;
     }
     flagInfo_.disContinuousFlag = true;
@@ -295,20 +291,20 @@ ge::graphStatus Conv2dBaseTiling::ParseBiasShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::CheckBiasShape() const
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 bool Conv2dBaseTiling::GetPosByFormat(const ge::Format format, const std::string &pos,
                                       const std::string &inputStr, size_t &posIdx) const
 {
     string formatStr = formatToStrTab[format];
     // util func illegal scene protect, not a useful dfx
-    OP_LOGE_IF(formatStr.length() != CONV2D_DIM_SIZE_LIMIT, false, context_->GetNodeName(),
-        "%s AscendC: %s format is not 4D.", paramInfo_.nodeType.c_str(), inputStr.c_str());
-    OP_LOGE_IF(pos.length() != 1 || formatStr.find(pos) == string::npos, false, context_->GetNodeName(),
-        "%s AscendC: %s position %s not in 4d format: %s.", paramInfo_.nodeType.c_str(), inputStr.c_str(), pos.c_str(), formatStr.c_str());
+    if (formatStr.length() != CONV2D_DIM_SIZE_LIMIT) {
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeType(), inputStr.c_str(), formatStr.c_str(), "4D format (for example NCHW)");
+        return false;
+    }
+    if (pos.length() != 1 || formatStr.find(pos) == string::npos) {
+        std::string expect = "containing " + pos;
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeType(), inputStr.c_str(), formatStr.c_str(), expect.c_str());
+        return false;
+    }
     posIdx = formatStr.find(pos);
     return true;
 }
@@ -451,7 +447,7 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtypeWithBias(std::vector<std::vect
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeType(), "x, filter, bias, y",
         incorrectDtypes.c_str(),
         FormatString("The dtypes of these parameters support only the following combinations: %s",
-            VectorsToString(supportedTypesList, GeDtypeToString)).c_str());
+            VectorsToString(supportedTypesList, GeDtypeToString).c_str()).c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -591,22 +587,6 @@ bool Conv2dBaseTiling::CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, 
     }
 
     return true;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckExtendReluWeightLegal()
-{
-    if (!flagInfo_.extendConvFlag) {
-        return ge::GRAPH_SUCCESS;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckExtendClipValueLegal()
-{
-    if (!flagInfo_.extendConvFlag) {
-        return ge::GRAPH_SUCCESS;
-    }
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv2dBaseTiling::CheckExtendDualOutputSpecial()

@@ -71,7 +71,7 @@ TILING_DATA_FIELD_DEF(uint8_t, dstRepStrideFp32);
 TILING_DATA_FIELD_DEF(uint32_t, firstDimPerTimeTail);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailPerBlock);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailLastBlock);
-TILING_DATA_FIELD_DEF(uint32_t, gmOffset);
+TILING_DATA_FIELD_DEF(uint64_t, gmOffset);
 END_TILING_DATA_DEF;
 
 
@@ -237,6 +237,7 @@ private:
     bool GetShapeInfoDynamicQuant();
 
     void ComputeBinaryAddVars();
+    void ApplyFullLoadTilingResult(int64_t rowStep, int64_t binaryAddNum);
 
 private:
     gert::TilingContext* context_{nullptr};

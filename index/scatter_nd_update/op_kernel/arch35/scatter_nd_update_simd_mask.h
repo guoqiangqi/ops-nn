@@ -63,7 +63,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::Init(
                                                                                : tilingData_.tailCoreIndexCount);
 
     pipe_.InitBuffer(maskBuf_,
-        Ops::Base::CeilAlign(tilingData_.varStorageInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
+        Ops::Base::CeilAlign(tilingData_.varInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
     pipe_.InitBuffer(this->outOfstBuf_, tilingData_.indicesFactor * sizeof(OFFSET_T));
     pipe_.InitBuffer(this->indicesBuf_, tilingData_.indicesFactor * tilingData_.indexRankSize * sizeof(U));
     pipe_.InitBuffer(this->strideBuf_, MAX_SHAPE_RANK * sizeof(U));
@@ -123,7 +123,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::CopyOutOneLine(i
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     int64_t rowOfset = outOfstLocal(0);
-    int64_t outOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
+    int64_t outOfset = rowOfset * tilingData_.afterAxis + colIdx * tilingData_.afterAxisFactor;
     this->template CopyOut<T>(yGm_[outOfset], dataLocal[0], colLen);
     this->dataQueue_.FreeTensor(dataLocal);
 }
@@ -140,8 +140,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::ProcessMaskOneLi
         SetFlag<HardEvent::V_S>(eventIdVToS);
         WaitFlag<HardEvent::V_S>(eventIdVToS);
         int64_t idx = outOfstLocal(0);
-        int64_t outOfstVal = idx * tilingData_.strideList[tilingData_.indexRankSize - 1];
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
+ 	    if (idx < 0 || idx >= tilingData_.varStorageInAxis) {
  	        continue;
  	    }
         if (maskLocal(idx) != 0) {

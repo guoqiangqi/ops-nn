@@ -23,7 +23,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "runtime_kb_api.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
@@ -173,11 +173,48 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
-    // 拦截c04场景和group场景
-    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1))) {
+bool Conv3DDXV2InnerProductTiling::CheckBasicSplitKCondition()
+{
+    // 拦截c04场景,group场景和8bit场景
+    if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1)) || context_->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_INT8) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
+        return false;
+    }
+    return true;
+}
+
+void Conv3DDXV2InnerProductTiling::SetSplitKRunInfo(uint32_t hkWk, uint32_t coutThreshold, uint32_t coutSegmentCount) {
+    tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
+    tilingRunInfo_.kSegmentTail = runInfo_.dedy_cout_g - (coutSegmentCount - 1) * tilingRunInfo_.kSegment;
+    // kValueSegment: 每次循环计算的 K 大小 = kSegment * HkWk，对齐到k0
+    tilingRunInfo_.kValueSegment = Ops::Base::CeilAlign(tilingRunInfo_.kSegment * hkWk, static_cast<uint64_t>(tilingRunInfo_.k0));
+
+    splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
+    tilingRunInfo_.enableSplitK = splitKMode_;
+
+    if (tilingRunInfo_.enableSplitK) {
+        // workspace累加支持fp16、bf16
+        if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT16) || static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_BF16) ||
+            static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_HIFLOAT8) || static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT8_E4M3FN)) {
+            tilingRunInfo_.useUbAccumForSplitK = true;
+        }
+    } else {
+        // 未开启切K且Dtype为fp32
+        tilingRunInfo_.useUbAccumForSplitK = false;
+    }
+
+    OP_LOGD(
+        opName_,
+        "Split K status: kValue=%lu, kSegment=%lu, kValueSegment=%lu, kSegmentTail=%lu,"
+        "enableSplitK=%d, useUbAccumForSplitK=%d, coutThreshold=%u, coutSegmentCount=%u",
+        tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, tilingRunInfo_.kSegmentTail,
+        tilingRunInfo_.enableSplitK, tilingRunInfo_.useUbAccumForSplitK, coutThreshold, coutSegmentCount);
+}
+
+ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment()
+{
+    if (!CheckBasicSplitKCondition()) {
         return ge::GRAPH_FAILED;
     }
 
@@ -207,37 +244,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
             runInfo_.dedy_cout_g :
             std::max(Ops::Base::FloorDiv(kValueThreshold, hkWk), ONE_U32);
     coutThreshold = std::max(Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0), ONE_U32);
-
     // CoutSegmentCount: Cout方向的分段数量 -> CoutSegmentCount = ceil(Cout / CoutThreshold)
     uint32_t coutSegmentCount =
         std::max(Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold), ONE_U32);
 
-    tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
-    tilingRunInfo_.kSegmentTail = runInfo_.dedy_cout_g - (coutSegmentCount - 1) * tilingRunInfo_.kSegment;
-
-    // kValueSegment: 每次循环计算的 K 大小 = kSegment * HkWk，对齐到k0
-    tilingRunInfo_.kValueSegment = Ops::Base::CeilAlign(tilingRunInfo_.kSegment * hkWk, static_cast<uint64_t>(tilingRunInfo_.k0));
-
-    splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
-    tilingRunInfo_.enableSplitK = splitKMode_;
-
-    if (tilingRunInfo_.enableSplitK) {
-        // workspace累加支持fp16、bf16
-        if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT16) ||
-            static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_BF16)) {
-            tilingRunInfo_.useUbAccumForSplitK = true;
-        }
-    } else {
-        // 未开启切K且Dtype为fp32
-        tilingRunInfo_.useUbAccumForSplitK = false;
-    }
-
-    OP_LOGD(
-        opName_,
-        "Split K status: kValue=%lu, kSegment=%lu, kValueSegment=%lu, kSegmentTail=%lu,"
-        "enableSplitK=%d, useUbAccumForSplitK=%d, coutThreshold=%u, coutSegmentCount=%u",
-        tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, tilingRunInfo_.kSegmentTail,
-        tilingRunInfo_.enableSplitK, tilingRunInfo_.useUbAccumForSplitK, coutThreshold, coutSegmentCount);
+    SetSplitKRunInfo(hkWk, coutThreshold, coutSegmentCount);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -266,7 +277,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
+bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
 {
     size_t aMatrixIndex = OUTPUT_BP_INDEX;
     size_t bMatrixIndex = FILTER_INDEX;
@@ -297,20 +308,13 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const bool f16flag, const ge
     if (!IsSocVersionFuse(context_)) {
         return true;
     }
-    bool int8flag = outputBackpropDtype == ge::DT_INT8 && filterDtype == ge::DT_INT8 &&
-        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
-    bool fp16int8flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8 &&
-        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
-
     OP_TILING_CHECK(
-        !f16flag && !int8flag && !fp16int8flag,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the fuse dtype of outputBackprop, filter, y only supports DT_FLOAT16/DT_INT8"
-            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        !flags.f16flag && !flags.int8flag && !flags.f16int8flag && !flags.a16w8flag,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "out_backprop, filter and y",   
+            (ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype) + ", " +
+            ge::TypeUtils::DataTypeToSerialString(filterDtype) + " and " +
+            ge::TypeUtils::DataTypeToSerialString(yDtype)).c_str(),
+            "The dtypes of out_backprop, filter and y must be within the range {DT_FLOAT16, DT_INT8}"),
         return false);
     return true;
 }
@@ -340,17 +344,14 @@ bool Conv3DDXV2InnerProductTiling::CheckDtypeFormatAttrs(
 
     OP_TILING_CHECK(
         (hif8flag || fp8e4m3flag) && isFormatNotDn,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the current output_backprop_dtype is [%s], filter_dtype is [%s], y_dtype is [%s], "
-            "and format only supports NCDHW, but actually get out_backprop_format is [%s], filter_format is [%s], "
-            "y_format is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(out_backprop_desc->GetDataType()).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filter_desc->GetDataType()).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(y_desc->GetDataType()).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat).c_str(),
-            ge::TypeUtils::FormatToSerialString(runInfo_.yFormat).c_str()),
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName_, "out_backprop, filter and y", 
+            (ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat) + ", " + 
+             ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat) + " and " +
+             ge::TypeUtils::FormatToSerialString(runInfo_.yFormat)).c_str(),
+            ("The formats of out_backprop, filter and y must be NCDHW, when the current output_backprop_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(out_backprop_desc->GetDataType()) + ", filter_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(filter_desc->GetDataType()) + ", y_dtype is " + 
+             ge::TypeUtils::DataTypeToSerialString(y_desc->GetDataType())).c_str()),
         return false);
 
     return true;
@@ -473,7 +474,7 @@ void Conv3DDXV2InnerProductTiling::SetGroupConvMode(conv_bp_v2_kernel::TConv3DIn
 uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "platformInfoPtr is null");
+    OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfoPtr is null"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
@@ -646,7 +647,7 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(
     const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
-        return B2_NO_TRANSPOSE_NO_REVERSE; // fractal_z格式不转置不逆序，通过fusspass做
+        return B2_NO_TRANSPOSE_NO_REVERSE; // fractal_z格式不转置不逆序，通过fussion pass做
     }
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
@@ -896,7 +897,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dilationH = runInfo_.dilation_h;
     tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
 }
-    
+
 void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {
     tilingData_.conv3DDxTiling.al0Pbuffer = tunerTiling->al0Pbuffer;
     tilingData_.conv3DDxTiling.bl0Pbuffer = tunerTiling->bl0Pbuffer;
@@ -973,7 +974,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitL1Params(l1Params, l0Params);
+    if (!InitL1Params(l1Params, l0Params)) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 设置MN和循环轴的核间切分策略，只允许调小baseMN
     CoreTilingParams coreParams;
@@ -987,7 +990,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         if (IsL1ParamsValid(l1Params, l0Params)) {
             SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -1055,7 +1058,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
         dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"), return ge::GRAPH_FAILED);
     context_->SetBlockDim(tilingData_.params.coreNum);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+                           &tilingData_, sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -1129,7 +1132,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_BLOCK));
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
-    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
+    return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
@@ -1153,7 +1156,10 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     uint32_t bestBaseM = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseN = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
-    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 && (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK || (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w > 1))) {//切hk时，wi=1特殊场景
+    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 && (
+            tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK || (
+                tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w > 1))) {
+        // 切hk时，wi=1特殊场景
         bestBaseM = BASIC_BLOCK_SIZE_512;
         bestBaseN = BASIC_BLOCK_SIZE_128;
         bestBaseK = BASIC_BLOCK_SIZE_64 / dtypeByteL0b_;
@@ -1194,8 +1200,7 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN)
 void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo)
 {
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
-    uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
-    
+    uint64_t alignedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     uint32_t maxBaseM = CalculateMaxBaseM(baseN);
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
         (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
@@ -1210,7 +1215,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32
         mL0cMax = std::max(l0cMaxNum / baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     }
     baseM = std::min(maxBaseM, mL0cMax);
-    baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
+    baseM = std::min(static_cast<uint64_t>(baseM), alignedMValue);
 }
 
 void Conv3DDXV2InnerProductTiling::AdjustBaseNWhenSmallM(uint32_t& baseN, uint32_t baseM, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo)
@@ -1342,23 +1347,29 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     UpdateL0CBufferMode(l0Params);
 }
 
-void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
         ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-    if (l0Params.baseN * dtypeByteBtBuffer > BT_BUFFER_SIZE) {
+    uint64_t biasSize = l0Params.baseN * dtypeByteBtBuffer;
+    if (biasSize > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
-        OP_LOGD(opName_, "Bias too big, disable bias full load");
+        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
+        if (hasBiasFlag_ && context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+            OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
+            return false;
+        }
     } else {
         l1Params.isBiasFullLoad = 1U;
-        OP_LOGD(opName_, "Enable bias full load");
+        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: true", biasSize, BT_BUFFER_SIZE);
     }
+    return true;
 }
 
-void Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+bool Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     l1Params.iterateOrder = 1U; // 默认orderN, 暂无左矩阵全载逻辑
-    UpdateIsBiasFullLoad(l1Params, l0Params);
+    return UpdateIsBiasFullLoad(l1Params, l0Params);
 }
 
 static inline uint32_t GetMaxDivisor(uint32_t a, uint32_t b, uint32_t step)
@@ -1792,14 +1803,8 @@ void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3D
     OP_LOGD(opName_, "backprop tail pad: %ld, origin backprop_pad_t: %d", bpPadTail, runInfo_.backprop_pad_t);
 
     dxt.backpropPadUp = runInfo_.backprop_pad_u;
-    int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
-                        (runInfo_.kernel_h - 1) * runInfo_.dilation_h - runInfo_.backprop_pad_u;
-    if (bpPadDown < PAD_DIM_LOW || bpPadDown > PAD_DIM_UP) {
-        dxt.backpropPadDown = runInfo_.backprop_pad_d;
-    } else {
-        dxt.backpropPadDown = static_cast<uint32_t>(bpPadDown);
-    }
-    OP_LOGD(opName_, "backprop down pad: %ld, origin backprop_pad_d: %d", bpPadDown, runInfo_.backprop_pad_d);
+    dxt.backpropPadDown = runInfo_.backprop_pad_d;
+    OP_LOGD(opName_, "backprop down pad: %ld", runInfo_.backprop_pad_d);
 
     dxt.backpropPadLeft = runInfo_.backprop_pad_l;
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
@@ -1821,8 +1826,12 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DIn
     auto weightInfo = GetTensorInfo(context_, weight_index, true, kConv3DbpDim);
     auto dedyInfo = GetTensorInfo(context_, dedy_x_index, true, kConv3DbpDim);
     auto outputInfo = GetTensorInfo(context_, Y_INDEX, false, kConv3DbpDim);
-
-    OP_LOGD(op_name, "input_size shape: %s, format: %s, dtype: %s; filter shape: %s, format: %s, dtype: %s; out_backprop/x shape: %s, format: %s, dtype: %s; y shape: %s, format: %s, dtype: %s;", 
+    auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
+    TensorInfo biasInfo;
+    if (biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0) {
+        biasInfo = GetTensorInfo(context_, BAIS_INDEX, true, 1);
+    }
+    OP_LOGD(op_name, "input_size shape: %s, format: %s, dtype: %s; filter shape: %s, format: %s, dtype: %s; out_backprop/x shape: %s, format: %s, dtype: %s; y shape: %s, format: %s, dtype: %s; bias shape: %s, format: %s, dtype: %s;", 
             DebugString(inputSizeInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputSizeInfo.format).c_str(), 
             ge::TypeUtils::DataTypeToSerialString(inputSizeInfo.dtype).c_str(),
             DebugString(weightInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(weightInfo.format).c_str(), 
@@ -1830,7 +1839,9 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DIn
             DebugString(dedyInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(dedyInfo.format).c_str(), 
             ge::TypeUtils::DataTypeToSerialString(dedyInfo.dtype).c_str(),
             DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
-            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str(),
+            DebugString(biasInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(biasInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(biasInfo.dtype).c_str()
     );
     
     auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides");
@@ -1842,14 +1853,13 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DIn
     const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);
     size_t enable_hf32_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) ? TRANSPOSE_ENABLE_HF32_INDEX : ENABLE_HF32_INDEX; // dx hf32 idx 5 | transpose hf32 idx 7
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
-    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+    OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get groups from context fail."), return false);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose){
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
         const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
         DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
         *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
-
     } else {
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
         DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
@@ -1899,7 +1909,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
     PrintInputsAttrs(tiling);
 }
 
-void Conv3DDXV2InnerProductTiling::PrintRunInfoData() {
+void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
     std::stringstream ss;
     ss << "batch_n: " << runInfo_.batch_n << " groups: " << runInfo_.groups << " real_g: " << runInfo_.real_g
        << " dedx_cin: " << runInfo_.dedx_cin << " dedx_cin_g: " << runInfo_.dedx_cin_g
@@ -1931,7 +1941,7 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData() {
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
-void Conv3DDXV2InnerProductTiling::PrintTilingRunInfo()
+void Conv3DBackpropInputV2TilingArch35::PrintTilingRunInfo()
 {
     std::stringstream ss;
     ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling

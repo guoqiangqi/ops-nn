@@ -59,8 +59,8 @@ void ConvTilingAlgorithmBBmode::AdjustN()
         tilingIns_->cubeInfo.n0;
     // fixpipe buffer limit
     nTileAdjusted = tilingIns_->shapeInfo.channelWiseCoeff > 0 ? min((tilingIns_->platformInfo.fbSize /
-        static_cast<uint64_t>(tilingIns_->shapeInfo.channelWiseCoeff * FP16_DTYPE_SIZE)), nTileAdjusted) :
-        nTileAdjusted;
+        static_cast<uint64_t>(tilingIns_->shapeInfo.channelWiseCoeff * FP16_DTYPE_SIZE)) /
+        tilingIns_->cubeInfo.n0 * tilingIns_->cubeInfo.n0, nTileAdjusted) : nTileAdjusted;
     nTileAdjusted = tilingIns_->hasBias ? min((tilingIns_->platformInfo.btSize / this->biasDTypeSize), nTileAdjusted) :
         nTileAdjusted; // bias table limit
     uint64_t nCutAdjusted = CeilDiv(tilingIns_->shapeInfo.orgCo, nTileAdjusted);
@@ -533,7 +533,8 @@ void ConvTilingAlgorithmBBmode::CheckL0CDoubleBuffer()
     }
     bool kFullLoadFlag = kL0 == tilingIns_->shapeInfo.singlekD * tilingIns_->shapeInfo.singleCi1 *
         tilingIns_->cubeInfo.k0 * tilingIns_->shapeInfo.singlekH * tilingIns_->shapeInfo.singlekW;
-    if (kFullLoadFlag && static_cast<uint64_t>(tilingIns_->shapeInfo.singleM) <= mL0) {
+    if (kFullLoadFlag && static_cast<uint64_t>(tilingIns_->shapeInfo.singleM) <= mL0 &&
+        tilingIns_->innerBatch >= static_cast<uint64_t>(tilingIns_->shapeInfo.singleBatch)) {
         this->dbValue.pbAL0 = SINGLE_BUFFER_NUM;
     }
  
@@ -1020,7 +1021,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
             bbPtr->dbValue.pbAL1 = SINGLE_BUFFER_NUM;
 
             if (bbPtr->l1TilingParams.kAL1 * bbPtr->tilingIns_->shapeInfo.singlekH *
-                bbPtr->tilingIns_->shapeInfo.singlekW >= MAX_16_BIT_NUM) {
+                bbPtr->tilingIns_->shapeInfo.singlekW > MAX_16_BIT_NUM) {
                 OP_LOGD(bbPtr->tilingIns_->nodeType, "Exceeded kStartPos limit");
                 return false;
             }

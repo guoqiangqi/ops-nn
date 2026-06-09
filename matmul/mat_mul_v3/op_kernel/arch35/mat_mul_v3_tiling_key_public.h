@@ -15,8 +15,11 @@
 
 #pragma once
 
+#define MAT_MUL_TENSOR_LEVEL_BASIC 3
+#define MAT_MUL_TENSOR_LEVEL 2
 #define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_HIGH_LEVEL 0
+#define MAT_MUL_TENSOR_LEVEL 2
 
 #define MAT_MUL_NO_TRANS 0 //  数据格式定义
 #define MAT_MUL_TRANS 1
@@ -31,6 +34,7 @@
 #define MAT_MUL_STREAM_K 1
 #define MAT_MUL_K_EQUAL_ZERO 2
 #define MAT_MUL_TO_MUL 3
+#define MAT_MUL_TO_MULTI_MUL 4
 
 #define MAT_MUL_NO_FULL_LOAD 0
 #define MAT_MUL_A_FULL_LOAD 1
@@ -56,7 +60,9 @@ enum class MatMulV3BTrans : std::uint8_t
 enum class MatMulV3ApiLevel : std::uint8_t
 {
     HIGH_LEVEL = MAT_MUL_HIGH_LEVEL,
-    BASIC_LEVEL = MAT_MUL_BASIC_LEVEL
+    BASIC_LEVEL = MAT_MUL_BASIC_LEVEL,
+    TENSOR_LEVEL = MAT_MUL_TENSOR_LEVEL,
+    TENSOR_LEVEL_BASIC = MAT_MUL_TENSOR_LEVEL_BASIC
 };
 
 enum class MatMulV3BatchModel : std::uint8_t
@@ -73,10 +79,11 @@ enum class MatMulV3Model : std::uint8_t
     BASIC = MAT_MUL_BASIC,
     STREAM_K = MAT_MUL_STREAM_K,
     K_EQUAL_ZERO = MAT_MUL_K_EQUAL_ZERO,
-    TO_MUL = MAT_MUL_TO_MUL
+    TO_MUL = MAT_MUL_TO_MUL,
+    TO_MULTI_MUL = MAT_MUL_TO_MULTI_MUL
 };
 
-enum class MatMulV3FullLoad : std::uint8_t 
+enum class MatMulV3FullLoad : std::uint8_t
 {
     NONE_FULL_LOAD = MAT_MUL_NO_FULL_LOAD,
     A_FULL_LOAD = MAT_MUL_A_FULL_LOAD,

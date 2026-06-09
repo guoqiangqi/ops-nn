@@ -30,6 +30,8 @@ const ge::AscendString ASCEND_QUANT = "AscendQuant";
 const ge::AscendString CONV2D = "Conv2D";
 const ge::AscendString CONV3D = "Conv3D";
 const ge::AscendString POST_CUBE_OP = "FixPipe";
+const ge::AscendString TRANS_DATA_OP = "TransData";
+const ge::AscendString IFMR_OP = "IFMR";
 const ge::AscendString STRIDES = "strides";
 const ge::AscendString PADS = "pads";
 const ge::AscendString DILATIONS = "dilations";
@@ -70,6 +72,35 @@ const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
             return_expr;                                                                                         \
         }                                                                                                        \
     } while (0)
+
+std::string GeFormatToString(const ge::Format& geFormat);
+std::string GeDtypeToString(const ge::DataType& geDtype);
+
+inline std::string VectorToString(const std::vector<ge::DataType>& dtypeVec)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < dtypeVec.size(); ++i) {
+        result += GeDtypeToString(dtypeVec[i]);
+        if (i < dtypeVec.size() - 1) {
+            result += ",";
+        }
+    }
+    result += "]";
+    return result;
+}
+
+inline std::string VectorsToString(const std::vector<std::vector<ge::DataType>>& dtypeVecs)
+{
+    std::string result = "[";
+    for (size_t j = 0; j < dtypeVecs.size(); ++j) {
+        result += VectorToString(dtypeVecs[j]);
+        if (j < dtypeVecs.size() - 1) {
+            result += ",";
+        }
+    }
+    result += "]";
+    return result;
+}
 
 struct ConvBaseAttrs {
     std::vector<int64_t> strides = {};
@@ -120,6 +151,7 @@ public:
     static bool GetMatchedNodes(const ge::GraphPtr &graph, std::vector<ge::GNode> &matchedNodes,
         const ge::AscendString &nodeType);
     static ge::GNodePtr GetNodePtr(const ge::GNode &node, const ConvDescInfo &convDescInfo);
+    static bool IsUnknownShape(const ge::TensorDesc &tensorDesc);
     static ge::AscendString ListToAscendString(const std::vector<ge::AscendString> &strList);
     static void PrintConvDescInfo(const ConvDescInfo &convDescInfo);
     static bool UpdateInputDesc(ge::GNode *convNode, const ConvDescInfo &convDescInfo);

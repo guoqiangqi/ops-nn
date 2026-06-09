@@ -166,7 +166,7 @@ static bool CheckTensorDimAndSize(
          (selfShape.GetDim(0) != 1 || std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Input tensor shape not statisify, current shape : self [%s], mat [%s], vec [%s], out [%s].",
+            "Input tensor shape not satisfy, current shape : self [%s], mat [%s], vec [%s], out [%s].",
             op::ToString(selfShape).GetString(), op::ToString(matShape).GetString(), op::ToString(vecShape).GetString(),
             op::ToString(outShape).GetString());
         return false;
@@ -260,7 +260,7 @@ const aclTensor* GetMatMulResult(
     aclIntArray* vecToMatShape = executor->AllocIntArray(appendDim, 1);
     OP_CHECK_NULL(vecToMatShape, return nullptr);
     auto mat2 = l0op::UnsqueezeNd(vecContiguous, vecToMatShape, executor);
-
+    OP_CHECK_NULL(mat2, return nullptr);
     // 调用matmul之前需要对mat和vec做数据类型转换，以满足运算条件
     auto promoteType = PromoteType(matContiguous->GetDataType(), mat2->GetDataType());
 
@@ -326,6 +326,7 @@ const aclTensor* GetMulResult(
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
         vecResult = MulScalar(alpha, vecResult, executor);
     }
+    OP_CHECK_NULL(vecResult, return nullptr);
     return vecResult;
 }
 static inline bool IsMatMulSupportDtype(const aclTensor* mat, const aclTensor* vec)
@@ -347,6 +348,9 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
+    
     // 参数检查
     auto ret = CheckParams(self, mat, vec, alpha, beta, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
