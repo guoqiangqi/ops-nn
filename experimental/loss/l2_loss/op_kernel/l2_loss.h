@@ -62,13 +62,14 @@ private:
 
     uint32_t blockIdx;
     uint32_t blockNum;
-    uint32_t globalOffset;
+    uint64_t globalOffset;
 
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;
     uint32_t tailDataNum;
     uint32_t validCoreDataNum;
+    uint32_t lastTileValidLen;
 };
 
 template <typename T, uint32_t schMode>
@@ -77,7 +78,7 @@ __aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR wo
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     this->blockIdx = AscendC::GetBlockIdx();
     this->blockNum = AscendC::GetBlockNum();
-    uint32_t globalBufferIndex = tilingData->bigCoreDataNum * this->blockIdx;
+    uint64_t globalBufferIndex = static_cast<uint64_t>(tilingData->bigCoreDataNum) * this->blockIdx;
     this->tileDataNum = tilingData->tileDataNum;
 
     if (this->blockIdx < tilingData->tailBlockNum) {
@@ -88,12 +89,13 @@ __aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR wo
         this->coreDataNum = tilingData->smallCoreDataNum;
         this->tileNum = tilingData->finalSmallTileNum;
         this->tailDataNum = tilingData->smallTailDataNum;
-        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (this->blockIdx - tilingData->tailBlockNum);
+        globalBufferIndex -= static_cast<uint64_t>(tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (this->blockIdx - tilingData->tailBlockNum);
     }
 
     // Compute the valid data count for this core to exclude padding added at tail.
-    this->validCoreDataNum = tilingData->inputNum > globalBufferIndex ?
-                             (tilingData->inputNum - globalBufferIndex) : 0;
+    uint64_t inputNum64 = static_cast<uint64_t>(tilingData->inputNum);
+    this->validCoreDataNum = inputNum64 > globalBufferIndex ?
+                             static_cast<uint32_t>(inputNum64 - globalBufferIndex) : 0;
     if (this->validCoreDataNum > this->coreDataNum) {
         this->validCoreDataNum = this->coreDataNum;
     }
@@ -126,15 +128,27 @@ __aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR wo
     pipe.InitBuffer(tmpBuffer, workGmSize * sizeof(float));
     pipe.InitBuffer(tileSumBuf, SLOT_STRIDE * sizeof(float)); // ReduceSum output, 32B aligned
 
+    // 预计算最后一个 tile 的有效长度，供 CopyIn 使用 DataCopyPad
+    uint64_t processedBeforeLastTile = static_cast<uint64_t>(this->tileNum - 1) * this->tileDataNum;
+    this->lastTileValidLen = (this->validCoreDataNum > processedBeforeLastTile)
+                              ? static_cast<uint32_t>(this->validCoreDataNum - processedBeforeLastTile)
+                              : 0;
+
     this->globalOffset = globalBufferIndex;
 }
 
 template <typename T, uint32_t schMode>
 __aicore__ inline void L2Loss<T, schMode>::CopyIn(int32_t progress)
 {
-    uint32_t curTileLen = (progress == (int32_t)(tileNum - 1)) ? tailDataNum : tileDataNum;
+    uint64_t gmOffset = static_cast<uint64_t>(progress) * this->tileDataNum;
     AscendC::LocalTensor<T> xLocal = inQueueInput.AllocTensor<T>();
-    AscendC::DataCopy(xLocal, xGm[progress * this->tileDataNum], curTileLen);
+    if (progress == (int32_t)(tileNum - 1)) {
+        // 最后一个 tile 使用 DataCopyPad，按有效元素字节数搬运，硬件自动 pad 零
+        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->lastTileValidLen * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPad(xLocal, xGm[gmOffset], copyParams);
+    } else {
+        AscendC::DataCopy(xLocal, xGm[gmOffset], tileDataNum);
+    }
     inQueueInput.EnQue(xLocal);
 }
 template <typename T, uint32_t schMode>
@@ -162,10 +176,8 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
         reduceWork = tmpFloat.Get<float>();
     }
 
-    // 预计算最后一个 tile 的有效长度，避免在循环中重复计算
-    const uint32_t lastTileValidLen = (this->validCoreDataNum > (loopCount - 1) * tileLen)
-                                      ? (this->validCoreDataNum - (loopCount - 1) * tileLen)
-                                      : 0;
+    // 使用 Init 阶段预计算的 lastTileValidLen
+    const uint32_t curLastTileValidLen = this->lastTileValidLen;
 
     // --- ping-pong 双缓冲：循环前预取第 0 个 tile ---
     CopyIn(0);
@@ -204,11 +216,8 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
             AscendC::Cast(tileFloat, tileLocal, AscendC::RoundMode::CAST_NONE, lastTileLen);
         }
 
-        if (lastTileValidLen < lastTileLen) {
-            for (uint32_t i = lastTileValidLen; i < lastTileLen; ++i) {
-                tileFloat.SetValue(i, 0.0f);
-            }
-        }
+        // DataCopyPad 已在搬运时对 padding 区域补零，无需手动清零
+        (void)curLastTileValidLen;
 
         AscendC::Muls(tileFloat, tileFloat, INV_SQRT2, lastTileLen);
         AscendC::Mul(tileFloat, tileFloat, tileFloat, lastTileLen);
@@ -219,6 +228,7 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
     }
 
     AscendC::LocalTensor<float> tmpBuf = tmpBuffer.Get<float>();
+    AscendC::Duplicate(tmpBuf, 0.0f, SLOT_STRIDE);
     tmpBuf.SetValue(0, localSum);
 
     if constexpr (schMode == ELEMENTWISE_TPL_SCH_MODE_0) {

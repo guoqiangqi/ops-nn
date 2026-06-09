@@ -22,7 +22,7 @@
 #include "../op_kernel/l2_loss_tiling_key.h"
 
 #include <array>
-#include <cstdlib>
+
 
 namespace optiling {
 
@@ -82,11 +82,12 @@ namespace optiling {
         OP_CHECK_IF(
             context == nullptr || context->GetInputShape(0) == nullptr || context->GetInputDesc(0) == nullptr, OP_LOGE(context, "context or input is nullptr"),
             return ge::GRAPH_FAILED);
-        info.inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-        if (info.inputNum == 0) {
-            OP_LOGE(context, "inputNum is 0, invalid number");
+        int64_t shapeSize = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+        if (shapeSize <= 0) {
+            OP_LOGE(context, "inputNum is non-positive (%ld), shape may contain unknown dimensions", (long)shapeSize);
             return ge::GRAPH_FAILED;
         }
+        info.inputNum = static_cast<uint64_t>(shapeSize);
 
         uint32_t typeLength = 0;
         ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
@@ -171,18 +172,7 @@ namespace optiling {
         return maxAvailableCores;
     }
 
-    // 读取 L2LOSS_MAX_CORE_NUM 作为 debug 覆盖，未设置/非法时走 PickCoresFromElems。
-    static int64_t ResolveLaunchCoreNum(uint64_t numElems, int64_t maxAvailableCores, bool isFloat32) {
-        const char* env = std::getenv("L2LOSS_MAX_CORE_NUM");
-        if (env != nullptr && env[0] != '\0') {
-            char* end = nullptr;
-            long v = std::strtol(env, &end, 10);
-            if (end != env && *end == '\0' && v >= 1) {
-                return std::min<int64_t>(static_cast<int64_t>(v), maxAvailableCores);
-            }
-        }
-        return PickCoresFromElems(numElems, maxAvailableCores, isFloat32);
-    }
+
     // tiling 分发入口
     static ge::graphStatus L2LossTilingFunc(gert::TilingContext* context)
     {
@@ -206,7 +196,7 @@ namespace optiling {
             int64_t maxCoresByBlocks = static_cast<int64_t>(shapeInfo.inputLengthAlign32 / shapeInfo.blockSize);
             // 按元素数查表限核，fp32 和 fp16/bf16 各有独立拐点。
             bool isFloat32 = (shapeInfo.inputBytes == sizeof(float));
-            int64_t requested = ResolveLaunchCoreNum(shapeInfo.inputNum, coreNum, isFloat32);
+            int64_t requested = PickCoresFromElems(shapeInfo.inputNum, coreNum, isFloat32);
             coreNum = std::max<int64_t>(1, std::min({coreNum, maxCoresByBlocks, requested}));
         }
         ret = CalculateCoreBlockNums(coreNum, shapeInfo);
@@ -214,6 +204,11 @@ namespace optiling {
             OP_LOGE(context, "coreNum or tileBlockNum is 0, invalid number");
             return ret;
         }
+        // 溢出保护：确保关键字段不超出 uint32_t 范围
+        OP_CHECK_IF(shapeInfo.bigCoreDataNum > UINT32_MAX || shapeInfo.smallCoreDataNum > UINT32_MAX ||
+                    shapeInfo.tileDataNum > UINT32_MAX || shapeInfo.inputNum > UINT32_MAX,
+                    OP_LOGE(context, "tiling data overflow: shape too large for uint32_t"),
+                    return ge::GRAPH_FAILED);
         tiling->smallCoreDataNum = static_cast<uint32_t>(shapeInfo.smallCoreDataNum);
         tiling->bigCoreDataNum = static_cast<uint32_t>(shapeInfo.bigCoreDataNum);
         tiling->tileDataNum = static_cast<uint32_t>(shapeInfo.tileDataNum);
