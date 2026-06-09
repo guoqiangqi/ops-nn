@@ -50,9 +50,6 @@ extern "C" {
  * @param [in] zeroPoints2Optional:
  * 公式中的输入`zero_points2`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] betaOptional:
- * 公式中的输入`beta`，可选参数，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
- * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] axis: int64 类型，指定要应用的量化轴，当前仅支持-1。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] divMode: bool 类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。
@@ -76,7 +73,6 @@ ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor *x1, const aclTensor *x2, const aclTensor *gamma,
     const aclTensor *scales1, const aclTensor *scales2Optional,
     const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional,
-    const aclTensor *betaOptional,
     int64_t axis, double epsilon, bool divMode,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
     uint64_t* workspaceSize, aclOpExecutor** executor);
