@@ -30,7 +30,9 @@ constexpr size_t ATTR_DIM_IDX = 0;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
 constexpr uint32_t MODE_GENERIC = 3;
 constexpr uint32_t MODE_LAST_DIM_CACHE = 4;
+constexpr uint32_t MODE_LAST_DIM_BLOCK_ATOMIC = 5;
 constexpr uint64_t MAX_GENERIC_TILE_NUM = 16384;
+constexpr uint64_t MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS = 128;
 
 struct ScatterAddCompileInfo {};
 
@@ -350,9 +352,9 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     FillContiguousStride(updatesShape, tiling->srcStride);
 
     bool useLastDimCache = false;
+    bool useLastDimBlockAtomic = false;
     uint64_t lastDimGroupCount = 0;
-    if (varDesc->GetDataType() != ge::DT_FLOAT16 &&
-        IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
+    if (IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
         const uint64_t varDimSize = static_cast<uint64_t>(varShape.GetDim(static_cast<size_t>(dim)));
         const uint64_t indexDimSize = static_cast<uint64_t>(indicesShape.GetDim(static_cast<size_t>(dim)));
         const uint64_t cacheElems = AlignUp(varDimSize + elemsPerBlock - 1, elemsPerBlock);
@@ -363,19 +365,32 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
         }
         const uint64_t rowTileBytes = rowTileElems * (dtypeSize + indicesDtypeSize);
         if (cacheElems >= varDimSize && rowTileElems > 0 && usableUb > cacheBytes + rowTileBytes) {
-            useLastDimCache = true;
-            lastDimGroupCount = indicesNum / indexDimSize;
-            tiling->tileElems = rowTileElems;
-            tiling->cacheElems = cacheElems;
+            if (varDesc->GetDataType() == ge::DT_FLOAT16 &&
+                cacheElems / elemsPerBlock <= MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS) {
+                useLastDimBlockAtomic = true;
+            } else if (varDesc->GetDataType() != ge::DT_FLOAT16) {
+                useLastDimCache = true;
+            }
+            if (useLastDimCache || useLastDimBlockAtomic) {
+                lastDimGroupCount = indicesNum / indexDimSize;
+                tiling->tileElems = rowTileElems;
+                tiling->cacheElems = cacheElems;
+            }
         }
     }
 
-    const uint64_t parallelUnits = useLastDimCache ? lastDimGroupCount : indicesNum;
+    const uint64_t parallelUnits = (useLastDimCache || useLastDimBlockAtomic) ? lastDimGroupCount : indicesNum;
     tiling->usedCoreNum = static_cast<uint32_t>(parallelUnits < coreNum && parallelUnits > 0 ? parallelUnits : coreNum);
     if (tiling->usedCoreNum == 0) {
         tiling->usedCoreNum = MIN_CORE_NUM;
     }
-    tiling->mode = useLastDimCache ? MODE_LAST_DIM_CACHE : MODE_GENERIC;
+    if (useLastDimCache) {
+        tiling->mode = MODE_LAST_DIM_CACHE;
+    } else if (useLastDimBlockAtomic) {
+        tiling->mode = MODE_LAST_DIM_BLOCK_ATOMIC;
+    } else {
+        tiling->mode = MODE_GENERIC;
+    }
     tiling->bufferNum = 1;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,

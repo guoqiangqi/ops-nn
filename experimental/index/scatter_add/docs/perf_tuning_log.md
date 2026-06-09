@@ -289,3 +289,51 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - fp16 float row cache 与 half row cache、SIMT probe 表现一致：耗时很低，但累加没有可靠进入最终输出。
 - 910B 上当前 scalar `GetValue/SetValue` 操作 row cache 后再 vector cast/writeback 的模型不可靠，不能作为可保留路线。
 - 后续优化需要避免 fp16 UB row cache 的标量读改写，优先考虑减少 generic 路径的 32B atomic 写放大，或复用成熟 scatter kernel 中的 AIV/MicroAPI 分组累加模式。
+
+## fp16-block-atomic-probe-v7
+
+日期：2026-06-09
+
+### 变更
+
+- 临时新增 `MODE_LAST_DIM_BLOCK_ATOMIC`，只让 fp16 last-dim same-rank case 走 32B block 聚合 atomic 路径。
+- 目标是减少 generic 路径的 32B atomic 写放大：每行按目标 32B block 收集 src，遇到同 lane 重复则先 flush 当前 block，再继续收集。
+- 该探针保留在本 checkpoint 中用于后续回溯，但当前不是正确版本。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/ops-nn_6454
+bash build.sh --ops=scatter_add --experimental --soc=ascend910b --vendor_name=custom --pkg -j8
+/mnt/workspace/ops-nn_6454/build_out/cann-ops-nn-custom-linux.aarch64.run --quiet --install-path=/home/developer/Ascend/cann-8.5.2/opp
+source /home/developer/Ascend/cann-8.5.2/set_env.sh
+source /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/bin/set_env.bash
+printf 'load_priority=custom_nn\n' > /home/developer/Ascend/cann-8.5.2/opp/vendors/config.ini
+```
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_fp16_blockatomic_probe \
+  -r result_perf_dim_sml_custom_fp16_blockatomic_probe.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_fp16_blockatomic_probe -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_fp16_blockatomic_probe.csv`：fp32/int32 仍通过，fp16 small/medium/large 均正确性失败。profile kernel 均为 `ScatterAdd_exp_*_high_performance_0`，确认仍命中 custom kernel。
+
+| Case | Custom us | Correctness | 错误比例 | 备注 |
+| --- | ---: | --- | ---: | --- |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 2.42 | FAIL | 44.44% | 输出接近 self，累加未可靠生效 |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 6.52 | FAIL | 38.75% | 输出接近 self，累加未可靠生效 |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 7.64 | FAIL | 22.13% | 输出接近 self，低耗时不可作为有效性能 |
+
+### 当前判断
+
+- 仅减少 atomic flush 次数不能解决 fp16 正确性；问题仍集中在 half UB 标量写入后经 MTE3 atomic 写回的可见性/同步模型。
+- 这条路线与 row cache、float cache、SIMT 的现象一致：profile 耗时很好，但输出缺少大量 src 累加。
+- 后续若继续 fp16 large 优化，应避免 half UB 标量组包后直接写回，转向成熟 AIV/MicroAPI 或 workspace cast/reduce 路线。

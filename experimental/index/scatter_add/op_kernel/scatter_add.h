@@ -30,6 +30,8 @@ constexpr uint64_t MAX_RANK = 8;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
 constexpr uint32_t MODE_GENERIC = 3;
 constexpr uint32_t MODE_LAST_DIM_CACHE = 4;
+constexpr uint32_t MODE_LAST_DIM_BLOCK_ATOMIC = 5;
+constexpr uint64_t MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS = 128;
 
 template <typename T, typename INDEX_T>
 class ScatterAdd {
@@ -67,6 +69,7 @@ private:
     __aicore__ inline void ProcessGeneric();
     __aicore__ inline void ProcessGenericInnerSliceFastPath();
     __aicore__ inline void ProcessLastDimCache();
+    __aicore__ inline void ProcessLastDimBlockAtomic();
     __aicore__ inline bool IsSrcSameAsIndexShape();
     __aicore__ inline bool IsLinearOffsetFastPath(bool srcSameAsIndexShape);
     __aicore__ inline bool IsInnerSliceFastPath(bool linearOffsetFastPath);
@@ -163,7 +166,7 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::Init(GM_ADDR var, GM_ADDR indices
         pipe_.InitBuffer(indicesBuf_, tileElemsAligned_ * sizeof(INDEX_T));
         return;
     }
-    if (mode_ == MODE_LAST_DIM_CACHE) {
+    if (mode_ == MODE_LAST_DIM_CACHE || mode_ == MODE_LAST_DIM_BLOCK_ATOMIC) {
         pipe_.InitBuffer(varBuf_, cacheElemsAligned_ * sizeof(T));
         pipe_.InitBuffer(updateBuf_, tileElemsAligned_ * sizeof(T));
         pipe_.InitBuffer(indicesBuf_, tileElemsAligned_ * sizeof(INDEX_T));
@@ -825,8 +828,110 @@ __aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimCache()
 }
 
 template <typename T, typename INDEX_T>
+__aicore__ inline void ScatterAdd<T, INDEX_T>::ProcessLastDimBlockAtomic()
+{
+    if constexpr (!IsSameType<T, half>::value) {
+        return;
+    } else {
+        if (tilingData_->varNum == 0 || tilingData_->indicesNum == 0 || tilingData_->dim >= tilingData_->rank) {
+            return;
+        }
+
+        const uint64_t varDimSize = tilingData_->varShape[tilingData_->dim];
+        const uint64_t indexDimSize = tilingData_->indexShape[tilingData_->dim];
+        if (varDimSize == 0 || indexDimSize == 0 || cacheElemsAligned_ < varDimSize) {
+            return;
+        }
+
+        const uint64_t groupCount = tilingData_->indicesNum / indexDimSize;
+        uint64_t groupsPerCore = CeilDiv(groupCount, static_cast<uint64_t>(coreNum_));
+        uint64_t groupStart = static_cast<uint64_t>(coreId_) * groupsPerCore;
+        uint64_t groupEnd = groupStart + groupsPerCore;
+        if (groupEnd > groupCount) {
+            groupEnd = groupCount;
+        }
+        if (groupStart >= groupEnd) {
+            return;
+        }
+
+        LocalTensor<T> blockCache = varBuf_.Get<T>();
+        LocalTensor<T> srcLocal = updateBuf_.Get<T>();
+        LocalTensor<INDEX_T> indicesLocal = indicesBuf_.Get<INDEX_T>();
+        uint64_t blockMasks[MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS];
+
+        SetAtomicAdd<T>();
+        for (uint64_t group = groupStart; group < groupEnd; ++group) {
+            const uint64_t varBase = group * varDimSize;
+            const uint64_t firstBlockBase = varBase / elemsPerBlock_ * elemsPerBlock_;
+            const uint64_t cacheLead = varBase - firstBlockBase;
+            const uint64_t blockCount = AlignUp(cacheLead + varDimSize, elemsPerBlock_) / elemsPerBlock_;
+            if (blockCount > MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS) {
+                SetAtomicNone();
+                return;
+            }
+            for (uint64_t blockIdx = 0; blockIdx < blockCount; ++blockIdx) {
+                blockMasks[blockIdx] = 0;
+            }
+
+            Duplicate(blockCache, static_cast<T>(0), blockCount * elemsPerBlock_);
+            PipeVToMte3();
+
+            const uint64_t indexBase = group * indexDimSize;
+            for (uint64_t dimBase = 0; dimBase < indexDimSize; dimBase += tileElems_) {
+                uint64_t curCount = tileElems_;
+                if (dimBase + curCount > indexDimSize) {
+                    curCount = indexDimSize - dimBase;
+                }
+                CopyInIndicesTo(indicesLocal, indexBase + dimBase, curCount);
+                CopyInSrcTile(srcLocal, indexBase + dimBase, curCount);
+                PipeMte2ToS();
+
+                for (uint64_t localIdx = 0; localIdx < curCount; ++localIdx) {
+                    int64_t indexValue = GetIndexValueFrom(indicesLocal, localIdx);
+                    if (indexValue < 0) {
+                        indexValue += static_cast<int64_t>(varDimSize);
+                    }
+                    const uint64_t cacheOffset = cacheLead + static_cast<uint64_t>(indexValue);
+                    const uint64_t blockIdx = cacheOffset / elemsPerBlock_;
+                    const uint64_t blockLane = cacheOffset - blockIdx * elemsPerBlock_;
+                    const uint64_t laneMask = 1ULL << blockLane;
+                    const uint64_t blockOffset = blockIdx * elemsPerBlock_;
+
+                    if ((blockMasks[blockIdx] & laneMask) != 0) {
+                        PipeSToMte3();
+                        CopyOutData(varGm_[firstBlockBase + blockOffset], blockCache[blockOffset], elemsPerBlock_);
+                        PipeMte3ToS();
+                        Duplicate(blockCache[blockOffset], static_cast<T>(0), elemsPerBlock_);
+                        PipeVToMte3();
+                        blockMasks[blockIdx] = 0;
+                    }
+
+                    blockCache.SetValue(blockOffset + blockLane, srcLocal.GetValue(localIdx));
+                    blockMasks[blockIdx] |= laneMask;
+                }
+            }
+
+            for (uint64_t blockIdx = 0; blockIdx < blockCount; ++blockIdx) {
+                if (blockMasks[blockIdx] == 0) {
+                    continue;
+                }
+                const uint64_t blockOffset = blockIdx * elemsPerBlock_;
+                PipeSToMte3();
+                CopyOutData(varGm_[firstBlockBase + blockOffset], blockCache[blockOffset], elemsPerBlock_);
+                PipeMte3ToS();
+            }
+        }
+        SetAtomicNone();
+    }
+}
+
+template <typename T, typename INDEX_T>
 __aicore__ inline void ScatterAdd<T, INDEX_T>::Process()
 {
+    if (mode_ == MODE_LAST_DIM_BLOCK_ATOMIC) {
+        ProcessLastDimBlockAtomic();
+        return;
+    }
     if (mode_ == MODE_LAST_DIM_CACHE) {
         ProcessLastDimCache();
         return;
