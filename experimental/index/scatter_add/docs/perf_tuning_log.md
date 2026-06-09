@@ -174,3 +174,41 @@ python3 /mnt/workspace/ascendoptest/run_test.py \
 - `SA_PERF_LARGE_FP32_DIM2_R3_32X16X512_IDX128` 已达标。之前 v2 的 96.58 us 来自 atomic 写回；rowrw 后 custom 单 kernel 71.42 us，TBE 多 kernel 合计 81.62 us。
 - 剩余唯一不达标项是 fp16 large last-dim。当前 tiling 仍排除 fp16 last-dim cache，因此该 case 走 generic 单元素 atomic 路径。
 - 下一步验证 fp16 是否可以复用 rowrw 的整行对齐普通写回分支；旧 fp16 cache probe 失败发生在 v2 atomic cache 路径，不能直接代表 rowrw 分支。
+
+## fp16-rowrw-probe-v4
+
+日期：2026-06-09
+
+### 变更
+
+- 临时放开 host tiling 中 fp16 对 `MODE_LAST_DIM_CACHE` 的限制，验证 fp16 是否可复用 v3 的整行对齐 row read/write cache。
+- 该探针没有保留到代码中；验证后已回退到 `row-read-write-cache-v3` 的正确实现。
+
+### 验证命令
+
+```bash
+cd /mnt/workspace/case_acl_scatter_add_perf
+python3 /mnt/workspace/ascendoptest/run_test.py \
+  -i op_new_dim.json -c case_perf_dim_sml.json \
+  -a aclnn_scatter_add_perf_dim_sml_custom_fp16_rowrw_probe \
+  -r result_perf_dim_sml_custom_fp16_rowrw_probe.csv \
+  --op-path /home/developer/Ascend/cann-8.5.2/opp/vendors/custom_nn/op_api \
+  --op-type custom --build --msprof --op \
+  -d prof_perf_dim_sml_custom_fp16_rowrw_probe -k ScatterAdd
+```
+
+### 结果
+
+`result_perf_dim_sml_custom_fp16_rowrw_probe.csv`：fp32/int32 仍通过，fp16 small/medium/large 均正确性失败。profile kernel 为 `ScatterAdd_exp_*_high_performance_0`，确认仍命中 custom kernel，不是 built-in 截胡。
+
+| Case | Custom us | Correctness | 备注 |
+| --- | ---: | --- | --- |
+| SA_PERF_SMALL_FP16_DIM_NEG1_R3_2X3X6_IDX4 | 3.44 | FAIL | 输出接近 self 或只累加部分 src |
+| SA_PERF_MEDIUM_FP16_DIM_NEG1_R3_4X8X128_IDX64 | 15.36 | FAIL | 输出接近 self 或只累加部分 src |
+| SA_PERF_LARGE_FP16_DIM_NEG1_R3_32X8X1024_IDX256 | 309.52 | FAIL | 误差比例约 21.58% |
+
+### 当前判断
+
+- fp16 不能简单启用当前 row cache。问题不是性能调参，也不是 custom 未命中，而是 half row cache 的标量 `GetValue/SetValue` 读改写模型在该路径下不可靠。
+- 当前正确版本继续保持 fp16 走 generic atomic 路径，作为后续优化的回退基线。
+- 下一步需要避开 half 标量 row cache：优先参考成熟 `index/scatter_elements_v2` / `index/scatter_add` 中 fp16 scatter-add 的 SIMT/atomic 或 workspace cast 路线，或实现 fp16 专用的向量化/分块策略。
