@@ -13,23 +13,26 @@
  * \brief
  */
 #pragma once
-#include "blaze/gemm/block/block_scheduler_qbmm.h"
-#include "blaze/epilogue/block/block_epilogue_empty.h"
-#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
-#include "blaze/gemm/kernel/kernel_qbmm_mx.h"
+// #include "blaze/gemm/block/block_scheduler_qbmm.h"
+// #include "blaze/epilogue/block/block_epilogue_empty.h"
+// #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
+// #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 
-using namespace Blaze::Gemm;
-template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+
+// using namespace Blaze::Gemm;
+// template <
+//     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QuantMatmulActivationQuantKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
 {
     // 定义矩阵的类型和布局
-    using AType = A_TYPE;
-    using BType = B_TYPE;
-    using BiasType = float;
-    using OutType = C_TYPE;
-    ASCENDC::PRINTF("kernel!");
+    // using AType = A_TYPE;
+    // using BType = B_TYPE;
+    // using BiasType = float;
+    // using OutType = C_TYPE;
+    AscendC::PRINTF("kernel!");
     // // 定义BlockEpilogue类型
     // using BlockEpilogue = Block::BlockEpilogueEmpty;
 
