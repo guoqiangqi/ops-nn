@@ -344,7 +344,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     // 2. 保持统一的tiling key生成和kernel选择框架
     // 3. 确保与其他优化策略的代码结构一致
     if (CheckVectorComputationCondition()) {
-        // 对于vector计算，我们使用与基础模式相同的tiling，但使用不同的load mode
+        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: CheckVectorComputationCondition passed, calling DoVectorTiling, innerSizeA=%lu, innerSizeB=%lu", innerSizeA, innerSizeB);
         DoVectorTiling();
     } else {
         DoL1FullLoadTiling();
@@ -1084,7 +1084,8 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
     bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
     const uint64_t bDimNum = bStorageShape.GetDimNum();
-    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 2);
+    // 使用col数因为vector场景x2在进入tiling会被强行转置
+    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
     const uint64_t cTotalSize = batchSize;
     bmmTilingData_.vectorTilingInfo.bRowsPerBatch = bRowsPerBatch;
     bmmTilingData_.vectorTilingInfo.cTotalSize = cTotalSize;
@@ -1114,10 +1115,10 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     bool bValidDims = (bDims >= MIN_DIM && bDims <= MAX_DIM);
 
     // 检查B的最后一维是否为1
-    bool bLastDimIsOne = (bShape.GetDim(bDims - 1) == 1);
-    if (!bLastDimIsOne) {
-        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: B's last dimension must be 1. "
-             "Bmm vector opt version not supported.");
+    bool bNDimIsOne = (bShape.GetDim(bDims - 2) == 1);
+    if (!bNDimIsOne) {
+        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: B's last dimension must be 1 but got %lu. "
+             "Bmm vector opt version not supported.", bShape.GetDim(bDims - 2));
         return false;
     }
 
@@ -1139,7 +1140,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 
     // 检查A矩阵的最后一维（K轴）与B矩阵的倒数第二维（K轴）长度是否相同，满足矩阵乘法约束
     uint64_t aK = aShape.GetDim(aDims - 1);
-    uint64_t bK = bShape.GetDim(bDims - 2);
+    uint64_t bK = bShape.GetDim(bDims - 1);
     bool kAxisMatch = (aK == bK);
     if (!kAxisMatch) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same length on K axis. "
@@ -1159,7 +1160,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
         }
     }
 
-    OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: vector tiling condition check passed, "
+    OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: vector tiling condition check passed, "
                           "enter bmm vector opt version");
     return true;
 }
