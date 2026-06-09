@@ -256,9 +256,46 @@ private:
         DataCopy(b1, filterGm_[srcOffset], params);
     }
 
+    __aicore__ inline bool CalcHSkipParams(uint32_t mStart, uint32_t curMAlign, uint32_t& a1Offset,
+        uint32_t& l1H, uint8_t& padUp, uint32_t& mStartPt)
+    {
+        uint32_t curHiIdx = mStart / tiling_->wi;
+        uint32_t curWiIdx = mStart - curHiIdx * tiling_->wi;
+        int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - tiling_->backpropPadUp;
+        uint32_t hiCal = DivCeil(curMAlign + curWiIdx, tiling_->wi);
+        int32_t endHoIdx = curHoIdx + static_cast<int32_t>(hiCal + (tiling_->hk - 1) * tiling_->dilationH);
+        if (curHoIdx >= static_cast<int32_t>(tiling_->ho) || endHoIdx <= 0) {
+            return false;
+        }
+
+        uint32_t realStartHo = curHoIdx < 0 ? 0 : static_cast<uint32_t>(curHoIdx);
+        uint32_t realEndHoIdx = static_cast<uint32_t>(endHoIdx) > tiling_->ho ?
+            tiling_->ho : static_cast<uint32_t>(endHoIdx);
+        if (realEndHoIdx <= realStartHo) {
+            return false;
+        }
+
+        a1Offset = realStartHo * tiling_->wo;
+        l1H = realEndHoIdx - realStartHo;
+        padUp = curHoIdx < 0 ? static_cast<uint8_t>(-curHoIdx) : 0;
+        mStartPt = curWiIdx;
+        return true;
+    }
+
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
         uint32_t mStart, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
     {
+        uint32_t a1Offset = 0;
+        uint32_t l1H = tiling_->ho;
+        uint8_t padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
+        uint32_t mStartPt = mStart;
+        if (!CalcHSkipParams(mStart, curMAlign, a1Offset, l1H, padUp, mStartPt)) {
+            a1Offset = 0;
+            l1H = tiling_->ho;
+            padUp = static_cast<uint8_t>(tiling_->backpropPadUp);
+            mStartPt = mStart;
+        }
+
         LoadData3DParamsV2<dedyType> params;
         params.filterW = tiling_->wk;
         params.filterH = tiling_->hk;
@@ -267,15 +304,15 @@ private:
         params.dilationFilterW = tiling_->dilationW;
         params.dilationFilterH = tiling_->dilationH;
         params.channelSize = coutAlign_;
-        params.l1H = tiling_->ho;
+        params.l1H = l1H;
         params.l1W = tiling_->wo;
         params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
         params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
-        params.padList[2] = static_cast<uint8_t>(tiling_->backpropPadUp);
+        params.padList[2] = padUp;
         params.padList[3] = 255;
         params.strideW = 1;
         params.strideH = 1;
-        params.mStartPt = mStart;
+        params.mStartPt = mStartPt;
         params.mExtension = curMAlign;
         params.kStartPt = kOff;
         params.kExtension = curK;
@@ -284,11 +321,11 @@ private:
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
         LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
         SetLoadDataRepeatWithStride(repeatParam);
-        LoadDataWithStride(a0, a1, params);
+        LoadDataWithStride(a0, a1[a1Offset], params);
 #else
         LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
         SetLoadDataRepeat(repeatParam);
-        LoadData(a0, a1, params);
+        LoadData(a0, a1[a1Offset], params);
 #endif
     }
 
