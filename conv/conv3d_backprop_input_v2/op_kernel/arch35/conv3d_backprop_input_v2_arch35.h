@@ -73,6 +73,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
                                                     FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
                                                     loadB2Condition, kernelSplitMode, groupConvMode,
                                                     loadB1Condition>);
+        return;
     }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {

@@ -40,6 +40,7 @@ protected:
 
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    void SetSmallKernelScalarTiling();
 };
 
 } // namespace Conv

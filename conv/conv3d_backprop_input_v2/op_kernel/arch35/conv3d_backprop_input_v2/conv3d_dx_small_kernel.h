@@ -26,36 +26,25 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
     uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
     int scaleFormat = FORMAT_MAX>
-class Conv3dDxSmallKernel : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-    biasType, biasFormat, b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat> {
+class Conv3dDxSmallKernel {
 public:
-    using Base = Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType,
-        biasFormat, b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>;
-
     __aicore__ inline Conv3dDxSmallKernel() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
         GM_ADDR scale = nullptr)
     {
+        (void)workSpace;
+        (void)bias;
+        (void)scale;
         InitSmallTiling(tilingData);
-        smallKernelEnabled_ = IsSmallKernelSupported();
-        if (smallKernelEnabled_) {
-            filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
-            dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
-            yGm_.SetGlobalBuffer((__gm__ yType *)y);
-            return;
-        }
-        Base::Init(filter, dedy, y, workSpace, tilingData, bias, scale);
+        filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
+        dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
+        yGm_.SetGlobalBuffer((__gm__ yType *)y);
     }
 
     __aicore__ inline void Process()
     {
-        if (!smallKernelEnabled_) {
-            Base::Process();
-            return;
-        }
-
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
@@ -68,7 +57,6 @@ public:
     }
 
 private:
-    bool smallKernelEnabled_ = false;
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
@@ -81,53 +69,36 @@ private:
     uint64_t hkWk_ = 0;
     uint64_t mCnt_ = 0;
     uint64_t nCnt_ = 0;
-    uint64_t totalCnt_ = 0;
     uint64_t usedCoreNum_ = 0;
     uint64_t calRound_ = 0;
     uint64_t tailCnt_ = 0;
     uint32_t coutAlign_ = 0;
-    uint32_t cinAlign_ = 0;
     uint32_t kTotal_ = 0;
     uint32_t kIter_ = 0;
     uint32_t a1ElemCount_ = 0;
     uint32_t b1OffBytes_ = 0;
     uint32_t b1ElemCount_ = 0;
 
-    __aicore__ inline bool IsSmallKernelSupported() const
-    {
-        if constexpr (GetFormat(filterFormat) != Convolution3DBackprop::CubeFormat::NDHWC ||
-                      GetFormat(dedyFormat) != Convolution3DBackprop::CubeFormat::NCDHW ||
-                      GetFormat(yFormat) != Convolution3DBackprop::CubeFormat::NCDHW) {
-            return false;
-        }
-        return kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
-               b2Condition == TPL_REVERSE_ONLY &&
-               b1Condition == TPL_GM_TO_L1 &&
-               !enableC04Flag;
-    }
-
     __aicore__ inline void InitSmallTiling(
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
         tiling_ = &tilingData->conv3DDxTiling;
-        hiWi_ = static_cast<uint64_t>(tiling_->hi) * tiling_->wi;
-        diHiWi_ = static_cast<uint64_t>(tiling_->di) * hiWi_;
-        hoWo_ = static_cast<uint64_t>(tiling_->ho) * tiling_->wo;
-        doHoWo_ = static_cast<uint64_t>(tiling_->dout) * hoWo_;
-        hkWk_ = static_cast<uint64_t>(tiling_->hk) * tiling_->wk;
-        coutAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->cout);
-        cinAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin);
-        kTotal_ = coutAlign_ * tiling_->hk * tiling_->wk;
-        kIter_ = DivCeil(kTotal_, tiling_->baseK);
-        mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
-        nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
-        totalCnt_ = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
-        usedCoreNum_ = totalCnt_ < GetBlockNum() ? totalCnt_ : GetBlockNum();
-        calRound_ = usedCoreNum_ == 0 ? 0 : totalCnt_ / usedCoreNum_;
-        tailCnt_ = usedCoreNum_ == 0 ? 0 : totalCnt_ - calRound_ * usedCoreNum_;
-        a1ElemCount_ = tiling_->ho * tiling_->wo * coutAlign_;
-        b1OffBytes_ = a1ElemCount_ * sizeof(dedyType);
-        b1ElemCount_ = tiling_->hk * tiling_->wk * coutAlign_ * cinAlign_;
+        hiWi_ = tiling_->smallHiWi;
+        diHiWi_ = tiling_->smallDiHiWi;
+        hoWo_ = tiling_->smallHoWo;
+        doHoWo_ = tiling_->smallDoHoWo;
+        hkWk_ = tiling_->smallHkWk;
+        mCnt_ = tiling_->smallMCnt;
+        nCnt_ = tiling_->smallNCnt;
+        usedCoreNum_ = tiling_->smallUsedCoreNum;
+        calRound_ = tiling_->smallCalRound;
+        tailCnt_ = tiling_->smallTailCnt;
+        coutAlign_ = tiling_->smallCoutAlign;
+        kTotal_ = tiling_->smallKTotal;
+        kIter_ = tiling_->smallKIter;
+        a1ElemCount_ = tiling_->smallA1ElemCount;
+        b1OffBytes_ = tiling_->smallB1OffBytes;
+        b1ElemCount_ = tiling_->smallB1ElemCount;
     }
 
     __aicore__ inline void CalSmallBlock()

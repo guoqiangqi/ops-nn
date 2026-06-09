@@ -110,8 +110,36 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
+    SetSmallKernelScalarTiling();
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
+}
+
+void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
+{
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    dxt.smallHiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
+    dxt.smallDiHiWi = static_cast<uint64_t>(dxt.di) * dxt.smallHiWi;
+    dxt.smallHoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
+    dxt.smallDoHoWo = static_cast<uint64_t>(dxt.dout) * dxt.smallHoWo;
+    dxt.smallHkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
+    dxt.smallCoutAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(BLOCK_CUBE)));
+    uint32_t smallCinAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(BLOCK_CUBE)));
+    dxt.smallKTotal = static_cast<uint32_t>(
+        static_cast<uint64_t>(dxt.smallCoutAlign) * dxt.hk * dxt.wk);
+    dxt.smallKIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallKTotal, dxt.baseK));
+    dxt.smallMCnt = Ops::Base::CeilDiv(dxt.smallHiWi, dxt.singleCoreM);
+    dxt.smallNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
+    uint64_t smallTotalCnt = static_cast<uint64_t>(dxt.batch) * dxt.smallMCnt * dxt.smallNCnt;
+    dxt.smallUsedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
+    dxt.smallCalRound = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt / dxt.smallUsedCoreNum;
+    dxt.smallTailCnt = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt - dxt.smallCalRound * dxt.smallUsedCoreNum;
+    dxt.smallA1ElemCount = static_cast<uint32_t>(dxt.smallHoWo * dxt.smallCoutAlign);
+    dxt.smallB1OffBytes = dxt.smallA1ElemCount * dtypeByteL0a_;
+    dxt.smallB1ElemCount = static_cast<uint32_t>(dxt.smallHkWk * dxt.smallCoutAlign * smallCinAlign);
+    tilingData_.params.coreNum = dxt.smallUsedCoreNum;
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)
