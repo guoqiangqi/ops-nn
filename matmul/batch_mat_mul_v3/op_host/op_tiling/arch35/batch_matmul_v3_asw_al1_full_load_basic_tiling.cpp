@@ -67,7 +67,7 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
     return true;
 }
 
-void BatchMatMulV3AswBL1FullLoadBasicTiling::CheckTensorApiSupport()
+void BatchMatMulV3AswAL1FullLoadBasicTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     bool isNonContiguous = context_->InputIsView(0) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 0) &&
