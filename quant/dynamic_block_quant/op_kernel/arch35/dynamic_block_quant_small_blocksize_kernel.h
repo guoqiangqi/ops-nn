@@ -167,6 +167,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::Init(
         else {
             fp8MaxValue_ = HIFP8_MAX_VALUE;
         }
+    } else if constexpr (IsSameType<U, int8_t>::value) {
+        fp8MaxValue_ = INT8_MAX_VALUE;
     }
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
@@ -400,6 +402,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
 
             if constexpr (IsSameType<U, hifloat8_t>::value) {
                 AscendC::MicroAPI::Cast<U, float, castTrait32toh8>(outReg, yReg3, yMaskReg0);
+            } else if constexpr (IsSameType<U, int8_t>::value) {
+                AscendC::MicroAPI::Cast<U, float, castTrait32toInt8>(outReg, yReg3, yMaskReg0);
             } else {
                 AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, yReg3, yMaskReg0);
             }
