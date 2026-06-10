@@ -91,9 +91,9 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
 
     // Output Shapes
-    auto out_shape = context->GetOutputShape(Y_OUTPUT_INDEX);
+    auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-    auto out_scale_shape = context->GetOutputShape(Y_SCALE_OUTPUT_INDEX);
+    auto out_scale_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_scale_shape);
 
     int64_t N = shape_x2->GetDim(SHAPE_DIM_ZERO);
@@ -104,12 +104,12 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     // y shape: [M,N]
     *out_shape = *shape_x1;
     out_shape->SetDim(SHAPE_DIM_ONE, N);
-    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(Y_OUTPUT_INDEX))).c_str());
+    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(0))).c_str());
 
     // y_scale shape: [M, CeilDiv(N, 32), 2]
-    *out_scale_shape = context->GetOutputShape(Y_SCALE_OUTPUT_INDEX);
+    *out_scale_shape = context->GetOutputShape(1);
     out_scale_shape->AppendDim(ALIGN_NUM);
-    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(Y_OUTPUT_INDEX))).c_str());
+    OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(1))).c_str());
 
     OP_LOGI(context, "End InferShape4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
@@ -121,8 +121,8 @@ static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataT
     OP_LOGD(context, "Begin to do InferDataType4QuantMatmulActivationQuant");
     
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    context->SetOutputDataType(Y_OUTPUT_INDEX, context->GetInputDataType(X1_INDEX));
-    context->SetOutputDataType(Y_SCALE_OUTPUT_INDEX, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(0, context->GetInputDataType(X1_INDEX));
+    context->SetOutputDataType(1, ge::DT_FLOAT8_E8M0);
 
     OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
