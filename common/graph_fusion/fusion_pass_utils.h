@@ -14,7 +14,7 @@
 #include <set>
 #include <string>
 #include "platform/soc_spec.h"
-#include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_graph/util/platform.h"
 
 namespace ge {
 
