@@ -144,7 +144,10 @@ struct QuantBatchMatmulV3BasicAPITilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
+    uint32_t reserved = 0;
 };
+static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
+              "QuantBatchMatmulV3BasicAPITilingData must be 8-byte aligned.");
 #pragma pack(pop)
 } // namespace DequantBmm
 

@@ -67,7 +67,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
         quantBmmTilingData_->params.biasThreeDim,
         matmulTiling.baseM,
         matmulTiling.baseN,
-        matmulTiling.baseK,
+        matmulTiling.scaleKL1,
         static_cast<uint32_t>(matmulTiling.isBias),
         static_cast<uint32_t>(matmulTiling.dbL0C)};
 

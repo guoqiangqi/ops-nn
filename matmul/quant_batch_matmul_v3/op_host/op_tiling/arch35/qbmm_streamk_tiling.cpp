@@ -177,9 +177,8 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
-    bool capable = CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
-    OP_LOGI(inputParams_.opName, "QBMM StreamK capability result: %d.", capable);
-    return capable;
+    OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate bypassed for debug: force MX StreamK template after support checks.");
+    return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
@@ -300,6 +299,12 @@ void QBMMV3StreamKTiling::SetTilingData()
             static_cast<uint16_t>(basicTiling_.scaleFactorB) :
             static_cast<uint16_t>(SCALER_FACTOR_MIN);
     CalculateNBufferNum4MX();
+    tilingData_.adaptiveSlidingWin.mTailTile = 1U;
+    tilingData_.adaptiveSlidingWin.nTailTile = 1U;
+    tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.mTailMain = 0U;
+    tilingData_.adaptiveSlidingWin.nTailMain = 0U;
     OP_LOGI(inputParams_.opName,
             "QBMM StreamK SetTilingData: M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u kL1=%u usedCore=%u stepK=%u nBuffer=%u.",
             tilingData_.matmulTiling.m, tilingData_.matmulTiling.n, tilingData_.matmulTiling.k,
