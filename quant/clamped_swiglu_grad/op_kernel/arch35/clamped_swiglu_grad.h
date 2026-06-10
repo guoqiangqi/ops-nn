@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file clamped_swiglu_grad.hpp
+ * \file clamped_swiglu_grad.h
  * \brief ClampedSwigluGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__)
  *
  * Template params (ASCENDC_TPL_SEL_PARAM):
@@ -411,12 +411,12 @@ __aicore__ inline void ClampedSwigluGradBase<inType, HC, HTK, HYO, HAT>::CastAnd
 // __simd_callee__ sub-functions — register-only computation
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// ── B1 ClampMask: m_g mask — CompareScalar(g ≤ c) → MaskReg ────────
+// ── B1 ClampMask: m_g mask — CompareScalar(g < c) → MaskReg (open interval) ──
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void ClampedSwigluGradBase<inType, HC, HTK, HYO, HAT>::ClampMask(
     MaskReg& cmpMaskOut, RegTensor<float>& vG, float clampLimit, MaskReg& pregMask)
 {
-    CompareScalar<float, CMPMODE::LE>(cmpMaskOut, vG, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpMaskOut, vG, clampLimit, pregMask);
 }
 
 // ── SelectMask: cmpMask → float 1.0/0.0 ──────────────────────
@@ -427,15 +427,15 @@ __simd_callee__ inline void ClampedSwigluGradBase<inType, HC, HTK, HYO, HAT>::Se
     Select<float>(vMaskOut, vOnes, vZeros, cmpMask);
 }
 
-// ── B2 ClipMask: I(u≤c) and I(u≥-c) — two CompareScalar → MaskReg ──
+// ── B2 ClipMask: I(u<c) and I(u>-c) — two CompareScalar → MaskReg (open interval) ──
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void ClampedSwigluGradBase<inType, HC, HTK, HYO, HAT>::ClipMask(
     MaskReg& cmpUleOut, MaskReg& cmpNegUleOut, RegTensor<float>& vNegU, RegTensor<float>& vU, float clampLimit,
     MaskReg& pregMask)
 {
-    CompareScalar<float, CMPMODE::LE>(cmpUleOut, vU, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpUleOut, vU, clampLimit, pregMask);
     Muls(vNegU, vU, float(-1.0), pregMask);
-    CompareScalar<float, CMPMODE::LE>(cmpNegUleOut, vNegU, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpNegUleOut, vNegU, clampLimit, pregMask);
 }
 
 // ── B1+B2 ClampClip: g̃=min(c,g), ũ=clip(u,-c,c) in-place ────────────
