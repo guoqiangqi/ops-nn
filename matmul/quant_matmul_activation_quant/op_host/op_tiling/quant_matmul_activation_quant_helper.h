@@ -380,7 +380,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto x1Shape = x1StorageShape->GetOriginShape();
     auto x2Shape = x2StorageShape->GetOriginShape();
 
-    // x1_scale: pertoken_scale; x2_scale: scale
+    // x1_scale对应pertoken_scale; x2_scale对应scale
     auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
     auto pertokenShape = this->GetPertokenShape(X1_SCALE_INDEX);
     OP_CHECK_IF(
@@ -431,6 +431,7 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBatchCoreCnt() const
     return this->inputParams_.batchC;
 }
 
+// 清空并重置Tiling数据结构，准备新的tiling计算
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
     QMMAQ::QuantMatmulActivationQuantTilingData& tilingData)
@@ -445,6 +446,7 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
     }
 }
 
+// 复制QBMM Tiling
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyV3BasicApiTilingData(
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
