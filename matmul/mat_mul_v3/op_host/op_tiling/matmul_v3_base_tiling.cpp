@@ -2845,6 +2845,11 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
 }
 
 namespace {
+// B-side GM->L1 dominates traffic; bias L1 budget toward B (A:B = 1:2).
+constexpr uint64_t AL1_FULLLOAD_L1_RATIO_A = 1UL;
+constexpr uint64_t AL1_FULLLOAD_L1_RATIO_B = 2UL;
+constexpr uint64_t AL1_FULLLOAD_L1_RATIO_SUM = AL1_FULLLOAD_L1_RATIO_A + AL1_FULLLOAD_L1_RATIO_B;
+
 bool IsL0BlockFitWithDb(uint64_t blockBytes, uint64_t l0Size)
 {
     return blockBytes > 0 && blockBytes * DB_SIZE <= l0Size;
@@ -3017,12 +3022,16 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     uint64_t biasL1Size = args_.hasBias ? tmpRunInfo.baseN * DATA_SIZE_FP32 : 0;
     uint64_t availableL1Size = totalL1Size - biasL1Size;
 
-    uint64_t maxDepthA1 = availableL1Size / (2 * baseBlockASize);   // AB均分L1-bias
-    uint64_t maxDepthB1 = availableL1Size / (2 * baseBlockBSize);   // AB均分L1-bias
+    uint64_t maxDepthA1 = availableL1Size / (AL1_FULLLOAD_L1_RATIO_SUM * baseBlockASize);
+    uint64_t maxDepthB1 = (availableL1Size * AL1_FULLLOAD_L1_RATIO_B) /
+        (AL1_FULLLOAD_L1_RATIO_SUM * baseBlockBSize);
     maxDepthA1 = ops::FloorAlign(maxDepthA1, 2UL);
     maxDepthB1 = ops::FloorAlign(maxDepthB1, 2UL);
     if (maxDepthA1 < 2) { maxDepthA1 = 2; }
     if (maxDepthB1 < 2) { maxDepthB1 = 2; }
+    OP_LOGI(args_.opName,
+        "AL1 full load split K L1 budget A:B=%lu:%lu, maxDepthA1=%lu maxDepthB1=%lu",
+        AL1_FULLLOAD_L1_RATIO_A, AL1_FULLLOAD_L1_RATIO_B, maxDepthA1, maxDepthB1);
 
     uint64_t stepM = MathUtil::CeilDivision(args_.mValue, tmpRunInfo.baseM);
     uint64_t stepKa = maxDepthA1 / stepM;
