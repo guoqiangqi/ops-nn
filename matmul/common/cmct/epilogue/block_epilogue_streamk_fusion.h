@@ -249,19 +249,18 @@ public:
         uint64_t wsAlignedN = aivParams_.fusionAlignedN;
         uint64_t paddedBurstLen = CeilAlign(copyGm2UbParams_.mBurst * wsAlignedN, BLOCK_SIZE);
 
-        // Load workspace row by row with 32B-aligned stride
+        // Load workspace with multi-burst DataCopyPad, using dstGap for 32B-aligned UB rows
         uint64_t wsBaseGM = copyGm2UbParams_.offsetWorkspaceGM;
+        uint32_t rowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(float));
+        uint32_t srcGapBytes = static_cast<uint32_t>((aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv) * sizeof(float));
+        uint32_t dstGapBytes = static_cast<uint32_t>((wsAlignedN - aivParams_.curNL1InAiv) * sizeof(float));
         for (uint64_t k = 0; k < copyGm2UbParams_.kCnt; ++k) {
             uint64_t gmOffset = wsBaseGM + k * BLOCK_BASE_M * BLOCK_BASE_N;
             uint64_t ubOffset = k * paddedBurstLen;
-            for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
-                uint64_t rowGm = gmOffset + row * aivParams_.curAlignedNInAiv;
-                uint64_t rowUb = ubOffset + row * wsAlignedN;
-                DataCopyExtParams rowParams{1,
-                    static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(float)), 0, 0, 0};
-                DataCopyPad<float>(ubAddTensor[rowUb], workspaceGlobal_[rowGm],
-                                   rowParams, {false, 0, 0, 0});
-            }
+            DataCopyExtParams multiRowParams{static_cast<uint16_t>(copyGm2UbParams_.mBurst),
+                rowBytes, srcGapBytes, dstGapBytes, 0};
+            DataCopyPad<float>(ubAddTensor[ubOffset], workspaceGlobal_[gmOffset],
+                               multiRowParams, {false, 0, 0, 0});
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
