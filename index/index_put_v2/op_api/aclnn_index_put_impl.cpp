@@ -72,7 +72,7 @@ static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BOOL};
 
 static const int64_t MAX_INDICES_NUM = 20000;
-static const int64_t MAX_SUPPORTTYPE_INDICES_NUM = 60000000; // 维度小于5时的最大索引数限制
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM = 60000000; // 维度小于5时的最大索引数限制 
 static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM5 = 54247424; // 维度5时的最大索引数限制
 static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM6 = 48611328; // 维度6时的最大索引数限制
 static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM7 = 44384256; // 维度7时的最大索引数限制
