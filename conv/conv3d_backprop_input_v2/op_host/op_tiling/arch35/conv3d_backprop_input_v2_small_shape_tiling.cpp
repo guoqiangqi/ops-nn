@@ -124,9 +124,9 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.smallDoHoWo = static_cast<uint64_t>(dxt.dout) * dxt.smallHoWo;
     dxt.smallHkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
     dxt.smallCoutAlign = static_cast<uint32_t>(
-        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(BLOCK_CUBE)));
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(tilingRunInfo_.k0)));
     uint32_t smallCinAlign = static_cast<uint32_t>(
-        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(BLOCK_CUBE)));
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
     dxt.smallKTotal = static_cast<uint32_t>(
         static_cast<uint64_t>(dxt.smallCoutAlign) * dxt.hk * dxt.wk);
     dxt.smallKIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallKTotal, dxt.baseK));
