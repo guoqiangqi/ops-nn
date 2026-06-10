@@ -259,7 +259,7 @@ select_last_dir_component() {
   elif [ "${last_component}" = "fwkacllib" ]; then
     last_component="fwkacllib"
     return
-  elif [ "${last_component}" = "compiler" ]; then
+  elif [ "${last_component}" = "compiler" ] || [ "${last_component}" = "tools" ] || [ "${last_component}" = "ccec_compiler" ]; then
     last_component="compiler"
     return
   fi
