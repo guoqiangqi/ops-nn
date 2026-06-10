@@ -118,6 +118,10 @@ struct EuclideanNormCtx {
     int64_t preReduceUbSize  = 0;
     int64_t postReduceUbSize = 0;
     int64_t tmpBufUbSize     = 0;
+
+    // ─── group 模板 ───
+    bool    isGroup   = false;
+    int64_t rGroupCnt = 0;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -685,7 +689,57 @@ static void ComputeUbSizes(EuclideanNormCtx& ctx)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 10) 填 tilingdata + 打日志
+// 10) Group 模板触发判定与 A×R 2D 多核切分
+// ─────────────────────────────────────────────────────────────────────────────
+static bool ShouldUseGroup(const EuclideanNormCtx& ctx)
+{
+    if (ctx.aLoopCntTotal > ctx.coreNum / 2) return false;
+    if (ctx.rLoopCntTotal <= 1) return false;
+    return true;
+}
+
+static void ComputeGroupSplit(EuclideanNormCtx& ctx)
+{
+    int64_t totalOuter = ctx.aLoopCntTotal * ctx.rLoopCntTotal;
+    int64_t perCoreNum = Ops::Base::CeilDiv(totalOuter, ctx.coreNum);
+    int64_t numBlocks  = Ops::Base::CeilDiv(totalOuter, perCoreNum);
+
+    // numBlocks > aOuter 恒成立（group 触发条件 aOuter ≤ coreNum/2 && rOuter ≥ 2 保证）；
+    // 对齐到 aOuter 倍数——保 2D 网格整齐
+    if (Ops::Base::CeilAlign(numBlocks, ctx.aLoopCntTotal) <= ctx.coreNum) {
+        numBlocks = Ops::Base::CeilAlign(numBlocks, ctx.aLoopCntTotal);
+    } else {
+        numBlocks = Ops::Base::FloorAlign(numBlocks, ctx.aLoopCntTotal);
+    }
+
+    ctx.usedCoreNum = static_cast<int32_t>(numBlocks);
+    ctx.rGroupCnt   = numBlocks / ctx.aLoopCntTotal;  // = rGroups，workspace R 维
+    ctx.isGroup     = true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 11) workspace 大小设置
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const EuclideanNormCtx& ctx)
+{
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    if (ctx.isGroup) {
+        int64_t aTotal = 1;
+        for (int32_t i = 0; i < ctx.axisNum; ++i) {
+            if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
+                aTotal *= ctx.axisShape[static_cast<size_t>(i)];
+            }
+        }
+        ws[0] = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
+    } else {
+        ws[0] = 0;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 12) 填 tilingdata + 打日志
 // ─────────────────────────────────────────────────────────────────────────────
 static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const EuclideanNormCtx& ctx)
 {
@@ -725,10 +779,12 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
     td->postReduceUbSize = ctx.postReduceUbSize;
     td->tmpBufUbSize     = ctx.tmpBufUbSize;
     td->cacheBufUbSize   = kCacheBufBytes;
+    td->rGroupCnt        = ctx.rGroupCnt;
 
     OP_LOGI(context,
-            "EuclideanNorm tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d",
-            static_cast<int>(ctx.xDtype), ctx.axisNum, static_cast<int>(ctx.isTailR), ctx.usedCoreNum);
+            "EuclideanNorm tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d isGroup=%d",
+            static_cast<int>(ctx.xDtype), ctx.axisNum, static_cast<int>(ctx.isTailR),
+            ctx.usedCoreNum, static_cast<int>(ctx.isGroup));
     OP_LOGI(context,
             "  axisShape=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]",
             td->axisShape[0], td->axisShape[1], td->axisShape[2], td->axisShape[3], td->axisShape[4],
@@ -750,6 +806,10 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
             "  rLoopCntTotal=%ld | UB: preRed=%ld postRed=%ld tmp=%ld cache=%ld",
             td->rLoopCntTotal, td->preReduceUbSize, td->postReduceUbSize,
             td->tmpBufUbSize, td->cacheBufUbSize);
+    if (ctx.isGroup) {
+        OP_LOGI(context, "  group: rGroupCnt=%ld usedCoreNum=%d",
+                td->rGroupCnt, td->usedCoreNum);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -848,6 +908,28 @@ static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const E
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 12) 空 tensor 路径处理；返回 GRAPH_SUCCESS 表示已处理完毕调用方应直接 return
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    if (ctx.emptyKind == EuclideanNormEmptyKind::EMPTY_R) {
+        ComputeEmptyRTiling(ctx);
+    } else {
+        ctx.usedCoreNum = 0;
+    }
+    OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U),
+                                                 static_cast<uint64_t>(0U));
+    context->SetTilingKey(tilingKey);
+    const uint32_t blockDim = static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1));
+    context->SetBlockDim(blockDim);
+
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Tiling 主入口
 // ─────────────────────────────────────────────────────────────────────────────
 static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
@@ -859,36 +941,13 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeAndDtype(context, ctx)  != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(ParseAxesTensor(context, ctx)   != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    // 空 tensor 分类必须在四步预处理之前判定
     BuildInitialAxisList(ctx);
     ClassifyEmptyTensor(ctx);
 
     if (ctx.emptyKind != EuclideanNormEmptyKind::NORMAL) {
-        // 空 tensor 路径：跳过 normal pattern 预处理 / 双切分 / 多核 fuse 等整套流程
-        if (ctx.emptyKind == EuclideanNormEmptyKind::EMPTY_R) {
-            ComputeEmptyRTiling(ctx);
-        } else {
-            // EMPTY_A：所有字段保持默认（usedCoreNum=0），kernel 全核早退
-            ctx.usedCoreNum = 0;
-        }
-        OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-
-        // tilingkey：isEmptyTensor=1, isTailR=0（kernel 不读）
-        const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U),
-                                                     static_cast<uint64_t>(0U));
-        context->SetTilingKey(tilingKey);
-        // SetBlockDim：框架要求 >= 1，EMPTY_A usedCoreNum=0 时强设 1
-        const uint32_t blockDim = static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1));
-        context->SetBlockDim(blockDim);
-
-        size_t* ws = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-        ws[0] = 0;
-        return ge::GRAPH_SUCCESS;
+        return HandleEmptyTensor(context, ctx);
     }
 
-    // NORMAL 路径（与改动前一致；只是 BuildInitialAxisList 已在上面调过，
-    //   PreprocessPattern 不再重复 BuildInitialAxisList，因此把其原首行去掉前 inline 一遍）
     OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     ComputeAUbFactor(ctx);
@@ -897,19 +956,23 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
 
     ComputeFusedALoopSplit(ctx);
     ComputeRLoopCnt(ctx);
+
+    // Group 模板触发判定
+    if (ShouldUseGroup(ctx)) {
+        ComputeGroupSplit(ctx);
+    }
     ComputeUbSizes(ctx);
 
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    // tilingkey：isEmptyTensor=0, isTailR ∈ {0,1}
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),
-                                                 static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(ctx.isGroup ? 1U : 0U),
+        static_cast<uint64_t>(0U),
+        static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
     context->SetTilingKey(tilingKey);
-    context->SetBlockDim(static_cast<uint32_t>(ctx.usedCoreNum));
+    context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
-    size_t* ws = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    ws[0] = 0;
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -86,10 +86,22 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const EuclideanNormTilingData* td);
     __aicore__ inline void Process();
 
+    // ─── group 模板（public：供 kernel 入口 apt.cpp 调用）───
+    __aicore__ inline void InitGroup(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                     const EuclideanNormTilingData* td);
+    __aicore__ inline void ProcessGroup();
+
 private:
     // ─── 主流程 ───
     __aicore__ inline void DoOneAChunk(int64_t outerGmOff, int64_t aLen);
     __aicore__ inline void PostElewiseAndCopyOut(int64_t outerOutOff, int64_t aLen);
+
+    // ─── group 模板（内部 helper）───
+    __aicore__ inline void DoOneAChunkGroup(int64_t outerGmOff, int64_t aLen,
+                                             int64_t rStart, int64_t rEnd);
+    __aicore__ inline void Phase1OutputToWorkspace(int64_t wsColOff, int64_t aLen,
+                                                    int64_t rChunkIdx, int64_t rCount);
+    __aicore__ inline void Phase2Kernel();
 
     // ─── CopyIn ───
     __aicore__ inline int32_t BuildUBAxes(int64_t aLen, int64_t rLen, UBAxisDesc out[]);
@@ -139,8 +151,10 @@ private:
     int64_t bisectionPos_    = 0;
     int64_t bisectionTail_   = 0;
     int64_t cacheCount_      = 0;
-    int64_t tmpSlotElems_    = 0;
-    int64_t cacheBufElems_   = 0;     // = cacheBufUbSize / sizeof(float)，用于 ClearCacheTreeVf
+    int64_t preReduceUbSize_  = 0;    // = tilingData.preReduceUbSize，Phase 2 kernel 侧反推 aUbFactor 用
+    int64_t postReduceUbSize_ = 0;    // = tilingData.postReduceUbSize
+    int64_t tmpSlotElems_     = 0;
+    int64_t cacheBufElems_    = 0;    // = cacheBufUbSize / sizeof(float)，用于 ClearCacheTreeVf
 
     // 输出端 stride（A 轴 dense 排列）
     int64_t outStride_[EUCLIDEAN_NORM_MAX_AXIS_NUM] = {0};
@@ -153,6 +167,11 @@ private:
     TBuf<QuePosition::VECCALC>   tmpBuf_;
     TBuf<QuePosition::VECCALC>   cacheBuf_;
     TQue<QuePosition::VECOUT, 1> outQue_;
+
+    // ─── group 模板 ───
+    GlobalTensor<float>  wsGm_;          // workspace GM 基址（fp32，Phase 1 写、Phase 2 读）
+    int64_t rGroupCnt_ = 0;              // Phase 1 分组数 = Phase 2 workspace R 维
+    int64_t aTotal_ = 0;                 // ∏ 所有 A 轴 axisShape（workspace 列数）
 };
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -279,8 +298,10 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(
     innerRProd_      = td->innerRProd;
     innerRProdAlign_ = td->innerRProdAlign;
     rLoopCntTotal_   = td->rLoopCntTotal;
-    tmpSlotElems_    = td->tmpBufUbSize / static_cast<int64_t>(sizeof(float));
-    cacheBufElems_   = td->cacheBufUbSize / static_cast<int64_t>(sizeof(float));
+    preReduceUbSize_  = td->preReduceUbSize;
+    postReduceUbSize_ = td->postReduceUbSize;
+    tmpSlotElems_     = td->tmpBufUbSize / static_cast<int64_t>(sizeof(float));
+    cacheBufElems_    = td->cacheBufUbSize / static_cast<int64_t>(sizeof(float));
 
     bisectionPos_  = static_cast<int64_t>(FindNearestPower2(static_cast<uint64_t>(rLoopCntTotal_)));
     bisectionTail_ = rLoopCntTotal_ - bisectionPos_;
@@ -957,6 +978,384 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::PostElewiseAndCopyOu
     outParams.dstStride  = 0;
     DataCopyPad(yGm_[outerOutOff], outDeq, outParams);
     outQue_.FreeTensor(outDeq);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Group 模板：A×R 2D 分核 Phase 1 → SyncAll → Phase 2 RA mini-kernel
+//
+// 数据流：
+//   Phase 1: xGm_ ──(MTE2 CopyIn)→ preIn ──(VF Cast+Square)→ tmpBuf
+//            ──(VF cache-tree reduce)→ cacheBuf ──(MTE3 CopyOut)→ workspace
+//   Phase 2: workspace ──(MTE2 CopyIn)→ preIn ──(ReduceSum)→ tmpBuf
+//            ──(VF Sqrt+Cast)→ outBuf ──(MTE3 CopyOut)→ yGm_
+// ════════════════════════════════════════════════════════════════════════════
+template <typename DType, bool isTailR>
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::InitGroup(
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const EuclideanNormTilingData* td)
+{
+    Init(x, y, td);                                         // 复用 normal 全套 UB/字段初始化
+    wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+    rGroupCnt_ = td->rGroupCnt;                             // 2D 网格的 R 分组数 = workspace 行数
+
+    // aTotal_ = ∏ 所有 A 轴 axisShape = workspace 列数 = 输出元素总数
+    // A 轴在偶数下标 (A R A R ...)，i+=2 跳过 R 轴
+    aTotal_ = 1;
+    for (int32_t i = 0; i < axisNum_; i += 2) { aTotal_ *= axisShape_[i]; }
+}
+
+template <typename DType, bool isTailR>
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
+{
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+    if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) return;   // idle 核早退
+
+    const int64_t aOuter = aLoopCntTotal_;
+    const int64_t rOuter = rLoopCntTotal_;
+
+    // ── 2D 网格坐标：blockIdx → (aChunkIdx, rChunkIdx) ──
+    // 网格 [aOuter, rGroupCnt_]，aPerCore=1（host 端 numBlocks 对齐到 aOuter 保证）
+    int64_t aChunkIdx = blockIdx / rGroupCnt_;                 // 0 .. aOuter-1
+    int64_t rChunkIdx = blockIdx % rGroupCnt_;                 // 0 .. rGroupCnt_-1
+
+    // ── 本核 R 区间 = rGroupCnt_ 等分 rOuter ──
+    int64_t rPerCore = (rOuter + rGroupCnt_ - 1) / rGroupCnt_; // CeilDiv
+    int64_t rStart   = rChunkIdx * rPerCore;
+    int64_t rEnd     = rStart + rPerCore;
+    if (rEnd > rOuter) rEnd = rOuter;                          // 末核兜底
+    if (rStart >= rOuter) return;                              // rGroupCnt_ > rOuter 时空闲核
+
+    int64_t aLoopIdx = aChunkIdx;                              // aPerCore=1，直接映射
+
+    // ── unravel aLoopIdx → (外层 A 轴坐标, aSplit 轴 chunk 号) ──
+    // 与 normal Process() 完全相同的解码逻辑
+    int64_t rem = aLoopIdx;
+    const int64_t aSplitChunkIdx = rem % aSplitChunkCnt_;      // aSplit 轴上第几个 ub chunk
+    rem /= aSplitChunkCnt_;
+
+    // chunkGmOff:  输入 xGm_ 中的偏移（含 R 轴 stride），供 MTE2 CopyIn 用
+    // chunkOutOff: 输出空间中的偏移（仅 A 轴 dense stride），供 workspace 列偏移用
+    int64_t chunkGmOff  = 0;
+    int64_t chunkOutOff = 0;
+    for (int32_t k = aSplit_ - 2; k >= 0; k -= 2) {            // 遍历 aSplit 外侧的 A 轴（跨 R 轴步进 -2）
+        const int64_t sz = axisShape_[k];
+        const int64_t ix = rem % sz;
+        rem /= sz;
+        chunkGmOff  += ix * axisStride_[k];                    // axisStride_: 全量 stride（含 R 轴）
+        chunkOutOff += ix * outStride_[k];                     // outStride_: 仅 A 轴 dense stride
+    }
+
+    const int64_t aSplitAxisSize = axisShape_[aSplit_];
+    const int64_t aSplitStride   = axisStride_[aSplit_];       // aSplit 轴在 xGm_ 中的 stride
+    const int64_t aSplitOutStr   = outStride_[aSplit_];        // aSplit 轴在输出空间中的 stride
+    const int64_t aChunkStart    = aSplitChunkIdx * aUbFactor_;
+    const int64_t aEndVal        = aChunkStart + aUbFactor_;
+    const int64_t aLen           = (aEndVal > aSplitAxisSize) ? (aSplitAxisSize - aChunkStart) : aUbFactor_;
+    if (aLen <= 0) return;
+
+    chunkGmOff  += aChunkStart * aSplitStride;                 // xGm_ 中 aSplit chunk 的起始偏移
+    chunkOutOff += aChunkStart * aSplitOutStr;                 // workspace 中 aSplit chunk 的列偏移
+
+    int64_t rCount = rEnd - rStart;                            // 本核实际处理的 R chunk 数
+
+    // ── Phase 1: CopyIn → CastSquare → 局部 R 段 cache-tree reduce → 写 workspace ──
+    DoOneAChunkGroup(chunkGmOff, aLen, rStart, rEnd);
+    Phase1OutputToWorkspace(chunkOutOff, aLen, rChunkIdx, rCount);
+
+    SyncAll();                                                 // 所有核 workspace 写完成
+
+    // ── Phase 2: workspace → ReduceSum(消解 rGroupCnt) → Sqrt → yGm ──
+    Phase2Kernel();
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// DoOneAChunkGroup: DoOneAChunk 变体 —— R 区间限制在 [rStart, rEnd)
+//
+// 每个 R chunk 的数据流：
+//   xGm_[outerGmOff + rOff]  ──(MTE2 DataCopyPad)→ preIn
+//   ──(VF Cast+Square)→ tmpBuf →(ReduceRPattern)→(DoCachingVf)→ cacheBuf
+//
+// outerGmOff: 外层 A 轴 + aSplit chunk 在 xGm_ 中的偏移（由 ProcessGroup 算好）
+// rOff:       UnravelOuterR 解码 R idx → 对应 R chunk 在 xGm_ 中的偏移
+//             二者相加 = 该 R chunk 的首个元素在 xGm_ 中的完整 GM 地址
+// ────────────────────────────────────────────────────────────────────────────
+template <typename DType, bool isTailR>
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(
+    int64_t outerGmOff, int64_t aLen, int64_t rStart, int64_t rEnd)
+{
+    int64_t rCount = rEnd - rStart;
+    if (rCount <= 0) return;
+
+    // 以本核 R chunk 数 rCount 建局部二分累加树（非全局 rLoopCntTotal_）
+    int64_t bisectionPos  = static_cast<int64_t>(FindNearestPower2(static_cast<uint64_t>(rCount)));
+    int64_t bisectionTail = rCount - bisectionPos;              // 主-尾配对的主块数
+
+    ClearCacheTreeVf();                                        // 清空 cacheBuf（填充 sum identity=0）
+
+    // ── Phase A: 主-尾配对 reduce ──
+    for (int64_t i = 0; i < bisectionTail; ++i) {
+        // 主块 slot=0: R chunk rStart+i
+        {
+            int64_t rChunk = 0, rLen = 0;
+            const int64_t rOff = UnravelOuterR(rStart + i, rChunk, rLen);
+            auto preIn = preInQue_.AllocTensor<D_T>();
+            DoCopyInTile(outerGmOff + rOff, aLen, rLen, preIn);
+            preInQue_.EnQue(preIn);
+            auto deq = preInQue_.DeQue<D_T>();
+            CastSquareVf(deq, 0U);                             // VF: D_T→fp32 Cast + Square → tmpBuf[0]
+            preInQue_.FreeTensor(deq);
+            if (rLen < rUbFactor_) ClearChunkExtensionVf(0U, rLen);
+        }
+        // 尾块 slot=1: R chunk rStart+i+bisectionPos
+        {
+            int64_t rChunk = 0, rLen = 0;
+            const int64_t rOff = UnravelOuterR(rStart + i + bisectionPos, rChunk, rLen);
+            auto preIn = preInQue_.AllocTensor<D_T>();
+            DoCopyInTile(outerGmOff + rOff, aLen, rLen, preIn);
+            preInQue_.EnQue(preIn);
+            auto deq = preInQue_.DeQue<D_T>();
+            CastSquareVf(deq, 1U);                             // VF: D_T→fp32 Cast + Square → tmpBuf[1]
+            preInQue_.FreeTensor(deq);
+            if (rLen < rUbFactor_) ClearChunkExtensionVf(1U, rLen);
+        }
+        MergeTmpBufVf();                                       // VF: tmpBuf[0] += tmpBuf[1]
+        ReduceRPattern();                                      // ReduceSum<AR/RA>: tmpBuf[0]→tmpBuf[1]，消解内层 R
+        DoCachingVf(GetCacheID(i));                            // VF: tmpBuf[1] → cacheBuf[GetCacheID(i)]，二分累加
+    }
+
+    // ── Phase B: 单块 reduce（剩余 R chunk 逐个处理）──
+    for (int64_t i = bisectionTail; i < bisectionPos; ++i) {
+        int64_t rChunk = 0, rLen = 0;
+        const int64_t rOff = UnravelOuterR(rStart + i, rChunk, rLen);
+        auto preIn = preInQue_.AllocTensor<D_T>();
+        DoCopyInTile(outerGmOff + rOff, aLen, rLen, preIn);
+        preInQue_.EnQue(preIn);
+        auto deq = preInQue_.DeQue<D_T>();
+        CastSquareVf(deq, 0U);
+        preInQue_.FreeTensor(deq);
+        if (rLen < rUbFactor_) ClearChunkExtensionVf(0U, rLen);
+        ReduceRPattern();
+        DoCachingVf(GetCacheID(i));
+    }
+    // 循环结束后 cache 树根 = 本核 R 段 [rStart,rEnd) 的 fp32 部分和
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase1OutputToWorkspace: 读 cache 树根 fp32 → MTE3 CopyOut 到 workspace
+//
+// workspace 布局: [rGroupCnt_, aTotal_]，fp32 dense，无 padding
+// wsOff = rChunkIdx * aTotal_ + wsColOff
+//   rChunkIdx: 本核所属 R 分组（workspace 行）
+//   wsColOff:  本核 A chunk 在输出空间中的线性列偏移（= ProcessGroup 中的 chunkOutOff）
+//
+// 源数据: cache 树根在 cacheBuf(VECCALC) 中，VF 已写完，MTE3 直接读，PipeV→MTE3 fence 保证可见
+// ────────────────────────────────────────────────────────────────────────────
+template <typename DType, bool isTailR>
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase1OutputToWorkspace(
+    int64_t wsColOff, int64_t aLen, int64_t rChunkIdx, int64_t rCount)
+{
+    // ── cache 树根地址 ──
+    // cache 树每层 levelStride 个 fp32，共 cacheCount 层，根在第 cacheCount-1 层
+    int64_t bisectionPos = static_cast<int64_t>(FindNearestPower2(static_cast<uint64_t>(rCount)));
+    int64_t cacheCount   = static_cast<int64_t>(CalLog2(static_cast<uint64_t>(bisectionPos))) + 1;
+    int64_t laneN        = aUbFactorAlign_ * innerAProdAlign_;    // 每层有效 + padding 的 A 元素总数
+    int64_t levelStride  = (laneN + kBlockF32 - 1) / kBlockF32 * kBlockF32;  // CeilAlign 到 32B
+    int64_t rootOff      = (cacheCount - 1) * levelStride;       // 根地址 = cacheBuf 基址 + rootOff
+
+    // PipeV → MTE3 fence: cache 树所有 VF 写 (DoCachingVf/ReduceRPattern 等) 对 MTE3 可见
+    event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+
+    auto cacheLocal = cacheBuf_.Get<float>();                    // LocalTensor<float>，引用 cacheBuf
+
+    // ── MTE3 CopyOut: cache 树根 → workspace ──
+    // 参数模式与 PostElewiseAndCopyOut 完全一致，仅 sizeof(D_T) → sizeof(float)
+    DataCopyExtParams ext;
+    if constexpr (isTailR) {
+        // tail-R: A bundle 在外层，无行尾 padding → 单 block 连续搬
+        ext.blockLen   = static_cast<uint32_t>(
+            aLen * innerAProd_ * static_cast<int64_t>(sizeof(float)));
+        ext.blockCount = 1;
+    } else {
+        // tail-A: A bundle 在内层（burst tail），可能有多根 A 轴
+        const int32_t lastA     = LastAAxis();
+        const int64_t lastASize = axisShape_[lastA];
+        if (aSplit_ == lastA) {
+            // 单 A 轴 → 单 block
+            ext.blockLen   = static_cast<uint32_t>(aLen * static_cast<int64_t>(sizeof(float)));
+            ext.blockCount = 1;
+        } else {
+            // 多 A 轴 bundle: 每 block = 最内 A 轴一行，blockCount = 总行数
+            ext.blockLen   = static_cast<uint32_t>(lastASize * static_cast<int64_t>(sizeof(float)));
+            ext.blockCount = static_cast<uint16_t>(aLen * innerAProd_ / lastASize);
+        }
+    }
+    ext.srcStride = 0;                                         // cache 树根 1D flat 连续，行间无 gap
+    ext.dstStride = 0;                                         // workspace dense 排布
+
+    // MTE3 UB→GM: cache 树根 fp32 → workspace[rChunkIdx][wsColOff]
+    int64_t wsOff = rChunkIdx * aTotal_ + wsColOff;
+    DataCopyPad(wsGm_[wsOff], cacheLocal[rootOff], ext);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase2Kernel: RA mini-kernel —— R 全载于 preInBuf，消解 rGroupCnt_ 维
+//
+// 每核处理 aUbFactorP2 宽的一段 A 列，消解全部 rGroupCnt_ 行。
+// 数据流（每个 aLoop）:
+//   workspace[0:rGroupCnt_-1][a_off:a_off+aLen-1]
+//     ──(MTE2 DataCopyPad)→ preInBuf [rGroupCnt_, a_len_ub]  fp32
+//     ──(ReduceSum<RA, srcInnerPad=true>)→ tmpBuf[0]          fp32, shape [a_len_ub]
+//     ──(VF Sqrt + Cast→D_T)→ outBuf                          D_T, shape [a_len]
+//     ──(MTE3 DataCopyPad)→ yGm_[a_off:a_off+aLen-1]          D_T
+// ────────────────────────────────────────────────────────────────────────────
+template <typename DType, bool isTailR>
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
+{
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+
+    // ── 1) kernel 侧算 aUbFactor_p2 ──
+    // preInBuf 复用 Phase1 开 DB 的那个物理槽（单路 preReduceUbSize_ 字节）
+    // R 全载: rUbFactor_p2 = rGroupCnt_
+    // aUbFactor_p2 = preInBuf 单路 fp32 容量 / rGroupCnt_，floor，再 FloorAlign/CeilAlign + 三上界
+    const int64_t preInElems = preReduceUbSize_ / static_cast<int64_t>(sizeof(float));
+    constexpr int64_t BS_FP32 = 32 / static_cast<int64_t>(sizeof(float));       // = 8
+
+    int64_t aUbFactorP2 = preInElems / rGroupCnt_;                              // floor
+    aUbFactorP2 = (aUbFactorP2 / BS_FP32) * BS_FP32;                            // FloorAlign burst 尾轴
+    {
+        // 三上界：outBuf 容量、tmpBuf 容量、aTotal
+        int64_t limit1 = postReduceUbSize_ / static_cast<int64_t>(sizeof(D_T));
+        aUbFactorP2 = (aUbFactorP2 < limit1) ? aUbFactorP2 : limit1;            // outBuf 容不下会越界
+        aUbFactorP2 = (aUbFactorP2 < tmpSlotElems_) ? aUbFactorP2 : tmpSlotElems_;  // tmpBuf slot 容不下会越界
+        aUbFactorP2 = (aUbFactorP2 < aTotal_)  ? aUbFactorP2 : aTotal_;         // 超过 aTotal 无意义
+    }
+    const int64_t aUbFactorAlignP2 = ((aUbFactorP2 + BS_FP32 - 1) / BS_FP32) * BS_FP32;  // CeilAlign
+
+    // ── 2) 大小核均衡（复用 normal §6.2 同款逻辑）──
+    // outerAProd_p2 = 1（workspace 仅 2 轴 RA，A 即唯一外层）
+    const int64_t aSplitChunkCntP2 = (aTotal_ + aUbFactorP2 - 1) / aUbFactorP2; // CeilDiv
+    const int64_t aLoopCntTotalP2  = aSplitChunkCntP2;
+
+    const int64_t aSmallCoreLoopCntP2 = aLoopCntTotalP2 / usedCoreNum_;          // floor
+    const int64_t aBigCoreCntP2       = aLoopCntTotalP2 % usedCoreNum_;          // 大核个数
+    const int64_t aBigCoreLoopCntP2   = aSmallCoreLoopCntP2 + (aBigCoreCntP2 > 0 ? 1 : 0);
+    const int64_t usedCoreNumP2       = (aSmallCoreLoopCntP2 > 0) ? usedCoreNum_ : aBigCoreCntP2;
+    if (blockIdx >= usedCoreNumP2) return;
+
+    // blockIdx → [aLoopStart, aLoopEnd)
+    int64_t aLoopStart, aLoopEnd;
+    if (blockIdx < aBigCoreCntP2) {
+        aLoopStart = blockIdx * aBigCoreLoopCntP2;
+        aLoopEnd   = aLoopStart + aBigCoreLoopCntP2;
+    } else {
+        aLoopStart = aBigCoreCntP2 * aBigCoreLoopCntP2
+                   + (blockIdx - aBigCoreCntP2) * aSmallCoreLoopCntP2;
+        aLoopEnd   = aLoopStart + aSmallCoreLoopCntP2;
+    }
+
+    // ── 3) aLoop 主循环 ──
+    for (int64_t aLoopIdx = aLoopStart; aLoopIdx < aLoopEnd; ++aLoopIdx) {
+        int64_t aSplitChunkIdx = aLoopIdx;                                       // outerAProd=1，直接映射
+        int64_t a_off = aSplitChunkIdx * aUbFactorP2;                            // workspace 列偏移（fp32 元素）
+        int64_t a_len = aUbFactorP2;
+        if (a_off + a_len > aTotal_) a_len = aTotal_ - a_off;                    // 尾 chunk 兜底
+        int64_t a_len_ub = ((a_len + BS_FP32 - 1) / BS_FP32) * BS_FP32;          // CeilAlign，preIn 行宽
+
+        // ── 3a) MTE2 CopyIn: workspace → preInBuf ──
+        // src: workspace[rGroupCnt_, aTotal_]，fp32
+        // dst: preInBuf [rGroupCnt_, aUbFactorAlignP2]，fp32，layout [R_bundle 外, A_bundle 内]
+        //      每行 a_len_ub 元素（a_len 有效 + rightPad 清零），行间 stride = aUbFactorAlignP2
+        auto preInLocal = preInQue_.AllocTensor<float>();
+        {
+            DataCopyExtParams ext;
+            // blockLen:    每行搬 a_len 个 fp32 有效值 (字节)
+            // blockCount: 搬 rGroupCnt_ 行（workspace 的 R 维）
+            ext.blockLen   = static_cast<uint32_t>(a_len * static_cast<int64_t>(sizeof(float)));
+            ext.blockCount = static_cast<uint16_t>(rGroupCnt_);
+            // srcStride: workspace 行间 stride - blockLen = 下一行首与当前行尾的字节 gap
+            //   workspace 每行 aTotal_ 个 fp32，gap = aTotal_*4 - a_len*4
+            ext.srcStride  = static_cast<uint32_t>(
+                aTotal_ * static_cast<int64_t>(sizeof(float)) - static_cast<int64_t>(ext.blockLen));
+            // dstStride: UB 行间 gap，单位 32B
+            //   每行占 a_len_ub(=a_len+rightPad) 个 fp32，gap = aUbFactorAlignP2 - a_len_ub
+            ext.dstStride  = static_cast<uint32_t>(
+                (aUbFactorAlignP2 - a_len_ub) * static_cast<int64_t>(sizeof(float)) / 32);
+
+            // isPad=true, leftPad=0, rightPad=a_len_ub-a_len, padValue=0.0f(sum identity)
+            DataCopyPadExtParams<float> padParams{true, 0,
+                static_cast<uint8_t>(a_len_ub - a_len), 0.0f};
+
+            DataCopyPad(preInLocal, wsGm_[a_off], ext, padParams);
+        }
+        preInQue_.EnQue(preInLocal);
+        auto preInDeq = preInQue_.DeQue<float>();
+
+        // ── 3b) ReduceSum<fp32, RA, srcInnerPad=true> ──
+        // Pattern RA: srcShape = {outerR, innerA} = {rGroupCnt_, a_len_ub}
+        //   沿 outer R 维 reduce，保留 inner A 维 → dst shape [a_len_ub]
+        // srcInnerPad=true: inner A 维有 right-padding (a_len_ub ≥ a_len)，
+        //   硬件按 sum identity(0) 处理 pad 段，不影响有效结果
+        // isReuseSource=true: 同 tmpBuf slot，复用 src 内存（dst 不可与 src 重叠）
+        {
+            auto tmpAll = tmpBuf_.Get<float>();
+            uint32_t srcShape[2] = {
+                static_cast<uint32_t>(rGroupCnt_), static_cast<uint32_t>(a_len_ub)};
+            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
+                tmpAll, preInDeq, srcShape, true);
+        }
+
+        // ── 3c) Post-elewise: Sqrt(fp32) + Cast→D_T → outBuf → MTE3 CopyOut → yGm ──
+        // 仅处理 a_len 个有效元素（跳过 UB 尾 padding a_len_ub - a_len）
+        {
+            auto tmpSrc = tmpBuf_.Get<float>();
+            auto outLocal = outQue_.AllocTensor<D_T>();
+            __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(tmpSrc.GetPhyAddr());
+            __ubuf__ D_T*   dstPtr = reinterpret_cast<__ubuf__ D_T*>(outLocal.GetPhyAddr());
+
+            const uint16_t repeatTime = static_cast<uint16_t>(
+                (static_cast<uint32_t>(a_len) + kRepF32U - 1) / kRepF32U);
+
+            __VEC_SCOPE__ {
+                AscendC::Reg::RegTensor<float> f32Reg;
+                AscendC::Reg::MaskReg mask;
+                uint32_t remaining = static_cast<uint32_t>(a_len);               // 只处理有效元素
+                for (uint16_t i = 0; i < repeatTime; ++i) {
+                    int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+                    mask = AscendC::Reg::UpdateMask<float>(remaining);
+
+                    AscendC::Reg::LoadAlign(f32Reg, srcPtr + off);               // VF: load fp32 from tmpBuf
+                    AscendC::Reg::Sqrt(f32Reg, f32Reg, mask);                    // VF: y = sqrt(x)
+
+                    if constexpr (kIsFp32) {
+                        AscendC::Reg::StoreAlign(dstPtr + off, f32Reg, mask);
+                    } else if constexpr (kIsB16) {
+                        AscendC::Reg::RegTensor<D_T> b16Reg;
+                        AscendC::Reg::Cast<D_T, float, kCastTraitFromFp32>(b16Reg, f32Reg, mask);
+                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
+                            dstPtr + off, b16Reg, mask);
+                    } else {  // int32
+                        AscendC::Reg::RegTensor<int32_t> iReg;
+                        AscendC::Reg::Cast<int32_t, float, kCastTraitFromFp32>(iReg, f32Reg, mask);
+                        AscendC::Reg::StoreAlign(dstPtr + off, iReg, mask);
+                    }
+                }
+            }
+            outQue_.EnQue(outLocal);
+
+            // MTE3 CopyOut: outBuf(D_T) → yGm_[a_off]，a_len 个 D_T 单 block
+            auto outDeq = outQue_.DeQue<D_T>();
+            DataCopyExtParams outParams;
+            outParams.blockLen   = static_cast<uint32_t>(a_len * static_cast<int64_t>(sizeof(D_T)));
+            outParams.blockCount = 1;
+            outParams.srcStride  = 0;
+            outParams.dstStride  = 0;
+            DataCopyPad(yGm_[a_off], outDeq, outParams);
+            outQue_.FreeTensor(outDeq);
+        }
+
+        preInQue_.FreeTensor(preInDeq);
+    }
 }
 
 } // namespace NsEuclideanNorm
