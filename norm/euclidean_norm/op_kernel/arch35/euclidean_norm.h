@@ -1176,6 +1176,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase1OutputToWorksp
         ext.blockLen   = static_cast<uint32_t>(
             aLen * innerAProd_ * static_cast<int64_t>(sizeof(float)));
         ext.blockCount = 1;
+        ext.srcStride = 0;
     } else {
         // tail-A: A bundle 在内层（burst tail），可能有多根 A 轴
         const int32_t lastA     = LastAAxis();
@@ -1184,14 +1185,19 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase1OutputToWorksp
             // 单 A 轴 → 单 block
             ext.blockLen   = static_cast<uint32_t>(aLen * static_cast<int64_t>(sizeof(float)));
             ext.blockCount = 1;
+            ext.srcStride = 0;
         } else {
             // 多 A 轴 bundle: 每 block = 最内 A 轴一行，blockCount = 总行数
             ext.blockLen   = static_cast<uint32_t>(lastASize * static_cast<int64_t>(sizeof(float)));
             ext.blockCount = static_cast<uint16_t>(aLen * innerAProd_ / lastASize);
+            // CopyIn 时 pad 的个数是按 DType 计算的。当前是float类型，pad 的个数不变，占用字节变多，所以 srcStride 可能为0，也可能为1
+            int64_t bsElem = kBlockBytes / static_cast<int64_t>(sizeof(DType));
+            int64_t lastASizeAlign = ((lastASize + bsElem - 1) / bsElem) * bsElem;
+            ext.srcStride = (lastASizeAlign - lastASize) * static_cast<int64_t>(sizeof(float)) / kBlockBytes;
         }
     }
-    ext.srcStride = 0;                                         // cache 树根 1D flat 连续，行间无 gap
-    ext.dstStride = 0;                                         // workspace dense 排布
+
+    ext.dstStride = 0; // workspace dense 排布
 
     // MTE3 UB→GM: cache 树根 fp32 → workspace[rChunkIdx][wsColOff]
     int64_t wsOff = rChunkIdx * aTotal_ + wsColOff;
@@ -1222,7 +1228,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
     constexpr int64_t BS_FP32 = 32 / static_cast<int64_t>(sizeof(float));       // = 8
 
     int64_t aUbFactorP2 = preInElems / rGroupCnt_;                              // floor
-    aUbFactorP2 = (aUbFactorP2 / BS_FP32) * BS_FP32;                            // FloorAlign burst 尾轴
+    if (aUbFactorP2 >= BS_FP32) {
+        aUbFactorP2 = (aUbFactorP2 / BS_FP32) * BS_FP32;                        // FloorAlign burst 尾轴
+    }
     {
         // 三上界：outBuf 容量、tmpBuf 容量、aTotal
         int64_t limit1 = postReduceUbSize_ / static_cast<int64_t>(sizeof(D_T));
@@ -1280,7 +1288,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
             // dstStride: UB 行间 gap，单位 32B
             //   每行占 a_len_ub(=a_len+rightPad) 个 fp32，gap = aUbFactorAlignP2 - a_len_ub
             ext.dstStride  = static_cast<uint32_t>(
-                (aUbFactorAlignP2 - a_len_ub) * static_cast<int64_t>(sizeof(float)) / 32);
+                (aUbFactorAlignP2 - a_len_ub) * static_cast<int64_t>(sizeof(float)) / kBlockBytes);
 
             // isPad=true, leftPad=0, rightPad=a_len_ub-a_len, padValue=0.0f(sum identity)
             DataCopyPadExtParams<float> padParams{true, 0,
