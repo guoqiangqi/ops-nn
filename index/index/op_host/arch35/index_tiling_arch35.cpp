@@ -166,7 +166,6 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
     OP_LOGD("IndexSimtTiling", "tiling for %s", op_type);
     isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
-
     if (isIndexPut_) {
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
