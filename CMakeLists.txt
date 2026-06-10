@@ -119,6 +119,7 @@ include(cmake/opbuild.cmake)
 add_cann_third_party(eigen)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
+include(cmake/third_party/openssl.cmake)
 include(version.cmake)
 
 if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
