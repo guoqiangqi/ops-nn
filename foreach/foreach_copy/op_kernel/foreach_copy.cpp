@@ -24,7 +24,7 @@ using namespace ForeachCast;
     op.Process()
 
 #define FOREACH_COPY_OP(T) \
-    do{
+    do{ \
         ForeachCopyND<T> op; \
         op.Init(x, y, userWS, &tilingData); \
         op.Process(); \
