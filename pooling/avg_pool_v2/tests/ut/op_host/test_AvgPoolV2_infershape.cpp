@@ -124,6 +124,26 @@ static AvgPoolV2ProtoTestParam general_cases_params[] = {
     {1, 128, 32}, {1, 128, 32, 32}, FORMAT_NHWC, FORMAT_NHWC,
     {1, 2, 2, 1}, {1, 1, 1, 1}, "SAME", {1, 1, 1, 1}, "NHWC", false, false, true, false
   },
+  { "AvgPoolV2_invalidStrideZero",
+    {1, 128, 32, 32}, {1, 128, 32, 32}, FORMAT_NCHW, FORMAT_NCHW,
+    {1, 1, 2, 2}, {1, 1, 0, 1}, "SAME", {1, 1, 1, 1}, "NCHW", false, false, true, false
+  },
+  { "AvgPoolV2_invalidDataFormat",
+    {1, 128, 32, 32}, {1, 128, 32, 32}, FORMAT_ND, FORMAT_NCHW,
+    {1, 1, 2, 2}, {1, 1, 1, 1}, "SAME", {1, 1, 1, 1}, "NCHW", false, false, true, false
+  },
+  { "AvgPoolV2_invalidPadsSize",
+    {1, 128, 32, 32}, {1, 128, 32, 32}, FORMAT_NCHW, FORMAT_NCHW,
+    {1, 1, 2, 2}, {1, 1, 1, 1}, "CALCULATED", {1, 1}, "NCHW", false, false, true, false
+  },
+  { "AvgPoolV2_invalidChannel",
+    {1, 0, 32, 32}, {1, 128, 32, 32}, FORMAT_NCHW, FORMAT_NCHW,
+    {1, 1, 2, 2}, {1, 1, 1, 1}, "SAME", {1, 1, 1, 1}, "NCHW", false, false, true, false
+  },
+  { "AvgPoolV2_invalidPadNeeded_CALCULATED",
+    {1, 128, 32, 32}, {1, 128, 1, 1}, FORMAT_NCHW, FORMAT_NCHW,
+    {1, 1, 2, 2}, {1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0}, "NCHW", false, false, true, false
+  },
 };
 
 INSTANTIATE_TEST_CASE_P(AvgPoolV2, AvgPoolV2RuntimeInferShape, testing::ValuesIn(general_cases_params));
