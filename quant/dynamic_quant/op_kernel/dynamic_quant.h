@@ -170,7 +170,7 @@ private:
             PipeBarrier<PIPE_V>();
             ReduceMaxInplace(temp, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
-            Div(temp, constScale, temp, MAX_VALUE_NUM);
+            Div(temp, constScale, temp, 1);
             event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(event_v_s);
             WaitFlag<HardEvent::V_S>(event_v_s);
@@ -246,22 +246,16 @@ private:
     {
         LocalTensor<yDtype> outLocal = outQueue.DeQue<yDtype>();
         LocalTensor<float> scaleLocal = scaleQueue.DeQue<float>();
-        LocalTensor<float> offsetLocal;
-        if (isAsymmetrical) {
-            offsetLocal = offsetQueue.DeQue<float>();
-        }
         DataCopyExtParams copyParams{(uint16_t)multiRow, (uint16_t)(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             copyParams.blockLen = copyParams.blockLen >> 1;
-            uint32_t index = loopCount * lenGMMultiRow;
-            DataCopyPad(outGm[index], outLocal, copyParams);
-        } else {
-            DataCopyPad(outGm[loopCount * lenGMMultiRow], outLocal, copyParams);
         }
+        DataCopyPad(outGm[loopCount * lenGMMultiRow], outLocal, copyParams);
 
         DataCopyParams copyParams1{1, (uint16_t)(multiRow * sizeof(float)), 0, 0};
         DataCopyPad(scaleGm[loopCount * multiRowNum], scaleLocal, copyParams1);
         if (isAsymmetrical) {
+            LocalTensor<float> offsetLocal = offsetQueue.DeQue<float>();
             DataCopyPad(offsetGm[loopCount * multiRowNum], offsetLocal, copyParams1);
             offsetQueue.FreeTensor(offsetLocal);
         }

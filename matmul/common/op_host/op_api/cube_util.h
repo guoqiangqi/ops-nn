@@ -7,8 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef MATMUL_COMMON_OP_API_CUBE_UTIL_H_
-#define MATMUL_COMMON_OP_API_CUBE_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def.h"
@@ -18,11 +17,17 @@
 namespace Ops {
 namespace NN {
 using namespace op;
+// 路由cubeMathType4到cubeMathType0, 供不支持cubeMathType4的场景使用
+int8_t routeCubeMathType4ToCubeMathType0DAV_2201(int8_t cubeMathType);
+
 // 校验针对cube tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
 // 校验针对mm算子 tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathType);
+
+// 校验针对addmm算子的输入shape检验其是否需要广播，是否可以广播需要预先校验
+bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self);
 
 // 校验针对Addmm算子的cubeMathType和平台是否符合预期
 bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
@@ -66,4 +71,3 @@ bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);
 } // namespace NN
 } // namespace Ops
 
-#endif

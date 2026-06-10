@@ -212,7 +212,7 @@ aclnnStatus aclnnQuantConvolution(
   <tr>
   <td>output（aclTensor*）</td>
   <td>输出</td>
-  <td>公式中的 out，表示卷积输出。</td>
+  <td>公式中的 output，表示卷积输出。</td>
   <td><ul><li>不支持空 Tensor 输出。</li><li>其 shape 满足卷积的推导规则。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
   <td>BFLOAT16、FLOAT16、FLOAT、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
@@ -336,7 +336,7 @@ aclnnStatus aclnnQuantConvolution(
     </colgroup>
    <thead>
     <tr>
-     <th><term>约束类型</term></th>
+     <th>约束类型</th>
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
    </tr>
    </thead>

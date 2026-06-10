@@ -77,14 +77,18 @@ struct TConv3DInputV2Tiling {
     uint32_t baseM = 1;
     uint32_t baseK = 1;
     uint32_t baseN = 1;
-    uint32_t stepM = 1;
-    uint32_t stepN = 1;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
     uint32_t singleIterateDk = 1;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
     uint64_t enRelu = 0;
+    uint64_t kSegment = 0;
+    uint64_t kSegmentTail = 0;
+    uint64_t kValueSegment = 0;
+    bool enableSplitK = false;
+    bool useUbAccumForSplitK = false;
+    int8_t offsetX = 0;
 };
 
 struct Conv3DBackpropInputV2Params {

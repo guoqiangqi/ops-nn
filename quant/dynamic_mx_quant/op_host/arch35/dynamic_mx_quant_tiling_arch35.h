@@ -16,7 +16,6 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_DYNAMIC_MX_QUANT_H
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_DYNAMIC_MX_QUANT_H
 #include <cstdint>
-#include <vector>
 #include <string>
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
@@ -25,7 +24,6 @@
 #include "util/math_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "../../op_kernel/arch35/dynamic_mx_quant_tilingdata.h"
-
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
@@ -41,7 +39,7 @@ struct DynamicMxQuantTilingParam {
     uint32_t vfLen{0};
     uint32_t workspaceSize{0};
     int64_t axis{0};
-    int64_t roundMode;
+    int64_t roundMode{0};
     int64_t dstType{0};
     int64_t blockSize{0};
     int64_t scaleAlg{0};
@@ -77,8 +75,17 @@ struct DynamicMxQuantTilingParam {
     int64_t totalBlockNum{0};
     int64_t blockNumPerTask{0};
     int64_t totalTaskNum{0};
-    int64_t rowPerHeadCore{0};
-    int64_t rowPerTailCore{0};
+    int64_t loopNumPerHeadCore{0};
+    int64_t loopNumPerTailCore{0};
+    int64_t calcMode{0};
+    int64_t ubRowLen{0};
+    int64_t ubRowLenTail{0};
+    int64_t ubRowCount{0};
+    int64_t ubRowCountTail{0};
+    uint32_t subNumForScale{0};
+    uint32_t subNumForFP16Scale{0};
+    int64_t blockCountPerBatch{0};
+    int64_t scaleRowCountPerBatch{0};
     bool needPadPostAxis{false};
     bool isOptimize{false};
     // tail axis tiling data
@@ -113,31 +120,30 @@ enum class RoundModeList
 class DynamicMxQuantOptimzieTiling {
 public:
     explicit DynamicMxQuantOptimzieTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam)
+        : context_(context), tilingParam_(tilingParam), tilingData{}
     {}
     ~DynamicMxQuantOptimzieTiling()
     {}
     ge::graphStatus DoTiling();
 
 private:
-    // Order: GetShapeAttrsInfo->GetPlatformInfo->
-    //        IsCapable->DoOpTiling->DoLibApiTiling->
-    //        GetWorkspaceSize->PostTiling->GetTilingKey
     ge::graphStatus SetTilingParam();
-    void SetTilingData();
+    ge::graphStatus SetCalcMode();
+    ge::graphStatus SetTilingData();
     void SetTilingKey();
     void PrintTilingData();
     void SplitCore();
+
 private:
     gert::TilingContext* context_ = nullptr;
-    DynamicMxQuant4OptimizeTilingData tilingData;
+    DynamicMxQuant4OptimizeTilingData tilingData{};
     DynamicMxQuantTilingParam tilingParam_;
 };
 
 class DynamicMxQuantTailAxisTiling {
 public:
-    explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context_, const DynamicMxQuantTilingParam& tilingParam_)
-        : context(context_), tilingParam(tilingParam_)
+    explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
+        : context_(context), tilingParam_(tilingParam), tilingData_{}
     {}
     ~DynamicMxQuantTailAxisTiling()
     {}
@@ -145,18 +151,17 @@ public:
 
 private:
     ge::graphStatus SetTilingParams();
-    void CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam, const ge::DataType& outputType);
-    void CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Shape& xShape);
-    void AutoTiling(DynamicMxQuantTilingParam& tilingParam);
-    std::set<int64_t> FindSplitCombo(int64_t usedCoreNum);
-    void SetTilingDataForTailAxis(DynamicMxQuantTailAxisTilingData& tilingData, const DynamicMxQuantTilingParam& tilingParam);
-    ge::graphStatus TailAxisSetTilingData(gert::TilingContext* context, DynamicMxQuantTailAxisTilingData& tilingData);
-    void PrintTilingDataForTailAxis(gert::TilingContext* context, const DynamicMxQuantTailAxisTilingData& tilingData);
+    void CalcTilingKeyForTail();
+    void CalcAxisSize(const gert::Shape& xShape);
+    ge::graphStatus AutoTiling();
+    std::set<int64_t> FindSplitCombo(int64_t usedCoreNum) const;
+    ge::graphStatus SetTilingDataForTailAxis();
+    void PrintTilingDataForTailAxis();
 
 private:
-    gert::TilingContext* context = nullptr;
-    DynamicMxQuantTailAxisTilingData tilingData;
-    DynamicMxQuantTilingParam tilingParam;
+    gert::TilingContext* context_ = nullptr;
+    DynamicMxQuantTailAxisTilingData tilingData_{};
+    DynamicMxQuantTilingParam tilingParam_;
 };
 
 } // namespace optiling

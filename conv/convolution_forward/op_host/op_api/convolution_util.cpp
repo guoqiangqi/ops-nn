@@ -61,6 +61,35 @@ std::map<op::DataType, uint32_t> gDataTypeSizeTab = {{op::DataType::DT_FLOAT16, 
                                                         {op::DataType::DT_UINT64, 8}, {op::DataType::DT_INT32, 4}};
 }  // namespace SplitWInfo
 
+namespace op {
+op::FVector<int64_t> ToFVector(const op::Shape& shapeT)
+{
+    op::FVector<int64_t> vShape;
+    if (shapeT.GetDimNum() != 0) {
+        size_t dimNum = shapeT.GetDimNum();
+        for (size_t idx = 0; idx < dimNum; idx++) {
+            int64_t tmpVal = shapeT.GetDim(idx);
+            vShape.push_back(tmpVal);
+        }
+    }
+    return vShape;
+}
+
+std::string FVectorToString(const op::FVector<int64_t>& vec)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < vec.size(); ++i) {
+        result += std::to_string(vec[i]);
+        if (i < vec.size() - 1) {
+            result += ", ";
+        }
+    }
+    result += "]";
+    return result;
+}
+}
+
+
 namespace ConvolutionUtil {
 
 void Conv2DSplitWInfo::InitConv2DSplitWInfo(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
@@ -224,7 +253,7 @@ bool Conv2DSplitWInfo::CheckLoadL1InSplitW(const aclTensor* bias, aclTensor* out
     return true;
 }
 
-aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue, aclOpExecutor* executor, bool isPad)
+aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor, bool isPad)
 {
     int64_t data[SplitWInfo::CONV3D_ATTR_NUM];
     uint64_t size = intArray->Size();
@@ -232,7 +261,7 @@ aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue,
     if (!isPad && (size != static_cast<uint64_t>(SplitWInfo::CONV3D_ATTR_NUM - 1))) {
         return nullptr;
     }
-    data[0] = expendValue;
+    data[0] = expandValue;
     data[1] = (*intArray)[0];
     if (isPad) {
         data[SplitWInfo::W_INDEX_ATTR_CONV3D] = (*intArray)[SplitWInfo::LEFT_INDEX_ATTR];
@@ -272,12 +301,12 @@ const aclTensor* View4DSwapHWForTensor(const aclTensor* input, aclOpExecutor* ex
 
 const aclTensor* View4dAs5dForInput(const aclTensor* input, aclOpExecutor* executor)
 {
-    // input NCHW->contigious->unsqueeze(2)->reformat NCDHW
-    // 非连续转连续contigious
+    // input NCHW->contiguous->unsqueeze(2)->reformat NCDHW
+    // 非连续转连续contiguous
     auto contiguousInput = l0op::Contiguous(input, executor);
     CHECK_RET(contiguousInput != nullptr, nullptr);
 
-    // unsqeeze(2)
+    // unsqueeze(2)
     const int64_t appendDim[] = {SplitWInfo::HI_INDEX};
     aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
     CHECK_RET(dim != nullptr, nullptr);
@@ -314,11 +343,11 @@ aclnnStatus ChangeConv2dInputToConv3d(const aclTensor* &input, const aclTensor* 
 
 const aclTensor* View5dAs4dForOutput(const aclTensor* input, aclOpExecutor* executor)
 {
-    // input NCDHW->contigious->squeeze(2)->reformat NCHW
-    // 非连续转连续contigious
+    // input NCDHW->contiguous->squeeze(2)->reformat NCHW
+    // 非连续转连续contiguous
     auto contiguousInput = l0op::Contiguous(input, executor);
     CHECK_RET(contiguousInput != nullptr, nullptr);
-    // sqeeze(2)
+    // squeeze(2)
     const int64_t appendDim[] = {SplitWInfo::HI_INDEX};
     aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
     CHECK_RET(dim != nullptr, nullptr);
@@ -411,7 +440,7 @@ bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* inp
     uint64_t weightL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, SplitWInfo::BLK_LEN);
     uint64_t inputL1Size = 0;
     uint64_t orgWo = (win + padLeft + padRight - (dilationW * (orgKw - 1) + 1)) / strideW + 1;
-    uint64_t hoAL1min = orgWo < m0 ? (m0 + orgWo - 1) / orgWo : 1;
+    uint64_t hoAL1min = orgWo < static_cast<uint64_t>(m0) ? (m0 + orgWo - 1) / orgWo : 1;
     uint64_t khDilated = (orgKh - 1) * dilationH + 1; 
     uint64_t hiAL1min = Conv2DInferHiL1(hoAL1min, khDilated, hin, strideH);
     uint64_t kAL1min = k0;
@@ -468,6 +497,16 @@ uint64_t ConvAlignB(uint64_t a, uint64_t b)
         return 0;
     }
     return ((a + b - 1) / b) * b;
+}
+
+std::string GeFormatToString(const ge::Format& geFormat)
+{
+    return op::ToString(geFormat).GetString();
+}
+
+std::string GeDtypeToString(const ge::DataType& geDtype)
+{
+    return op::ToString(geDtype).GetString();
 }
 
 } // namespace ConvolutionUtil

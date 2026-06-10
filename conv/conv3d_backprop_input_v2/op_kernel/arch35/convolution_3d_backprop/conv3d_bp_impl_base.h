@@ -46,17 +46,16 @@ public:
 
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, Init, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetWeight, Intf);
-#if (__NPU_ARCH__ == 5102)
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBias, Intf);
-#endif
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetScale, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetOutBackprop, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetKernelSplitParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShapeParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShape, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetStartIdx, Intf);
-    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetFullLoadFlag, Intf);
+    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBatchCoreIdx, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeB1Tensor, Intf);
+    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeBiasTensor, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, Iterate, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, IterateAll, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, IterateAllForKernelSplit, Intf);
@@ -84,13 +83,9 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
-        DEFINE_STUCT_FIELD(uint32_t, curStepM_);
-        DEFINE_STUCT_FIELD(uint32_t, curStepN_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
-        DEFINE_STUCT_FIELD(uint32_t, curNL0Idx_);
-        DEFINE_STUCT_FIELD(uint32_t, curNL1Idx_);
-        DEFINE_STUCT_FIELD(uint64_t, curML0Idx_);
-        DEFINE_STUCT_FIELD(uint64_t, curML1Idx_);
+        DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
+        DEFINE_STUCT_FIELD(uint64_t, curMIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDinIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDkIdx_);
         DEFINE_STUCT_FIELD(uint32_t, channelSize_);
@@ -115,13 +110,18 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, singleShapeCin_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeCout_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlargeCin1_);
-        DEFINE_STUCT_FIELD(uint32_t, curEnlargeCout1_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeDin_);
         DEFINE_STUCT_FIELD(uint32_t, curDinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curHoStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curCinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curCoutStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, hoExpand_);
+
+        DEFINE_STUCT_FIELD(bool, enableSplitK_);
+        DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
+        DEFINE_STUCT_FIELD(bool, isLastKSegment_);
+        DEFINE_STUCT_FIELD(uint32_t, realMSize_);
+
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkList_, SUB_KERNEL_NUM);
@@ -137,8 +137,8 @@ public:
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadLeftList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadRightList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadUpList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadDownList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_FIELD(uint64_t, curMStartIdx_);
+        DEFINE_STUCT_FIELD(uint32_t, curBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint32_t, groupIterIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlarge);
         DEFINE_STUCT_FIELD(bool, isA1FullLoadFlag_);
@@ -148,9 +148,9 @@ public:
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
-        DEFINE_STUCT_FIELD(bool, isLastDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
-        DEFINE_STUCT_FIELD(bool, enableFullLoad_);
+        DEFINE_STUCT_FIELD(bool, hasBias_);
+        DEFINE_STUCT_FIELD(bool, computeBiasOnce_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
@@ -213,11 +213,9 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, curStepKb_);
         DEFINE_STUCT_FIELD(uint32_t, kSCoutFullLoad_);
         DEFINE_STUCT_FIELD(uint32_t, kSUseWorkSpace_);
-        DEFINE_STUCT_FIELD(uint64_t, subKernelM_);
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
-        DEFINE_STUCT_FIELD(uint64_t, deqScalar_);
 #endif
     };
 };

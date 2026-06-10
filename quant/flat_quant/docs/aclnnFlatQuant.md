@@ -152,7 +152,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N, N]，N与x中N维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N, N]，其中N与x中N维一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -182,7 +182,7 @@ aclnnStatus aclnnFlatQuant(
       <td>quantScale（aclTensor*）</td>
       <td>输出</td>
       <td>输出的量化因子，对应公式中的quantScale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出类型为INT4或INT32时，shape为[K]，K与x中K维一致。</li><li>输出类型为FLOAT8_E8M0时，shape为[K,ceilDiv(M*N,64),2]</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>量化输出类型为INT4或INT32时，shape为[K],K与x中K维度一致，类型为FLOAT32。</li><li>量化输出类型为float4_e2m1时，shape为[K,ceildiv(M*N,64),2]，类型为Float_e8m0。</li></ul></td>
       <td>FLOAT32、 FLOAT_E8M0</td>
       <td>ND</td>
       <td>1或3</td>
@@ -253,7 +253,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP1的维度不为2，或者第一维度和第二维度与x的第二维度不一致。</td>
     </tr>
     <tr>
-      <td>kroneckerP2的维度不为2，或者第一维度和第二维度与x的第三维度不一致。</td>
+      <td>perToken场景下，kroneckerP2的维度不为2，或者第一维度和第二维度与x的第三维度不一致。</td>
     </tr>
     <tr>
       <td>int4或int32场景下quantScale的维度不为1，或者第一维度与x的第一维度不一致。</td>

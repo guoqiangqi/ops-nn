@@ -67,6 +67,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
         baseK = (ubCount - baseMN - biasCount) / NUM_FIVE / baseMN;
     } else { // (m, k) || (n, k)
         biasCount = args_.hasBias ? tmpMN : 0;
+        OP_CHECK_IF(tmpMN == 0, OP_LOGE(args_.opName, "tmpMN is 0"), return ge::GRAPH_FAILED);
         uint64_t tmpK = ubCount <= (tmpMN + biasCount) ? 0 : (ubCount - tmpMN - biasCount) / NUM_FIVE / tmpMN;
         baseK = std::max(ops::FloorAlign(tmpK, ALIGN_NUM), BASE_K);
         biasCount = args_.hasBias ? 1 : 0;
@@ -77,9 +78,9 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     // 每个核K方向尾次处理的个数
     uint64_t tailK = k % baseK;
     uint64_t loopK = ops::CeilDiv(k, baseK);
-    // 计算实际核数
     uint64_t tileNum = ops::CeilDiv(shapeMN, baseMN);
-    uint64_t useCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
+    // 计算实际核数
+    uint64_t usedCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
 
     runInfo_.mmToMulInfo.baseMN = baseMN;
     runInfo_.mmToMulInfo.tailMN = tailMN;
@@ -87,7 +88,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     runInfo_.mmToMulInfo.tailK = tailK;
     runInfo_.mmToMulInfo.loopK = loopK;
     runInfo_.mmToMulInfo.tileNum = tileNum;
-    runInfo_.usedCoreNum = useCoreNum;
+    runInfo_.usedCoreNum = usedCoreNum;
     runInfo_.mmToMulInfo.dataCopyMode = dataCopyMode;
     return ge::GRAPH_SUCCESS;
 }

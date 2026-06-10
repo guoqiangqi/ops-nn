@@ -12,14 +12,13 @@
  * \file qbmm_asw_block.h
  * \brief
  */
-#ifndef QBMM_ASW_BLOCK_H
-#define QBMM_ASW_BLOCK_H
+#pragma once
 
 #include "quant_batch_matmul_v3_tiling_data.h"
 #include "../quant_batch_matmul_v3_base.h"
 
 namespace QuantBatchMatmulV3 {
-constexpr uint64_t PER_BLOCK_SIZE= 128;
+constexpr uint64_t PER_BLOCK_SIZE = 128;
 struct ASWTilingParam {
     uint64_t singleCoreM;
     uint64_t singleCoreN;
@@ -242,6 +241,10 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams(uint64_t roundIdx)
                                     tilingData_->adaptiveSlidingWin.mTailTile;
         uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->adaptiveSlidingWin.nTailTile - 1) /
                                     tilingData_->adaptiveSlidingWin.nTailTile;
+#if (ORIG_DTYPE_X2 == DT_INT4)
+        // weight INT4时，N轴切分必须为偶数，向上对齐到2的倍数
+        singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, 2);
+#endif
         if constexpr (formatX2 !=  CubeFormat::ND) {
             if constexpr (bTrans) {
                 singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, CUBE_BLOCK);
@@ -280,8 +283,16 @@ __aicore__ inline void QuantBmmAswBlock::ResetAddressOffsets()
 template <bool bTrans, CubeFormat formatX2>
 __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4AL1FullLoad(uint64_t roundIdx)
 {
-    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1) ? tilingData_->matmulTiling.baseM : params_.mBaseTail;
-    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->matmulTiling.baseN : params_.nBaseTail;
+    params_.singleCoreM = tilingData_->matmulTiling.baseM;
+    if (params_.mIndex >= params_.mBaseNormCnt) {
+        params_.singleCoreM =
+            (params_.mIndex >= (params_.mCnt - 1UL)) ? params_.mBaseTailLast : params_.mBaseTailMain;
+    }
+    params_.singleCoreN = tilingData_->matmulTiling.baseN;
+    if (params_.nIndex >= params_.nBaseNormCnt) {
+        params_.singleCoreN =
+            (params_.nIndex >= (params_.nCnt - 1UL)) ? params_.nBaseTailLast : params_.nBaseTailMain;
+    }
     if (tilingData_->adaptiveSlidingWin.mTailTile == 1 && tilingData_->adaptiveSlidingWin.nTailTile == 1) {
         return;
     }
@@ -290,6 +301,10 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4AL1FullLoad(uint64_t 
         uint64_t singleCoreMSplit = tilingData_->matmulTiling.baseM;
         uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->adaptiveSlidingWin.nTailTile - 1) /
                                     tilingData_->adaptiveSlidingWin.nTailTile;
+#if (ORIG_DTYPE_X2 == DT_INT4)
+        // weight INT4时，N轴切分必须为偶数，向上对齐到2的倍数
+        singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, 2);
+#endif
         if constexpr (formatX2 !=  CubeFormat::ND) {
             if constexpr (bTrans) {
                 singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, CUBE_BLOCK);
@@ -331,6 +346,10 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4BL1FullLoad(uint64_t 
         // 有尾块
         uint64_t singleCoreMSplit = DequantBmm::CeilDiv(params_.singleCoreM, tilingData_->adaptiveSlidingWin.mTailTile);
         uint64_t singleCoreNSplit = tilingData_->matmulTiling.baseN;
+#if (ORIG_DTYPE_X2 == DT_INT4)
+        // weight INT4时，N轴切分必须为偶数，向上对齐到2的倍数
+        singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, 2);
+#endif
 
         // 防止weightNZ下，尾块切分不对齐
         if constexpr (formatX2 != CubeFormat::ND) {
@@ -518,5 +537,3 @@ __aicore__ inline void QuantBmmAswBlock::UpdatePerBlockMmParam()
     }
 }
 }  // namespace QuantBatchMatmulV3
-
-#endif  // QBMM_ASW_BLOCK_H

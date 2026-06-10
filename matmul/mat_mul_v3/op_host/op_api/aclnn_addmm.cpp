@@ -259,6 +259,7 @@ static const aclTensor* AddProcess(
 static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scalar, bool isMulsInplace, aclOpExecutor* executor){
     const aclTensor* mulsOut = nullptr;
     auto matContiguous = l0op::Contiguous(mat, executor);
+    CHECK_RET(matContiguous != nullptr, nullptr);
     if (fabs(scalar->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
         mulsOut = matContiguous;
     } else {
@@ -272,19 +273,19 @@ static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scala
 
 static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
 {
-    return MatmulCommonProcess (mat1, mat2, nullptr, out, cubeMathType, mmOpInfo, executor, false);
+    return MatmulCommonProcess(mat1, mat2, nullptr, out, cubeMathType, mmOpInfo, executor, false, true);
 }
 
 static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
 {
-    return MatmulCommonProcess (mat1, mat2, self, out, cubeMathType, mmOpInfo, executor, false);
+    return MatmulCommonProcess(mat1, mat2, self, out, cubeMathType, mmOpInfo, executor, false, true);
 }
 
 // ============================================================================
 
 static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, executor);
+    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, executor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
@@ -304,6 +305,7 @@ static const aclTensor* AddMatmulProcess(
     AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* uniqueExecutor)
 {
     auto selfContiguous = l0op::Contiguous(addmmTensor.self, uniqueExecutor);
+    CHECK_RET(selfContiguous != nullptr, nullptr);
     if (addmmTensor.self != nullptr && addmmTensor.self->GetDataType() == op::DataType::DT_BF16) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor);
     }
@@ -318,7 +320,7 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
-    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, uniqueExecutor);
+    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor, true);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     bool isInplace = false;
@@ -401,7 +403,7 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     if (!CheckWeightNzStorageShape(weightNzShape, mat2->GetStorageShape())) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+            "mat2's format only supports NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
         return false;
     }
 
@@ -500,8 +502,15 @@ public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType)) {
-            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
+        auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+        bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
+        bool enable16In32Out = NeedEnableFp32Output(
+            matA->GetDataType(), matB->GetDataType(), output->GetDataType(), cubeMathType);
+        bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(matA, matB, bias);
+        // A2/A3上对于 16in32out,且不需要broadcast场景 直接走gemmV3
+        if ((CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) ||
+            (enable16In32Out && !needBroadcast)) && isSupportNpuArch) {
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor, enable16In32Out);
             CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = outGemmV3;
             return ACLNN_SUCCESS;
@@ -512,12 +521,11 @@ public:
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 执行 Matmul: out2 = mat1 @ mat2
         // 为了提升addmm的精度，如果输入是fp16或者bf16时，输出需要是fp32类型
-        auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-        bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
         if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) || 
             (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
             (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportNpuArch) {
-            cubeMathType = USE_HIGH_PREC_MODE;
+            cubeMathType = USE_FP32_ADD;
+            OP_LOGD("AddmmMatmulGraph: cubeMathType now transfers to USE_FP32_ADD");
         }
         const aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -668,7 +676,9 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
     }
     // 以下全部是 alpha != 0 && beta != 0
 
-    if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
+    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) &&
+        !(self->GetDataType() == op::DataType::DT_BF16 && mat1->GetDataType() == op::DataType::DT_BF16 &&
+          mat2->GetDataType() == op::DataType::DT_BF16 && out->GetDataType() == op::DataType::DT_FLOAT)) {
         OP_LOGI("run in NeedToConvertBias branch");
         matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
@@ -703,6 +713,7 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
     auto ret = CheckInputParams(addmmTensor, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(Check16In32OutWithBiasValid(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(), self), ACLNN_ERR_PARAM_INVALID);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -761,6 +772,9 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
 
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
 
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
+
     auto ret = AddmmCheckWeightNzParam(addmmTensor, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -771,12 +785,21 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    bool enable16In32Out = NeedEnableFp32Output(
+        mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
+    bool addmmNeedBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
+
     const aclTensor* castOut = nullptr;
     if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
         castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
+    } else if (enable16In32Out && !addmmNeedBroadcast) {
+        OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
+        // 16in32out场景优先走gemmV3通路
+        castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, alpha, beta, uniqueExecutor.get(), enable16In32Out);
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
-        auto biasMmOut = ExecMmOpWithBias(mat1, mat2, self, cubeMathType, uniqueExecutor.get());
+        auto biasMmOut = ExecMmOpWithBias(
+            mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false, false);
         CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
     } else {

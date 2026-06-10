@@ -234,50 +234,50 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2KB)
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
     conv3dBT.numBlocksRes = ComputeNumBlocksViaEngine(conv3dBT);
 
-    conv3dBT.tilingData_.conv3dApiTiling.groups = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.orgCi = 3;
-    conv3dBT.tilingData_.conv3dApiTiling.orgDi = 26;
-    conv3dBT.tilingData_.conv3dApiTiling.orgHi = 134;
-    conv3dBT.tilingData_.conv3dApiTiling.orgWi = 134;
-    conv3dBT.tilingData_.conv3dApiTiling.orgDo = 20;
-    conv3dBT.tilingData_.conv3dApiTiling.orgCo = 20;
-    conv3dBT.tilingData_.conv3dApiTiling.orgHo = 128;
-    conv3dBT.tilingData_.conv3dApiTiling.orgWo = 128;
-    conv3dBT.tilingData_.conv3dApiTiling.kernelD = 7;
-    conv3dBT.tilingData_.conv3dApiTiling.kernelH = 7;
-    conv3dBT.tilingData_.conv3dApiTiling.kernelW = 7;
-    conv3dBT.tilingData_.conv3dApiTiling.singleCoreDo = 10;
-    conv3dBT.tilingData_.conv3dApiTiling.singleCoreCo = 64;
-    conv3dBT.tilingData_.conv3dApiTiling.singleCoreM = 16384;
-    conv3dBT.tilingData_.conv3dApiTiling.mL0 = 512;
-    conv3dBT.tilingData_.conv3dApiTiling.kL0 = 32;
-    conv3dBT.tilingData_.conv3dApiTiling.nL0 = 64;
-    conv3dBT.tilingData_.conv3dApiTiling.kAL1 = 1568;
-    conv3dBT.tilingData_.conv3dApiTiling.kBL1 = 1568;
-    conv3dBT.tilingData_.conv3dApiTiling.nBL1 = 64;
-    conv3dBT.tilingData_.conv3dApiTiling.mAL1 = 512;
-    conv3dBT.tilingData_.conv3dApiTiling.strideD = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.strideH = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.strideW = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.dilationD = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.dilationH = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.dilationW = 1;
-    conv3dBT.tilingData_.conv3dApiTiling.padHead = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.padTail = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.padTop = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.padBottom = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.padLeft = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.padRight = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.pBufferFlag = 11;
-    conv3dBT.tilingData_.conv3dApiTiling.iterateMNOrder = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.bl1FullLoad = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.al1FullLoad = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.bl1BypassFlag = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.biasFullLoadFlag = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.fixpParamsFullLoadFlag = 0;
-    conv3dBT.tilingData_.conv3dApiTiling.offsetx = 0;
+    conv3dBT.tilingData_.convApiTiling.groups = 1;
+    conv3dBT.tilingData_.convApiTiling.orgCi = 3;
+    conv3dBT.tilingData_.convApiTiling.orgDi = 26;
+    conv3dBT.tilingData_.convApiTiling.orgHi = 134;
+    conv3dBT.tilingData_.convApiTiling.orgWi = 134;
+    conv3dBT.tilingData_.convApiTiling.orgDo = 20;
+    conv3dBT.tilingData_.convApiTiling.orgCo = 20;
+    conv3dBT.tilingData_.convApiTiling.orgHo = 128;
+    conv3dBT.tilingData_.convApiTiling.orgWo = 128;
+    conv3dBT.tilingData_.convApiTiling.kernelD = 7;
+    conv3dBT.tilingData_.convApiTiling.kernelH = 7;
+    conv3dBT.tilingData_.convApiTiling.kernelW = 7;
+    conv3dBT.tilingData_.convApiTiling.singleCoreDo = 10;
+    conv3dBT.tilingData_.convApiTiling.singleCoreCo = 64;
+    conv3dBT.tilingData_.convApiTiling.singleCoreM = 16384;
+    conv3dBT.tilingData_.convApiTiling.mL0 = 512;
+    conv3dBT.tilingData_.convApiTiling.kL0 = 32;
+    conv3dBT.tilingData_.convApiTiling.nL0 = 64;
+    conv3dBT.tilingData_.convApiTiling.kAL1 = 1568;
+    conv3dBT.tilingData_.convApiTiling.kBL1 = 1568;
+    conv3dBT.tilingData_.convApiTiling.nBL1 = 64;
+    conv3dBT.tilingData_.convApiTiling.mAL1 = 512;
+    conv3dBT.tilingData_.convApiTiling.strideD = 1;
+    conv3dBT.tilingData_.convApiTiling.strideH = 1;
+    conv3dBT.tilingData_.convApiTiling.strideW = 1;
+    conv3dBT.tilingData_.convApiTiling.dilationD = 1;
+    conv3dBT.tilingData_.convApiTiling.dilationH = 1;
+    conv3dBT.tilingData_.convApiTiling.dilationW = 1;
+    conv3dBT.tilingData_.convApiTiling.padHead = 0;
+    conv3dBT.tilingData_.convApiTiling.padTail = 0;
+    conv3dBT.tilingData_.convApiTiling.padTop = 0;
+    conv3dBT.tilingData_.convApiTiling.padBottom = 0;
+    conv3dBT.tilingData_.convApiTiling.padLeft = 0;
+    conv3dBT.tilingData_.convApiTiling.padRight = 0;
+    conv3dBT.tilingData_.convApiTiling.pBufferFlag = 11;
+    conv3dBT.tilingData_.convApiTiling.iterateMNOrder = 0;
+    conv3dBT.tilingData_.convApiTiling.bl1FullLoad = 0;
+    conv3dBT.tilingData_.convApiTiling.al1FullLoad = 0;
+    conv3dBT.tilingData_.convApiTiling.bl1BypassFlag = 0;
+    conv3dBT.tilingData_.convApiTiling.biasFullLoadFlag = 0;
+    conv3dBT.tilingData_.convApiTiling.fixpParamsFullLoadFlag = 0;
+    conv3dBT.tilingData_.convApiTiling.offsetx = 0;
     conv3dBT.SetAdditionalTilingInfo();
-    ASSERT_EQ(conv3dBT.tilingData_.conv3dApiTiling.groupOpt, conv3dBT.attrInfo_.groupOpt);
+    ASSERT_EQ(conv3dBT.tilingData_.convApiTiling.groupOpt, conv3dBT.attrInfo_.groupOpt);
 }
 
 
@@ -545,7 +545,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
     engine.numBlocksRes_.nDim = 1;
     engine.numBlocksRes_.doDim = 1;
     engine.numBlocksRes_.groupDim = 1;
-    engine.SetSingleOutputShapeByMode();
+    engine.SetSingleOutputShapeByMode(engine.numBlocksRes_);
     EXPECT_EQ(engine.conv3dApiTiling_.shapeInfo.singleCo, static_cast<int64_t>(shapeInfo.cOut));
     EXPECT_EQ(engine.conv3dApiTiling_.shapeInfo.singleDo, static_cast<int64_t>(shapeInfo.dOut));
     uint64_t expectedSingleM = optiling::Conv3dOpsTiling::CeilDiv(
@@ -569,7 +569,6 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2CheckPointWiseSuccess)
     gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    conv3dBT.isPointWise = true;
     conv3dBT.shapeInfo_.kh = 1;
     conv3dBT.shapeInfo_.kw = 1;
     conv3dBT.shapeInfo_.kd = 1;
@@ -1331,7 +1330,8 @@ static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::C
     engine.attrInfo_.groups = static_cast<int64_t>(base.attrInfo_.groups);
     engine.attrInfo_.groupOpt = static_cast<int64_t>(base.attrInfo_.groupOpt);
     engine.outputOrder_ = base.outputOrder_;
-    engine.isPointWise = base.isPointWise;
+    engine.outputBatch_ = static_cast<int64_t>(base.shapeInfo_.batch);
+    engine.outputCOut_ = static_cast<int64_t>(base.shapeInfo_.cOut);
 
     // Default dtype/format for tests (align with BF16 NCDHW setup)
     engine.descInfo_.fMapDtype = Conv3dApiTiling::ConvDtype::BF16;
@@ -1340,6 +1340,8 @@ static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::C
     engine.descInfo_.fMapFormat = Conv3dApiTiling::ConvFormat::NCDHW;
     engine.descInfo_.weightFormat = Conv3dApiTiling::ConvFormat::NCDHW;
     engine.descInfo_.outFormat = Conv3dApiTiling::ConvFormat::NCDHW;
+    engine.kernelPointWise_ = engine.shapeInfo_.kd == 1 && engine.shapeInfo_.kh == 1 && engine.shapeInfo_.kw == 1;
+    engine.UpdatePointWiseMode();
     return engine;
 }
 
@@ -1351,9 +1353,7 @@ static optiling::Conv3dOpsTiling::NumBlocksRes ComputeNumBlocksViaEngine(
     engine.GetNumBlocksInit();
     engine.CoreNumBlocksDecision();
 
-    optiling::Conv3dOpsTiling::NumBlocksRes res;
-    engine.GetNumBlocksDetail(res.batchDim, res.mDim, res.nDim, res.doDim, res.groupDim);
-    return res;
+    return engine.numBlocksResOpt_;
 }
 
 // ============================================================================

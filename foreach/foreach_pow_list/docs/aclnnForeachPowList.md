@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表的每个张量进行x2次方运算。
+- 接口功能：对输入张量列表的每个张量进行幂运算（底数为x1，指数为x2）。
 - 计算公式：
   
   $$
@@ -383,7 +383,7 @@ int main() {
     LOG_PRINT("out2 result[%ld] is: %f\n", i, out2Data[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput1);
   aclDestroyTensorList(tensorListInput2);
   aclDestroyTensorList(tensorListOutput);

@@ -51,11 +51,11 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
+        opInitOutput.Process(y);
         opInitOutput.Destroy();
     }
 
-    if ASCEND_IS_AIV {
+    if ASCEND_IS_AIV_SCALAR {
         if (tilingData.conv3DDxTiling.enableVecTrans) {
             // VecTranspose
             DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER> opVecTranspose;
@@ -64,6 +64,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
             opVecTranspose.Destroy();
         }
     }
+
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         CONV3D_DX_INPUT_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,

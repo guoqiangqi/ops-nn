@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QBMM_CUBE_ON_THE_FLY_H
-#define QBMM_CUBE_ON_THE_FLY_H
+#pragma once
 
 #include "../quant_batch_matmul_v3_base.h"
 #include "qbmm_api_utils.h"
@@ -256,7 +255,7 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeBasic
         block_.UpdateBasicIndex(roundIndex);
         // 1. Set single core param
         block_.template UpdateBlockParams<bTrans, formatX2>(roundIndex);
-        if (block_.params_.singleCoreM <= 0 || block_.params_.singleCoreN <= 0) {
+        if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
             continue;
         }
         mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
@@ -304,4 +303,4 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetMMParaAnd
     mm_.GetTensorC(cGlobal_[block_.offset_.offsetC]);
 }
 }
-#endif // QBMM_CUBE_ON_THE_FLY_H
+

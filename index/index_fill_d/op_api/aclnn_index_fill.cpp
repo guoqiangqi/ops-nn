@@ -96,7 +96,7 @@ static bool CheckShape(
 static bool CheckIndexDtypeValid(const aclTensor* index)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || socVersion == SocVersion::ASCEND950) {
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return false);
     }
     return true;
@@ -108,7 +108,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_910B_SUPPORT_LIST, return false);
-    } else if (socVersion == SocVersion::ASCEND950) {
+    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_950_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, NULL_SUPPORT_LIST, return false);
@@ -135,7 +135,7 @@ static aclnnStatus CheckParams(
 static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         // 950芯片不需要做转置操作
         return false;
     }
@@ -179,7 +179,7 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if(self->IsEmpty() || index->IsEmpty()){
+    if(self->IsEmpty()){
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -192,13 +192,6 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    // 算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
-    if (self->IsEmpty()) {
-        // 根据实际支持情况补充
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
     // 固定写法，将输入转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

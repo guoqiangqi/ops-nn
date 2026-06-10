@@ -9,12 +9,12 @@
 # ============================================================================
 
 set -e
-RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph")
+RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62cm12a")
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62")
 declare -A SOC_TO_ARCH
 SOC_TO_ARCH=(["ascend310b"]="3002" ["ascend310p"]="2002" ["ascend910_93"]="2201" ["ascend910b"]="2201"
-            ["ascend950"]="3510" ["ascend910"]="1001" ["mc62cm12a"]="5102")
+            ["ascend950"]="3510" ["ascend350"]="3510" ["ascend910"]="1001" ["mc62"]="5102")
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -26,8 +26,8 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
-  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn"
+  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch="
 )
 
 source "./install_deps.sh"
@@ -138,7 +138,7 @@ export EAGER_LIBRARY_OPP_PATH="${ASCEND_OPP_PATH}/lib64"
 export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
 export GRAPH_LIBRARY_STUB_PATH="${ASCEND_HOME_PATH}/lib64/stub"
 export GRAPH_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
-CANN_3RD_LIB_PATH="${BUILD_PATH}/third_party"
+CANN_3RD_LIB_PATH="${BASE_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
@@ -160,6 +160,7 @@ usage() {
         echo "    --experimental         Build experimental version"
         echo "    --cann_3rd_lib_path=<PATH>"
         echo "                           Set ascend third_party package install path, default ./third_party"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
@@ -183,6 +184,7 @@ usage() {
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
@@ -205,6 +207,7 @@ usage() {
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo $dotted_line
         echo "Examples:"
@@ -256,11 +259,24 @@ usage() {
         echo "    --onnxplugin           Build onnxplugin library"
         echo "    -j[n]                  Compile thread nums, default is 8, eg: -j8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3], eg:-O3"
-        echo "    --debug                Build with debug mode"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --onnxplugin -j16 -O3"
-        echo "    bash build.sh --onnxplugin --debug"
+        echo "    bash build.sh --onnxplugin --build-type=Debug"
+        return
+        ;;
+      tfplugin)
+        echo "TFPlugin Build Options:"
+        echo $dotted_line
+        echo "    --tfplugin             Build tfplugin library"
+        echo "    -j[n]                  Compile thread nums, default is 8, eg: -j8"
+        echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3], eg:-O3"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
+        echo $dotted_line
+        echo "Examples:"
+        echo "    bash build.sh --tfplugin -j16 -O3"
+        echo "    bash build.sh --tfplugin --build-type=Debug"
         return
         ;;
       opgraph)
@@ -269,11 +285,11 @@ usage() {
         echo "    --opgraph              Build opgraph library"
         echo "    -j[n]                  Compile thread nums, default is 8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
-        echo "    --debug                Build with debug mode"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opgraph -j16 -O3"
-        echo "    bash build.sh --opgraph --debug"
+        echo "    bash build.sh --opgraph --build-type=Debug"
         return
         ;;
       opapi)
@@ -351,9 +367,11 @@ usage() {
   echo "    --asan enable asan on the host side"
   echo ""
   echo "    --ops Compile specified operator, use snake name, like: --ops=add,add_lora, use ',' to separate different operator"
-  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b"
+  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b,ascend910_93,ascend950 use ',' to separate different SoC"
+ 	echo "    --soc supported parameters must only in [ascend910b ascend910_93 ascend950 ascend310p kirinx90 kirin9030 mc62], A3(--soc=ascedn910_93)"
   echo "    --vendor_name Specify the custom operator pkg vendor name, like: --vendor_name=customize, default to customize-nn"
-  echo "    --onnxplugin build op_nn_onnx_plugin.so"
+  echo "    --tfplugin build optf_plugin_nn.so"
+  echo "    --onnxplugin build oponnx_plugin_nn.so"
   echo "    --opapi build opapi_nn.so"
   echo "    --opgraph build opgraph_nn.so"
   echo "    --ophost build ophost_nn.so"
@@ -366,6 +384,7 @@ usage() {
   echo "    --run_example Compile and execute the example. use --run_example --help for more detail"
   echo "    --genop Create the initial directory for op, like: --genop=op_class/op_name"
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
+  echo "    --mssanitizer Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
@@ -387,7 +406,7 @@ check_help_combinations() {
   for arg in "${args[@]}"; do
     case "$arg" in
       -u) has_u=true ;;
-      --ophost | --opapi | --onnxplugin | --opgraph)
+      --ophost | --opapi | --onnxplugin | --tfplugin | --opgraph)
         has_test_command=true
         has_build_command=true
         ;;
@@ -507,7 +526,7 @@ set_create_libs() {
     return
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" && "$ENABLE_CUSTOM" != "TRUE" ]]; then
-    BUILD_LIBS=("ophost_${REPOSITORY_NAME}" "opapi_${REPOSITORY_NAME}" "op_${REPOSITORY_NAME}_onnx_plugin" "opgraph_${REPOSITORY_NAME}")
+    BUILD_LIBS=("ophost_${REPOSITORY_NAME}" "opapi_${REPOSITORY_NAME}" "oponnx_plugin_${REPOSITORY_NAME}" "optf_plugin_${REPOSITORY_NAME}" "opgraph_${REPOSITORY_NAME}")
     ENABLE_CREATE_LIB=TRUE
   else
     if [[ "$OP_HOST" == "TRUE" ]]; then
@@ -519,7 +538,11 @@ set_create_libs() {
       ENABLE_CREATE_LIB=TRUE
     fi
     if [[ "$ONNX_PLUGIN" == "TRUE" ]]; then
-      BUILD_LIBS+=("op_${REPOSITORY_NAME}_onnx_plugin")
+      BUILD_LIBS+=("oponnx_plugin_${REPOSITORY_NAME}")
+      ENABLE_CREATE_LIB=TRUE
+    fi
+    if [[ "$TF_PLUGIN" == "TRUE" ]]; then
+      BUILD_LIBS+=("optf_plugin_${REPOSITORY_NAME}")
       ENABLE_CREATE_LIB=TRUE
     fi
     if [[ "$OP_GRAPH" == "TRUE" ]]; then
@@ -595,7 +618,16 @@ make_clean() {
 make_clean_all() {
   clean_build
   clean_build_out
+  clean_third_party
   print_success "make clean all success!"
+}
+
+clean_third_party() {
+  THIRD_PARTY_PATH=${BASE_PATH}/third_party
+  if [ -d "${THIRD_PARTY_PATH}" ]; then
+    rm -rf ${THIRD_PARTY_PATH}/abseil-cpp
+    rm -rf ${THIRD_PARTY_PATH}/ascend_protobuf
+  fi
 }
 
 checkopts() {
@@ -638,6 +670,7 @@ checkopts() {
   OP_HOST_UT=FALSE
   OP_GRAPH_UT=FALSE
   ONNX_PLUGIN=FALSE
+  TF_PLUGIN=FALSE
   OP_KERNEL_UT=FALSE
   OP_KERNEL_AICPU_UT=FALSE
   OP_API=FALSE
@@ -648,6 +681,7 @@ checkopts() {
   ENABLE_CREATE_LIB=FALSE
   ENABLE_RUN_EXAMPLE=FALSE
   ENABLE_SIMULATOR=FALSE
+  ENABLE_RULE_LAUNCH=""
   BISHENG_FLAGS=""
   BUILD_LIBS=()
   UT_TARGES=()
@@ -698,6 +732,7 @@ checkopts() {
           --opgraph) SHOW_HELP="opgraph" ;;
           --opapi) SHOW_HELP="opapi" ;;
           --onnxplugin) SHOW_HELP="onnxplugin" ;;
+          --tfplugin) SHOW_HELP="tfplugin" ;;
           --run_example) SHOW_HELP="run_example" ;;
           --genop) SHOW_HELP="genop" ;;
           --genop_aicpu) SHOW_HELP="genop_aicpu" ;;
@@ -774,7 +809,6 @@ checkopts() {
           ;;
         soc=*)
           COMPUTE_UNIT=${OPTARG#*=}
-          COMPUTE_UNIT=$(echo "$COMPUTE_UNIT" | sed 's/ascend950/ascend950/g')
           ;;
         vendor_name=*)
           VENDOR_NAME=${OPTARG#*=}
@@ -791,7 +825,7 @@ checkopts() {
           MODULE_EXT=${OPTARG#*=}
           ;;
         noaclnn) NO_ACLNN=TRUE ;;
-        mssanitizer) ENABLE_MSSANITIZER=FALSE ;;
+        mssanitizer) ENABLE_MSSANITIZER=TRUE ;;
         oom) ENABLE_OOM=TRUE ;;
         dump_cce) ENABLE_DUMP_CCE=TRUE ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
@@ -830,6 +864,9 @@ checkopts() {
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
+        rule_launch=*)
+          ENABLE_RULE_LAUNCH=${OPTARG#*=}
+          ;;
         bisheng_flags=*)
           BISHENG_FLAGS=${OPTARG#*=}
           ;;
@@ -856,6 +893,8 @@ checkopts() {
             OP_KERNEL_AICPU=TRUE
           elif [[ "$OPTARG" == "onnxplugin" ]]; then
             ONNX_PLUGIN=TRUE
+          elif [[ "$OPTARG" == "tfplugin" ]]; then
+            TF_PLUGIN=TRUE
           else
             usage
             exit 1
@@ -870,7 +909,8 @@ checkopts() {
     esac
   done
 
-  if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_GRAPH" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
+  if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$OP_KERNEL_AICPU" != "TRUE" && "$ENABLE_TEST" == "TRUE" &&
+        "$OP_HOST" == "FALSE" && "$OP_GRAPH" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
     OP_HOST=TRUE
     OP_GRAPH=TRUE
     OP_API=TRUE
@@ -949,6 +989,9 @@ assemble_cmake_args() {
   if [[ "$NO_AICPU" == "TRUE" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DNO_AICPU=TRUE"
   fi
+  if [[ "x$ENABLE_RULE_LAUNCH" != "x" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DRULE_LAUNCH=${ENABLE_RULE_LAUNCH}"
+  fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=${ENABLE_BINARY}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=${ENABLE_PACKAGE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL}"
@@ -1002,9 +1045,13 @@ cmake_init() {
     mkdir -p "${BUILD_PATH}"
   fi
 
+  if [ ! -d "${BUILD_OUT_PATH}" ]; then
+    mkdir -p "${BUILD_OUT_PATH}"
+  fi
+
   [ -f "${BUILD_PATH}/CMakeCache.txt" ] && rm -f ${BUILD_PATH}/CMakeCache.txt
 
-  cd "${BUILD_PATH}" && cmake -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DPREPROCESS_ONLY=ON ..
+  cd "${BUILD_PATH}" && cmake -DENABLE_ASAN=${ENABLE_ASAN} -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DPREPROCESS_ONLY=ON ..
 }
 
 clean_build() {
@@ -1079,7 +1126,7 @@ build_lib() {
   echo "Start to build libs ${BUILD_LIBS[@]}"
 
   git submodule init && git submodule update
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -UENABLE_STATIC .. &>/dev/null
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -UENABLE_STATIC .. >/dev/null
   local all_targets=$(cmake --build . --target help)
   for lib in "${BUILD_LIBS[@]}"; do
     if grep -wq "$lib" <<< "${all_targets}"; then
@@ -1122,7 +1169,7 @@ build_binary() {
   echo "arch=$(arch)" >> ${BUILD_PATH}/opp/scene.info
   echo "--------------- build tiling end ---------------"
 
-  cd "${BUILD_PATH}" && cmake .. ${CMAKE_ARGS} &>/dev/null
+  cd "${BUILD_PATH}" && cmake .. ${CMAKE_ARGS} >/dev/null
 
   echo "--------------- prepare build start ---------------"
   local all_targets=$(cmake --build . --target help)
@@ -1154,7 +1201,7 @@ build_binary() {
     [[ -f "$OPC_CMD_FILE" ]] && opc_list_num=$(wc -l < "$OPC_CMD_FILE") || opc_list_num=0
     CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
   done
-  cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS} &>/dev/null
+  cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS} >/dev/null
 
   if grep -wq "binary" <<< "${all_targets}"; then
     cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM
@@ -1180,7 +1227,7 @@ build_pkg() {
       if [ $? -ne 0 ]; then exit 1; fi
     fi
   fi
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. &>/dev/null
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. >/dev/null
 
   if echo "${all_targets}" | grep -wq "build_es_nn"; then
  	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM
@@ -1194,25 +1241,8 @@ build_pkg() {
 parse_op_dependencies() {
   echo $dotted_line
   echo "Start to parse op dependencies for ${COMPILED_OPS}"
-
   cd "${BUILD_PATH}"
-  PE_OPS=""
-  for category_dir in "${BASE_PATH}/experimental"/*/; do
-    for op_dir in "$category_dir"*/; do
-      if [ -n "$op_dir/CMakeLists.txt" ]; then
-        if grep -qE "^\s*add_sources\s*\(" "$op_dir/CMakeLists.txt" 2>/dev/null; then
-          category_name=$(basename "$category_dir")
-          op_name=$(basename "$op_dir")
-          if [ -n "$PE_OPS" ]; then
-            PE_OPS="$PE_OPS;$category_name,$op_name"
-          else
-            PE_OPS="$category_name,$op_name"
-          fi
-        fi
-      fi
-    done
-  done
-  python3 ${BASE_PATH}/scripts/util/dependency_parser.py --ops ${COMPILED_OPS} -p ${BUILD_PATH} --peo ${PE_OPS}
+  python3 ${BASE_PATH}/scripts/util/dependency_parser.py --ops ${COMPILED_OPS} -p ${BUILD_PATH}
   echo "End to parse op dependencies"
   echo $dotted_line
 }
@@ -1250,7 +1280,7 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   # 删除ai_core下的json文件，强制UT执行时重新生成json文件，避免多次执行之间的干扰
-  cd "${BUILD_PATH}"  && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. &>/dev/null
+  cd "${BUILD_PATH}"  && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. >/dev/null
   local enable_cov=FALSE
   if [[ "$CI_MODE" == "TRUE" ]]; then
     # ci 模式
@@ -1328,13 +1358,24 @@ build_single_example() {
       if [[ "${VENDOR_NAME}" == "" ]]; then
         VENDOR_NAME="custom"
       fi
-      export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
-      export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
-      export LD_LIBRARY_PATH=${CUST_LIBRARY_PATH}:${LD_LIBRARY_PATH}
-      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+      if [[ -n "${ASCEND_CUSTOM_OPP_PATH}" ]]; then
+        IFS=':' read -ra PATH_ARRAY <<< "${ASCEND_CUSTOM_OPP_PATH}"
+        for path in "${PATH_ARRAY[@]}"; do
+          cust_include_flags="${cust_include_flags} -I ${path}/op_api/include"
+          cust_library_flags="${cust_library_flags} -L ${path}/op_api/lib"
+          cust_rpath_flags="${cust_rpath_flags}:${path}/op_api/lib"
+        done
+        cust_rpath_flags="${cust_rpath_flags#:}"
       else
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        cust_include_flags="-I ${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include"
+        cust_library_flags="-L ${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"
+        cust_rpath_flags="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"
+      fi
+      export LD_LIBRARY_PATH=${cust_rpath_flags}:${LD_LIBRARY_PATH}
+      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
+        g++ ${file} ${cust_include_flags} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop ${cust_library_flags} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${cust_rpath_flags}
+      else
+        g++ ${file} ${cust_include_flags} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop ${cust_library_flags} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${cust_rpath_flags}
       fi
     elif [[ "${PKG_MODE}" == "" ]]; then
       if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ] || [ -f ${EAGER_LIBRARY_OPP_PATH}/libascendcl.so]; then
@@ -1351,7 +1392,13 @@ build_single_example() {
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
                 -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
   fi
-  ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
+  ${BUILD_PATH}/"${pattern}${example}" | tail -n 10
+  status=${PIPESTATUS[0]}
+  if [[ $status -eq 0 ]]; then
+    success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
+  else
+    return $status
+  fi
 }
 
 build_example() {
@@ -1384,7 +1431,7 @@ build_example() {
     files=()
     echo "INFO: not find ${OP_NAME} A2/A3 examples."
   }
-  if [[ "$COMPUTE_UNIT" == "ascend950" ]]; then
+  if [[ "$COMPUTE_UNIT" == "ascend950" || "$COMPUTE_UNIT" == "ascend350" ]]; then
     files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental"))
   fi
   if [[ "$COMPUTE_UNIT" == "ascend310p" ]]; then
@@ -1538,6 +1585,43 @@ package_static() {
     fi
 }
 
+build_pytorch_extension() {
+  PE_OPS=""
+  for category_dir in "${BASE_PATH}/experimental"/*/; do
+    for op_dir in "$category_dir"*/; do
+      if [ -f "$op_dir/CMakeLists.txt" ]; then
+        if grep -qE "^\s*add_sources\s*\(" "$op_dir/CMakeLists.txt" 2>/dev/null; then
+          category_name=$(basename "$category_dir")
+          op_name=$(basename "$op_dir")
+          if [ -n "$PE_OPS" ]; then
+            PE_OPS="$PE_OPS;$op_name"
+          else
+            PE_OPS="$op_name"
+          fi
+        fi
+      fi
+    done
+  done
+
+  if [[ -z "$PE_OPS" ]]; then
+    return 0
+  fi
+  ENABLE_BUILD_PE=FALSE
+  if [[ -n "$COMPILED_OPS" ]]; then
+    for op in ${COMPILED_OPS//;/ }; do
+      if [[ ";$PE_OPS;" == *";$op;"* ]]; then
+        ENABLE_BUILD_PE=TRUE
+        break
+      fi
+    done
+  else
+    ENABLE_BUILD_PE=TRUE
+  fi
+  if [[ "$ENABLE_BUILD_PE" == "TRUE" ]]; then
+    bash "${BASE_PATH}/scripts/torch_extension/build_torch_extension.sh" --ops=$COMPILED_OPS -j$THREAD_NUM --soc=$COMPUTE_UNIT
+  fi
+}
+
 
 main() {
   checkopts "$@"
@@ -1566,7 +1650,7 @@ main() {
   fi
 
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -DENABLE_GEN_ACLNN=ON -DPREPROCESS_ONLY=OFF ..
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -DENABLE_GEN_ACLNN=OFF -DPREPROCESS_ONLY=OFF .. &>/dev/null
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -DENABLE_GEN_ACLNN=OFF -DPREPROCESS_ONLY=OFF .. >/dev/null
 
   if [[ "$ENABLE_TEST" == "TRUE" ]]; then
     build_ut
@@ -1588,10 +1672,10 @@ main() {
       package_static
     fi
     if [[ "$ENABLE_TORCH_EXTENSION" == "TRUE" ]]; then
-      bash "${BASE_PATH}/scripts/torch_extension/build_experimental.sh" --ops=$COMPILED_OPS -j$THREAD_NUM --soc=$COMPUTE_UNIT
+      build_pytorch_extension
     fi
   fi
 }
 
 set -o pipefail
-main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
+main "$@" |while IFS= read -r line; do echo "$(date '+[%Y-%m-%d %H:%M:%S]') $line";done

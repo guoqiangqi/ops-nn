@@ -36,15 +36,20 @@ using namespace conv_tiling_utils;
 
 namespace {
 struct TilingParam {
-    // api tilingdata
     uint64_t orgHi;
     uint64_t orgWi;
     uint64_t orgHo;
     uint64_t orgWo;
-    uint64_t oriHinxWin;
+    uint64_t orgHixWi;
     uint64_t singleCoreBatch;
     uint64_t singleCoreHo;
     uint64_t singleCoreWo;
+    uint64_t unionDataXt;
+    uint64_t hin;
+    uint64_t win;
+    uint64_t hout;
+    uint64_t wout;
+
     uint32_t orgCi;
     uint32_t orgCo;
     uint32_t singleCoreCi;
@@ -61,8 +66,8 @@ struct TilingParam {
     uint32_t kL0;
     uint32_t nL0;
     uint32_t pBufferFlag;
-    uint32_t groups_api;
-    uint32_t enlarge_api;
+    uint32_t groups;
+    uint32_t enlarge;
     uint32_t singleCoreGroups;
     uint32_t singleCoreGroupOpt;
     uint32_t bUbNStep;
@@ -87,36 +92,15 @@ struct TilingParam {
     uint32_t nL1DivBlockSize;
     uint32_t kernelH;
     uint32_t kernelW;
-    uint32_t strideH_api;
-    uint32_t strideW_api;
-    uint32_t dilationH_api;
-    uint32_t dilationW_api;
-    uint32_t padTop_api;
+    uint32_t strideH;
+    uint32_t strideW;
+    uint32_t dilationH;
+    uint32_t dilationW;
+    uint32_t padTop;
     uint32_t padBottom;
-    uint32_t padLeft_api;
+    uint32_t padLeft;
     uint32_t padRight;
     uint32_t innerBatch;
-    uint8_t iterateMNOrder;
-    uint8_t biasFullLoadFlag;
-    uint8_t fixpParamsFullLoadFlag;
-    uint8_t hf32Enable;
-    uint8_t hf32TransMode;
-    uint8_t hasBias_api;
-    uint8_t hasScale;
-    uint8_t dualOutput;
-    uint8_t quantMode0;
-    uint8_t reluMode0;
-    uint8_t clipMode0;
-    uint8_t quantMode1;
-    uint8_t reluMode1;
-    uint8_t clipMode1;
-    int8_t offsetx;
-    int8_t roundMode;
-    // ops tilingdata
-    uint64_t hin;
-    uint64_t win;
-    uint64_t hout;
-    uint64_t wout;
     uint32_t batch;
     uint32_t cin;
     uint32_t cout;
@@ -127,18 +111,27 @@ struct TilingParam {
     uint32_t nDim;
     uint32_t hoDim;
     uint32_t woDim;
-    uint32_t strideH;
-    uint32_t strideW;
-    uint32_t dilationH;
-    uint32_t dilationW;
-    uint32_t padTop;
-    uint32_t padLeft;
-    uint32_t groups;
-    uint32_t enlarge;
     uint32_t cinOpt;
     uint32_t coutOpt;
     uint32_t groupOpt;
+
+    uint8_t iterateMNOrder;
+    uint8_t biasFullLoadFlag;
+    uint8_t fixpParamsFullLoadFlag;
+    uint8_t hf32Enable;
+    uint8_t hf32TransMode;
     uint8_t hasBias;
+    uint8_t hasScale;
+    uint8_t dualOutput;
+    uint8_t quantMode0;
+    uint8_t reluMode0;
+    uint8_t clipMode0;
+    uint8_t quantMode1;
+    uint8_t reluMode1;
+    uint8_t clipMode1;
+    
+    int8_t offsetx;
+    int8_t roundMode;
 };
 
 struct DtypeSize {
@@ -197,12 +190,12 @@ uint64_t CalcMinUsedL1SizeInMsplitMode(TilingParam &tilingData, KParmas kParmas,
     uint32_t weightDtypeSize = dtypeSizes.weightDtypeSize;
     uint32_t scaleDtypeSize = dtypeSizes.scaleDtypeSize;
     uint64_t nBL1min = CUBE_N0;
-    uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, CUBE_C0_SIZE) : 0;
+    uint64_t biasUsedL1Size = tilingData.hasBias ? ConvAlignB(nBL1min * biasDtypeSize, CUBE_C0_SIZE) : 0;
     uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, CUBE_C0_SIZE) : 0;
     uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, CUBE_C0_SIZE);
     uint64_t hoAL1min = std::min(CUBE_M0 / tilingData.orgWo + NUM_2, tilingData.orgHo);
     uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH,
-                                    tilingData.dilationH_api, tilingData.strideH_api);
+                                    tilingData.dilationH, tilingData.strideH);
     uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * tilingData.orgWi * kAL1min * fMapDtypeSize, CUBE_C0_SIZE);
     uint64_t minL1LoadSize = biasUsedL1Size + fmapUsedL1Size + weightUsedL1Size + scaleUsedL1Size;
     return minL1LoadSize;
@@ -218,12 +211,12 @@ uint64_t CalcMinUsedL1SizeInHWsplitMode(TilingParam &tilingData, KParmas kParmas
     uint32_t weightDtypeSize = dtypeSizes.weightDtypeSize;
     uint32_t scaleDtypeSize = dtypeSizes.scaleDtypeSize;
     uint64_t nBL1min = CUBE_N0;
-    uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, CUBE_C0_SIZE) : 0;
+    uint64_t biasUsedL1Size = tilingData.hasBias ? ConvAlignB(nBL1min * biasDtypeSize, CUBE_C0_SIZE) : 0;
     uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, CUBE_C0_SIZE) : 0;
     uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, CUBE_C0_SIZE);
     uint64_t hoAL1min = tilingData.orgWo < CUBE_M0 ? ConvCeilDiv(CUBE_M0, tilingData.orgWo) : 1;
     uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH,
-                                    tilingData.dilationH_api, tilingData.strideH_api);
+                                    tilingData.dilationH, tilingData.strideH);
     uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, CUBE_C0_SIZE);
 
     uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
@@ -617,7 +610,7 @@ void CheckHWModeForConv2dPartOne(TilingParam &tilingData, uint64_t k0, bool dma_
     EXPECT_EQ(hoL1Check, 1);
 }
 
-void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t k0, bool isC04Flag, bool dma_flag)
+void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t k0, bool isC04Flag, bool dma_flag, bool isOptPreloadFlag)
 {
     CheckHWModeForConv2dPartOne(tilingData, k0, dma_flag);
 
@@ -649,6 +642,11 @@ void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t k0, b
             kBL1DivCheck = true;
         }
         EXPECT_EQ(kBL1DivCheck, 1);
+    }
+    if (isOptPreloadFlag) {
+        EXPECT_EQ(tilingData.hoL1, tilingData.hoL0);
+        EXPECT_EQ(tilingData.woL1, tilingData.woL0);
+        EXPECT_EQ(tilingData.nBL1, tilingData.nL0);
     }
 }
 
@@ -711,7 +709,7 @@ bool CheckValidTilingDataPartOne(TilingParam &tilingData,
     return mBasicBlockModeFlag;
 }
 
-void CheckMModeTilingDataValidForConv2d(TilingParam &tilingData, DtypeSize dtypeSize, bool mBasicBlockModeFlag)
+void CheckMModeTilingDataValidForConv2d(TilingParam &tilingData, DtypeSize dtypeSize, bool mBasicBlockModeFlag, bool isOptPreloadFlag)
 {
     uint64_t k0 = CUBE_C0_SIZE / dtypeSize.fMapDtypeSize;
     uint64_t pBuffer = tilingData.pBufferFlag;
@@ -754,6 +752,10 @@ void CheckMModeTilingDataValidForConv2d(TilingParam &tilingData, DtypeSize dtype
     EXPECT_EQ(tilingData.woL0, 0);
     EXPECT_EQ(tilingData.singleCoreWo, 0);
     EXPECT_EQ(tilingData.hoL1 % CUBE_M0, 0);
+    if (isOptPreloadFlag) {
+        EXPECT_EQ(tilingData.hoL1, tilingData.hoL0);
+        EXPECT_EQ(tilingData.nBL1, tilingData.nL0);
+    }
 }
 
 void CheckValidTilingData(TilingParam &tilingData,
@@ -766,13 +768,17 @@ void CheckValidTilingData(TilingParam &tilingData,
     uint64_t k0 = CUBE_C0_SIZE / dtypeSize.fMapDtypeSize;
     bool isC04Flag = (tilingData.bUbNStep > 0 && tilingData.bUbKStep == 0) ? true : false;
     bool dma_flag = (tilingKey & 0x4000) >> NUM_14;
+    bool isOptPreloadFlag = ((tilingKey >> NUM_2) & 0x3) == 0 &&  // WeightTiling == 0 (FULLLOAD_BL1)
+                            ((tilingKey >> NUM_4) & 0x3) == 3 &&  // L1PingPong == 3 (ALL_OPEN)
+                            ((tilingKey >> NUM_9) & 0x1) == 0 &&  // IterOrder == 0 (MITER_FIRST)
+                            ((tilingKey >> NUM_10) & 0x3) == 2;   // GroupType == 2 (OPT_GROUP_CONV)
     int32_t outputOrder = tilingData.singleCoreWo == 0 && tilingData.woL1 == 0;
     if (outputOrder == 1) {
-        CheckMModeTilingDataValidForConv2d(tilingData, dtypeSize, mBasicBlockModeFlag);
+        CheckMModeTilingDataValidForConv2d(tilingData, dtypeSize, mBasicBlockModeFlag, isOptPreloadFlag);
     }
 
     if (outputOrder == 0) {
-        CheckHWModeTilingDataValidForConv2d(tilingData, k0, isC04Flag, dma_flag);
+        CheckHWModeTilingDataValidForConv2d(tilingData, k0, isC04Flag, dma_flag, isOptPreloadFlag);
     }
 }
 

@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef __OP_HOST_MATMUL_TILING_REGISTRY_H__
-#define __OP_HOST_MATMUL_TILING_REGISTRY_H__
+#pragma once
 
 #include <map>
 #include <string>
@@ -170,7 +169,7 @@ public:
     {
         auto tilingCases = MMTilingRegistry::GetInstance().RegisterOp(opType_, npuArch);
         OPS_ERR_IF(tilingCases == nullptr,
-            OPS_REPORT_VECTOR_INNER_ERR(opType_, "Register op tiling failed, please the op name."), return *this);
+            OPS_REPORT_VECTOR_INNER_ERR(opType_, "Register op tiling failed, please check the op name."), return *this);
         tilingCases->AddTiling<T>(priority);
         return *this;
     }
@@ -188,4 +187,3 @@ private:
         MMRegister(#opType).tiling<className>(static_cast<int32_t>(priority), NpuArch::npuArch)
 } // namespace optiling
 
-#endif // __OP_HOST_MATMUL_TILING_REGISTRY_H__

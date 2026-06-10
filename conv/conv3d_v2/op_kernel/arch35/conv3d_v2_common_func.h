@@ -30,10 +30,6 @@ using namespace ConvFunc;
 using namespace conv;
 
 CONV_DECLARE_REG_IMPL(Init);
-CONV_DECLARE_REG_IMPL(SetOrgFmapShape);
-CONV_DECLARE_REG_IMPL(SetOrgWeightShape);
-CONV_DECLARE_REG_IMPL(SetOrgOutputShape);
-CONV_DECLARE_REG_IMPL(SetSingleFmapShape);
 CONV_DECLARE_REG_IMPL(SetSingleOutputShape);
 CONV_DECLARE_REG_IMPL(SetFmapStartPosition);
 CONV_DECLARE_REG_IMPL(SetOptGroupParams);
@@ -47,18 +43,24 @@ __aicore__ inline void InitKDirectionValue(Intf *self)
 {
     // K方向变量计算
     uint64_t alignCinKhKwKd =
-        AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelWxkernelD;
-    self->ctx.maxKAL1Iter = CeilDiv(alignCinKhKwKd, self->ctx.convTiling->kAL1) - 1;
+        AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->kernelHxkernelWxkernelD;
+    self->ctx.maxKAL1Iter = CeilDiv(alignCinKhKwKd, self->ctx.convTilingData->kAL1) - 1;
 
-    self->ctx.ddr2l0LoopK = CeilDiv(alignCinKhKwKd, self->ctx.convTiling->kL0);
+    self->ctx.ddr2l0LoopK = CeilDiv(alignCinKhKwKd, self->ctx.convTilingData->kL0);
     self->ctx.maxKL0Iter = self->ctx.ddr2l0LoopK - 1;
 
-    self->ctx.maxKBL1Iter = CeilDiv(alignCinKhKwKd, self->ctx.convTiling->kBL1) - 1;
-    self->ctx.multiKBL1 = self->ctx.convTiling->kBL1 / self->ctx.convTiling->kL0;
+    self->ctx.maxKBL1Iter = CeilDiv(alignCinKhKwKd, self->ctx.convTilingData->kBL1) - 1;
+    self->ctx.multiKBL1 = self->ctx.convTilingData->kBL1 / self->ctx.convTilingData->kL0;
 
-    self->ctx.kL0Tail = alignCinKhKwKd % self->ctx.convTiling->kL0;
-    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTiling->kL0 : self->ctx.kL0Tail;
-    self->ctx.multiKAL1 = self->ctx.convTiling->kAL1 / self->ctx.convTiling->kL0;
+    if constexpr (Intf::WEIGHT_NZ_FLAG) {
+        self->ctx.kBL1AlignK0Tail = alignCinKhKwKd % self->ctx.convTilingData->kBL1;
+        self->ctx.kBL1AlignK0Tail = self->ctx.kBL1AlignK0Tail == 0 ?
+            self->ctx.convTilingData->kBL1 : self->ctx.kBL1AlignK0Tail;
+    }
+
+    self->ctx.kL0Tail = alignCinKhKwKd % self->ctx.convTilingData->kL0;
+    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->kL0 : self->ctx.kL0Tail;
+    self->ctx.multiKAL1 = self->ctx.convTilingData->kAL1 / self->ctx.convTilingData->kL0;
 
     self->ctx.aL1CinTail = self->ctx.singleCoreCi % self->ctx.aL1Cin;
     self->ctx.aL1CinTail = self->ctx.aL1CinTail == 0 ? self->ctx.aL1Cin : self->ctx.aL1CinTail;
@@ -76,14 +78,17 @@ template <class Intf, uint32_t ImplType>
 struct Init {
     static __aicore__ inline void call(Intf *self, const void *__restrict tiling)
     {
-        self->ctx.convTiling = (Ops::NN::Conv3dV2::TConv3DTiling *)tiling;
-        self->ctx.ddr2l1LoopBatch = self->ctx.convTiling->singleCoreBatch;
+        self->ctx.convTilingData = (Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 *)tiling;
+        self->ctx.ddr2l1LoopBatch = self->ctx.convTilingData->singleCoreBatch;
         if ASCEND_IS_AIC_CONV {
             InitTilingData(self, tiling);
             InitL1LoadParams(self);
-            self->ctx.dilatedKernelH = 1 + (self->ctx.kernelH - 1) * self->ctx.convTiling->dilationH;
-            self->ctx.dilatedKernelW = 1 + (self->ctx.kernelW - 1) * self->ctx.convTiling->dilationW;
-            self->ctx.dilatedKernelD = 1 + (self->ctx.kernelD - 1) * self->ctx.convTiling->dilationD;
+            self->ctx.dilatedKernelH = 1 + (self->ctx.convTilingData->kernelH - 1) *
+                                       self->ctx.convTilingData->dilationH;
+            self->ctx.dilatedKernelW = 1 + (self->ctx.convTilingData->kernelW - 1) *
+                                       self->ctx.convTilingData->dilationW;
+            self->ctx.dilatedKernelD = 1 + (self->ctx.convTilingData->kernelD - 1) *
+                                       self->ctx.convTilingData->dilationD;
 
             InitBuffer<Intf>(self);
             InitKDirectionValue<Intf>(self);
@@ -100,11 +105,12 @@ struct Init {
             InitSubApiParams<Intf>(self);
 
             if constexpr (Intf::groupOptFlag) {
-                self->ctx.ciPerGroup = self->ctx.convTiling->orgCi / self->ctx.convTiling->groups;
-                self->ctx.singleGroupOpt = self->ctx.convTiling->singleCoreGroupOpt;
+                self->ctx.ciPerGroup = self->ctx.convTilingData->orgCi /
+                                       self->ctx.convTilingData->groups;
+                self->ctx.singleGroupOpt = self->ctx.convTilingData->singleCoreGroupOpt;
                 OptGroupCalcBL1LoadTimes<Intf>(self);
             }
-        } 
+        }
         if ASCEND_IS_AIV_CONV {
             if constexpr (Intf::groupOptFlag) {
                 OptGroupVecInit<Intf>(self);
@@ -116,51 +122,45 @@ struct Init {
 
     static __aicore__ inline void InitTilingData(Intf *self, const void *__restrict tiling)
     {
-        self->ctx.kernelH = self->ctx.convTiling->kernelH;
-        self->ctx.kernelW = self->ctx.convTiling->kernelW;
-        self->ctx.kernelD = self->ctx.convTiling->kernelD;
-        self->ctx.orgHi = self->ctx.convTiling->orgHi;
-        self->ctx.orgWi = self->ctx.convTiling->orgWi;
-        self->ctx.orgDi = self->ctx.convTiling->orgDi;
-        self->ctx.orgHo = self->ctx.convTiling->orgHo;
-        self->ctx.orgWo = self->ctx.convTiling->orgWo;
-        self->ctx.orgCo = self->ctx.convTiling->orgCo;
-        self->ctx.orgCi = self->ctx.convTiling->orgCi;
-        self->ctx.orgDo = self->ctx.convTiling->orgDo;
-        self->ctx.singleCoreCo = self->ctx.convTiling->singleCoreCo;
-        self->ctx.singleCoreDo = self->ctx.convTiling->singleCoreDo;
+        self->ctx.singleCoreCo = self->ctx.convTilingData->singleCoreCo;
+        self->ctx.singleCoreDo = self->ctx.convTilingData->singleCoreDo;
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-            self->ctx.singleCoreM = self->ctx.convTiling->singleCoreHo;
-            self->ctx.mAL1 = self->ctx.convTiling->hoL1;
-            self->ctx.mL0 = self->ctx.convTiling->hoL0;
+            self->ctx.singleCoreM = self->ctx.convTilingData->singleCoreHo;
+            self->ctx.mAL1 = self->ctx.convTilingData->hoL1;
+            self->ctx.mL0 = self->ctx.convTilingData->hoL0;
         } else {
-            self->ctx.singleCoreHo = self->ctx.convTiling->singleCoreHo;
-            self->ctx.singleCoreWo = self->ctx.convTiling->singleCoreWo;
+            self->ctx.singleCoreHo = self->ctx.convTilingData->singleCoreHo;
+            self->ctx.singleCoreWo = self->ctx.convTilingData->singleCoreWo;
         }
-        self->ctx.singleCoreCi = self->ctx.convTiling->singleCoreCi;
+        self->ctx.singleCoreCi = self->ctx.convTilingData->singleCoreCi;
         uint64_t alignCinKhKwKd = 
-            AlignB(self->ctx.convTiling->singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelWxkernelD;
-        self->ctx.kBL1fullload = alignCinKhKwKd == self->ctx.convTiling->kBL1;
-        self->ctx.kAL1fullload = alignCinKhKwKd == self->ctx.convTiling->kAL1;
-        self->ctx.fmapOneBatchSize = self->ctx.orgCi * self->ctx.orgHi * self->ctx.orgWi * self->ctx.orgDi;
-        self->ctx.outputOneBatchSize = self->ctx.orgCo * self->ctx.orgHo * self->ctx.orgWo * self->ctx.orgDo;
+            AlignB(self->ctx.convTilingData->singleCoreCi, Intf::k0) *
+            self->ctx.convTilingData->kernelHxkernelWxkernelD;
+        self->ctx.kBL1fullload = alignCinKhKwKd == self->ctx.convTilingData->kBL1;
+        self->ctx.kAL1fullload = alignCinKhKwKd == self->ctx.convTilingData->kAL1;
+        self->ctx.fmapOneBatchSize =
+            self->ctx.convTilingData->orgCi * self->ctx.convTilingData->orgHi *
+            self->ctx.convTilingData->orgWi * self->ctx.convTilingData->orgDi;
+        self->ctx.outputOneBatchSize =
+            self->ctx.convTilingData->orgCo * self->ctx.convTilingData->orgHo *
+            self->ctx.convTilingData->orgWo * self->ctx.convTilingData->orgDo;
     }
 
     static __aicore__ inline void InitL1LoadParams(Intf *self)
     {
         self->ctx.cin1xcin0 = AlignB(self->ctx.singleCoreCi, Intf::k0);
 
-        self->ctx.aL1Dk = self->ctx.convTiling->cinAInCore <= self->ctx.cin1xcin0 ?
-                            1 : self->ctx.convTiling->cinAInCore / self->ctx.cin1xcin0;
-        self->ctx.aL1DkTail = self->ctx.kernelD % self->ctx.aL1Dk;
+        self->ctx.aL1Dk = self->ctx.convTilingData->cinAInCore <= self->ctx.cin1xcin0 ?
+                            1 : self->ctx.convTilingData->cinAInCore / self->ctx.cin1xcin0;
+        self->ctx.aL1DkTail = self->ctx.convTilingData->kernelD % self->ctx.aL1Dk;
         self->ctx.aL1DkTail = self->ctx.aL1DkTail == 0 ? self->ctx.aL1Dk : self->ctx.aL1DkTail;
-        self->ctx.aL1Cin = self->ctx.convTiling->cinAInCore / self->ctx.aL1Dk;
+        self->ctx.aL1Cin = self->ctx.convTilingData->cinAInCore / self->ctx.aL1Dk;
 
-        self->ctx.bL1Dk = self->ctx.convTiling->cinBInCore <= self->ctx.cin1xcin0 ?
-                            1 : self->ctx.convTiling->cinBInCore / self->ctx.cin1xcin0;
-        self->ctx.bL1DkTail = self->ctx.kernelD % self->ctx.bL1Dk;
+        self->ctx.bL1Dk = self->ctx.convTilingData->cinBInCore <= self->ctx.cin1xcin0 ?
+                            1 : self->ctx.convTilingData->cinBInCore / self->ctx.cin1xcin0;
+        self->ctx.bL1DkTail = self->ctx.convTilingData->kernelD % self->ctx.bL1Dk;
         self->ctx.bL1DkTail = self->ctx.bL1DkTail == 0 ? self->ctx.bL1Dk : self->ctx.bL1DkTail;
-        self->ctx.bL1Cin = self->ctx.convTiling->cinBInCore / self->ctx.bL1Dk;
+        self->ctx.bL1Cin = self->ctx.convTilingData->cinBInCore / self->ctx.bL1Dk;
         self->ctx.bL1CinTail = self->ctx.bL1Dk > 1 ? self->ctx.bL1Cin : self->ctx.singleCoreCi % self->ctx.bL1Cin;
         self->ctx.bL1CinTail = self->ctx.bL1CinTail == 0 ? self->ctx.bL1Cin : self->ctx.bL1CinTail;
         self->ctx.bL1CinLoadNum = CeilDiv(self->ctx.singleCoreCi, self->ctx.bL1Cin);
@@ -168,53 +168,10 @@ struct Init {
 };
 
 template <class Intf, uint32_t ImplType>
-struct SetOrgFmapShape {
-    static __aicore__ inline void call(Intf *self, uint64_t orgCi, uint64_t orgDi, uint64_t orgHi, uint64_t orgWi)
-    {
-        self->ctx.orgCi = orgCi;
-        self->ctx.orgDi = orgDi;
-        self->ctx.orgHi = orgHi;
-        self->ctx.orgWi = orgWi;
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetOrgWeightShape {
-    static __aicore__ inline void call(
-        Intf *self, uint64_t orgCo, uint64_t orgCi, uint64_t orgKd, uint64_t orgKh, uint64_t orgKw)
-    {
-        self->ctx.orgCo = orgCo;
-        self->ctx.orgCi = orgCi;
-        self->ctx.kernelD = orgKd;
-        self->ctx.kernelH = orgKh;
-        self->ctx.kernelW = orgKw;
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetOrgOutputShape {
-    static __aicore__ inline void call(Intf *self, uint64_t orgCo, uint64_t orgDo, uint64_t orgHo, uint64_t orgWo)
-    {
-        self->ctx.orgCo = orgCo;
-        self->ctx.orgDo = orgDo;
-        self->ctx.orgHo = orgHo;
-        self->ctx.orgWo = orgWo;
-    }
-};
-
-template <class Intf, uint32_t ImplType>
-struct SetSingleFmapShape {
-    static __aicore__ inline void call(
-        Intf *self, uint64_t singleCi, uint64_t singleDi, uint64_t singleHi, uint64_t singleWi)
-    {
-        self->ctx.singleCoreCi = singleCi;
-    }
-};
-
-template <class Intf, uint32_t ImplType>
 struct SetSingleOutputShape {
     static __aicore__ inline void call(
-        Intf *self, uint64_t singleCo, uint64_t singleDo, uint64_t singleHo, uint64_t singleWo, uint64_t singleCoreBatch)
+        Intf *self, uint64_t singleCo, uint64_t singleDo,
+        uint64_t singleHo, uint64_t singleWo, uint64_t singleCoreBatch)
     {
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
             self->ctx.singleCoreCo = singleCo;
@@ -242,7 +199,8 @@ struct SetSingleOutputShape {
         }
     }
 
-    static __aicore__ inline void call(Intf *self, uint64_t singleCo, uint64_t singleDo, uint64_t singleM, uint64_t singleCoreBatch)
+    static __aicore__ inline void call(
+        Intf *self, uint64_t singleCo, uint64_t singleDo, uint64_t singleM, uint64_t singleCoreBatch)
     {
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
             self->ctx.singleCoreCo = singleCo;
@@ -298,7 +256,8 @@ struct SetFmapStartPosition {
 
 template <class Intf, uint32_t ImplType>
 struct SetOptGroupParams {
-    static __aicore__ inline void call(Intf *self, uint64_t singleGroups, uint64_t singleGroupOpt, uint64_t singleCoOpt)
+    static __aicore__ inline void call(
+        Intf *self, uint64_t singleGroups, uint64_t singleGroupOpt, uint64_t singleCoOpt)
     {
         self->ctx.singleGroups = singleGroups;
         self->ctx.singleGroupOpt = singleGroupOpt;

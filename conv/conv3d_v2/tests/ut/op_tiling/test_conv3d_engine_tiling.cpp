@@ -660,7 +660,7 @@ TEST(TestConv3dTilingEngine, GetConv3dApiTiling_HF32)
     bool ok = engine.GetConv3dApiTiling(tilingData);
 
     EXPECT_TRUE(ok);
-    EXPECT_EQ(tilingData.conv3dApiTiling.hf32Enable, 1); // Should be enabled
+    EXPECT_EQ(tilingData.convApiTiling.hf32Enable, 1); // Should be enabled
 }
 
 TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_Load3DViolation)
@@ -698,9 +698,40 @@ TEST(TestConv3dTilingEngine, CheckAttrLimits_MixedBoundaryValues)
     EXPECT_TRUE(engine.CheckDilationLegal());
 }
 
-// Note about CheckOutputShape:
-// CheckOutputShape is declared in the header file but not implemented in the cpp file.
-// Unit tests for this method are skipped to avoid linking issues or relying on dead declarations.
+TEST(TestConv3dTilingEngine, CheckOutputShapeConsistency_Positive)
+{
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
+
+    EXPECT_TRUE(engine.CheckOutputShapeConsistency());
+}
+
+TEST(TestConv3dTilingEngine, CheckOutputShapeConsistency_DimensionMismatch)
+{
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
+
+    engine.SetOrgOutputShape({1, 16, 2, 1, 1});
+    EXPECT_FALSE(engine.CheckOutputShapeConsistency());
+}
+
+TEST(TestConv3dTilingEngine, CheckOutputShapeConsistency_BatchOrChannelMismatch)
+{
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
+
+    engine.SetOrgOutputShape({2, 8, 1, 1, 1});
+    EXPECT_FALSE(engine.CheckOutputShapeConsistency());
+}
+
+TEST(TestConv3dTilingEngine, CheckAllParams_FailsOnOutputShapeMismatch)
+{
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
+
+    engine.SetOrgOutputShape({1, 16, 2, 1, 1});
+    EXPECT_FALSE(engine.CheckAllParams());
+}
 
 TEST(TestConv3dTilingEngine, CheckParameterConsistency_GroupChannelMismatch)
 {
@@ -739,14 +770,13 @@ TEST(TestConv3dTilingEngine, PerformanceTest_NumBlocksDecisionComplexShape)
     EXPECT_TRUE(engine.ComputeNumBlocks());
 
     // Verify we get valid NumBlocks values
-    uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
+    const auto &numBlocksRes = engine.numBlocksResOpt_;
 
-    EXPECT_GT(batchDim, 0);
-    EXPECT_GT(mDim, 0);
-    EXPECT_GT(nDim, 0);
-    EXPECT_GT(doDim, 0);
-    EXPECT_GT(groupDim, 0);
+    EXPECT_GT(numBlocksRes.batchDim, 0);
+    EXPECT_GT(numBlocksRes.mDim, 0);
+    EXPECT_GT(numBlocksRes.nDim, 0);
+    EXPECT_GT(numBlocksRes.doDim, 0);
+    EXPECT_GT(numBlocksRes.groupDim, 0);
 }
 
 TEST(TestConv3dTilingEngine, ComputeNumBlocks_TieBreakerPreference)
@@ -771,12 +801,11 @@ TEST(TestConv3dTilingEngine, ComputeNumBlocks_TieBreakerPreference)
     EXPECT_TRUE(engine.ComputeNumBlocks());
 
     // Verify NumBlocks values follow the documented preference
-    uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
+    const auto &numBlocksRes = engine.numBlocksResOpt_;
 
-    EXPECT_GT(batchDim, 0);
-    EXPECT_GT(groupDim, 0);
-    EXPECT_GT(doDim, 0);
+    EXPECT_GT(numBlocksRes.batchDim, 0);
+    EXPECT_GT(numBlocksRes.groupDim, 0);
+    EXPECT_GT(numBlocksRes.doDim, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1114,24 +1143,24 @@ TEST(TestConv3dTilingEngine, IntegrationTest_FullPipelineSuccess)
 
     // Verify all major fields are populated
     // Verify input shape is set
-    EXPECT_GT(tilingData.conv3dApiTiling.orgDi, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.orgHi, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.orgWi, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgDi, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgHi, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgWi, 0);
 
     // Verify output shape is set
-    EXPECT_GT(tilingData.conv3dApiTiling.orgDo, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.orgHo, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.orgWo, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgDo, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgHo, 0);
+    EXPECT_GT(tilingData.convApiTiling.orgWo, 0);
 
     // Verify kernel shape is set
-    EXPECT_GT(tilingData.conv3dApiTiling.kernelD, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.kernelH, 0);
-    EXPECT_GT(tilingData.conv3dApiTiling.kernelW, 0);
+    EXPECT_GT(tilingData.convApiTiling.kernelD, 0);
+    EXPECT_GT(tilingData.convApiTiling.kernelH, 0);
+    EXPECT_GT(tilingData.convApiTiling.kernelW, 0);
 
     // Verify block dimension related fields are set
-    EXPECT_GT(tilingData.conv3dRunInfo.batchDim, 0);
-    EXPECT_GT(tilingData.conv3dRunInfo.mDim, 0);
-    EXPECT_GT(tilingData.conv3dRunInfo.nDim, 0);
+    EXPECT_GT(tilingData.convRunInfo.batchDim, 0);
+    EXPECT_GT(tilingData.convRunInfo.mDim, 0);
+    EXPECT_GT(tilingData.convRunInfo.nDim, 0);
 }
 
 TEST(TestConv3dTilingEngine, IntegrationTest_MultiGroupComplexShape)
@@ -1196,11 +1225,11 @@ TEST(TestConv3dTilingEngine, ComputeNumBlocks_MinMaxScenarios)
     // Test with single core - should use minimum distribution
     EXPECT_TRUE(engine.ComputeNumBlocks());
 
-    uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
+    const auto &numBlocksRes = engine.numBlocksResOpt_;
 
     // With single core, total should be 1
-    EXPECT_EQ(batchDim * mDim * nDim * doDim * groupDim, 1);
+    EXPECT_EQ(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim *
+              numBlocksRes.doDim * numBlocksRes.groupDim, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1536,6 +1565,19 @@ TEST(TestConv3dTilingEngine, CheckInputFormat_PointwiseModeDetection)
 
     // Valid format for regular mode
     engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+    EXPECT_TRUE(engine.CheckInputFormat());
+}
+
+TEST(TestConv3dTilingEngine, CheckInputFormat_OneByOneByOneRegularFormatsStaysRegularMode)
+{
+    using Conv3dApiTiling::ConvFormat;
+
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
+
+    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+
+    EXPECT_FALSE(engine.isPointWise);
     EXPECT_TRUE(engine.CheckInputFormat());
 }
 

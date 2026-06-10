@@ -28,6 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -236,14 +237,15 @@ static aclnnStatus BinaryCrossEntropyWithLogitsStub(const aclTensor* self, const
     weightCast = l0op::Cast(weightContiguous, promoteType, executor);
     CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
-
-  // 可选参数posWeight，如果没有定义，则用默认值；同时进行类型转换
-  auto posWeightContiguous =
-      ((posWeight == nullptr) ? l0op::OnesLike(selfCast, executor) : l0op::Contiguous(posWeight, executor));
-  CHECK_RET(posWeightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  auto posWeightCast = l0op::Cast(posWeightContiguous, promoteType, executor); 
-  CHECK_RET(posWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+  const aclTensor *posWeightCast = nullptr;
+  if ((Ops::NN::AclnnUtil::IsRegbase() && posWeight != nullptr) ||
+     (!Ops::NN::AclnnUtil::IsRegbase())) {
+    auto posWeightContiguous =	 
+        ((posWeight == nullptr) ? l0op::OnesLike(selfCast, executor) : l0op::Contiguous(posWeight, executor));	 
+    CHECK_RET(posWeightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);	 
+    posWeightCast = l0op::Cast(posWeightContiguous, promoteType, executor); 	 
+    CHECK_RET(posWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
   // 调用SigmoidCrossEntropyWithLogitsV2接口完成bceWithLogits计算
   // 该算子为融合算子，先求none情况下的返回值，再依据reduction求最终值
   static const std::string reductionCurr = "none";
@@ -274,12 +276,12 @@ static aclnnStatus BinaryCrossEntropyWithLogitsStub(const aclTensor* self, const
 }
 
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(const aclTensor* self, const aclTensor* target,
-                                                              const aclTensor* weightOptioanl,
-                                                              const aclTensor* posWeightOptioanl, int64_t reduction,
+                                                              const aclTensor* weightOptional,
+                                                              const aclTensor* posWeightOptional, int64_t reduction,
                                                               aclTensor* out, uint64_t* workspaceSize,
                                                               aclOpExecutor** executor) {
   L2_DFX_PHASE_1(aclnnBinaryCrossEntropyWithLogits,
-                 DFX_IN(self, target, weightOptioanl, posWeightOptioanl, reduction),
+                 DFX_IN(self, target, weightOptional, posWeightOptional, reduction),
                  DFX_OUT(out));
 
   // 创建OpExecutor
@@ -287,7 +289,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(const aclTensor* s
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 参数检查
-  auto ret = CheckParams(self, target, weightOptioanl, posWeightOptioanl, reduction, out);
+  auto ret = CheckParams(self, target, weightOptional, posWeightOptional, reduction, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
   // 空tensor处理
@@ -300,7 +302,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(const aclTensor* s
   }
 
   // 开始bce with logits计算
-  auto bceWithLogitsRet = BinaryCrossEntropyWithLogitsStub(self, target, weightOptioanl, posWeightOptioanl,
+  auto bceWithLogitsRet = BinaryCrossEntropyWithLogitsStub(self, target, weightOptional, posWeightOptional,
                                                            reduction, out, uniqueExecutor.get());
   CHECK_RET(bceWithLogitsRet == ACLNN_SUCCESS, bceWithLogitsRet);
 

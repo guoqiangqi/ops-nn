@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
-#define CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
+#pragma once
 
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/block/block_scheduler_policy.h"
@@ -58,7 +57,7 @@ public:
         baseK_ = params.tilingData->baseK;
         tailK_ = params.tilingData->tailK;
         loopK_ = params.tilingData->loopK;
-        dataCopyMode_ = params.tilingData->dataCopyMode;
+        dataCopyMode_ = static_cast<bool>(params.tilingData->dataCopyMode);
         n_ = shape.n;
         k_ = shape.k;
     }
@@ -109,4 +108,4 @@ using SchedulerOp = BlockSchedulerMulBuiltIn<ProblemShape_, L1TileShape_, L0Tile
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

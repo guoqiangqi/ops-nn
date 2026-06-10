@@ -67,6 +67,40 @@ TEST_F(l2_batch_matmul_weight_nz_test, ascend950_test_aligned_bf16_out_weight_nz
     BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_batch_matmul_weight_nz_test, ascend950_test_aligned_fp16_fp32_out_weight_nz)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, ascend950_test_aligned_bf16_fp32_out_weight_nz)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, ascend910b_test_aligned_bf16_fp32_out_weight_nz_keep_dtype)
+{
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, ascend910b_test_aligned_bf16_fp32_out_weight_nz_use_fp32_add)
+{
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, USE_FP32_ADD);
+}
+
 TEST_F(l2_batch_matmul_weight_nz_test, ascend910B_test_aligned_fp32_out_weight_nd)
 {
     TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -142,7 +176,7 @@ TEST_F(l2_batch_matmul_weight_nz_test, batch_matmul_950_BF16_BF16_FP16FP32_KEEP_
     TensorDesc a_desc = TensorDesc({2, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({2, 32, 32}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({2, 32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID, FP16FP32_KEEP_DTYPE);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, FP16FP32_KEEP_DTYPE);
 }
 
 // 接口整改异常用例 - 310

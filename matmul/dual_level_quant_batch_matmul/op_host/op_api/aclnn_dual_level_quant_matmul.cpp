@@ -21,6 +21,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
+#include "log/log.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -31,14 +32,14 @@ using TupleRequiredTensor = std::tuple<
 using TupleOptionalTensor = std::tuple<const aclTensor*&>;
 using TupleAttr = std::tuple<bool&, bool&, int64_t&, int64_t&>;
 
-static constexpr int INDEX_X1_IN_MANDTORY_TUPLE = 0;
-static constexpr int INDEX_X2_IN_MANDTORY_TUPLE = 1;
-static constexpr int INDEX_X2_REF_IN_MANDTORY_TUPLE = 2;
-static constexpr int INDEX_X1_L0_SCALE_IN_MANDTORY_TUPLE = 3;
-static constexpr int INDEX_X1_L1_SCALE_IN_MANDTORY_TUPLE = 4;
-static constexpr int INDEX_X2_L0_SCALE_IN_MANDTORY_TUPLE = 5;
-static constexpr int INDEX_X2_L1_SCALE_IN_MANDTORY_TUPLE = 6;
-static constexpr int INDEX_Y_IN_MANDTORY_TUPLE = 7;
+static constexpr int INDEX_X1_IN_MANDATORY_TUPLE = 0;
+static constexpr int INDEX_X2_IN_MANDATORY_TUPLE = 1;
+static constexpr int INDEX_X2_REF_IN_MANDATORY_TUPLE = 2;
+static constexpr int INDEX_X1_L0_SCALE_IN_MANDATORY_TUPLE = 3;
+static constexpr int INDEX_X1_L1_SCALE_IN_MANDATORY_TUPLE = 4;
+static constexpr int INDEX_X2_L0_SCALE_IN_MANDATORY_TUPLE = 5;
+static constexpr int INDEX_X2_L1_SCALE_IN_MANDATORY_TUPLE = 6;
+static constexpr int INDEX_Y_IN_MANDATORY_TUPLE = 7;
 static constexpr int INDEX_BIAS_IN_OPTIONAL_TUPLE = 0;
 static constexpr int INDEX_TRANSPOSE_X1_IN_ATTR_TUPLE = 0;
 static constexpr int INDEX_TRANSPOSE_X2_IN_ATTR_TUPLE = 1;
@@ -55,6 +56,8 @@ const uint64_t THREE_DIM_VALUE = 3;
 const uint64_t FP4_NUMS_IN_INT8 = 2;
 const int64_t SECOND_LAST_DIM = 2;
 
+static constexpr const char* kOpName = "aclnnDualLevelQuantMatmulWeightNz";
+
 static const std::initializer_list<DataType> X1_X2_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<DataType> X1_X2_INPUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<DataType> L0_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
@@ -64,28 +67,12 @@ static const std::vector<uint64_t> DIM_RANGE_ONLY_TWO_DIM = {TWO_DIM_VALUE, TWO_
 static const std::vector<uint64_t> DIM_RANGE_ONLY_THREE_DIM = {THREE_DIM_VALUE, THREE_DIM_VALUE};
 static const std::vector<uint64_t> DIM_RANGE_OPTIONAL_INPUT = {ONE_DIM_VALUE, TWO_DIM_VALUE};
 
-static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
-{
-    const aclTensor* output = nullptr;
-    if (input == nullptr) {
-        return output;
-    }
-    if (input->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGD("weightQuantBatchMatmul set tensor to ND format.");
-        output = l0op::ReFormat(input, op::Format::FORMAT_ND);
-    } else {
-        output = input;
-    }
-    return output;
-}
-
 static bool IsFormatSupport(const aclTensor* input, Format format, const std::string& inputName)
 {
     if (input != nullptr && input->GetStorageFormat() != format) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "%s's format should be [%s]. actual is [%s].", inputName.c_str(),
-            op::ToString(format).GetString(),
-            op::ToString(input->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMAT(
+            kOpName, inputName.c_str(), op::ToString(input->GetStorageFormat()).GetString(),
+            op::ToString(format).GetString());
         return false;
     }
     return true;
@@ -95,9 +82,11 @@ static bool IsDimSupport(const aclTensor* input, const std::vector<uint64_t>& di
 {
     if (input != nullptr &&
         (input->GetViewShape().GetDimNum() < dimRange[0] || input->GetViewShape().GetDimNum() > dimRange[1])) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "%s's dim should be in range [%lu, %lu]. actual is [%zu].", inputName.c_str(),
-            dimRange[0], dimRange[1], input->GetViewShape().GetDimNum());
+        auto dimNum = input->GetViewShape().GetDimNum();
+        std::string dimReason = "The shape dim of " + inputName + " must be in range [" +
+                                std::to_string(dimRange[0]) + "D, " + std::to_string(dimRange[1]) + "D]";
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            kOpName, inputName.c_str(), std::to_string(dimNum).c_str(), dimReason.c_str());
         return false;
     }
     return true;
@@ -118,7 +107,7 @@ static aclnnStatus CheckSocValid()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus IsNzFormat(const aclTensor* weight)
+static bool IsNzFormat(const aclTensor* weight)
 {
     return weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
            weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2;
@@ -138,20 +127,6 @@ static bool CheckNotNull(
     return true;
 }
 
-bool IsTransLastTwoDims(const aclTensor* tensor)
-{
-    // 相对于公共仓接口区别于，输入shape仅支持2维，在tensor输入shape为（1, 1）时返回true
-    if (tensor->GetViewShape().GetDimNum() != 2) {
-        return false;
-    }
-    int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
-    int64_t dim2 = tensor->GetViewShape().GetDimNum() - 2;
-    if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
-        return true;
-    }
-    return false;
-}
-
 static bool SetShapeStrideForNZ(const aclTensor* weight, aclTensor* weightTemp, bool transposeX2)
 {
     if (!transposeX2) {
@@ -159,9 +134,8 @@ static bool SetShapeStrideForNZ(const aclTensor* weight, aclTensor* weightTemp, 
         auto strideSize = newStrides.size();
         OP_CHECK(
             strideSize >= DIM_RANGE_ONLY_TWO_DIM.front() && strideSize <= DIM_RANGE_ONLY_TWO_DIM.back(),
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The dim of weight's strides should be in range [%lu, %lu]. actual is [%lu].",
-                DIM_RANGE_ONLY_TWO_DIM.front(), DIM_RANGE_ONLY_TWO_DIM.back(), strideSize),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                kOpName, "weight", std::to_string(strideSize).c_str(), "The shape dim of weight must be 2D"),
             return false);
         // 当transposeX2=false时，viewStride的倒数第二维要放大2倍， 即(n/2，1) -> (n, 1)
         newStrides[strideSize - SECOND_LAST_DIM] *= FP4_NUMS_IN_INT8;
@@ -205,7 +179,7 @@ static aclnnStatus InputPreProcess(
     CHECK_RET(IsDimSupport(input, DIM_RANGE_ONLY_TWO_DIM, inputName), ACLNN_ERR_PARAM_INVALID);
     auto viewShape = input->GetViewShape();
     auto viewShapeDim = viewShape.GetDimNum();
-    bool isTranspose = IsTransLastTwoDims(input);
+    bool isTranspose = false;
     if (isTranspose) {
         // 当 isTranspose=true 时，shape 的倒数第 2 维要放大 2 倍， 即 (k/2, n) -> (k, n)
         viewShape[viewShapeDim - 2] = viewShape[viewShapeDim - 2] * FP4_NUMS_IN_INT8;
@@ -220,9 +194,8 @@ static aclnnStatus InputPreProcess(
         auto strideSize = newStrides.size();
         OP_CHECK(
             strideSize >= DIM_RANGE_ONLY_TWO_DIM.front() && strideSize <= DIM_RANGE_ONLY_TWO_DIM.back(),
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The dim of input's strides should be in range [%lu, %lu]. actual is [%lu].",
-                DIM_RANGE_ONLY_TWO_DIM.front(), DIM_RANGE_ONLY_TWO_DIM.back(), strideSize),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                kOpName, "input", std::to_string(strideSize).c_str(), "The shape dim of input must be 2D"),
             return ACLNN_ERR_PARAM_INVALID);
         // 当 isTranspose=true 时，strides 的最后一维要放大 2 倍， 即(1, k/2) -> (1, k)
         newStrides[strideSize - 1] *= FP4_NUMS_IN_INT8;
@@ -243,53 +216,61 @@ static aclnnStatus InputPreProcess(
 
 static aclnnStatus InputTensorProcess(TupleRequiredTensor mandatoryTensors, aclOpExecutor* executor)
 {
-    auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x2Ref = std::get<INDEX_X2_REF_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto& x2 = std::get<INDEX_X2_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x2Ref = std::get<INDEX_X2_REF_IN_MANDATORY_TUPLE>(mandatoryTensors);
     // 将 int8 的输入 x2 dtype 修改为 mxfp4, 同时 ViewShape, ViewStrides 也从 int8 修改为 mxfp4 所对应的
     OP_CHECK(
-        x2->GetDataType() == DataType::DT_INT8, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 are int8."),
+        x2->GetDataType() == DataType::DT_INT8,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
+            "INT8"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InputPreProcess(x2, x2Ref, "x2", executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr)
+static aclnnStatus CheckTensorX1(const aclTensor* x1)
 {
     int64_t kX1 = x1->GetViewShape().GetDim(SECOND_DIM);
 
     OP_CHECK(
-        !transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),
+        IsContiguous(x1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1", "not contiguous", "The value of x1 must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(
-        IsContiguous(x1), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is contiguous."),
-        return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x1, DIM_RANGE_ONLY_TWO_DIM, "x1"), false);
-    CHECK_RET(IsFormatSupport(x1, Format::FORMAT_ND, "x1"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, X1_X2_DTYPE_SUPPORT_LIST, return false);
+    CHECK_RET(IsDimSupport(x1, DIM_RANGE_ONLY_TWO_DIM, "x1"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(IsFormatSupport(x1, Format::FORMAT_ND, "x1"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x1->GetDataType(), X1_X2_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
+                                              std::string("The dtype of x1 must be within the range ") +
+                                                  op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 当 x1 为非转置时，k 作为内轴必须为偶数
     OP_CHECK(
         (static_cast<uint64_t>(kX1) & 1) == 0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "If x1 is not transposed, k[%ld] should be an even number.", kX1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1.k", std::to_string(kX1).c_str(),
+                                              "When the value of transposeX1 is false, the value of x1.k must be even"),
         return ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr)
+static aclnnStatus CheckTensorX2(const aclTensor* x2)
 {
-    int64_t kX2 = x2->GetViewShape().GetDim(SECOND_DIM);
-
     OP_CHECK(
-        transposeX2Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is transposed."),
+        IsContiguous(x2),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x2", "not contiguous", "The value of x2 must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(
-        IsContiguous(x2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is contiguous."),
-        return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x2, DIM_RANGE_ONLY_TWO_DIM, "x2"), false);
-    CHECK_RET(IsFormatSupport(x2, Format::FORMAT_FRACTAL_NZ, "x2"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, X1_X2_INPUT_DTYPE_SUPPORT_LIST, return false);
+    CHECK_RET(IsDimSupport(x2, DIM_RANGE_ONLY_TWO_DIM, "x2"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(IsFormatSupport(x2, Format::FORMAT_FRACTAL_NZ, "x2"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x2->GetDataType(), X1_X2_INPUT_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
+                                              std::string("The dtype of x2 must be within the range ") +
+                                                  op::ToString(X1_X2_INPUT_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     return ACLNN_SUCCESS;
 }
@@ -297,26 +278,42 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
 static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level0Scale is contiguous."),
+        IsContiguous(x1Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x1Level0Scale", "not contiguous", "The value of x1Level0Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return false);
-    CHECK_RET(IsFormatSupport(x1Level0Scale, Format::FORMAT_ND, "x1Level0Scale"), false);
+    CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x1Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1Level0Scale",
+                                              op::ToString(x1Level0Scale->GetDataType()).GetString(),
+                                              std::string("The dtype of x1Level0Scale must be within the range ") +
+                                                  op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    CHECK_RET(IsFormatSupport(x1Level0Scale, Format::FORMAT_ND, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level1Scale is contiguous."),
+        IsContiguous(x1Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x1Level1Scale", "not contiguous", "The value of x1Level1Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
+    CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x1Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1Level1Scale",
+                                              op::ToString(x1Level1Scale->GetDataType()).GetString(),
+                                              std::string("The dtype of x1Level1Scale must be within the range ") +
+                                                  op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (x1Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
         x1Level1Scale->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "x1Level1Scale's format should be ND or NCL. actual is [%s].",
-            op::ToString(x1Level1Scale->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMAT(
+            kOpName, "x1Level1Scale", op::ToString(x1Level1Scale->GetStorageFormat()).GetString(),
+            "ND or NCL");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -325,26 +322,42 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level0Scale is contiguous."),
+        IsContiguous(x2Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x2Level0Scale", "not contiguous", "The value of x2Level0Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return false);
-    CHECK_RET(IsFormatSupport(x2Level0Scale, Format::FORMAT_ND, "x2Level0Scale"), false);
+    CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x2Level0Scale->GetDataType(), L0_SCALE_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Level0Scale",
+                                              op::ToString(x2Level0Scale->GetDataType()).GetString(),
+                                              std::string("The dtype of x2Level0Scale must be within the range ") +
+                                                  op::ToString(L0_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    CHECK_RET(IsFormatSupport(x2Level0Scale, Format::FORMAT_ND, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level1Scale is contiguous."),
+        IsContiguous(x2Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "x2Level1Scale", "not contiguous", "The value of x2Level1Scale must be contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
+    CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(x2Level1Scale->GetDataType(), L1_SCALE_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Level1Scale",
+                                              op::ToString(x2Level1Scale->GetDataType()).GetString(),
+                                              std::string("The dtype of x2Level1Scale must be within the range ") +
+                                                  op::ToString(L1_SCALE_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (x2Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
         x2Level1Scale->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "x2Level1Scale's format should be ND or NCL. actual is [%s].",
-            op::ToString(x2Level1Scale->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMAT(
+            kOpName, "x2Level1Scale", op::ToString(x2Level1Scale->GetStorageFormat()).GetString(),
+            "ND or NCL");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -352,11 +365,16 @@ static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 
 static aclnnStatus CheckTensorY(const aclTensor* y)
 {
-    OP_CHECK(
-        IsContiguous(y), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support y is contiguous."),
-        return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(y, DIM_RANGE_ONLY_TWO_DIM, "y"), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y, Y_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK(IsContiguous(y),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "y", "not contiguous", "The value of y must be contiguous"),
+             return ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(IsDimSupport(y, DIM_RANGE_ONLY_TWO_DIM, "y"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckType(y->GetDataType(), Y_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            kOpName, "y", op::ToString(y->GetDataType()).GetString(),
+            std::string("The dtype of y must be within the range ") + op::ToString(Y_DTYPE_SUPPORT_LIST).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -365,17 +383,17 @@ static aclnnStatus CheckTensorBias(const aclTensor* bias)
     if (bias == nullptr) {
         return ACLNN_SUCCESS;
     }
-    OP_CHECK(
-        IsContiguous(bias), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support bias is contiguous."),
-        return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsDimSupport(bias, DIM_RANGE_OPTIONAL_INPUT, "bias"), false);
+    OP_CHECK(IsContiguous(bias),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias", "not contiguous",
+                                                   "The value of bias must be contiguous"),
+             return ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(IsDimSupport(bias, DIM_RANGE_OPTIONAL_INPUT, "bias"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
         bias->GetDataType() == DataType::DT_FLOAT,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "bias's dtype should be [DT_FLOAT], actual is [%s].",
-            op::ToString(bias->GetDataType()).GetString()),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            kOpName, "bias", op::ToString(bias->GetDataType()).GetString(), "FLOAT"),
         return ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsFormatSupport(bias, Format::FORMAT_ND, "bias"), false);
+    CHECK_RET(IsFormatSupport(bias, Format::FORMAT_ND, "bias"), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -391,29 +409,32 @@ static aclnnStatus CheckInputOutputShape(
     int64_t nY = y->GetViewShape().GetDim(SECOND_DIM);
 
     if (kX1 != kX2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "x1's k and x2's k should be equal, actual x1's k is %ld, x2's k is %ld.", kX1,
-            kX2);
-        return false;
+        std::string shapesStr = std::to_string(kX1) + ", " + std::to_string(kX2);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            kOpName, "x1, x2", shapesStr.c_str(), "The shape sizes of x1.k and x2.k must be equal");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (kX1 < 1 || mX1 < 1 || nX2 < 1) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "m, k, n shouldn't be smaller than %d, actual m is %ld, k is %ld, n is %ld.", 1,
-            mX1, kX1, nX2);
-        return false;
+        std::string valuesStr =
+            std::to_string(mX1) + ", " + std::to_string(kX1) + ", " + std::to_string(nX2);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            kOpName, "m, k, n", valuesStr.c_str(), "The values of m, k, n must be >= 1");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (mY != mX1) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "y's m and x1's m should be equal, actual y's m is %ld, x1's m is %ld.", mY, mX1);
-        return false;
+        std::string shapesStr = std::to_string(mY) + ", " + std::to_string(mX1);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            kOpName, "y, x1", shapesStr.c_str(), "The shape sizes of y.m and x1.m must be equal");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (nY != nX2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "y's n and x2's n should be equal, actual y's n is %ld, x2's n is %ld.", nY, nX2);
-        return false;
+        std::string shapesStr = std::to_string(nY) + ", " + std::to_string(nX2);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            kOpName, "y, x2", shapesStr.c_str(), "The shape sizes of y.n and x2.n must be equal");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (bias == nullptr) {
@@ -421,16 +442,15 @@ static aclnnStatus CheckInputOutputShape(
     }
     // bias shape 支持 (n)
     if (bias->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "input [bias] only support 1 dim, actual is %ld.",
-            bias->GetViewShape().GetDimNum());
-        return false;
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            kOpName, "bias", std::to_string(bias->GetViewShape().GetDimNum()).c_str(), "1D");
+        return ACLNN_ERR_PARAM_INVALID;
     }
     if (bias->GetViewShape().GetDim(0) != nX2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 1, it's shape should be [%ld], actual is %s.", nX2,
-            op::ToString(bias->GetViewShape()).GetString());
-        return false;
+        std::string expectedShapeStr = std::to_string(nX2);
+        OP_LOGE_FOR_INVALID_SHAPE(
+            kOpName, "bias", op::ToString(bias->GetViewShape()).GetString(), expectedShapeStr.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     return ACLNN_SUCCESS;
@@ -438,24 +458,33 @@ static aclnnStatus CheckInputOutputShape(
 
 static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2Ref, X1_X2_DTYPE_SUPPORT_LIST, return false);
+    if (!CheckType(x2Ref->GetDataType(), X1_X2_DTYPE_SUPPORT_LIST)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Ref", op::ToString(x2Ref->GetDataType()).GetString(),
+                                              std::string("The dtype of x2Ref must be within the range ") +
+                                                  op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
+        return false;
+    }
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckAttrs(
-    const bool transposeX1Attr, const bool transposeX2Attr, const int level0GroupSize, const int level1GroupSize)
+    const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize, const int64_t level1GroupSize)
 {
+    OP_CHECK(!transposeX1Attr,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true",
+                                                   "The value of transposeX1 can not be true"),
+             return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        !transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),
+        transposeX2Attr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "false", "The value of transposeX2 must be true"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        transposeX2Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is transposed."),
+        level0GroupSize == 512,
+        OP_LOGE_FOR_INVALID_VALUE(kOpName, "level0GroupSize", std::to_string(level0GroupSize).c_str(), "512"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        level0GroupSize == 512, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level0GroupSize must be 512."),
-        return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(
-        level1GroupSize == 32, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level1GroupSize must be 32."),
+        level1GroupSize == 32,
+        OP_LOGE_FOR_INVALID_VALUE(kOpName, "level1GroupSize", std::to_string(level1GroupSize).c_str(), "32"),
         return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -488,23 +517,23 @@ aclnnStatus EnableContiguous(
 aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
     TupleRequiredTensor mandatoryTensors, TupleOptionalTensor optionalTensors, TupleAttr attrs, aclOpExecutor* executor)
 {
-    auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x2Ref = std::get<INDEX_X2_REF_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x1Level0Scale = std::get<INDEX_X1_L0_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x1Level1Scale = std::get<INDEX_X1_L1_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x2Level0Scale = std::get<INDEX_X2_L0_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& x2Level1Scale = std::get<INDEX_X2_L1_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& y = std::get<INDEX_Y_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto& x1 = std::get<INDEX_X1_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x2 = std::get<INDEX_X2_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x2Ref = std::get<INDEX_X2_REF_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x1Level0Scale = std::get<INDEX_X1_L0_SCALE_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x1Level1Scale = std::get<INDEX_X1_L1_SCALE_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x2Level0Scale = std::get<INDEX_X2_L0_SCALE_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& x2Level1Scale = std::get<INDEX_X2_L1_SCALE_IN_MANDATORY_TUPLE>(mandatoryTensors);
+    auto& y = std::get<INDEX_Y_IN_MANDATORY_TUPLE>(mandatoryTensors);
     auto& bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto& transposeX1Attr = std::get<INDEX_TRANSPOSE_X1_IN_ATTR_TUPLE>(attrs);
     auto& transposeX2Attr = std::get<INDEX_TRANSPOSE_X2_IN_ATTR_TUPLE>(attrs);
     auto& level0GroupSize = std::get<INDEX_L0_GROUP_SIZE_IN_ATTR_TUPLE>(attrs);
     auto& level1GroupSize = std::get<INDEX_L1_GROUP_SIZE_IN_ATTR_TUPLE>(attrs);
 
-    aclnnStatus res = CheckTensorX1(x1, transposeX1Attr);
+    aclnnStatus res = CheckTensorX1(x1);
     CHECK_RET(res == ACLNN_SUCCESS, res);
-    res = CheckTensorX2(x2, transposeX2Attr);
+    res = CheckTensorX2(x2);
     CHECK_RET(res == ACLNN_SUCCESS, res);
     res = CheckTensorX1L0Scale(x1Level0Scale);
     CHECK_RET(res == ACLNN_SUCCESS, res);
@@ -558,7 +587,9 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
     CHECK_RET(
         CheckNotNull(x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, out), ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK(
-        IsNzFormat(x2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support weight tensor is FRACTAL_NZ."),
+        IsNzFormat(x2),
+        OP_LOGE_FOR_INVALID_FORMAT(
+            kOpName, "x2", op::ToString(x2->GetStorageFormat()).GetString(), "FORMAT_FRACTAL_NZ"),
         return ACLNN_ERR_PARAM_INVALID);
 
     const aclTensor* x2Ref = x2;

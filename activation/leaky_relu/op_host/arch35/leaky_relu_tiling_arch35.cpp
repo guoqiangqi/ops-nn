@@ -63,6 +63,7 @@ ge::graphStatus LeakyReluTiling::SetTilingData()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData);
 
     size_t *currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
 
     schMode = tiling->baseTiling.scheMode;
@@ -128,7 +129,7 @@ static ge::graphStatus TilingForLeakyRelu(gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const LeakrReluCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<LeakrReluCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD("LeakyReluTiling", "Enter new LeakyReluTiling");
     LeakyReluTiling tiling(context);

@@ -16,11 +16,12 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_small_shape_tiling.h"
 
 namespace Ops {
@@ -35,12 +36,27 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         return false;
     }
 
-    // 暂不支持fp16/bfp16以外类型
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+        isGetTilingFromRepo = true;
+    }
+
+    // 不支持超大kernel
     if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
+
+    // 不支持超大累加轴
+    uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
+    if (kValue > MAX_K_VALUE_SPLIT_K) {
+        return false;
+    }
+
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
-    const auto filter_desc = context_->GetInputDesc(FILTER_INDEX);
+    auto filter_index = FILTER_INDEX;
+    if (IsSocVersionFuse(context_)) {
+        filter_index = OUTPUT_BP_INDEX;
+    }
+    auto filter_desc = context_->GetInputDesc(filter_index);
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
     bool is8bit = static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
@@ -61,13 +77,19 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
+    if (isGetTilingFromRepo) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
+        PrintTilingSummary();
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitL1Params(l1Params);
+    InitL1Params(l1Params, l0Params);
 
     // 设置MN和循环轴的核间切分策略, 允许重写BaseMNK
     CoreTilingParams coreParams;
@@ -82,13 +104,13 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
             Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(
                 coreParams, l0Params); // 重新设置核间切分数据，只允许调小baseMN
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
-    Conv3DDXV2InnerProductTiling::PrintTilingData();
+    Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -104,8 +126,8 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t minTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM)) *
                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
     uint64_t maxTotalCnt = Ops::Base::CeilAlign(minTotalCnt, static_cast<uint64_t>(coreNum_));
-    uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout +
-                                           static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
+    uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
+                                           (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
                                                runInfo_.stride_w * runInfo_.dedy_cout);
     // 基本块小于64进入MTE1和scalar bound的区间，暂不从这个区间寻找负载均衡收益
     uint32_t maxBaseM =
@@ -139,8 +161,8 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
             }
             // 1.少计算一轮为更好策略
             // 1.同样计算轮次的，载入量更均衡的为更好策略
-            uint64_t tmpL1LoadSize = dtypeByteL0a_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout +
-                                                   static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) * runInfo_.dedy_w *
+            uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
+                                                   (static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) * runInfo_.dedy_w *
                                                        runInfo_.stride_w * runInfo_.dedy_cout);
             if (tmpMaxTotalCnt < maxTotalCnt || (tmpTotalCnt >= minTotalCnt && tmpL1LoadSize <= minL1LoadSize)) {
                 maxTotalCnt = tmpMaxTotalCnt;

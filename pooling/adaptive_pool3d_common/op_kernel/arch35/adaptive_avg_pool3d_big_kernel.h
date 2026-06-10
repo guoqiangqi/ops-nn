@@ -100,6 +100,8 @@ public:
 
 private:
     __aicore__ inline void InitOutputBuffer();
+    template <typename U>
+    __aicore__ inline void InitStoreOutBuffer();
     __aicore__ inline void BaseCompute(int64_t curIdx);
     __aicore__ inline void NoSplitProcess(int64_t curIdx);
     __aicore__ inline void SplitProcess(int64_t curIdx);
@@ -116,15 +118,36 @@ protected:
 };
 
 template <typename T>
+template <typename U>
+__aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitStoreOutBuffer()
+{
+    LocalTensor<U> avgStoreOutLocal = this->storeAddUB_.template Get<U>();
+    __local_mem__ U* avgStoreOutAddr = (__local_mem__ U*)avgStoreOutLocal.GetPhyAddr();
+
+    uint32_t maxOutCount = BATCH_COPYOUT_COUNT;
+    uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
+    uint16_t repeatMaxTimes = ops::CeilDiv(static_cast<uint32_t>(maxOutCount), maxVfCount);
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<U> avgStoreOutReg;
+        MicroAPI::Duplicate(avgStoreOutReg, static_cast<U>(0));
+        for (uint16_t i = 0; i < repeatMaxTimes; i++) {
+            MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<U>(maxOutCount);
+            MicroAPI::AddrReg offsetStoreReg = MicroAPI::CreateAddrReg<U>(i, maxVfCount);
+            MicroAPI::DataCopy(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
+        }
+    }
+}
+
+template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
 {
     event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
     WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
     LocalTensor<T> avgOutLocal = this->outputUB_.template Get<T>();
-    LocalTensor<float> avgStoreOutLocal = this->storeAddUB_.template Get<float>();
     __local_mem__ T* avgOutAddr = (__local_mem__ T*)avgOutLocal.GetPhyAddr();
-    __local_mem__ float* avgStoreOutAddr = (__local_mem__ float*)avgStoreOutLocal.GetPhyAddr();
 
     uint32_t maxOutCount = BATCH_COPYOUT_COUNT;
     uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
@@ -133,16 +156,11 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> avgOutReg;
-        MicroAPI::RegTensor<float> avgStoreOutReg;
         MicroAPI::Duplicate(avgOutReg, static_cast<T>(0));
-        MicroAPI::Duplicate(avgStoreOutReg, static_cast<float>(0));
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg avgOutMask = MicroAPI::UpdateMask<T>(maxOutCount);
-            MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<float>(maxOutCount);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, maxVfCount);
-            MicroAPI::AddrReg offsetStoreReg = MicroAPI::CreateAddrReg<float>(i, maxVfCount);
             MicroAPI::DataCopy(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
-            MicroAPI::DataCopy(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
         }
     }
 }
@@ -163,7 +181,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeAvg(LocalTensor<U> 
         MicroAPI::RegTensor<U> lastRes;
 
         MicroAPI::Duplicate(disiv, divNum);
-        LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, curIdx);
+        LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, 0);
         MicroAPI::Div(lastRes, lastRes, disiv, pregOne);
 
         StoreOneValue<T, U>(dstLocalAddr, lastRes, pregOne, curIdx);
@@ -198,16 +216,16 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
             MicroAPI::Add(res, res, vd1, sumMask);
         }
         if constexpr (SPLIT_MODE != NO_SPLIT) {
-            UpdateSum<U>(res, storeLocalAddr, localCurIdx);
+            UpdateSum<U>(res, storeLocalAddr, 0);
         }
-        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, localCurIdx);
+        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, 0);
     }
 }
 
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitD(int64_t curIdx)
 {
-    int64_t dFactor = this->tilingData_.maxCount / this->curkHW_;
+    int64_t dFactor = this->tilingData_.maxCount / this->AlignHW;
     int64_t dLoops = ops::CeilDiv(this->curkD_, dFactor);
     int64_t dTail = this->curkD_ - (dLoops - DIGHT1) * dFactor;
     int64_t inputOffset = this->curInOffset_;
@@ -215,7 +233,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitD(int64_t curI
         int32_t curDFactor = dLoop == (dLoops - 1) ? dTail : dFactor;
         AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, this->curkH_, curDFactor);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-        ComputeSum<SPLIT_D, float>(xLocal, curIdx, this->curkHW_ * curDFactor);
+        ComputeSum<SPLIT_D, float>(xLocal, curIdx, this->AlignHW * curDFactor);
         inputOffset += curDFactor * this->inHW_;
         this->inputQue_.template FreeTensor<T>(xLocal);
     }
@@ -224,7 +242,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitD(int64_t curI
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitH(int64_t curIdx)
 {
-    int64_t hFactor = this->tilingData_.maxCount / this->curkW_;
+    int64_t hFactor = this->tilingData_.maxCount / this->AlignW;
     int64_t hLoops = ops::CeilDiv(this->curkH_, hFactor);
     int64_t hTail = this->curkH_ - (hLoops - DIGHT1) * hFactor;
     for (int64_t dLoop = 0; dLoop < this->curkD_; dLoop++) {
@@ -233,7 +251,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitH(int64_t curI
             int64_t curHFactor = hLoop == (hLoops - 1) ? hTail : hFactor;
             AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor, DIGHT1);
             LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-            ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->curkW_ * curHFactor);
+            ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->AlignW * curHFactor);
             inputOffset += hFactor * this->tilingData_.wInDim;
             this->inputQue_.template FreeTensor<T>(xLocal);
         }
@@ -267,16 +285,17 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::NoSplitProcess(int64_t cur
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->curkDHW_);
+    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->AlignDHW);
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::SplitProcess(int64_t curIdx)
 {
-    if (this->curkHW_ <= this->tilingData_.maxCount) {
+    InitStoreOutBuffer<float>();
+    if (this->AlignHW <= this->tilingData_.maxCount) {
         ComputeSplitD(curIdx);
-    } else if (this->curkW_ <= this->tilingData_.maxCount) {
+    } else if (this->AlignW <= this->tilingData_.maxCount) {
         ComputeSplitH(curIdx);
     } else {
         ComputeSplitW(curIdx);
@@ -286,8 +305,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::SplitProcess(int64_t curId
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::BaseCompute(int64_t curIdx)
 {
-    LocalTensor<float> storeAddLocal = this->storeAddUB_.template DeQue<float>();
-    if (this->curkDHW_ <= this->tilingData_.maxCount) {
+    LocalTensor<float> storeAddLocal = this->storeAddUB_.template Get<float>();
+    if (this->AlignDHW <= this->tilingData_.maxCount) {
         NoSplitProcess(curIdx);
     } else {
         SplitProcess(curIdx);
@@ -321,6 +340,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::Process()
     }
 
     InitOutputBuffer();
+    InitStoreOutBuffer<float>();
     int64_t curLocalIdx = 0;
     int64_t outputOffset = beginIdx;
     for (int64_t outIdx = beginIdx; outIdx < endIdx; outIdx++) {

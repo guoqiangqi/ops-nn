@@ -95,7 +95,7 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     const op::Shape self = selfTensor->GetViewShape();
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
-    if ((other[1] == 1 || other[2] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+    if ((other[SECOND_DIM] == 1 || other[THIRD_DIM] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
         return false;
     }
@@ -144,10 +144,7 @@ static bool CheckFormat(
     bool noSupportFormat =
         ((selfFormat == Format::FORMAT_FRACTAL_NZ) || (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            " The 'self' or 'out' tensor currently not supports NZ format"
-            "format");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " The 'self' or 'out' tensor currently does not support NZ format");
         return false;
     }
     return true;
@@ -198,7 +195,7 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
+bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
@@ -207,9 +204,15 @@ bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const
             "batchmatmulweightnz is unsupported in this npu arch");
         return false;
     }
+    bool enable16In32Out = NeedEnableFp32Output(
+        self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    if (enable16In32Out) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    }
     if (self->GetDataType() != mat2->GetDataType()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
@@ -218,7 +221,7 @@ bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const
             return false;
     }
 
-    if (self->GetDataType() != out->GetDataType()) {
+    if (out->GetDataType() != DataType::DT_FLOAT && self->GetDataType() != out->GetDataType()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "self's dtype [%s] and out's dtype [%s] are not equal.",
@@ -235,7 +238,7 @@ static aclnnStatus CheckParamsWeightNz(const aclTensor* self, const aclTensor* m
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValidWeightNz(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValidWeightNz(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self和mat2的shape是否符合要求
     CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
@@ -309,10 +312,13 @@ std::shared_ptr<MatmulGraphImpl> CreateBatchMatmulGraphImpl(
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
     // 空tensor
     if (CheckBmmResIsEmpty(self, mat2)) {
-        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
+        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                cubeMathType, executor);
+    } else {
+        // 正常场景
+        matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                  cubeMathType, executor);
     }
-    // 正常场景
-    matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
     return matmulGraph;
 }
 } // namespace
@@ -326,6 +332,9 @@ aclnnStatus aclnnBatchMatMulGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 固定写法，参数检查
     auto ret = CheckParamsV2(self, mat2, out, cubeMathType);
@@ -369,6 +378,9 @@ aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 固定写法，参数检查
     auto ret = CheckParamsWeightNz(self, mat2, out, cubeMathType);

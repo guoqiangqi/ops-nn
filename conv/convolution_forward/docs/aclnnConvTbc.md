@@ -173,7 +173,7 @@ aclnnStatus aclnnConvTbc(
   <td rowspan="9" align="left">161002</td>
   <td align="left">self、weight、bias、out 的数据类型和格式不在支持的范围内。</td>
   </tr>
-  <tr><td align="left">self、weight、output 数据类型不一致。</td></tr>
+  <tr><td align="left">self、weight、out 数据类型不一致。</td></tr>
   <tr><td align="left">out 的 shape 不满足 infershape 结果。</td></tr>
   <tr><td align="left">out 的 shape 中存在小于 0 的情况。</td></tr>
   <tr><td align="left">self 的 dim 不为 3。</td></tr>
@@ -241,7 +241,7 @@ aclnnStatus aclnnConvTbc(
     </colgroup>
    <thead>
     <tr>
-     <th><term>约束类型</term></th>
+     <th>约束类型</th>
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
    </tr>
@@ -264,9 +264,11 @@ aclnnStatus aclnnConvTbc(
    </tr>
    <tr>
      <th scope="row">bias</th>
-     <td>-</td>
      <td>
-        当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
+          数据格式无强校验，可传入 ND、NCL 等格式，但 shape 和维度大小仍需满足约束。
+     </td>
+     <td>
+          当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
      </td>
    </tr>
    <tr>

@@ -46,15 +46,15 @@ public:
         this->bagSizeGm_.SetGlobalBuffer((__gm__ I*)(gmParam[BAGSIZE_OUTPUT_IDX]));
         this->offset2bagGm_.SetGlobalBuffer((__gm__ I*)(gmParam[OFFSET2BAG_OUTPUT_IDX]));
         this->maxIndicesGm_.SetGlobalBuffer((__gm__ I*)(gmParam[MAXINDICES_OUTPUT_IDX]));
-        
-        if (GetBlockIdx() == 0){
+
+        if (GetBlockIdx() == 0) {
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
             int32_t eventIDMTE3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             InitGlobalMemory(this->maxIndicesGm_, tiling_.embeddingDim * tiling_.nBags, (I)(-1));
         }
-        
+
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
         this->offsetStart_ = GetBlockIdx() / tiling_.colTileNum * tiling_.rowNormalNum;
         this->curCoreBag_ =
@@ -65,14 +65,21 @@ public:
         this->tailLoopWeightNmber_ = this->curCoreEmbedDim_ - (this->weightLoop_ - 1) * tiling_.weightDimFactor;
         this->weightDimFactor_ = tiling_.weightDimFactor;
         this->embeddingDim_ = tiling_.embeddingDim;
-        pipe_.InitBuffer(this->inQueueWeight_, 1, tiling_.weightRowFactor * tiling_.weightDimFactor * sizeof(T));
-        pipe_.InitBuffer(this->inQueueIndices_, 1, tiling_.indicesFactor * sizeof(U));
-        pipe_.InitBuffer(this->inQueueOffsets_, 1, (tiling_.offsetsFactor + 1) * sizeof(E));
-        pipe_.InitBuffer(this->outQueueY_, 1, tiling_.weightDimFactor * sizeof(T));
-        pipe_.InitBuffer(this->outQueueOffset2bag_, tiling_.weightRowFactor * sizeof(I));
-        pipe_.InitBuffer(this->outQueueBagSize_, 1, (tiling_.offsetsFactor + 1) * sizeof(I));
-        pipe_.InitBuffer(this->outQueueMaxIndices_, (tiling_.weightDimFactor) * sizeof(I));
-        pipe_.InitBuffer(this->maxIndicesCalcBuf_, (tiling_.weightRowFactor) * sizeof(I));
+        pipe_.InitBuffer(
+            this->inQueueWeight_, 1,
+            ops::CeilAlign(tiling_.weightRowFactor * tiling_.weightDimFactor * sizeof(T), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->inQueueIndices_, 1, ops::CeilAlign(tiling_.indicesFactor * sizeof(U), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(
+            this->inQueueOffsets_, 1, ops::CeilAlign((tiling_.offsetsFactor + 1) * sizeof(E), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(this->outQueueY_, 1, ops::CeilAlign(tiling_.weightDimFactor * sizeof(T), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(
+            this->outQueueOffset2bag_, ops::CeilAlign(tiling_.weightRowFactor * sizeof(I), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(
+            this->outQueueBagSize_, 1, ops::CeilAlign((tiling_.offsetsFactor + 1) * sizeof(I), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(
+            this->outQueueMaxIndices_, ops::CeilAlign((tiling_.weightDimFactor) * sizeof(I), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(
+            this->maxIndicesCalcBuf_, ops::CeilAlign((tiling_.weightRowFactor) * sizeof(I), UB_AGLIN_VALUE));
         SyncAll();
     }
 
@@ -132,14 +139,13 @@ public:
                     this->CopyWeightNoPerSampleFromGm(weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
                     weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
                 }
-                this->ComputeMax(
-                    curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_, maxIndicesLocal_);
+                this->ComputeMax(curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_, maxIndicesLocal_);
                 this->inQueueWeight_.template FreeTensor(weightLocal_);
                 indiceStart = indiceStart + curIndicesNumber;
             }
             if (validIndicesFactorNumber == 0) {
                 Duplicate(outYLocal_, static_cast<T>(0), static_cast<int32_t>(curWeightNumber));
-                Duplicate(maxIndicesLocal_, static_cast<I>(0), static_cast<int32_t>(curWeightNumber));
+                Duplicate(maxIndicesLocal_, static_cast<I>(-1), static_cast<int32_t>(curWeightNumber));
             }
             int64_t outYOfset = curOffsetStart * tiling_.embeddingDim + weightOfset;
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -152,7 +158,7 @@ public:
         }
         bagSizeLocal_(bagIdx) = bagSizeLocal_(bagIdx) - paddingCount;
         this->inQueueIndices_.template EnQue(indicesLocal_);
-        int32_t eventIDSToV= static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
     }
@@ -219,7 +225,8 @@ public:
                         indicesIndex = indicesIndex + 1;
                         int64_t weightOffset = weightIndex * tiling_.embeddingDim + weightOfset;
 
-                        this->CopyWeightNoPerSampleFromGm(weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
+                        this->CopyWeightNoPerSampleFromGm(
+                            weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
                         weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
                     }
                     this->ComputeMax(
@@ -231,7 +238,7 @@ public:
             }
             if (validIndicesFactorNumber == 0) {
                 Duplicate(outYLocal_, static_cast<T>(0), static_cast<int32_t>(curWeightNumber));
-                Duplicate(maxIndicesLocal_, static_cast<I>(0), static_cast<int32_t>(curWeightNumber));
+                Duplicate(maxIndicesLocal_, static_cast<I>(-1), static_cast<int32_t>(curWeightNumber));
             }
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -243,7 +250,7 @@ public:
             weightOfset = weightOfset + curWeightNumber;
         }
         bagSizeLocal_(bagIdx) = bagSizeLocal_(bagIdx) - paddingCount;
-        int32_t eventIDSToV= static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
     }
@@ -289,7 +296,10 @@ public:
                 } else if (curBagIndiceNumber > tiling_.indicesFactor) {
                     HandleBigBagMax(curBagIndiceNumber, indiceStart, curOffsetStart, bagIdx, bagSizeLocal);
                 } else {
-                    this->CopyIndicesFromGm(indiceStart, tiling_.indicesFactor);
+                    int64_t indicesCopyLen = tiling_.indicesFactor < tiling_.indicesNumel - indiceStart ?
+                                                 tiling_.indicesFactor :
+                                                 tiling_.indicesNumel - indiceStart;
+                    this->CopyIndicesFromGm(indiceStart, indicesCopyLen);
                     this->copyIndicesStart_ = indiceStart;
                     this->copyIndicesEnd_ = indiceStart + tiling_.indicesFactor;
 

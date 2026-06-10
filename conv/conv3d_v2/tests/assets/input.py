@@ -7,7 +7,7 @@
 # Please refer to License for details. You may not use this file except in compliance with License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in免 root of the software repository for the full text of the License.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 import numpy as np
@@ -17,6 +17,8 @@ __input__ = {
         "conv3dv2": "conv3dv2_input"
     }
 }
+
+NCDHW_FORMAT = "NCDHW"
 
 
 def fp32_to_hf32(data):

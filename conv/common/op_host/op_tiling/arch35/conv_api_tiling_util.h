@@ -27,7 +27,6 @@
 #include "conv_template_utils.h"
 
 namespace conv_tiling {
-using namespace std;
 using optiling::conv_ops_tiling::ConvDtype;
 using optiling::conv_ops_tiling::ConvFormat;
 
@@ -177,6 +176,7 @@ const std::map<ConvDtype, uint32_t> DTYPE_SIZE_TAB = {
     {ConvDtype::FLOAT8_E4M3FN, 1}
 };
 
+constexpr uint64_t SINGLE_BUFFER_NUM = 1;
 constexpr uint64_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t C0_BYTE_SIZE = 32;
 constexpr uint32_t MIN_BURST_SIZE = 128;
@@ -186,6 +186,7 @@ constexpr uint32_t LOAD3D_MAX_PAD = 255;
 constexpr uint32_t LOAD3D_MAX_FILTER_H_W = 511;
 constexpr uint32_t LOAD3D_MAX_DDR2L1_SIZE = 65535;
 constexpr uint32_t LOAD3D_M_START_POS_LIMIT = 32767;
+constexpr uint32_t LOAD3D_HW_SIZE_LIMIT = 32767;
 constexpr uint32_t DATACOPYPARAMS_BURSTLEN_MAX = 65535;
 
 constexpr uint32_t M0 = 16;
@@ -259,10 +260,16 @@ public:
     
     ConvDtype ToBiasType(ConvDtype type) const
     {
+        if (static_cast<uint8_t>(type) > static_cast<uint8_t>(ConvDtype::UNDEFINED)) {
+            return ConvDtype::UNDEFINED;
+        }
         return typeMaps[static_cast<uint8_t>(type)].biasType;
     }
     ConvDtype ToMadType(ConvDtype type) const
     {
+        if (static_cast<uint8_t>(type) > static_cast<uint8_t>(ConvDtype::UNDEFINED)) {
+            return ConvDtype::UNDEFINED;
+        }
         return typeMaps[static_cast<uint8_t>(type)].madType;
     }
 

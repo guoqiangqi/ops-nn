@@ -15,7 +15,7 @@
 
 - **算子功能**：完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。相较于aclnnWeightQuantBatchMatmulV2接口，此接口变化点为：
 
-  新增innerPrecise参数，用于支持高精度或者高性能计算模式选择。A16W4 per_group场景在batchSize<=16的场景下可设置为1， 提升性能。
+  新增innerPrecise参数，用于支持高精度或者高性能计算模式选择。A16W4 per_group场景在batchSize<=16的场景下可设置为1，提升性能。
 - **计算公式**：
 
   $$
@@ -68,7 +68,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
   void          *workspace, 
   uint64_t       workspaceSize, 
   aclOpExecutor *executor, 
-  aclrtStream    stream)`
+  aclrtStream    stream)
 ```
 
 ## aclnnWeightQuantBatchMatmulV3GetWorkspaceSize
@@ -129,7 +129,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
           <ul>
             <li>per_tensor模式：输入shape为(1,)或(1, 1)</li>
             <li>per_channel模式：输入shape为(1, n)或(n,)</li>
-            <li>per_group模式模式：输入shape为(ceil(k, group_size), n)</li>
+            <li>per_group模式：输入shape为(ceil(k, group_size), n)</li>
           </ul>
         </td>
         <td>非连续的Tensor仅支持transpose场景。</td>
@@ -171,7 +171,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       <tr>
         <td>biasOptional</td>
         <td>输入</td>
-        <td>偏置输入，公式中的输入`bias`。当输入`x`的数据类型为BFLOAT16时，数据类型要求为FLOAT；当输入`x`的数据类型为FLOAT16时，数据类型要求为FLOAT16。</td>
+        <td>偏置输入，公式中的输入`bias`。当输入`x`的数据类型为BFLOAT16时，数据类型要求为BFLOAT16或FLOAT；当输入`x`的数据类型为FLOAT16时，数据类型要求为FLOAT16。</td>
         <td>可选输入, 当不需要时为空指针。</td>
         <td>FLOAT、FLOAT16、BFLOAT16<sup>2</sup></td>
         <td>ND</td>
@@ -381,6 +381,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
   - **确定性说明**：默认确定性实现。
 
+  <a id="公共约束"></a>
+  
   - **公共约束**
     - `x`和`weight`矩阵m、k、n大小在[1, 2^31-1]范围内。`weight`的Reduce维度k需要与`x`的Reduce维度k大小相等。
     - 支持的量化模式：pertensor[量化模式](../../../docs/zh/context/量化介绍.md)、perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
@@ -391,6 +393,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小。
       - mx[量化模式](../../../docs/zh/context/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小，仅支持32。
     - `quantScaleOptional`和`quantOffsetOptional`为预留参数，暂未使用，固定传入空指针。
+    - `innerPrecise`参数不生效。
 
     <a id="a16w8场景约束"></a>
 
@@ -418,7 +421,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 0 | 与x一致 | T 量化 |
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | C & G 量化 |
     | FLOAT16/BFLOAT16 | FLOAT4_E2M1 | ND | FLOAT8_E8M0 | null | null | null | 与x一致/null | 32 | 与x一致 | MX 量化 |
-    | FLOAT16/BFLOAT16 | FLOAT | ND | FLOAT8_E8M0 | null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 32 | 与x一致 | MX 量化 |
+    | FLOAT16/BFLOAT16 | FLOAT | ND | FLOAT8_E8M0 | null | null | null | 与x一致/null | 32 | 与x一致 | MX 量化 |
 
     - **约束说明**
 
@@ -442,7 +445,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
 A16W8调用示例。
 
   ```Cpp

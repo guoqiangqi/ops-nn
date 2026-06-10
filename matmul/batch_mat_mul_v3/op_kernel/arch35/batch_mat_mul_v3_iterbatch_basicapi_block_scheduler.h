@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_BLOCK_SCHEDULER_H
-#define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_BLOCK_SCHEDULER_H
+#pragma once
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -70,7 +69,7 @@ public:
         isHf32_ = params.tilingData->isHf32;
         innerBatch_ = params.tilingData->innerBatch;
         l2CacheDisable_ = params.tilingData->l2CacheDisable;
-        needNdDma_ = params.tilingData->needNdDma;
+        needNdDma_ = static_cast<bool>(params.tilingData->needNdDma);
         batchX3_ = params.tilingData->batchX3;
     }
 
@@ -163,4 +162,4 @@ struct BlockSchedulerSelector<
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

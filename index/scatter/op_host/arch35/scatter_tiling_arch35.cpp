@@ -86,10 +86,14 @@ constexpr int32_t ONE_DIM_SIZE = 1;
 constexpr int32_t ZERO_DIM_SIZE = 0;
 constexpr int32_t BATCH_DIM = 0;
 constexpr int64_t IN_DTYPE_B64 = 8;
+constexpr int64_t DETERM_MIN_COL = 128;
+constexpr int64_t UB_ALIGN_VALUE = 32;
+constexpr uint64_t DETERM_TILINGKEY = 1000;
+
 
 static map<const ge::DataType, const int32_t> g_dtypeLen = {{ge::DT_INT8, 1}, {ge::DT_UINT8, 1}, {ge::DT_FLOAT16, 2},
                                                             {ge::DT_FLOAT, 4}, {ge::DT_INT32, 4}, {ge::DT_BF16, 2},
-                                                            {ge::DT_FLOAT8_E4M3FN, 1}, {ge::DT_FLOAT8_E5M2, 1}, {ge::DT_FLOAT8_E8M0, 1},
+                                                            {ge::DT_FLOAT8_E4M3FN, 1}, {ge::DT_FLOAT8_E5M2, 1},
                                                             {ge::DT_HIFLOAT8, 1}};
 
 std::map<std::tuple<bool, ge::DataType, ge::DataType>, int32_t> tilingKeyMap;
@@ -121,8 +125,10 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
       inputDtype != ge::DataType::DT_BF16 && inputDtype != ge::DataType::DT_INT8 &&
       inputDtype != ge::DataType::DT_UINT8 && inputDtype != ge::DataType::DT_INT32 &&
       inputDtype != ge::DataType::DT_FLOAT8_E4M3FN && inputDtype != ge::DataType::DT_FLOAT8_E5M2 &&
-      inputDtype != ge::DataType::DT_FLOAT8_E8M0 && inputDtype != ge::DataType::DT_HIFLOAT8) {
-    OP_LOGE("Scatter", "invalid input dtype.");
+      inputDtype != ge::DataType::DT_HIFLOAT8) {
+    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
+        Ops::Base::ToString(inputDtype).c_str(),
+        "float16, float32, bfloat16, int8, uint8, int32, float8_e4m3fn, float8_e5m2, hifloat8");
     return ge::GRAPH_FAILED;
   }
 
@@ -130,7 +136,8 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
   OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
   indicesDtype = indicesDesc->GetDataType();
   if (indicesDtype != ge::DataType::DT_INT32 && indicesDtype != ge::DataType::DT_INT64) {
-    OP_LOGE("Scatter", "invalid indices dtype.");
+    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "indices",
+        Ops::Base::ToString(indicesDtype).c_str(), "int32, int64");
     return ge::GRAPH_FAILED;
   }
 
@@ -141,13 +148,17 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
       updatesDtype != ge::DataType::DT_BF16 && updatesDtype != ge::DataType::DT_INT8 &&
       updatesDtype != ge::DataType::DT_UINT8 && updatesDtype != ge::DataType::DT_INT32 &&
       updatesDtype != ge::DataType::DT_FLOAT8_E4M3FN && updatesDtype != ge::DataType::DT_FLOAT8_E5M2 &&
-      updatesDtype != ge::DataType::DT_FLOAT8_E8M0 && updatesDtype != ge::DataType::DT_HIFLOAT8) {
-    OP_LOGE("Scatter", "invalid updates dtype.");
+      updatesDtype != ge::DataType::DT_HIFLOAT8) {
+    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "updates",
+        Ops::Base::ToString(updatesDtype).c_str(),
+        "float16, float32, bfloat16, int8, uint8, int32, float8_e4m3fn, float8_e5m2, hifloat8");
     return ge::GRAPH_FAILED;
   }
 
   if (updatesDtype != inputDtype) {
-    OP_LOGE("Scatter", "dtype of input and updates should be same.");
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and updates",
+        (Ops::Base::ToString(inputDtype) + " and " + Ops::Base::ToString(updatesDtype)).c_str(),
+        "The dtype of x must be the same as updates");
     return ge::GRAPH_FAILED;
   }
 
@@ -157,8 +168,9 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
   OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
   auto indicesShape = Ops::Base::EnsureNotScalar(indices->GetOriginShape());
   if (indicesShape.GetDimNum() > MAX_INDICES_DIM) {
-    OP_LOGE("Scatter", "indices shape dim(=%zu) > 2, please check.",
-                                    indicesShape.GetDimNum());
+    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "indices",
+        std::to_string(indicesShape.GetDimNum()).c_str(),
+        "The shape dim of indices must be within the range [0, 2]");
     return ge::GRAPH_FAILED;
   }
   indicesDim = indicesShape.GetDimNum();
@@ -170,14 +182,16 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo() {
   OP_CHECK_NULL_WITH_CONTEXT(context_, reducePtr);
   std::string reduce(reducePtr);
   if (reduce != "update" && reduce != "none" && reduce != "") {
-    OP_LOGE("Scatter", "reduce(=%s) only supports 'update'", reduce.c_str());
+    OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduce",
+        reduce.c_str(), "'update', 'none' or empty");
     return ge::GRAPH_FAILED;
   }
 
   const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(AXIS_INDEX);
   axis = (axisPtr == nullptr) ? 0 : *axisPtr;
   if (axis == 0) {
-    OP_LOGE("Scatter", "axis does not support 0.");
+    OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "axis",
+        "0", "non-zero");
     return ge::GRAPH_FAILED;
   }
   return ge::GRAPH_SUCCESS;
@@ -198,12 +212,21 @@ ge::graphStatus ScatterTiling::GetShapes() {
 
   auto indicesDimSize = indicesShape->GetOriginShape().GetDimNum();
   if (indicesDimSize == ZERO_DIM_SIZE && updatesShape->GetOriginShape().GetDim(BATCH_DIM) != 1) {
-    OP_LOGE("Scatter", "when the dimension of indices are 0, batch axis of updates should be 1.");
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indices and updates",
+        (std::to_string(indicesDimSize) + " and " +
+         std::to_string(updatesShape->GetOriginShape().GetDim(BATCH_DIM))).c_str(),
+        "When the dim of indices is 0, the axis 1 of updates must be 1");
     return ge::GRAPH_FAILED;
   }
   if (indicesDimSize != ZERO_DIM_SIZE && indicesDimSize != ONE_DIM_SIZE && indicesDimSize != TWO_DIM_SIZE) {
-    OP_LOGE("Scatter", "dimension of indices should be 0, 1 or 2.");
+    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "indices",
+        std::to_string(indicesDimSize).c_str(),
+        "The shape dim of indices must be within the range [0, 2]");
     return ge::GRAPH_FAILED;
+  }
+
+  if (context_->GetDeterministic() && indicesDimSize == TWO_DIM_SIZE) {
+    isDeterministic_ = true;
   }
 
   inputOriginShape = Ops::Base::EnsureNotScalar(inputShape->GetOriginShape());
@@ -215,12 +238,18 @@ ge::graphStatus ScatterTiling::GetShapes() {
 
 ge::graphStatus ScatterTiling::CheckNullTensor() {
   if (inputOriginShape.GetDimNum() != updatesOriginShape.GetDimNum()) {
-    OP_LOGE("Scatter", "input should be same dims with updates.");
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x and updates",
+        (std::to_string(inputOriginShape.GetDimNum()) + " and " +
+         std::to_string(updatesOriginShape.GetDimNum())).c_str(),
+        "The shape dims of x and updates must be the same");
     return ge::GRAPH_FAILED;
   }
 
   if (inputOriginShape.GetDimNum() * indicesOriginShape.GetDimNum() == 0) {
-    OP_LOGE("Scatter", "input or indices shouldn't be null.");
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x and indices",
+        (std::to_string(inputOriginShape.GetDimNum()) + " and " +
+         std::to_string(indicesOriginShape.GetDimNum())).c_str(),
+        "The shape dims of x and indices must greater than 0");
     return ge::GRAPH_FAILED;
   }
 
@@ -228,8 +257,10 @@ ge::graphStatus ScatterTiling::CheckNullTensor() {
   int64_t indicesSize = indicesOriginShape.GetShapeSize();
   int64_t updatesSize = updatesOriginShape.GetShapeSize();
   if (inputSize == 0 || indicesSize == 0 || updatesSize == 0) {
-    OP_LOGE("Scatter", "input %ld or indices %ld or updates %ld shape shouldn't be zero.",
-            inputSize, indicesSize, updatesSize);
+    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "x, indices and updates",
+        (std::to_string(inputSize) + ", " + std::to_string(indicesSize) +
+         " and " + std::to_string(updatesSize)).c_str(),
+        "x, indices and updates do not support empty tensors");
     return ge::GRAPH_FAILED;
   }
   return ge::GRAPH_SUCCESS;
@@ -240,7 +271,8 @@ ge::graphStatus ScatterTiling::MergeDims() {
   int32_t tmpAbsAxis = axis < 0 ? oldDims + axis : axis;
 
   if (tmpAbsAxis < 0 || tmpAbsAxis >= oldDims) {
-    OP_LOGE("Scatter", "axis should be less than data dims.");
+      OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(tmpAbsAxis).c_str(),
+      "The value of axis must less than the shape dims of x");
     return ge::GRAPH_FAILED;
   }
 
@@ -281,38 +313,55 @@ ge::graphStatus ScatterTiling::CheckShapes() {
   int64_t indicesOriginDim = indicesOriginShape.GetDimNum();
   if (indicesOriginDim == TWO_INDICES) {
     OP_CHECK_IF(indicesOriginShape[1] != 2,
-                    OP_LOGE("Scatter", "when discrete, indicesOriginShape[1] should be 2."),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "indices",
+                        Ops::Base::ToString(indicesOriginShape).c_str(),
+                        "When dim of indices is 2, the shape of 2nd axis must be 2"),
                     return ge::GRAPH_FAILED);
   }
 
   if (updatesNewShape[DIM0] != indicesOriginShape[DIM0]) {
-    OP_LOGE("Scatter", "updatesShape[0] should be same with indicesShape[0].");
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "updates and indices",
+        (std::to_string(updatesNewShape[DIM0]) + " and " +
+         std::to_string(indicesOriginShape[DIM0])).c_str(),
+        "1st axis of updates must be equal to the same axis of indices");
     return ge::GRAPH_FAILED;
   }
 
   if (updatesNewShape[DIM0] > inputNewShape[DIM0]) {
-    OP_LOGE("Scatter", "updatesShape[0] should be less than inputShape[0].");
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "updates and x",
+        (std::to_string(updatesNewShape[DIM0]) + " and " +
+         std::to_string(inputNewShape[DIM0])).c_str(),
+        "The 1st axis of updates must be less than or equal to that of x");
     return ge::GRAPH_FAILED;
   }
 
   if (updatesNewShape[DIM1] != inputNewShape[DIM1]) {
-    OP_LOGE("Scatter", "updatesShape[1] should be same with inputShape[1].");
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "updates and x",
+        (std::to_string(updatesNewShape[DIM1]) + " and " +
+         std::to_string(inputNewShape[DIM1])).c_str(),
+        "The 2nd axis of updates must be equal to the same axis of x");
     return ge::GRAPH_FAILED;
   }
 
   if (axis == SECOND_LAST_DIM) {
     if (updatesNewShape[DIM3] != inputNewShape[DIM3]) {
-      OP_LOGE("Scatter", "updateOriginShape[3] should be same with dataOriginShape[3].");
+      OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "updates and x",
+          (std::to_string(updatesNewShape[DIM3]) + " and " +
+           std::to_string(inputNewShape[DIM3])).c_str(),
+          "when axis is -2, the 4th axis of updates must be equal to the same axis of x");
       return ge::GRAPH_FAILED;
     }
   } else if (axis == -1) {
     if (updatesNewShape[DIM2] != inputNewShape[DIM2]) {
-      OP_LOGE("Scatter", "updatesShape[2] should be same with inputShape[2].");
+      OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "updates and x",
+          (std::to_string(updatesNewShape[DIM2]) + " and " +
+           std::to_string(inputNewShape[DIM2])).c_str(),
+          "when axis is -1, the 3th axis of updates must be equal to the same axis of x");
       return ge::GRAPH_FAILED;
     }
   } else {
-    OP_LOGE("Scatter", "axis only support -1 or -2!");
-    return ge::GRAPH_FAILED;
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", 
+    std::to_string(axis).c_str(), "The value of axis after dim-merge must be -1 or -2");
   }
   return ge::GRAPH_SUCCESS;
 }
@@ -391,6 +440,43 @@ ge::graphStatus ScatterTiling::GetTilingParam() {
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus ScatterTiling::DoDeterministicTiling() {
+  int64_t updateColSize = updatesNewShape[DIM3];
+  normBlockColNum_ = Ops::Base::CeilDiv(updateColSize, static_cast<int64_t>(aivCoreNum));
+  normBlockColNum_ = std::max(static_cast<int64_t>(DETERM_MIN_COL / dtypeSize), normBlockColNum_);
+  aivCoreNum = Ops::Base::CeilDiv(updateColSize, normBlockColNum_);
+  int64_t tailBlockColNum = updateColSize - normBlockColNum_ * (aivCoreNum - 1);
+
+  int64_t indicesSize = indicesOriginShape.GetShapeSize();
+  int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype);
+  OP_CHECK_IF(indicesDtypeSize <= 0,
+      OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "indices",
+          std::to_string(static_cast<int>(indicesDtype)).c_str(),
+          "The dtype size of indices must be greater than 0"),
+      return ge::GRAPH_FAILED);
+  
+  if (normBlockColNum_ * dtypeSize > (ubSize - INDICES_SIZE)) { // 列长大于UBSize，需分列
+    indicesUbFactor_ = 
+        Ops::Base::CeilAlign(std::min(INDICES_SIZE, indicesSize * indicesDtypeSize), UB_ALIGN_VALUE) / indicesDtypeSize;
+    updatesColUbFactor_ = Ops::Base::FloorAlign((ubSize - indicesUbFactor_ * indicesDtypeSize), UB_ALIGN_VALUE) / dtypeSize;
+    updatesColUbFactor_ =  std::min(updatesColUbFactor_, 
+                                    Ops::Base::CeilAlign(normBlockColNum_ * dtypeSize, UB_ALIGN_VALUE) / dtypeSize);
+  } else {
+    updatesColUbFactor_ = Ops::Base::CeilAlign(normBlockColNum_ * dtypeSize, UB_ALIGN_VALUE) / dtypeSize;
+    indicesUbFactor_= Ops::Base::FloorAlign(ubSize - updatesColUbFactor_ * dtypeSize, UB_ALIGN_VALUE) / indicesDtypeSize;
+    indicesUbFactor_ = std::min(indicesUbFactor_, 
+                                Ops::Base::CeilAlign(indicesSize * indicesDtypeSize, UB_ALIGN_VALUE) / indicesDtypeSize);
+  }
+  indicesLoop_ = Ops::Base::CeilDiv(indicesSize, indicesUbFactor_);
+  indicesTailLoopNum_ = indicesSize - (indicesLoop_ - 1) * indicesUbFactor_;
+  updatesNormBlockColLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updatesColUbFactor_);
+  updatesTailBlockColLoop_ = Ops::Base::CeilDiv(tailBlockColNum, updatesColUbFactor_);
+  updatesNormBlockTailLoopSize_ = normBlockColNum_ - (updatesNormBlockColLoop_ - 1) * updatesColUbFactor_;
+  updatesTailBlockTailLoopSize_ = tailBlockColNum - (updatesTailBlockColLoop_ - 1) * updatesColUbFactor_;
+
+  return ge::GRAPH_SUCCESS;
+}
+
 void ScatterTiling::SetTilingData() {
   tilingData.set_axis(axis);
   tilingData.set_indicesDim(indicesDim);
@@ -411,27 +497,40 @@ void ScatterTiling::SetTilingData() {
   tilingData.set_dtypeSize(static_cast<int64_t>(dtypeSize));
   // 32K for simt and 8K for simd
   tilingData.set_ubSize(ubSize - SIMT_RESERVED_SIZE - SIMD_RESERVED_SIZE);
+  tilingData.set_normBlockColNum(normBlockColNum_);
+  tilingData.set_indicesUbFactor(indicesUbFactor_);
+  tilingData.set_updatesColUbFactor(updatesColUbFactor_);
+  tilingData.set_indicesLoop(indicesLoop_);
+  tilingData.set_indicesTailLoopNum(indicesTailLoopNum_);
+  tilingData.set_updatesNormBlockColLoop(updatesNormBlockColLoop_);
+  tilingData.set_updatesTailBlockColLoop(updatesTailBlockColLoop_);
+  tilingData.set_updatesNormBlockTailLoopSize(updatesNormBlockTailLoopSize_);
+  tilingData.set_updatesTailBlockTailLoopSize(updatesTailBlockTailLoopSize_);
 }
 
 ge::graphStatus ScatterTiling::DoOpTiling() {
   if (GetShapes() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "GetShapes failed!");
     return ge::GRAPH_FAILED;
   }
 
   if (CheckNullTensor() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "CheckNullTenosr failed!");
     return ge::GRAPH_FAILED;
   }
 
   if (MergeDims() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "MergeDims failed!");
     return ge::GRAPH_FAILED;
   }
 
   if (CheckShapes() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "CheckShapes failed!");
     return ge::GRAPH_FAILED;
+  }
+
+  if (isDeterministic_) {
+    if (DoDeterministicTiling() != ge::GRAPH_SUCCESS) {
+      return ge::GRAPH_FAILED;
+    }
+    SetTilingData();
+    return ge::GRAPH_SUCCESS;
   }
 
   int64_t srcStride = updatesNewShape[DIM2] * updatesNewShape[DIM3];
@@ -448,12 +547,10 @@ ge::graphStatus ScatterTiling::DoOpTiling() {
   }
 
   if (PromoteDtype() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "PromoteDtype failed!");
     return ge::GRAPH_FAILED;
   }
 
   if (GetTilingParam() != ge::GRAPH_SUCCESS) {
-    OP_LOGE("Scatter", "GetTilingParam failed!");
     return ge::GRAPH_FAILED;
   }
   SetTilingData();
@@ -468,7 +565,6 @@ void ScatterTiling::InitTilingKeyMap() {
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_INT8)] = TILING_KEY_INT32_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E5M2)] = TILING_KEY_INT32_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E4M3FN)] = TILING_KEY_INT32_INT8;
-  tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E8M0)] = TILING_KEY_INT32_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_HIFLOAT8)] = TILING_KEY_INT32_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_UINT8)] = TILING_KEY_INT32_UINT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT16)] = TILING_KEY_INT32_FLOAT16;
@@ -479,7 +575,6 @@ void ScatterTiling::InitTilingKeyMap() {
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_INT8)] = TILING_KEY_INT64_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E5M2)] = TILING_KEY_INT64_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E4M3FN)] = TILING_KEY_INT64_INT8;
-  tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E8M0)] = TILING_KEY_INT64_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_HIFLOAT8)] = TILING_KEY_INT64_INT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_UINT8)] = TILING_KEY_INT64_UINT8;
   tilingKeyMap[std::make_tuple(false, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT16)] = TILING_KEY_INT64_FLOAT16;
@@ -490,7 +585,6 @@ void ScatterTiling::InitTilingKeyMap() {
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_INT8)] = TILING_KEY_UINT64_INT32_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E5M2)] = TILING_KEY_UINT64_INT32_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E4M3FN)] = TILING_KEY_UINT64_INT32_INT8;
-  tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT8_E8M0)] = TILING_KEY_UINT64_INT32_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_HIFLOAT8)] = TILING_KEY_UINT64_INT32_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_UINT8)] = TILING_KEY_UINT64_INT32_UINT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT32, ge::DataType::DT_FLOAT16)] = TILING_KEY_UINT64_INT32_FLOAT16;
@@ -501,7 +595,6 @@ void ScatterTiling::InitTilingKeyMap() {
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_INT8)] = TILING_KEY_UINT64_INT64_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E5M2)] = TILING_KEY_UINT64_INT64_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E4M3FN)] = TILING_KEY_UINT64_INT64_INT8;
-  tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT8_E8M0)] = TILING_KEY_UINT64_INT64_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_HIFLOAT8)] = TILING_KEY_UINT64_INT64_INT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_UINT8)] = TILING_KEY_UINT64_INT64_UINT8;
   tilingKeyMap[std::make_tuple(true, ge::DataType::DT_INT64, ge::DataType::DT_FLOAT16)] = TILING_KEY_UINT64_INT64_FLOAT16;
@@ -519,6 +612,9 @@ uint64_t ScatterTiling::setSimtTilingKey(uint64_t& tilingKey) const {
 }
 
 uint64_t ScatterTiling::GetTilingKey() const {
+  if (isDeterministic_) {
+    return DETERM_TILINGKEY;
+  }
   if (simdTemp > 0) {
     uint64_t factorStart = 100;
     uint64_t tilingKey = simdTemp * factorStart;
@@ -602,6 +698,15 @@ void ScatterTiling::DumpTilingInfo()
   info << ", loopLength: " << tilingData.get_loopLength();
   info << ", indicesUbSize: " << tilingData.get_indicesUbSize();
   info << ", dtypeSize: " << tilingData.get_dtypeSize();
+  info << ", normBlockColNum: " << tilingData.get_normBlockColNum();
+  info << ", indicesUbFactor: " << tilingData.get_indicesUbFactor();
+  info << ", updatesColUbFactor: " << tilingData.get_updatesColUbFactor();
+  info << ", indicesLoop: " << tilingData.get_indicesLoop();
+  info << ", indicesTailLoopNum: " << tilingData.get_indicesTailLoopNum();
+  info << ", updatesNormBlockColLoop: " << tilingData.get_updatesNormBlockColLoop();
+  info << ", updatesTailBlockColLoop: " << tilingData.get_updatesTailBlockColLoop();
+  info << ", updatesNormBlockTailLoopSize: " << tilingData.get_updatesNormBlockTailLoopSize();
+  info << ", updatesTailBlockTailLoopSize: " << tilingData.get_updatesTailBlockTailLoopSize();
   OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

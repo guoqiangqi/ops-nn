@@ -23,17 +23,64 @@
 namespace RmsNorm {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
+
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
+
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_ROUND,
+};
+
+template <typename T_Y>
+__aicore__ inline uint64_t GetOverflowMode()
+{
+#if (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                  IsSameType<T_Y, hifloat8_t>::value) {
+        return AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    }
+#endif
+    return 0;
+}
+
+template <typename T_Y>
+__aicore__ inline void SetOverflowMode(uint64_t mode)
+{
+#if (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                  IsSameType<T_Y, hifloat8_t>::value) {
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(mode);
+    }
+#endif
+}
+
+template <typename T, typename U, typename R>
+__aicore__ inline void YCopyOutImpl(
+    const U& dstTensor, const R& srcTensor, uint32_t blockCount, uint32_t blockLen, uint32_t srcStride = 0,
+    uint32_t dstStride = 0)
+{
+    DataCopyExtParams extParams{
+        static_cast<uint16_t>(blockCount),           // blockCount
+        static_cast<uint32_t>(blockLen * sizeof(T)), // blockLen
+        srcStride,                                   // srcStride
+        dstStride,                                   // dstStride
+        0                                            // rsv
+    };
+    DataCopyPad(dstTensor, srcTensor, extParams);
+}
 
 /*!
  * DataCopy custom implement
@@ -64,6 +111,40 @@ __aicore__ inline void DataCopyImpl(
     } else {
         DataCopyPad(dstTensor, srcTensor, extParams);
     }
+}
+
+template <typename T_X>
+__aicore__ inline void CopyInX(
+    TQue<QuePosition::VECIN, 1>& inQueueX, GlobalTensor<T_X>& srcGm, uint64_t gmOffset, uint32_t blockLen,
+    uint32_t left = 0, uint32_t right = 0)
+{
+    LocalTensor<T_X> xLocal = inQueueX.AllocTensor<T_X>();
+    DataCopyPadExtParams<T_X> padParams{
+        true,                        // isPad
+        static_cast<uint8_t>(left),  // leftPadding
+        static_cast<uint8_t>(right), // rightPadding
+        static_cast<T_X>(0.0)        // paddingValue
+    };
+    DataCopyImpl<T_X>(xLocal, srcGm[gmOffset], 1, blockLen, 0, 0, padParams);
+    inQueueX.EnQue(xLocal);
+}
+
+template <typename T_X>
+__aicore__ inline void CopyOutX(
+    GlobalTensor<T_X>& xGm, TQue<QuePosition::VECOUT, 1>& outQueueX, uint64_t gmOffset, uint32_t blockLen)
+{
+    LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+    DataCopyImpl<T_X>(xGm[gmOffset], xLocal, 1, blockLen);
+    outQueueX.FreeTensor(xLocal);
+}
+
+template <typename T_Y>
+__aicore__ inline void CopyOutY(
+    GlobalTensor<T_Y>& yGm, TQue<QuePosition::VECOUT, 1>& outQueueY, uint64_t gmOffset, uint32_t blockLen)
+{
+    LocalTensor<T_Y> yLocal = outQueueY.DeQue<T_Y>();
+    YCopyOutImpl<T_Y>(yGm[gmOffset], yLocal, 1, blockLen);
+    outQueueY.FreeTensor(yLocal);
 }
 
 /*!
@@ -439,24 +520,24 @@ __aicore__ inline void ComputeYMultiN(
                 RegTensor<float> rstdReg;
                 RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
                 RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
-                MaskReg maskReg;
+                MaskReg pregMask;
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + offset);
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
-                    maskReg = UpdateMask<float>(sreg);
+                    pregMask = UpdateMask<float>(sreg);
                     DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
-                    Cast<float, DG, castTraitB162B32>(gammaFp32Reg1, gammaReg1, maskReg);
-                    Cast<float, DG, castTraitB162B32>(gammaFp32Reg2, gammaReg2, maskReg);
-                    Mul(dst1Reg, xReg1, rstdReg, maskReg);
-                    Mul(dst2Reg, xReg2, rstdReg, maskReg);
-                    Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
-                    Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
-                    Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
-                    Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-                    DataCopy<DX, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, maskReg);
-                    DataCopy<DX, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, maskReg);
+                    Cast<float, DG, castTraitB162B32>(gammaFp32Reg1, gammaReg1, pregMask);
+                    Cast<float, DG, castTraitB162B32>(gammaFp32Reg2, gammaReg2, pregMask);
+                    Mul(dst1Reg, xReg1, rstdReg, pregMask);
+                    Mul(dst2Reg, xReg2, rstdReg, pregMask);
+                    Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
+                    Mul(yReg2, dst2Reg, gammaFp32Reg2, pregMask);
+                    Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, pregMask);
+                    Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, pregMask);
+                    DataCopy<DX, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, pregMask);
+                    DataCopy<DX, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, pregMask);
                 }
                 offset++;
                 xAddr1 += count;
@@ -728,7 +809,6 @@ __aicore__ inline void ReduceSumImpl(
     __VEC_SCOPE__
     {
         RegTensor<float> mainA, mainB, tailA, tailB, vMean;
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
@@ -894,7 +974,6 @@ __aicore__ inline void ComputeFormerImplV1(
     __VEC_SCOPE__
     {
         RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
@@ -985,7 +1064,7 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
     __local_mem__ float* workAddr1 =
-        (__ubuf__ float*)workLocal.GetPhyAddr() + NormCommon::ONCE_VECTOR_SIZE * sizeof(float);
+        (__ubuf__ float*)workLocal.GetPhyAddr() + NormCommon::ONCE_VECTOR_SIZE;
     __local_mem__ float* rstdAddr1 = (__ubuf__ float*)rstdLocal.GetPhyAddr() + curRows / 2;
 
     __VEC_SCOPE__
@@ -996,7 +1075,6 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
             uint32_t mergeSreg = mergeTile;
             uint32_t meanSreg = meanTile;
             RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregLoop;
 
@@ -1279,7 +1357,6 @@ __aicore__ inline void ComputeFormerImplV2(
     __VEC_SCOPE__
     {
         RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 

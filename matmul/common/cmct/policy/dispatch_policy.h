@@ -12,8 +12,7 @@
  * \file dispatch_policy.h
  * \brief
  */
-#ifndef MATMUL_POLICY_DISPATCH_POLICY_H
-#define MATMUL_POLICY_DISPATCH_POLICY_H
+#pragma once
 
 #include "../utils/arch.h"
 #include "../utils/common_utils.h"
@@ -28,18 +27,17 @@ struct KernelMultiBlockOnKAxis {}; // Multi-tile pipelined transfer with K-axis 
 struct KernelMmadPerBaseK {};      // Perform matrix multiplication with baseK granularity
 struct KernelL1Input {};           // L1 input pipeline
 struct KernelIterBatch {};         // Multi-tile pipelined transfer with batch caching
-struct KernelMergeBatch {};         // Multi-tile pipelined transfer with batch caching
+struct KernelMergeBatch {};        // Multi-tile pipelined transfer with batch caching
 struct KernelMmadWithScale {};     // Multi-block with scale
 struct KernelMultiBlockStreamK {}; // Multi-tile transfer with K-axis spliting and caching
 struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
-struct KernelMatMulToMul {}; 
+struct KernelMatMulToMul {};
+struct KernelFlatQuant {};
+struct KernelRotateQuant {};
+struct KernelMatmulToVector {}; 
 
-enum class MatMulL0C2Out : std::uint8_t {
-    ON_THE_FLY = 0,
-    ND_FIXPIPE_1_1 = 1,
-    ND_FIXPIPE_1_2 = 2
-};
+enum class MatMulL0C2Out : std::uint8_t { ON_THE_FLY = 0, ND_FIXPIPE_1_1 = 1, ND_FIXPIPE_1_2 = 2 };
 
 /**
  * @struct MmadCAccOnUb
@@ -142,8 +140,8 @@ struct MatmulMultiBlock {
  * @param [in] FULL_LOAD_MODE: mode of full load, default is 0(no full load)
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
  */
-template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0,
-    uint64_t FUSED_OP_TYPE_ = 0>
+template <
+    class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0, uint64_t FUSED_OP_TYPE_ = 0>
 struct MatmulMultiBlockWithOutQue {
     using ScheduleType = KernelMultiBlockOnKAxis;
     using SingleShape = SingleCoreShape;
@@ -151,6 +149,7 @@ struct MatmulMultiBlockWithOutQue {
     constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
     constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
     constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
+    constexpr static bool enableGelu = (FUSED_OP_TYPE_ == OP_TYPE_GELU_ERF || FUSED_OP_TYPE_ == OP_TYPE_GELU_TANH);
 };
 
 /**
@@ -160,7 +159,8 @@ struct MatmulMultiBlockWithOutQue {
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
-template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
+template <
+    MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
     class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulMultiBlockWithStreamK {
     using ScheduleType = KernelMultiBlockStreamK;
@@ -181,20 +181,39 @@ struct BatchMatmulToMul {
 /**
  * @struct MatmulIterBatch
  * @brief Matrix multiplication iteration batch processing structure, no quant, no bias, implemented base on layout
- * @param [in] ENABLE_SYNC: judge if enabling synchronization between AIV and AIC
+ * @param [in] EnableSync: judge if enabling synchronization between AIV and AIC
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ * @param [in] FUSED_OPTYPE_: execute OP_TYPE_ADD, OP_TYPE_MUL, OP_TYPE_RELU after mmad , default is OP_TYPE_EMPTY
  */
-template <MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+template <
+    MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
+    uint64_t FUSED_OPTYPE_ = 0>
 struct MatmulIterBatch {
     using ScheduleType = KernelIterBatch;
     using SingleShape = SingleCoreShape;
     constexpr static bool ENABLE_INTRINSICS_CHECK = false;
     constexpr static MatMulL0C2Out enableSync = EnableSync;
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
+};
+
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FUSED_OPTYPE_ = OP_TYPE_EMPTY>
+struct MatmulMergeBatch {
+    using ScheduleType = KernelMergeBatch;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool enableInputDataLenCheck = false;
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
-struct MatmulMergeBatch {
-    using ScheduleType = KernelMergeBatch;
+struct MatmulFlatQuant {
+    using ScheduleType = KernelFlatQuant;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool enableInputDataLenCheck = false;
+};
+
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulRotateQuant {
+    using ScheduleType = KernelRotateQuant;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
 };
@@ -227,7 +246,8 @@ struct MatmulMultiBlockOnKAxisWithLayout {
 
 /**
  * @struct SparseMatmulMultiBlockOnKAxisWithLayout
- * @brief Sparse matrix multiplication multi-block structure, with K-axis caching, no quant, no bias, implemented based on Layout
+ * @brief Sparse matrix multiplication multi-block structure, with K-axis caching, no quant, no bias, implemented based
+ * on Layout
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
@@ -328,6 +348,16 @@ struct MatmulToMul {
     using SingleShape = SingleCoreShape;
 };
 
+/**
+ * @struct MatmulToVector
+ * @brief Matrix multiplication policy for converting a matmul operation to vector (when BTrans)
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulToVector {
+    using ScheduleType = KernelMatmulToVector;
+    using SingleShape = SingleCoreShape;
+};
+
 } // namespace Gemm
 } // namespace Cmct
-#endif

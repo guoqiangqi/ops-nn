@@ -18,7 +18,7 @@
 - 示例：
   对于一个3D tensor， self会按照如下的规则进行更新：
 
-  ```
+  ```text
   self[index[i][j][k]][j][k] = value # 如果 dim == 0
   self[i][index[i][j][k]][k] = value # 如果 dim == 1
   self[i][j][index[i][j][k]] = value # 如果 dim == 2
@@ -395,6 +395,7 @@
     </tbody></table>
 
 - **返回值**
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
   第一段接口完成入参校验，出现以下场景时报错：
@@ -481,12 +482,14 @@
   </table>
  
 - **返回值**
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnScatterValue&aclnnInplaceScatterValue默认确定性实现。
+确定性说明:
+- <term>Ascend 950PR/Ascend 950DT</term>： 默认非确定性, 支持通过aclrtCtxSetSysParamOpt开启确定性（当reduciton为累乘场景，开启确定性也不生效，依旧为非确定性）。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：默认确定性。 
 
 ## 调用示例
 

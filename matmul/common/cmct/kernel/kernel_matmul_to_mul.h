@@ -9,12 +9,11 @@
  */
 
 /*!
- * \file kernel_matmul_mn_equal_one.h
+ * \file kernel_matmul_to_mul.h
  * \brief
  */
 
-#ifndef MATMUL_KERNEL_KERNEL_MATMUL_MN_EQUAL_ONE_H
-#define MATMUL_KERNEL_KERNEL_MATMUL_MN_EQUAL_ONE_H
+#pragma once
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -78,8 +77,8 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
-    using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
+    using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ParamsShape = AscendC::Shape<uint64_t, uint64_t, uint64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
@@ -249,4 +248,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

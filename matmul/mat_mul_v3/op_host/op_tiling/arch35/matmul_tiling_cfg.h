@@ -12,8 +12,7 @@
  * \file matmul_tiling_cfg.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_TILING_CFG_H__
-#define __OP_HOST_MATMUL_TILING_CFG_H__
+#pragma once
 
 #include <cstdint>
 #include <cstddef>
@@ -50,5 +49,3 @@ public:
     MatMulV3TilingKey *tilingKeyObj = nullptr; // tilingkey函数指针， 用于:生成TilingKey
 };
 } // namespace optiling
-
-#endif // __OP_HOST_MATMUL_TILING_CFG_H__

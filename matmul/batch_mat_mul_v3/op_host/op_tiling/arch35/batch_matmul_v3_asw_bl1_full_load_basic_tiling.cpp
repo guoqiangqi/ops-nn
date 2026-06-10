@@ -18,6 +18,7 @@
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -31,15 +32,20 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 {
     bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
-                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "NZ format is not supported when the data type is FP32");
+        OP_LOGE_FOR_INVALID_FORMAT(
+            args_.opName, "mat2", Ops::Base::ToString(args_.bFormat).c_str(),
+            Ops::NN::FormatString("%s when the dtype of %s is %s", "ND", "input", "FP32").c_str());
         return false;
     }
     if (batchInfo_->batchB > 1UL) { // matrix B should not have batch when BL1FullLoad
         return false;
     }
     if (args_.nValue > BASIC_BLOCK_SIZE_256) {
+        return false;
+    }
+    if (batchInfo_->batchBias > 1UL) {
         return false;
     }
     // get align m,k,n value
@@ -65,7 +71,7 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     // 复用基础API B全载
-    MatMulV3BasicAswtTiling::DoBL1FullLoad(args_.batchInfo->batchA, args_.batchInfo->batchBias);
+    MatMulV3BasicAswtTiling::DoBL1FullLoad();
 
     // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
     uint64_t alignKbValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);

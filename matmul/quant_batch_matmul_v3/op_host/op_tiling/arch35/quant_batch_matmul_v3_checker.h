@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v3_checker.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_V3_CHECKER_H
-#define QUANT_BATCH_MATMUL_V3_CHECKER_H
+#pragma once
 #include "quant_batch_matmul_v3_checker_base.h"
 
 namespace optiling {
@@ -27,7 +26,7 @@ public:
 
     ~QuantBatchMatmulV3Checker() override = default;
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
+    bool CheckShape(const std::vector<gert::Shape *> &mandatoryShape, const gert::StorageShape *biasShape,
                     const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;
 
 protected:
@@ -38,6 +37,10 @@ protected:
     bool CheckOutputDtype() const;
     bool CheckDtypesInRange() const;
     bool CheckDtype4WeightNz() const;
+    bool CheckWeightNzAbDtypes() const;
+    bool CheckWeightNzDtype4Hifloat8() const;
+    bool CheckWeightNzDtype4Fp4() const;
+    bool CheckWeightNzDtype4Fp8E4M3() const;
     bool MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const;
     bool MxScaleShapeCheck(const gert::Shape &scaleShape) const;
     bool CheckInputValidInPerblockMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
@@ -46,8 +49,7 @@ protected:
                                      size_t pertokenShapeLen, size_t scaleShapeLen) const;
     bool CheckBatchValidInPerblockMode(const gert::Shape& scaleShape, const gert::Shape& pertoken,
                                        const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
-    bool CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
-                                         const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
+    bool CheckInputValidInMxPerGroupMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
                                          const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckShapeValidInPerblockMode(const gert::Shape& scaleShape,
                                        const gert::Shape& pertoken, const gert::Shape& x1Shape,
@@ -71,4 +73,4 @@ protected:
     bool CheckABDtypesSame() const;
 };
 }  // namespace optiling
-#endif  // QUANT_BATCH_MATMUL_V3_CHECKER_H
+
