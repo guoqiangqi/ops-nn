@@ -179,11 +179,11 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, fp32FusionSuccess)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
 }
 
-// Test 6: mc62cm12APlatformSuccess - MC62CM12A 平台成功
-TEST_F(Conv3dBpFilterToV2FusionPassTest, mc62cm12APlatformSuccess)
+// Test 6: mc62cm12APlatformFail - MC62CM12A 平台不支持
+TEST_F(Conv3dBpFilterToV2FusionPassTest, mc62cm12APlatformFail)
 {
     SetPlatform("MC62CM12A");
-    auto builder = es::EsGraphBuilder("mc62cm12APlatformSuccess");
+    auto builder = es::EsGraphBuilder("mc62cm12APlatformFail");
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 64});
@@ -195,8 +195,8 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, mc62cm12APlatformSuccess)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
 }
 
 // Test 7: differentShapeSmallBatch - 不同 shape（小 batch）
