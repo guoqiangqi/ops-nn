@@ -23,8 +23,8 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
-#include "../../../quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../../op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
