@@ -36,6 +36,8 @@ using namespace RmsNorm;
 #define RMSNORM_TILING_MERGE_N 2
 #define RMSNORM_TILING_SINGLE_ROW 3
 
+
+
 #define GENERAL_OP_IMPL(templateClass, ...)      \
     do {                                         \
         templateClass<__VA_ARGS__> op;           \
