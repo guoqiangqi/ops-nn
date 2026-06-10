@@ -52,4 +52,4 @@ When `trans_b` is true, `b` is treated as `[N, K]` (transposed before multiplica
 
 ## Contribution
 
-- Contributor: Step1X-Edit NPU Adaptation Team
+- Contributor: China Unicom (Guangdong) Industrial Internet Co., Ltd.
