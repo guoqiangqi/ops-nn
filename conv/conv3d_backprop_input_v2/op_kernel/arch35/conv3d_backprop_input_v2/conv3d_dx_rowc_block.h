@@ -58,7 +58,6 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
     }
 }
 
-template <typename filterType>
 __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int format)
 {
     if (format == FORMAT_ND || format == FORMAT_NCHW) {
