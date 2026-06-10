@@ -533,7 +533,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        if (inputElementCount > INT16_INDEX_MAX + 1) {
+        if (inputElementCount > INT16_INDEX_MAX) {
             return false;
         }
     }
