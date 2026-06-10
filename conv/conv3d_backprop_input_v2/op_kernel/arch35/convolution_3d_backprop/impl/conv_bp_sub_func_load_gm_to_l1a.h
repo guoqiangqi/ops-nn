@@ -262,8 +262,10 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     uint64_t &out2A1DstAddrOffset, uint32_t &curCoutIdx, uint32_t kIdx)
 {
     uint32_t strideH = self->ctx.tiling_->strideH;
+    uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         strideH = 1;
+        effectiveStrideHW = self->ctx.tiling_->strideW;
     }
 
     uint32_t curHoSize = self->ctx.curHoSize_;
@@ -283,7 +285,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     }
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || 
+    if (unlikely(effectiveStrideHW > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || 
         resetWoExpand)) {
         dn2NzParams.dnNum = loadToA1HLoop;
         if (resetWoExpand) {
@@ -391,10 +393,12 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
         CalcLoadToA1Dn2NzParams4KernelSplit<Intf, ksCoutFullLoad>(self, kIdx, dn2NzParams, curDoutIdx, curOriHoIdx, woOffset);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
+        uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
+            effectiveStrideHW = self->ctx.tiling_->strideW;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (unlikely(effectiveStrideHW > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
         CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
@@ -438,10 +442,12 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
         CalcLoadToA1Nd2NzParams4KernelSplit(self, nd2NzParams);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
+        uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
+            effectiveStrideHW = self->ctx.tiling_->strideW;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (unlikely(effectiveStrideHW > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
         uint32_t curCoutIdx = 0;

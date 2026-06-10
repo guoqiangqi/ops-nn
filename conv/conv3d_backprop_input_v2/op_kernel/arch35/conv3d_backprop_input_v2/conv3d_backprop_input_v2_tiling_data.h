@@ -62,6 +62,7 @@ struct TConv3DInputV2Tiling {
     uint32_t strideD = 1;
     uint32_t strideH = 1;
     uint32_t strideW = 1;
+    uint32_t strideHW = 1;
     uint32_t padFront = 1;
     uint32_t padBack = 1;
     uint32_t padUp = 1;
