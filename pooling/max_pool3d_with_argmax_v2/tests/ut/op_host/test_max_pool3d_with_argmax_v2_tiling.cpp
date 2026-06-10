@@ -1734,3 +1734,212 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2BigKernelRegbase_tiling
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
 }
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_float_correct)
+{
+    // Large NC (48*64=3072), small kernel (2*2*2=8), no padding, no dilation, NCDHW
+    // NC = 48*64 = 3072, outSpatial = 4*4*4 = 64 >= 32
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 500001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_float16_correct)
+{
+    // Large NC, small kernel, float16
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 500001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_bf16_correct)
+{
+    // Large NC, small kernel, bf16
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_BF16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 500001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_int64_indices)
+{
+    // Large NC, small kernel, int64 indices
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 9;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 500001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_dilation)
+{
+    // NC transpose should NOT be selected when dilation > 1
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {2, 2, 2};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // Should fallback to other template, NOT 500001
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_padding)
+{
+    // NC transpose should NOT be selected when padding > 0
+    gert::StorageShape xShape = {{48, 64, 10, 10, 10}, {48, 64, 10, 10, 10}};
+    gert::StorageShape yShape = {{48, 64, 5, 5, 5}, {48, 64, 5, 5, 5}};
+    gert::StorageShape argmaxShape = {{48, 64, 5, 5, 5}, {48, 64, 5, 5, 5}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {1, 1, 1};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // Should fallback to other template, NOT 500001
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_small_nc)
+{
+    // NC transpose should NOT be selected when NC < 3072 (MIN_NC_FOR_TRANSPOSE)
+    gert::StorageShape xShape = {{1, 8, 10, 10, 10}, {1, 8, 10, 10, 10}};
+    gert::StorageShape yShape = {{1, 8, 4, 4, 4}, {1, 8, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{1, 8, 4, 4, 4}, {1, 8, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // Should fallback to other template, NOT 500001
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_large_kernel)
+{
+    // NC transpose should NOT be selected when kernel volume > 128
+    gert::StorageShape xShape = {{48, 64, 20, 20, 20}, {48, 64, 20, 20, 20}};
+    gert::StorageShape yShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    gert::StorageShape argmaxShape = {{48, 64, 4, 4, 4}, {48, 64, 4, 4, 4}};
+    std::vector<int64_t> ksize = {6, 6, 6};
+    std::vector<int64_t> strides = {4, 4, 4};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // kernel volume = 6*6*6 = 216 > 128, should fallback to BigKernel
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_small_out_spatial)
+{
+    // NC transpose should NOT be selected when outSpatialSize < 32 (NC_TRANSPOSE_MIN_OUT_SPATIAL)
+    // outSpatial = 3*3*3 = 27 < 32
+    gert::StorageShape xShape = {{48, 64, 7, 7, 7}, {48, 64, 7, 7, 7}};
+    gert::StorageShape yShape = {{48, 64, 3, 3, 3}, {48, 64, 3, 3, 3}};
+    gert::StorageShape argmaxShape = {{48, 64, 3, 3, 3}, {48, 64, 3, 3, 3}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // outSpatial = 27 < 32, should fallback
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fallback_delta_overflow)
+{
+    // NC transpose should NOT be selected for fp16 when maxDelta > INT16_MAX (32767)
+    // maxDelta = (kD-1)*H*W + (kH-1)*W + (kW-1) = (2-1)*200*200 + (2-1)*200 + (2-1) = 40201 > 32767
+    gert::StorageShape xShape = {{48, 64, 10, 200, 200}, {48, 64, 10, 200, 200}};
+    gert::StorageShape yShape = {{48, 64, 5, 100, 100}, {48, 64, 5, 100, 100}};
+    gert::StorageShape argmaxShape = {{48, 64, 5, 100, 100}, {48, 64, 5, 100, 100}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    // fp16: maxDelta = 40201 > 32767, should fallback
+    uint64_t except_tilingkey = 611110;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
