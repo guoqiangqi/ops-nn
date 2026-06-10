@@ -424,13 +424,15 @@ function(gen_aicpu_kernel_symbol enable_built_in)
       -Wl,--whole-archive
       ${ASCEND_DIR}/lib64/libaicpu_context.a
       ${ASCEND_DIR}/lib64/libbase_ascend_protobuf.a
+      ${CRYPTO_LIB_PATH}
+      ${SSL_LIB_PATH}
       -Wl,--no-whole-archive
       -Wl,-Bsymbolic
       -Wl,--exclude-libs=libbase_ascend_protobuf.a
       -Wl,-z,now
       -s
       -o ${ARM_SO_OUTPUT}
-    DEPENDS ${AICPU_CUST_OBJ_TARGETS}
+    DEPENDS ${AICPU_CUST_OBJ_TARGETS} openssl_project
     COMMENT "Linking aicpu_kernels.so using ARM toolchain"
   )
 

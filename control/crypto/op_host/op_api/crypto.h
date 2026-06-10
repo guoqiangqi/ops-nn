@@ -16,8 +16,8 @@
 namespace l0op {
 const aclTensor *Crypto(
     const aclTensor* key,
-    const aclTensor* input,
-    aclTensor* outputRef,
+    const aclTensor* inputText,
+    aclTensor* outputText,
     const aclTensor* iv,
     const aclTensor* opConfig,
     aclTensor* tag,

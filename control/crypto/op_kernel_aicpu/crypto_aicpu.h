@@ -29,6 +29,18 @@
 #define UDS_SOCK_READ_FAILURE 110002
 #define UDS_SOCK_GETPATH_FAILURE 110003
 
+#define UDS_RESP_SUCCESS 0
+#define UDS_RESP_INVALID_KEYID 300001
+#define UDS_RESP_INVALID_DEVICEID 300002
+#define UDS_RESP_INVALID_ALGID 300003
+#define UDS_RESP_MSG_PARSE_FAILURE 300004
+#define UDS_RESP_CONNECT_FAILURE 300005
+#define UDS_RESP_INVALID_VERSION 300006
+
+#define UDS_RESP_FAILURE 300007
+#define UDS_RESP_SESSION_ID_UNMATCH 300008
+
+
 constexpr uint32_t IVLEN = 32;
 constexpr uint32_t AES_128_KEY_LEN = 16;
 constexpr uint32_t AES_BLOCK_SIZE = 16;
@@ -58,8 +70,27 @@ enum CryptoKeyType {
     CRYPTO_KEY_CONTEXT = 3 // key
 };
 
+enum ReqOpCode {
+    KMS_AGENT_H2D_ENC_KEY_REQ = 1, // 向KMSagent请求密钥
+    KMS_AGENT_H2D_ENC_KEY_RSP = 2, // 向KMSagent请求密钥的回复
+    KMS_AGENT_H2D_ENC_KEY_UPDATE_REQ = 3, // 更新密钥
+    KMS_AGENT_H2D_ENC_KEY_UPDATE_RSP = 4, // 更新密钥的回复
+    KMS_PROXY_H2D_ENC_KEY_REQ = 5, // 向KMSproxy请求密钥
+    KMS_PROXY_H2D_ENC_KEY_RSP = 6 // 向KMSproxy请求密钥的回复
+};
+
+enum InputIndex {
+    IN_KEY = 0,
+    IN_INPUT = 1,
+    IN_OUTPUT = 2,
+    IN_IV = 3,
+    IN_OP_CONFIG = 4,
+    IN_TAG = 5,
+    IN_AAD = 6
+};
+
 struct OpConfig {
-    uint32_t version;  // A2A3version == 1A5version == 2
+    uint32_t version;  // A2A3version == 1 A5version == 2
     uint32_t mode;     //
     uint32_t alg_type; // CryptoAlgType
     uint32_t key_type;
@@ -67,12 +98,33 @@ struct OpConfig {
     uint32_t device_id;
 };
 
-struct SpdmReqMsg {
-    uint32_t version;
-    uint32_t alg_type;
-    uint32_t key_type;
-    uint32_t key_id;
+#pragma pack(1)
+struct UdsReqMsgHead {
+    uint32_t version; // 版本
+    uint32_t opCode = 5;  // 报文操作类型, 5, 算子向kms-proxy 请求
+    uint32_t bodyLen; // 报文整体长度
+    uint64_t sessionId; // CSPRNG 随机数
+    uint32_t deviceId;  // 设备id
+    uint32_t algId;  // 算法id
+    uint32_t count; // 默认为 1 请求一个秘钥
+    uint32_t keyId; // 秘钥id
 };
+
+struct UdsRespMsgHead {
+    uint32_t version;
+    uint32_t opCode; // 6, kms-proxy 返回给算子
+    uint32_t bodyLen; // 报文长度
+    uint32_t retCode; // 错误码
+    uint64_t sessionId; // CSPRNG 随机数，应和 UdsReqMsg 里的 sessionId 相同
+    uint32_t deviceId;  // 设备id
+    uint32_t algId; // 算法id
+    uint32_t count; // 默认为 1，返回一个秘钥
+    uint32_t keyId; // 秘钥Id
+    uint32_t keyType; // 标识秘钥方向, h2d/d2h
+    uint32_t keyLen; // 秘钥长度
+};
+
+#pragma pack()
 // struct
 struct CryptoInputParams {
     //

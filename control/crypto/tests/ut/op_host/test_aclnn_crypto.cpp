@@ -98,11 +98,11 @@ TEST_F(l2_crypto_test, case_nullptr_key)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_crypto_test, case_nullptr_input)
+TEST_F(l2_crypto_test, case_nullptr_op_config)
 {
     auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
-                        INPUT(GetKeyTensorDesc(), (aclTensor *)nullptr, GetOutputTensorDesc(), GetIvTensorDesc(),
-                              GetOpConfig(), GetTagTensorDesc(), GetAadTensorDesc()),
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(), GetIvTensorDesc(),
+                              (aclTensor *)nullptr, GetTagTensorDesc(), GetAadTensorDesc()),
                         OUTPUT(GetYTensorDesc()));
 
     uint64_t workspace_size = 0;
@@ -120,4 +120,133 @@ TEST_F(l2_crypto_test, case_nullptr_y)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_crypto_test, case_key_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(ACL_INT8), GetInputTensorDesc(), GetOutputTensorDesc(),
+                              GetIvTensorDesc(), GetOpConfig(), GetTagTensorDesc(),
+                              GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_input_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(ACL_BOOL), GetOutputTensorDesc(),
+                              GetIvTensorDesc(), GetOpConfig(), GetTagTensorDesc(),
+                              GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_output_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(ACL_BOOL),
+                              GetIvTensorDesc(), GetOpConfig(), GetTagTensorDesc(),
+                              GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_iv_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(),
+                              GetIvTensorDesc(ACL_INT8), GetOpConfig(), GetTagTensorDesc(),
+                              GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_op_config_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(), GetIvTensorDesc(),
+                              GetOpConfig(ACL_INT32), GetTagTensorDesc(), GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_tag_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(), GetIvTensorDesc(),
+                              GetOpConfig(), GetTagTensorDesc(ACL_INT8), GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_aad_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(), GetIvTensorDesc(),
+                              GetOpConfig(), GetTagTensorDesc(), GetAadTensorDesc(ACL_INT8)),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_y_dtype_invalid)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(), GetOutputTensorDesc(), GetIvTensorDesc(),
+                              GetOpConfig(), GetTagTensorDesc(), GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc(ACL_INT32)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_crypto_test, case_supported_data_dtypes)
+{
+    const std::vector<aclDataType> dataTypes = {
+        ACL_UINT8, ACL_INT8, ACL_INT16, ACL_INT32, ACL_INT64, ACL_FLOAT, ACL_FLOAT16, ACL_BF16, ACL_DOUBLE};
+    for (auto dtype : dataTypes) {
+        auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                            INPUT(GetKeyTensorDesc(), GetInputTensorDesc(dtype), GetOutputTensorDesc(dtype),
+                                  GetIvTensorDesc(), GetOpConfig(), GetTagTensorDesc(), GetAadTensorDesc()),
+                            OUTPUT(GetYTensorDesc()));
+
+        uint64_t workspace_size = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_crypto_test, case_shape_dim_num_mismatch)
+{
+    auto ut = OP_API_UT(aclnnCryptoGetWorkspaceSize,
+                        INPUT(GetKeyTensorDesc(), GetInputTensorDesc(ACL_UINT8, {2, 16}),
+                              GetOutputTensorDesc(ACL_UINT8, {32}), GetIvTensorDesc(),
+                              GetOpConfig(), GetTagTensorDesc(), GetAadTensorDesc()),
+                        OUTPUT(GetYTensorDesc()));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }

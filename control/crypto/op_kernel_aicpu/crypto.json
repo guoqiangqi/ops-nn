@@ -6,7 +6,7 @@
             "flagAsync": "False",
             "flagPartial": "False",
             "functionName": "RunCpuKernel",
-            "kernelSo": "libnn_aicpu_kernels.so",
+            "kernelSo": "libras_aicpu_kernels.so",
             "opKernelLib": "CUSTAICPUKernel",
             "userDefined": "True",
             "workspaceSize": "100"
@@ -17,11 +17,11 @@
         },
         "input1": {
             "type": "DT_UINT8,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_FLOAT,DT_FLOAT16,DT_BF16,DT_DOUBLE",
-            "name": "input"
+            "name": "inputText"
         },
         "input2": {
             "type": "DT_UINT8,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_FLOAT,DT_FLOAT16,DT_BF16,DT_DOUBLE",
-            "name": "output"
+            "name": "outputText"
         },
         "input3": {
             "type": "DT_UINT8",
@@ -41,7 +41,7 @@
         },
         "output0": {
             "type": "DT_UINT32",
-            "name": "y"
+            "name": "out"
         }
     }
 }

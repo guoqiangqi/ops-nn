@@ -39,14 +39,14 @@ static const std::initializer_list<op::DataType> PARAM_UINT8_DTYPE_SUPPORT_LIST 
 
 static const std::initializer_list<op::DataType> PARAM_UINT32_DTYPE_SUPPORT_LIST = {op::DataType::DT_UINT32};
 
-static bool CheckNotNull(const aclTensor* key, const aclTensor* input, aclTensor* output, const aclTensor* opConfig,
-    aclTensor* y)
+static bool CheckNotNull(const aclTensor* key, const aclTensor* inputText, aclTensor* outputText,
+                         const aclTensor* opConfig, aclTensor* out)
 {
     OP_CHECK_NULL(key, return false);
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(output, return false);
+    OP_CHECK_NULL(inputText, return false);
+    OP_CHECK_NULL(outputText, return false);
     OP_CHECK_NULL(opConfig, return false);
-    OP_CHECK_NULL(y, return false);
+    OP_CHECK_NULL(out, return false);
     return true;
 }
 
@@ -60,16 +60,15 @@ static bool CheckDtypeValidAllowNull(const aclTensor* tensor, const std::initial
     return true;
 }
 
-static bool CheckDtypeValid(
-    const aclTensor* key, const aclTensor* input, aclTensor* output, const aclTensor* iv, const aclTensor* opConfig,
-    aclTensor* tag, aclTensor* aad, aclTensor* y)
+static bool CheckDtypeValid(const aclTensor* key, const aclTensor* inputText, aclTensor* outputText,
+                            const aclTensor* iv, const aclTensor* opConfig, aclTensor* tag, aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(key, PARAM_UINT8_DTYPE_SUPPORT_LIST, return false);
-    if (!CheckDtypeValidAllowNull(input, DATA_DTYPE_SUPPORT_LIST)) {
+    if (!CheckDtypeValidAllowNull(inputText, DATA_DTYPE_SUPPORT_LIST)) {
         return false;
     }
 
-    if (!CheckDtypeValidAllowNull(output, DATA_DTYPE_SUPPORT_LIST)) {
+    if (!CheckDtypeValidAllowNull(outputText, DATA_DTYPE_SUPPORT_LIST)) {
         return false;
     }
 
@@ -77,77 +76,78 @@ static bool CheckDtypeValid(
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(opConfig, PARAM_UINT32_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y, PARAM_UINT32_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, PARAM_UINT32_DTYPE_SUPPORT_LIST, return false);
     if (!CheckDtypeValidAllowNull(tag, PARAM_UINT8_DTYPE_SUPPORT_LIST)) {
         return false;
     }
 
-    if (!CheckDtypeValidAllowNull(aad, PARAM_UINT8_DTYPE_SUPPORT_LIST)) {
-        return false;
-    }
     return true;
 }
 
-static bool CheckShape(const aclTensor* input, const aclTensor* output)
+static bool CheckShape(const aclTensor* inputText, const aclTensor* outputText)
 {
-    if (input == nullptr && output == nullptr) {
+    if (inputText == nullptr && outputText == nullptr) {
         return true;
     }
-    if (input == nullptr || output == nullptr) {
+    if (inputText == nullptr || outputText == nullptr) {
         return false;
     }
-    size_t inputDimNum = input->GetViewShape().GetDimNum();
-    size_t outputDimNum = output->GetViewShape().GetDimNum();
+    size_t inputTextDimNum = inputText->GetViewShape().GetDimNum();
+    size_t outputTextDimNum = outputText->GetViewShape().GetDimNum();
     OP_CHECK(
-        inputDimNum == outputDimNum,
+        inputTextDimNum == outputTextDimNum,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Shape of input tensor should be same with output tensor, but (got input: %s, output: %s)",
-            op::ToString(input->GetViewShape()).GetString(), op::ToString(output->GetViewShape()).GetString()),
+            "Shape of inputText tensor should be same with outputText tensor, but (got inputText: %s, outputText: %s)",
+            op::ToString(inputText->GetViewShape()).GetString(), op::ToString(outputText->GetViewShape()).GetString()),
         return false);
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* key, const aclTensor* input, aclTensor* output, const aclTensor* iv, const aclTensor* opConfig,
-    aclTensor* tag, aclTensor* aad, aclTensor* y)
+static aclnnStatus CheckParams(const aclTensor* key, const aclTensor* inputText, aclTensor* outputText,
+                               const aclTensor* iv, const aclTensor* opConfig, aclTensor* tag, aclTensor* aad,
+                               aclTensor* out)
 {
-    CHECK_RET(CheckNotNull(key, input, output, opConfig, y), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(key, inputText, outputText, opConfig, out), ACLNN_ERR_PARAM_NULLPTR);
+    // aad 当前仅支持 NULL
+    if (aad != NULL) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     CHECK_RET(
-        CheckDtypeValid(key, input, output, iv, opConfig, tag, aad, y),
+        CheckDtypeValid(key, inputText, outputText, iv, opConfig, tag, out),
         ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(input, output), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(inputText, outputText), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 aclnnStatus aclnnCryptoGetWorkspaceSize(
-    const aclTensor* key, const aclTensor* input, aclTensor* output, const aclTensor* iv, const aclTensor* opConfig,
-    aclTensor* tag, aclTensor* aad, aclTensor* y, uint64_t* workspaceSize,
+    const aclTensor* key, const aclTensor* inputText, aclTensor* outputText, const aclTensor* iv,
+    const aclTensor* opConfig, aclTensor* tag, aclTensor* aad, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
-        aclnnCrypto, DFX_IN(key, input, output, iv, opConfig, tag, aad), DFX_OUT(y));
+        aclnnCrypto, DFX_IN(key, inputText, outputText, iv, opConfig, tag, aad), DFX_OUT(out));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(key, input, output, iv, opConfig, tag, aad, y);
+    auto ret = CheckParams(key, inputText, outputText, iv, opConfig, tag, aad, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (input == nullptr || input->IsEmpty()) {
+    if (inputText == nullptr || inputText->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
-    CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto inputTextContiguous = l0op::Contiguous(inputText, uniqueExecutor.get());
+    CHECK_RET(inputTextContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto yOut = l0op::Crypto(key, input, output, iv, opConfig, tag, aad, uniqueExecutor.get());
-    auto castY = l0op::Cast(yOut, y->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto outOut = l0op::Crypto(key, inputText, outputText, iv, opConfig, tag, aad, uniqueExecutor.get());
+    auto castOut = l0op::Cast(outOut, out->GetDataType(), uniqueExecutor.get());
+    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto viewCopyY = l0op::ViewCopy(castY, y, uniqueExecutor.get());
-    CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyOut = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

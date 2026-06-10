@@ -23,33 +23,34 @@ extern "C" {
  *
  * AES-GCM
  *
- * @param [in] key: npu deviceaclTensorshape(keyLen, )INT8ND
- * @param [in] input: npu deviceaclTensorshape(inputLen, )INT8ND
- * @param [in] output: npu deviceaclTensorbuffershape(inputLen, )INT8ND
- * @param [in] iv: npu deviceaclTensorIVINT8ND
+ * @param [in] key: npu device aclTensor shape(keyLen, )INT8 ND
+ * @param [in] inputText: npu device aclTensor  shape(inputLen, )INT8 ND
+ * @param [in] outputText: npu device aclTensor buffershape(inputLen, )INT8 ND
+ * @param [in] iv: npu device aclTensor IV INT8 ND
  * @param [in] opConfig: npu deviceconst aclTensor* opConfig/
- * @param [in] tag: npu deviceaclTensorGCMTagINT8ND
- * @param [in] aad: npu deviceaclTensorAADAdditional Authenticated DataINT8ND
- * @param [out] y: npu deviceaclTensorINT8ND
- * @param [out] workspaceSize: npu deviceworkspace
+ * @param [in] tag: npu device aclTensor GCM Tag INT8 ND
+ * @param [in] aad: npu device aclTensor AAD Additional Authenticated Data INT8 ND
+ * @param [out] out: npu device aclTensor INT8 ND
+ * @param [out] workspaceSize: npu device workspace
  * @param [out] executor: op
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus aclnnCryptoGetWorkspaceSize(
-    const aclTensor* key, const aclTensor* input, aclTensor* output, const aclTensor* iv, const aclTensor* opConfig,
-    aclTensor* tag, aclTensor* aad, aclTensor* y, uint64_t* workspaceSize,
+    const aclTensor* key, const aclTensor* inputText, aclTensor* outputText, const aclTensor* iv,
+    const aclTensor* opConfig, aclTensor* tag, aclTensor* aad, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**
  * @brief aclnnCrypto
  *
- * @param [in] workspace: npu deviceworkspace
- * @param [in] workspaceSize: npu deviceworkspaceaclnnCryptoGetWorkspaceSize
+ * @param [in] workspace: npu device workspace
+ * @param [in] workspaceSize: npu device workspace aclnnCryptoGetWorkspaceSize
  * @param [in] executor: op
  * @param [in] stream: acl stream
  * @return aclnnStatus: 返回状态码
  */
-ACLNN_API aclnnStatus aclnnCrypto(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnCrypto(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

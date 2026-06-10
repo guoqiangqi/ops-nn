@@ -28,39 +28,43 @@ OP_TYPE_REGISTER(Crypto);
 
 static const aclTensor *CryptoAiCpu(
     const aclTensor* key,
-    const aclTensor* input,
-    aclTensor* output,
+    const aclTensor* inputText,
+    aclTensor* outputText,
     const aclTensor* iv,
     const aclTensor* opConfig,
     aclTensor* tag,
     aclTensor* aad,
-    aclTensor* y,
+    aclTensor* out,
     aclOpExecutor* executor)
 {
-    L0_DFX(CryptoAiCpu, key, input, output, iv, opConfig, tag, aad, y);
+    L0_DFX(CryptoAiCpu, key, inputText, outputText, iv, opConfig, tag, aad, out);
     static internal::AicpuTaskSpace space("Crypto");
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
-        Crypto, OP_ATTR_NAMES({}), OP_INPUT(key, input, output, iv, opConfig, tag, aad), OP_OUTPUT(y), OP_ATTR());
+        Crypto,
+        OP_ATTR_NAMES({}),
+        OP_INPUT(key, inputText, outputText, iv, opConfig, tag, aad),
+        OP_OUTPUT(out),
+        OP_ATTR());
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CryptoAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed.");
     }
 
-    return y;
+    return out;
 }
 
 const aclTensor *Crypto(
     const aclTensor* key,
-    const aclTensor* input,
-    aclTensor* output,
+    const aclTensor* inputText,
+    aclTensor* outputText,
     const aclTensor* iv,
     const aclTensor* opConfig,
     aclTensor* tag,
     aclTensor* aad,
     aclOpExecutor* executor)
 {
-    L0_DFX(Crypto, key, input, output, iv, opConfig, tag, aad);
-    auto y = executor->AllocTensor({1}, op::DataType::DT_INT32);
-    return CryptoAiCpu(key, input, output, iv, opConfig, tag, aad, y, executor);
+    L0_DFX(Crypto, key, inputText, outputText, iv, opConfig, tag, aad);
+    auto out = executor->AllocTensor({1}, op::DataType::DT_INT32);
+    return CryptoAiCpu(key, inputText, outputText, iv, opConfig, tag, aad, out, executor);
 }
 
 }  // namespace l0op
