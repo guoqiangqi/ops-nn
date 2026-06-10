@@ -43,6 +43,14 @@ uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
     return dtypeSize == 0UL ? 0UL : size / dtypeSize;
 }
+
+uint64_t GetNextLoadBalanceBase(uint64_t curBase, bool shouldOptimize)
+{
+    if (!shouldOptimize || curBase <= CUBE_BLOCK) {
+        return 0UL;
+    }
+    return curBase - CUBE_BLOCK;
+}
 } // namespace
 
 namespace optiling {
@@ -72,10 +80,11 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             ComputeBaseBlockDefault();
             break;
     }
-    if (!AdjustBaseBlock(mode)) {
+    if (!OptimizeBaseBlockForCoreUtilization(mode)) {
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
         return false;
     }
+    OptimizeBaseBlockForLoadBalance(mode);
     return ValidateBaseBlock();
 }
 
@@ -179,7 +188,7 @@ uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
     return inputParams_.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
-bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
+bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
 {
     uint64_t oriBlock = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) *
                         ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN);
@@ -195,6 +204,62 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
             OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
             return false;
     }
+}
+
+void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
+{
+    if (mode != BaseBlockMode::MX || compileInfo_.npuArch != NpuArch::DAV_3510) {
+        return;
+    }
+    bool optimizeBaseM = !inputParams_.transA;
+    bool optimizeBaseN = inputParams_.transB;
+    if (!optimizeBaseM && !optimizeBaseN) {
+        return;
+    }
+    uint64_t roundLimit = GetSingleCoreMaxRound(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    if (roundLimit == 1UL) {
+        return;
+    }
+    double balanceRate = GetBalanceRate(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    double mnShapeScore = (static_cast<double>(baseBlockRes_.baseM) + baseBlockRes_.baseN) /
+                          (static_cast<double>(baseBlockRes_.baseM) * baseBlockRes_.baseN);
+    uint64_t tempBaseM = baseBlockRes_.baseM;
+    uint64_t tempBaseN = baseBlockRes_.baseN;
+    for (uint64_t curBaseM = baseBlockRes_.baseM; curBaseM != 0UL;
+         curBaseM = GetNextLoadBalanceBase(curBaseM, optimizeBaseM)) {
+        for (uint64_t curBaseN = baseBlockRes_.baseN; curBaseN != 0UL;
+             curBaseN = GetNextLoadBalanceBase(curBaseN, optimizeBaseN)) {
+            uint64_t curRound = GetSingleCoreMaxRound(curBaseM, curBaseN);
+            if (curRound > roundLimit) {
+                break;
+            }
+            double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
+            double curMnShapeScore =
+                (static_cast<double>(curBaseM) + curBaseN) / (static_cast<double>(curBaseM) * curBaseN);
+            if (curBalanceRate > balanceRate || (curBalanceRate == balanceRate && curMnShapeScore < mnShapeScore)) {
+                tempBaseM = curBaseM;
+                tempBaseN = curBaseN;
+                balanceRate = curBalanceRate;
+                mnShapeScore = curMnShapeScore;
+            }
+        }
+    }
+    baseBlockRes_.baseM = tempBaseM;
+    baseBlockRes_.baseN = tempBaseN;
+}
+
+uint64_t BaseBlockCalculator::GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t blockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseM) *
+                        ops::CeilDiv(inputParams_.nSize, baseN);
+    return ops::CeilDiv(blockCnt, static_cast<uint64_t>(compileInfo_.aicNum));
+}
+
+double BaseBlockCalculator::GetBalanceRate(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t round = GetSingleCoreMaxRound(baseM, baseN);
+    return static_cast<double>(batchCoreCnt_) * inputParams_.mSize * inputParams_.nSize / compileInfo_.aicNum /
+           (static_cast<double>(round) * baseM * baseN);
 }
 
 bool BaseBlockCalculator::AdjustBaseBlockDefault()

@@ -34,10 +34,13 @@ private:
     void SetMXStepK(uint32_t stepK);
     void AdjustScaleKL1(uint32_t stepK);
     bool CanUseFourBuffer(uint32_t stepK) const;
-    uint64_t CalcFourBufferL1Size(uint32_t stepK, uint32_t scaleKL1) const;
-    uint64_t GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const;
-    double GetBalanceRate(uint64_t baseM, uint64_t baseN) const;
-    void AdjustBaseBlockSize();
+    bool CanUseFourBuffer(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint32_t stepK, uint32_t scaleKL1,
+                          bool isAFullLoad) const;
+    bool CanUseFourBufferByMode(uint64_t baseM, uint64_t baseN, uint64_t baseK, bool isAFullLoad) const;
+    uint32_t GetAdjustedScaleKL1(uint32_t stepK, uint32_t scaleKL1, uint64_t baseK) const;
+    uint64_t CalcFourBufferL1Size(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint32_t stepK, uint32_t scaleKL1,
+                                  bool isAFullLoad) const;
+    bool ShouldDisableAFullLoadForFourBuffer(uint64_t aFullLoadBaseM) const;
     void UpdateAFullLoadStatus();
 
 protected:
