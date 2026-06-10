@@ -28,6 +28,7 @@ static constexpr uint32_t FLOAT_BYTES = 4;
 static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t NUMBER_THREE = 3;
 static constexpr uint32_t NUMBER_KB = 1024;
+static constexpr uint32_t BIG_INNERDIM_THRESHOLD = 30;
 
 static const std::map<ge::DataType, uint32_t> dataTypeMap = {{ge::DT_FLOAT, 0}, {ge::DT_FLOAT16, 1}, {ge::DT_BF16, 2},
                                                              {ge::DT_INT32, 3}, {ge::DT_INT64, 4},   {ge::DT_UINT32, 5},
@@ -44,7 +45,7 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
-        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && !(innerDim_ > 30) &&
+        determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && !(innerDim_ > BIG_INNERDIM_THRESHOLD) &&
         !(innerDim_ == 1 && inputOuterDim_ < 10000)) {
         return true;
     }
