@@ -1,5 +1,3 @@
-  --check                           Checks integrity and version dependency of the archive
-    --check-path=<path>             Check version compatibility for specific component path
   --full                            Install full mode
     --install-path=<path>           Install product to specific dir path
     --install-for-all               Install for all user
