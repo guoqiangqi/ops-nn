@@ -46,7 +46,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
     input_x1.astype(np_type).tofile(f"{d_type}_input1_t_index_fill_d.bin")
     input_x2.astype(np_type).tofile(f"{d_type}_input2_t_index_fill_d.bin")
-    input_x2.astype(np_type).tofile(f"{d_type}_input3_t_index_fill_d.bin")
+    input_x3.astype(np_type).tofile(f"{d_type}_input3_t_index_fill_d.bin")
     golden.astype(np_type).tofile(f"{d_type}_golden_t_index_fill_d.bin")
 
 
