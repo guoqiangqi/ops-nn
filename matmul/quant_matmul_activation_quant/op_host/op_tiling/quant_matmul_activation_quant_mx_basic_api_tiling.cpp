@@ -38,6 +38,7 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
     ResetActivationQuantTilingData(tilingData_);
 }
 
+// 判断当前输入是否符合MX量化模式
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable()
 {
     return IsMxQuant() && AdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
@@ -56,10 +57,13 @@ void QuantMatmulActivationQuantMXBasicAPITiling::SetTilingData()
 
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
 {
+    // 调用QBMM的Tiling
     auto ret = AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
+
+    // 复制Tiling结果到本算子的tilingData
     CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
     return ge::GRAPH_SUCCESS;
 }
@@ -75,6 +79,7 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetKernelType());
 }
 
+// 为算子QuantMatmulActivationQuant注册Tiling类QuantMatmulActivationQuantMXBasicAPITiling，唯一Tiling实现
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
     QuantMatmulActivationQuant, QuantMatmulActivationQuantMXBasicAPITiling, supportedNpuArch,
     MX_BASIC_API_TILING_PRIORITY);
