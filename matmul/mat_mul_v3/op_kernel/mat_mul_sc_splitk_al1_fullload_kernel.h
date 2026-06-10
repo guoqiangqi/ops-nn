@@ -85,10 +85,6 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     }
     InitInputs(aGM, bGM, workspaceGM, biasGM);
 
-    mm_.SetSubBlockIdx(0);
-    mm_.Init(&block_.matmulTilingData_->matmulTiling, pipe_);
-    SetOrgShape();
-
     const uint64_t innerAlignedBlock = BLOCK_BYTE_SIZE / sizeof(A_T);
     const uint64_t mDim = static_cast<uint64_t>(
         block_.matmulTilingData_->matmulTiling.baseM * block_.matmulTilingData_->matmulTiling.stepM);
@@ -100,6 +96,10 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
         MMV3CeilAlign(kAL1Dim, static_cast<uint64_t>(BLOCK_SIZE)) :
         MMV3CeilAlign(kAL1Dim, innerAlignedBlock);
     pipe_->InitBuffer(inQueueAL1_, 1, mAligned * kAL1Aligned * sizeof(A_T));
+
+    mm_.SetSubBlockIdx(0);
+    mm_.Init(&block_.matmulTilingData_->matmulTiling, pipe_);
+    SetOrgShape();
 }
 
 template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
