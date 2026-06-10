@@ -29,11 +29,11 @@ using namespace AscendC;
 
 template <typename T, typename PromteT>
 struct PreluGradReduceDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using Cast0 = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, Cast0>;
-    using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, ReduceOp0>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
+    using OpCopyIn0 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In0<T>>;
+    using Cast0 = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
+    using ReduceOp0 = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<PromteT>, Cast0>;
+    using Cast1 = Ops::Base::Bind<Ops::Base::Vec::Cast<T, PromteT, 1>, ReduceOp0>;
+    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
